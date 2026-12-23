@@ -3001,6 +3001,8 @@ pub enum GameEvent {
     SpellCausedLifeGain { player: usize, spell: CardId, amount: u32 },
     /// CR 702.30a — `controller` paid `card_id`'s echo cost.
     EchoPaid { card_id: CardId, controller: usize },
+    /// CR 702.24a — `controller` paid `card_id`'s cumulative upkeep.
+    CumulativeUpkeepPaid { card_id: CardId, controller: usize },
     /// CR 123.3 — `player` put a sticker on `card_id`.
     StickerPlaced { card_id: CardId, player: usize },
     /// `count` cards were put into libraries from other zones since the last

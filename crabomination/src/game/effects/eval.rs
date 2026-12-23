@@ -2528,6 +2528,10 @@ impl GameState {
                 .iter()
                 .map(|&p| self.attractions_visited_this_turn(p) as i32)
                 .sum(),
+            Value::PlayersWhoRolledThisTurn(p, face) => {
+                let bit = 1u32 << u32::from(*face).min(31);
+                self.resolve_players(p, ctx).iter().filter(|&&p| self.players[p].die_faces_this_turn & bit != 0).count() as i32
+            }
             Value::DiceRolledThisTurn(p) => {
                 self.resolve_players(p, ctx).iter().map(|&p| self.players[p].dice_rolled_this_turn as i32).sum()
             }
@@ -5126,6 +5130,9 @@ impl GameState {
                 .and_then(|cid| self.battlefield.find_by_id(cid))
                 .map(|c| c.attacked_this_turn)
                 .unwrap_or(false),
+            Predicate::SourceAttackedBattleThisTurn => {
+                ctx.source.is_some_and(|id| self.turn.battle_attackers_this_turn.contains(&id))
+            }
             Predicate::IsExtraTurn => self.current_turn_is_extra,
             Predicate::YouHaveBegunAnExtraTurnThisGame => {
                 self.players.get(ctx.controller).is_some_and(|p| p.extra_turns_begun > 0)
@@ -7465,6 +7472,9 @@ impl GameState {
             R::Unattached => Some(card.attached_to.is_none() && card.attached_to_player.is_none()),
             R::AttachedToYou => Some(card.attached_to_player == Some(controller)),
             R::EnteredThisTurn => Some(card.entered_turn == Some(self.turn_number)),
+            R::EnteredSinceYourLastTurn => {
+                Some(card.entered_turn.is_some_and(|t| t > self.players[controller].last_turn_ended))
+            }
             R::ControlledSinceYourTurnBegan => Some(!card.summoning_sick),
             R::StartedTurnUntapped => Some(self.started_turn_untapped(card)),
             R::PaidGrantedOffspring => Some(card.paid_granted_offspring()),
@@ -8001,6 +8011,12 @@ impl GameState {
                         })
                     }),
                 Target::Player(_) => false,
+            },
+            R::PlayerDamagedBySourceThisGame => match target {
+                Target::Player(p) => source
+                    .and_then(|s| self.battlefield_find(s))
+                    .is_some_and(|c| c.damaged_players_this_game.contains(p)),
+                Target::Permanent(_) => false,
             },
             R::PlayerDamagedBySourceThisTurn => match target {
                 Target::Player(p) => source.is_some_and(|s| {
@@ -8657,6 +8673,9 @@ impl GameState {
                     }
                     // CR 603.4 — entered this turn (stamped on every ETB).
                     R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+                    R::EnteredSinceYourLastTurn => {
+                        card.entered_turn.is_some_and(|t| t > self.players[controller].last_turn_ended)
+                    }
                     R::ControlledSinceYourTurnBegan => !card.summoning_sick,
                     R::StartedTurnUntapped => self.started_turn_untapped(card),
                     R::PaidGrantedOffspring => card.paid_granted_offspring(),
@@ -8892,6 +8911,10 @@ impl GameState {
                     R::CrewedSourceThisTurn => source.is_some_and(|s| {
                         self.battlefield_find(s).is_some_and(|m| m.crewed_by.contains(cid))
                     }),
+                    R::SecondSpellCastThisTurn => {
+                        self.second_spell_this_turn == Some(*cid)
+                            && self.stack.iter().any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == *cid))
+                    }
                     R::SpellNoManaSpent => self.stack.iter().any(|si| matches!(
                         si,
                         StackItem::Spell { card: c, mana_spent, .. } if c.id == card.id && *mana_spent == 0
@@ -9875,6 +9898,9 @@ impl GameState {
             // CR 603.4 — entered this turn (hidden-zone cards are never
             // stamped, so this is false off the battlefield).
             R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+            R::EnteredSinceYourLastTurn => {
+                card.entered_turn.is_some_and(|t| t > self.players[controller].last_turn_ended)
+            }
             R::ControlledSinceYourTurnBegan => !card.summoning_sick,
             R::StartedTurnUntapped => self.started_turn_untapped(card),
             R::PaidGrantedOffspring => card.paid_granted_offspring(),
@@ -10491,6 +10517,7 @@ impl GameState {
             | R::BlockedBySourceThisTurn
             | R::BlockedBySourceNowOrAsItLeft
             | R::BlockedSourceThisTurn
+            | R::PlayerDamagedBySourceThisGame | R::SecondSpellCastThisTurn
             | R::PlayerDamagedBySourceThisTurn | R::ControllerCombatDamagedBySourceThisTurn
             | R::SaddledSourceThisTurn
             | R::CrewedSourceThisTurn => false,

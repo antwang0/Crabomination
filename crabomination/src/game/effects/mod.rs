@@ -145,6 +145,8 @@ mod stack_and_command;
 mod politics;
 mod targeting;
 mod life_rounds;
+mod chosen_losses;
+mod single_card_verbs;
 /// The target enumerator's call-site census — see
 /// [`targeting::call_site_census`]. Re-exported for `bot_ladder` under the
 /// census feature only; the module itself stays private.
@@ -1473,7 +1475,11 @@ impl GameState {
             _ => (sides as u32).div_ceil(2) as u8,
         };
         let face = if sides == 6 { self.exchange_d6_with_base_pt(player, face) } else { face };
-        self.paid_die_reroll(player, sides, face)
+        let face = self.paid_die_reroll(player, sides, face);
+        if let Some(pl) = self.players.get_mut(player) {
+            pl.die_faces_this_turn |= 1 << u32::from(face).min(31);
+        }
+        face
     }
 
     /// Ask `seat` to choose a number in `0..=max`, routed to a seat that may
@@ -11101,7 +11107,12 @@ impl GameState {
                     .battlefield_find(id)
                     .map(|c| c.definition.name)
                     .unwrap_or_default();
+                // A cost that isn't mana is read off the permanent: a discard, or a sacrifice.
+                let sacrifice = if mana_cost.is_none() { self.echo_sacrifice_cost(id) } else { None };
                 let label = match mana_cost {
+                    None if sacrifice.is_some() => {
+                        format!("Pay {name}'s echo with a sacrifice? (sacrifice it otherwise)")
+                    }
                     Some(mc) => format!("Pay echo {} for {name}? (sacrifice it otherwise)", mc.summary()),
                     None => format!("Discard a card for {name}'s echo? (sacrifice it otherwise)"),
                 };
@@ -11116,9 +11127,21 @@ impl GameState {
                 ) else {
                     return Ok(()); // suspended for the seat's answer
                 };
+                let mut picks = Vec::new();
+                if let (true, Some((filter, count))) = (pay, &sacrifice) {
+                    let Some(chosen) = self.echo_sacrifice_picks(&mut cursor, id, p, filter, *count, effect) else {
+                        return Ok(());
+                    };
+                    picks = chosen;
+                }
                 self.clear_answer_log();
                 let paid = pay
                     && match mana_cost {
+                        _ if sacrifice.is_some() => {
+                            let any = !picks.is_empty();
+                            self.sacrifice_group(picks, p, events);
+                            any
+                        }
                         Some(mc) => match self.try_pay_with_auto_tap(p, mc) {
                             Ok(receipt) => {
                                 events.extend(receipt.auto_events);
@@ -11286,7 +11309,9 @@ impl GameState {
                         }
                         _ => self.pay_cumulative_upkeep(id, p, cost, n, &picks, events),
                     };
-                if !paid {
+                if paid {
+                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: p });
+                } else {
                     self.cumulative_upkeep_unpaid(id, p, events, true);
                 }
                 Ok(())
@@ -28853,9 +28878,21 @@ impl GameState {
                 }
                 for ent in self.resolve_selector(what, ctx) {
                     let (EntityRef::Card(cid) | EntityRef::Permanent(cid)) = ent else { continue };
-                    let Some((owner, permanent)) = self.players.iter().enumerate().find_map(|(i, pl)| {
-                        pl.graveyard.iter().find(|c| c.id == cid).map(|c| (i, c.definition.is_permanent()))
-                    }) else {
+                    let in_exile = || {
+                        self.exile
+                            .iter()
+                            .find(|c| *owners && c.id == cid)
+                            .map(|c| (c.owner, c.definition.is_permanent()))
+                    };
+                    let Some((owner, permanent)) = self
+                        .players
+                        .iter()
+                        .enumerate()
+                        .find_map(|(i, pl)| {
+                            pl.graveyard.iter().find(|c| c.id == cid).map(|c| (i, c.definition.is_permanent()))
+                        })
+                        .or_else(in_exile)
+                    else {
                         continue;
                     };
                     if *owners {
@@ -35578,7 +35615,12 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PutAuraFromHandAttachedTo { host } => {
+            Effect::PutAuraFromHandAttachedTo { host, max_mv, else_ } => {
+                let most = max_mv.as_ref().map(|v| self.evaluate_value(v, ctx).max(0) as u32);
+                let otherwise = |g: &mut Self, events: &mut Vec<GameEvent>| match else_ {
+                    Some(e) => g.run_effect(e, ctx, events),
+                    None => Ok(()),
+                };
                 let Some(anchor) =
                     self.resolve_selector(host, ctx).into_iter().find_map(|e| e.as_permanent_id())
                 else {
@@ -35589,12 +35631,12 @@ impl GameState {
                 let candidates: Vec<(CardId, String)> = self.players[ctx.controller]
                     .hand
                     .iter()
-                    .filter(|c| c.definition.is_aura())
+                    .filter(|c| c.definition.is_aura() && most.is_none_or(|n| c.definition.cost.cmc() <= n))
                     .filter(|c| !self.attach_hosts_for(c.id, Some(anchor), false, ctx.controller).is_empty())
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 if candidates.is_empty() {
-                    return Ok(());
+                    return otherwise(self, events);
                 }
                 // Nothing has moved yet, so the pick plumbs: a `wants_ui` seat
                 // (every bot seat) gets the real `decide_choose_cards` hand
@@ -35623,7 +35665,7 @@ impl GameState {
                 ) else {
                     return Ok(());
                 };
-                let Some(pick) = picked.first().copied() else { return Ok(()) };
+                let Some(pick) = picked.first().copied() else { return otherwise(self, events) };
                 self.move_card_to(
                     pick,
                     &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
@@ -35655,7 +35697,27 @@ impl GameState {
             Effect::SearchDistinctPowersOpponentReturnsTwo { max, back } => {
                 self.search_distinct_powers_opponent_returns_two(*max, *back, ctx, events, effect)
             }
-            Effect::RemoveBlockerThenReblock { what } => self.remove_blocker_then_reblock(what, ctx, effect),
+            Effect::DrainPower { who } => self.drain_power(who, ctx, events),
+            Effect::NoteTypeForNextSpell => self.note_type_for_next_spell(ctx, events, effect),
+            Effect::PutHandFaceDownAsConstructs => self.put_hand_face_down_as_constructs(ctx, events, effect),
+            Effect::RedirectSpellTargetToHost { what } => {
+                let host = ctx.source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.attached_to);
+                let aimed = EffectContext { source: host, ..ctx.clone() };
+                self.run_effect(&Effect::RedirectSpellTargetToSelf { what: what.clone() }, &aimed, events)
+            }
+            Effect::LoreChain { who, cost } => self.lore_chain(who, cost, ctx, events, effect),
+            Effect::ReorderGraveyard => self.reorder_graveyard(ctx, effect),
+            Effect::EachPlayerExilesPermanentsOrHand { count } => {
+                self.each_player_exiles_permanents_or_hand(count, ctx, events, effect)
+            }
+            Effect::EachPlayerSecretlyDooms => self.each_player_secretly_dooms(ctx, events, effect),
+            Effect::RedirectUnblockedCombatDamageToSource => {
+                if let Some(id) = ctx.source.filter(|id| self.battlefield_find(*id).is_some()) {
+                    self.unblocked_damage_redirect_this_turn.push((ctx.controller, id));
+                }
+                Ok(())
+            }
+            Effect::RemoveBlockerThenReblock { what, may } => self.remove_blocker_then_reblock(what, *may, ctx, effect),
             Effect::AddMusicCounterGrantUpkeepToll { what } => self.add_music_counter_grant_upkeep_toll(what, ctx, events),
             Effect::BounceStealAttachmentsReattach { what } => {
                 self.bounce_steal_attachments_reattach(what, ctx, events, effect)
@@ -48518,6 +48580,10 @@ impl GameState {
         effect: &Effect,
     ) -> Option<CardId> {
         use crate::decision::{Decision, DecisionAnswer};
+        // "The next time this creature would deal damage" chooses nothing.
+        if matches!(filter, crate::card::SelectionRequirement::IsSource) {
+            return ctx.source.filter(|id| self.battlefield_find(*id).is_some());
+        }
         let p = ctx.controller;
         // Story Circle names its colour as it enters; concretize the filter
         // here because the candidate walk is source-blind.
@@ -50547,9 +50613,11 @@ impl GameState {
                 .stack
                 .iter()
                 .filter_map(|si| match si {
-                    StackItem::Spell { card, .. } => Some(EntityRef::Permanent(card.id)),
+                    StackItem::Spell { card, .. } => Some(card.id),
                     _ => None,
                 })
+                .filter(|&id| self.evaluate_requirement_static(filter, &Target::Permanent(id), ctx.controller, ctx.source))
+                .map(EntityRef::Permanent)
                 .collect(),
             ZoneRef::Library(who) | ZoneRef::Hand(who) | ZoneRef::Graveyard(who) => {
                 // Multi-player aware: an `EachPlayer` / `EachOpponent` ref expands

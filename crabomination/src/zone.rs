@@ -55,6 +55,8 @@ pub struct Graveyard {
     cards: CowBox<Vec<CardInstance>>,
     /// Two-bit lanes; see the `GY_LANE_*` constants.
     lanes: AtomicU8,
+    /// Cards here lose their abilities (Yixlid Jailer): an arrival too.
+    muted: bool,
 }
 
 /// Does this card carry a `GraveyardAnthem` static (or Dearly Departed's
@@ -149,8 +151,27 @@ impl Graveyard {
         card.in_library = false;
         // Public: every seat saw it arrive (`CardInstance::known_to`).
         card.known_to = crate::card::KNOWN_ALL;
+        if self.muted {
+            card.mute();
+        } else {
+            card.unmute();
+        }
         self.lanes.store(0, Ordering::Relaxed);
         self.cards.push(card);
+    }
+
+    /// Take every card's abilities, and each arrival's, or give them back.
+    pub(crate) fn set_muted(&mut self, on: bool) {
+        if self.muted != on {
+            self.muted = on;
+            for card in self.iter_mut() {
+                if on {
+                    card.mute();
+                } else {
+                    card.unmute();
+                }
+            }
+        }
     }
 
     /// True when both handles still share one allocation — the [`CowBox`]
@@ -184,6 +205,7 @@ impl Clone for Graveyard {
         Self {
             cards: self.cards.clone(),
             lanes: AtomicU8::new(self.lanes.load(Ordering::Relaxed)),
+            muted: self.muted,
         }
     }
 }
@@ -204,13 +226,13 @@ impl DerefMut for Graveyard {
 
 impl From<Vec<CardInstance>> for Graveyard {
     fn from(cards: Vec<CardInstance>) -> Self {
-        Self { cards: cards.into(), lanes: AtomicU8::new(0) }
+        Self { cards: cards.into(), lanes: AtomicU8::new(0), muted: false }
     }
 }
 
 impl From<CowBox<Vec<CardInstance>>> for Graveyard {
     fn from(cards: CowBox<Vec<CardInstance>>) -> Self {
-        Self { cards, lanes: AtomicU8::new(0) }
+        Self { muted: cards.iter().any(|c| c.cold_any(|k| k.muted)), cards, lanes: AtomicU8::new(0) }
     }
 }
 
@@ -378,6 +400,7 @@ impl CardPile {
     /// a stay in one hand.
     #[inline]
     fn admit(&mut self, card: &mut CardInstance) {
+        card.unmute();
         card.hand_evidence = 0;
         if self.library {
             let owner = crate::card::seat_bit(card.owner);
@@ -1117,6 +1140,7 @@ fn card_has_draw_static(c: &CardInstance) -> bool {
                 | S::ReplaceDrawWithExileFaceDownWithSource
                 | S::ReplaceDrawCreaturesToGraveyard
                 | S::ReplaceDrawWithGraveyardReturn
+                | S::ReplaceDrawWithRevealedCreatures { .. }
                 | S::ChainsOfMephistopheles
                 | S::EmptyHandDrawBonus { .. }
                 | S::DrawsPlusOneWithHandAtMost { .. }
@@ -2236,6 +2260,7 @@ impl Battlefield {
     /// card alone: `PRESENT` lanes stay, `ABSENT` lanes are re-answered by
     /// [`LANE_PREDICATES`], member lists are extended (PERF `(-212)`..`(-214)`).
     pub fn push(&mut self, mut card: CardInstance) {
+        card.unmute();
         card.entered_from_library = card.in_library;
         card.in_library = false;
         // Public: every seat saw it arrive (`CardInstance::known_to`).

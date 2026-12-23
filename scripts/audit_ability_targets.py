@@ -30,6 +30,7 @@ from audit_counter_kinds import CACHE, oracle_of, pod_idents, snake  # noqa: E40
 # choice the engine makes as a resolution pick.
 G = "graveyard target modelled as a resolution pick"
 REVIEWED = {
+    ("Captured by the Consulate", "triggered"): "\"change the target to\" names the Aura's host, not a target",
     ("Arashin Sunshield", "triggered"): G,
     ("Digsite Conservator", "activated"): G,
     ("Rooftop Percher", "triggered"): G,

@@ -16,13 +16,18 @@ impl GameState {
     pub(super) fn remove_blocker_then_reblock(
         &mut self,
         what: &Selector,
+        may: bool,
         ctx: &EffectContext,
         effect: &Effect,
     ) -> Result<(), GameError> {
         let Some(blocker) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else {
             return Ok(());
         };
-        let Some(was_blocking) = self.block_map.get(&blocker).cloned() else { return Ok(()) };
+        let was_blocking = match self.block_map.get(&blocker) {
+            Some(attackers) => attackers.clone(),
+            None if may => Default::default(),
+            None => return Ok(()),
+        };
         self.remove_from_combat(blocker);
         for a in was_blocking {
             if self.blockers_of(a).is_empty() {
@@ -52,7 +57,7 @@ impl GameState {
             "Choose an attacking creature for it to block".into(),
             ctx.source.unwrap_or(CardId(0)),
             attackers.iter().map(|a| (a.0, a.1.clone())).collect(),
-            1,
+            u32::from(!may),
             1,
             PickValue::Gain,
             effect,

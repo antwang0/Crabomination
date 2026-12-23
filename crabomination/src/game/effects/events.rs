@@ -102,6 +102,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::Bent { .. }
         | E::SpellCausedLifeGain { .. }
         | E::EchoPaid { .. }
+        | E::CumulativeUpkeepPaid { .. }
         | E::StickerPlaced { .. }
         | E::AttractionOpened { .. }
         | E::PrizeClaimed { .. }
@@ -209,7 +210,9 @@ fn event_payload_matches(
     match (&spec.kind, event) {
         (EventKind::BecameTarget, GameEvent::PlayerBecameTarget { .. }) => matches!(
             spec.scope,
-            EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::PlayerOrPermanentTargetedByYourAbility
+            EventScope::YouOrYourPermanentTargetedByOpponent
+                | EventScope::YouTargeted
+                | EventScope::PlayerOrPermanentTargetedByYourAbility
         ),
         // Bug fix: the self-caused twin is heard only by a self-caused
         // listener (Sahir); a plain "whenever you lose life" fired twice.
@@ -329,6 +332,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::Bent(want), GameEvent::Bent { kind, .. }) => want.is_none_or(|w| w == *kind),
         (A::SpellCausedLifeGain, GameEvent::SpellCausedLifeGain { .. }) => true,
         (A::EchoPaid, GameEvent::EchoPaid { .. }) => true,
+        (A::CumulativeUpkeepPaid, GameEvent::CumulativeUpkeepPaid { .. }) => true,
         (A::StickerPlaced, GameEvent::StickerPlaced { .. }) => true,
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
@@ -486,7 +490,7 @@ fn reference_event_kind_matches(
         ) => mask & from != 0,
         (EventKind::BecameTarget, GameEvent::BecameTarget { .. }) => true,
         (EventKind::BecameTarget, GameEvent::PlayerBecameTarget { .. }) => {
-            spec.scope == EventScope::YouOrYourPermanentTargetedByOpponent
+            matches!(spec.scope, EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::YouTargeted)
         }
         (EventKind::ChoseTargets, GameEvent::ChoseTargets { .. }) => true,
         (EventKind::CardCycled, GameEvent::CardCycled { .. }) => true,
@@ -869,7 +873,10 @@ fn event_matches_spec_rest(
     // the event binds the TARGETED permanent to `TriggerSource`, so the
     // targeting object is gated here (Fugitive Druid's Aura spells).
     if let Some(causer) = &spec.causer_filter {
-        let GameEvent::BecameTarget { by: Some(by), .. } = event else { return false };
+        let (GameEvent::BecameTarget { by: Some(by), .. } | GameEvent::PlayerBecameTarget { by: Some(by), .. }) = event
+        else {
+            return false;
+        };
         if !state.evaluate_requirement_static(
             causer,
             &crate::game::types::Target::Permanent(*by),
@@ -968,6 +975,7 @@ fn event_matches_spec_rest(
         // any creature targeted, with the `with_filter` predicate refining.
         && spec.scope != EventScope::YourPermanentTargetedByOpponent
         && spec.scope != EventScope::YouOrYourPermanentTargetedByOpponent
+        && spec.scope != EventScope::YouTargeted
         && spec.scope != EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         && spec.scope != EventScope::YourCreatureTargeted
         && spec.scope != EventScope::OpponentCreatureTargetedByYou
@@ -1295,6 +1303,9 @@ fn event_matches_spec_rest(
                     && !state.same_team(*p, source.controller)
                     && *from_card != Some(source.id)
         ),
+        EventScope::YouTargeted => {
+            matches!(event, GameEvent::PlayerBecameTarget { player, .. } if *player == source.controller)
+        }
         EventScope::YouOrYourPermanentTargetedByOpponent => match event {
             GameEvent::BecameTarget { target, caster, .. } => {
                 state.battlefield_find(*target).is_some_and(|c| c.controller == source.controller)
@@ -1640,6 +1651,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::LifeGained { player, .. }
         | GameEvent::SpellCausedLifeGain { player, .. }
         | GameEvent::EchoPaid { controller: player, .. }
+        | GameEvent::CumulativeUpkeepPaid { controller: player, .. }
         | GameEvent::StickerPlaced { player, .. }
         | GameEvent::DidAtRandom { player }
         | GameEvent::Clashed { player, .. }
@@ -1852,6 +1864,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         // The spell that caused the gain (Firesong and Sunspeaker's filter).
         GameEvent::SpellCausedLifeGain { spell, .. } => Some(EntityRef::Card(*spell)),
         GameEvent::EchoPaid { card_id, .. }
+        | GameEvent::CumulativeUpkeepPaid { card_id, .. }
         | GameEvent::TappedForTeamwork { card_id, .. }
         | GameEvent::StickerPlaced { card_id, .. }
         | GameEvent::AttractionOpened { card_id, .. }
@@ -1997,6 +2010,7 @@ pub(crate) fn emblem_event_matches(
         | EventScope::FromYourGraveyardSourceDamagedOpponent
         | EventScope::YourPermanentTargetedByOpponent
         | EventScope::YouOrYourPermanentTargetedByOpponent
+        | EventScope::YouTargeted
         | EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         | EventScope::YourCreatureTargeted
         | EventScope::OpponentCreatureTargetedByYou
@@ -2227,6 +2241,7 @@ mod tests {
             E::LifeGained { player: 0, amount: 1 },
             E::SpellCausedLifeGain { player: 0, spell: c, amount: 1 },
             E::EchoPaid { card_id: c, controller: 0 },
+            E::CumulativeUpkeepPaid { card_id: c, controller: 0 },
             E::StickerPlaced { card_id: c, player: 0 },
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },
@@ -2429,6 +2444,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::Bent(None)),
             K::Performed(crate::effect::KeywordAct::SpellCausedLifeGain),
             K::Performed(crate::effect::KeywordAct::EchoPaid),
+            K::Performed(crate::effect::KeywordAct::CumulativeUpkeepPaid),
             K::Performed(crate::effect::KeywordAct::StickerPlaced),
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
