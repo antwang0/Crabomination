@@ -239,7 +239,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   spells and say play or draw.
 - **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
 
-## Code audit, ten areas (2026-11-23) — open (sixteen fixed)
+## Code audit, ten areas (2026-11-23) — closed 2026-12-23
 
 ✅ Fixed the same day: the trample split, the keyboard selection eating
 mouse clicks (`kb_cursor::drop_kb_selection_on_mouse` + `PointerHovered`),
@@ -474,6 +474,16 @@ it says solved, or which checks the right play needed. Judged from the
 match's events (casts and their targets, attackers, blockers, activations)
 and the final board, so a rejected submission never counts. Harness:
 `--puzzle N`.
+
+## Opponent strength (2026-12-23) — shipped
+
+The menu's "Opponent: Easy / Medium / Hard" button (`menu::BotStrength`,
+saved as `gameplay.bot_strength`, default Hard) picks the bots of a local
+game: Hard is the search pilot, Medium the rule-based bot with the FRA
+fixes, Easy the same bot on `EvalWeights::baseline`. No bot searches in a
+pod, so Medium and Hard are one bot there and the button says so. Hints,
+spectated bot games and a LAN host's bot seats don't read it. The gaps
+between the three have not been measured.
 
 ## Post-game turning points (2026-11-15) — shipped
 

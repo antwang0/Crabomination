@@ -880,7 +880,13 @@ pub(crate) struct PodDecksButton;
 enum PodLabel {
     Size,
     Decks,
+    /// How strong the bots play ([`BotStrength`]); not only a pod's.
+    Strength,
 }
+
+/// Cycles the local bots' strength.
+#[derive(Component)]
+struct BotStrengthButton;
 
 #[derive(Component)]
 struct SpectateBotsButton;
@@ -1192,6 +1198,7 @@ fn spawn_menu(mut commands: Commands, ui_fonts: Res<UiFonts>) {
                     if native {
                         section(cols, &tf, "Play", |s| {
                             button(s, &tf, "Play vs Bot", BUTTON_PRIMARY_BG, PlayBotButton);
+                            pod_toggle(s, &tf, BotStrengthButton, PodLabel::Strength);
                             // Draft — the 8-seat booster draft for the
                             // selected format (Cube or SoS). Modern /
                             // Commander fall back to the Cube pool.
@@ -1465,6 +1472,7 @@ fn pod_toggle<M: Component>(
             Button,
             Node {
                 padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(RADIUS_BUTTON),
                 ..default()
             },
@@ -1699,9 +1707,14 @@ fn refresh_format_toggle_visuals(
 fn handle_pod_toggles(
     mut fields: ResMut<MenuFields>,
     size_q: Query<&Interaction, (Changed<Interaction>, With<PodSizeButton>)>,
+    strength_q: Query<&Interaction, (Changed<Interaction>, With<BotStrengthButton>)>,
+    mut store: ResMut<crate::config::ConfigStore>,
 ) {
     if size_q.iter().any(|i| *i == Interaction::Pressed) {
         fields.pod_size = next_pod_size(fields.pod_size);
+    }
+    if strength_q.iter().any(|i| *i == Interaction::Pressed) {
+        crate::config::update_store(&mut store, |c| c.gameplay.bot_strength = c.gameplay.bot_strength.next());
     }
 }
 
@@ -1725,6 +1738,10 @@ fn refresh_pod_options(
         let want = match which {
             PodLabel::Size => format!("Players: {}", fields.pod_size),
             PodLabel::Decks => crate::deck_picker::decks_summary(&fields.pod_decks, fields.pod_size),
+            PodLabel::Strength => {
+                let seats = if fields.format == MatchFormat::Commander { fields.pod_size } else { 2 };
+                store.0.gameplay.bot_strength.button_text(seats)
+            }
         };
         if text.0 != want {
             text.0 = want;
@@ -2089,7 +2106,8 @@ fn deal_inprocess_bot(world: &mut World, format: MatchFormat, deck: RematchDeck)
     world.insert_resource(deck);
     honest_for(format, &state);
     crate::scryfall::want_match_art(&state);
-    let occupants = local_occupants(server_seat, &state, format.is_limited());
+    let strength = world.get_resource::<crate::config::ConfigStore>().map_or(BotStrength::default(), |c| c.0.gameplay.bot_strength);
+    let occupants = local_occupants(server_seat, &state, format.is_limited(), strength);
     spawn_match_thread(move || {
         run_match_full(state, occupants, vec![], Some(sink_for_match));
     });
@@ -2121,11 +2139,12 @@ pub(crate) fn local_occupants(
     human: crabomination::server::SeatChannel,
     state: &GameState,
     limited: bool,
+    strength: BotStrength,
 ) -> Vec<SeatOccupant> {
     let n_seats = state.players.len();
     let fra = crabomination::fra_mode::is_fra_game(state);
     std::iter::once(SeatOccupant::Human(human))
-        .chain((1..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, limited))))
+        .chain((1..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, limited, strength))))
         .collect()
 }
 
@@ -2299,7 +2318,7 @@ pub(crate) fn host_lan_seats(
     }
     [SeatOccupant::Human(host), SeatOccupant::Human(joiner)]
         .into_iter()
-        .chain((2..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, false))))
+        .chain((2..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, false, BotStrength::Hard))))
         .collect()
 }
 
@@ -2947,7 +2966,7 @@ mod tests {
         assert_eq!(state.players[0].name, "Ann");
         assert_eq!(state.players[0].command.len(), 2, "Krark + Rograkh come back");
         let (seat, _client) = crabomination::server::seat_pair();
-        assert_eq!(local_occupants(seat, &state, false).len(), 3);
+        assert_eq!(local_occupants(seat, &state, false, BotStrength::Hard).len(), 3);
         // No deck: the stock Commander pod, still sized by the menu option.
         let stock_pod = build_local_match_state(MatchFormat::Commander, None, 2, PodDecks::default(), "Ann");
         assert_eq!(stock_pod.players.len(), 2);
