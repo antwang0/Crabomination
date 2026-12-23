@@ -63,7 +63,7 @@ use systems::input_guard::text_input_active;
 use systems::animate::{
     adjust_animation_speed, animate_combat_lurch, animate_draw_card,
     animate_mdfc_flip, animate_hand_slide,
-    animate_hover_lift, animate_play_card, animate_return_to_deck, animate_return_to_hand,
+    animate_hover_lift, animate_play_card, animate_fly_away, animate_return_to_hand,
     animate_reveal_peek, animate_send_to_graveyard, animate_tap, update_combat_lurch_targets,
     AnimationSpeed,
 };
@@ -423,6 +423,7 @@ fn main() {
                 layout_harness::stage_combat_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_decision_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::swing_life_for_screenshot.run_if(in_state(AppState::InGame)),
+                layout_harness::end_game_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::fire_impacts_for_screenshot.run_if(in_state(AppState::InGame)),
             )
                 .after(crate::net_plugin::poll_net),
@@ -434,6 +435,7 @@ fn main() {
         // tooltip closing), and before the UI lays the new rows out.
         .init_resource::<mana_text::PipImages>()
         .add_systems(PostUpdate, mana_text::sync_mana_text.before(bevy::ui::UiSystems::Prepare))
+        .add_systems(PostUpdate, keybinds::sync_key_hints.before(bevy::ui::UiSystems::Prepare))
         // A card focus dims fades its overlays with it, after their own
         // systems have painted them (`systems::focus`).
         .add_systems(PostUpdate, systems::focus::fade_card_overlays.before(bevy::ui::UiSystems::Prepare))
@@ -481,6 +483,7 @@ fn main() {
         .init_resource::<systems::keymap_panel::KeymapPanel>()
         .insert_resource(systems::match_history::MatchHistory::load())
         .init_resource::<systems::match_history::HistoryOpen>()
+        .init_resource::<systems::match_history::MatchFiled>()
         .add_systems(
             Update,
             (systems::match_history::handle_history_open, systems::match_history::sync_history_panel)
@@ -553,7 +556,9 @@ fn main() {
         // act a frame late, or on a press that had already been handled.
         .add_systems(
             PreUpdate,
-            systems::esc::compute_esc_focus.after(bevy::input::InputSystems),
+            systems::esc::compute_esc_focus
+                .after(bevy::input::InputSystems)
+                .after(systems::gamepad::PadKeys),
         )
         // The pause menu sits at both ends of the precedence: it closes
         // ahead of everything, and opens only on a press no open surface
@@ -586,7 +591,8 @@ fn main() {
         // panicked). The Undo button and `Z` ask for one.
         .add_systems(
             PreUpdate,
-            systems::takeback::apply_rewinds
+            (systems::takeback::apply_rewinds, systems::match_reset::drop_stale_pickers)
+                .chain()
                 .after(crate::net_plugin::poll_net)
                 .run_if(in_state(AppState::InGame)),
         )
@@ -626,7 +632,10 @@ fn main() {
         // Visual sync (after game logic)
         .add_systems(
             Update,
-            sync_game_visuals.after(GameLogicSet).run_if(in_state(AppState::InGame)),
+            (crate::card::sync_seat_scaffolding, sync_game_visuals, systems::game_ui::sync_permanent_faces)
+                .chain()
+                .after(GameLogicSet)
+                .run_if(in_state(AppState::InGame)),
         )
         // Keyboard selection marker — runs after sync so freshly-spawned
         // hand / bf entities exist; mirrors into `CardHovered` so the
@@ -680,7 +689,6 @@ fn main() {
             )
                 .run_if(in_state(AppState::InGame)),
         )
-        .add_systems(OnExit(AppState::InGame), systems::game_ui::life_ticker::reset_life_ticker)
         // HUD refresh (after game logic)
         .add_systems(
             Update,
@@ -726,7 +734,7 @@ fn main() {
                 animate_draw_card,
                 animate_hand_slide,
                 animate_play_card,
-                animate_return_to_deck,
+                animate_fly_away,
                 animate_send_to_graveyard,
                 animate_tap,
                 animate_reveal_peek,
@@ -1001,6 +1009,7 @@ fn main() {
             PreUpdate,
             systems::modal_keys::modal_keyboard_nav
                 .after(ui_button::update_interaction)
+                .after(systems::gamepad::PadKeys)
                 .run_if(in_state(AppState::InGame)),
         )
         .init_resource::<systems::puzzles::PuzzleRun>()
@@ -1080,9 +1089,14 @@ fn main() {
         .add_systems(
             OnExit(AppState::InGame),
             (
-                systems::game_over::cleanup_in_game_entities,
-                net_plugin::teardown_net_session,
-            ),
+                systems::match_history::file_on_leave,
+                (
+                    systems::game_over::cleanup_in_game_entities,
+                    net_plugin::teardown_net_session,
+                    systems::match_reset::reset_match_state,
+                ),
+            )
+                .chain(),
         )
         // Run after sync_game_visuals so SwapFrontMaterial markers
         // queued during the hand→battlefield transition land before
@@ -1237,22 +1251,16 @@ fn setup(
     gfx: Res<GraphicsConfig>,
     quality: Res<RenderQuality>,
 ) {
-    // Card meshes are spawned by `sync_game_visuals` from the first ClientView
-    // that arrives. Here we just initialize shared mesh/material assets and
-    // the always-present scaffolding: per-seat graveyard piles and one
-    // click-to-target zone per opponent. The demo state defines the seat
-    // count; for true multiplayer this will eventually come from the lobby.
-    let demo = crabomination::demo::build_demo_state();
-    let n_seats = demo.players.len();
-    let viewer_seat = 0;
+    // Cards are spawned by `sync_game_visuals` from the first ClientView that
+    // arrives, and each seat's pile and target marker by
+    // `sync_seat_scaffolding`. Here we just initialize the shared mesh and
+    // material assets.
     init_shared_assets(
         &mut commands,
         &mut meshes,
         &mut materials,
         &asset_server,
         quality.corner_segments(),
-        n_seats,
-        viewer_seat,
     );
     crate::systems::counter_coins::init_counter_coin_assets(&mut commands, &mut materials);
 

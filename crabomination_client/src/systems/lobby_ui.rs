@@ -13,11 +13,11 @@ use std::sync::Mutex;
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
-use crabomination::net::ClientMsg;
+use crabomination::net::{ClientMsg, LobbyFormat, LobbyInfo};
 #[cfg(not(target_arch = "wasm32"))]
 use crabomination::server::{tcp_client, ClientChannel};
 
-use crate::menu::{AppState, MatchFormat, PendingLobbyServer};
+use crate::menu::{AppState, PendingLobbyServer};
 use crate::net_plugin::{LobbyState, NetConnection, NetInbox, NetOutbox};
 use crate::theme::{self, HoverTint, UiFonts};
 
@@ -27,7 +27,10 @@ impl Plugin for LobbyUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LobbyCreateFormat>()
             .init_resource::<LobbyChatLog>()
-            .add_systems(OnEnter(AppState::Lobby), (connect_to_lobby_server, spawn_lobby_browser))
+            .add_systems(
+                OnEnter(AppState::Lobby),
+                (connect_to_lobby_server, start_on_the_menus_format, spawn_lobby_browser).chain(),
+            )
             .add_systems(OnExit(AppState::Lobby), despawn_lobby_browser)
             .add_systems(
                 Update,
@@ -144,9 +147,38 @@ struct LobbyPasteDeckButton;
 #[derive(Component)]
 struct LobbyStockDeckButton;
 
-/// The gamemode the Create button will use; cycled by the format button.
-#[derive(Resource, Default)]
-struct LobbyCreateFormat(MatchFormat);
+/// The format the Create button will use: the menu's to begin with
+/// ([`start_on_the_menus_format`]), cycled by the format button through what
+/// a lobby can play — not Sealed, which came out as a SoS game.
+#[derive(Resource)]
+struct LobbyCreateFormat(LobbyFormat);
+
+impl Default for LobbyCreateFormat {
+    fn default() -> Self {
+        Self(LobbyFormat::Modern)
+    }
+}
+
+fn next_format(format: LobbyFormat) -> LobbyFormat {
+    match format {
+        LobbyFormat::Modern => LobbyFormat::Cube,
+        LobbyFormat::Cube => LobbyFormat::Sos,
+        LobbyFormat::Sos => LobbyFormat::Commander,
+        LobbyFormat::Commander => LobbyFormat::Modern,
+    }
+}
+
+fn start_on_the_menus_format(fields: Option<Res<crate::menu::MenuFields>>, mut create: ResMut<LobbyCreateFormat>) {
+    if let Some(fields) = fields {
+        create.0 = fields.format().to_lobby_format();
+    }
+}
+
+/// "3/4 (2 bots)": the seats taken, and how many of those are bots.
+fn seats_line(info: &LobbyInfo) -> String {
+    let bots = if info.bots > 0 { format!(" ({})", crate::text::count(info.bots, "bot")) } else { String::new() };
+    format!("{}/{}{bots}", info.players + info.bots, info.capacity)
+}
 
 // ── Connect on enter ───────────────────────────────────────────────────────────
 
@@ -480,12 +512,6 @@ fn rebuild_lobby_list(
                     LobbyListRow,
                 ))
                 .with_children(|row| {
-                    let occupied = info.players + info.bots;
-                    let bot_note = if info.bots > 0 {
-                        format!(" ({} bot{})", info.bots, if info.bots == 1 { "" } else { "s" })
-                    } else {
-                        String::new()
-                    };
                     // Prefer the host's name; fall back to the lobby's own name.
                     let title = if info.host_name.is_empty() {
                         info.name.clone()
@@ -493,18 +519,11 @@ fn rebuild_lobby_list(
                         format!("{}'s lobby", info.host_name)
                     };
                     row.spawn((
-                        Text::new(format!(
-                            "{}  [{}]  {}/{}{}",
-                            title,
-                            info.format.label(),
-                            occupied,
-                            info.capacity,
-                            bot_note,
-                        )),
+                        Text::new(format!("{title}  [{}]  {}", info.format.label(), seats_line(info))),
                         tf(13.0),
                         TextColor(theme::TEXT_PRIMARY),
                     ));
-                    let full = occupied >= info.capacity;
+                    let full = info.players + info.bots >= info.capacity;
                     if !joined && !full {
                         row.spawn((
                             Node {
@@ -605,25 +624,12 @@ fn update_lobby_status(lobby: Res<LobbyState>, mut q: Query<&mut Text, With<Lobb
     let msg = if let Some(err) = &lobby.last_error {
         format!("⚠ {err}")
     } else if let Some((info, _slot)) = &lobby.joined {
-        let occupied = info.players + info.bots;
-        let bot_note = if info.bots > 0 {
-            format!(" + {}", crate::text::count(info.bots, "bot"))
-        } else {
-            String::new()
-        };
         let who = if info.member_names.is_empty() {
             String::new()
         } else {
             format!(" — {}", member_list(&info.member_names, &info.member_decks))
         };
-        format!(
-            "In lobby [{}] — waiting ({}/{}{}){}…",
-            info.format.label(),
-            occupied,
-            info.capacity,
-            bot_note,
-            who,
-        )
+        format!("In lobby [{}] — waiting, {}{who}…", info.format.label(), seats_line(info))
     } else {
         format!("{} open lobb{}", lobby.lobbies.len(), if lobby.lobbies.len() == 1 { "y" } else { "ies" })
     };
@@ -650,6 +656,7 @@ fn update_lobby_chat(
     mut inbox: ResMut<crate::net_plugin::ChatInbox>,
     mut log: ResMut<LobbyChatLog>,
     lobby: Res<LobbyState>,
+    binds: Res<crate::keybinds::Keybinds>,
     mut q: Query<&mut Text, With<LobbyChatText>>,
 ) {
     let changed = !inbox.0.is_empty();
@@ -668,7 +675,7 @@ fn update_lobby_chat(
         if !body.is_empty() {
             body.push('\n');
         }
-        body.push_str("(T to chat)");
+        body.push_str(&format!("({} to chat)", binds.label(crate::keybinds::Action::Chat)));
     }
     if text.0 != body {
         text.0 = body;
@@ -863,7 +870,7 @@ fn handle_lobby_deck_buttons(
             lobby.last_error = Some("set a deck file in the menu first".into());
             return;
         }
-        match std::fs::read_to_string(&path) {
+        match std::fs::read_to_string(crate::menu::resolve_deck_path((&path).into())) {
             Ok(decklist) => o.submit_msg(ClientMsg::SetLobbyDeck { decklist }),
             Err(e) => lobby.last_error = Some(format!("can't read {path}: {e}")),
         }
@@ -891,7 +898,7 @@ fn handle_lobby_buttons(
     spectate_q: Query<(&Interaction, &SpectateRowButton), Changed<Interaction>>,
 ) {
     if fmt_q.iter().any(|i| *i == Interaction::Pressed) {
-        create_format.0 = create_format.0.next();
+        create_format.0 = next_format(create_format.0);
     }
     if add_bot_q.iter().any(|i| *i == Interaction::Pressed)
         && let Some(o) = &outbox
@@ -913,7 +920,7 @@ fn handle_lobby_buttons(
     {
         o.submit_msg(ClientMsg::CreateLobby {
             name: format!("{} game", create_format.0.label()),
-            format: create_format.0.to_lobby_format(),
+            format: create_format.0,
         });
     }
     if refresh_q.iter().any(|i| *i == Interaction::Pressed)
@@ -968,7 +975,42 @@ fn watch_match_start(lobby: Res<LobbyState>, mut next_state: ResMut<NextState<Ap
 
 #[cfg(test)]
 mod lobby_deck_tests {
-    use super::member_list;
+    use super::*;
+
+    /// A bot takes a seat, and the count says so once ("3/4 + 2 bot" read as
+    /// five).
+    #[test]
+    fn a_bots_seat_is_counted_once() {
+        let mut info = LobbyInfo {
+            id: 1,
+            name: String::new(),
+            format: LobbyFormat::Commander,
+            host_name: "Ann".into(),
+            member_names: vec!["Ann".into()],
+            players: 1,
+            bots: 2,
+            capacity: 4,
+            member_decks: vec![None],
+            bot_seats: vec![],
+            server_bots: true,
+            volunteer_bots: false,
+        };
+        assert_eq!(seats_line(&info), "3/4 (2 bots)");
+        info.bots = 0;
+        assert_eq!(seats_line(&info), "1/4");
+    }
+
+    /// The format button never offers one a lobby can't play.
+    #[test]
+    fn the_format_button_goes_round() {
+        let mut format = LobbyFormat::Modern;
+        let mut seen = vec![];
+        for _ in 0..4 {
+            seen.push(format.label());
+            format = next_format(format);
+        }
+        assert_eq!((format, seen), (LobbyFormat::Modern, vec!["Modern", "Cube", "SoS", "Commander"]));
+    }
 
     #[test]
     fn member_list_names_each_submitted_deck() {

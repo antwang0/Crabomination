@@ -667,7 +667,9 @@ fn board_status_strip(
     if wont_untap && stun == 0 {
         parts.push("NoUntap".to_string());
     }
-    // Summoning sickness gets a board-visible tag — skipped when Haste lifts it.
+    // Summoning sickness gets a board-visible tag — skipped when Haste lifts
+    // it, and on another player's turn (the caller's check): it says "can't
+    // attack or tap", and there it read as "can't block".
     if summoning_sick && !keywords.contains(&Keyword::Haste) {
         parts.push("Zzz".to_string());
     }
@@ -676,6 +678,13 @@ fn board_status_strip(
         parts.push(strip);
     }
     parts.join(" ")
+}
+
+/// Does summoning sickness matter for `p` now? It stops attacks and taps
+/// (CR 302.6), so only on its controller's turn: on another player's, the
+/// tag sat on creatures that could block.
+fn shows_sick(cv: &crabomination::net::ClientView, p: &crabomination::net::PermanentView) -> bool {
+    p.summoning_sick && cv.active_player == p.controller
 }
 
 /// Whether `p` gets a status strip: creatures get the keyword/status strip;
@@ -741,7 +750,7 @@ pub fn sync_keyword_labels(
             });
             let mut strip = board_status_strip(
                 &p.keywords,
-                p.summoning_sick,
+                shows_sick(cv, p),
                 p.suspected,
                 goader_names.as_deref(),
                 p.detained,
@@ -1142,6 +1151,18 @@ mod tests {
         // Both statuses stack, suspected first.
         assert_eq!(board_status_strip(&[], true, true, None, false, None, None, &[], false, 0, 0, false, false, false, false), "Susp Zzz");
         assert_eq!(board_status_strip(&[], false, false, None, false, None, None, &[], false, 0, 0, false, false, false, false), "");
+    }
+
+    /// CR 302.6 — "Zzz" only on its controller's turn.
+    #[test]
+    fn sickness_shows_only_on_its_controllers_turn() {
+        let mut cv = crabomination::net::ClientView::default();
+        let mut card = crate::systems::counter_tooltip::tests::make_permanent_view(0, 2);
+        (card.summoning_sick, card.controller) = (true, 1);
+        cv.active_player = 1;
+        assert!(super::shows_sick(&cv, &card));
+        cv.active_player = 0;
+        assert!(!super::shows_sick(&cv, &card), "it can block");
     }
 
     #[test]

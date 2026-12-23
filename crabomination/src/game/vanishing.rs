@@ -20,6 +20,7 @@ impl GameState {
             let Some(c) = self.battlefield_find(*card_id) else { continue };
             if c.counter_count(CounterType::Time) > 0
                 || !c.definition.keywords.iter().any(|k| matches!(k, Keyword::Vanishing(_)))
+                || self.lost_all_abilities(c.id)
                 || out.iter().any(|t| t.source == c.id)
             {
                 continue;

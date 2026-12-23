@@ -95,10 +95,7 @@ pub fn update_attack_all_visibility(
         show(false);
         return;
     }
-    let your_seat = cv.your_seat;
-    let attacking_step =
-        cv.step == TurnStep::DeclareAttackers && cv.declares_attacks(your_seat);
-    if !attacking_step {
+    if !super::table_awareness::planning_attack(cv) {
         show(false);
         return;
     }
@@ -317,9 +314,10 @@ pub fn handle_export_keypress(
     // guard's third field would have made.
     debug_console: Res<crate::systems::debug_console::DebugConsoleState>,
     chat: Res<crate::systems::chat::ChatInputState>,
+    auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
     mut settings: ResMut<crate::systems::quality::SettingsOpen>,
 ) {
-    if state.active || debug_console.card_input_focused || chat.open {
+    if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused {
         return;
     }
     if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.export {

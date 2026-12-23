@@ -31,6 +31,14 @@
 //!                       source in response (CR 113.8)
 //!   meta_sweep blank    ... or though the source loses its abilities (CR 113.7a)
 //!   meta_sweep phased   a source that phased out is as one that left (CR 702.26d)
+//!   meta_sweep veiled   a face-down permanent is any other face-down permanent
+//!                       (CR 708.2a)
+//!   meta_sweep unveiled  ... and turned back up it is what it was (CR 708.8)
+//!   meta_sweep textless  one that lost all abilities is one with none printed
+//!                       (CR 613.1f)
+//!   meta_sweep landed   cast (X = 0) or played, a permanent enters as one put onto
+//!                       the battlefield does; "if you cast it" differs rightly
+//!   meta_sweep minted   a token copy enters and lives as the card does (CR 707.2)
 //!   meta_sweep theirs   seat 0's permanent changes nothing for seat 1's own
 //!                       board, turn, mana and combat: only a card that says
 //!                       "each", "opponent", "players" .. may (CR 109.5)
@@ -41,7 +49,7 @@
 //!   meta_sweep gone     ... nor one that was there and left, its triggers aside
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
-//! `meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
+//! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
 //! `+` the second); `DBG=1` prints the stack. A row is a lead, not a bug: a
 //! source that counts itself, sacrifices itself or puts a counter on itself
 //! differs rightly. A minute or two in a debug build.
@@ -208,6 +216,14 @@ fn bounce(g: &mut GameState, id: CardId) {
 
 /// Puts the card `id` onto the battlefield, its triggers onto the stack.
 fn arrive(g: &mut GameState, me: usize, id: CardId) -> Option<()> {
+    put(g, me, id)?;
+    // A Commander game holds an arrival's own trigger until the check after it.
+    g.check_state_based_actions();
+    g.battlefield_find(id).map(|_| ())
+}
+
+/// `arrive`, the check after it still to come.
+fn put(g: &mut GameState, me: usize, id: CardId) -> Option<()> {
     let to = crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::You, tapped: false };
     let ctx = EffectContext::for_spell(me, Some(Target::Permanent(id)), 0, 0);
     let events = g.resolve_effect(&Effect::Move { what: Selector::Target(0), to }, &ctx).ok()?;
@@ -618,6 +634,143 @@ fn clone(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     diff(run(false)?, run(true)?)
 }
 
+/// What `src` is now: its characteristics, or gone.
+fn portrait(g: &GameState, src: CardId) -> String {
+    let Some(c) = g.battlefield_find(src) else { return "src gone".into() };
+    let Some(cp) = g.computed_permanent(src) else { return "src out of play".into() };
+    let mut kw: Vec<String> = cp.keywords().iter().map(|k| format!("{k:?}")).collect();
+    kw.sort();
+    let mut ctr: Vec<String> = c.counters.iter().map(|k| format!("{k:?}")).collect();
+    ctr.sort();
+    format!("src p{} {}/{} {:?} {:?} {kw:?} {ctr:?} t{} d{}", c.controller, cp.power, cp.toughness, cp.card_types(), cp.colors, c.tapped as u8, c.damage)
+}
+
+/// The card printed without a word of text.
+fn blank_of(def: &CardDefinition) -> CardDefinition {
+    CardDefinition {
+        name: def.name,
+        cost: def.cost.clone(),
+        supertypes: def.supertypes.clone(),
+        card_types: def.card_types.clone(),
+        subtypes: def.subtypes.clone(),
+        color_indicator: def.color_indicator.clone(),
+        power: def.power,
+        toughness: def.toughness,
+        base_loyalty: def.base_loyalty,
+        defense: def.defense,
+        ..Default::default()
+    }
+}
+
+/// `def` against its stand-in, each made what `how` says, through `ev`.
+fn stands_for(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
+    let bear = catalog::grizzly_bears();
+    let blank = blank_of(def);
+    let run = |real: bool| {
+        let d = match how { "veiled" if !real => &bear, "textless" if !real => &blank, _ => def };
+        let mut b = with(d, ev);
+        let src = b.src;
+        match how {
+            "veiled" | "unveiled" => {
+                b.g.battlefield_find_mut(src)?.attached_to = None;
+                let gear = b.g.battlefield.iter().find(|c| c.definition.name == "Bonesplitter").map(|c| c.id);
+                if let Some(gear) = gear { b.g.remove_from_battlefield_to_exile(gear); b.g.exile.retain(|c| c.id != gear); }
+                if how == "veiled" || real { b.g.battlefield_find_mut(src)?.turn_face_down(); }
+                if how == "unveiled" && real { b.g.battlefield_find_mut(src)?.turn_face_up(); }
+            }
+            _ => upon(&mut b.g, b.me, src, Effect::LoseAllAbilities { what: Selector::Target(0), duration: crabomination::effect::Duration::Permanent }),
+        }
+        while !b.g.stack.is_empty() { b.g.stack.remove(0); }
+        b.g.battlefield_find_mut(src)?.add_counters(CounterType::PlusOnePlusOne, 1);
+        let done = after(&mut b, ev);
+        if !drain(&mut b.g) { return Some(vec!["stuck".into()]); }
+        let mut out = digest(&b.g, &b.seat, &[src]);
+        out.push(portrait(&b.g, src));
+        out.push(format!("done {}", done.is_some()));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// `fire`, or something done to the source itself.
+fn after(b: &mut Board, ev: &str) -> Option<()> {
+    let (src, foe) = (b.src, b.seat[1]);
+    let effect = match ev {
+        "gone" => Effect::Destroy { what: Selector::Target(0) },
+        "left" => Effect::Exile { what: Selector::Target(0) },
+        "shot" => Effect::DealDamage { to: Selector::Target(0), amount: crabomination::effect::Value::ONE },
+        "tapped" => Effect::Tap { what: Selector::Target(0) },
+        _ => return fire(b, ev).map(|_| ()),
+    };
+    let e = b.g.resolve_effect(&effect, &EffectContext::for_spell(foe, Some(Target::Permanent(src)), 0, 0)).ok()?;
+    b.g.dispatch_triggers_for_events(&e);
+    Some(())
+}
+
+/// The card resolves (or is played), or an effect puts it there.
+fn landed(def: &CardDefinition) -> Option<Vec<String>> {
+    let run = |cast: bool| {
+        let mut b = with(def, "etb");
+        for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+        if cast {
+            let play = if def.is_land() { GameAction::PlayLand(b.src) } else {
+                GameAction::CastSpell { card_id: b.src, target: None, additional_targets: vec![], mode: None, x_value: Some(0) }
+            };
+            b.g.perform_action(play).ok()?;
+        } else {
+            arrive(&mut b.g, b.me, b.src);
+        }
+        if !drain(&mut b.g) { return None; }
+        for p in &mut b.g.players { p.mana_pool = Default::default(); }
+        let mut out = digest(&b.g, &b.seat, &[b.src]);
+        out.push(portrait(&b.g, b.src));
+        out.push(format!("tapped {} lands {}", b.g.battlefield.iter().filter(|c| c.tapped).count(), b.g.battlefield.iter().filter(|c| c.definition.is_land()).count()));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// The card enters, or a token copy of it does; then `ev`.
+fn minted(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |token: bool| {
+        let b = base();
+        let mut g = b.g.clone();
+        g.decider = Box::new(Yes);
+        let model = g.add_card_to_battlefield(b.me, def.clone());
+        let known: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
+        let src = if token {
+            let mint = crabomination::effect::shortcut::token_copy_of(crabomination::effect::PlayerRef::You, crabomination::effect::Value::ONE, Selector::ExactObjects(vec![model]));
+            let e = g.resolve_effect(&mint, &EffectContext::for_spell(b.me, None, 0, 0)).ok()?;
+            g.dispatch_triggers_for_events(&e);
+            g.battlefield.iter().find(|c| !known.contains(&c.id) && c.is_token && c.definition.name == def.name)?.id
+        } else {
+            let c = g.add_card_to_hand(b.me, def.clone());
+            put(&mut g, b.me, c)?;
+            c
+        };
+        g.remove_from_battlefield_to_exile(model);
+        g.exile.retain(|c| c.id != model);
+        g.check_state_based_actions();
+        while let Some(i) = g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == model)) { g.stack.remove(i); }
+        let mut b = Board { g, me: b.me, src, seat: b.seat };
+        if !drain(&mut b.g) { return None; }
+        if ev != "etb" {
+            b.g.battlefield_find(src)?;
+            b.g.clear_sickness(src);
+            let _ = after(&mut b, ev);
+            if !drain(&mut b.g) { return None; }
+        }
+        let mut out = digest(&b.g, &b.seat, &[src]);
+        out.push(portrait(&b.g, src));
+        Some(out)
+    };
+    match (run(false), run(true)) {
+        (Some(a), Some(b)) => diff(a, b),
+        (None, None) => None,
+        (a, _) => Some(vec![format!("only {}", if a.is_some() { "card" } else { "token" })]),
+    }
+}
+
 /// The spell cast from the hand, and from exile by "you may cast that card".
 fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
@@ -944,6 +1097,10 @@ fn rotated(def: &CardDefinition, ev: &str, rot: usize) -> Option<Vec<String>> {
     Some(digest(&b.g, &b.seat, &[]))
 }
 
+thread_local! {
+    static EV: Vec<&'static str> = std::env::var("EV").map_or(vec![], |v| v.leak().split(',').collect());
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mode = a[1].clone();
@@ -952,13 +1109,27 @@ fn main() {
     let defs: Vec<_> = crabomination::catalog::sets::all_factories::all_catalog_card_factories().collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let runs = std::sync::atomic::AtomicUsize::new(0);
+    // `PART=1/4`: every fourth card, from the second.
+    let (part, parts) = std::env::var("PART").ok()
+        .and_then(|p| p.split_once('/').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
+        .unwrap_or((0usize, 1usize));
     std::thread::scope(|s| { for _ in 0..4 {
         std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || loop {
             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let Some(f) = defs.get(i) else { break };
+            if i % parts != part { continue; }
             let def = f();
             if only.as_ref().is_some_and(|o| !o.split('|').any(|o| o == def.name)) { continue; }
-            for ev in events() {
+            // The stand-ins differ at once or not at all: few events, one row a card.
+            let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted");
+            let evs = match mode.as_str() {
+                "minted" => vec!["etb", "gone", "upkeep"],
+                _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
+                _ => events(),
+            };
+            // `EV=o-attack,end`: these events instead.
+            let evs = EV.with(|e| if e.is_empty() { evs } else { e.clone() });
+            for ev in evs {
                 let perm = def.is_permanent();
                 if (ev != "self") && !perm { continue; }
                 if matches!(ev, "attack" | "damage") && !def.is_creature() && !def.is_aura() && !def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") { continue; }
@@ -967,7 +1138,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -989,13 +1160,20 @@ fn main() {
                         _ => deaf(&def, ev, &mode),
                     },
                     "asked" | "person" => asked(&def, ev, mode == "person"),
+                    "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
+                    "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },
+                    "landed" => if ev == "etb" && !def.is_aura() { landed(&def) } else { None },
+                    "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);
                         match (a, b) { (Some(a), Some(b)) => diff(a, b), (None, None) => None, (a, _) => Some(vec![format!("only {}", if a.is_some() { "0" } else { "2" })]) } }
                 }));
                 match r {
                     Ok(None) => {}
-                    Ok(Some(d)) => println!("{}\t{ev}\t{}", def.name, d.join(" ; ")),
+                    Ok(Some(d)) => {
+                        println!("{}\t{ev}\t{}", def.name, d.join(" ; "));
+                        if once { break; }
+                    }
                     Err(e) => println!("{}\t{ev}\tPANIC {}", def.name, e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
                 }
             }

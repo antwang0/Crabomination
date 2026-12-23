@@ -10,13 +10,15 @@ use crate::game::types::{GameAction, TurnStep};
 
 /// The declaration the current step waits for. One byte, written once a step:
 /// it fits `GameState`'s padding and is never in a cold group.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, serde::Serialize, serde::Deserialize)]
 pub struct Declaring(u8);
 
 impl Declaring {
     const NONE: Self = Self(0);
     /// The attack.
     const ATTACK: Self = Self(u8::MAX);
+    /// Nothing any more: the step's one attack is declared (CR 508.1).
+    const ATTACKED: Self = Self(u8::MAX - 1);
 
     /// `seat`'s blocks. Multiplayer games only.
     fn blocks(seat: usize) -> Self {
@@ -24,7 +26,7 @@ impl Declaring {
     }
 
     fn blocker(self) -> Option<usize> {
-        (self != Self::NONE && self != Self::ATTACK).then(|| usize::from(self.0) - 1)
+        (self != Self::NONE && self < Self::ATTACKED).then(|| usize::from(self.0) - 1)
     }
 }
 
@@ -41,8 +43,14 @@ impl GameState {
     /// The attack is declared, or passed on (an attack with nothing).
     pub(crate) fn attack_declared(&mut self) {
         if self.declaring == Declaring::ATTACK {
-            self.declaring = Declaring::NONE;
+            self.declaring = Declaring::ATTACKED;
         }
+    }
+
+    /// The step's one attack is in, with nothing or with creatures since gone.
+    /// A step set by hand never says so.
+    pub(crate) fn attack_is_in(&self) -> bool {
+        self.declaring == Declaring::ATTACKED
     }
 
     /// The declare blockers step of a multiplayer game begins: the first

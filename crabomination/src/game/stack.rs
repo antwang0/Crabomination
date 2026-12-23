@@ -7510,9 +7510,8 @@ impl GameState {
         // Shielded by Faith) counts, not just the printed keyword +
         // indestructible counter on the instance.
         let indestructible = cp
-            .map(|cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible))
-            .unwrap_or(false)
-            || c.is_indestructible();
+            .map_or_else(|| c.is_indestructible(), |cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible))
+            || c.counter_count(crate::card::CounterType::Indestructible) > 0;
         if indestructible {
             return false;
         }
@@ -8982,7 +8981,7 @@ impl GameState {
             let lock_auras: Vec<(CardId, CardId)> = self
                 .battlefield
                 .iter()
-                .filter(|a| a.definition.equipped_bonus.as_ref().is_some_and(|b| b.no_other_auras))
+                .filter(|a| a.definition.equipped_bonus.as_ref().is_some_and(|b| b.no_other_auras) && !self.lost_all_abilities(a.id))
                 .filter_map(|a| Some((a.id, a.attached_to?)))
                 .collect();
             self.battlefield
@@ -9480,6 +9479,7 @@ impl GameState {
         // Chosen) are abilities too, on a card that may have no statics.
         let own_flags_live = !self.lost_all_abilities(id);
         self.note_target_lki(id);
+        self.forget_host_if_stripped(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
             self.remove_from_combat(id);
@@ -9821,6 +9821,7 @@ impl GameState {
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
         self.note_target_lki(id);
+        self.forget_host_if_stripped(id);
         let Some(mut card) = self.battlefield.take_by_id(id) else {
             return events;
         };
@@ -9873,6 +9874,7 @@ impl GameState {
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
         self.note_target_lki(id);
+        self.forget_host_if_stripped(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             // CR 400.7 / 607 — the permanent's old exile links (a card cast
             // out of an exile pile) are not the new exile's.

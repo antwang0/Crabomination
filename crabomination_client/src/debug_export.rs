@@ -280,6 +280,7 @@ mod tests {
             combat_damage_prevented_this_turn: false,
             permanents_enter_tapped_this_turn: false,
             shared_team_turns: false,
+            turn_order_reversed: false,
             attack_tax_this_turn: 0,
             turn_effects: Vec::new(),
             block_tax_this_turn: 0,

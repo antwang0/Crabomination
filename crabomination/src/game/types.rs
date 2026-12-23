@@ -3623,6 +3623,9 @@ pub enum GameError {
     /// CR 508.1 / 509.1 — nobody acts in a declaration step before it is made.
     #[error("Declare attackers or blockers first")]
     DeclareFirst,
+    /// CR 508.1 — attackers are declared once, as the step begins.
+    #[error("Attackers are already declared this step")]
+    AttackersAlreadyDeclared,
     /// CR 300.2a — a land card (even one that's also an artifact) is played,
     /// not cast.
     #[error("A land can only be played, not cast")]
