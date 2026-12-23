@@ -105,8 +105,8 @@ Rules the bot falls back on:
     predicted the result better (Brier 0.161 against 0.188). Low: averaging both seats' reads (`-ts`) cancels a uniform optimism
     exactly, and it gated flat (49.3 / 50.8). Only a bias that differs by position could still matter (C34, D39).
 35a. The playouts never cast a trick that does more than +X/+X (Tethermage's Advantage, Academic Ascent, Charge the Sanctum; in 134 of
-    the 200 recorded decks), so the search values attacks and blocks as if nobody had one. Found by a puzzle. **Built, off** (`-rx`),
-    being priced (ML_NOTES x72).
+    the 200 recorded decks), so the search values attacks and blocks as if nobody had one. Found by a puzzle. **Built, off** (`-rx`):
+    +5.2 +- 3.3 points a changed answer at 926 recorded spots, some 0.4 a game, so it is in x68's bundle (ML_NOTES x72).
 36. A cheaper attack picker that gives the same answer: attacks are 40-53 % of the rollouts' work. Low: cheaper picks deep in a rollout
     were gated and lost (x53, 48.2 and 49.1), and twice the rollouts is worth only about 0.6 points (33).
 

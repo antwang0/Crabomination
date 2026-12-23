@@ -12233,6 +12233,10 @@ under x69's rule. The spots were first one in eight of all play. Stopped after 1
 all 12,383 would read a game's worth to +-3 points. Now every attack and block where the seat holds one of the three tricks and the lands
 for it (`corpus_regret --classes "attack;block" --holding "..." --one-in 1`), the same bar.
 
+**Priced: +5.17 +- 3.28 points a changed answer**, 101 of the 926 spots (99 of them attacks), 0.8 such spots a game a seat, so about
++0.4 +- 0.3 points of win chance a game. The lower bound is above 0, so `-rx` is in x68's bundle, before any game of it. The scored bot plays
+both seats of the pricing and casts these tricks itself, which favours attacks that count on one.
+
 The whole set (135 items, 3 repeats): 119.0 before the day's fixes, 123.7 in the app now, 124.3 with x68's bundle. Worse than before the
 fixes: the trick above, and holding a counterspell up over a two- or three-drop (0.67 and 1.00 to 0). The second is `-wl-hm1` (alone 0.2
 of 2, no switch 1.5, every other fix alone 1.0-1.5): the FRA nets read those two positions, of other sets' cards, at 0.03-0.06, where a
@@ -12241,7 +12245,7 @@ from 0.2 to 0.8, where games are decided, cutting it would change it by a fifth 
 
 *Cost of the playouts' bots* (CPU of the 42 FRA puzzles, 2 repeats at 256 rollouts): base 23.3 s, `-rx` 23.5, `-rh` 65.2, `-rh-rx` 67.1;
 37, 38, 38 and 38 of 42 solved. So the scored bot in the playouts is 2.8 times the CPU on these small boards, not the old 33 times. `-rx` and
-`-rh` are registered as x69 screens; `-rh` has to read 52.0 at equal rollouts to be worth a match at equal time.
+`-rh` were registered as x69 screens (`-rx` no longer needs its own); `-rh` has to read 52.0 at equal rollouts to be worth a match at equal time.
 
 `fra_a_body_and_the_trick` traced: the client casts the Keeper and blocks one attacker, and nothing asks about Icy Reception after blocks.
 Not worth a rule: over the 600 recorded games a seat was dead to the unblocked attackers after blocks 561 times (`corpus_regret --dying`),

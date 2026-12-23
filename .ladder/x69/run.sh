@@ -4,6 +4,7 @@
 #   NEW=rk-rt  the playouts' bot casts its best card and keeps flash creatures for the other player's turn
 #   NEW=lh8    from turn 14 on, playouts run eight turns instead of three
 #   NEW=rx     the playouts cast tricks that do more than +X/+X (registered 2026-12-23 23:46 UTC, before any game; +1 % time)
+#              Not to be played: its price cleared the bar at 926 recorded spots, so it is in x68's bundle.
 #   NEW=rh     the scored bot plays the playouts (same time; 2.8 times the CPU a rollout, so it has to win clearly at equal rollouts)
 # Each against the client's FRA pilot at 64 rollouts, twelve cells of 10 games x 12 decks (1,440 games, about +-2 points):
 #   rk-rt 6904 7010 7112 7214 7316 7402 7518 7624 7720 7826 7912 8018 | lh8, rx and rh the same seeds. rh needs pooled >= 52.0.
