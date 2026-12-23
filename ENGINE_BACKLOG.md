@@ -936,10 +936,43 @@ Claimed: pod seeds 33160-33199.
 Claimed: pod seeds 33360-33399; new `meta_sweep` relations (a copy against its model, a face-down card turned up, a card cast again); the two-hundred-second's
 OPEN rows (The Dalek Emperor's "you", Ghostly Flicker's simultaneous return, exile links through a blink with a leaves trigger).
 
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-third, `01WRuXc4Bu` routine) — the two-hundredth's OPEN rows, the last missing cards
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-third, `01WRuXc4Bu` routine) — "you" on a permanent is its controller
 
-Claimed: pod seeds 33320-33359; every OPEN row of the two-hundredth (Weftwalking .. Binding Negotiation, the Shards Heralds, Winter's Chill, Talruum
-Piper); card files `decks::cmdr_dec23_d` ..
+The two-hundred-fourth (`53bb788`) read the same strip class the same morning; the two fixes merged into one set of helpers.
+Claimed: pod seeds 33320-33359; card file `decks::cmdr_dec23_d`.
+
+- ✅ **Engine, CR 109.5 — a static that says "you" is asked from its controller's seat, not from the player it is being applied to.** An opponent's
+  Dryad of the Ilysian Grove made *your* lands every type (`land_type_granters` carries the controller now), Stasis-shaped untap locks
+  (`PreventUntap(EachPermanent)`) read "you" and "this" off the untapping player, and four cards spoke of the active player: Moderation, Yawgmoth's
+  Agenda, Nikya of the Old Ways, Forethought Amulet (`StaticEffect::CapSpellDamageToYou`).
+- 💡 **`meta_sweep theirs` / `own`: put the card under seat 0 and play seat 1's (seat 0's) own turn beside it.** A `theirs` row whose text speaks only
+  of "you" is a bug (485 rows, all read); an `own` row whose text speaks only of opponents is one.
+- ✅ **Engine, CR 508.1d — no requirement binds an attack that costs a sacrifice, a bounce or a tapped creature**, as none binds a mana tax (a goaded
+  Leviathan), **nor one Peace Talks forbids** (a Juggernaut left every declaration illegal, the empty one too). Both were pod `REJECT` lines.
+- ✅ **Engine, CR 113.10b / 613.1f — a permanent that lost its abilities does nothing.** Some 25 readers took its printed list as it stood: Omniscience,
+  Yawgmoth's Agenda, flashback and free-cast grants, Llawan, Trouble in Pairs, Gandalf's doubling, combat shields (Statecraft, Dolmen Gate), Inquisitor's
+  Flail, Topography Tracker, Rod of Absorption, and everything an Equipment or a soulbond half lends (Neko-Te, Necrosynthesis, Viridian Longbow,
+  Deadeye Navigator). **⚠ Read a permanent through `live_statics` / `live_triggers` / `live_bonus`**; `scripts/audit_stripped_reads.py` gates it.
+- 🔎 **`meta_sweep muted` / `masked` / `gone`** (stripped, face down, left): each must change neither turn and hear no event. All three clean now; what
+  `muted` still prints is an effect that starts in layer 4 and so outlives the strip (Titania's Song, Oni Possession, Ygra; CR 613.6).
+- ✅ **Cards, CR 708.5 —** Lens of Clarity and Lumbering Laundry never showed a face-down creature (`MayLookAtTheirFaceDownCreatures`).
+- ✅ **Engine, CR 702.56a — `CastSpellReplicate` with no replicate cost is refused**: it made free copies of any spell.
+- ✅ **Engine, for the cards below:** a target slot inside a board filter is bound as the board is read (`resolve_target_slots`); nine filters, four
+  counters, five statics (`AlternativeCostForFilter`, `PreventDamageToAttached`, `PreventThisDamageToMatching`, `SacrificedToSaveAttached`,
+  `FirstSpellOnOwnTurnFree`), `Keyword::CantCrew`, `DelayedTriggerKind::WhenYouLoseSource`, `MayPlayDuration::TurnsSourceAttacks`.
+- ✅ **102 cards** (`decks::cmdr_dec23_d`), and of the two-hundredth's OPEN rows: Weftwalking, Lost in Thought, Binding Negotiation, the five Shards
+  Heralds, Magnetic Mountain. Winter's Chill and Talruum Piper were there already.
+- ✅ **Bots and persons, pods:** a seat whose pick left a "must be blocked" attacker alone sends it a blocker instead of losing every block
+  (`declaration_repair::obliged_block`, CR 509.1c); a tapped source is refused before its sacrifice or X is asked for (CR 602.2b, Phyrexian Tower).
+- ⚠ **`MayDo` around something a seat wants makes a headless seat decline it** (Binding Negotiation's discard): offer the choice as modes with the wanted
+  one first.
+- **OPEN:** Light Up the Night's flashback, Scab-Clan Giant's random fight, Titania's Song's last turn, North Star, Altar of the Lost, Close
+  Encounter's warped card, Wickerwing Effigy's Bird; about 100 Commander-legal cards, sticker and attraction cards aside.
+@GATES@
+
+### The Commander NEXT's line 5β′ as `01WRuXc4Bu` (two-hundred-third) found it (moved verbatim, 2026-12-23)
+
+5β′. **Gates (two-hundred-second, `01WRuXc3mB`):** suite 32,307 / 0 / 16 strict on the merged tip (⚠ `--build-jobs 2`: beside another build its compile is a memcg OOM that reads as "could not compile"); `--bench` 194,086, pools fixed / cube / sos 499,324 / 751,646 / 463,150 unchanged, **`sealed` 1,066,512 now**; pods 33280-33285, 3,780 games, 0 panics, all decided. Instructions +0.18 .. +0.30 % (PERF). Next seed: claim past 33359.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-second, `01WRuXc3mB` routine) — what left and came back is a new object
 
