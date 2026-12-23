@@ -1038,11 +1038,14 @@ Claimed: pod seeds 33400-33439.
 - ✅ **`GameState` under its size cap again** (`cow::tests::game_state_stays_small`, red since `c25656b`): Second Guess's spell id is on its caster (`Player::cast_turns_second_spell`).
   ⚠ That guard is in the *engine's* lib tests, which a `crabomination_tests` run alone doesn't touch.
 
-**Gates:** `crabomination_tests` 30,613 / 0 / 1 strict on this run's closing engine, before its last merge (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 1,902 / 1 / 15,
-the one the size cap above, fixed and passing since. After the last merge (`f9383cc`) only 341 related tests and the release typecheck were run. Release-fast at `f4cd712`: `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube /
-sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 (were 499,324 / 752,312 / 463,138 / 1,066,464: CR 109.2 and the neighbours' rulings, not bisected). Speed was **not** measured against
-the engine before this run. Pods 33400-33407, 2-8 seats, plain / concede / 2 and 4 persons with fuzz: 17,600 games, **0 panics**, two draws (Descent into Avernus both). `REJECT`s left: one menace block in
-33406; Runed Arch's 63 in 33407 are fixed since. Clippy (nightly, client excluded): two stack-size estimates. 33408-33439 released.
+- ✅ **Engine, CR 509.1b / 509.1c — a Lure nothing may legally block binds nobody** (every format): menace with "can't be blocked by more than one creature" (Jaheira under You Look Upon the
+  Tarrasque and Alpha Authority) had every declaration refused, the empty one too; a bot passed on, a person would have been stuck. Found reading 33406's one `REJECT`.
+
+**Gates:** `crabomination_tests` 30,622 / 1 / 1 strict on the closing engine (precon long pole excluded; goldens and pod digests unchanged; the one, two new cards' color identity, came with a merge and was fixed upstream in `7f3e70b`; with that merged, a subset re-run); the other crates (client excluded) 1,902 / 1 / 15 before the last merge, the one
+the size cap above, fixed and passing since. Release-fast at `d21df5b` (all but that last block fix): `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 /
+1,066,146 (were 499,324 / 752,312 / 463,138 / 1,066,464: CR 109.2 and the neighbours' rulings, not bisected). Speed was **not** measured against the engine before this run. Pods 33400-33411, 2-8 seats, plain /
+concede / 2 and 4 persons with fuzz: 28,210 games, 8,540 of them on `d21df5b`, **0 panics**, three draws (Descent into Avernus all). No prompt `REJECT` left; one `DeclareAttackers([])` refused with one creature able (33409, 4 seats, t14,
+unread). Clippy (nightly, client excluded): two stack-size estimates. 33412-33439 released.
 
 ### The Commander NEXT's line 3β′ as `01WRuXc3bw` (two-hundred-fifth) found it (moved verbatim, 2026-12-23)
 
