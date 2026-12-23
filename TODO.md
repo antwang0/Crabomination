@@ -384,7 +384,7 @@ client and upkeep items while the gates run. Tick a line here when it lands.
 - Bot, duels (1-10 are `EvalWeights::play_fixes`, ladder suffix `-pf`; ON for the client and the lobby, ML_NOTES "x63 gate": FRA 54.4 / 52.6, SOS 54.4): [x] 1 loyalty X copies · [x] 2 targeting rules for the rollout bot · [x] 3 pumps held until blocks, none that can't matter · [x] 4 best
   graveyard card · [x] 5 own buffs on opposing creatures · [x] 6 big attackers into small deathtouch · [x] 7 trample in the lethal-over-walkers
   read · [x] 8 all-out / walker attacks and every blocker offered · [x] 9 first strike, haste, token sacrifices, surveilled lands · [x] 10 flash
-  timing, unplayed lands, auto-tap · [x] 11 `-wl`, FRA only · [ ] 12 anchor margin 0.05 with exceptions
+  timing, unplayed lands, auto-tap · [x] 11 `-wl`, FRA only · [x] 12 anchor margin 0.05 with exceptions (ON, ML_NOTES x64: FRA 52.5 / 51.6, SOS 52.4)
 - Rules: [x] 13 declarations first in duels, and one attack a step (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
 - Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
   re-rate the FRA cards (proposal only)

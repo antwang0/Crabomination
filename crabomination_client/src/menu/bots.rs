@@ -210,6 +210,8 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
         // fixes, and in FRA playing on in a lost position.
         let cfg = cfg.with_play_fixes();
         let cfg = if fra { cfg.with_wins_only_discount() } else { cfg };
+        // 2026-12-23 (ML_NOTES x64): the search overrules the rules at 0.05.
+        let cfg = cfg.with_small_margin();
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg
