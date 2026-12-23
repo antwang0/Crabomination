@@ -229,9 +229,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **One settings panel.** Seen: the in-game Esc panel has speed, quality,
   UI size, colors, take-backs; sound volume, reduced motion, the win meter and the
   shortcuts list are main-menu only.
-- **Body text.** Seen: Mirano Extended Light at 12-14 px for the log, hints
-  and prompts, and inactive phase names in dim grey on dark. A regular-weight
-  text face for body copy; Mirano for titles.
+- ✅ **Body text** — see "Text font" below.
 - **Small windows.** Seen at 1280x720: the hint panel's last line runs off
   the bottom edge; a duel hand shows its top half only; in a pod the P/T
   chips are as big as the cards (chips don't scale with card size).
@@ -743,8 +741,31 @@ Two switches, in Settings and in the Esc menu (`GameplayConfig::color_blind`,
 - Changing a switch repaints what is on screen (`apply_color_mode`).
 
 The standard look is unchanged. Harness: `--color-blind`, `--high-contrast`.
-⏳ P/T badges are colored numbers in the thin UI font, pale at a small size in
-any mode; see "Body text" above.
+
+## Text font (2026-12-23) — shipped
+
+Everything that is read is Inter Medium (`UiFonts::tf`), P/T, life, damage and
+counts are Inter Bold (`UiFonts::number`), and headings stay in Mirano
+(`UiFonts::title`: gold headings of a screen, a panel or a dialog, the phase
+banner). Card names and text on drawn faces are Inter too.
+
+- Inter is about a fifth narrower than Mirano at the same size with bigger small
+  letters, so nothing in the UI is under 12 px now but a buried stack entry's
+  tag (11) and labels sized to a card on the table.
+- Digits are all one width, so a changing number doesn't move its neighbours.
+  Inter's own feature for that also widens hyphens and colons; the build script
+  cuts it down to digits.
+- `scripts/ui_fallback_fonts.py --text DIR` builds both files (npm `inter-ui`,
+  SIL OFL 1.1, `assets/fonts/Inter-OFL.txt`): Latin with accents, Greek,
+  Cyrillic, and the symbols the source uses that Inter has. The rest still come
+  from the Noto subsets.
+- The F1 list scrolls in a window too short for it.
+- ⏳ In a window 640 high, the hint under the buttons runs off the bottom (it did
+  before).
+
+Found on the way and fixed: **Medium quality, the default, quit at the first
+frame on a driver without 2x MSAA** (a software renderer; browsers promise only
+1x and 4x). It takes 4x there (`render_quality::MsaaSupport`).
 
 ## Draft pick help (2026-11-15) — shipped
 

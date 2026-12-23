@@ -446,7 +446,7 @@ fn curve(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                     ..column(2.0)
                 })
                 .with_children(|bar| {
-                    bar.spawn((text(f, "", 11.0, theme::text_body()), Says::CurveCount(value)));
+                    bar.spawn((text(f, "", 12.0, theme::text_body()), Says::CurveCount(value)));
                     bar.spawn((
                         Node {
                             width: Val::Px(22.0),
@@ -469,7 +469,7 @@ fn curve(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                         justify_content: JustifyContent::Center,
                         ..default()
                     })
-                    .with_child(text(f, value_label(value), 11.0, theme::text_secondary()));
+                    .with_child(text(f, value_label(value), 12.0, theme::text_secondary()));
             }
         });
     });
@@ -1018,7 +1018,7 @@ fn card_row(
         ))
         .with_child((text(f, name, 12.5, theme::TEXT_PRIMARY), TextLayout::no_wrap()));
         if let Some(cost) = card.map(|c| c.cost.as_str()).filter(|c| !c.is_empty()) {
-            r.spawn(mana_text(cost, 11.0, theme::text_body()));
+            r.spawn(mana_text(cost, 12.0, theme::text_body()));
         }
         r.spawn(row(0.0)).with_children(|r| {
             if !pooled {

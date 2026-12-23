@@ -441,7 +441,7 @@ fn build_picker_ui(
                 .with_children(|hdr| {
                     hdr.spawn((
                         Text::new("Card Audit"),
-                        tf(22.0),
+                        ui_fonts.title(22.0),
                         TextColor(theme::ACCENT_GOLD),
                     ));
                     hdr.spawn((

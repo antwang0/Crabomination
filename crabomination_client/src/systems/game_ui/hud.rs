@@ -644,7 +644,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     ));
                     p.spawn((
                         Text::new("nothing to take back"),
-                        tf(10.0),
+                        tf(12.0),
                         TextColor(theme::text_muted()),
                         crate::systems::takeback::UndoButtonCaption,
                     ));

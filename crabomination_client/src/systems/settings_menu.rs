@@ -134,7 +134,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
     commands.entity(panel).with_children(|p| {
         p.spawn((
             Text::new("Settings"),
-            tf(22.0),
+            ui_fonts.title(22.0),
             TextColor(theme::ACCENT_GOLD),
             Node { align_self: AlignSelf::Center, ..default() },
         ));
@@ -176,7 +176,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
         }
         p.spawn((
             Text::new("Changes apply immediately and persist to config.toml"),
-            tf(11.0),
+            tf(12.0),
             TextColor(theme::text_muted()),
             Node { align_self: AlignSelf::Center, ..default() },
         ));

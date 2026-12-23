@@ -231,7 +231,7 @@ pub fn sync_pt_labels(
                 PtLabel(id),
                 crate::systems::focus::CardOverlay(id),
                 Text::new(lead.0),
-                ui_fonts.tf(16.0),
+                ui_fonts.number(16.0),
                 // Each run in its stat's tone, on a white background that
                 // mirrors the printed P/T box.
                 TextColor(lead.1),
@@ -257,7 +257,7 @@ pub fn sync_pt_labels(
             ))
             .with_children(|badge| {
                 for (body, tone) in [slash, tail] {
-                    badge.spawn((TextSpan::new(body), ui_fonts.tf(16.0), TextColor(tone)));
+                    badge.spawn((TextSpan::new(body), ui_fonts.number(16.0), TextColor(tone)));
                 }
             });
     }

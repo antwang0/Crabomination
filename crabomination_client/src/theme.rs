@@ -17,19 +17,26 @@ use bevy::text::{FontFeatureTag, FontFeatures};
 
 // ── Fonts ────────────────────────────────────────────────────────────────────
 
-/// Path to the single UI font. All HUD/menu/modal text uses this.
-pub const FONT_PATH: &str = "fonts/MiranoExtendedFreebie-Light.ttf";
+/// The text font: everything that is read, and every number. Inter Medium,
+/// cut down by `scripts/ui_fallback_fonts.py` (SIL OFL 1.1,
+/// `fonts/Inter-OFL.txt`).
+pub const FONT_PATH: &str = "fonts/Inter-Medium.subset.ttf";
+
+/// Inter Bold with the characters of a number and no others, for the numbers
+/// a game turns on ([`UiFonts::number`]). Anything else in such a text comes
+/// from the text font.
+pub const NUMBER_FONT_PATH: &str = "fonts/Inter-Bold.numbers.ttf";
+
+/// The headings' font ([`UiFonts::title`]): wide and thin, so it wants size
+/// and few words.
+pub const TITLE_FONT_PATH: &str = "fonts/MiranoExtendedFreebie-Light.ttf";
 
 /// Tabular (uniform-width) figures for HUD numbers. This game changes numbers
 /// in place constantly — life totals, P/T, counters, mana, timers — and with
 /// proportional digits each change reflows the text node's width, jittering
 /// neighbours. `tnum` keeps every digit the same advance width so a `20 → 9 →
-/// 19` swing doesn't shift layout.
-///
-/// NOTE: this is an OpenType *font* feature — it only takes effect if the
-/// active font ships a `tnum` table. The bundled `MiranoExtendedFreebie-Light`
-/// currently exposes only `kern`, so this is **inert until a tnum-capable font
-/// is used**; the hook lives here so it activates automatically on a font swap.
+/// 19` swing doesn't shift layout. The font has to have the feature: the text
+/// font does (a test holds it to that), the title font doesn't.
 fn ui_font_features() -> FontFeatures {
     FontFeatures::builder()
         .enable(FontFeatureTag::TABULAR_FIGURES)
@@ -38,12 +45,12 @@ fn ui_font_features() -> FontFeatures {
 
 /// The symbol fallbacks, in the order a missing glyph is looked for.
 ///
-/// The UI font has 13 of the ~80 non-ASCII symbols the HUD, log and menus use
-/// (☠ OUT, 👑, ▶ in the turn order, ♥ ✋ ⚔ on the player rows, the log's
-/// ▼ ▲ ✖ glyphs, ─ in its turn dividers …), and Bevy's shaper (parley) only
-/// falls back to fonts it has been told about — system font discovery is off
-/// — so every other one drew as an empty box. These are Noto subsets holding
-/// exactly the glyphs the source uses, built by `scripts/ui_fallback_fonts.py`
+/// The text font has about a third of the ~90 non-ASCII symbols the HUD, log
+/// and menus use, not ☠ OUT, 👑, ✋ and ⚔ on the player rows, or ─ in the log's
+/// turn dividers, and Bevy's shaper (parley) only falls back to fonts it has
+/// been told about (system font discovery is off), so those would draw as an
+/// empty box. These are Noto subsets holding
+/// the glyphs the source uses, built by `scripts/ui_fallback_fonts.py`
 /// (SIL OFL 1.1, `fonts/fallback/OFL.txt`); the emoji come from the
 /// monochrome Noto Emoji, so they tint with the text like everything else.
 pub const FALLBACK_FONT_PATHS: [&str; 4] = [
@@ -53,17 +60,29 @@ pub const FALLBACK_FONT_PATHS: [&str; 4] = [
     "fonts/fallback/NotoEmoji.subset.ttf",
 ];
 
-/// Loaded handles for the UI font. Insert at startup, then accept
-/// `Res<UiFonts>` in any UI setup system and call `ui_fonts.tf(size)`
-/// instead of constructing `TextFont` directly.
-#[derive(Resource, Clone)]
+/// Loaded handles for the UI fonts. Insert at startup, then accept
+/// `Res<UiFonts>` in any UI setup system and call `ui_fonts.tf(size)`, or
+/// `title(size)` for a heading, instead of constructing `TextFont` directly.
+#[derive(Resource, Clone, Default)]
 pub struct UiFonts {
     pub sans: Handle<Font>,
+    pub title_face: Handle<Font>,
+    pub number_face: Handle<Font>,
     /// [`FALLBACK_FONT_PATHS`], held so they stay loaded.
     pub fallbacks: Vec<Handle<Font>>,
 }
 
 impl UiFonts {
+    /// The heading of a screen, a panel or a dialog.
+    pub fn title(&self, size: f32) -> TextFont {
+        TextFont { font: self.title_face.clone().into(), font_size: FontSize::Px(size), ..default() }
+    }
+
+    /// P/T, life, damage, and a counter's or a pile's count.
+    pub fn number(&self, size: f32) -> TextFont {
+        TextFont { font: self.number_face.clone().into(), ..self.tf(size) }
+    }
+
     /// Build a `TextFont` using the project's standard font at `size` px.
     pub fn tf(&self, size: f32) -> TextFont {
         TextFont {
@@ -88,7 +107,9 @@ impl bevy::app::Plugin for UiFontsPlugin {
         let server = app.world().resource::<AssetServer>();
         let font = server.load(FONT_PATH);
         let fallbacks = FALLBACK_FONT_PATHS.iter().map(|p| server.load(*p)).collect();
-        app.world_mut().insert_resource(UiFonts { sans: font, fallbacks });
+        let title_face = server.load(TITLE_FONT_PATH);
+        let number_face = server.load(NUMBER_FONT_PATH);
+        app.world_mut().insert_resource(UiFonts { sans: font, title_face, number_face, fallbacks });
         app.add_systems(bevy::app::Update, update_hover_tint);
         app.add_systems(
             bevy::app::PostUpdate,
@@ -102,10 +123,12 @@ impl bevy::app::Plugin for UiFontsPlugin {
 /// or, alone, Common — Unknown and Inherited cover the rest. Greek is for
 /// the Phyrexian mana pip's Φ, which is a letter, not a symbol: its glyph
 /// was in Noto Sans Math and it still drew as a box until Greek runs
-/// were pointed at the fallbacks too.
-const FALLBACK_SCRIPTS: [&str; 5] = ["Latn", "Zyyy", "Zzzz", "Zinh", "Grek"];
+/// were pointed at the fallbacks too. Cyrillic is for a player's name in a
+/// heading, whose font has Latin only.
+const FALLBACK_SCRIPTS: [&str; 6] = ["Latn", "Zyyy", "Zzzz", "Zinh", "Grek", "Cyrl"];
 
-/// Point parley's fallback lookup at [`FALLBACK_FONT_PATHS`] once they are
+/// Point parley's fallback lookup at the text font (for a heading or a number) and then
+/// [`FALLBACK_FONT_PATHS`] once they are
 /// in the font collection, and again whenever the collection is rebuilt
 /// (Bevy clears it when any font asset is removed). Text laid out before
 /// that is marked changed so it re-shapes with the symbols in.
@@ -117,8 +140,8 @@ pub fn register_symbol_fallbacks(
 ) {
     use parley::fontique::Script;
     let Some(ui_fonts) = ui_fonts else { return };
-    let mut families = Vec::with_capacity(ui_fonts.fallbacks.len());
-    for handle in &ui_fonts.fallbacks {
+    let mut families = Vec::with_capacity(ui_fonts.fallbacks.len() + 1);
+    for handle in std::iter::once(&ui_fonts.sans).chain(&ui_fonts.fallbacks) {
         // Bevy registers each font asset under an alias of its id.
         let Some(font) = fonts.get(handle) else { return };
         let Some(id) = font_cx.collection.family_id(&font.alias) else { return };
@@ -561,8 +584,19 @@ mod tests {
         assert_eq!(pulse_scale(PULSE_SECS * 3.0), 1.0);
     }
 
-    use super::{FALLBACK_FONT_PATHS, FALLBACK_SCRIPTS, FONT_PATH, PULSE_SECS, pulse_scale};
+    use super::{FALLBACK_FONT_PATHS, FALLBACK_SCRIPTS, FONT_PATH, NUMBER_FONT_PATH, PULSE_SECS, pulse_scale};
     use ab_glyph::{Font as _, FontRef};
+
+    /// A number that changes keeps its width: the text font has even-width
+    /// digits, and [`super::ui_font_features`] asks for them.
+    #[test]
+    fn numbers_have_even_width_digits() {
+        for font in [FONT_PATH, NUMBER_FONT_PATH] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join(font);
+            let bytes = std::fs::read(path).expect(font);
+            assert!(bytes.windows(4).any(|w| w == b"tnum"), "{font}");
+        }
+    }
 
     /// Every non-ASCII character a client string literal uses has a glyph in
     /// the UI font or one of the fallbacks — the boxes this closed were 67

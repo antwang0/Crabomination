@@ -32,7 +32,7 @@ pub(super) fn spawn_deckbuilding_screen(
             .with_children(|h| {
                 h.spawn((
                     Text::new("Build Your Deck"),
-                    ui_fonts.tf(22.0),
+                    ui_fonts.title(22.0),
                     TextColor(theme::ACCENT_GOLD),
                     Pickable::IGNORE,
                 ));
@@ -420,7 +420,7 @@ pub(super) fn spawn_opponent_select_screen(
             .with_children(|h| {
                 h.spawn((
                     Text::new("Pick Your Opponent"),
-                    ui_fonts.tf(24.0),
+                    ui_fonts.title(24.0),
                     TextColor(theme::ACCENT_GOLD),
                     Pickable::IGNORE,
                 ));

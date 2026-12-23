@@ -1719,7 +1719,7 @@ pub fn update_mana_pips(
                 };
                 chip.spawn((
                     Text::new(label),
-                    ui_fonts.tf(11.0),
+                    ui_fonts.tf(12.0),
                     TextColor(fg),
                 ));
             });
@@ -1729,7 +1729,7 @@ pub fn update_mana_pips(
         if p.kept_mana > 0 {
             row.spawn((
                 Text::new(format!("🔒{}", p.kept_mana)),
-                ui_fonts.tf(11.0),
+                ui_fonts.tf(12.0),
                 TextColor(theme::text_muted()),
             ));
         }
@@ -1738,7 +1738,7 @@ pub fn update_mana_pips(
         for (pip, n, clause) in &p.restricted_mana {
             row.spawn((
                 Text::new(format!("{pip}{n} ({clause})")),
-                ui_fonts.tf(11.0),
+                ui_fonts.tf(12.0),
                 TextColor(theme::text_muted()),
             ));
         }

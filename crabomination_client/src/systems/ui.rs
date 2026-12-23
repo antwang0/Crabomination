@@ -575,14 +575,18 @@ pub(crate) fn spawn_shortcut_help(
                     padding: UiRect::all(Val::Px(22.0)),
                     row_gap: Val::Px(14.0),
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
+                    // Taller than a small window.
+                    max_height: Val::Percent(100.0),
+                    overflow: Overflow::scroll_y(),
                     ..default()
                 },
+                bevy::ui_widgets::ScrollArea,
                 BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 panel.spawn((
                     Text::new("Keyboard Shortcuts"),
-                    tf(22.0),
+                    ui_fonts.title(22.0),
                     TextColor(theme::ACCENT_GOLD),
                 ));
                 panel

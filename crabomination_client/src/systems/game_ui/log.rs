@@ -245,7 +245,7 @@ pub fn update_log_text(
         // (`ui_card_hover`); the rest stay click-through.
         let mut row = commands.spawn((
             Text::new(entry.text.clone()),
-            ui_fonts.tf(if entry.divider { 11.0 } else { 12.0 }),
+            ui_fonts.tf(12.0),
             TextColor(entry.color),
             node,
             LogRow(entry.seq()),

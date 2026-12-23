@@ -195,7 +195,7 @@ pub fn sync_game_over_modal(
                     Some(standing) if standing.winner().is_some() => "Match Over".to_string(),
                     Some(standing) => format!("Game {} Over", standing.played),
                 };
-                p.spawn((Text::new(heading), tf(36.0), TextColor(theme::ACCENT_GOLD)));
+                p.spawn((Text::new(heading), ui_fonts.title(36.0), TextColor(theme::ACCENT_GOLD)));
                 p.spawn((
                     Text::new(title),
                     tf(22.0),

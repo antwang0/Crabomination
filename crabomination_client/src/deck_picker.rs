@@ -176,7 +176,7 @@ pub(crate) fn sync_deck_picker(
     }
     let tf = |size: f32| ui_fonts.tf(size);
     if roots.is_empty() {
-        spawn_overlay(&mut commands, &tf, fields.pod_size);
+        spawn_overlay(&mut commands, &ui_fonts, fields.pod_size);
         *listed = None;
         return; // the list container exists from next frame
     }
@@ -206,7 +206,8 @@ pub(crate) fn sync_deck_picker(
     });
 }
 
-fn spawn_overlay(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, pod_size: usize) {
+fn spawn_overlay(commands: &mut Commands, ui_fonts: &UiFonts, pod_size: usize) {
+    let tf = &|size: f32| ui_fonts.tf(size);
     commands
         .spawn((
             Node {
@@ -237,7 +238,7 @@ fn spawn_overlay(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, pod_siz
                 BorderColor::all(theme::ACCENT_GOLD),
             ))
             .with_children(|p| {
-                p.spawn((Text::new("Commander decks"), tf(22.0), TextColor(theme::ACCENT_GOLD)));
+                p.spawn((Text::new("Commander decks"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD)));
                 // One tab per seat of the pod; the selected one is what a
                 // click on a deck assigns.
                 p.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(6.0), row_gap: Val::Px(6.0), ..default() })
@@ -282,7 +283,7 @@ fn spawn_overlay(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, pod_siz
                     .with_children(|row| {
                         row.spawn((
                             Text::new("Type to search · click a deck for the selected seat · Esc closes"),
-                            tf(11.0),
+                            tf(12.0),
                             TextColor(theme::text_muted()),
                         ));
                         row.spawn((
@@ -336,14 +337,14 @@ fn deck_row(
             Pickable::IGNORE,
         ))
         .with_children(|right| {
-            right.spawn((Text::new(detail), tf(11.0), TextColor(theme::text_muted()), Pickable::IGNORE));
+            right.spawn((Text::new(detail), tf(12.0), TextColor(theme::text_muted()), Pickable::IGNORE));
             // The column is reserved on every row; an empty text would set
             // the Random row's height by itself.
             let column = Node { width: Val::Px(70.0), flex_shrink: 0.0, ..default() };
             if power.is_empty() {
                 right.spawn((column, Pickable::IGNORE));
             } else {
-                right.spawn((Text::new(power), tf(11.0), TextColor(theme::text_secondary()), column, Pickable::IGNORE));
+                right.spawn((Text::new(power), tf(12.0), TextColor(theme::text_secondary()), column, Pickable::IGNORE));
             }
         });
     });

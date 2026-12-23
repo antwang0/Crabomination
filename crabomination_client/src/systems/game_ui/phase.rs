@@ -253,7 +253,7 @@ pub fn trigger_phase_banner(
                 },
                 BackgroundColor(Color::srgba(0.04, 0.04, 0.07, PHASE_BANNER_BG_ALPHA)),
                 Text::new(text),
-                ui_fonts.tf(46.0),
+                ui_fonts.title(46.0),
                 TextColor(color),
                 Pickable::IGNORE,
             ));

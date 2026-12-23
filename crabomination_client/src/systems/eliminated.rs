@@ -236,7 +236,7 @@ pub fn sync_out_panel(
             BackgroundColor(theme::panel_bg()),
             BorderColor::all(theme::ACCENT_ORANGE),
             children![
-                (Text::new(title), tf(24.0), TextColor(theme::ACCENT_ORANGE)),
+                (Text::new(title), ui_fonts.title(24.0), TextColor(theme::ACCENT_ORANGE)),
                 (Text::new(detail), tf(14.0), TextColor(theme::text_body())),
                 (
                     Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(12.0), ..default() },

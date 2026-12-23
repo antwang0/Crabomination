@@ -214,7 +214,7 @@ pub fn sync_debug_console_ui(
                     .with_children(|b| {
                         b.spawn((
                             Text::new(name),
-                            ui_fonts.tf(11.0),
+                            ui_fonts.tf(12.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
                         ));
@@ -320,7 +320,7 @@ fn spawn_panel(
             ));
 
             // ── Mana row ─────────────────────────────────────────────
-            p.spawn((Text::new("Mana (+1 to your pool)"), tf(11.0), TextColor(theme::text_secondary())));
+            p.spawn((Text::new("Mana (+1 to your pool)"), tf(12.0), TextColor(theme::text_secondary())));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 column_gap: Val::Px(4.0),
@@ -352,7 +352,7 @@ fn spawn_panel(
             });
 
             // ── Life row ─────────────────────────────────────────────
-            p.spawn((Text::new("Life"), tf(11.0), TextColor(theme::text_secondary())));
+            p.spawn((Text::new("Life"), tf(12.0), TextColor(theme::text_secondary())));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 column_gap: Val::Px(4.0),
@@ -376,7 +376,7 @@ fn spawn_panel(
             });
 
             // ── Card-name input ──────────────────────────────────────
-            p.spawn((Text::new("Add card to hand (Enter to submit)"), tf(11.0), TextColor(theme::text_secondary())));
+            p.spawn((Text::new("Add card to hand (Enter to submit)"), tf(12.0), TextColor(theme::text_secondary())));
             p.spawn((
                 Node {
                     padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),

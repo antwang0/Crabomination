@@ -367,7 +367,7 @@ pub(super) fn spawn_optional_modal(
             });
             p.spawn((
                 Text::new("Always = auto-answer this prompt for the rest of the game"),
-                ui_fonts.tf(11.0),
+                ui_fonts.tf(12.0),
                 TextColor(theme::text_muted()),
             ));
         }

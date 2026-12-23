@@ -1289,6 +1289,7 @@ fn setup(
     asset_server: Res<AssetServer>,
     gfx: Res<GraphicsConfig>,
     quality: Res<RenderQuality>,
+    smoothing: render_quality::MsaaSupport,
 ) {
     // What a match puts on the table comes with its first ClientView
     // (`card::sync_seat_piles`, `sync_game_visuals`).
@@ -1357,7 +1358,7 @@ fn setup(
     let cam = commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(0.0, 32.0, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
-        quality.msaa(),
+        smoothing.msaa(*quality),
         // Card art shows as authored; see `SCENE_TONEMAPPING`.
         SCENE_TONEMAPPING,
         // Sample textures half a mip level sharper. A creature on the table
@@ -1416,6 +1417,7 @@ fn apply_render_quality_change(
     mut meshes: ResMut<Assets<Mesh>>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
     camera_query: Query<Entity, With<MainCamera>>,
+    smoothing: render_quality::MsaaSupport,
     mut commands: Commands,
 ) {
     let Some(msg) = messages.read().last() else { return };
@@ -1439,7 +1441,7 @@ fn apply_render_quality_change(
     shadow_map.size = new_quality.shadow_map_size();
 
     if let Ok(cam) = camera_query.single() {
-        commands.entity(cam).insert(new_quality.msaa());
+        commands.entity(cam).insert(smoothing.msaa(new_quality));
         match new_quality.smaa_preset() {
             Some(preset) => { commands.entity(cam).insert(Smaa { preset }); }
             None => { commands.entity(cam).remove::<Smaa>(); }

@@ -271,7 +271,7 @@ pub fn update_stack_panel(
                             .with_children(|badge| {
                                 badge.spawn((
                                     Text::new(kind_str),
-                                    tf(if is_top { 11.0 } else { 9.0 }),
+                                    tf(if is_top { 12.0 } else { 11.0 }),
                                     TextColor(kind_color),
                                 ));
                             });
@@ -292,7 +292,7 @@ pub fn update_stack_panel(
                     };
                     col.spawn((
                         Text::new(sub),
-                        tf(if is_top { 11.0 } else { 10.0 }),
+                        tf(12.0),
                         TextColor(if is_top { theme::ACCENT_GOLD } else { theme::text_secondary() }),
                     ));
                 });
@@ -303,7 +303,7 @@ pub fn update_stack_panel(
         if older > 0 {
             p.spawn((
                 Text::new(format!("+ {older} older (in the pile beside)")),
-                tf(11.0),
+                tf(12.0),
                 TextColor(theme::text_muted()),
             ));
         }
@@ -335,7 +335,7 @@ pub fn update_stack_panel(
         } else if !cv.read_only {
             p.spawn((
                 Text::new(format!("Waiting for {}…", player_name(cv, cv.priority))),
-                tf(11.0),
+                tf(12.0),
                 TextColor(theme::text_muted()),
             ));
         }

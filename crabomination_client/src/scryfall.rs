@@ -58,11 +58,11 @@ pub fn load_placeholder_font(assets_dir: &Path) -> Option<FontVec> {
     let bytes = std::fs::read(assets_dir.join(crate::theme::FONT_PATH)).ok()?;
     // The browser has no filesystem to read it from (the `fs::read` failed
     // and every placeholder was a blank frame), and the asset server's copy
-    // is fetched asynchronously, after the reader is built. 65 KB embedded.
+    // is fetched asynchronously, after the reader is built. 150 KB embedded.
     #[cfg(target_arch = "wasm32")]
     let bytes = {
         let _ = assets_dir;
-        include_bytes!("../assets/fonts/MiranoExtendedFreebie-Light.ttf").to_vec()
+        include_bytes!("../assets/fonts/Inter-Medium.subset.ttf").to_vec()
     };
     FontVec::try_from_vec(bytes).ok()
 }

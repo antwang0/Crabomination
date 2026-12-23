@@ -309,7 +309,7 @@ pub fn sync_puzzles_panel(
                 BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|outer| {
-                outer.spawn((Text::new("Puzzles"), tf(20.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
+                outer.spawn((Text::new("Puzzles"), ui_fonts.title(20.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
                 outer.spawn((
                     Text::new("Boards where the bots once went wrong. Find the right play; the banner judges it when the turn window closes."),
                     tf(12.0),

@@ -858,7 +858,7 @@ fn spawn_drafting_screen(
                             PACK_SIZE.max((session.pod.pick_in_round as usize + session.user_pack().len()).saturating_sub(1)),
                         )
                     };
-                    col.spawn((Text::new(title), ui_fonts.tf(22.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
+                    col.spawn((Text::new(title), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
                     // As high without a line as with one.
                     let row = Node { height: Val::Px(20.0), align_items: AlignItems::Center, column_gap: Val::Px(16.0), ..default() };
                     col.spawn((row, Pickable::IGNORE)).with_children(|row| {

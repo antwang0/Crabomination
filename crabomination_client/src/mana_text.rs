@@ -520,7 +520,7 @@ mod tests {
         let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
         let mut handles: Vec<Handle<Font>> = ui_font_bytes().into_iter().map(|b| fonts.add(Font::from_bytes(b))).collect();
         let sans = handles.remove(0);
-        app.insert_resource(UiFonts { sans, fallbacks: handles });
+        app.insert_resource(UiFonts { sans, fallbacks: handles, ..default() });
         let text = app.world_mut().spawn(mana_text("Pay {2}", 13.0, Color::WHITE)).id();
         app.update();
         let world = app.world();

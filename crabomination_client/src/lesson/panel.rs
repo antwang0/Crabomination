@@ -104,7 +104,7 @@ pub fn sync_panel(
             }
         });
         let title_color = if said.ask == Ask::Wait { theme::text_secondary() } else { theme::ACCENT_GOLD };
-        p.spawn(text(f, said.title.as_str(), 17.0, title_color));
+        p.spawn((Text::new(said.title.as_str()), f.title(17.0), TextColor(title_color), Pickable::IGNORE));
         for part in said.text.split("\n\n") {
             p.spawn(body(f, part));
         }
@@ -288,7 +288,7 @@ mod tests {
             s.set_executor(SingleThreadedExecutor::new());
         });
         app.insert_resource(Lesson::begin())
-            .insert_resource(UiFonts { sans: Handle::default(), fallbacks: Vec::new() })
+            .insert_resource(UiFonts::default())
             .init_resource::<Keybinds>()
             .add_systems(Update, (press_panel, sync_panel).chain());
         app

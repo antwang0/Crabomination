@@ -292,7 +292,7 @@ fn spawn_menu(
 
 fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(row(22.0)).with_children(|h| {
-        h.spawn(text(f, "Crabomination", 30.0, theme::ACCENT_GOLD));
+        h.spawn(ui::heading(f, "Crabomination", 30.0));
         if NATIVE {
             h.spawn(row(4.0)).with_children(|tabs| {
                 for (page, label) in [(MenuPage::Play, "Play"), (MenuPage::Online, "Online")] {
@@ -382,7 +382,7 @@ fn play_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
                 }
             });
             p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(12.0) }).with_children(|d| {
-                d.spawn((text(f, "", 22.0, theme::ACCENT_GOLD), FormatText::Title));
+                d.spawn((ui::heading(f, "", 22.0), FormatText::Title));
                 d.spawn((body(f, ""), FormatText::About));
                 pod_options(d, f);
                 match_options(d, f);

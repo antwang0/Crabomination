@@ -275,7 +275,7 @@ pub(super) fn readout_text(
 ) -> impl Bundle {
     (
         Text::new(readout.label(ticker.shown(readout.seat, life))),
-        fonts.tf(size),
+        fonts.number(size),
         TextColor(readout.ink),
         readout,
         Pickable::IGNORE,

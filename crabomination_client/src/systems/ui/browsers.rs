@@ -275,7 +275,7 @@ pub fn graveyard_browser(
                                         .with_children(|b| {
                                             b.spawn((
                                                 Text::new(label.clone()),
-                                                ui_fonts.tf(10.0),
+                                                ui_fonts.tf(12.0),
                                                 TextColor(theme::TEXT_PRIMARY),
                                                 Pickable::IGNORE,
                                             ));
@@ -289,7 +289,7 @@ pub fn graveyard_browser(
                 // Close hint
                 panel.spawn((
                     crate::keybinds::key_text(crate::keybinds::Action::Graveyard, "Press {} or Esc, or click outside to close"),
-                    ui_fonts.tf(11.0),
+                    ui_fonts.tf(12.0),
                     TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                 ));
@@ -577,7 +577,7 @@ pub fn exile_browser(
                                 .with_children(|b| {
                                     b.spawn((
                                         Text::new(label.clone()),
-                                        ui_fonts.tf(10.0),
+                                        ui_fonts.tf(12.0),
                                         TextColor(theme::TEXT_PRIMARY),
                                         Pickable::IGNORE,
                                     ));
@@ -661,7 +661,7 @@ pub fn exile_browser(
         }
         panel.spawn((
             crate::keybinds::key_text(crate::keybinds::Action::Exile, "Press {} or Esc, or click outside to close"),
-            ui_fonts.tf(11.0),
+            ui_fonts.tf(12.0),
             TextColor(theme::text_muted()),
             Pickable::IGNORE,
         ));

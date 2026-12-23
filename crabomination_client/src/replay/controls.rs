@@ -488,7 +488,7 @@ mod tests {
         let last = film.last();
         let [now, falls, turns] = [1, 2, last].map(|at| film.moments[at].turn);
         let mut app = App::new();
-        app.insert_resource(UiFonts { sans: Handle::default(), fallbacks: Vec::new() })
+        app.insert_resource(UiFonts::default())
             .init_resource::<CurrentView>()
             .insert_resource(Replay::new(film, Back::Menu))
             .add_systems(Update, (fill_panel, draw_panel, sync_open_hands).chain());

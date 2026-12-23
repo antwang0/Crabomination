@@ -187,7 +187,7 @@ pub fn sync_export_prompt_ui(
                 .with_children(|p| {
                     p.spawn((
                         Text::new("Describe the bug"),
-                        ui_fonts.tf(22.0),
+                        ui_fonts.title(22.0),
                         TextColor(theme::ACCENT_GOLD),
                     ));
                     p.spawn((

@@ -512,7 +512,7 @@ pub(super) fn spawn_turn_order_strip(
     .with_children(|strip| {
         strip.spawn((
             Text::new("Turn order"),
-            ui_fonts.tf(11.0),
+            ui_fonts.tf(12.0),
             TextColor(theme::text_muted()),
             Pickable::IGNORE,
         ));

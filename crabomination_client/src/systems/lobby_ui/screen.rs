@@ -209,7 +209,7 @@ fn part(which: Part, node: Node) -> impl Bundle {
 
 fn games(p: &mut ChildSpawnerCommands, f: &UiFonts, title: &str) {
     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(12.0) }).with_children(|h| {
-        h.spawn((text(f, title, 26.0, theme::ACCENT_GOLD), Node { flex_shrink: 1.0, ..default() }));
+        h.spawn((ui::heading(f, title, 26.0), Node { flex_shrink: 1.0, ..default() }));
         button(h, f, "Back to Menu", Look::Plain, Act::ToMenu);
     });
     columns(
@@ -652,7 +652,7 @@ fn badge(r: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, bg: Color, fg: 
         },
         BackgroundColor(bg),
         BorderColor::all(if label.is_empty() { fg } else { bg }),
-        children![text(f, label, if label.chars().count() > 1 { 11.0 } else { 16.0 }, fg)],
+        children![text(f, label, if label.chars().count() > 1 { 12.0 } else { 16.0 }, fg)],
     ));
 }
 
@@ -1028,7 +1028,7 @@ pub(super) fn fill_parts(
                     None => title(info, true),
                 };
                 fill(e, title.clone(), &mut |p| {
-                    p.spawn(text(f, title.clone(), 26.0, theme::ACCENT_GOLD));
+                    p.spawn(ui::heading(f, title.clone(), 26.0));
                 });
             }
             (Part::Seats, Some((info, me))) => {

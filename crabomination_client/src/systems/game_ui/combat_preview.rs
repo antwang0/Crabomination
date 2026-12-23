@@ -100,7 +100,7 @@ pub fn update_combat_preview_panel(
     node.display = Display::Flex;
     let tf = |s: f32| ui_fonts.tf(s);
     commands.entity(panel).with_children(|p| {
-        p.spawn((Text::new("Combat"), tf(11.0), TextColor(theme::ACCENT_ORANGE), Pickable::IGNORE));
+        p.spawn((Text::new("Combat"), tf(12.0), TextColor(theme::ACCENT_ORANGE), Pickable::IGNORE));
         for (text, color) in rows {
             p.spawn((Text::new(text), tf(14.0), TextColor(color), Pickable::IGNORE));
         }

@@ -834,7 +834,7 @@ pub fn sync_counter_labels(
                 label.spawn((
                     CounterCount,
                     Text::new(count.to_string()),
-                    ui_fonts.tf(14.0),
+                    ui_fonts.number(14.0),
                     TextColor(count_ink(kind)),
                     // The UI font is a Light cut; a copy of the digits a
                     // hair to the right thickens them enough to read.

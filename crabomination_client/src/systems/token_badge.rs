@@ -159,7 +159,7 @@ pub fn sync_token_pile_badges(
             TokenPileBadge(id),
             crate::systems::focus::CardOverlay(id),
             Text::new(chip_label(count)),
-            ui_fonts.tf(size),
+            ui_fonts.number(size),
             TextColor(CHIP_INK),
             // Faux bold: the UI face is a Light cut.
             TextShadow { offset: Vec2::new(0.7, 0.0), color: CHIP_INK },

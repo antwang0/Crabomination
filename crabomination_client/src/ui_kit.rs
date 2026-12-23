@@ -47,6 +47,11 @@ pub(crate) fn text(f: &UiFonts, s: impl Into<String>, size: f32, color: Color) -
     (Text::new(s), f.tf(size), TextColor(color), Pickable::IGNORE)
 }
 
+/// The heading of a page or a panel.
+pub(crate) fn heading(f: &UiFonts, s: impl Into<String>, size: f32) -> impl Bundle {
+    (Text::new(s), f.title(size), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE)
+}
+
 pub(crate) fn body(f: &UiFonts, s: impl Into<String>) -> impl Bundle {
     text(f, s, 14.0, theme::text_body())
 }
@@ -85,7 +90,7 @@ pub(crate) fn panel<'a>(
     ));
     panel.with_children(|p| {
         if !title.is_empty() {
-            p.spawn(text(f, title, 16.0, theme::ACCENT_GOLD));
+            p.spawn(heading(f, title, 16.0));
         }
         fill(p);
     });
@@ -195,7 +200,7 @@ pub(crate) fn tag(parent: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, b
             ..default()
         },
         BackgroundColor(bg),
-        children![text(f, label, 11.0, theme::TEXT_PRIMARY)],
+        children![text(f, label, 12.0, theme::TEXT_PRIMARY)],
     ));
 }
 

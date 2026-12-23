@@ -234,7 +234,7 @@ mod tests {
         app.init_resource::<Time>()
             .init_resource::<MatchEnded>()
             .init_resource::<Takeback>()
-            .insert_resource(UiFonts { sans: Handle::default(), fallbacks: Vec::new() })
+            .insert_resource(UiFonts::default())
             .insert_resource(CurrentView(Some(table(0))))
             .init_resource::<ServerLink>()
             .insert_resource(NetOutbox::new(tx))

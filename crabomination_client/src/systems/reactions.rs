@@ -428,7 +428,7 @@ pub fn sync_bubbles(
         let root = (BubbleNode(b.number), InGameRoot, Pickable::IGNORE, GlobalZIndex(theme::layer::BANNER));
         commands.spawn((place, look, over_it, root)).with_children(|p| {
             let who = seat_label(&cv.players, cv.your_seat, b.seat);
-            p.spawn((Text::new(who), fonts.tf(11.0), TextColor(color), Pickable::IGNORE));
+            p.spawn((Text::new(who), fonts.tf(12.0), TextColor(color), Pickable::IGNORE));
             p.spawn((Text::new(&b.text), fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
         });
     }

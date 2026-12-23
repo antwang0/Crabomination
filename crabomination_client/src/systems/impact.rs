@@ -457,7 +457,7 @@ pub(crate) fn spawn_numeral(commands: &mut Commands, fonts: &UiFonts, text: Stri
             for (dx, dy) in DMG_NUMERAL_OUTLINE {
                 p.spawn((
                     Text::new(text.clone()),
-                    fonts.tf(DMG_NUMERAL_FONT),
+                    fonts.number(DMG_NUMERAL_FONT),
                     TextColor(Color::srgb(0.06, 0.02, 0.02)),
                     Node { position_type: PositionType::Absolute, left: Val::Px(dx), top: Val::Px(dy), ..default() },
                     Pickable::IGNORE,
@@ -465,7 +465,7 @@ pub(crate) fn spawn_numeral(commands: &mut Commands, fonts: &UiFonts, text: Stri
             }
             // Last, so it draws over its outline; in the flow, so the node
             // takes its size.
-            p.spawn((Text::new(text), fonts.tf(DMG_NUMERAL_FONT), TextColor(colour), Pickable::IGNORE));
+            p.spawn((Text::new(text), fonts.number(DMG_NUMERAL_FONT), TextColor(colour), Pickable::IGNORE));
         })
         .id()
 }

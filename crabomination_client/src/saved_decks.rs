@@ -413,12 +413,12 @@ pub(crate) fn sync_saved_decks(
         commands.entity(e).despawn();
     }
     if panel.open {
-        let tf = |size: f32| ui_fonts.tf(size);
-        spawn_panel(&mut commands, &tf, &panel, fields.format.label());
+        spawn_panel(&mut commands, &ui_fonts, &panel, fields.format.label());
     }
 }
 
-fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &SavedDecksPanel, format: &str) {
+fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPanel, format: &str) {
+    let tf = &|size: f32| ui_fonts.tf(size);
     commands
         .spawn((
             Node {
@@ -449,7 +449,7 @@ fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &S
                 BorderColor::all(theme::ACCENT_GOLD),
             ))
             .with_children(|p| {
-                p.spawn((Text::new("Your decks"), tf(22.0), TextColor(theme::ACCENT_GOLD)));
+                p.spawn((Text::new("Your decks"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD)));
                 let note = if panel.decks.is_empty() {
                     "None yet. Build one, and it is kept here, like the decklists you paste or open.".to_string()
                 } else if PLAYS {
@@ -485,7 +485,7 @@ fn spawn_panel(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, panel: &S
                     let place = Shelf::open().map(|s| s.place()).unwrap_or_default();
                     row.spawn((
                         Text::new(format!("{place} · Esc closes")),
-                        tf(11.0),
+                        tf(12.0),
                         TextColor(theme::text_muted()),
                         Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() },
                     ));
@@ -541,7 +541,7 @@ fn deck_row(l: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, i: usiz
             ))
             .with_children(|b| {
                 b.spawn((Text::new(deck.name.clone()), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                b.spawn((Text::new(deck.summary()), tf(11.0), TextColor(theme::text_muted()), Pickable::IGNORE));
+                b.spawn((Text::new(deck.summary()), tf(12.0), TextColor(theme::text_muted()), Pickable::IGNORE));
             });
             let mut side = |label: &str, bg: Color, marker: EditOrDelete| {
                 let mut button = row.spawn((

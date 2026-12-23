@@ -219,7 +219,7 @@ pub fn sync_graveyard_cast_strip(
                             .with_children(|b| {
                                 b.spawn((
                                     Text::new(badge),
-                                    ui_fonts.tf(10.0),
+                                    ui_fonts.tf(12.0),
                                     TextColor(theme::TEXT_PRIMARY),
                                     Pickable::IGNORE,
                                 ));

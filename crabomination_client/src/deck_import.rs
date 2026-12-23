@@ -218,7 +218,7 @@ pub(crate) fn sync_import_report(
         commands.entity(e).despawn();
     }
     if let Some((problems, _)) = report.0.as_ref() {
-        spawn_report(&mut commands, &|size| ui_fonts.tf(size), problems);
+        spawn_report(&mut commands, &ui_fonts, problems);
     }
 }
 
@@ -227,7 +227,8 @@ pub(crate) fn close_import_report(mut report: ResMut<ImportReport>) {
     report.0 = None;
 }
 
-fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems: &ImportProblems) {
+fn spawn_report(commands: &mut Commands, ui_fonts: &UiFonts, problems: &ImportProblems) {
+    let tf = &|size: f32| ui_fonts.tf(size);
     commands
         .spawn((
             Node {
@@ -258,7 +259,7 @@ fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems
                 BorderColor::all(theme::ACCENT_ORANGE),
             ))
             .with_children(|p| {
-                p.spawn((Text::new("This deck can't be played"), tf(22.0), TextColor(theme::ACCENT_ORANGE)));
+                p.spawn((Text::new("This deck can't be played"), ui_fonts.title(22.0), TextColor(theme::ACCENT_ORANGE)));
                 p.spawn((Text::new(problems.heading.clone()), tf(14.0), TextColor(theme::text_body())));
                 p.spawn((
                     Node {
@@ -291,7 +292,7 @@ fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems
                 .with_children(|row| {
                     row.spawn((
                         Text::new("Esc closes"),
-                        tf(11.0),
+                        tf(12.0),
                         TextColor(theme::text_muted()),
                     ));
                     row.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(8.0), ..default() })

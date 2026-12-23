@@ -110,13 +110,13 @@ pub fn setup_quality_panel(
             // Title.
             p.spawn((
                 Text::new("Settings"),
-                tf(20.0),
+                ui_fonts.title(20.0),
                 TextColor(theme::ACCENT_GOLD),
             ));
             // ── Animation speed (top section) ────────────────────────
             p.spawn((
                 Text::new(format_speed(speed.0)),
-                tf(11.0),
+                tf(12.0),
                 TextColor(theme::text_secondary()),
                 SpeedSliderLabel,
             ));
@@ -150,7 +150,7 @@ pub fn setup_quality_panel(
             // ── Render quality (bottom section) ──────────────────────
             p.spawn((
                 Text::new("Quality"),
-                tf(11.0),
+                tf(12.0),
                 TextColor(theme::text_secondary()),
             ));
             p.spawn(Node {
@@ -182,7 +182,7 @@ pub fn setup_quality_panel(
             // mid-match. Labelled by `handle_ui_size_button`.
             p.spawn((
                 Text::new("UI size"),
-                tf(11.0),
+                tf(12.0),
                 TextColor(theme::text_secondary()),
             ));
             p.spawn((
@@ -201,7 +201,7 @@ pub fn setup_quality_panel(
 
             // ── Colors ────────────────────────────────────────────────
             // The main menu's two rows. Labelled by `handle_color_toggles`.
-            p.spawn((Text::new("Colors"), tf(11.0), TextColor(theme::text_secondary())));
+            p.spawn((Text::new("Colors"), tf(12.0), TextColor(theme::text_secondary())));
             p.spawn(Node { column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
                 for toggle in [ColorToggle::ColorBlind, ColorToggle::HighContrast] {
                     row.spawn((
@@ -224,7 +224,7 @@ pub fn setup_quality_panel(
             // `handle_takebacks_button`.
             p.spawn((
                 Text::new("Take-backs"),
-                tf(11.0),
+                tf(12.0),
                 TextColor(theme::text_secondary()),
                 PlayersOnly,
             ));
@@ -251,7 +251,7 @@ pub fn setup_quality_panel(
             // screen draw beneath it.
             p.spawn((
                 Text::new("Match"),
-                tf(11.0),
+                tf(12.0),
                 TextColor(theme::text_secondary()),
             ));
             p.spawn(Node {

@@ -112,7 +112,7 @@ pub fn show_intro_once(
                 BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|p| {
-                p.spawn((Text::new("Welcome to Crabomination"), tf(22.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
+                p.spawn((Text::new("Welcome to Crabomination"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
                 for (title, body) in tips(&binds) {
                     p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(2.0), ..default() }).with_children(|t| {
                         t.spawn((Text::new(title), tf(15.0), TextColor(theme::ACCENT_BLUE)));

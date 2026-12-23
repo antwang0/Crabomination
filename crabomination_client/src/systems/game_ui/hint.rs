@@ -53,7 +53,7 @@ pub fn update_hint(
             )
         } else if legal_targets.description.is_empty() {
             (
-                format!("Click / Enter on a target.{player_tip} Tab,← → select. Esc cancels."),
+                format!("Click / Enter on a target.{player_tip} Tab / ← →: select. Esc cancels."),
                 theme::ACCENT_GOLD,
                 13.0_f32,
             )
@@ -62,7 +62,7 @@ pub fn update_hint(
             // player which half of a multi-target spell they are aiming.
             (
                 format!(
-                    "🎯 {}: {}. Click / Enter on a target.{} Tab,← → select. Esc cancels.",
+                    "🎯 {}: {}. Click / Enter on a target.{} Tab / ← →: select. Esc cancels.",
                     legal_targets.source_name, legal_targets.description, player_tip,
                 ),
                 theme::ACCENT_GOLD,
@@ -137,7 +137,7 @@ pub fn update_hint(
         let msg = if blocking.selected_blocker.is_some() {
             "Click / Enter on an attacker to assign the block. Esc cancels.".to_string()
         } else {
-            format!("Click / Enter on a creature to block with it. Tab,← → select. {pass} skip.")
+            format!("Click / Enter on a creature to block with it. Tab / ← →: select. {pass} skip.")
         };
         apply_hint(&mut t, msg, theme::ACCENT_GOLD, 13.0);
         return;
@@ -176,7 +176,7 @@ pub fn update_hint(
     let you_have_priority = cv.priority == your_seat;
     let body = match (you_have_priority, cv.active_player == your_seat, cv.step) {
         (true, true, TurnStep::PreCombatMain) | (true, true, TurnStep::PostCombatMain) => {
-            format!("Click / Enter to play. Tab,← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
+            format!("Click / Enter to play. Tab / ← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
         }
         // Declared once a combat (CR 508.1): what is left is the window after.
         (true, true, TurnStep::DeclareAttackers) if cv.battlefield.iter().any(|c| c.attacking) => {

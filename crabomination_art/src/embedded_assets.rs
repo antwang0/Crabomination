@@ -4,9 +4,9 @@
 //! `paths.asset_dir` is user-configurable (and defaults differ between
 //! debug and release builds — see `config::PathsConfig`), so a fresh or
 //! custom directory starts empty. Card art streams in from Scryfall, but
-//! the UI font, the cardback and the symbol fonts have no download source
+//! the UI fonts, the cardback and the symbol fonts have no download source
 //! — without them a custom asset dir meant a broken client. They are small
-//! (≈500 KB total), so embedding keeps any asset dir self-sufficient.
+//! (≈700 KB total), so embedding keeps any asset dir self-sufficient.
 //!
 //! They are also everything a browser bundle loads besides card art, so the
 //! server writes them into `CRAB_ASSETS_DIR` too. The files themselves stay
@@ -19,6 +19,14 @@ use std::path::Path;
 /// (relative asset path, bytes) for every embedded core asset.
 const EMBEDDED: &[(&str, &[u8])] = &[
     ("cardback.png", include_bytes!("../../crabomination_client/assets/cardback.png")),
+    (
+        "fonts/Inter-Medium.subset.ttf",
+        include_bytes!("../../crabomination_client/assets/fonts/Inter-Medium.subset.ttf"),
+    ),
+    (
+        "fonts/Inter-Bold.numbers.ttf",
+        include_bytes!("../../crabomination_client/assets/fonts/Inter-Bold.numbers.ttf"),
+    ),
     (
         "fonts/MiranoExtendedFreebie-Light.ttf",
         include_bytes!("../../crabomination_client/assets/fonts/MiranoExtendedFreebie-Light.ttf"),
