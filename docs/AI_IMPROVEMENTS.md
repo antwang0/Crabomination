@@ -29,7 +29,7 @@ alone, and the set failed its first gate with it.
 
 **The second round, built 2026-12-23, off** (ML_NOTES x67): 7 and 17-20 as rules both bots use, with 30 (`-cr2`), and 8 for the
 search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`). The six rules together **passed** their gate on the scored bot
-(x67: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them (x68, after x63).
+(x67: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them (x68, after x63, with 27's replies in the bundle).
 
 **The third round, built 2026-12-23, off** (ML_NOTES x69): from group B, 27 (`-rw5`) and 28 (`-rk-rt`: playouts that hold cards for the
 other player's turn, so holding is priced by what it is for); from group C, 32 (`-rk`) and 34 (`-lh8`); and two small ones the findings
@@ -83,7 +83,8 @@ Rules the bot falls back on:
     worth -0.7 +- 1.2 points a time: it looks bad and costs nothing.
 27. Search replies to the opponent's spells. The client made about five replies on the opponent's turn in 600 games and never
     considers one by search. The last try (`-mic..-ia`) read 50.43 against a bar of 50.5, on older nets; FRA cells 51.5 / 49.7.
-    **Built, off** (`-rw5`), being priced on every recorded reply window (ML_NOTES x69).
+    **Built, off** (`-rw5`): at the 252 of 4,031 recorded reply windows where it changes the answer it gains 3.8 +- 1.9 points, about 0.8
+    a game (ML_NOTES x69). It plays its games with the second round (x68).
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
     for one instant at a time. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves. Waits for its games (x69).
 29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:

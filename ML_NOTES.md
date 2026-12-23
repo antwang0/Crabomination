@@ -12174,6 +12174,18 @@ price; it only touches modal spells and spells aimed at a graveyard. `-rw5` diff
 (0 of 400 passes with an empty stack) nor in our own main phase (0 of 391): +2.84 +- 8.00 a differing spot, single spots from -52 (a pump
 spent before combat) to +45. `corpus_regret --one-in 1` looks at every spot instead, for the full count.
 
+*The replies, every recorded window* (`corpus_regret --one-in 1`, 4,031 windows of the 600 games, 3.35 a game a seat): `-rw5` answers
+differently at 252 (6 %), **+3.77 +- 1.87** points a differing spot, so about +0.8 +- 0.4 points of win chance a game. By where:
+
+| the scored bot's answer | differ | gain |
+|---|---|---|
+| pass, their turn, something on the stack | 178 | +4.71 +- 2.51 |
+| pass, own turn, something on the stack | 31 | +3.12 +- 4.32 |
+| an ability on their turn | 37 | -0.55 +- 0.75 |
+
+The scored bot plays out both seats, so this favours replies that bot can follow up. A gain of 0.8 is under what a client gate can see
+(+-2), so `-rw5` joins the second round's bundle in x68, before any game of it. The bar for that was set beforehand: a lower bound above 0.
+
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.
 
