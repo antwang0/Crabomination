@@ -6888,7 +6888,7 @@ impl GameState {
                         cost.add_generic(self.commander_tax_for(card).0);
                     }
                     let guess = self.max_prompt_x(p, &cost, None);
-                    self.payable_x(guess, |g, x| {
+                    self.payable_x(p, guess, |g, x| {
                         g.cast_spell(card_id, target.clone(), additional_targets.clone(), mode, Some(x))
                     })
                 };
@@ -14797,7 +14797,7 @@ impl GameState {
         if flashback_cost.has_x() && x_value.is_none() && self.players[p].manual_mana {
             let guess = self.max_prompt_x(p, &flashback_cost, None);
             let max = self
-                .payable_x(guess, |g, x| {
+                .payable_x(p, guess, |g, x| {
                     g.cast_flashback(card_id, target.clone(), additional_targets.clone(), mode, Some(x))
                 });
             if let Some(max) = max {
@@ -17213,8 +17213,9 @@ impl GameState {
     ) -> bool {
         let Target::Permanent(cid) = tgt else { return false };
         // A permanent spell's cast target rides to its enters trigger; only a
-        // body that declares targets of its own is judged here.
-        if self.battlefield.find_by_id(*cid).is_some() || !effect.requires_target() {
+        // body that declares targets of its own is judged here, a slot behind a
+        // wrapper that says otherwise included (Words of War's next draw).
+        if self.battlefield.find_by_id(*cid).is_some() || (filter.is_none() && !effect.requires_target()) {
             return false;
         }
         let exiled = self.exile.iter().any(|c| c.id == *cid);
@@ -20249,7 +20250,7 @@ impl GameState {
     /// ability (Elvish / Simian Spirit Guide) that could contribute to
     /// `cost` — a payment option the auto-tapper can't see, so the player
     /// must choose manually.
-    fn hand_mana_source_could_pay(&self, player: usize, cost: &crate::mana::ManaCost) -> bool {
+    pub(crate) fn hand_mana_source_could_pay(&self, player: usize, cost: &crate::mana::ManaCost) -> bool {
         use crate::mana::ManaSymbol;
         let flexible = cost.symbols.iter().any(|s| {
             matches!(s, ManaSymbol::Generic(n) if *n > 0)
@@ -23326,7 +23327,7 @@ impl GameState {
             }
             let guess = self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id));
             let max = self
-                .payable_x(guess, |g, x| {
+                .payable_x(p, guess, |g, x| {
                     g.activate_ability(card_id, ability_index, target.clone(), additional_targets.clone(), Some(x), asked_mode)
                 });
             if let Some(max) = max {

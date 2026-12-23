@@ -5,16 +5,32 @@
 
 use super::GameState;
 use super::types::GameError;
+use crate::mana::{ManaCost, ManaError, ManaSymbol};
 
 impl GameState {
     /// The largest payable X, `guess` a first bound from the board; `None` when
     /// not even X = 0 is. `pays` announces that X on the clone it is handed.
     pub(crate) fn payable_x<T>(
         &self,
+        seat: usize,
         guess: u32,
         pays: impl Fn(&mut GameState, u32) -> Result<T, GameError>,
     ) -> Option<u32> {
-        let attempt = |x: u32| pays(&mut self.clone(), x);
+        let any_mana = ManaCost { symbols: vec![ManaSymbol::Generic(1)] };
+        // "Tap your mana for it" is said of any board with a source left to
+        // choose, one that makes nothing included (a Gyre Sage with no
+        // counters): only tapping all of them tells.
+        let attempt = |x: u32| match pays(&mut self.clone(), x) {
+            Err(e @ GameError::ManualTapRequired { .. }) if !self.hand_mana_source_could_pay(seat, &any_mana) => {
+                let mut g = self.clone();
+                g.players[seat].manual_mana = false;
+                match pays(&mut g, x) {
+                    Err(short @ GameError::Mana(ManaError::InsufficientGeneric { .. })) => Err(short),
+                    _ => Err(e),
+                }
+            }
+            r => r,
+        };
         // An error that isn't the mana's leaves the guess: the cast itself
         // reports it.
         let short = |x: u32| matches!(attempt(x), Err(GameError::Mana(_)));

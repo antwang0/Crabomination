@@ -1054,7 +1054,7 @@ pub fn make_it_so() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
             Effect::Seq(vec![
-                Effect::Untap { what: target_filtered(R::ControlledByYou), up_to: None },
+                Effect::Untap { what: target_filtered(R::Permanent.and(R::ControlledByYou)), up_to: None },
                 Effect::Draw {
                     who: Selector::TargetFiltered { slot: 1, filter: R::Player },
                     amount: Value::Const(2),

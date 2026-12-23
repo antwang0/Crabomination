@@ -314,7 +314,7 @@ pub fn kelpie_guide() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Untap {
                     what: target_filtered(
-                        SelectionRequirement::ControlledByYou
+                        SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)
                             .and(SelectionRequirement::OtherThanSource),
                     ),
                     up_to: None,

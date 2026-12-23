@@ -1137,7 +1137,7 @@ pub fn rescue() -> CardDefinition {
         "Rescue",
         cost(&[u()]),
         Effect::Move {
-            what: target_filtered(R::ControlledByYou),
+            what: target_filtered(R::Permanent.and(R::ControlledByYou)),
             to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
     )
@@ -1685,7 +1685,7 @@ pub fn temporal_adept() -> CardDefinition {
             mana_cost: cost(&[u(), u(), u()]),
             tap_cost: true,
             effect: Effect::Move {
-                what: target_filtered(R::Any),
+                what: target_filtered(R::Permanent),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
