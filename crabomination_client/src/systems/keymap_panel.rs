@@ -53,6 +53,11 @@ pub fn handle_keymap_input(
     let done_pressed = done.iter().any(|i| *i == Interaction::Pressed);
     let reset_pressed = reset.iter().any(|i| *i == Interaction::Pressed);
     let mut changed = false;
+    // Done closes the panel whether or not a row is waiting for its key.
+    if done_pressed {
+        (panel.open, panel.capturing) = (false, None);
+        return;
+    }
     if let Some(action) = panel.capturing {
         if keyboard.just_pressed(KeyCode::Escape) {
             panel.capturing = None;
@@ -63,7 +68,7 @@ pub fn handle_keymap_input(
             panel.capturing = None;
             changed = true;
         }
-    } else if keyboard.just_pressed(KeyCode::Escape) || done_pressed {
+    } else if keyboard.just_pressed(KeyCode::Escape) {
         panel.open = false;
         return;
     }
@@ -87,11 +92,9 @@ pub fn handle_keymap_input(
 /// together with.
 fn row_text(binds: &Keybinds, action: Action, capturing: bool) -> (String, Option<String>) {
     let key = if capturing { "press a key…".to_string() } else { key_label(binds.key(action)) };
-    let clashes = binds.clashes(action);
-    let clash = (!clashes.is_empty()).then(|| {
-        let names: Vec<&str> = clashes.iter().map(|a| binding(*a).label).collect();
-        format!("also fires: {}", names.join(", "))
-    });
+    let names: Vec<&str> =
+        binds.clashes(action).iter().map(|a| binding(*a).label).chain(binds.fixed_clash(action)).collect();
+    let clash = (!names.is_empty()).then(|| format!("also fires: {}", names.join(", ")));
     (key, clash)
 }
 
@@ -259,5 +262,23 @@ mod tests {
         assert!(clash.unwrap().contains("graveyard"));
         let (key, _) = row_text(&binds, Action::Chat, true);
         assert!(key.starts_with("press a key"));
+        binds.set(Action::Chat, KeyCode::KeyS);
+        let (_, clash) = row_text(&binds, Action::Chat, false);
+        assert_eq!(clash.as_deref(), Some("also fires: Move selection"));
+    }
+
+    /// Done works while a row waits for its key.
+    #[test]
+    fn done_closes_the_panel_mid_capture() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Keybinds>()
+            .insert_resource(ConfigStore(Default::default()))
+            .insert_resource(KeymapPanel { open: true, capturing: Some(Action::Chat) })
+            .add_systems(Update, handle_keymap_input);
+        app.world_mut().spawn((Interaction::Pressed, KeymapDoneButton));
+        app.update();
+        let panel = app.world().resource::<KeymapPanel>();
+        assert!(!panel.open && panel.capturing.is_none());
     }
 }

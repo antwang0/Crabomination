@@ -24,12 +24,18 @@ fn parse_or_default(text: &str, label: &str) -> Config {
 /// - Windows:  %APPDATA%\crabomination\config.toml
 /// - Linux:    ~/.config/crabomination/config.toml
 /// - macOS:    ~/Library/Application Support/crabomination/config.toml
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", test)))]
 pub fn config_path() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("crabomination")
         .join("config.toml")
+}
+
+/// A test must never write the player's own config.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub fn config_path() -> PathBuf {
+    std::env::temp_dir().join(format!("crab-client-test-{}", std::process::id())).join("config.toml")
 }
 
 /// Browser build: the whole TOML document lives under one localStorage key

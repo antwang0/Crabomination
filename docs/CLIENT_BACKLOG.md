@@ -360,18 +360,20 @@ unless they start with `crabomination/`.
   are, and every draft screen has a leave button that asks once.
 
 **C. Keyboard / pad dead ends**
-- Hand-card picks (discard, Brainstorm, mulligan bottom) can't be done by
+- ✅ 2026-12-23: Hand-card picks (discard, Brainstorm, mulligan bottom) can't be done by
   keyboard. `ModalRoots` lacks the mode picker, ability menu, hand menu and
   the cast pickers. Focus starts on the modal's invisible full-screen root
-  and returns there after every move (`modal_keys.rs:37`).
-- Pad presses injected in `PreUpdate` unordered against `compute_esc_focus` /
+  and returns there after every move (`modal_keys.rs:37`). Focus now walks
+  the buttons, then the hand cards the pick may take.
+- ✅ 2026-12-23: Pad presses injected in `PreUpdate` unordered against `compute_esc_focus` /
   `modal_keyboard_nav` (may be missed). Remapping onto fixed keys
   (W/A/S/D, Enter, digits) gives no clash warning; Done is dead while
-  capturing; the cursor's A exemption is hard-coded.
-- Auto-rematch field isn't a text field (digits move the camera, Esc opens
+  capturing; the cursor's A exemption is hard-coded. (`gamepad::PadKeys`,
+  `Keybinds::fixed_clash`.)
+- ✅ 2026-12-23: Auto-rematch field isn't a text field (digits move the camera, Esc opens
   pause). X opens the bug prompt with "x" typed. An empty right-click hand
   menu counts as open and eats the next Esc.
-- **(V)** Menu text fields drop the space bar (no `Key::Space` arm) and refuse
+- ✅ 2026-12-23: **(V)** Menu text fields drop the space bar (no `Key::Space` arm) and refuse
   ':' in paths; `~` isn't expanded. A focused field keeps typing under the
   Settings / History / Puzzles overlays.
 

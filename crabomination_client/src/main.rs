@@ -554,7 +554,9 @@ fn main() {
         // act a frame late, or on a press that had already been handled.
         .add_systems(
             PreUpdate,
-            systems::esc::compute_esc_focus.after(bevy::input::InputSystems),
+            systems::esc::compute_esc_focus
+                .after(bevy::input::InputSystems)
+                .after(systems::gamepad::PadKeys),
         )
         // The pause menu sits at both ends of the precedence: it closes
         // ahead of everything, and opens only on a press no open surface
@@ -1005,6 +1007,7 @@ fn main() {
             PreUpdate,
             systems::modal_keys::modal_keyboard_nav
                 .after(ui_button::update_interaction)
+                .after(systems::gamepad::PadKeys)
                 .run_if(in_state(AppState::InGame)),
         )
         .init_resource::<systems::puzzles::PuzzleRun>()

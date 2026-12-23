@@ -314,9 +314,10 @@ pub fn handle_export_keypress(
     // guard's third field would have made.
     debug_console: Res<crate::systems::debug_console::DebugConsoleState>,
     chat: Res<crate::systems::chat::ChatInputState>,
+    auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
     mut settings: ResMut<crate::systems::quality::SettingsOpen>,
 ) {
-    if state.active || debug_console.card_input_focused || chat.open {
+    if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused {
         return;
     }
     if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.export {

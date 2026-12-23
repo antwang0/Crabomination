@@ -187,7 +187,7 @@ pub fn handle_keyboard_cursor_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     view: Res<CurrentView>,
     mut cursor: ResMut<KeyboardCursor>,
-    auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
+    binds: Res<crate::keybinds::Keybinds>,
     settings: Res<crate::systems::quality::SettingsOpen>,
     esc: Res<crate::systems::esc::EscFocus>,
     text_input: crate::systems::input_guard::TextInputGuard,
@@ -198,7 +198,7 @@ pub fn handle_keyboard_cursor_input(
     // cursor input — keyboard cursor is meaningless while the
     // pause-style settings panel is open. A decision modal's buttons
     // take the arrows and Tab (`modal_keys`).
-    if text_input.typing() || auto_rematch.focused || settings.0 || crate::systems::modal_keys::modal_open(&modals) {
+    if text_input.typing() || settings.0 || crate::systems::modal_keys::modal_open(&modals) {
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
@@ -233,17 +233,18 @@ pub fn handle_keyboard_cursor_input(
     //   S / ↓ : next (lower-on-screen) row
     //   Tab   : same as S (Shift+Tab = W)
     //
-    // `A` isn't "left" while there is an attack to declare: the gameplay
-    // handler reads it as "Attack with all" then.
-    let in_attackers = crate::systems::game_ui::table_awareness::planning_attack(cv);
-    let left = keyboard.just_pressed(KeyCode::ArrowLeft)
-        || (!in_attackers && keyboard.just_pressed(KeyCode::KeyA));
-    let right = keyboard.just_pressed(KeyCode::ArrowRight)
-        || keyboard.just_pressed(KeyCode::KeyD);
+    // The letter Attack is on (`A`, unless remapped) doesn't move the cursor
+    // while there is an attack to declare: the gameplay handler reads it as
+    // "Attack with all" then.
+    let attack_key = crate::systems::game_ui::table_awareness::planning_attack(cv)
+        .then(|| binds.key(crate::keybinds::Action::Attack));
+    let letter = |key: KeyCode| attack_key != Some(key) && keyboard.just_pressed(key);
+    let left = keyboard.just_pressed(KeyCode::ArrowLeft) || letter(KeyCode::KeyA);
+    let right = keyboard.just_pressed(KeyCode::ArrowRight) || letter(KeyCode::KeyD);
     let down_arrow = keyboard.just_pressed(KeyCode::ArrowDown);
     let up_arrow = keyboard.just_pressed(KeyCode::ArrowUp);
-    let s_key = keyboard.just_pressed(KeyCode::KeyS);
-    let w_key = keyboard.just_pressed(KeyCode::KeyW);
+    let s_key = letter(KeyCode::KeyS);
+    let w_key = letter(KeyCode::KeyW);
     let tab = keyboard.just_pressed(KeyCode::Tab);
     let shift = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight);
 

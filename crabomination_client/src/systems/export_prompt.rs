@@ -53,9 +53,13 @@ pub fn handle_export_prompt_input(
     mut log: ResMut<GameLog>,
     keys: Res<ButtonInput<KeyCode>>,
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
+    mut was_active: Local<bool>,
 ) {
-    if !state.active {
-        // Drain otherwise-stale events so the next session starts clean.
+    // Drain stale events so the next session starts clean — on the frame it
+    // opens, too: the key that opened it is still in the queue, and every
+    // report began with an "x".
+    let was_active = std::mem::replace(&mut *was_active, state.active);
+    if !state.active || !was_active {
         events.clear();
         return;
     }
@@ -211,5 +215,45 @@ pub fn sync_export_prompt_ui(
         && let Ok(mut t) = text_q.single_mut()
     {
         t.0 = format!("{}_", state.message);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The `X` that opens the prompt isn't typed into it, the second time
+    /// either.
+    #[test]
+    fn the_opening_key_is_not_typed() {
+        let mut app = App::new();
+        app.add_message::<KeyboardInput>()
+            .init_resource::<ExportPromptState>()
+            .init_resource::<CurrentView>()
+            .init_resource::<GameLog>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<bevy::clipboard::Clipboard>()
+            .add_systems(Update, handle_export_prompt_input);
+        let window = app.world_mut().spawn_empty().id();
+        let key = |logical_key: Key| KeyboardInput {
+            key_code: KeyCode::KeyX,
+            logical_key,
+            state: bevy::input::ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window,
+        };
+        for _ in 0..2 {
+            open_export_prompt(&mut app.world_mut().resource_mut::<ExportPromptState>());
+            app.world_mut().write_message(key(Key::Character("x".into())));
+            app.update();
+            app.world_mut().write_message(key(Key::Character("a".into())));
+            app.update();
+            assert_eq!(app.world().resource::<ExportPromptState>().message, "a");
+            app.world_mut().write_message(key(Key::Escape));
+            app.update();
+            app.update();
+            assert!(!app.world().resource::<ExportPromptState>().active);
+        }
     }
 }

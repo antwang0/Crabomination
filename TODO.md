@@ -273,11 +273,11 @@ owner→controller, the combat preview and chips, and the text items below
 - [x] Draft: a card move re-splits basics (splash lost); no exit before the deck is built.
 
 **Keyboard / pad**
-- [ ] Hand-card picks (discard, Brainstorm) not keyboard-reachable; `ModalRoots` lacks the mode picker, ability / hand menus, cast pickers.
-- [ ] Modal focus starts on the invisible root and returns there after each move.
-- [ ] Pad keys injected unordered against `PreUpdate` readers; remaps onto fixed keys unwarned; keymap Done dead while capturing.
-- [ ] Auto-rematch field not a text field; X opens the bug prompt with "x"; empty hand menu eats Esc.
-- [ ] (V) Menu text fields: no space bar, no ':' in paths, no `~`; focused field types under overlays.
+- [x] Hand-card picks (discard, Brainstorm) not keyboard-reachable; `ModalRoots` lacks the mode picker, ability / hand menus, cast pickers.
+- [x] Modal focus starts on the invisible root and returns there after each move.
+- [x] Pad keys injected unordered against `PreUpdate` readers; remaps onto fixed keys unwarned; keymap Done dead while capturing.
+- [x] Auto-rematch field not a text field; X opens the bug prompt with "x"; empty hand menu eats Esc.
+- [x] (V) Menu text fields: no space bar, no ':' in paths, no `~`; focused field types under overlays.
 
 **Text**
 - [x] (V) Raw engine errors in the log ("CardId(42)"); (V) Debug enums ("Step → PreCombatMain", "PlusOnePlusOne", "TimeLord", "Now a Elf").

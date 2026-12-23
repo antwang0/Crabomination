@@ -26,6 +26,7 @@ pub struct GameInputResources<'w> {
     pub spree_cast: ResMut<'w, crate::game::SpreeCastState>,
     pub helper_tap: ResMut<'w, crate::game::HelperTapState>,
     pub hand_menu: ResMut<'w, hand_menu::HandMenuState>,
+    pub auto_rematch: Res<'w, crate::systems::game_over::AutoRematchState>,
     /// Arbitrated Escape ownership, read at the three Esc sites below
     /// (blocker plan, attacker plan, targeting) so one press cancels one
     /// thing. Right-click keeps its own unarbitrated path.
@@ -97,6 +98,7 @@ pub fn handle_game_input(
     >,
     btns: Res<ButtonState>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    menus: Query<(), crate::systems::modal_keys::MenuRoots>,
 ) {
     let log = &mut *r.log;
     let targeting = &mut *r.targeting;
@@ -223,17 +225,24 @@ pub fn handle_game_input(
         return;
     }
 
-    // And while the chat input bar is open.
-    if r.chat.open {
+    // And while the chat input bar is open, or the auto-rematch count is
+    // being typed.
+    if r.chat.open || r.auto_rematch.focused {
         return;
     }
 
-    // And while the alt-cost picker is up: it is a keyboard-walkable modal
+    // And while a cast picker is up: it is a keyboard-walkable modal
     // (`modal_keys`), whose Enter / Space press the focused button. Falling
     // through here let the same keys also cast the hovered card (Enter is
     // `activate`) or pass priority (Space), and a click on the picker also
     // reached the card under it.
-    if r.alt_cast.pending.is_some() {
+    if r.alt_cast.pending.is_some()
+        || r.pay_times.pending.is_some()
+        || r.split_cast.pending.is_some()
+        || r.spree_cast.pending.is_some()
+        || r.helper_tap.pending.is_some()
+        || modal_cast.card_id.is_some()
+    {
         return;
     }
 
@@ -274,9 +283,10 @@ pub fn handle_game_input(
         // every `mouse.just_pressed(MouseButton::Left)` site so the
         // keyboard cursor (see `systems::kb_cursor`) drives the same
         // gameplay paths as the mouse.
+        // With an ability or hand menu open, Enter is its row's
+        // (`modal_keys`), not the card's under it.
         let activate = mouse.just_pressed(MouseButton::Left)
-            || keyboard.just_pressed(KeyCode::Enter)
-            || keyboard.just_pressed(KeyCode::NumpadEnter)
+            || (menus.is_empty() && keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]))
             || r.drag.release_click;
 
         // ── Blocking (defending against any opponent's attack) ──────────────
@@ -900,6 +910,9 @@ pub fn handle_game_input(
                                 r.flipped_hand.flipped.remove(&card_id);
                             }
                         }
+                        // Nothing to list is no menu: an empty one drew
+                        // nothing and still took the next Esc.
+                        RightClick::Menu if hand_menu::hand_play_options(cv, card_id).is_empty() => {}
                         RightClick::Menu => {
                             // No quick-play shape fits. Rather than doing
                             // nothing — which is what Foretell, Plot, Suspend,
@@ -1075,10 +1088,7 @@ pub fn handle_game_input(
         }
 
         // Close the ability menu when the user clicks anywhere else.
-        // Not bound to Enter — the menu itself is mouse-driven today
-        // and pressing Enter to close it would conflict with future
-        // keyboard-menu support. Esc clears the cursor (handled in
-        // `kb_cursor::handle_keyboard_cursor_input`).
+        // Not on Enter: that presses the menu's focused row.
         if mouse.just_pressed(MouseButton::Left) && menu_state.card_id.is_some() {
             menu_state.card_id = None;
         }

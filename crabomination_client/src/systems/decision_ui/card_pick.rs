@@ -173,6 +173,13 @@ fn pending_pick(cv: &ClientView) -> Option<(CardPick, &DecisionWire)> {
     Some((card_pick(cv, wire)?, wire))
 }
 
+/// The cards the viewer may pick in the 3-D hand right now, in the order
+/// asked: the stops `modal_keys` adds after the banner's buttons.
+pub fn hand_picks(cv: &ClientView) -> Vec<CardId> {
+    let Some((pick, _)) = pending_pick(cv).filter(|(pick, _)| pick.in_hand) else { return Vec::new() };
+    pick.candidates.iter().map(|(id, _)| *id).filter(|id| pick.can_pick(*id)).collect()
+}
+
 /// A card tile in the pick grid.
 #[derive(Component)]
 pub struct CardPickTile {
@@ -249,7 +256,7 @@ fn spawn_hand_banner(commands: &mut Commands, ui_fonts: &UiFonts, pick: &CardPic
     let panel = spawn_modal_panel(commands, 320.0);
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::new(pick.prompt.clone()), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY)));
-        p.spawn((Text::new("Click the cards in your hand."), ui_fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
+        p.spawn((Text::new("Click the cards in your hand, or Tab to one and press Enter."), ui_fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
         spawn_footer(p, ui_fonts, pick, cancellable);
     });
 }
@@ -388,21 +395,29 @@ pub fn handle_card_pick_tiles(
     }
 }
 
-/// A click on a card in the 3-D hand picks or unpicks it, while a pick of
-/// the viewer's own hand cards is up. (`handle_game_input` stands aside
+/// A click on a card in the 3-D hand, or Enter / Space on the one the
+/// keyboard is on, picks or unpicks it while a pick of the viewer's own hand
+/// cards is up. (`handle_game_input` stands aside
 /// while any decision is pending, so the click doesn't play the card.)
 pub fn handle_card_pick_hand_click(
     view: Res<CurrentView>,
     mut state: ResMut<DecisionUiState>,
     mouse: Res<ButtonInput<MouseButton>>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    text_input: crate::systems::input_guard::TextInputGuard,
+    cursor: Res<crate::systems::kb_cursor::KeyboardCursor>,
     hovered_hand: Query<&crate::card::GameCardId, (With<crate::card::CardHovered>, With<crate::card::HandCard>)>,
 ) {
-    if !mouse.just_pressed(MouseButton::Left) {
-        return;
-    }
+    let key = !text_input.typing()
+        && keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]);
+    let at = match cursor.selection {
+        Some(crate::systems::kb_cursor::KbSelection::Hand(id)) if key => Some(id),
+        _ if mouse.just_pressed(MouseButton::Left) => hovered_hand.iter().next().map(|g| g.0),
+        _ => None,
+    };
+    let Some(id) = at else { return };
     let Some(cv) = &view.0 else { return };
     let Some((pick, _)) = pending_pick(cv).filter(|(pick, _)| pick.in_hand) else { return };
-    let Some(id) = hovered_hand.iter().next().map(|g| g.0) else { return };
     if pick.can_pick(id) {
         toggle(&mut state.picked, id, pick.max);
     }

@@ -284,7 +284,15 @@ pub fn sealed_deck_path() -> std::path::PathBuf {
 /// inside the crate directory made `decks/foo.txt` point at
 /// `crabomination_client/decks/foo.txt` — which does not exist,
 /// and the seat quietly filled with a generated deck instead.
-fn resolve_deck_path(given: std::path::PathBuf) -> std::path::PathBuf {
+///
+/// A leading `~` is the home directory, as in a shell: the menu's own field
+/// takes the character and nothing expanded it.
+pub(crate) fn resolve_deck_path(given: std::path::PathBuf) -> std::path::PathBuf {
+    #[cfg(not(target_arch = "wasm32"))]
+    let given = match (given.strip_prefix("~"), dirs::home_dir()) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => given,
+    };
     if given.exists() || given.is_absolute() {
         return given;
     }
@@ -1490,16 +1498,28 @@ fn despawn_menu(mut commands: Commands, q: Query<Entity, With<MenuRoot>>) {
 
 // ── Input handling ───────────────────────────────────────────────────────────
 
+/// A click on a field gives it the keyboard, a click anywhere else takes it
+/// back: the field kept it, and typed on under the Settings, History and
+/// Puzzles panels opened over it.
 fn handle_field_focus(
     mut fields: ResMut<MenuFields>,
-    mut buttons: Query<(&Interaction, &FieldButton, &mut BackgroundColor), Changed<Interaction>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut buttons: Query<(&Interaction, &FieldButton, &mut BackgroundColor)>,
 ) {
-    for (interaction, fb, mut bg) in &mut buttons {
-        if *interaction == Interaction::Pressed {
-            fields.focused = fb.0;
+    let pressed = buttons.iter().find(|(i, ..)| **i == Interaction::Pressed).map(|(_, fb, _)| fb.0);
+    let focus = match pressed {
+        Some(field) => field,
+        None if mouse.just_pressed(MouseButton::Left) => FocusedField::None,
+        None => fields.focused,
+    };
+    if focus != fields.focused {
+        fields.focused = focus;
+    }
+    for (_, fb, mut bg) in &mut buttons {
+        let want = if focus == fb.0 && focus != FocusedField::None { FIELD_BG_FOCUSED } else { FIELD_BG };
+        if bg.0 != want {
+            bg.0 = want;
         }
-        let on = fields.focused == fb.0 && fb.0 != FocusedField::None;
-        *bg = BackgroundColor(if on { FIELD_BG_FOCUSED } else { FIELD_BG });
     }
 }
 
@@ -1542,6 +1562,10 @@ fn handle_text_input(
             }
             Key::Enter | Key::Escape => {
                 next_focused = FocusedField::None;
+            }
+            Key::Space if !ctrl && buf.len() < max_len && accepts_char(fields.focused, ' ') => {
+                buf.push(' ');
+                changed = true;
             }
             Key::Character(s) => {
                 // Ctrl+V pastes the clipboard through the same per-field
@@ -1622,10 +1646,8 @@ fn accepts_char(field: FocusedField, ch: char) -> bool {
         FocusedField::JoinAddr => {
             ch.is_ascii_alphanumeric() || matches!(ch, '.' | ':' | '-' | '_')
         }
-        // Filesystem paths: also slashes, ~, spaces.
-        FocusedField::DeckPath => {
-            ch.is_ascii_alphanumeric() || matches!(ch, '.' | '/' | '\\' | '~' | '-' | '_' | ' ')
-        }
+        // Anything a file can be called: "C:\\decks", "~/Ana's deck (v2).txt".
+        FocusedField::DeckPath => !ch.is_control(),
         FocusedField::None => false,
     }
 }

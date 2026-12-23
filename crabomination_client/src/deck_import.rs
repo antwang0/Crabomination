@@ -126,8 +126,9 @@ pub(crate) fn handle_import_buttons(
     let mut file = None;
     let text = if import_q.iter().any(|i| *i == Interaction::Pressed) {
         let path = fields.deck_path.trim();
-        file = Some(std::path::PathBuf::from(path));
-        match std::fs::read_to_string(path) {
+        let resolved = crate::menu::resolve_deck_path(std::path::PathBuf::from(path));
+        file = Some(resolved.clone());
+        match std::fs::read_to_string(&resolved) {
             Ok(text) => text,
             Err(e) => {
                 status.0 = format!("Can't read {path}: {e}");
