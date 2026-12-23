@@ -47,6 +47,14 @@
 //!                       and hears no event: every row is a bug (CR 613.1f)
 //!   meta_sweep masked   ... nor does one turned face down (CR 708.2a)
 //!   meta_sweep gone     ... nor one that was there and left, its triggers aside
+//!   meta_sweep quit     a seat that concedes with it on the stack leaves the
+//!                       table as if it had never had the card (CR 800.4a / d)
+//!   meta_sweep parted   ... and once it resolved, as if the card had left first
+//!   meta_sweep returned  a permanent a departed seat had taken is as it was
+//!   meta_sweep willed   seat 0's ability outlives the owner of its source
+//!   meta_sweep thinned  a seat gone in response counts as one gone before
+//!   meta_sweep vain     an object whose every target left with its seat does
+//!                       nothing (CR 608.2b)
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -67,6 +75,9 @@ use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TurnStep};
 use crabomination::game::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+
+#[path = "meta_sweep_parts/leave.rs"]
+mod leave;
 
 #[derive(Clone)]
 struct Yes;
@@ -1138,7 +1149,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1159,6 +1170,12 @@ fn main() {
                         "self" => beside(&def, 1, &mode),
                         _ => deaf(&def, ev, &mode),
                     },
+                    "quit" => leave::quit(&def, ev),
+                    "parted" => leave::parted(&def, ev),
+                    "returned" => if matches!(ev, "etb" | "self") { None } else { leave::returned(&def, ev) },
+                    "willed" => if matches!(ev, "etb" | "self") { None } else { leave::willed(&def, ev) },
+                    "thinned" => leave::thinned(&def, ev),
+                    "vain" => leave::vain(&def, ev),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
                     "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },
