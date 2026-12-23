@@ -1527,6 +1527,20 @@ impl PendingDecision {
 }
 
 impl PendingEffectState {
+    /// The caster-picks-from-a-hand resumes, which take the picked ids.
+    pub(crate) fn picks_from_a_hand(&self) -> bool {
+        matches!(
+            self,
+            Self::DiscardChosenPending { .. }
+                | Self::BottomChosenFromHandAndDrawPending { .. }
+                | Self::TopChosenFromHandPending { .. }
+                | Self::ExileChosenUntilSourceLeavesPending { .. }
+                | Self::ExileChosenFromHandPending { .. }
+                | Self::ExileFromHandTaxedPending { .. }
+                | Self::HoneFromHandPending { .. }
+        )
+    }
+
     /// `inner`, answered by `player` (see [`Self::Seated`]).
     pub(crate) fn seated(player: usize, inner: Self) -> Self {
         Self::Seated { player, inner: Box::new(inner) }

@@ -43,6 +43,7 @@ pub(crate) fn accumulate_payload_colors(pool: &ManaPayload, set: &mut crate::man
         | ManaPayload::CircledColors
         | ManaPayload::AnyColors(_)
         | ManaPayload::DifferentColors(_)
+        | ManaPayload::EachOfDifferentColors { .. }
         | ManaPayload::AnyColorOpponentCouldProduce
         | ManaPayload::AnyColorYouCouldProduce
         | ManaPayload::AnyColorABasicLandYouControlCouldProduce
@@ -156,7 +157,7 @@ pub(crate) fn mana_amount_is_dynamic(eff: &Effect) -> bool {
         | ManaPayload::AnyOneColor(v)
         | ManaPayload::AnyColors(v)
         | ManaPayload::DifferentColors(v) => dynamic(v),
-        ManaPayload::Colors(_) => false,
+        ManaPayload::Colors(_) | ManaPayload::EachOfDifferentColors { .. } => false,
         // The rest are board-dependent palettes `mana_ability_output` answers
         // with a flat one — never a bound.
         _ => true,
@@ -187,6 +188,12 @@ pub(crate) fn mana_ability_output(eff: &Effect) -> (u32, crate::mana::ColorSet, 
                 colors.insert(c);
             }
             (amount_of(v), false)
+        }
+        ManaPayload::EachOfDifferentColors { each, colors: n } => {
+            for c in Color::ALL {
+                colors.insert(c);
+            }
+            (u32::from(*each) * u32::from(*n), false)
         }
         // "Any color an opponent's land could produce" and friends: the
         // exact palette depends on a board read this estimate doesn't do,

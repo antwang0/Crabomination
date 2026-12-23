@@ -124,7 +124,10 @@ pub mod combat;
 mod combat_history;
 mod camouflage;
 mod mana_from;
+mod lingering_song;
 mod masks;
+mod one_spell_any_type;
+mod planeswalker_costs;
 mod random_target;
 // CR 508.1d — "attack [this] if able" during a player's next turn.
 mod attack_lure;
@@ -2681,6 +2684,14 @@ pub struct ResolutionScratch {
     /// it stays combat damage (CR 614.9). Written only on a reroute.
     #[serde(skip)]
     pub(crate) in_combat_redirect: bool,
+    /// CR 707.9a — the color every spell copy made just now is
+    /// (`Effect::CopiesAreColor`); written only around its body.
+    #[serde(skip)]
+    pub(crate) spell_copies_are: Option<crate::mana::Color>,
+    /// What the instant or sorcery resolving now had chosen for it
+    /// (`source_choices_mut`), under its own id; written only by such a choice.
+    #[serde(default)]
+    pub(crate) spell_choices: Option<Box<CardInstance>>,
     /// Set while a cost discards (`discard_card_not_effect`): Library of Leng
     /// replaces only an effect's discard (2004-10-04 ruling: costs aren't effects).
     #[serde(skip)]
@@ -2972,6 +2983,10 @@ pub struct ResolutionScratch {
     /// for `Predicate::SacrificedWasSuspected`; written only once one was.
     #[serde(default)]
     pub(crate) sacrificed_was_suspected: Option<bool>,
+    /// The last cost-sacrificed permanent was modified (CR 700.9); written only
+    /// when the answer changes.
+    #[serde(default)]
+    pub(crate) sacrificed_was_modified: bool,
     /// The creature types named by an `EachPlayerChoosesCreatureTypeThen`
     /// resolution, read by `SelectionRequirement::IsTypeChosenThisWay`
     /// (Harsh Mercy, Patriarch's Bidding). Cleared when the body finishes.
@@ -12471,7 +12486,7 @@ impl GameState {
         self.spend_mana_as_any_color_active_for(None)
     }
 
-    /// The seat-aware form: also true when `seat` has this turn's North Star
+    /// The seat-aware form: also true when `seat` has this turn's
     /// permission.
     pub fn spend_mana_as_any_color_active_for(&self, seat: Option<usize>) -> bool {
         use crate::effect::StaticEffect;
@@ -12561,7 +12576,7 @@ impl GameState {
     /// what can pay its pips.
     /// [`spend_mana_as_any_color_for_spell`]: Self::spend_mana_as_any_color_for_spell
     pub fn spend_mana_as_any_color_possible_for(&self, seat: usize) -> bool {
-        if self.players[seat].may_spend_any_color_this_turn
+        if self.players[seat].may_spend_any_color()
             || !self.colored_mana_becomes_this_turn.is_empty()
         {
             return true;
@@ -20698,24 +20713,24 @@ impl GameState {
                 // CR 702.15 — plain landwalk, unless a `LandwalkIgnored`
                 // static blanks that flavour (Great Wall and friends).
                 Keyword::Landwalk(lt) => {
-                    self.defender_controls_land_type(defender, lt) && !self.landwalk_ignored(*lt)
+                    !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.defender_controls_land_type(defender, lt) && !self.landwalk_ignored(*lt)
                 }
                 // CR 702.14c — filtered landwalk (artifact / nonbasic / snow).
                 Keyword::LandwalkFiltered(f) => {
-                    self.battlefield.iter().any(|c| {
+                    !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.battlefield.iter().any(|c| {
                         c.controller == defender
                             && self.evaluate_requirement_static_on(f.as_ref(), c, defender, None)
                     }) && !self.all_landwalk_ignored()
                 }
                 // CR 702.14 — legendary landwalk (Livonya Silone).
-                Keyword::LegendaryLandwalk => self.battlefield.iter().any(|c| {
+                Keyword::LegendaryLandwalk => !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.battlefield.iter().any(|c| {
                     c.controller == defender
                         && self.is_land_now(c)
                         && c.definition.supertypes.contains(&crate::card::Supertype::Legendary)
                 }) && !self.all_landwalk_ignored(),
                 // CR 702.43 — domain landwalk: one landwalk per basic land
                 // type among the attacker's controller's lands.
-                Keyword::DomainLandwalk => crate::card::LandType::BASICS.iter().any(|lt| {
+                Keyword::DomainLandwalk => !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && crate::card::LandType::BASICS.iter().any(|lt| {
                     self.battlefield
                         .iter()
                         .any(|c| c.controller == attacker.controller && self.permanent_has_land_type(c, *lt))
@@ -20806,6 +20821,16 @@ impl GameState {
                 // sites cannot drift on what the filter means.
                 Keyword::CantBlockMatching(f)
                     if self.cant_block_matching_bars(blocker, f, attacker_id) =>
+                {
+                    return Some((line!(), GameError::CannotBlock(blocker.id)));
+                }
+                // Spectral Grasp — the creatures of an attached Aura's controller.
+                Keyword::CantBlockAuraControllers
+                    if self.battlefield.iter().any(|a| {
+                        a.attached_to == Some(blocker.id)
+                            && a.controller == attacker.controller
+                            && a.definition.equipped_bonus.as_ref().is_some_and(|b| b.keywords.contains(k))
+                    }) =>
                 {
                     return Some((line!(), GameError::CannotBlock(blocker.id)));
                 }
@@ -29976,6 +30001,7 @@ impl GameState {
         {
             return Err(GameError::InvalidTarget);
         }
+        let answer = self.checked_card_pick(answer)?;
         let out = self.submit_decision_inner(answer);
         // Census, not a net: the one-shot resume channels below are each
         // documented as living only across a synchronous resume → cast /
@@ -30995,6 +31021,15 @@ impl GameState {
         state: PendingEffectState,
         answer: &DecisionAnswer,
     ) -> Result<Vec<GameEvent>, GameError> {
+        // A person asked `ChooseCards` where the arm poses a `Discard` (`may_pick.rs`).
+        let as_discard;
+        let answer = match answer {
+            DecisionAnswer::Cards(ids) if state.picks_from_a_hand() => {
+                as_discard = DecisionAnswer::Discard(ids.clone());
+                &as_discard
+            }
+            _ => answer,
+        };
         match state {
             PendingEffectState::Seated { inner, .. } => self.apply_pending_effect_answer_inner(*inner, answer),
             PendingEffectState::ScryPeeked { count, player }
@@ -36708,6 +36743,8 @@ fn static_effect_to_effects(
             // DamageCantBePrevented — consulted in `apply_prevention_shields`
             // via `damage_cant_be_prevented_now` (Sulfuric Vortex); no layer.
             | StaticEffect::DamageCantBePrevented
+            // The damage funnel reads it (Soul-Scar Mage).
+            | StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters
             // AllDamageDealtAsThoughWither — consulted by the damage funnel and
             // combat damage via `all_damage_is_wither_now`; no layer.
             | StaticEffect::AllDamageDealtAsThoughWither
@@ -37020,6 +37057,8 @@ fn static_effect_to_effects(
             // CR 615 — read by the combat-damage-to-player path (Thunderstaff).
             | StaticEffect::ReduceCombatDamageToControllerWhileUntapped(_)
             | StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped
+            // … and by the noncombat funnel (`unblocked_damage_absorber`).
+            | StaticEffect::AbsorbUnblockedDamageWhileUntapped
             // Consulted in `apply_prevention_shields` (Sphere of Purity, Cover of Winter).
             | StaticEffect::ReduceDamageToControllerFromSource { .. }
             | StaticEffect::ReduceCreatureCombatDamageToYouAndYoursByCounters { .. }
@@ -37723,6 +37762,7 @@ pub fn blocker_block_bar_kw(k: &Keyword) -> bool {
         // `blocker_pair_block`'s blocker loop.
         Keyword::CantBlockUnlessMoreCreaturesThanAttacker
             | Keyword::CantBlockMatching(_)
+            | Keyword::CantBlockAuraControllers
             | Keyword::CantBlockCreatureType(_)
             | Keyword::CantBlockPowerAtLeastOwnToughness
             | Keyword::CantBlockUnlessMoreLandsThanAttacker

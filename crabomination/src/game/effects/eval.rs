@@ -6106,6 +6106,7 @@ impl GameState {
                 self.sacrificed_was_outlaw.unwrap_or(false)
             }
             Predicate::SacrificedWasSuspected => self.scratch.sacrificed_was_suspected.unwrap_or(false),
+            Predicate::SacrificedWasModified => self.scratch.sacrificed_was_modified,
             Predicate::SacrificedWasVehicle => {
                 self.sacrificed_was_vehicle.unwrap_or(false)
             }
@@ -7672,7 +7673,7 @@ impl GameState {
     /// `…Seat` / `…ActivePlayer`) read: a permanent's, a spell's caster, or —
     /// CR 603.10 — a permanent that just left the battlefield by its
     /// last-known controller (a death trigger's filter).
-    fn last_known_controller(&self, cid: CardId, hint: Option<&CardInstance>) -> Option<usize> {
+    pub(super) fn last_known_controller(&self, cid: CardId, hint: Option<&CardInstance>) -> Option<usize> {
         match self.bf_hint_or_find(cid, hint) {
             Some(c) => Some(c.controller),
             None => self

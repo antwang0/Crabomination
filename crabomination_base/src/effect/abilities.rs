@@ -1144,9 +1144,11 @@ pub enum StaticEffect {
     ReduceCreatureCombatDamageToYouAndYoursByCounters { counter: crate::card::CounterType },
     /// CR 614.9 — "As long as this creature is untapped, all combat damage
     /// that would be dealt to you by unblocked creatures is dealt to this
-    /// creature instead" (Weathered Bodyguards, Veteran Bodyguard). Read by
+    /// creature instead" (Weathered Bodyguards). Read by
     /// the combat-damage-to-player path beside Turn the Tables' redirect.
     AbsorbUnblockedCombatDamageWhileUntapped,
+    /// The same with "all damage", noncombat included (Veteran Bodyguard).
+    AbsorbUnblockedDamageWhileUntapped,
     /// CR 615.10 — "If a [filter] source would deal damage to you, prevent
     /// `amount` of that damage" (Sphere of Purity). Applies separately to each
     /// damage event, combat or not, and only to damage aimed at the controller.
@@ -1416,6 +1418,10 @@ pub enum StaticEffect {
     /// lands as -1/-1 counters. Read by the noncombat damage funnel and both
     /// combat-damage legs through `all_damage_is_wither_now`.
     AllDamageDealtAsThoughWither,
+    /// CR 614.1a — "If a source you control would deal noncombat damage to a
+    /// creature an opponent controls, put that many -1/-1 counters on that
+    /// creature instead" (Soul-Scar Mage): no damage is dealt.
+    YourNoncombatDamageToOpposingCreaturesIsCounters,
     /// CR 615.12 (source-scoped) — "Damage that would be dealt by this
     /// [permanent] can't be prevented." Only bypasses shields when the damage
     /// source is the permanent carrying the static (Excruciator), unlike the

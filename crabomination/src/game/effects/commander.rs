@@ -888,7 +888,7 @@ impl GameState {
     /// permanent `source` remembers (Havengul Mystery).
     pub(crate) fn is_chosen_permanent_of(&self, cid: crate::card::CardId, source: Option<crate::card::CardId>) -> bool {
         source
-            .and_then(|s| self.battlefield_find(s))
+            .and_then(|s| self.source_choices(s))
             .is_some_and(|c| c.chosen_permanent == Some(cid))
     }
 }

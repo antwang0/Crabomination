@@ -71,6 +71,7 @@ mod dice_choices;
 mod order_bottom;
 mod fetch_grants;
 mod copy_each_target;
+mod exchange_creatures;
 mod exchange_power;
 pub(crate) mod library_dig;
 mod order_of_succession;
@@ -2278,6 +2279,14 @@ impl GameState {
             } else {
                 return;
             };
+        let orig_card_def = match self.scratch.spell_copies_are {
+            Some(color) => {
+                let mut def = (*orig_card_def).clone();
+                def.color_override = Some(vec![color]);
+                std::sync::Arc::new(def)
+            }
+            None => orig_card_def,
+        };
         let caster = controller.unwrap_or(orig_caster);
         // CR 707.10 — Twinning Staff: one more copy per such static the
         // copies' controller controls.
@@ -4841,10 +4850,17 @@ impl GameState {
                 Ok(())
             }
 
-            // CR 609.4b — North Star's turn-scoped any-color permission.
+            // CR 609.4b — a turn-scoped any-color permission.
             Effect::MaySpendManaAsAnyColorThisTurn { who } => {
                 if let Some(seat) = self.resolve_player(who, ctx) {
                     self.players[seat].may_spend_any_color_this_turn = true;
+                }
+                Ok(())
+            }
+
+            Effect::MaySpendManaAsAnyTypeOnOneSpell { who } => {
+                if let Some(seat) = self.resolve_player(who, ctx) {
+                    self.players[seat].any_type_spells_this_turn += 1;
                 }
                 Ok(())
             }
@@ -13679,6 +13695,8 @@ impl GameState {
             Effect::DealDamageToEachPlayerPerPermanent { filter, amount, flat } => {
                 let per = self.evaluate_value(amount, ctx);
                 let source = ctx.source;
+                // "Of that color" (Searing Rays): the card walker has no source.
+                let filter = &filter.resolve_chosen_color(self.chosen_color_of(ctx));
                 for p in self.apnap_sort(self.living_seats().collect()) {
                     let n = self
                         .battlefield
@@ -13763,6 +13781,7 @@ impl GameState {
                             }
                         });
                         self.suspend_signal = Some(Box::new((decision, pending, rest)));
+                        self.let_a_person_decline_the_pick();
                         return Ok(());
                     }
                     let answer = self.decider.decide(&decision);
@@ -14188,6 +14207,15 @@ impl GameState {
                         && !c.goaded_by.contains(&goader)
                     {
                         c.goaded_by.push(goader);
+                    }
+                }
+                Ok(())
+            }
+
+            Effect::RemoveFromCombatUnblocking { what } => {
+                for ent in self.resolve_selector(what, ctx) {
+                    if let Some(cid) = ent.as_permanent_id() {
+                        self.remove_from_combat_unblocking(cid);
                     }
                 }
                 Ok(())
@@ -15794,6 +15822,17 @@ impl GameState {
                         } else if ctx.event_amount & crate::game::COLORLESS_PRODUCED != 0 {
                             self.players[p].mana_pool.add_colorless(mult);
                             events.push(GameEvent::ColorlessManaAdded { player: p, source: ctx.source });
+                        }
+                    }
+                    ManaPayload::EachOfDifferentColors { each, colors } => {
+                        let mut legal = Color::ALL.to_vec();
+                        for _ in 0..*colors {
+                            let color = self.chosen_mana_color(p, &legal, ctx.source);
+                            for _ in 0..*each {
+                                add_one(self, p, color);
+                                events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
+                            }
+                            legal.retain(|c| *c != color);
                         }
                     }
                     ManaPayload::AnyColors(v) | ManaPayload::DifferentColors(v) => {
@@ -24943,6 +24982,11 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ExchangeCreaturesBetween { a, b } => {
+                self.exchange_creatures_between(a, b, ctx, effect);
+                Ok(())
+            }
+
             Effect::ExchangeControlChoosing { filter, with } => self.resolve_exchange_control_choosing(filter, with, ctx, events),
 
 
@@ -31342,6 +31386,10 @@ impl GameState {
 
             Effect::RevealHandDiscardAllMatching { who, filter } => {
                 let Some(seat) = self.resolve_player(who, ctx) else { return Ok(()) };
+                self.mark_hand_known(ctx.controller, seat);
+                // "All cards of that color" (Crosis, the Purger): the card
+                // walker below has no source to read the choice from.
+                let filter = &filter.resolve_chosen_color(self.chosen_color_of(ctx));
                 let hits: Vec<crate::card::CardId> = self.players[seat]
                     .hand
                     .iter()
@@ -36355,7 +36403,8 @@ impl GameState {
                 // `wants_ui` caster via a suspended `Decision::Discard`, otherwise
                 // the decider synchronously (AutoDecider takes the first match).
                 use crate::decision::Decision;
-                let filter = &filter.resolve_x(ctx.x_value);
+                // "A card of that color" (Addle): the card walker has no source.
+                let filter = &filter.resolve_x(ctx.x_value).resolve_chosen_color(self.chosen_color_of(ctx));
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 if n == 0 { return Ok(()); }
                 let picker = ctx.controller;
@@ -36681,6 +36730,9 @@ impl GameState {
                     if self.scratch.sacrificed_was_suspected != t.suspected {
                         self.scratch.sacrificed_was_suspected = t.suspected;
                     }
+                    if self.scratch.sacrificed_was_modified != t.modified {
+                        self.scratch.sacrificed_was_modified = t.modified;
+                    }
                 }
                 self.sacrificed_power = Some(*power);
                 self.sacrificed_total_power = *total_power;
@@ -36752,6 +36804,23 @@ impl GameState {
                 }
                 // A parked body resumes still wrapped, so its later exiles hide too.
                 rewrap_parked(&mut self.suspend_signal, |carried| Effect::ExileFaceDown {
+                    body: Box::new(carried),
+                });
+                r
+            }
+
+            Effect::MayPickFromHand { body } => {
+                let r = self.run_effect(body, ctx, events);
+                self.let_a_person_decline_the_pick();
+                r
+            }
+
+            Effect::CopiesAreColor { color, body } => {
+                let outer = self.scratch.spell_copies_are.replace(*color);
+                let r = self.run_effect(body, ctx, events);
+                self.scratch.spell_copies_are = outer;
+                rewrap_parked(&mut self.suspend_signal, |carried| Effect::CopiesAreColor {
+                    color: *color,
                     body: Box::new(carried),
                 });
                 r
@@ -43183,7 +43252,13 @@ impl GameState {
                     let src = ctx.source;
                     let (keep, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut *self.exile)
                         .into_iter()
-                        .partition(|c| src.is_some() && c.exiled_with == src);
+                        // "All non-Aura permanent cards exiled with Karn"; the rest go into the decks.
+                        .partition(|c| {
+                            src.is_some()
+                                && c.exiled_with == src
+                                && c.definition.is_permanent()
+                                && !c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
+                        });
                     *self.exile = rest;
                     keep
                 } else {
@@ -43936,7 +44011,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ReturnDyingSubjectAttachmentsTo { host } => {
+            Effect::ReturnDyingSubjectAttachmentsTo { host, equipment_only } => {
                 // Cass, Hand of Vengeance — CR 603.10a: what rode the dying
                 // subject is read from the leaves-battlefield record.
                 let Some(host_id) = self
@@ -43958,7 +44033,7 @@ impl GameState {
                     }
                     // CR 303.4g — only an Aura that can legally enchant the
                     // host returns; Animate Dead stays in the graveyard.
-                    let aura_in_yard = self.players[me].graveyard.iter().any(|c| {
+                    let aura_in_yard = !equipment_only && self.players[me].graveyard.iter().any(|c| {
                         c.id == id
                             && c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
                     }) && !self.attach_hosts_for(id, Some(host_id), false, me).is_empty();
@@ -48604,6 +48679,18 @@ impl GameState {
             // Protective Sphere — fold the activation's spent colours into an
             // `Or` chain. Colourless mana prevents no damage, so an all-generic
             // payment leaves nothing to choose.
+            // Mourner's Shield — the colors of the card exiled with it; a
+            // colorless one shares none.
+            (crate::card::SelectionRequirement::SharesColorWithExiledBySource, _) => {
+                use crate::card::SelectionRequirement as R;
+                let imprinted = self.exile.iter().find(|c| ctx.source.is_some() && c.exiled_with == ctx.source)?;
+                imprinted
+                    .definition
+                    .printed_colors()
+                    .into_iter()
+                    .map(R::HasColor)
+                    .reduce(|a, b| R::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))?
+            }
             (crate::card::SelectionRequirement::SharesColorWithManaSpent, _) => {
                 let mut colors = ctx.mana_spent_by_color.iter().filter(|(_, n)| *n > 0);
                 let first = colors.next()?;
@@ -48846,7 +48933,7 @@ impl GameState {
                 // The source may already have left the battlefield when this
                 // resolves (Dauntless Bodyguard sacrifices itself as the cost),
                 // so consult the die-snapshot / leaves-LKI for its stamp.
-                .and_then(|s| self.source_or_last_known(s))
+                .and_then(|s| self.source_choices(s))
                 .and_then(|c| c.chosen_permanent)
                 .filter(|cid| self.battlefield.find_by_id(*cid).is_some())
                 .map(EntityRef::Permanent)
@@ -49566,7 +49653,8 @@ impl GameState {
                 else {
                     return vec![];
                 };
-                let Some(owner) = self.battlefield_find(subj).map(|c| c.controller) else {
+                // "That player" of a target the same spell just killed (CR 608.2h).
+                let Some(owner) = self.last_known_controller(subj, None) else {
                     return vec![];
                 };
                 self.battlefield

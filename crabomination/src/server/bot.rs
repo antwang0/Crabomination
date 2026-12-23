@@ -23817,7 +23817,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
     // its colour, which `mana_ability_output` does not model). The
     // `debug_assert!` under the loop ties this copy of the variant list to
     // the two engine functions it fuses — same device as `dispatch_board_scan`.
-    let mut fused_relax = state.players[seat].may_spend_any_color_this_turn
+    let mut fused_relax = state.players[seat].may_spend_any_color()
         || !state.colored_mana_becomes_this_turn.is_empty()
         || state.players[seat].command.iter().any(|c| {
             state.card_may_grant_any_color_spend(c, seat)

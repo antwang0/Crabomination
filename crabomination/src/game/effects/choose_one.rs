@@ -197,6 +197,14 @@ impl GameState {
             gain = false;
         }
         let mut default = self.rank_picks(&ids, seat, gain, ctx.controller);
+        // What a creature becomes a copy of is the best there is, whoever
+        // controls it (Cytoshape). Duels keep their order for the nets.
+        if self.commander_game() && matches!(pick_head(chosen), Effect::BecomeCopyOfFor { .. }) {
+            let size = |id: &CardId| {
+                self.computed_permanent(*id).map_or(0, |cp| cp.power.saturating_add(cp.toughness))
+            };
+            default.sort_by_key(|id| std::cmp::Reverse(size(id)));
+        }
         // A survivor pick never spares an opponent's permanent by default.
         if keeps {
             default.retain(|id| self.battlefield_find(*id).is_none_or(|c| c.controller == seat));

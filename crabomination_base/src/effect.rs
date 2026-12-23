@@ -2666,6 +2666,8 @@ pub enum Predicate {
     /// "If the sacrificed permanent was a Vehicle" — reads the sacrifice
     /// scratch (Hellish Sideswipe's draw rider).
     SacrificedWasVehicle,
+    /// "If the modified creature was sacrificed" (CR 700.9; Lethal Throwdown).
+    SacrificedWasModified,
     /// "If the sacrificed permanent was [color]" — reads the sacrificed
     /// permanent's colors off the sacrifice scratch (Lyzolda, the Blood
     /// Witch: damage if red, draw if black).
@@ -3147,6 +3149,9 @@ pub enum ManaPayload {
     /// `n` mana of different colors (CR 106.1 — Component Pouch, Guild Globe):
     /// [`Self::AnyColors`] with no color picked twice.
     DifferentColors(Value),
+    /// "Two mana of any one color and two mana of any other color" (Open the
+    /// Omenpaths): `each` mana of each of `colors` different colors.
+    EachOfDifferentColors { each: u8, colors: u8 },
     /// `amount` mana, each pip chosen from the given colors (Culling Ritual's "{B}
     /// or {G}"). Falls back to the first color when the decider can't choose.
     OfColors(Vec<Color>, Value),
@@ -3860,6 +3865,8 @@ pub enum ActivationTrait {
     /// CR 702.142 — a boast ability (Frenzied Raider), detected structurally
     /// (`ActivatedAbility::is_boast`).
     Boast,
+    /// `{T}` in its activation cost, and not a mana ability (Imprison).
+    NonManaTap,
 }
 
 /// The zones [`EventKind::CardExiledFrom`] distinguishes (a bitmask).
@@ -4933,6 +4940,10 @@ pub enum Effect {
     /// CR 701.12 — exchange control of your `filter` permanent (chosen at
     /// resolution; non-UI: lowest CardId) and `with` (Vedalken Plotter).
     ExchangeControlChoosing { filter: SelectionRequirement, with: Selector },
+    /// "Choose any number of creatures target player controls. Choose the same
+    /// number of creatures another target player controls. Those players
+    /// exchange control of those creatures" (CR 701.12, Cultural Exchange).
+    ExchangeCreaturesBetween { a: Selector, b: Selector },
     GainLife  { who: Selector, amount: Value },
     LoseLife  { who: Selector, amount: Value },
     /// CR 701.10d — each player gains their current life (Beacon of
@@ -5624,6 +5635,9 @@ pub enum Effect {
     /// creatures this turn is dealt to this creature instead" (Kjeldoran Royal
     /// Guard).
     RedirectUnblockedCombatDamageToSource,
+    /// Remove `what` from combat; an attacker it alone was blocking becomes
+    /// unblocked (Imprison, `game/effects/reblock.rs`).
+    RemoveFromCombatUnblocking { what: Selector },
     /// Balduvian Warlord: remove a blocker from combat (its attackers unblocked
     /// unless blocked by another), then it blocks an attacker of your choice
     /// (`game/effects/reblock.rs`).
@@ -6767,6 +6781,10 @@ pub enum Effect {
     /// for the rest of the turn (North Star). The turn-scoped, single-seat
     /// twin of `StaticEffect::PlayersMaySpendManaAsAnyColor`.
     MaySpendManaAsAnyColorThisTurn { who: PlayerRef },
+    /// CR 609.4b — "for one spell this turn, you may spend mana as though it were mana
+    /// of any type to pay that spell's mana cost" (North Star). Used up by the
+    /// first spell its mana can't pay for otherwise (`game/one_spell_any_type.rs`).
+    MaySpendManaAsAnyTypeOnOneSpell { who: PlayerRef },
     /// Spellskite — change the primary target of the selected stack spell
     /// to this permanent, if it's a legal target for that spell (CR 115.7).
     RedirectSpellTargetToSelf { what: Selector },
@@ -7589,7 +7607,12 @@ pub enum Effect {
     /// from your graveyard attached to `host`, and attach its Equipment to it
     /// (`GameState.auras_at_death`). Takes every one it may: Aura cards it owns
     /// still in the graveyard, Equipment it controls still on the battlefield.
-    ReturnDyingSubjectAttachmentsTo { host: Selector },
+    ReturnDyingSubjectAttachmentsTo {
+        host: Selector,
+        /// "All Equipment attached to that creature", no Aura (Rhuk).
+        #[serde(default)]
+        equipment_only: bool,
+    },
     /// Zack Fair: attach the first Equipment from the source's leaves record
     /// (`auras_at_death`) still controlled by you to `host`.
     AttachSourcesFormerEquipmentTo { host: Selector },
@@ -10818,6 +10841,15 @@ pub enum Effect {
     /// may look at one (Intet, Kheru Mind-Eater, Predators' Hour).
     ExileFaceDown { body: Box<Effect> },
 
+    /// "You **may** choose a [card] from [their hand]": run `body` (a
+    /// caster-picks-from-a-hand effect); a person it asks may name fewer cards, or
+    /// none. A headless seat or a bot takes its pick (`game/effects/may_pick.rs`).
+    MayPickFromHand { body: Box<Effect> },
+
+    /// CR 707.9a — "…, except the copy is [color]": the spell copies `body` makes are
+    /// that color and no other (Fork).
+    CopiesAreColor { color: Color, body: Box<Effect> },
+
     /// CR 701.16a — investigate: `body` is the Clue `CreateToken`; each Clue its
     /// `count` asks for is one investigation per `who` player
     /// (`GameEvent::Investigated`), whatever replacements make. Built by
@@ -13506,4 +13538,6 @@ pub struct SacrificedTraits {
     pub colors: Option<Vec<crate::mana::Color>>,
     #[serde(default)]
     pub suspected: Option<bool>,
+    #[serde(default)]
+    pub modified: bool,
 }
