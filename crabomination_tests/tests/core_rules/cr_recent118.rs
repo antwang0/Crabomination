@@ -2189,3 +2189,37 @@ fn tap_any_number_then_keeps_the_resolutions_scratch() {
     resolve(&mut g, top, None, &effect);
     assert!(g.players[0].hand.iter().any(|c| c.id == top), "the milled card came back");
 }
+
+/// CR 601.2c / 115.3 — "another target": the prompt for a later slot reads the
+/// slots already chosen. Tandem Takedown offered a person the very creature
+/// they had just named and then refused it (pod seeds 33228-33229, person fuzz).
+#[test]
+fn cr_601_2c_an_extra_slot_offers_nothing_already_chosen() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    use crabomination::game::types::GameAction;
+    use crabomination::mana::Color;
+    let mut g = multi_player_game(2);
+    g.step = TurnStep::PreCombatMain;
+    g.players[0].wants_ui = true;
+    let victim = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let [first, second] = [(); 2].map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+    let spell = g.add_card_to_hand(0, catalog::tandem_takedown());
+    g.players[0].mana_pool.add(Color::Green, 3);
+    let offered = |g: &GameState| match g.pending_decision.as_ref().map(|d| &d.decision) {
+        Some(Decision::ChooseTarget { legal, .. }) => legal.clone(),
+        other => panic!("no target asked for: {other:?}"),
+    };
+    let cast = GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Permanent(victim)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.perform_action(cast).unwrap();
+    assert_eq!(offered(&g), [first, second].map(Target::Permanent));
+    g.submit_decision(DecisionAnswer::Target(Target::Permanent(first))).unwrap();
+    assert_eq!(offered(&g), [Target::Permanent(second)], "not the one already named");
+    g.submit_decision(DecisionAnswer::Target(Target::Permanent(second))).unwrap();
+    assert!(g.pending_decision.is_none());
+}
