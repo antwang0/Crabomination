@@ -494,7 +494,7 @@ mod recent112 {
         let cat = g.add_card_to_hand(0, catalog::qasali_ambusher());
         g.add_card_to_battlefield(0, catalog::forest());
         g.add_card_to_battlefield(0, catalog::savannah()); // Forest Plains dual
-        g.step = crabomination::game::TurnStep::DeclareBlockers;
+        g.step = crabomination::game::TurnStep::DeclareAttackers; // CR 509.1: before blocks
         g.active_player_idx = 1;
         g.priority.player_with_priority = 0;
         // No attacker yet → the alternative cast is rejected.
