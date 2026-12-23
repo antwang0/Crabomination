@@ -7,7 +7,6 @@ use super::GameState;
 use super::actions::PaymentReceipt;
 use super::types::{GameError, GameEvent};
 use crate::card::{ArtifactSubtype, CardId, CardInstance, ManaFrom, Supertype};
-use crate::mana::ManaPool;
 
 impl GameState {
     /// Piracy — may `p` tap this land of someone else's for mana with `ability`?
@@ -64,7 +63,7 @@ impl GameState {
     ) -> Result<PaymentReceipt, GameError> {
         let Some(from) = from else { return pay(self) };
         let (paid, allowed, float) = self.with_sources_only(seat, from, |g, allowed| {
-            let float = std::mem::replace(&mut g.players[seat].mana_pool, ManaPool::default());
+            let float = std::mem::take(&mut g.players[seat].mana_pool);
             // The payer can't point at the right source, so nobody is asked to.
             let manual = std::mem::replace(&mut g.players[seat].manual_mana, false);
             let paid = pay(g);
