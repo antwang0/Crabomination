@@ -11989,3 +11989,54 @@ seeds of 6601-6640 with the most decks (7 of 12) holding a card that leaves such
   leaves out what is already chosen, and a doubled flashback names both targets up front, so it never asks. Fixing the bug
   removes the doubled arms, so the leftover slot will come up more often: re-read those positions then.
 - Not run: the blunder set (not in the rule). It belongs in the next bot gate.
+
+## x63: four members stacked into one learner step: the same nets, NOT faster, reverted (2026-12-23)
+
+No training. x58 read "four learners at once are only ~1.27x one after another" as a serial GPU step that batching the
+members would fix. Built as `selfplay_train --stack-members` (with `--member-seeds`): parameters `[4, ..]`, one forward /
+backward / fused AdamW for the set; init, draws, labels, checkpoints and files per member as before. **It is not faster,
+so by PERF.md's rule it is out of the tree; the code is commit 65deed652** (reverted by the next one).
+
+**Timing.** One process, r88 FRA holdout as the shard, batch 256 a member, 200 steps a run after 30 to warm up, `release-fast`
+with cuda, threads and stacked alternating. Milliseconds a step of all four:
+
+| round | 1 | 2 | 3 | 4 | 5 | median |
+|---|---|---|---|---|---|---|
+| four threads (current) | 19.33 | 19.93 | 23.46 | 18.55 | 17.27 | **19.33** |
+| stacked | 20.49 | 20.17 | 23.43 | 18.27 | 24.96 | **20.49** (0.94x) |
+| of it, packing and upload | 3.51 | 3.74 | 5.58 | 5.59 | 11.16 | 5.58 |
+| the step on a packed batch | 14.48 | 14.71 | 14.87 | 15.10 | 14.64 | 14.71 |
+
+- **Noisy: read it as "no gain", not as a 6 % loss.** The GPU was nearly free (utilisation 7 % before, 2 % after, 70 % during)
+  but the box was not (load 50-57 on 24 cores), which slows whatever the CPU does; one net alone read 6.0 ms before and
+  4.5 after (4.15 on x58's quiet box).
+- **Ceiling.** The GPU waits while a stacked batch is packed; the threads overlap that with each other's work. With packing
+  hidden completely the gain is at most 1.31x here, and none against the 13.1 ms the threads took on x58's quiet box
+  (another day, so indicative). A packing thread was not built.
+
+**Why (CUPTI trace, 36 steps).** One net's step is 440 launches and 3.81 ms of GPU time, so four are 1,760 and 15.2 ms.
+Stacked: 584 launches and 17.9 ms. A third of the launches saves nothing, because nearly every kernel's time is
+proportional to its rows; and the set pads to the widest of 1,024 rows, not 256 (76 slots against 72.5). x58's "mostly
+serial" was a busy GPU, not a badly fed one.
+- ⚠ cuBLAS's **batched** matmul is a trap for weight gradients: `[in, 19,500] x [19,500, out]` over a 64 x 64 output ran at
+  1.4 ms each, against ~0.05 for the single call, because only the output is split among threads. The first version lost
+  8 ms a step to it (28.9 ms, against 21.4 as threads); the one timed above takes those gradients a member at a time.
+
+**Exactness** (same shard, draws and inits). Each path repeats bit for bit. The largest loss difference over the members
+in the steps leading up to each mark:
+
+| | 1 | 10 | 20 | 50 | 100 | 200 | 230 |
+|---|---|---|---|---|---|---|---|
+| threads vs stacked | 6e-8 | 2e-7 | 7e-6 | 1.3e-4 | 5.9e-4 | 1.3e-3 | 1.0e-3 |
+| threads vs threads, each batch's rows reversed | 6e-8 | 2e-7 | 7e-6 | 1.1e-4 | 6.9e-4 | 1.4e-3 | 1.4e-3 |
+
+Reversing rows changes only the order of rounding, so the second line is what rounding alone does. At step 230 (loss ~0.38)
+the two nets are 11-16 % as far apart as training had moved them (reversed: 12-18 %), and held-out AUC agrees within 0.0001
+(reversed: within 0.0006). Stacking is the same computation, but **not bit for bit**, so a stacked run is a new draw of the
+same recipe. `attn.k.bias` is left out: softmax ignores it, so its gradient is rounding that Adam scales to full steps.
+- The whole trainer on a prefilled window with no actors, 300 steps, four members: without the flag the nets are byte-identical
+  to x59's binary's; with it, the same 22 tensors, and the AUC at every checkpoint within 0.0005.
+- Not run: `--stack-members` with live actors or a teacher thread.
+
+**Lead (untried):** the card embedding's one-hot matmul is ~13 % of one net's GPU time: 0.27 ms forward, where a lookup gives
+the same numbers, and ~0.25 ms on a gradient for the one-hot itself that nothing reads. It would help every learner (TODO).
