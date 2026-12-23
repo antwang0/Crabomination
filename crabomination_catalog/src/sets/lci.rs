@@ -4274,10 +4274,8 @@ pub fn kindled_heroism() -> CardDefinition {
     }
 }
 
-/// Sorcerous Spyglass — {2} Artifact. As it enters, name a card; activated
-/// abilities of sources with that name can't be activated (unless mana
-/// abilities). (The
-/// "look at an opponent's hand" rider is cosmetic and dropped.)
+/// Sorcerous Spyglass — {2} Artifact. As it enters, look at an opponent's hand, then choose any
+/// card name; sources with that name can't activate nonmana abilities.
 pub fn sorcerous_spyglass() -> CardDefinition {
     CardDefinition {
         name: "Sorcerous Spyglass",
@@ -4288,10 +4286,12 @@ pub fn sorcerous_spyglass() -> CardDefinition {
                           activated unless they're mana abilities.",
             effect: StaticEffect::NamedSourcesAbilitiesCantBeActivated,
         }],
-        as_enters_effect: Some(Effect::NameCard {
-            what: Selector::This,
-            restrict_to: None,
-        }),
+        as_enters_effect: Some(Effect::Seq(vec![
+            Effect::ChooseOpponentThen {
+                then: Box::new(Effect::LookAtHand { who: Selector::Player(PlayerRef::ChosenPlayerOfSource) }),
+            },
+            Effect::NameCard { what: Selector::This, restrict_to: None },
+        ])),
         ..Default::default()
     }
 }

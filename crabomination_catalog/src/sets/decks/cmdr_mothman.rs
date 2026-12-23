@@ -1,12 +1,6 @@
 //! Commander: the cards the **Mutant Menace** precon (PIP, The Wise Mothman)
 //! needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_mothman.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Rampaging Yao Guai** — the artifacts and enchantments are chosen on
-//!   resolution rather than targeted.
-//! - **Struggle for Project Purity** — Brotherhood draws you one card per
-//!   opponent, not per card they actually drew.
 
 use std::sync::Arc;
 

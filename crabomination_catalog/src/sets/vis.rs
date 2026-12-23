@@ -1767,8 +1767,8 @@ pub fn brood_of_cockroaches() -> CardDefinition {
     }
 }
 
-/// Vampirism — {1}{B} Aura. The host grows per other creature you control while
-/// the rest of your team shrinks. (The delayed ETB draw is dropped.)
+/// Vampirism — {1}{B} Aura. The host grows per other creature you control while the rest of
+/// your team shrinks.
 pub fn vampirism() -> CardDefinition {
     CardDefinition {
         // "When this Aura enters, draw a card at the beginning of the next

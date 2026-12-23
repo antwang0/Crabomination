@@ -109,9 +109,8 @@ pub fn riot_spikes() -> CardDefinition {
     }
 }
 
-/// Street Savvy — {G} Aura. Enchant creature. Enchanted creature gets +0/+2.
-/// (The "can block landwalkers as though they lacked landwalk" rider is a niche
-/// combat-evasion bypass tracked in TODO.md.)
+/// Street Savvy — {G} Aura. Enchanted creature gets +0/+2 and can block creatures with
+/// landwalk abilities as though they didn't have them.
 pub fn street_savvy() -> CardDefinition {
     CardDefinition {
         name: "Street Savvy",
@@ -127,6 +126,7 @@ pub fn street_savvy() -> CardDefinition {
         },
         equipped_bonus: Some(EquipBonus {
             toughness: 2,
+            keywords: vec![Keyword::CanBlockLandwalkers],
             ..Default::default()
         }),
         ..Default::default()
@@ -1124,23 +1124,23 @@ pub fn unliving_psychopath() -> CardDefinition {
     }
 }
 
-/// Cytoshape — {1}{G}{U} Instant. Target creature becomes a copy of another
-/// creature until end of turn. (The "nonlegendary" restriction on the copied
-/// creature is approximated as any creature.)
+/// Cytoshape — {1}{G}{U} Instant. Target creature becomes a copy, until end of turn, of a
+/// nonlegendary creature chosen (not targeted) as it resolves.
 pub fn cytoshape() -> CardDefinition {
     CardDefinition {
         name: "Cytoshape",
         cost: cost(&[generic(1), g(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::BecomeCopyOfFor {
-            what: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Creature),
-            source: Selector::TargetFiltered {
-                slot: 1,
-                filter: R::Creature.and(R::HasSupertype(crate::card::Supertype::Legendary).negate()),
+        effect: crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(R::Creature.and(R::HasSupertype(crate::card::Supertype::Legendary).negate())),
+            PlayerRef::You,
+            Effect::BecomeCopyOfFor {
+                what: crate::effect::shortcut::target_filtered(R::Creature),
+                source: crate::effect::shortcut::chosen_one(),
+                duration: Duration::EndOfTurn,
+                non_legendary: false,
             },
-            duration: Duration::EndOfTurn,
-            non_legendary: false,
-        },
+        ),
         ..Default::default()
     }
 }

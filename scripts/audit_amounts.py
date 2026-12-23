@@ -43,7 +43,6 @@ VERBS = {
 # approximation's own doc comment that already names it.
 REVIEWED = {
     ("Candles' Glow", "gain"): "life equal to the 3 damage prevented",
-    ("Reverse Damage", "gain"): "life equal to the damage prevented (an uncapped shield)",
     ("Forget", "draw"): "'draws as many cards as they discarded' — two",
     ("Tibalt's Trickery", "mill"): "'choose 1, 2, or 3 at random' — the three outcomes",
     ("Wing Storm", "damage"): "'twice the number of' — the multiplier",

@@ -2,12 +2,6 @@
 //! Hidden Ways) needed beyond what the catalog had (Extract Brain is
 //! `cmdr_gonti`'s). Tests in
 //! `tests/recent_b/cmdr_sefris.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Grave Endeavor** — its counters go on after the creature enters
-//!   rather than with it.
-//! - **Nihiloor** — the creature tapped for the steal is always Nihiloor
-//!   itself, and only one opponent's creature is taken.
 
 use std::sync::Arc;
 

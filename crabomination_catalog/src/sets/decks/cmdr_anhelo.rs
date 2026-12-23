@@ -1,16 +1,6 @@
 //! Commander: the cards the **Maestros Massacre** precon (NCC, Anhelo, the
 //! Painter) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_anhelo.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Parnesse, the Subtle Brush** — only your permanents get the pay-4-life
-//!   tax (a targeted player doesn't), and copying a spell doesn't offer an
-//!   opponent a copy.
-//! - **Syrix, Carrier of the Flame** — its end-step check counts any card
-//!   leaving your graveyard, and "you may cast this from your graveyard" is a
-//!   permission for the rest of the turn.
-//! - **Zndrsplt's Judgment** — you are the only friend and every opponent a
-//!   foe.
 
 use std::sync::Arc;
 

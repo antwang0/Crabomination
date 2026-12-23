@@ -6466,8 +6466,8 @@ impl GameState {
     }
 
     /// CR 614.9 — the untapped creature `p` controls that absorbs an unblocked
-    /// attacker's combat damage to them (Weathered Bodyguards), if any.
-    fn unblocked_combat_damage_absorber(&self, p: usize, attacker: CardId) -> Option<CardId> {
+    /// attacker's combat damage to them (Weathered and Veteran Bodyguards), if any.
+    pub(crate) fn unblocked_combat_damage_absorber(&self, p: usize, attacker: CardId) -> Option<CardId> {
         if self.attacker_is_blocked(attacker) {
             return None;
         }
@@ -6489,6 +6489,28 @@ impl GameState {
                             | crate::effect::StaticEffect::AbsorbUnblockedDamageWhileUntapped
                     )
                 })
+            })
+            .map(|c| c.id)
+    }
+
+    /// CR 614.9 / 509.1h — [`Self::unblocked_combat_damage_absorber`] for noncombat
+    /// damage from an unblocked creature: "all damage" (Veteran Bodyguard).
+    pub(crate) fn unblocked_damage_absorber(&self, p: usize, source: CardId) -> Option<CardId> {
+        if !matches!(
+            self.step,
+            TurnStep::DeclareBlockers | TurnStep::FirstStrikeDamage | TurnStep::CombatDamage | TurnStep::EndCombat
+        ) || !self.attacking.iter().any(|a| a.attacker == source)
+            || self.attacker_is_blocked(source)
+        {
+            return None;
+        }
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p && !c.tapped && !c.face_down)
+            .find(|c| {
+                self.live_statics(c)
+                    .iter()
+                    .any(|s| matches!(s.effect, crate::effect::StaticEffect::AbsorbUnblockedDamageWhileUntapped))
             })
             .map(|c| c.id)
     }

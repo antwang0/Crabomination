@@ -1156,16 +1156,9 @@ impl PaymentWalk<'_> {
     }
 }
 
-/// Does activating `a` cost permanents its player chooses: sacrificed, exiled,
-/// returned or tapped? A person's payment never makes that choice for them.
-fn spends_another_permanent(a: &crate::effect::ActivatedAbility) -> bool {
-    a.sac_other_filter.is_some()
-        || a.exile_permanent_cost.is_some()
-        || a.return_permanent_cost.is_some()
-        || a.tap_permanents_cost.is_some()
-        || a.tap_others_cost.is_some()
-        || a.tap_other_filter.is_some()
-        || a.tap_n_filter.is_some()
+/// Does activating `a` tap other permanents?
+fn taps_helpers(a: &crate::effect::ActivatedAbility) -> bool {
+    a.tap_permanents_cost.is_some() || a.tap_others_cost.is_some() || a.tap_other_filter.is_some() || a.tap_n_filter.is_some()
 }
 
 /// What `pool` still lacks to pay `cost`: per-colour pips (WUBRG) and
@@ -1775,12 +1768,12 @@ pub(crate) fn flashback_additional_costs(
         .map(|c| match c {
             A::DiscardXFromCost => A::Discard { count: x, filter: None },
             A::DiscardXRandomFromCost => A::DiscardRandom { count: x },
+            A::RemoveLoyaltyXFromCost => A::RemoveLoyalty { count: x },
             A::PayLifeX => A::PayLife { amount: x },
             A::ExileFromGraveyardXFromCost { filter } => {
                 A::ExileFromGraveyard { filter: filter.clone(), count: x }
             }
             A::SacrificeXFromCost { filter } => A::SacrificePermanent { filter: filter.clone(), count: x },
-            A::RemoveLoyaltyXFromCost => A::RemoveLoyaltyAmong { count: x },
             other => other.clone(),
         })
         .collect()
@@ -3539,6 +3532,7 @@ fn payload_yields_multiple(pool: &crate::effect::ManaPayload) -> bool {
         | ManaPayload::CircledColors
         | ManaPayload::AnyColors(_)
         | ManaPayload::DifferentColors(_)
+        | ManaPayload::EachOfDifferentColors { .. }
         | ManaPayload::DevotionOfChosenColor
         | ManaPayload::ImprintedCardColor
         | ManaPayload::AnyColorOpponentCouldProduce
@@ -4943,9 +4937,16 @@ impl crate::game::GameState {
     /// The colour [`chosen_color_for_source`](Self::chosen_color_for_source)
     /// answers for a seat nobody plays.
     pub(crate) fn wanted_color(&self, p: usize, source: Option<CardId>, legal: &[ManaColor]) -> ManaColor {
+        // An instant or sorcery is in no zone while it resolves (Addle).
+        let resolving = || {
+            let spell = self.scratch.resolving_source.as_ref().filter(|(id, ..)| Some(*id) == source);
+            spell.and(self.scratch.resolving_spell_snapshot.as_ref()).map(|s| s.definition.as_ref())
+        };
         let hostile = source
             .and_then(|s| self.find_card_anywhere(s))
-            .is_some_and(|c| c.definition.chosen_color_aimed_at_opponents());
+            .map(|c| c.definition.as_ref())
+            .or_else(resolving)
+            .is_some_and(|d| d.chosen_color_aimed_at_opponents());
         if hostile { self.densest_color_among_opponents_of(p, legal) } else { self.densest_color_of_among(p, legal) }
     }
 
@@ -5349,6 +5350,7 @@ pub(crate) fn payload_produced_colors(pool: &ManaPayload) -> crate::mana::ColorS
         | ManaPayload::CircledColors
         | ManaPayload::AnyColors(_)
         | ManaPayload::DifferentColors(_)
+        | ManaPayload::EachOfDifferentColors { .. }
         | ManaPayload::AnyColorOpponentCouldProduce
         | ManaPayload::AnyColorYouCouldProduce
         | ManaPayload::AnyColorABasicLandYouControlCouldProduce
@@ -12656,14 +12658,12 @@ impl GameState {
             // Concretized into `Discard` by `flashback_additional_costs`
             // before it reaches payment; a raw instance means X = 0.
             A::DiscardXFromCost
+            | A::RemoveLoyaltyXFromCost
             | A::DiscardXRandomFromCost
             | A::PayLifeX
             | A::PayLifePerTarget { .. }
             | A::ExileFromGraveyardXFromCost { .. }
             | A::SacrificeXFromCost { .. } => true,
-            A::RemoveLoyaltyXFromCost => false,
-            A::RemoveLoyaltyAmong { count } => (1..=self.loyalty_controlled(p)).contains(count),
-            A::ChooseCreatureOrWarped => self.creature_or_warped_power(p).is_some(),
             // "Sacrifice one or more" — zero is a legal choice, so the cost
             // is always payable (the cast pipeline concretizes it into a
             // counted SacrificePermanent before payment).
@@ -12767,6 +12767,9 @@ impl GameState {
                 self.battlefield.iter().any(|c| c.controller == p && self.computed_is_creature(c))
                     || self.players[p].hand.iter().any(|c| self.computed_is_creature(c))
             }
+            A::ChooseCreatureOrWarped => self.creature_or_warped_power(p).is_some(),
+            // "X can't be 0."
+            A::RemoveLoyalty { count } => *count > 0 && self.loyalty_controlled(p) >= *count,
             // Optional: beholding nothing is legal.
             A::BeholdPower { .. } => true,
             // Handing an opponent life is always payable.
@@ -12951,22 +12954,16 @@ impl GameState {
                 | A::SacrificeAll { .. }
                 | A::SacrificeHalfRoundedUp { .. }
                 | A::DiscardXFromCost
+                | A::RemoveLoyaltyXFromCost
                 | A::DiscardXRandomFromCost
                 | A::PayLifeX
                 | A::PayLifePerTarget { .. }
                 | A::ExileFromGraveyardXFromCost { .. }
-                | A::SacrificeXFromCost { .. }
-                | A::RemoveLoyaltyXFromCost => {}
+                | A::SacrificeXFromCost { .. } => {}
                 A::DiscardHand => {
                     let hand: Vec<CardId> = self.players[p].hand.iter().map(|c| c.id).collect();
                     for id in hand {
                         self.discard_card_not_effect(p, id, &mut events);
-                    }
-                }
-                A::RemoveLoyaltyAmong { count } => self.remove_loyalty_among(p, *count, &mut events),
-                A::ChooseCreatureOrWarped => {
-                    if sac_power.is_none() {
-                        sac_power = self.creature_or_warped_power(p);
                     }
                 }
                 A::SacrificePermanent { filter, count } => {
@@ -13061,6 +13058,12 @@ impl GameState {
                             self.sacrificed_mana_value = Some(mv);
                             self.sacrificed_was_artifact = Some(is_artifact);
                             self.sacrificed_was_vehicle = Some(is_vehicle);
+                            let modified = self.battlefield_find(id).is_some_and(|c| {
+                                self.evaluate_requirement_static_on(&crate::card::SelectionRequirement::IsModified, c, p, None)
+                            });
+                            if self.scratch.sacrificed_was_modified != modified {
+                                self.scratch.sacrificed_was_modified = modified;
+                            }
                             self.sacrificed_colors = Some(colors);
                             self.stamp_sacrificed_card(id);
                         }
@@ -13483,6 +13486,12 @@ impl GameState {
                         sac_power = power;
                     }
                 }
+                A::ChooseCreatureOrWarped => {
+                    if sac_power.is_none() {
+                        sac_power = self.creature_or_warped_power(p);
+                    }
+                }
+                A::RemoveLoyalty { count } => self.remove_loyalty_among(p, *count, &mut events),
                 A::DiscardOrPay { .. } => {
                     // A card in hand pays the discard half; else the pay half
                     // was already folded into the cost.
@@ -14553,6 +14562,7 @@ impl GameState {
         // opponent's (Shaman's Trance).
         let mut spell_kind = card.definition.spell_kind();
         spell_kind.from_graveyard = card.owner == p;
+        spell_kind.disturb = true;
         let mut receipt = self.try_pay_after_snapshot_mode(
             p, &cost, snapshot, forced_only, &spell_kind, None,
         )?;
@@ -15000,6 +15010,10 @@ impl GameState {
         // picks one via `ChooseAmount` (suspend + clean replay — nothing
         // has been paid yet). Mirrors the cast_spell X prompt, including its
         // [`manual_mana`] gate and the reason for it.
+        // A bot spends the loyalty it can spare (`planeswalker_costs.rs`).
+        let loyalty_x =
+            card.definition.flashback_additional_cost.contains(&crate::card::AdditionalCastCost::RemoveLoyaltyXFromCost);
+        let x_value = x_value.or_else(|| (loyalty_x && !self.players[p].manual_mana).then(|| self.spare_loyalty(p)));
         let cost_x = self.flashback_cost_x(p, &card);
         if (flashback_cost.has_x() || cost_x.is_some()) && x_value.is_none() && self.players[p].manual_mana {
             let guess = match cost_x {
@@ -19367,10 +19381,23 @@ impl GameState {
         kind: &crate::mana::SpellKind,
         spend_float: Option<bool>,
     ) -> Result<PaymentReceipt, GameError> {
-        use crate::mana::ManaSymbol as S;
-        if self.players[payer].any_color_spells_this_turn > 0 && (kind.card.is_some() || kind.casting_nonartifact_spell) {
-            return self.pay_spell_with_any_type(payer, cost, snapshot, forced_only, kind, spend_float);
+        if self.players[payer].any_type_spells_this_turn > 0 && kind.is_spell() {
+            return self.pay_for_one_spell_with_any_type(payer, cost, snapshot, forced_only, kind, spend_float);
         }
+        self.try_pay_after_snapshot_mode_typed(payer, cost, snapshot, forced_only, kind, spend_float)
+    }
+
+    /// [`Self::try_pay_after_snapshot_mode`] past North Star's "one spell".
+    pub(crate) fn try_pay_after_snapshot_mode_typed(
+        &mut self,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        snapshot: PaymentSnapshot,
+        forced_only: bool,
+        kind: &crate::mana::SpellKind,
+        spend_float: Option<bool>,
+    ) -> Result<PaymentReceipt, GameError> {
+        use crate::mana::ManaSymbol as S;
         let phyrexian = cost
             .symbols
             .iter()
@@ -20624,7 +20651,7 @@ impl GameState {
             || a.return_permanent_cost.is_some()
         {
             2
-        } else if a.life_cost > 0 || a.energy_cost > 0 || spends_another_permanent(a) {
+        } else if a.life_cost > 0 || a.energy_cost > 0 || taps_helpers(a) {
             1
         } else {
             0
@@ -20698,8 +20725,6 @@ impl GameState {
         let printed_only = scan.land_types_rewritten == Some(false);
         // Yasharn / Angel of Jubilation: a self-sacrificing source takes the live walk's check.
         let sac_barred = self.cost_payments_restricted();
-        // A person activates an altar themselves (`spends_another_permanent`).
-        let person = self.players[player].wants_ui && self.players[player].manual_mana;
         for (bf_idx, c) in self.battlefield.iter().enumerate() {
             if c.controller != player || c.tapped {
                 continue;
@@ -20725,7 +20750,6 @@ impl GameState {
                 && !sick
                 && !locked_tap
                 && !(sac_barred && c.definition.activated_abilities.iter().any(|a| a.sac_cost))
-                && !(person && c.definition.activated_abilities.iter().any(spends_another_permanent))
                 && self.grants_nothing(c, &scan)
                 && let Some(w) = c.mana_summary(mana_summary_of)
             {
@@ -20742,9 +20766,6 @@ impl GameState {
             self.effective_mana_abilities_into(c, &scan, &mut abilities);
             if sick {
                 abilities.retain(|(_, a)| !(a.tap_cost || a.untap_self_cost));
-            }
-            if person {
-                abilities.retain(|(_, a)| !spends_another_permanent(a));
             }
             // A graveyard-exile cost the graveyard can't pay right now
             // (Rubble Rouser with an empty graveyard): listed, the pip loop

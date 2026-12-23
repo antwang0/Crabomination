@@ -1125,16 +1125,29 @@ pub fn genju_of_the_fens() -> CardDefinition {
     d
 }
 
-/// Genju of the Fields — {W}. The Plains swings as a 2/5 with lifelink (the
-/// printed "gain that much life" trigger, modeled as the keyword).
+/// Genju of the Fields — {W}. The Plains swings as a 2/5 with "Whenever this creature deals
+/// damage, its controller gains that much life" (a trigger, not lifelink).
 pub fn genju_of_the_fields() -> CardDefinition {
-    genju(
+    let mut d = genju(
         "Genju of the Fields",
         cost(&[w()]),
         LandType::Plains,
         (2, 5),
-        vec![Keyword::Lifelink],
-    )
+        vec![],
+    );
+    let swing = std::mem::replace(&mut d.activated_abilities[0].effect, Effect::Noop);
+    d.activated_abilities[0].effect = Effect::Seq(vec![
+        swing,
+        Effect::GrantTriggeredAbility {
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+            trigger: Box::new(TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsDamage, EventScope::SelfSource),
+                effect: Effect::GainLife { who: Selector::You, amount: Value::TriggerEventAmount },
+            }),
+            duration: Duration::EndOfTurn,
+        },
+    ]);
+    d
 }
 
 /// Genju of the Realm — {W}{U}{B}{R}{G}. Any land swings as a legendary 8/12

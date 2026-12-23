@@ -79,15 +79,32 @@ impl GameState {
     /// type") are kept: its source, or that source's last known information
     /// once it has left (Rith, the Awakener killed in response).
     pub(crate) fn source_choices(&self, id: CardId) -> Option<&CardInstance> {
-        self.source_or_last_known(id).or_else(|| self.find_card_anywhere(id))
+        self.source_or_last_known(id)
+            .or_else(|| self.scratch.spell_choices.as_deref().filter(|c| c.id == id))
+            .or_else(|| self.find_card_anywhere(id))
+    }
+
+    /// The color the resolving effect's source had chosen for it.
+    pub(crate) fn chosen_color_of(&self, ctx: &crate::game::effects::EffectContext) -> Option<crate::mana::Color> {
+        self.source_choices(ctx.source?)?.chosen_color
     }
 
     /// [`Self::source_choices`] to write.
+    /// An instant or sorcery is in no zone while it resolves: its choices ride
+    /// the scratch ("choose a color", Wash Out).
     pub(crate) fn source_choices_mut(&mut self, id: CardId) -> Option<&mut CardInstance> {
         if self.battlefield_find(id).is_some() {
             return self.battlefield_find_mut(id);
         }
-        self.leaves_bf_lki.get_mut(&id)
+        if self.leaves_bf_lki.contains_key(&id) {
+            return self.leaves_bf_lki.get_mut(&id);
+        }
+        if self.scratch.spell_choices.as_ref().is_none_or(|c| c.id != id) {
+            let caster = self.scratch.resolving_source.as_ref().filter(|(rid, ..)| *rid == id)?.1;
+            let definition = self.scratch.resolving_spell_snapshot.as_ref()?.definition.clone();
+            self.scratch.spell_choices = Some(Box::new(CardInstance::new(id, definition, caster)));
+        }
+        self.scratch.spell_choices.as_deref_mut()
     }
 
     fn departed_snapshot(&self, id: CardId) -> Option<&CardInstance> {

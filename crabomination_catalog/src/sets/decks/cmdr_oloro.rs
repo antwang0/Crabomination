@@ -1,9 +1,6 @@
 //! Commander: the cards the **Eternal Bargain** precon (C13, Oloro, Ageless
 //! Ascetic — `sets::cmdr`) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_oloro.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Springjack Pasture** — no bot path picks an X for its Goat sacrifice.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

@@ -410,8 +410,6 @@ pub fn still_life() -> CardDefinition {
 }
 
 /// Dreamwinder — {3}{U} 4/3 Serpent that needs an Island on the table.
-/// (The gate is any Island rather than the defender's, and the `{U}`,
-/// sacrifice-an-Island land-animation half is dropped.)
 pub fn dreamwinder() -> CardDefinition {
     use crate::card::LandType;
     CardDefinition {

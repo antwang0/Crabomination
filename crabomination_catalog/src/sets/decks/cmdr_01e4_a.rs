@@ -9022,25 +9022,27 @@ pub fn zodiac_goat() -> CardDefinition {
     }
 }
 
-/// Farmstead — {W}{W}{W} Aura (land). Enchanted land has "At the beginning of
-/// your upkeep, you may pay {W}{W}; if you do, you gain 1 life" — the land's
-/// controller's.
+/// Farmstead — {W}{W}{W} Aura. Enchanted land has "At the beginning of your upkeep, you may pay
+/// {W}{W}. If you do, you gain 1 life" (its controller, in their upkeep).
 pub fn farmstead() -> CardDefinition {
-    let tithe = TriggeredAbility {
-        event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-        effect: Effect::MayPay {
-            description: "Pay {W}{W} to gain 1 life?".into(),
-            mana_cost: cost(&[w(), w()]),
-            body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
-            else_: None,
-        },
-    };
-    aura_on(
-        "Farmstead",
-        cost(&[w(), w(), w()]),
-        R::Land,
-        Some(EquipBonus { triggered_abilities: vec![tithe], ..Default::default() }),
-    )
+    CardDefinition {
+        static_abilities: vec![StaticAbility {
+            description: "Enchanted land has \"At the beginning of your upkeep, you may pay {W}{W}. If you do, you gain 1 life.\"",
+            effect: StaticEffect::GrantTriggeredAbility {
+                filter: R::IsHostOfSource,
+                ability: Box::new(TriggeredAbility {
+                    event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
+                    effect: Effect::MayPay {
+                        description: "Pay {W}{W} to gain 1 life?".into(),
+                        mana_cost: cost(&[w(), w()]),
+                        body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
+                        else_: None,
+                    },
+                }),
+            },
+        }],
+        ..aura_on("Farmstead", cost(&[w(), w(), w()]), R::Land, None)
+    }
 }
 
 /// Astral Confrontation — {4}{W} instant; {1} less for each opponent you're

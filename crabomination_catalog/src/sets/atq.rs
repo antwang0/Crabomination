@@ -1033,7 +1033,7 @@ pub fn power_artifact() -> CardDefinition {
 }
 
 /// Titania's Song — every noncreature artifact wakes up as a blank body.
-/// Once it leaves, the effect lasts until end of turn (`titanias_song_lingers`).
+/// It goes on until end of turn once this has left (`game/lingering_song.rs`).
 pub fn titanias_song() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![

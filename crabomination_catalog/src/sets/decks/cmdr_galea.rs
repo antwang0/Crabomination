@@ -1,11 +1,6 @@
 //! Commander: the cards the **Aura of Courage** precon (AFC, Galea, Kindler of
 //! Hope) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_galea.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Clay Golem** — the d8 is rolled as the ability resolves, not as a cost.
-//! - **Song of Inspiration** — the cards come back before the roll (both
-//!   results return them, so only the life total waits on it).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

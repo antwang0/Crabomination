@@ -1,12 +1,6 @@
 //! Commander: the cards the **Quandrix Unlimited** precon (SOC, Zimone,
 //! Infinite Analyst) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_zimone_ia.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Primo, the Unbounded** — the Fractal's counters are the batch's first
-//!   damage event's amount when several base-power-0 creatures connect.
-//! - **Unbound Flourishing** — an {X} activated ability countered before the
-//!   copy trigger resolves isn't copied (the 2019-06-14 ruling copies it).
 
 use std::sync::Arc;
 

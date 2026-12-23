@@ -2576,6 +2576,9 @@ pub enum Keyword {
     /// `CantBlockCreatureType`; the attacker is matched with the full
     /// requirement walker in `declare_blockers`.
     CantBlockMatching(std::sync::Arc<SelectionRequirement>),
+    /// "Enchanted creature can't block creatures you control" — "you" being an
+    /// attached Aura's controller (Spectral Grasp).
+    CantBlockAuraControllers,
     /// CR 509.1b — "This creature can't block creatures with power greater
     /// than this creature's power" (Spitfire Handler). The self-relative
     /// sibling of `CantBlockPowerAtLeast`; both powers are the computed ones.
@@ -3077,6 +3080,9 @@ pub enum Keyword {
     /// the bearer still isn't a shadow creature, so nonshadow attackers can
     /// still be blocked by it (Heartwood Dryad, Wall of Diffusion).
     CanBlockShadow,
+    /// "This creature can block creatures with landwalk abilities as though
+    /// they didn't have those abilities" (Street Savvy).
+    CanBlockLandwalkers,
     /// "This creature can block [type]s as though it had reach" (Dragon
     /// Hunter): a flying attacker of that creature type is blockable by it.
     CanBlockCreatureTypeAsThoughReach(CreatureType),
@@ -7329,6 +7335,11 @@ pub enum AdditionalCastCost {
     /// "Discard X cards", where X is the cast's chosen X (Conflagrate's
     /// flashback). Concretized to a `Discard` of that count at cast time.
     DiscardXFromCost,
+    /// "Remove X loyalty counters from among planeswalkers you control. … X
+    /// can't be 0" (Light Up the Night's flashback), X the cast's chosen X.
+    RemoveLoyaltyXFromCost,
+    /// The above with its X settled.
+    RemoveLoyalty { count: u32 },
     /// "As an additional cost to cast this spell, exile X [filter] cards from
     /// your graveyard" (Haunting Misery). Like `DiscardXFromCost`, X is the
     /// cast's declared `x_value` even though the mana cost has no `{X}` pip.
@@ -7460,19 +7471,11 @@ pub enum AdditionalCastCost {
     /// caster controls no creature and reveals none. Auto-picks the highest
     /// power (battlefield first, then hand).
     ChooseOrRevealCreature,
-    /// "As an additional cost to cast this spell, choose a creature you control
-    /// or a warped creature card you own in exile" (Close Encounter): the
-    /// highest power becomes the spell's X, as [`Self::ChooseOrRevealCreature`]'s.
-    ChooseCreatureOrWarped,
     /// "Discard your hand" (Kaervek's Spite), however many cards that is.
     DiscardHand,
-    /// "Remove X loyalty counters from among planeswalkers you control … X
-    /// can't be 0" (Light Up the Night's flashback), X the cast's; concretized
-    /// into [`Self::RemoveLoyaltyAmong`].
-    RemoveLoyaltyXFromCost,
-    /// Remove this many (at least one) loyalty counters from among
-    /// planeswalkers you control, the most loyal first.
-    RemoveLoyaltyAmong { count: u32 },
+    /// "…, choose a creature you control or a warped creature card you own in
+    /// exile" (Close Encounter); its power becomes the spell's X as above.
+    ChooseCreatureOrWarped,
     /// "As an additional cost to cast this spell, you may behold a [filter]"
     /// whose power the spell then reads (CR 701.4a — Dragon's Fire). Taken
     /// only for a power of `at_least` or more (where it beats the default the
@@ -9162,6 +9165,7 @@ impl CardDefinition {
                     // "Whenever a player casts a spell of the chosen color,
                     // that player loses 1 life" (Curse of Wizardry) — the
                     // caster pays, so name the opponents' colour.
+                    || (dbg.contains("DiscardChosen") && dbg.contains("HasChosenColorOfSource"))
                     || (dbg.contains("CastSpellSharesChosenColorOfSource")
                         && dbg.contains("LoseLife { who: Player(Triggerer)"))
                 {
@@ -9190,6 +9194,7 @@ impl CardDefinition {
             card: None,
             flashback: self.keywords.iter().any(|k| matches!(k, Keyword::Flashback(_) | Keyword::FlashbackTap { .. }))
                 || !self.flashback_additional_cost.is_empty(),
+            disturb: false,
             not_owned: false,
             cumulative_upkeep: false,
             not_a_cast_or_activation: false,

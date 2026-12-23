@@ -50,8 +50,7 @@ pub fn driftgloom_coyote() -> CardDefinition {
 }
 
 /// Early Winter — {4}{B} Instant. Choose one — exile target creature; or an
-/// opponent exiles an enchantment they control (modeled as exile target
-/// opposing enchantment).
+/// opponent exiles an enchantment they control, their pick.
 pub fn early_winter() -> CardDefinition {
     CardDefinition {
         name: "Early Winter",

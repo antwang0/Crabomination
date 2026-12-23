@@ -1970,6 +1970,8 @@ off by name rather than fixes, both filed here:
 
 ## Cultural Exchange's two player slots (2026-09-20)
 
+✅ Closed 2026-12-23: `Effect::ExchangeCreaturesBetween` (two target players, any number for as many, all or nothing).
+
 "Choose any number of creatures **target player** controls. Choose the same
 number of creatures **another target player** controls. Those players exchange
 control of those creatures." Modelled as `ExchangeControlChoosing` between
@@ -3709,3 +3711,19 @@ bar one row.
 | Card | Gap | Blocker |
 |---|---|---|
 | 🟡 Talruum Piper (unseated) | "all creatures **with flying** able to block this creature do so" forces every able creature | `Keyword::AllMustBlock` carries no filter; a filtered lure is a new keyword payload (vocab) for one card |
+
+## Admitted approximations still open (2026-12-23, `modern_decks` two-hundred-eleventh, `01WRuXc4Ls`)
+
+What is left of "every card whose own comment admits a dropped clause" (some 100 read, the rest fixed or stale):
+
+- 🟡 Simic Guildmage: the Aura moves to a permanent its own controller controls, not one its host's controller does.
+- 🟡 Firestorm Phoenix: the returned card isn't revealed and can be played again at once.
+- 🟡 Emblazoned Golem: any mana pays the kicker's X ("only colored mana, no more than one of each").
+- 🟡 Draugr Necromancer: snow mana isn't mana of any color for the iced cards.
+- 🟡 Detective's Phoenix (frozen): bestow doesn't collect evidence.
+- 🟡 Emissary of Soulfire: the exalted counter is a lasting grant, so nothing removes, moves or proliferates it.
+- 🟡 Madcap Experiment (frozen): life loss where damage is printed.
+- 🟡 Gogo, Master of Mimicry: its copies can be copied. The Muckslinger Gang: +3/+3 only on the battlefield.
+- 🟡 Stolen Uniform: unattaches at the next end step, not as control ends in cleanup.
+- 🟡 Lava Burst: a redirection of its damage isn't stopped.
+- 🟡 Atzocan Archer / Nessian Wilds Ravager (frozen): narrowed targets, on purpose.

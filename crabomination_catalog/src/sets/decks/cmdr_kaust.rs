@@ -1,11 +1,6 @@
 //! Commander: the cards the **Deadly Disguise** precon (MKC, Kaust, Eyes of
 //! the Glade) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_kaust.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Boltbender** — turning it up re-aims one target spell, not any number
-//!   of spells and abilities.
-//! - **Tesak, Judith's Hellhound** — other Dogs don't gain unleash.
 
 use std::sync::Arc;
 

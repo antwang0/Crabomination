@@ -2,46 +2,6 @@
 //! EDHREC lists as commonly played with it that the catalog lacked.
 //! Tests in `tests/recent_b/cmdr_etali.rs`.
 //!
-//! Residuals (approximated or omitted clauses; each card's doc has the detail):
-//! - Hunting Velociraptor: a Dinosaur with a printed alternative cost keeps
-//!   that one instead of the granted prowl (a card carries one alt cost).
-//! - Passionate Archaeologist: gated on your controlling your own commander,
-//!   its trigger is printed on the Background (it deals the damage, once,
-//!   however many commanders you have).
-//! - Mirage Phalanx: the two granted begin-combat triggers are one trigger on
-//!   the Phalanx copying both halves of the pair; "loses soulbond" isn't
-//!   modeled.
-//! - Delina, Wild Mage: "you may roll again" is capped at five extra rolls.
-//! - Kindle the Inner Flame / Chandra, Flameshaper +1: the token's "at the
-//!   beginning of the end step, sacrifice" is a next-end-step delayed
-//!   sacrifice; Kindle's "behold three Elementals" is a count gate (nothing is
-//!   revealed). Chandra's −4 splits among at most eight targets.
-//! - Cursed Mirror: "as this enters" is an ETB trigger.
-//! - Nalfeshnee: a copied permanent spell keeps its target; foretold / plotted
-//!   casts aren't stamped "cast from exile" by the engine and don't trigger it.
-//! - Eternal Scourge: "cast this card from exile" is a {3} sorcery-speed
-//!   activation from exile (the Squee shape), not a cast.
-//! - Evendo Brushrazer: the play-from-exile window opens on the triggering
-//!   sacrifice (on your turn) rather than as a static.
-//! - Tibalt's Trickery: "different name" dropped; the random 1–3 is a d3 roll;
-//!   an uncounterable target skips the mill/cascade half.
-//! - Delayed Blast Fireball: "cast from exile" is read as "not cast from hand".
-//! - World War Hulk I: casts a red or green creature from hand for free as the
-//!   chapter resolves, instead of discounting the next such spell this turn.
-//! - Open the Omenpaths: the mana pays creature spells only (not
-//!   enchantments), and the two colors may coincide.
-//! - Tinder Wall: the damage targets any blocked creature.
-//! - Game Trail: the reveal is an ETB check (the Snarl shape).
-//! - Pia, Aether Ascetic / Formidable Speaker: the discarded card is the
-//!   engine's pick. Kogla and Yidaro: the shuffle-back moves the card from any
-//!   zone.
-//! - Valakut Awakening: the chosen cards are shuffled in, not bottomed.
-//! - Cream of the Crop: scry X (may keep more than one card on top).
-//! - Minsc & Boo: the −2's target is chosen on activation (not a reflexive
-//!   trigger) and the Hamster draw precedes the damage; no Minsc subtype.
-//! - Invasion of Ikoria: always searches library and graveyard together;
-//!   Zilortha's "you may" is always taken.
-//!
 //! New primitives: `Value::InstantsOrSorceriesCastThisTurn` (Rionya),
 //! `Value::TotalManaValueOfOtherSpellsCastThisTurn` (Call Forth the Tempest),
 //! `Selector::SoulbondPartner` (Mirage Phalanx), and flash grants read
@@ -1420,23 +1380,19 @@ pub fn gwenna_eyes_of_gaea() -> CardDefinition {
 /// one color and two mana of any other color. Spend this mana only to cast
 /// creature or enchantment spells. • Creatures you control get +1/+0 until
 /// end of turn.
-///
-/// Approximation: the two pairs are two independent "two of any one color"
-/// picks, so the second color isn't forced to differ from the first.
 pub fn open_the_omenpaths() -> CardDefinition {
-    let pair = || Effect::AddMana {
-        who: PlayerRef::You,
-        pool: ManaPayload::Restricted(
-            Box::new(ManaPayload::AnyOneColor(Value::Const(2))),
-            SpendRestriction::CreatureOrEnchantment,
-        ),
-    };
     CardDefinition {
         name: "Open the Omenpaths",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
-            Effect::Seq(vec![pair(), pair()]),
+            Effect::AddMana {
+                who: PlayerRef::You,
+                pool: ManaPayload::Restricted(
+                    Box::new(ManaPayload::EachOfDifferentColors { each: 2, colors: 2 }),
+                    SpendRestriction::CreatureOrEnchantment,
+                ),
+            },
             Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                 power: Value::ONE,

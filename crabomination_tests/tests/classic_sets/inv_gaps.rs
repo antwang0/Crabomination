@@ -248,6 +248,8 @@ fn exotic_curse_shrinks_by_domain() {
 #[test]
 fn addle_takes_one_card_from_the_revealed_hand() {
     let mut g = main_phase();
+    // The color named is the opponent's own.
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.add_card_to_hand(1, catalog::grizzly_bears());
     g.add_card_to_hand(1, catalog::lightning_bolt());
     let addle = g.add_card_to_hand(0, catalog::addle());

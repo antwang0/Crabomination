@@ -93,6 +93,8 @@ pub(crate) mod prevent_static {
     pub const ALL_SPELL: u32 = 1 << 16;
     /// `ReduceCreatureCombatDamageToYouAndYoursByCounters` (Cover of Winter).
     pub const COMBAT_FROM_CREATURES: u32 = 1 << 17;
+    /// Soul-Scar Mage's -1/-1 counters in place of noncombat damage.
+    pub const DAMAGE_AS_COUNTERS: u32 = 1 << 18;
 }
 
 /// `statics` without the combat-only "can't be prevented" family (Questing
@@ -137,6 +139,7 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
                 SE::PreventDamageToThisRedirect => prevent_static::THIS_REDIRECT,
                 SE::PreventAllDamageToControllerFromOthersSources => prevent_static::FROM_OTHERS,
                 SE::AllDamageDealtAsThoughWither => prevent_static::ALL_WITHER,
+                SE::YourNoncombatDamageToOpposingCreaturesIsCounters => prevent_static::DAMAGE_AS_COUNTERS,
                 SE::PreventSpellDamageToYouAndYourOtherPermanents => prevent_static::SPELL_SHIELD,
                 SE::PreventAllButOneDamageToYouAndYourHeroes => prevent_static::ALL_BUT_ONE,
                 SE::PreventDamageToYouAndYoursFromNamed => prevent_static::NAMED_SHIELD,
@@ -445,6 +448,20 @@ impl GameState {
     /// wither right now? One lane read on a board without it.
     pub(crate) fn all_damage_is_wither_now(&self) -> bool {
         prevent_static_scan(self) & prevent_static::ALL_WITHER != 0
+    }
+
+    /// CR 614.1a — `seat` controls a Soul-Scar Mage and `victim` is an opposing creature.
+    fn noncombat_damage_is_counters(&self, seat: usize, victim: crate::card::CardId) -> bool {
+        prevent_static_scan(self) & prevent_static::DAMAGE_AS_COUNTERS != 0
+            && self.battlefield.iter().any(|c| {
+                c.controller == seat
+                    && self.live_statics(c).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters)
+                    })
+            })
+            && self
+                .battlefield_find(victim)
+                .is_some_and(|v| !self.same_team(v.controller, seat) && self.computed_is_creature(v))
     }
 
     /// CR 614.9 — the standing turn-scoped redirect registered for `cid`
@@ -1880,9 +1897,7 @@ impl GameState {
         // permanent. One redirect per event (CR 614.5; the flag also stops
         // two redirectors ping-ponging).
         if !self.in_damage_redirect
-            && let Some(redirect) = self
-                .damage_redirect_target(ent)
-                .or_else(|| if combat { None } else { self.unblocked_damage_guard(ent, source) })
+            && let Some(redirect) = self.damage_redirect_target(ent)
         {
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Permanent(redirect), amount, source, events);
@@ -1949,7 +1964,8 @@ impl GameState {
         // aimed at its controller lands on it instead.
         if !self.in_damage_redirect
             && let EntityRef::Player(victim) = ent
-            && let Some(to) = source.and_then(|s| self.artifact_damage_martyr(victim, s))
+            && let Some(to) = source
+                .and_then(|s| self.artifact_damage_martyr(victim, s).or_else(|| self.unblocked_damage_absorber(victim, s)))
         {
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Permanent(to), amount, source, events);
@@ -2542,6 +2558,25 @@ impl GameState {
                         cp.keywords().has_kw(&crate::card::Keyword::DamageBecomesMinusCounters)
                     });
                     let placer = self.resolution_causer;
+                    // CR 614.1a — Soul-Scar Mage: counters, and no damage.
+                    if !combat
+                        && let Some(mage) = from_controller
+                        && self.noncombat_damage_is_counters(mage, cid)
+                    {
+                        let n = self.scaled_counter_count_on(cid, CounterType::MinusOneMinusOne, amount);
+                        if n > 0
+                            && let Some(c) = self.battlefield_find_mut(cid)
+                        {
+                            c.add_counters(CounterType::MinusOneMinusOne, n);
+                            events.push(GameEvent::CounterAdded {
+                                card_id: cid,
+                                counter_type: CounterType::MinusOneMinusOne,
+                                count: n,
+                                placer,
+                            });
+                        }
+                        return;
+                    }
                     // CR 614.16 / 122.1 — wither's counters are a placement:
                     // scaled (Vizier, doublers) and locked (Solemnity), read
                     // before the mutable borrow.
@@ -4040,11 +4075,7 @@ impl GameState {
         // per-object activation limits (CR 602.5f "only once each turn",
         // CR 702.177a exhaust's "activate only once") start over.
         let mut fold = None;
-        let mut song = false;
         if let Some(c) = self.find_card_anywhere_mut(id) {
-            song = c.definition.static_abilities.iter().any(|sa| {
-                matches!(sa.effect, crate::effect::StaticEffect::NoncreatureArtifactsLoseAbilities)
-            });
             fold = Some((c.owner, c.max_damage_from_single_source()));
             // All four are `CardCold` fields; clearing unconditionally would
             // unshare the group for every permanent that leaves the
@@ -4090,11 +4121,9 @@ impl GameState {
         {
             self.players[owner].greatest_hit_this_turn = hit;
         }
+        self.linger_artifact_song(id);
         self.drop_self_scoped_effects(id);
         self.forget_object_registries(id);
-        if song && let Some((owner, _)) = fold {
-            self.titanias_song_lingers(id, owner);
-        }
         self.end_text_exchanges_on_leave(id);
         // CR 611.2c — continuous effects aimed at this permanent end with
         // it (no re-attach if the same card re-enters).

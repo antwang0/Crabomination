@@ -5298,7 +5298,7 @@ pub fn moonsilver_key() -> CardDefinition {
 }
 
 /// Unblinking Observer — {1}{U} 2/1 Homunculus. {T}: add {U}, spendable only on
-/// instant/sorcery spells. (The disturb-cost clause is approximated.)
+/// instant/sorcery spells.
 pub fn unblinking_observer() -> CardDefinition {
     use crate::effect::ManaPayload;
     CardDefinition {
@@ -5317,7 +5317,7 @@ pub fn unblinking_observer() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::OfColor(Color::Blue, Value::Const(1))),
-                    crate::mana::SpendRestriction::InstantSorceryOnly,
+                    crate::mana::SpendRestriction::InstantSorceryOrDisturb,
                 ),
             },
             ..Default::default()

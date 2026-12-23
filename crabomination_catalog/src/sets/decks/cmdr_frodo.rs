@@ -1,11 +1,6 @@
 //! Commander: the cards the **Food and Fellowship** precon (LTC, Frodo,
 //! Adventurous Hobbit + Sam, Loyal Attendant) needed beyond what the catalog
 //! had. Tests in `tests/recent_b/cmdr_frodo.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Gollum, Obsessed Stalker** — the drain reaches players this Gollum
-//!   has dealt any damage this game, not every creature named Gollum's
-//!   combat damage.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

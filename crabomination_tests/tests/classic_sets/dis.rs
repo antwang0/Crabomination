@@ -1075,13 +1075,17 @@ fn cytoshape_copies_a_creature() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // 2/2
     let big = g.add_card_to_battlefield(1, catalog::ancestor_dragon()); // 5/6
     let spell = g.add_card_to_hand(0, catalog::cytoshape());
+    // The creature it becomes a copy of is chosen as the spell resolves.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Cards(vec![big]),
+    ]));
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
         target: Some(Target::Permanent(bear)),
-        additional_targets: vec![Target::Permanent(big)],
+        additional_targets: vec![],
         mode: None,
         x_value: None,
     })

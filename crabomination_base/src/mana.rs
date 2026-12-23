@@ -834,6 +834,12 @@ pub enum SpendRestriction {
     /// turn a permanent face up." (Creeping Peeper.) Only the enchantment-spell
     /// half is enforced; the ability halves aren't gated.
     EnchantmentSpell,
+    /// "Only to cast an enchantment spell, unlock a door, or turn a permanent
+    /// face up" (Creeping Peeper).
+    EnchantmentDoorOrFaceUp,
+    /// "Only to pay a disturb cost or cast an instant or sorcery spell"
+    /// (Unblinking Observer).
+    InstantSorceryOrDisturb,
     /// "This mana can't be spent to pay generic mana costs." (Jegantha, the
     /// Wellspring.) Any payment may use it, but only for its own color's
     /// colored pips: `pay_for_spell` caps it at that pip count. `allows` is
@@ -1109,6 +1115,8 @@ impl SpendRestriction {
             SpendRestriction::XCostsOnly => "only costs that contain {X}",
             SpendRestriction::DragonOrOmenSpell => "only Dragon or Omen spells",
             SpendRestriction::EnchantmentSpell => "only enchantment spells",
+            SpendRestriction::InstantSorceryOrDisturb => "only instants, sorceries and disturb costs",
+            SpendRestriction::EnchantmentDoorOrFaceUp => "only enchantment spells, doors and turning face up",
             SpendRestriction::NotGeneric => "not generic mana costs",
             SpendRestriction::MulticoloredSpell => "only multicolored spells",
             SpendRestriction::ColoredSpellWithoutX => "only colored spells without {X}",
@@ -1317,6 +1325,10 @@ impl SpendRestriction {
                             || kind.creature_types.contains(&crate::card::CreatureType::Dragon))
             }
             SpendRestriction::EnchantmentSpell => kind.enchantment,
+            SpendRestriction::InstantSorceryOrDisturb => kind.instant_or_sorcery || kind.disturb,
+            SpendRestriction::EnchantmentDoorOrFaceUp => {
+                kind.enchantment || kind.room_or_door || kind.turning_face_up
+            }
             // Per pip, not per payment: never a whole payment's fund.
             // `pay_for_spell` and the auto-tapper's restricted fallback
             // take it by name, capped at the cost's colored pips.
@@ -1390,6 +1402,8 @@ pub struct SpellKind {
     /// it, so a Phyrexian pip's 2 life stays payable; the life total itself
     /// and CR 119.8 ("can't lose life") still do.
     pub not_a_cast_or_activation: bool,
+    /// The spell is being cast for its disturb cost (CR 702.146).
+    pub disturb: bool,
     /// The spell has freerunning (CR 702.173) — Brotherhood Headquarters.
     pub freerunning: bool,
     /// The spell's rules text computes `ConvergedValue` (converge): the
@@ -1523,6 +1537,13 @@ pub struct SpellKind {
     /// The spell's colors (empty for an ability). Read by
     /// `MonocoloredSpellOf`.
     pub colors: ColorSet,
+}
+
+impl SpellKind {
+    /// The mana cost of a spell being cast, not an ability's or a tax's.
+    pub fn is_spell(&self) -> bool {
+        self.name.is_some() && !self.activating_ability && !self.not_a_cast_or_activation && !self.cumulative_upkeep
+    }
 }
 
 /// WUBRG index for a color — used to bucket restricted mana per color.

@@ -758,7 +758,7 @@ fn project_player(
             .collect(),
         // CR 407.2 — the ante zone is open information.
         ante: player.ante.iter().map(|c| graveyard_entry(c, state, player_seat)).collect(),
-        may_spend_any_color: player.may_spend_any_color_this_turn || player.any_color_spells_this_turn > 0,
+        may_spend_any_color: player.may_spend_any_color(),
         phased_out: state
             .phased_out
             .iter()
@@ -2454,6 +2454,7 @@ fn predicate_short_label(p: &crate::card::Predicate) -> String {
         Predicate::ControlsOutlaw { .. } => "if you control an outlaw".into(),
         Predicate::SacrificedWasOutlaw => "if an outlaw was sacrificed".into(),
         Predicate::SacrificedWasArtifact => "if an artifact was sacrificed".into(),
+        Predicate::SacrificedWasModified => "if a modified creature was sacrificed".into(),
         Predicate::SacrificedWasVehicle => "if a Vehicle was sacrificed".into(),
         Predicate::SourceSaddled => "while saddled".into(),
         Predicate::OpponentControlsMoreLandsThanYou => "if behind on lands".into(),

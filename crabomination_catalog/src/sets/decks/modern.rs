@@ -17990,9 +17990,9 @@ pub fn macabre_waltz() -> CardDefinition {
     }
 }
 
-/// Witness Protection — {U} Aura. Enchant creature. Enchanted creature loses
-/// all abilities and is a green and white Citizen with base power and
-/// toughness 1/1 (named Legitimate Businessperson — the rename is cosmetic).
+/// Witness Protection — {U} Aura. Enchant creature. Enchanted creature loses all abilities
+/// and is a green and white Citizen creature with base power and toughness 1/1 named
+/// Legitimate Businessperson.
 pub fn witness_protection() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     use crate::effect::shortcut::target_filtered;
@@ -18016,6 +18016,10 @@ pub fn witness_protection() -> CardDefinition {
             remove_abilities: true,
             ..Default::default()
         }),
+        static_abilities: vec![StaticAbility {
+            description: "Enchanted creature is named Legitimate Businessperson.",
+            effect: StaticEffect::AttachedIsNamed { name: "Legitimate Businessperson" },
+        }],
         ..Default::default()
     }
 }
@@ -28494,27 +28498,35 @@ fn job_select_equipment(
 /// Monk's Fist — {2} Equipment. Job select. Equipped creature gets +1/+0.
 /// Equip {2}.
 pub fn monks_fist() -> CardDefinition {
-    job_select_equipment(
+    let mut d = job_select_equipment(
         "Monk's Fist",
         cost(&[generic(2)]),
         cost(&[generic(2)]),
         1,
         0,
         vec![],
-    )
+    );
+    if let Some(b) = &mut d.equipped_bonus {
+        b.add_creature_types = vec![CreatureType::Monk];
+    }
+    d
 }
 
 /// Bard's Bow — {2}{G} Equipment. Job select. Equipped creature gets +2/+2 and
 /// has reach. Equip {6}.
 pub fn bards_bow() -> CardDefinition {
-    job_select_equipment(
+    let mut d = job_select_equipment(
         "Bard's Bow",
         cost(&[generic(2), g()]),
         cost(&[generic(6)]),
         2,
         2,
         vec![Keyword::Reach],
-    )
+    );
+    if let Some(b) = &mut d.equipped_bonus {
+        b.add_creature_types = vec![CreatureType::Bard];
+    }
+    d
 }
 
 /// Paladin's Arms — {2}{W} Equipment. Job select. Equipped creature gets +2/+1
@@ -39967,11 +39979,8 @@ pub fn overlord_of_the_mistmoors() -> CardDefinition {
     }
 }
 
-/// Overlord of the Balemurk — {3}{B}{B} 5/5. Impending 5—{1}{B}.
-/// Enters-or-attacks: mill four, then return a creature card from your
-/// graveyard to your hand. (The target is chosen as the trigger goes on the
-/// stack, so just-milled cards aren't eligible; the non-Avatar / planeswalker
-/// riders collapse to "creature card.")
+/// Overlord of the Balemurk — {3}{B}{B} 5/5. Impending 5—{1}{B}. Enters-or-attacks: mill
+/// four, then return a creature card from your graveyard to your hand.
 pub fn overlord_of_the_balemurk() -> CardDefinition {
     use crate::effect::shortcut::{etb, impending, on_attack};
     let body = Effect::Seq(vec![
@@ -43439,9 +43448,8 @@ pub fn phelia_exuberant_shepherd() -> CardDefinition {
     }
 }
 
-/// Ribbons of Night — {4}{B} Sorcery. Deals 4 damage to target creature and
-/// you gain 4 life. (The "if {U} was spent, draw" rider is dropped — no
-/// mana-color-provenance gate yet.)
+/// Ribbons of Night — {4}{B} Sorcery. Deals 4 damage to target creature and you gain 4
+/// life.
 pub fn ribbons_of_night() -> CardDefinition {
     CardDefinition {
         name: "Ribbons of Night",
@@ -45218,9 +45226,8 @@ pub fn embereth_shieldbreaker() -> CardDefinition {
     }
 }
 
-/// Bomat Courier — {1} 1/1 Construct, haste. Attacks stash the top of your
-/// library face down; {R}, sacrifice: discard your hand and take the stash.
-/// (The hand discard is part of the resolution rather than the cost.)
+/// Bomat Courier — {1} 1/1 Construct, haste. Attacks stash the top of your library face
+/// down; {R}, sacrifice: discard your hand and take the stash.
 pub fn bomat_courier() -> CardDefinition {
     CardDefinition {
         name: "Bomat Courier",

@@ -703,12 +703,15 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | CreatureOfEitherTypeOrItsAbility(..) | CreatureOfTypeOrLegendaryCreature(_)
                 | SpellsOnly | TypeSpellOrItsAbility(_) | ColorlessTypeSpellOrItsAbility(_) | KickedSpellsOnly | PowerUpOnly | NotSpellsFromHand
                 | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX | ElementalOrChandraPlaneswalker
+                | EnchantmentDoorOrFaceUp | InstantSorceryOrDisturb
                 | FlashbackSpellFromGraveyard | OnlyCard(_) => {}
             }
         }
         use SpendRestriction::*;
         vec![
             InstantSorceryOnly,
+            InstantSorceryOrDisturb,
+            EnchantmentDoorOrFaceUp,
             InstantSorceryOrClassLevel,
             InstantSorceryOrKicked,
             KickedSpellsOnly,

@@ -1,11 +1,6 @@
 //! Commander: the cards the **Tricky Terrain** precon (M3C, Omo, Queen of
 //! Vesuva) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_omo.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Desert Warfare** — a Desert card reaches your graveyard "from your hand"
-//!   only by a discard here.
-//! - **March from Velis Vel** — the land type is chosen as a mode.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EntersAsCopy, EventKind,

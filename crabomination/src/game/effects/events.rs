@@ -260,7 +260,7 @@ fn event_payload_matches(
         }
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, tap_cost, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -277,6 +277,7 @@ fn event_payload_matches(
                 T::Embalm => *embalm,
                 T::TreasureMana => *treasure,
                 T::Boast => *boast,
+                T::NonManaTap => *tap_cost,
             }
         }
         (EventKind::LandPutIntoGraveyard, GameEvent::CardPutIntoGraveyard { is_land, .. }) => {
@@ -456,7 +457,7 @@ fn reference_event_kind_matches(
         (EventKind::AbilityActivated, GameEvent::AbilityActivated { mana, .. }) => !mana,
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, tap_cost, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -473,6 +474,7 @@ fn reference_event_kind_matches(
                 T::Embalm => *embalm,
                 T::TreasureMana => *treasure,
                 T::Boast => *boast,
+                T::NonManaTap => *tap_cost,
             }
         }
         (EventKind::CardLeftGraveyard, GameEvent::CardLeftGraveyard { .. }) => true,

@@ -265,8 +265,8 @@ pub fn rising_populace() -> CardDefinition {
     }
 }
 
-/// Grateful Apparition — {1}{W} 1/1 Spirit with flying. Whenever it deals combat
-/// damage to a player, proliferate. (The printed "or planeswalker" is player-only.)
+/// Grateful Apparition — {1}{W} 1/1 Spirit with flying. Whenever it deals combat damage to
+/// a player, proliferate.
 pub fn grateful_apparition() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
@@ -3843,10 +3843,9 @@ pub fn viviens_arkbow() -> CardDefinition {
     }
 }
 
-/// Oath of Kaya — {1}{W}{B} legendary Enchantment. ETB deal 3 to any target and
-/// gain 3. Whenever an opponent attacks a planeswalker you control, deal 2 to
-/// that player and gain 2. (The attack trigger over-fires on attacks against
-/// you, mirroring `ControllerAttackedByOpponent`.)
+/// Oath of Kaya — {1}{W}{B} legendary Enchantment. ETB deal 3 to any target and gain 3.
+/// Whenever an opponent attacks a planeswalker you control, deal 2 to that player and gain
+/// 2.
 pub fn oath_of_kaya() -> CardDefinition {
     CardDefinition {
         name: "Oath of Kaya",
@@ -3883,9 +3882,8 @@ pub fn oath_of_kaya() -> CardDefinition {
     }
 }
 
-/// Interplanar Beacon — Land. Whenever you cast a planeswalker spell, gain 1
-/// life. {T}: Add {C}. {1}, {T}: Add two mana of any colors, spendable only on
-/// planeswalker spells. (The "two *different* colors" rider is not enforced.)
+/// Interplanar Beacon — Land. Whenever you cast a planeswalker spell, gain 1 life. {T}: Add
+/// {C}. {1}, {T}: Add two mana of any colors, spendable only on planeswalker spells.
 pub fn interplanar_beacon() -> CardDefinition {
     CardDefinition {
         name: "Interplanar Beacon",
@@ -4857,10 +4855,9 @@ pub fn narsets_reversal() -> CardDefinition {
     }
 }
 
-/// Storm the Citadel — {4}{G} Sorcery. Until end of turn, creatures you control
-/// get +2/+2 and gain "whenever this creature deals combat damage to a player or
-/// planeswalker, destroy target artifact or enchantment an opponent controls."
-/// (The "defending player controls" restriction is widened to any opponent.)
+/// Storm the Citadel — {4}{G} Sorcery. Until end of turn, creatures you control get +2/+2
+/// and gain "whenever this creature deals combat damage to a player or planeswalker,
+/// destroy target artifact or enchantment an opponent controls."
 pub fn storm_the_citadel() -> CardDefinition {
     let yours = Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
     CardDefinition {

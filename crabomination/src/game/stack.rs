@@ -428,6 +428,8 @@ impl GameState {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
             // The wrappers a push carries a resolution's scratch under: the
             // pushed effect is `BindScratch { ChooseMode }` whenever the
@@ -5691,7 +5693,7 @@ impl GameState {
         if matches!(self.temporary_attack_direction, Some((_, s)) if ends(s)) {
             self.temporary_attack_direction = None;
         }
-        // CR 609.4b — North Star's permission lasts the turn, for every seat
+        // CR 609.4b — the permission lasts the turn, for every seat
         // that was granted one.
         for pl in self.players.iter_mut() {
             // Gated: the write unshares the seat's whole `PlayerData`, and
@@ -5699,8 +5701,8 @@ impl GameState {
             if pl.may_spend_any_color_this_turn {
                 pl.may_spend_any_color_this_turn = false;
             }
-            if pl.any_color_spells_this_turn != 0 {
-                pl.any_color_spells_this_turn = 0;
+            if pl.any_type_spells_this_turn != 0 {
+                pl.any_type_spells_this_turn = 0;
             }
         }
         // Reset per-spell-type tallies (instant/sorcery vs creature casts),

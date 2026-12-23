@@ -8479,9 +8479,8 @@ pub fn mistral_charge() -> CardDefinition {
     }
 }
 
-/// Run Amok — {1}{R} Instant. Target attacking creature gets +3/+3 and gains
-/// trample until end of turn. (The "attacking" target restriction is relaxed
-/// to any creature.)
+/// Run Amok — {1}{R} Instant. Target attacking creature gets +3/+3 and gains trample until
+/// end of turn.
 pub fn run_amok() -> CardDefinition {
     use crate::effect::shortcut::target_filtered;
     CardDefinition {
@@ -10419,7 +10418,7 @@ pub fn the_wandering_rescuer() -> CardDefinition {
 
 /// Light Up the Night — {X}{R} Sorcery. Deals X damage to any target — X+1 if
 /// that target is a creature or planeswalker. Flashback—{3}{R}, remove X loyalty
-/// counters from among planeswalkers you control; X can't be 0.
+/// counters from among planeswalkers you control.
 pub fn light_up_the_night() -> CardDefinition {
     use crate::effect::Predicate;
     CardDefinition {

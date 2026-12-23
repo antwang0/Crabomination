@@ -408,14 +408,14 @@ fn triassic_egg_needs_two_counters() {
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Grizzly Bears"));
 }
 
-/// North Star relaxes the colours of one of your spells this turn.
+/// North Star lets one spell be paid with mana of any type.
 #[test]
 fn north_star_lets_you_spend_any_colour() {
     let mut g = main_phase();
     let star = g.add_card_to_battlefield(0, catalog::north_star());
     g.clear_sickness(star);
     activate(&mut g, 0, star, 0, None);
-    assert_eq!(g.players[0].any_color_spells_this_turn, 1);
+    assert!(g.players[0].may_spend_any_color());
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
     g.players[0].mana_pool.empty();
     g.players[0].mana_pool.add(Color::Green, 1);

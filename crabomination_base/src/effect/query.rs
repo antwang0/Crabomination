@@ -728,7 +728,7 @@ impl Effect {
             | Effect::CopySpellMayChooseTargets { .. }
             | Effect::CopySpellForPlayer { .. }
             | Effect::CopySpellWithRiders { .. } => true,
-            Effect::TemptingOffer { body, .. } => body.copies_target_spell(),
+            Effect::TemptingOffer { body, .. } | Effect::CopiesAreColor { body, .. } => body.copies_target_spell(),
             // Increasing Vengeance copies once or twice by where it was cast.
             Effect::If { then, else_, .. } => then.copies_target_spell() && else_.copies_target_spell(),
             // Wild Ricochet retargets the spell before it copies it.
@@ -987,6 +987,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
             | Effect::OneSearch { body }
             | Effect::DelayUntil { body, .. }
@@ -1415,7 +1417,8 @@ impl Effect {
             Effect::ReattachTargetAura { aura, to } => sel_has_target(aura) || sel_has_target(to),
             Effect::AnteToGraveyard { who }
             | Effect::TakeAnteCardForLibraryTop { who }
-            | Effect::MaySpendManaAsAnyColorForOneSpell { who } => player_has_target(who),
+            | Effect::MaySpendManaAsAnyTypeOnOneSpell { who }
+            | Effect::MaySpendManaAsAnyColorThisTurn { who } => player_has_target(who),
             Effect::ExchangeOwnership { a, b, .. } => sel_has_target(a) || sel_has_target(b),
             Effect::PlayerMayPayLifeElse { who, else_, .. } => {
                 player_has_target(who) || else_.requires_target()
@@ -2003,7 +2006,7 @@ impl Effect {
             | Effect::MillAddManaForColoredSymbols { who } => player_has_target(who),
             Effect::GainControlAndReattachAura { what } => sel_has_target(what),
             Effect::AddMusicCounterGrantUpkeepToll { what } => sel_has_target(what),
-            Effect::RemoveBlockerThenReblock { what, .. } => sel_has_target(what),
+            Effect::RemoveBlockerThenReblock { what, .. } | Effect::RemoveFromCombatUnblocking { what } => sel_has_target(what),
             Effect::BounceStealAttachmentsReattach { what } => sel_has_target(what),
             Effect::DiscardUnlessKind { who, count, .. } => {
                 player_has_target(who) || value_has_target(count)
@@ -2073,7 +2076,7 @@ impl Effect {
             Effect::SpellTaxUntilYourNextTurn { .. } => false,
             Effect::CreateTokenAttachedTo { target, .. } => sel_has_target(target),
             Effect::CreateTokenAttachedToEach { target, .. } => sel_has_target(target),
-            Effect::ReturnDyingSubjectAttachmentsTo { host } | Effect::AttachSourcesFormerEquipmentTo { host } => {
+            Effect::ReturnDyingSubjectAttachmentsTo { host, .. } | Effect::AttachSourcesFormerEquipmentTo { host } => {
                 sel_has_target(host)
             }
             Effect::CreateTokenCopyOfAttachedToEach { source, hosts } => {
@@ -2280,6 +2283,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body } => {
                 body.requires_target()
             }
@@ -2416,7 +2421,7 @@ impl Effect {
                 sel_has_target(who) || value_has_target(amount)
             }
             Effect::Learn { who } => player_has_target(who),
-            Effect::ExchangeLifeTotals { a, b } => sel_has_target(a) || sel_has_target(b),
+            Effect::ExchangeLifeTotals { a, b } | Effect::ExchangeCreaturesBetween { a, b } => sel_has_target(a) || sel_has_target(b),
             Effect::Drain { from, to, amount } | Effect::DrainLifeLost { from, to, amount } => {
                 sel_has_target(from) || sel_has_target(to) || value_has_target(amount)
             }
@@ -2580,7 +2585,8 @@ impl Effect {
                     | ManaPayload::DifferentColors(v)
                     | ManaPayload::AnyTypeALandYouControlCouldProduce(v) => value_has_target(v),
                     ManaPayload::OfColor(_, v) | ManaPayload::OfColors(_, v) => value_has_target(v),
-                    ManaPayload::AnyTypeTriggerSourceProduces
+                    ManaPayload::EachOfDifferentColors { .. }
+                    | ManaPayload::AnyTypeTriggerSourceProduces
                     | ManaPayload::AnyTypeAGateYouControlCouldProduce
                     | ManaPayload::AnyTypeSacrificedLandProduces
                     | ManaPayload::AnyTypeUntappedLandCouldProduce
@@ -3651,6 +3657,7 @@ impl Effect {
             | Effect::GainControlAndReattachAura { what }
             | Effect::BounceStealAttachmentsReattach { what }
             | Effect::AddMusicCounterGrantUpkeepToll { what }
+            | Effect::RemoveFromCombatUnblocking { what }
             | Effect::RemoveBlockerThenReblock { what, .. } => sel_filter(what),
             Effect::SacrificeEachWhenOtherLeavesThisTurn { a, b } => sel_filter(a).or_else(|| sel_filter(b)),
             Effect::LookExileAnyNumberRestBack { who, .. }
@@ -3735,7 +3742,7 @@ impl Effect {
             // Aura/Role token attaches to (Splashy Spellcaster's Role).
             Effect::CreateTokenAttachedTo { target, .. }
             | Effect::CreateTokenAttachedToEach { target, .. }
-            | Effect::ReturnDyingSubjectAttachmentsTo { host: target }
+            | Effect::ReturnDyingSubjectAttachmentsTo { host: target, .. }
             | Effect::AttachSourcesFormerEquipmentTo { host: target } => sel_filter(target),
             Effect::PumpPT { what, .. }
             | Effect::SetBasePT { what, .. }
@@ -4064,6 +4071,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
             | Effect::OnYourNextSpellCastThisTurn { body }
             | Effect::OnYourNextExhaustActivationThisTurn { body }
@@ -4229,7 +4238,11 @@ impl Effect {
     /// whole-effect answer stands.
     pub fn prefers_friendly_target_for_slot(&self, slot: u8, mode: Option<usize>) -> bool {
         self.slot_owner(slot, mode)
-            .map(|e| e.prefers_friendly_target())
+            .map(|e| match e {
+                // Your worst for their best (Cultural Exchange).
+                Effect::ExchangeCreaturesBetween { .. } => slot == 0,
+                e => e.prefers_friendly_target(),
+            })
             .unwrap_or_else(|| self.prefers_friendly_target())
     }
 
@@ -4500,6 +4513,8 @@ impl Effect {
             // Doubling a life total is a gift — point Beacon of Immortality at
             // the caster, not the opponent.
             Effect::DoubleLife { .. } => true,
+            // Rad counters are only ever a burden (Survivor's Med Kit).
+            Effect::RemoveAllRadCounters { .. } => true,
             // A granted activated ability is its host controller's to use:
             // Emrakul, the Exigent Doom's "target land gains '{T}: Add
             // {C}{C}'" went to an opponent's land. A card that means the
@@ -5100,7 +5115,9 @@ impl Effect {
             | Effect::EachDealsDamageEqualToPower { .. } => {
                 "deal damage equal to power to each".into()
             }
-            Effect::ExchangeControl { .. } | Effect::ExchangeControlChoosing { .. } => {
+            Effect::ExchangeControl { .. }
+            | Effect::ExchangeControlChoosing { .. }
+            | Effect::ExchangeCreaturesBetween { .. } => {
                 "exchange control".into()
             }
             Effect::CreateToken {
@@ -6531,7 +6548,8 @@ impl Effect {
                 | Effect::GainControlAndReattachAura { what }
                 | Effect::BounceStealAttachmentsReattach { what }
                 | Effect::AddMusicCounterGrantUpkeepToll { what }
-                | Effect::RemoveBlockerThenReblock { what, .. } => sel_find(what, slot),
+                | Effect::RemoveFromCombatUnblocking { what }
+            | Effect::RemoveBlockerThenReblock { what, .. } => sel_find(what, slot),
                 Effect::ExileFromGraveyardBecomeCopy { what }
                 | Effect::BecomeCopyOfExiledCard { what, .. }
                 | Effect::ReturnSameNameFromAllGraveyards { what } => sel_find(what, slot),
@@ -6567,6 +6585,7 @@ impl Effect {
                 | Effect::SearchZones { who, .. }
                 // "Target opponent loses all counters" (Suncleanser).
                 | Effect::RemoveAllPlayerCounters { who }
+                | Effect::RemoveAllRadCounters { who }
                 // `requires_target` counts these (`player_has_target`); a slot
                 // read through `ControllerOf(TargetFiltered)` carries its own
                 // filter ("target opponent loses the game" — Mirrodin
@@ -6705,7 +6724,7 @@ impl Effect {
                     .or_else(|| eff_find(then, slot, mode, kicked)),
                 Effect::CreateTokenAttachedTo { target, .. }
                 | Effect::CreateTokenAttachedToEach { target, .. }
-                | Effect::ReturnDyingSubjectAttachmentsTo { host: target }
+                | Effect::ReturnDyingSubjectAttachmentsTo { host: target, .. }
                 | Effect::AttachSourcesFormerEquipmentTo { host: target } => sel_find(target, slot),
                 Effect::CopySpell { what, .. }
                 | Effect::CopySpellWithRiders { what, .. }
@@ -6855,7 +6874,7 @@ impl Effect {
                 | Effect::GrantHexproofFromColorThisTurn { who, .. }
                 | Effect::CantCastNoncreatureThisTurn { who }
                 | Effect::CantCastNoncreatureUntilYourNextTurn { who } => sel_find(who, slot),
-                Effect::ExchangeLifeTotals { a, b } => {
+                Effect::ExchangeLifeTotals { a, b } | Effect::ExchangeCreaturesBetween { a, b } => {
                     sel_find(a, slot).or_else(|| sel_find(b, slot))
                 }
                 Effect::DoubleLife { who } => sel_find(who, slot),
@@ -6887,6 +6906,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
                 | Effect::OnYourNextSpellCastThisTurn { body }
                 | Effect::OnYourNextExhaustActivationThisTurn { body }

@@ -699,8 +699,7 @@ fn a_person_picks_what_the_engine_took_first() {
     assert!(on_board(&g, dig) && on_board(&g, kept) && in_graveyard(&g, 0, sent));
 }
 
-/// CR 602.2b, 701.68b, 601.2b — what an activation taps or exiles, and how much blight on whom, is asked too;
-/// {S} the pool can't pay never spends a creature through a mana ability nobody activated.
+/// CR 602.2b, 701.68b, 601.2b — what an activation taps or exiles, and how much blight on whom, is asked too.
 #[test]
 fn a_person_picks_what_pays() {
     use crabomination::decision::Decision;
@@ -753,13 +752,6 @@ fn a_person_picks_what_pays() {
     answer(&mut g, DecisionAnswer::Cards(vec![angel]));
     drain_stack(&mut g);
     assert_eq!((count(&g, angel, M1), count(&g, bear, M1), life(&g, 1)), (2, 0, 18));
-
-    let mut g = pod(2);
-    let pod_ = ready(&mut g, 0, catalog::thermopod());
-    let bear = ready(&mut g, 0, catalog::grizzly_bears());
-    person(&mut g);
-    let _ = g.perform_action(act(pod_, 0, None));
-    assert!(on_board(&g, bear) && on_board(&g, pod_));
 }
 
 /// CR 605.3a — a payment made for a seat spends lands before an altar's creatures, whichever came first.

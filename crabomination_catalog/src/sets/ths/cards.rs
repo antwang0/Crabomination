@@ -100,8 +100,8 @@ pub fn voyaging_satyr() -> CardDefinition {
     }
 }
 
-/// Leonin Snarecaster — {1}{W} Creature — Cat Soldier 2/1. When it enters,
-/// you may tap target creature. (The "may" is taken — collapsed to a tap.)
+/// Leonin Snarecaster — {1}{W} Creature — Cat Soldier 2/1. When it enters, you may tap
+/// target creature.
 pub fn leonin_snarecaster() -> CardDefinition {
     CardDefinition {
         name: "Leonin Snarecaster",
