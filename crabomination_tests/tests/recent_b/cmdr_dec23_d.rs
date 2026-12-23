@@ -1719,7 +1719,7 @@ fn yawgmoths_agenda_casts_a_sorcery_from_the_graveyard() {
 #[test]
 fn cr_113_10b_a_permanent_without_abilities_does_nothing() {
     type Row = (fn() -> CardDefinition, fn(&mut GameState, CardId) -> i32);
-    let rows: [Row; 7] = [
+    let rows: [Row; 13] = [
         // "Whenever an instant or sorcery spell you control deals damage to an opponent": their Wurm is hit.
         (catalog::satyr_firedancer, |g, _| {
             let wurm = ready(g, 1, catalog::craw_wurm());
@@ -1770,6 +1770,47 @@ fn cr_113_10b_a_permanent_without_abilities_does_nothing() {
             let bolt = cast(g, catalog::lightning_bolt(), &[Target::Player(1)]);
             i32::from(exiled(g, bolt))
         }),
+        (catalog::omniscience, |g, _| {
+            let bear = hand(g, 0, catalog::grizzly_bears());
+            let free = GameAction::CastFromZoneWithoutPaying {
+                card_id: bear,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            };
+            i32::from(g.perform_action(free).is_ok())
+        }),
+        (catalog::llawan_cephalid_empress, |g, _| {
+            let spell = hand(g, 1, catalog::air_elemental());
+            begin(g, 1, TurnStep::PreCombatMain);
+            g.priority.player_with_priority = 1;
+            flood(g, 1);
+            let cast =
+                GameAction::CastSpell { card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None };
+            i32::from(g.perform_action(cast).is_err())
+        }),
+        // What an Equipment or a soulbond half lends its partner to activate.
+        (catalog::viridian_longbow, |g, bow| {
+            let bear = ready(g, 0, catalog::grizzly_bears());
+            g.battlefield_find_mut(bow).unwrap().attached_to = Some(bear);
+            i32::from(activate(g, bear, 0, &[Target::Player(1)]))
+        }),
+        (catalog::deadeye_navigator, |g, eye| {
+            let bear = ready(g, 0, catalog::grizzly_bears());
+            g.battlefield_find_mut(eye).unwrap().soulbond_partner = Some(bear);
+            g.battlefield_find_mut(bear).unwrap().soulbond_partner = Some(eye);
+            i32::from(activate(g, bear, 0, &[]))
+        }),
+        (catalog::trouble_in_pairs, |g, _| i32::from(g.extra_turn_denied_for(1))),
+        (catalog::inquisitors_flail, |g, flail| {
+            let bear = ready(g, 0, catalog::grizzly_bears());
+            g.battlefield_find_mut(flail).unwrap().attached_to = Some(bear);
+            begin(g, 0, TurnStep::BeginCombat);
+            attack(g, bear, 1);
+            combat(g);
+            18 - life(g, 1)
+        }),
     ];
     for (def, did) in rows {
         let mut g = pod(2);
@@ -1779,5 +1820,99 @@ fn cr_113_10b_a_permanent_without_abilities_does_nothing() {
         let lose = Effect::LoseAllAbilities { what: Selector::This, duration: Duration::Permanent };
         resolve(&mut stripped, &lose, id, 1);
         assert!(did(&mut stripped, id) <= 0, "{} without abilities", def().name);
+    }
+}
+
+/// CR 708.5 — a Lens shows its controller, and nobody else, what a face-down creature is.
+#[test]
+fn lenses_look_at_face_down_creatures() {
+    use crabomination::server::view::project;
+    let seen = |g: &GameState, viewer: usize, id: CardId| {
+        let view = project(g, viewer);
+        view.battlefield.into_iter().find(|p| p.id == id).unwrap().face_down_name
+    };
+    for def in [catalog::keeper_of_the_lens as fn() -> CardDefinition, catalog::lens_of_clarity, catalog::lumbering_laundry] {
+        let mut g = pod(3);
+        let hidden = ready(&mut g, 1, catalog::craw_wurm());
+        resolve(&mut g, &Effect::TurnFaceDown { what: Selector::This }, hidden, 1);
+        assert_eq!(seen(&g, 0, hidden), None);
+        let lens = ready(&mut g, 0, def());
+        if def().name == "Lumbering Laundry" {
+            assert!(activate(&mut g, lens, 0, &[]));
+        }
+        assert_eq!(seen(&g, 0, hidden).as_deref(), Some("Craw Wurm"), "{}", def().name);
+        assert_eq!(seen(&g, 2, hidden), None);
+    }
+}
+
+/// Flowering Lumberknot fights only while paired; Joint Assault pumps both of a pair.
+#[test]
+fn lumberknot_and_joint_assault_ask_for_a_pair() {
+    let mut g = pod(2);
+    let knot = ready(&mut g, 0, catalog::flowering_lumberknot());
+    assert!(has(&g, knot, Keyword::CantAttack) && has(&g, knot, Keyword::CantBlock));
+    cast(&mut g, catalog::joint_assault(), &[perm(knot)]);
+    assert_eq!(pt(&g, knot), (7, 7));
+    let pal = ready(&mut g, 0, catalog::wingcrafter());
+    g.battlefield_find_mut(knot).unwrap().soulbond_partner = Some(pal);
+    g.battlefield_find_mut(pal).unwrap().soulbond_partner = Some(knot);
+    assert!(!has(&g, knot, Keyword::CantAttack) && !has(&g, knot, Keyword::CantBlock));
+    let was = pt(&g, pal);
+    cast(&mut g, catalog::joint_assault(), &[perm(knot)]);
+    assert_eq!((pt(&g, knot), pt(&g, pal)), ((9, 9), (was.0 + 2, was.1 + 2)));
+}
+
+/// Touch of Vitae: haste, one free untap and no second, a card at the next upkeep.
+#[test]
+fn touch_of_vitae_untaps_once() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.add_card_to_library(0, catalog::island());
+    g.battlefield_find_mut(bear).unwrap().tapped = true;
+    cast(&mut g, catalog::touch_of_vitae(), &[perm(bear)]);
+    assert!(has(&g, bear, Keyword::Haste));
+    assert!(activate(&mut g, bear, 0, &[]) && !tapped(&g, bear));
+    g.battlefield_find_mut(bear).unwrap().tapped = true;
+    assert!(!activate(&mut g, bear, 0, &[]), "only once");
+    let had = cards(&g, 0);
+    until(&mut g, 0, TurnStep::End);
+    until(&mut g, 1, TurnStep::Upkeep);
+    assert_eq!(cards(&g, 0), had + 1);
+}
+
+/// Barbarian Guides: the chosen type of snow landwalk, then the creature goes home.
+#[test]
+fn barbarian_guides_walk_on_snow() {
+    let mut g = pod(2);
+    let guides = ready(&mut g, 0, catalog::barbarian_guides());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let wall = ready(&mut g, 1, catalog::hill_giant());
+    ready(&mut g, 1, catalog::snow_covered_mountain());
+    ready(&mut g, 1, catalog::forest());
+    script(&mut g, [DecisionAnswer::Amount(3)]);
+    assert!(activate(&mut g, guides, 0, &[perm(bear)]));
+    begin(&mut g, 0, TurnStep::BeginCombat);
+    assert!(attack(&mut g, bear, 1) && !block(&mut g, &[(wall, bear)]), "a snow Mountain");
+    end_step(&mut g, 0);
+    assert!(in_hand(&g, 0, bear));
+}
+
+/// Baneblade Scoundrel shrinks its blockers; by night each blocker that dies costs its controller a life.
+#[test]
+fn baneblade_scoundrel_shrinks_its_blockers() {
+    for night in [false, true] {
+        let mut g = pod(2);
+        let mut def = catalog::baneblade_scoundrel();
+        if night {
+            def = *def.back_face.unwrap();
+            def.keywords.clear();
+        }
+        let rogue = ready(&mut g, 0, def);
+        let (bear, elf) = (ready(&mut g, 1, catalog::hill_giant()), ready(&mut g, 1, catalog::llanowar_elves()));
+        begin(&mut g, 0, TurnStep::BeginCombat);
+        attack(&mut g, rogue, 1);
+        assert!(block(&mut g, &[(bear, rogue), (elf, rogue)]));
+        assert!(!on_board(&g, elf) && pt(&g, bear) == (2, 2));
+        assert_eq!(life(&g, 1), if night { 19 } else { 20 });
     }
 }
