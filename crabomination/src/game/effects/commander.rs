@@ -30,7 +30,7 @@ impl GameState {
         let Some(id) = self.choose_commander_in_command_zone(seat, source, "Cast which commander?") else {
             return;
         };
-        if let Ok(mut evs) = self.cast_from_command_zone_as(seat, id, None, vec![], None, None, true) {
+        if let Ok(mut evs) = self.cast_from_command_zone_as(seat, id, None, vec![]) {
             events.append(&mut evs);
         }
     }
@@ -365,7 +365,8 @@ impl GameState {
         let mut kind = card.definition.spell_kind();
         kind.from_graveyard =
             self.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard));
-        kind.from_exile = self.exile.iter().any(|c| c.id == card.id);
+        kind.from_exile = self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
+            || self.exile.iter().any(|c| c.id == card.id);
         kind.not_owned = card.owner != seat;
         kind.commander = self
             .players

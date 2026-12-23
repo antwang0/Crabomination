@@ -7523,8 +7523,8 @@ impl GameState {
                         .enumerate()
                         .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == cid)),
             ),
-            R::InExile => Some(!on_bf && self.exile.iter().any(|c| c.id == cid)),
-            R::InCommandZone => Some(!on_bf && self.players.iter().any(|p| p.command.iter().any(|c| c.id == cid))),
+            R::InExile => Some(!on_bf && (self.exile.iter().any(|c| c.id == cid) || self.casting_hop == Some((cid, crate::game::HopFrom::Exile)))),
+            R::InCommandZone => Some(!on_bf && (self.players.iter().any(|p| p.command.iter().any(|c| c.id == cid)) || self.casting_hop == Some((cid, crate::game::HopFrom::CommandZone)))),
             R::OnTopOfLibrary => Some(!on_bf && self.is_library_top(cid)),
             R::OnBattlefield => Some(on_bf),
             // A card is never a player, whichever seat the arm asks about.
@@ -9175,8 +9175,8 @@ impl GameState {
                         .iter()
                         .enumerate()
                         .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == *cid)),
-                    R::InExile => self.exile.iter().any(|c| c.id == *cid),
-                    R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == *cid)),
+                    R::InExile => self.exile.iter().any(|c| c.id == *cid) || self.casting_hop == Some((*cid, crate::game::HopFrom::Exile)),
+                    R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == *cid)) || self.casting_hop == Some((*cid, crate::game::HopFrom::CommandZone)),
                     R::OnTopOfLibrary => self.is_library_top(*cid),
                     R::OnBattlefield => self.battlefield_find(*cid).is_some(),
                     // Either link, as `SameNameAsExiledWithSource` below: an
@@ -10219,8 +10219,8 @@ impl GameState {
                 .iter()
                 .enumerate()
                 .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == card.id)),
-            R::InExile => self.exile.iter().any(|c| c.id == card.id),
-            R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == card.id)),
+            R::InExile => self.exile.iter().any(|c| c.id == card.id) || self.casting_hop == Some((card.id, crate::game::HopFrom::Exile)),
+            R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == card.id)) || self.casting_hop == Some((card.id, crate::game::HopFrom::CommandZone)),
             R::OnTopOfLibrary => self.is_library_top(card.id),
             // This path evaluates a loose `CardInstance` (a library search
             // hit, a revealed card); nothing it is handed is on the

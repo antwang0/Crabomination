@@ -30,16 +30,28 @@ impl GameState {
         .then_some(m)
     }
 
+    /// `card` is being cast from exile for a cost with no {X} in it.
+    pub(crate) fn exile_cast_without_x(&self, card: &CardInstance) -> bool {
+        self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
+            && card.granted_alt_cast_cost_eot.as_ref().is_none_or(|c| !c.has_x())
+    }
+
+    /// The card a hand-pipeline cast names, wherever it is.
+    pub(crate) fn hand_cast_card(action: &GameAction) -> Option<CardId> {
+        match action {
+            GameAction::CastSpell { card_id, .. }
+            | GameAction::CastSpellBuyback { card_id, .. }
+            | GameAction::CastSpellEntwine { card_id, .. } => Some(*card_id),
+            a => a.command_zone_hop_card(),
+        }
+    }
+
     /// The exiled card a hand-pipeline cast names: a kicker paid from exile, or
     /// the replay of a cast that stopped to ask.
     pub(crate) fn exile_hop_card(&self, p: usize, action: &GameAction) -> Option<CardId> {
-        let id = match action {
-            GameAction::CastSpell { card_id, .. }
-            | GameAction::CastSpellBuyback { card_id, .. }
-            | GameAction::CastSpellEntwine { card_id, .. } => *card_id,
-            a => a.command_zone_hop_card()?,
-        };
-        (!self.exile.is_empty() && !self.players[p].has_in_hand(id) && self.exile_hop_permission(p, id).is_some())
+        let id = Self::hand_cast_card(action)?;
+        (!self.exile.is_empty()
+            && !self.players[p].has_in_hand(id) && self.exile_hop_permission(p, id).is_some())
             .then_some(id)
     }
 
@@ -54,9 +66,7 @@ impl GameState {
         let Some(m) = self.exile_hop_permission(p, id) else { return Err(GameError::CardNotInHand(id)) };
         let at = self.exile.iter().position(|c| c.id == id).ok_or(GameError::CardNotInHand(id))?;
         let original = self.exile[at].clone();
-        // What a free-cast tally reads off the card is read before it is spent.
         let mut card = self.exile_remove_at(at);
-        card.may_play_until = None;
         card.cast_via_flashback |= m.exile_after;
         card.bottom_on_leave_stack = m.bottom_after;
         self.players[p].hand.push(card);
