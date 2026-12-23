@@ -950,7 +950,10 @@ Pod seeds 33560-33599; card file `decks::cmdr_dec23_j`.
 - **OPEN (cards):** the 46 sticker cards of Unfinity (CR 123: tickets, ability, P/T and art stickers; only name stickers are modelled, `sticker.rs`). Veteran Bodyguard takes combat damage only; Titania's Song's last turn;
   North Star's one spell; Light Up the Night's flashback; Close Encounter's chosen creature; Wickerwing Effigy's Bird (not legal). The frozen rows out of the table are as the two-hundred-eighth left them.
 
-**Gates:** pending; the suite, the bench and the pods had not finished when this was pushed.
+**Gates:** `crabomination_tests` (nightly, strict, precon long pole excluded) 30,724 / 1 / 1, goldens unchanged; the one red was `audit_another_trigger.py` misreading "other than a graveyard or exile", fixed and re-run alone
+(0 rows). Release-fast (stable): `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, all as the two-hundred-seventh had them. Pods, 2-8 seats:
+`CRAB_POD_SALT_NAMES` of the 14 new cards and the Altar, 33560-33564, 120 + 700 plain, 700 with `CONCEDE=20`, 80 + 420 with 2 persons and fuzz, and 700 over the whole catalog (33565): 2,720 games, 0 panics, 0 stalls, no `REJECT`, one draw
+(33562, 6 seats, game 78: all remaining seats died together, CR 104.4a). Callgrind against the run's first commit, clippy, the other crates' tests and the client: pending.
 
 ### The Commander NEXT's lines 3η′ and 5η′ as `01WRuXc5NV` (two-hundred-sixth) left them (moved verbatim, 2026-12-23)
 
