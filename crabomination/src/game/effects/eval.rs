@@ -8918,7 +8918,7 @@ impl GameState {
                         self.battlefield_find(s).is_some_and(|m| m.crewed_by.contains(cid))
                     }),
                     R::SecondSpellCastThisTurn => {
-                        self.second_spell_this_turn == Some(*cid)
+                        self.players.iter().any(|p| p.cast_turns_second_spell == Some(*cid))
                             && self.stack.iter().any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == *cid))
                     }
                     R::SpellNoManaSpent => self.stack.iter().any(|si| matches!(

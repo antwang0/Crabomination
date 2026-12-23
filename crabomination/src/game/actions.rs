@@ -13622,7 +13622,7 @@ impl GameState {
             me.spell_names_cast_this_turn.push(fdef.name);
             me.spell_ids_cast_this_turn.push(card.id);
             if self.players.iter().map(|q| q.spell_ids_cast_this_turn.len()).sum::<usize>() == 2 {
-                self.second_spell_this_turn = Some(card.id);
+                self.players[p].cast_turns_second_spell = Some(card.id);
             }
         }
         // "First noncreature spell of a turn" tally (Nullstone Gargoyle).
@@ -23300,6 +23300,10 @@ impl GameState {
         let x_value = x_value.or_else(|| {
             let asks = ability.mana_cost.has_x() && self.players[p].manual_mana;
             asks.then(|| {
+                // CR 601.2c — of "X target creatures", the ones named are X.
+                if target.is_some() && matches!(ability.effect, Effect::TargetsExactlyX { .. }) {
+                    return Some(1 + additional_targets.len() as u32);
+                }
                 let filter = ability.effect.target_filter_for_slot_in_mode(0, chosen_mode);
                 self.x_named_by_target(filter, target.as_ref(), p, card_id)
             })?
