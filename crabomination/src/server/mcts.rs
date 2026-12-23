@@ -524,7 +524,8 @@ pub struct MctsConfig {
     /// the search's pick replaces it only when its mean reward is more than
     /// this far above the anchor's — at 0.0 a tie goes to the heuristic.
     /// Negative (the default) is off. Ladder suffix `-an<hundredths>`;
-    /// 0.10 wherever the menu search plays ([`MctsConfig::with_combat_fix`]).
+    /// 0.05 wherever the menu search plays
+    /// ([`MctsConfig::with_small_margin`]; 0.10 before 2026-12-23).
     pub menu_anchor: f64,
     /// Take the anchor from the heuristic on the *material* leaf (the
     /// pilot's weights with the net slot cleared). The net-leaf heuristic
@@ -538,8 +539,8 @@ pub struct MctsConfig {
     /// wins every rollout is taken; when the anchor loses nearly every one,
     /// anything clearly better is; and a pick that attacks into a deathtouch
     /// blocker or chumps at a safe life total still has to clear 0.10
-    /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; off by
-    /// default.
+    /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; on with
+    /// [`MctsConfig::with_small_margin`].
     pub menu_anchor_rules: bool,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
@@ -835,8 +836,8 @@ impl MctsConfig {
     /// The search overrules the anchor at 0.05 instead of
     /// [`Self::with_combat_fix`]'s 0.10, with the exceptions
     /// [`Self::menu_anchor_rules`] makes (ladder `-anm5-ar`), adopted
-    /// 2026-12-23 on top of [`Self::with_play_fixes`] (ML_NOTES x64:
-    /// @@X64@@).
+    /// 2026-12-23 on top of [`Self::with_play_fixes`] (ML_NOTES x64: FRA
+    /// 52.5 / 51.6, SOS 52.4, blunders 93.4 / 98 with and without).
     pub fn with_small_margin(self) -> Self {
         Self { menu_anchor: 0.05, menu_anchor_rules: true, ..self }
     }

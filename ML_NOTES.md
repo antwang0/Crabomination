@@ -12014,6 +12014,31 @@ paired on fresh seeds; on SOS sealed (champion net) `-pf` alone, since the lobby
 - **Limits.** Pods were not in it (they play the rule bot, without the fixes). Cube was not gated: it follows the SOS cell. The
   gate binary predates "one attack a step" (CR 508.1); both arms played the same rules. Seconds a decision were not measured.
 
+## x64: the search overrules the rule bot at 0.05, not 0.10, with exceptions for November's blunders: STRONGER, on (2026-12-23)
+
+No training. The search keeps the rule bot's move unless its own beats it by a margin. The FRA corpus's top lead was that 0.10
+is too much: right moves worth less than that were found and then dropped. In November 0.05 alone read about +4 on FRA and
+failed the blunder clause. `-anm5-ar` is 0.05 plus three exceptions (`play_fixes::overrule_needs_more`,
+`MctsConfig::menu_anchor_rules`): a pick that wins every rollout is taken; when the rule bot's move loses nearly every one,
+anything clearly better is; an attack into a deathtouch blocker, or a chump block at a safe life total, still needs 0.10.
+Pre-registered in `.ladder/x64/run.sh`, on top of what x63 kept: `P-fp-ea-xs-pf-wl-anm5-ar+evid` vs `P-fp-ea-xs-pf-wl+evid`,
+EV9, FRA sealed 120 x 12 paired, fresh seeds; SOS sealed the same without `-wl`.
+
+| cell | A win % | sweeps A : B | pairs |
+|---|---|---|---|
+| FRA 6711 | **52.5** [51.0, 54.0] | 80 : 44 | 719 |
+| FRA 6712 | **51.6** [50.0, 53.2] | 81 : 58 | 720 |
+| SOS 6713 | **52.4** [51.0, 53.7] | 67 : 33 | 720 |
+
+- **FRA pooled 52.05 +- 1.10 -> KEEP** (bar: pooled >= 49.5, no cell < 48.5). All three cells ran to the end.
+- **Blunders 93.4 / 98 with and without** (5 reps; plain 65.2 of 69, SOS 16.2 of 17, FRA 12 of 12 in both arms): the clause
+  November's version failed holds. The equal totals are a coincidence, not a dead flag: the SOS items differ
+  (`real_counter_112` 2 / 5 against 1 / 5, `real_removal_23` 4 / 5 against 5 / 5).
+- The corpus's worst positions: 81.3 / 92 against 77.0 (3 reps; reported, not a clause).
+- **Adopted** as `MctsConfig::with_small_margin` for the client's and the lobby's search, pinned by the profile test. The
+  client's FRA pilot is now `P-fp-ea-xs-pf-wl-anm5-ar+evid`, elsewhere `P-fp-ea-xs-pf-anm5-ar+evid`.
+- Not separated: the margin and the three exceptions. Cube was not gated.
+
 ## x63: four members stacked into one learner step: the same nets, NOT faster, reverted (2026-12-23)
 
 No training. x58 read "four learners at once are only ~1.27x one after another" as a serial GPU step that batching the
