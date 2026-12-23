@@ -597,6 +597,12 @@ pub struct MctsConfig {
     /// does ([`super::bot::RF_TIMING`]; ladder `-rt`). Needs
     /// [`Self::ranked_rollouts`] to hold them on its own turn.
     pub rollout_timing: bool,
+    /// The playouts' bot casts a trick after blocks whatever else the card
+    /// does (untap, reach, first strike, Empower), as the scored bot does,
+    /// and pumps for lethal ([`super::bot::RF_ROLLOUT_TRICKS`]; ladder
+    /// `-rx`). Without it an attack or block that counts on such a trick
+    /// lost its creature in every playout (`fra_trick_after_the_block`).
+    pub rollout_tricks: bool,
     /// Search the reply to an opponent's spell or ability on the stack, and
     /// the last chance at instant speed (their end step, empty stack). The
     /// scored bot's answer stands unless the pick beats it by this margin,
@@ -801,6 +807,7 @@ impl Default for MctsConfig {
             reserve_attacks: false,
             rollout_guards: false,
             ranked_rollouts: false,
+            rollout_tricks: false,
             rollout_timing: false,
             reply_margin: -1.0,
             late_horizon: 0,
@@ -952,7 +959,7 @@ impl MctsConfig {
 /// are [`MctsConfig::pass_margin`] in hundredths, `land_on_pass` and
 /// `walker_on_pass`; `-rk`, `-rt`, `-rw<N>` and `-lh<N>` are
 /// [`MctsConfig::ranked_rollouts`], `rollout_timing`, `reply_margin` in
-/// hundredths and `late_horizon`, `-cf3` adds
+/// hundredths and `late_horizon`, `-rx` is `rollout_tricks`, `-cf3` adds
 /// [`RF_NAMED_ONLY`](super::bot::RF_NAMED_ONLY) and `-cr3`
 /// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND).
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
@@ -970,6 +977,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let (mut wins_only, mut hold_margin, mut hold_carry) = (false, 0.0f64, 0.0f64);
     let (mut pass_margin, mut land_on_pass, mut walker_on_pass) = (0.0f64, false, false);
     let (mut ranked_rollouts, mut rollout_timing, mut reply_margin, mut late_horizon) = (false, false, -1.0f64, 0u32);
+    let mut rollout_tricks = false;
     // 2026-12-23, the corpus fixes (`docs/AI_IMPROVEMENTS.md`).
     let (mut loss_by_turn, mut margin_scaled, mut declare_only, mut reserve_attacks, mut rollout_guards) =
         (false, false, false, false, false);
@@ -1049,6 +1057,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             ranked_rollouts = true;
         } else if p == "rt" {
             rollout_timing = true;
+        } else if p == "rx" {
+            rollout_tricks = true;
         } else if let Some(n) = p.strip_prefix("rw")
             && let Ok(n) = n.parse::<u32>()
         {
@@ -1161,6 +1171,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         reserve_attacks,
         rollout_guards,
         ranked_rollouts,
+        rollout_tricks,
         rollout_timing,
         reply_margin,
         late_horizon,
@@ -1952,12 +1963,13 @@ impl MctsBot {
 
     /// The bot that plays both seats of a uniform rollout.
     fn uniform_rollout_bot(&self) -> HeuristicBot {
-        use super::bot::{RF_RANKED_PICK, RF_ROLLOUT_GUARDS, RF_TIMING};
+        use super::bot::{RF_RANKED_PICK, RF_ROLLOUT_GUARDS, RF_ROLLOUT_TRICKS, RF_TIMING};
         let bit = |on: bool, bits: u64| if on { bits } else { 0 };
         HeuristicBot::unscored_with(
             bit(self.cfg.rollout_guards, RF_ROLLOUT_GUARDS)
                 | bit(self.cfg.ranked_rollouts, RF_RANKED_PICK)
-                | bit(self.cfg.rollout_timing, RF_TIMING),
+                | bit(self.cfg.rollout_timing, RF_TIMING)
+                | bit(self.cfg.rollout_tricks, RF_ROLLOUT_TRICKS),
         )
     }
 
@@ -4298,7 +4310,8 @@ mod tests {
         assert_eq!(c.weights.rating_fixes & second, 0, "`-cf` is the set x66 gates");
         assert_eq!(c.weights.rating_fixes & crate::server::bot::RF_LIST_FIXES, crate::server::bot::RF_LIST_FIXES);
         // The third: how the playouts pick their spells, and the reply search.
-        assert!(!d.ranked_rollouts && !d.rollout_timing && d.reply_margin < 0.0);
+        assert!(!d.ranked_rollouts && !d.rollout_timing && !d.rollout_tricks && d.reply_margin < 0.0);
+        assert!(menu_profile("mcts-net67-menu-mc-df-anm10-rx").is_some_and(|c| c.rollout_tricks && !c.rollout_guards));
         assert_eq!(d.late_horizon, 0);
         let c3 = menu_profile("mcts-net67-menu-mc-df-anm10-rk-rt-rw5-lh8").expect("the third round");
         assert_eq!((c3.late_horizon, c3.horizon_turns), (8, 3));

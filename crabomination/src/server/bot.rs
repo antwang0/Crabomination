@@ -595,6 +595,9 @@ pub const RF_NAMED_ONLY: u64 = 1 << 51;
 pub const RF_DIG_LAND: u64 = 1 << 52;
 /// What `MctsConfig::rollout_guards` gives the playouts' bot.
 pub(crate) const RF_ROLLOUT_GUARDS: u64 = RF_AIM | RF_POLARITY | RF_CAST_AIM;
+/// What `MctsConfig::rollout_tricks` gives it, with
+/// [`EvalWeights::trick_riders`].
+pub(crate) const RF_ROLLOUT_TRICKS: u64 = RF_TRICK_STRIKE | RF_FACE_PUMP;
 /// The second round of rule fixes from the 2026-12-22 corpus (ladder suffix
 /// `-cr2`).
 pub const RF_RULE_FIXES_2: u64 =
@@ -4337,10 +4340,12 @@ impl HeuristicBot {
     /// [`uniform_baseline`](Self::uniform_baseline) with rating fixes `fixes`:
     /// the search's playouts add the own-goal guards
     /// (`MctsConfig::rollout_guards`: a cast that harms our own creature or
-    /// helps theirs is not among the ones it draws from) and the ranked pick.
+    /// helps theirs is not among the ones it draws from), the ranked pick and
+    /// the tricks ([`RF_ROLLOUT_TRICKS`], which turn on `trick_riders`).
     pub(crate) fn unscored_with(fixes: u64) -> Self {
         let mut bot = Self::uniform_baseline();
         bot.weights.rating_fixes |= fixes;
+        bot.weights.trick_riders |= fixes & RF_ROLLOUT_TRICKS == RF_ROLLOUT_TRICKS;
         bot
     }
 
@@ -31294,6 +31299,9 @@ mod tests {
             matches!(picked.action(), GameAction::CastSpell { card_id, target: Some(Target::Permanent(t)), .. } if card_id == ascent && t == bear),
             "Academic Ascent on the bear"
         );
+        // The search's playouts see it with their own switch (`-rx`).
+        let casts = |fixes| matches!(HeuristicBot::unscored_with(fixes).next_action(&g, 0), Some(GameAction::CastSpell { card_id, .. }) if card_id == ascent);
+        assert!(!casts(RF_ROLLOUT_GUARDS) && casts(RF_ROLLOUT_GUARDS | RF_ROLLOUT_TRICKS));
     }
 
     /// `trade_pressure`: a 4/2 facing a lone 2/2 blocker (a trade at worst)

@@ -12204,3 +12204,25 @@ gets, so that pick is the first) and races them with the scored bot: 16, 32, the
 shares, both seats, half the builds dropped a stage, the value's forecast counted as 40 games. 768 games, about 40 CPU-seconds.
 `fra_card_eval --ab --trial raced-vs-adopted [--finalists --per-pair --stages --prior]`; gate `.ladder/x71/run.sh`: A the scored bot in
 both seats, 240 pools x 16 pairs, B the client's pilot if A's lower bound is above 50. Nothing in the app calls it.
+
+## x72: puzzles from the recorded mistakes, and the tricks the playouts never cast (2026-12-23)
+
+**Blunder set version 10**, eleven items, the four FRA nets, 5 repeats a pilot (`bot_puzzles --blunders --only ...`):
+
+| client pilot | solved of 11 | fails |
+|---|---|---|
+| before the 2026-12-23 fixes | 6.0 | Ferocity on their creature, the flash ambush, Charge's first strike, Tomik tapped, the lone lethal attack |
+| the app's now (`-wl-hm1-ll-ms-do-ra-rg-cf-cr`) | 9.6 | the trick after the block, the ambush 2 times in 5 |
+| with x68's bundle | 9.8 | the trick after the block, the ambush 1 time in 5 |
+
+**The trick after the block got worse with `-ms` alone** (each fix tried by itself). Our 3/2 attacks into a 3/5 with Tethermage's Advantage
+up. The rule bot attacks, counting the trick; the search read the attack at 0.023 against 0.075 for staying home, and `-ms` had cut the
+margin it must clear to 0.053. In every one of its 128 playouts the attack was blocked and the 3/2 died with the trick in hand: the
+playouts' bot (`HeuristicBot::unscored_with`) took only bare +X/+X cards for tricks. `trick_riders` and `RF_TRICK_STRIKE`, which
+teach the scored bot that a pump may also untap, grant or empower, had never been given to it. Tethermage's Advantage, Academic Ascent and
+Charge the Sanctum all have such riders, and 134 of the 200 recorded decks play at least one: attacks and blocks that count on one were
+valued as if nobody would cast it, for either player.
+
+`-rx` (`MctsConfig::rollout_tricks`, off) gives the playouts both, and the pump for lethal. Set beforehand: price it at the recorded
+decisions (`corpus_regret --a`, one spot in eight, class `play`); if the gain's lower bound is above 0 it joins x68's bundle, else it is
+screened by itself under x69's rule.
