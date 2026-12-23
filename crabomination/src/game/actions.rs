@@ -14501,6 +14501,10 @@ impl GameState {
         let suppressed = self.further_targets_declined(card_id, target.as_ref(), additional_targets);
         let slot_info = if !suppressed && target.is_some() && self.seat_prompts(p) {
             self.find_card_anywhere(card_id).and_then(|card| {
+                // CR 205.4e — a legendary sorcery with no legend behind it is refused, not asked about.
+                if !self.legendary_spell_castable(p, &card.definition) {
+                    return None;
+                }
                 // "Extra target only on your main phase" spells (Return
                 // to Dust) genuinely cast single-target off-main — don't
                 // prompt for the slot the rules forbid.

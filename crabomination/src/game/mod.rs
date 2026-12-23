@@ -29929,6 +29929,18 @@ impl GameState {
         if self.rehearses() {
             return self.rehearse(GameAction::SubmitDecision(answer), Vec::new());
         }
+        // CR 601.2c — an announcement's target is one of those offered. The modal
+        // casts judge theirs on resolution, so nothing further on refuses it.
+        if let DecisionAnswer::Target(t) = &answer
+            && self.pending_decision.as_ref().is_some_and(|d| {
+                matches!(
+                    d.resume,
+                    ResumeContext::CastExtraTargetPick { .. } | ResumeContext::ActivateAbilityChoice { .. }
+                ) && matches!(&d.decision, Decision::ChooseTarget { legal, .. } if !legal.contains(t))
+            })
+        {
+            return Err(GameError::InvalidTarget);
+        }
         let out = self.submit_decision_inner(answer);
         // Census, not a net: the one-shot resume channels below are each
         // documented as living only across a synchronous resume → cast /

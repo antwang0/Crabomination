@@ -5389,7 +5389,10 @@ impl SelectionRequirement {
             | Self::Enchantment
             | Self::Planeswalker
             | Self::Land
-            | Self::Nonland => true,
+            | Self::Nonland
+            // "Any target" (CR 115.4): a player is no card either.
+            | Self::Player
+            | Self::OpponentPlayer => true,
             Self::HasCardType(t) => !matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred),
             Self::And(a, b) => a.names_permanent_kind() || b.names_permanent_kind(),
             Self::Or(a, b) => a.names_permanent_kind() && b.names_permanent_kind(),

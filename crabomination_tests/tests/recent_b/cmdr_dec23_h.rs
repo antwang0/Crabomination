@@ -509,6 +509,39 @@ fn cr_601_2h_repeated_costs_are_mana_spent_on_the_spell() {
     assert_eq!(spent(&g).0, 4);
 }
 
+/// CR 601.2c / 109.2 / 205.4e — what isn't offered isn't taken, "any target" is no graveyard card, and a legendary
+/// sorcery that can't be cast asks nothing. (`meta_sweep nextslot`.)
+#[test]
+fn cr_601_2c_only_an_offered_target_is_taken() {
+    let begin = |g: &mut GameState, def, first| {
+        let id = hand(g, 0, def);
+        flood(g, 0);
+        g.players[0].wants_ui = true;
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: Some(first),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+    };
+    let mut g = pod(2);
+    let dead = bury(&mut g, 0, catalog::grizzly_bears());
+    let other = bury(&mut g, 0, catalog::llanowar_elves());
+    begin(&mut g, catalog::morgue_burst(), perm(dead)).unwrap();
+    assert!(g.submit_decision(DecisionAnswer::Target(perm(other))).is_err());
+    assert!(g.pending_decision.is_some(), "still asked");
+    g.submit_decision(DecisionAnswer::Target(Target::Player(1))).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(life(&g, 1), 18);
+
+    let mut g = pod(2);
+    let dead = bury(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 1, catalog::hill_giant());
+    assert!(begin(&mut g, catalog::yawgmoths_vile_offering(), perm(dead)).is_err());
+    assert!(g.pending_decision.is_none());
+}
+
 /// CR 601.2c / 601.2f — a later target whose own tax can't be paid isn't offered to a person.
 #[test]
 fn cr_601_2f_an_unaffordable_target_is_not_offered() {

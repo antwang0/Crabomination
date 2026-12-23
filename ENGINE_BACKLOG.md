@@ -931,10 +931,33 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## CLAIMED 2026-12-23 (Commander run, `modern_decks` two-hundred-eighth, `01WRuXc3N6` routine) — the thirteen missing cards the two-hundred-seventh listed, its OPEN rows
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-eighth, `01WRuXc3N6` routine) — the last thirteen listed cards; repeated costs are one payment
 
-Claimed: pod seeds 33520-33559; card file `decks::cmdr_dec23_h`; Celestial Dawn, Paleontologist's Pick-Axe, Cherished Hatchling, Raging River, Spark Rupture, Primitive Justice, Merseine,
-Bat Colony, Soldevi Sentry, Stromgald Spy, Cunning Giant, Wiitigo, Arctic / Winter's twin; Lithomancer's Focus, Scab-Clan Giant, Wishmonger, Veteran Bodyguard, Pyramids.
+Claimed: pod seeds 33520-33559; card file `decks::cmdr_dec23_h`.
+
+- ✅ **Engine, CR 601.2f / 601.2h — multikicker, squad, replicate and splice mana is part of the spell's total cost** (every format; `cast_with_extra_mana`, folded where a plain kicker is). It was a
+  payment of its own beside the spell's: "mana spent to cast it", converge and colours spent missed it, mana restricted to such spells couldn't pay it, no reduction reached it. **⚠ A new optional
+  mana cost goes through `cast_with_extra_mana`**, not `try_pay_with_auto_tap_queued` beside the cast. Found by Primitive Justice's own test.
+- ✅ **Engine, CR 400.7a — a trigger granted to a spell**: `GrantTriggeredAbility` passed over a spell a cast trigger names (`EntityRef::Card`), and a granted "when this enters" was baked on after
+  the entry had read its triggers. `every_granted_trigger_kind_reaches_a_walk_that_reads_its_bucket` caught the second half.
+- ✅ **Engine — an untap lock behind a condition locks** (`PreventUntap` inside `WhileCountersAtLeast` ..): both untap walks peel the gates now (`active_static`).
+- ✅ **Engine, CR 115.1 — "target … chosen at random"** (`game/random_target.rs`, `R::TargetChosenAtRandom`): drawn from the legal ones as the ability goes on the stack, so it can be answered and
+  fizzle. Scab-Clan Giant let you choose; Goblin Test Pilot aimed on resolution at what it couldn't target.
+- ✅ **Prompt, CR 601.2f — a later target whose own tax can't be paid isn't offered** (the two-hundred-sixth's OPEN row: Bounty of the Hunt, Esior under Hearts on Fire).
+- ✅ **13 cards** (`decks::cmdr_dec23_h`): Celestial Dawn (`YourCardsAndManaAreColor`; ⚠ mana that isn't white still can't pay a {C} pip, which "as though it were colorless" allows), Paleontologist's
+  Pick-Axe (`AttachedIsCopyOfCraftCard`), Cherished Hatchling, Raging River (`effects/raging_river.rs`: a `CantBeBlockedBy` naming the bank), Spark Rupture (`LoyalPlaneswalkersAreCreatures`), Primitive
+  Justice (one repeatable {1}{R/G}), Merseine (`host_mana_cost`), Bat Colony (a Cave lane in the pool, beside the Desert's), Soldevi Sentry, Stromgald Spy (`hands_shown_while`), Cunning Giant, the two
+  Wiitigos (`game/combat_history.rs`, kept only while `StaticEffect::RemembersCombat` is out).
+- ✅ **Cards corrected:** Lithomancer's Focus (colorless sources), Wishmonger (its target's controller names the color), Pyramids (an Aura *attached to a land*).
+- ✅ **Eleven more rows in `commander_text`:** Damping Sphere (it turned every dual land that entered into a {C} land, and taxed the second spell alone: `LandsTappedForTwoOrMoreMakeOneColorless`,
+  `AdditionalCostPerEarlierSpell`), Nowhere to Run (took shroud, left ward), Balefire Dragon, Concealing Curtains, Dauthi Voidwalker, Divergent Equation, Faerie Miscreant, Frilled Deathspitter, Restless
+  Spire, Sundering Eruption, Triumph of Gerrard. Solemnity was right already.
+- 💡 **`meta_sweep nextslot`**: a person names slot 0, and whatever the next prompt offers is taken and nothing else is. @SWEEP@
+- **OPEN (cards):** Veteran Bodyguard takes combat damage only; Titania's Song's last turn; North Star's one spell; Light Up the Night's flashback; Altar of the Lost; Close Encounter's chosen creature;
+  Wickerwing Effigy's Bird. Frozen rows still out of the table: Elite Spellbinder's, Blood Seeker's and Revealing Eye's "may", Karn Liberated, Doomsday Excruciator, Fork's red copy, Conflagrate and
+  Fireball (20 slots), the SOS "up to" slots.
+
+@GATES@
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-seventh, `01WRuXc4Pb` routine) — a Commander deck plays the printed text; one encoding, two printed texts
 
@@ -969,7 +992,7 @@ Claimed: pod seeds 33480-33519; card files `decks::cmdr_dec23_f`, `decks::comman
   shrank every opponent, Depth Defiler never let you name the player, Orzhov Charm left the Auras. ⚠ A new "sacrifice **a**" cost sets the flag, "**another**" doesn't.
 - ✅ **Engine, CR 104.2b — one win path** (`award_win`, `sba_loss_cover.rs`): an opponent's "you win the game" no longer reads a seat's "can't lose": Lich's Mastery doesn't say your opponents
   can't win, Platinum Angel does. Erithizon's defending player picks; a random reveal is shown to the table (CR 701.20a).
-- **OPEN (cards), as far as this run read them:** Celestial Dawn; Paleontologist's Pick-Axe; Cherished Hatchling; Raging River; Spark Rupture; Primitive Justice; Merseine; Bat Colony; Soldevi
+- ~~**OPEN (cards), as far as this run read them:**~~ taken by the two-hundred-eighth: Celestial Dawn; Paleontologist's Pick-Axe; Cherished Hatchling; Raging River; Spark Rupture; Primitive Justice; Merseine; Bat Colony; Soldevi
   Sentry; Stromgald Spy (a list of seats on the permanent, "for as long as"); Cunning Giant (near `free_division_targets`, all to one creature); the two Wiitigos (a turn stamp of the last
   block and attack against the seat's `last_turn_ended`).
 
