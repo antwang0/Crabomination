@@ -660,3 +660,51 @@ fn omenpaths_and_pollen_remedy_share_out_as_printed() {
     let bears: Vec<Target> = (0..3).map(|_| perm(ready(&mut g, 0, catalog::grizzly_bears()))).collect();
     assert!(legal(&g, catalog::pollen_remedy(), &bears));
 }
+
+/// CR 601.2h — Kaervek's Spite discards the hand there is; it asked for exactly seven cards.
+#[test]
+fn cr_601_2h_kaerveks_spite_costs_any_size_of_hand() {
+    for held in [0, 2, 8] {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        for _ in 0..held {
+            hand(&mut g, 0, catalog::island());
+        }
+        cast(&mut g, catalog::kaerveks_spite(), &[Target::Player(1)]);
+        assert!(!on_board(&g, bear) && g.players[0].hand.is_empty());
+        assert_eq!(life(&g, 1), 15);
+    }
+}
+
+/// CR 201.3 — whoever is told to choose a card name chooses it; the engine named the best one itself.
+#[test]
+fn cr_201_3_a_person_names_the_card() {
+    for (def, seat) in [(catalog::tunnel_vision as fn() -> CardDefinition, 0), (catalog::petra_sphinx, 1)] {
+        let mut g = pod(2);
+        g.players[seat].wants_ui = true;
+        g.players[seat].manual_mana = true;
+        on_top(&mut g, 1, catalog::craw_wurm());
+        let top = on_top(&mut g, 1, catalog::hill_giant());
+        if def().is_creature() {
+            let sphinx = ready(&mut g, 0, def());
+            assert!(activate(&mut g, sphinx, 0, &[Target::Player(1)]) || g.pending_decision.is_some());
+        } else {
+            let id = hand(&mut g, 0, def());
+            flood(&mut g, 0);
+            let aim = Some(Target::Player(1));
+            g.perform_action(GameAction::CastSpell { card_id: id, target: aim, additional_targets: vec![], mode: None, x_value: None })
+                .unwrap();
+        }
+        if g.pending_decision.is_none() {
+            pass_until_asked(&mut g);
+        }
+        let pending = g.pending_decision.as_ref().unwrap();
+        assert_eq!(pending.acting_player(), seat);
+        let Decision::NameCard { suggestions, .. } = &pending.decision else { panic!("{:?}", pending.decision) };
+        // Your own deck is yours to know; another's library isn't.
+        assert_eq!(suggestions.iter().any(|n| n == "Craw Wurm"), seat == 1);
+        let name = if seat == 0 { "Craw Wurm" } else { "Hill Giant" };
+        g.submit_decision(DecisionAnswer::NamedCard(name.into())).unwrap();
+        assert_eq!((in_graveyard(&g, 1, top), in_hand(&g, 1, top)), (seat == 0, seat == 1));
+    }
+}

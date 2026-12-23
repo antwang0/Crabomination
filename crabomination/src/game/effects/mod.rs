@@ -23,6 +23,7 @@ mod soul_echo;
 mod named_like;
 mod great_aurora;
 mod lose_unspent;
+mod naming;
 mod next_spell_discount;
 mod played_this_way;
 mod artifact_subtypes;
@@ -12704,27 +12705,19 @@ impl GameState {
             }
 
             Effect::NameCardRevealUntilThenBin { who } => {
-                
-                // The namer picks the densest name in the victim's library, so
-                // an auto seat's Tunnel Vision actually hits something.
                 let Some(victim) = self.resolve_players(who, ctx).first().copied() else {
                     return Ok(());
                 };
-                let named = rank_names_by_frequency(
-                    self.players[victim].library.iter().map(|c| c.definition.name),
-                )
-                .into_iter()
-                .next();
-                let Some(named) = named else { return Ok(()) };
-                let hit = self.players[victim]
-                    .library
-                    .iter()
-                    .position(|c| c.definition.name == named);
-                match hit {
+                if self.players[victim].library.is_empty() {
+                    return Ok(());
+                }
+                // A headless namer picks the densest name in the library.
+                let names = rank_names_by_frequency(self.players[victim].library.iter().map(|c| c.definition.name));
+                let Some(named) = self.name_a_card(ctx.controller, names, ctx, effect) else { return Ok(()) };
+                match self.players[victim].library.iter().position(|c| c.definition.name == named) {
                     Some(pos) => {
                         // Everything above the named card is binned; it stays on top.
-                        let binned: Vec<_> =
-                            self.players[victim].library.drain(..pos).collect();
+                        let binned: Vec<_> = self.players[victim].library.drain(..pos).collect();
                         for card in binned {
                             self.players[victim].send_to_graveyard(card);
                         }
@@ -12735,20 +12728,15 @@ impl GameState {
             }
 
             Effect::NameCardThenRevealTopBin { who } => {
-                // Petra Sphinx — the namer knows their own deck, so the auto
-                // policy names its densest card; the top card then goes to
-                // hand on a match and to the graveyard otherwise.
+                // Petra Sphinx — the target names, and headless knows its own deck.
                 let Some(victim) = self.resolve_players(who, ctx).first().copied() else {
                     return Ok(());
                 };
-                let named = rank_names_by_frequency(
-                    self.players[victim].library.iter().map(|c| c.definition.name),
-                )
-                .into_iter()
-                .next();
-                let (Some(named), false) = (named, self.players[victim].library.is_empty()) else {
+                if self.players[victim].library.is_empty() {
                     return Ok(());
-                };
+                }
+                let names = rank_names_by_frequency(self.players[victim].library.iter().map(|c| c.definition.name));
+                let Some(named) = self.name_a_card(victim, names, ctx, effect) else { return Ok(()) };
                 let card = self.players[victim].library.remove(0);
                 if card.definition.name == named {
                     self.put_in_hand(victim, card, crate::card::Zone::Library);
@@ -18782,14 +18770,11 @@ impl GameState {
                 use rand::seq::SliceRandom;
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 for p in self.resolve_players(who, ctx) {
-                    // The namer picks the densest name in the victim's hand —
-                    // the best guess an auto seat can make.
-                    let named = rank_names_by_frequency(
-                        self.players[p].hand.iter().map(|c| c.definition.name),
-                    )
-                    .into_iter()
-                    .next();
-                    let Some(named) = named else { continue };
+                    if self.players[p].hand.is_empty() {
+                        continue;
+                    }
+                    let names = rank_names_by_frequency(self.players[p].hand.iter().map(|c| c.definition.name));
+                    let Some(named) = self.name_a_card(ctx.controller, names, ctx, effect) else { return Ok(()) };
                     let mut ids: Vec<CardId> =
                         self.players[p].hand.iter().map(|c| c.id).collect();
                     ids.shuffle(&mut self.rng.draw());
@@ -32397,15 +32382,12 @@ impl GameState {
                 let Some(opp) = self.resolve_player(&PlayerRef::DefendingPlayer, ctx)
                     .or_else(|| self.default_hostile_opponent(ctx.controller))
                 else { return Ok(()) };
-                // The namer picks (heuristic: the defender's densest nonland name,
-                // guaranteeing a hit when a nonland card is present).
-                let named = rank_names_by_frequency(
-                    self.players[opp].hand.iter()
-                        .filter(|c| !c.definition.is_land()).map(|c| c.definition.name),
-                ).into_iter().next();
-                let hit = named
-                    .as_ref()
-                    .is_some_and(|n| self.players[opp].hand.iter().any(|c| c.definition.name == *n));
+                let names = rank_names_by_frequency(
+                    self.players[opp].hand.iter().filter(|c| !c.definition.is_land()).map(|c| c.definition.name),
+                );
+                let Some(named) = self.name_a_card(ctx.controller, names, ctx, effect) else { return Ok(()) };
+                self.mark_hand_known(ctx.controller, opp);
+                let hit = self.players[opp].hand.iter().any(|c| c.definition.name == named);
                 if hit {
                     // Search your library for a creature card with flying → hand.
                     let flyer = self.players[ctx.controller].library.iter()

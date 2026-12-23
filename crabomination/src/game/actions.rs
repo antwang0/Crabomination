@@ -12647,6 +12647,7 @@ impl GameState {
             A::SacrificeAnyNumber { .. }
             | A::TapAnyNumber { .. }
             | A::SacrificeAll { .. }
+            | A::DiscardHand
             | A::SacrificeHalfRoundedUp { .. } => true,
             A::Discard { count, filter } => {
                 self.players[p]
@@ -12925,6 +12926,7 @@ impl GameState {
                 | A::TapAnyNumber { .. }
                 | A::SacrificeAll { .. }
                 | A::SacrificeHalfRoundedUp { .. }
+                | A::DiscardHand
                 | A::DiscardXFromCost
                 | A::RemoveLoyaltyXFromCost
                 | A::DiscardXRandomFromCost

@@ -739,7 +739,7 @@ pub fn kaerveks_spite() -> CardDefinition {
     CardDefinition {
         additional_cast_cost: vec![
             AdditionalCastCost::SacrificeAll { filter: R::Permanent },
-            AdditionalCastCost::Discard { count: 7, filter: None },
+            AdditionalCastCost::DiscardHand,
         ],
         ..instant(
             "Kaervek's Spite",

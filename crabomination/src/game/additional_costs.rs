@@ -74,6 +74,11 @@ impl GameState {
                         filter: None,
                     };
                 }
+                // The spell itself has left the hand by now.
+                crate::card::AdditionalCastCost::DiscardHand => {
+                    let count = self.players[p].hand.len() as u32;
+                    *c = crate::card::AdditionalCastCost::Discard { count, filter: None };
+                }
                 crate::card::AdditionalCastCost::DiscardXRandomFromCost => {
                     *c = crate::card::AdditionalCastCost::DiscardRandom {
                         count: x_value.unwrap_or(0),
@@ -199,6 +204,7 @@ impl GameState {
                         | crate::card::AdditionalCastCost::DiscardRandom { .. }
                         | crate::card::AdditionalCastCost::DiscardXFromCost
                         | crate::card::AdditionalCastCost::DiscardXRandomFromCost
+                        | crate::card::AdditionalCastCost::DiscardHand
                 )
             }) {
                 let nonland =

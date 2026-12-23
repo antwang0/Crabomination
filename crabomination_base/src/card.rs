@@ -7340,6 +7340,9 @@ pub enum AdditionalCastCost {
     /// "Discard X cards at random", where X is the cast's chosen X
     /// (Devastating Dreams). Concretized to a `DiscardRandom` at cast time.
     DiscardXRandomFromCost,
+    /// "Discard your hand" (Kaervek's Spite), empty or not. Concretized to a
+    /// `Discard` of the rest of the hand at cast time.
+    DiscardHand,
     /// "As an additional cost to cast this spell, return N permanent(s) you
     /// control matching `filter` to their owner's hand." Devour in Flames
     /// ("return a land you control"). Auto-picker bounces the lowest-impact
