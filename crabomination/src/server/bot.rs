@@ -5016,45 +5016,6 @@ fn fight_buff_out_of_season(state: &GameState, seat: usize, a: &GameAction) -> b
     !frees && !(after && buff.lasting)
 }
 
-/// A [`fight_buff`] `seat` could still use in this turn's fight, cast or
-/// bought on an opponent's turn before combat, or after it when it leaves
-/// nothing behind — unless the top of the stack aims at a creature of
-/// `seat`'s, which the buff may save. A searched reply drops it
-/// (`MctsConfig::reply_margin`): in 4,031 recorded reply windows the search
-/// spent Tethermage's Advantage in their main phase for -20 points a cast.
-pub(super) fn fight_buff_before_the_fight(state: &GameState, seat: usize, a: &GameAction) -> bool {
-    use crate::game::StackItem;
-    if state.on_active_team(seat) || state.players.len() != 2 {
-        return false;
-    }
-    let before = matches!(state.step, TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain);
-    let after = matches!(state.step, TurnStep::EndCombat | TurnStep::PostCombatMain | TurnStep::End);
-    if !before && !after {
-        return false;
-    }
-    let ours = |t: &Target| matches!(t, Target::Permanent(id) if state.battlefield_find(*id).is_some_and(|c| c.controller == seat));
-    let aimed = match state.stack.last() {
-        Some(StackItem::Spell { target, additional_targets, .. }) => target.iter().chain(additional_targets).any(ours),
-        Some(StackItem::Trigger { target, .. }) => target.iter().any(ours),
-        None => false,
-    };
-    if aimed {
-        return false;
-    }
-    let effect = match a {
-        GameAction::CastSpell { card_id, mode, .. } => {
-            let Some(c) = state.players[seat].hand.iter().find(|c| c.id == *card_id) else { return false };
-            fight_buff(cast_mode_view(&c.definition, *mode).unwrap_or(&c.definition.effect))
-        }
-        GameAction::ActivateAbility { card_id, ability_index, .. } => state
-            .battlefield_find(*card_id)
-            .and_then(|c| c.definition.activated_abilities.get(*ability_index))
-            .and_then(|ab| fight_buff(&ab.effect)),
-        _ => None,
-    };
-    effect.is_some_and(|b| before || !b.lasting)
-}
-
 /// CR 117.3c — activating an ability hands priority back to its activator, so
 /// a free repeatable ability (Aetherflux Reservoir's pay-50-life shot) could
 /// be stacked forever without one copy resolving. A seat whose own ability
@@ -38669,20 +38630,6 @@ mod tests {
         g.active_player_idx = 1;
         assert!(!drops(&g, RF_BUFF_SEASON, &buy(pegasus, 0, None)));
         assert!(!drops(&g, RF_FLASH_WAIT, &cast(duelist, None)));
-        // A searched reply keeps a buff for the fight, unless it answers a
-        // spell aimed at our creature.
-        g.step = TurnStep::PreCombatMain;
-        let grow = cast(advantage, at(mine));
-        assert!(fight_buff_before_the_fight(&g, 0, &grow));
-        assert!(!fight_buff_before_the_fight(&g, 0, &cast(ascent, at(mine))));
-        g.add_card_to_battlefield(1, catalog::mountain());
-        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
-        g.priority.player_with_priority = 1;
-        g.perform_action(cast(bolt, at(mine))).expect("a Bolt at our creature");
-        assert!(!fight_buff_before_the_fight(&g, 0, &grow));
-        g.stack.clear();
-        g.step = TurnStep::DeclareBlockers;
-        assert!(!fight_buff_before_the_fight(&g, 0, &grow));
     }
 
     /// Weights with one more `rating_fixes` bit than the adopted set, and

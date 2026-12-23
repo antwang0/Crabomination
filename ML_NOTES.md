@@ -12174,6 +12174,9 @@ price; it only touches modal spells and spells aimed at a graveyard. `-rw5` diff
 (0 of 400 passes with an empty stack) nor in our own main phase (0 of 391): +2.84 +- 8.00 a differing spot, single spots from -52 (a pump
 spent before combat) to +45. `corpus_regret --one-in 1` looks at every spot instead, for the full count.
 
+*Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
+replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.
+
 ## x70 / x71: registered; the one-ply search against the client, and a deck chosen by play (2026-12-23)
 
 **x70** (`.ladder/x70/run.sh`, after x63): one-ply search (every concrete menu move, three sampled worlds, the scored bot finishing the

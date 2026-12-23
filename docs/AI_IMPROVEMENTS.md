@@ -83,8 +83,9 @@ Rules the bot falls back on:
     worth -0.7 +- 1.2 points a time: it looks bad and costs nothing.
 27. Search replies to the opponent's spells. The client made about five replies on the opponent's turn in 600 games and never
     considers one by search. The last try (`-mic..-ia`) read 50.43 against a bar of 50.5, on older nets; FRA cells 51.5 / 49.7.
+    **Built, off** (`-rw5`), being priced on every recorded reply window (ML_NOTES x69).
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
-    for one instant at a time.
+    for one instant at a time. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves. Waits for its games (x69).
 29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:
     no spell of the client's own is pending when it declares.
 30. Mulligans: never bottom a spell with five lands (6 of 16). The wider rule failed at 49.2. 02.4
@@ -93,10 +94,12 @@ Rules the bot falls back on:
 
 31. Rollouts by the scored bot instead of the random one (`-rh`). Never gated with today's menu search and FRA nets. It costs more per
     rollout, so compare at equal time and at equal rollouts.
-32. A middle way: the random rollout bot with the attack, block and aim guards only.
+32. A middle way: the random rollout bot with the attack, block and aim guards only. **Built, off** (`-rk`): it casts its best-ranked card
+    instead of a random one. With `-rt` a move costs a third more, so an even result is a loss. Waits for its games (x69).
 33. More rollouts, simply because there is time: moves take 0.07 s at the median. Expect little. 256 beat 64 by about 2.4 points, but
     512 beat 256 by only 0.6 (within noise).
-34. Longer rollouts late in the game: 14 turns fixed a hold that 3 turns got wrong (01.3), and late games are cheap to finish.
+34. Longer rollouts late in the game: 14 turns fixed a hold that 3 turns got wrong (01.3), and late games are cheap to finish. **Built,
+    off** (`-lh8`, from turn 14): three times the cost over a game. Waits for its games (x69).
 35. Correct the net's optimism inside the search. At the client's decisions it reads about 7 points high, and 64 full playouts
     predicted the result better (Brier 0.161 against 0.188). Low: averaging both seats' reads (`-ts`) cancels a uniform optimism
     exactly, and it gated flat (49.3 / 50.8). Only a bias that differs by position could still matter (C34, D39).
@@ -129,8 +132,11 @@ Rules the bot falls back on:
 47. `corpus_regret --versus-scripted` plays out the recorded decisions where the two bots disagree: a first price for a rule in minutes.
     The scored bot plays both sides of the playouts, so it favours lines that bot can carry out. `--a BOT --b BOT` asks two search bots
     instead, one seed each: where a change does nothing they agree exactly, so a narrow change is priced without a match.
-48. A puzzle per item in group A that has none, from the positions the findings name.
-49. Record the next corpus with the search's estimates saved, both seats of each matchup, on the fixed engine.
+48. A puzzle per item in group A that has none, from the positions the findings name. **Done** for seven of them, with
+    three more of a menace block, a counterspell and a lone lethal attack (`bot_puzzles --blunders`, version 10, each with a line proven
+    to pass). The client has yet to try them.
+49. Record the next corpus with the search's estimates saved, both seats of each matchup, on the fixed engine. **The estimates are saved
+    now**: a record holds a `search` line before every searched move, and `scripts/search_estimates.py DIR` prints how far to trust them.
 50. Read the user's own games against the client. The app keeps the newest 100 under `<config dir>/crabomination/games`; they show what
     a person exploits, which no bot game does.
 51. Optimized gate binaries (`scripts/pgo_gate_build.sh`): about 1.5 times the games for the same time.

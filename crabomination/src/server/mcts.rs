@@ -2407,6 +2407,14 @@ impl MctsBot {
                 best = cast;
             }
         }
+        super::game_record::searched(
+            seat,
+            best,
+            candidates.iter().enumerate().map(|(i, a)| match visits[i] {
+                u32::MAX | 0 => (a, 0, f64::NAN),
+                n => (a, n, total[i] / n as f64),
+            }),
+        );
         // `CRAB_MCTS_ROOT=1`: every root decision's arms on stderr — visits,
         // mean reward, the card each names — for reading why one replayed
         // game passed where it might have cast.
@@ -2792,9 +2800,6 @@ impl MctsBot {
             }
             m.moves = kept;
         }
-        if replying {
-            m.moves.retain(|a| !super::bot::fight_buff_before_the_fight(state, seat, a));
-        }
         let window = match m.kind {
             Kind::Attack | Kind::Block => MENU_COMBAT,
             Kind::Prompt(_) => MENU_PROMPT,
@@ -2987,6 +2992,7 @@ impl MctsBot {
                     _ => search_census::add(14, 1),
                 }
             }
+            super::game_record::searched(seat, best, (0..arms.len()).map(|i| (&arms[i], st.visits[i], q(i))));
             // `CRAB_MCTS_ROOT=1`: the menu search's arms on stderr — prior
             // logit, Gumbel draw, rollouts, mean reward — and its pick.
             if root_log() {
@@ -3748,6 +3754,18 @@ mod tests {
         assert_eq!(bot(-1.0).menu_window(&g, 0), None, "off by default");
         let answer = bot(0.0).menu_window(&g, 0);
         assert!(matches!(answer, Some(GameAction::CastSpell { card_id, .. }) if card_id == counter), "{answer:?}");
+        // A game record keeps what the search weighed.
+        use crate::server::game_record::{GameRecord, Line, load};
+        let file = std::env::temp_dir().join(format!("crab-search-line-{}.jsonl", std::process::id()));
+        {
+            let _record = GameRecord::begin_at(&file, &g, &[]);
+            bot(0.0).menu_window(&g, 0);
+        }
+        let rec = load(&file).expect("the record loads");
+        let _ = std::fs::remove_file(&file);
+        let [Line::Search { seat: 0, pick, arms }] = &rec.lines[..] else { panic!("{} lines", rec.lines.len()) };
+        assert!(matches!(arms[*pick].0, GameAction::CastSpell { card_id, .. } if card_id == counter));
+        assert!(arms.iter().all(|(_, n, q)| (*n > 0) == q.is_some_and(|q| (0.0..=1.0).contains(&q))));
         let mut end = g.clone();
         end.stack.clear();
         assert!(!reply_due(&end, 0));
