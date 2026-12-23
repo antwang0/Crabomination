@@ -145,6 +145,7 @@ mod cast_spell_targets;
 mod noncreature_affinity;
 mod jace_instant_loyalty;
 mod explore;
+mod land_mana_swap;
 mod filter_reads;
 mod same_defender;
 mod source_scoped_effects;
@@ -2631,6 +2632,9 @@ pub struct ResolutionScratch {
     /// for the same size cap; written only while that replacement applies.
     #[serde(skip)]
     pub(crate) in_first_draw_replacement: bool,
+    /// Set while a land's mana is being made to be retyped (`land_mana_swap.rs`); written only there.
+    #[serde(skip)]
+    pub(crate) land_mana_retyping: bool,
     /// CR 615.12 — set while an `Effect::DamageCantBePrevented` body runs
     /// ("The damage can't be prevented", Volcano Hellion); written only there.
     #[serde(default)]
@@ -4949,6 +4953,9 @@ pub(crate) struct ResolvingSpell {
     /// `CardData::cast_desert_mana` — the card itself is out of every zone
     /// while it resolves.
     pub cast_desert_mana: u8,
+    /// CR 702.157 — times its squad cost was paid (Taste of Paradise reads it as it resolves).
+    #[serde(default)]
+    pub squad_count: u32,
     /// `CardData::cast_snow_mana`, for the same reason.
     pub cast_snow_mana: u8,
     /// `CardData::cost_tapped`, for the same reason.
@@ -12611,7 +12618,8 @@ impl GameState {
                 None => "land".to_string(),
             };
             let makes = match r.output {
-                LandManaOutput::Colorless => "one colorless mana",
+                LandManaOutput::Colorless => "colorless mana",
+                LandManaOutput::ColorlessForColor(_) => "colorless mana for one color",
                 LandManaOutput::ColorOfChoice => "one mana of a chosen color",
             };
             out.push(format!("Each {whose}{which} tapped for mana produces {makes} instead"));
@@ -35942,7 +35950,8 @@ fn static_effect_to_effects(
             | StaticEffect::CastSelfFromGraveyardForMore { .. }
             | StaticEffect::ExileOwnCyclingCardsUnlessCycled
             | StaticEffect::LandsProduceColorInstead(_)
-            | StaticEffect::YourBasicLandsProduceChosenColorInstead
+            | StaticEffect::YourBasicLandsProduceAnyColorInstead
+            | StaticEffect::LandsProduceTypeInstead(_)
             | StaticEffect::PreventDamageBetweenSharedColorCreatures
             | StaticEffect::RedirectChosenColorSpellDamageToController
             | StaticEffect::CantCastSharingColorWithLastCastSpell
@@ -36854,6 +36863,7 @@ fn static_effect_to_effects(
             | StaticEffect::OpponentExtraDrawsRedirected
             // Varolz — surfaced as granted graveyard abilities, not a layer.
             | StaticEffect::GraveyardCreaturesHaveScavenge
+            | StaticEffect::GraveyardCreaturesMayBecomeTokens
             | StaticEffect::GraveyardCardsHaveEncore { .. }
             | StaticEffect::GraveyardCardsHaveUnearth { .. }
             // ProliferateTwice / PoisonCappedAtOnePerTurn — consulted at the

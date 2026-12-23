@@ -1158,7 +1158,18 @@ impl PaymentWalk<'_> {
 /// What `pool` still lacks to pay `cost`: per-colour pips (WUBRG) and
 /// generic mana. Hybrid pips count against their first colour, Phyrexian
 /// ones are left to life, `{C}` short of colorless is counted as generic.
-fn mana_deficit(pool: &crate::mana::ManaPool, cost: &crate::mana::ManaCost) -> ([u32; 5], u32) {
+/// A bare `{T}:` mana ability, nothing else to pay.
+pub(super) fn is_free_mana_tap(a: &crate::effect::ActivatedAbility) -> bool {
+    a.tap_cost
+        && a.mana_cost.symbols.is_empty()
+        && a.life_cost == 0
+        && !a.sac_cost
+        && a.sac_other_filter.is_none()
+        && a.remove_counter_cost.is_none()
+        && is_mana_ability(&a.effect)
+}
+
+pub(super) fn mana_deficit(pool: &crate::mana::ManaPool, cost: &crate::mana::ManaCost) -> ([u32; 5], u32) {
     let mut avail = [0u32; 5];
     for c in ManaColor::ALL {
         avail[color_index(c)] = pool.amount(c);
@@ -1263,8 +1274,8 @@ mod mana_summary {
     /// (not a creature, artifact or enchantment on its printed type line).
     pub(super) const PLAIN_LAND: u64 = 1 << 49;
     /// The definition carries a static that replaces what a land produces
-    /// when tapped for mana (`LandsProduceColorInstead`,
-    /// `YourBasicLandsProduceChosenColorInstead`) — the `AddMana` arm's
+    /// when tapped for mana (`LandsProduceColorInstead`, `LandsProduceTypeInstead`,
+    /// `YourBasicLandsProduceAnyColorInstead`) — the `AddMana` arm's
     /// per-land-tap board walk, now behind the mana-static lane (PERF
     /// `(-205)`).
     pub(super) const LAND_MANA_REPLACER: u64 = 1 << 50;
@@ -1454,7 +1465,9 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::ExileCardsBoundForGraveyard { .. }
             | SE::EnchantedPlayersGraveyardCardsGoToLibraryBottom
             | SE::ExileOwnCyclingCardsUnlessCycled => flags |= mana_summary::DEATH_REDIRECT,
-            SE::LandsProduceColorInstead(_) | SE::YourBasicLandsProduceChosenColorInstead => {
+            SE::LandsProduceColorInstead(_)
+            | SE::LandsProduceTypeInstead(_)
+            | SE::YourBasicLandsProduceAnyColorInstead => {
                 flags |= mana_summary::LAND_MANA_REPLACER
             }
             _ => {}
@@ -4165,6 +4178,18 @@ impl crate::game::GameState {
             })
         {
             out.push(crate::effect::shortcut::scavenge(card.definition.cost.clone()));
+        }
+        // Back from the Brink — a card with no mana cost can't be paid for (CR 118.6).
+        if self.computed_is_creature(card)
+            && !card.definition.cost.symbols.is_empty()
+            && self.battlefield.iter().any(|c| {
+                c.controller == owner
+                    && self.live_statics(c)
+                        .iter()
+                        .any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesMayBecomeTokens))
+            })
+        {
+            out.push(crate::effect::shortcut::brink_copy(card.definition.cost.clone()));
         }
         // Sliver Gravemother — encore {X}, X = the card's mana value; Wire
         // Surgeons — encore at the card's own mana cost. Either grant is one
@@ -20738,8 +20763,8 @@ impl GameState {
     ) -> Vec<GameEvent> {
         let mut events = Vec::new();
         crate::game::pay_census::record_tap(0, 1);
-        if !creature_only && let Some(color) = self.land_mana_replacement(player) {
-            self.auto_tap_replaced_lands(player, cost, color, only, &mut events);
+        if !creature_only {
+            self.auto_tap_retyped_lands(player, cost, only, &mut events);
         }
         // Off, the two selection loops below fall back to "cheapest
         // activation, then battlefield order" — the historical behaviour,
@@ -21177,61 +21202,6 @@ impl GameState {
             self.auto_tap_x_sized_sources(player, cost, &xs, &mut events);
         }
         events
-    }
-
-    /// CR 106.12b / 614 — with every land's mana replaced by `color`, tap lands
-    /// for that color's pips and the generic first: the source picks below read
-    /// printed colors, so {B} off an Island under Contamination went unpaid.
-    fn auto_tap_replaced_lands(
-        &mut self,
-        player: usize,
-        cost: &crate::mana::ManaCost,
-        color: ManaColor,
-        only: Option<&crate::fxhash::HashSet<CardId>>,
-        events: &mut Vec<GameEvent>,
-    ) {
-        let (need, generic) = mana_deficit(&self.players[player].mana_pool, cost);
-        let want = need[color_index(color)] + generic;
-        let lands: Vec<(CardId, usize)> = self
-            .battlefield
-            .iter()
-            .filter(|c| {
-                c.controller == player
-                    && !c.tapped
-                    && c.definition.is_land()
-                    && only.is_none_or(|o| o.contains(&c.id))
-            })
-            .filter_map(|c| {
-                let free = |a: &crate::effect::ActivatedAbility| {
-                    a.tap_cost
-                        && a.mana_cost.symbols.is_empty()
-                        && a.life_cost == 0
-                        && !a.sac_cost
-                        && a.sac_other_filter.is_none()
-                        && a.remove_counter_cost.is_none()
-                        && is_mana_ability(&a.effect)
-                };
-                c.definition.activated_abilities.iter().position(free).map(|i| (c.id, i))
-            })
-            .take(want as usize)
-            .collect();
-        for (id, i) in lands {
-            let _ = self.activate_mana_source_into(id, i, None, events);
-        }
-    }
-
-    /// The color every land `player` taps for mana makes instead of its own
-    /// (Contamination, Infernal Darkness; Deep Water for the turn).
-    fn land_mana_replacement(&self, player: usize) -> Option<ManaColor> {
-        self.players[player].lands_produce_color_this_turn.or_else(|| {
-            if !self.board_has_mana_static() {
-                return None;
-            }
-            self.battlefield.iter().flat_map(|c| self.live_statics(c)).find_map(|sa| match sa.effect {
-                crate::effect::StaticEffect::LandsProduceColorInstead(color) => Some(color),
-                _ => None,
-            })
-        })
     }
 
     /// CR 107.3 / 605.3 — the shortfall pass over X-sized mana sources

@@ -358,12 +358,12 @@ fn harsh_judgment_redirects_the_chosen_colors_burn() {
     assert_eq!(g.players[0].life, me - 3, "the caster took it instead");
 }
 
-/// Pulse of Llanowar overrides what your basics tap for.
+/// Pulse of Llanowar: each tap of a basic makes the colour you choose then (ruling 2004-10-04).
 #[test]
 fn pulse_of_llanowar_rewrites_your_basics() {
     let mut g = main_phase();
-    let pulse = g.add_card_to_battlefield(0, catalog::pulse_of_llanowar());
-    g.battlefield_find_mut(pulse).unwrap().chosen_color = Some(Color::Blue);
+    g.add_card_to_battlefield(0, catalog::pulse_of_llanowar());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Blue)]));
     let forest = g.add_card_to_battlefield(0, catalog::forest());
     g.perform_action(GameAction::ActivateAbility {
         card_id: forest,

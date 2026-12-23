@@ -263,7 +263,7 @@ pub fn infernal_darkness() -> CardDefinition {
         keywords: vec![Keyword::CumulativeUpkeep(CumulativeUpkeepCost::ManaAndLife(cost(&[b()]), 1))],
         static_abilities: vec![static_ab(
             "If a land is tapped for mana, it produces {B} instead of any other type.",
-            StaticEffect::LandsProduceColorInstead(Color::Black),
+            StaticEffect::LandsProduceTypeInstead(vec![(None, Some(Color::Black))]),
         )],
         ..permanent("Infernal Darkness", cost(&[generic(2), b(), b()]), CardType::Enchantment)
     }

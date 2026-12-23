@@ -866,6 +866,7 @@ pub fn quarum_trench_gnomes() -> CardDefinition {
                     slot: 0,
                     filter: R::HasLandType(crate::card::LandType::Plains),
                 },
+                color: Color::White,
             },
             ..Default::default()
         }],
