@@ -12076,7 +12076,7 @@ paired). Each alone on FRA 43 / 97, pairs won twice against lost twice:
 - *Without `fairtrade`, x65b, registered after that read:* **PASS.** FRA 49.90 / 50.18 / 50.05 / 49.98 (71 / 83 / 113 / 127), pooled
   50.03; cube 50.07, SOS 50.03. It is a second try, and what it shows is no loss, not a gain: these spots are rare.
 
-The seven are not in `RF_ADOPTED` yet: that constant also drives the client, whose own gate comes first.
+The seven are not in `RF_ADOPTED`: that constant also drives the client, whose own gate comes first (x66, below).
 
 *A bonus in `w.unit`s is invisible to a net pilot.* `hastemode` first added power x `unit`, which passed its test on scored weights and
 changed 0 of 5 recorded positions: with a net leaf `eval_material` is a win chance in 10,000ths and `unit` is 1. It now adds what the
@@ -12088,8 +12088,12 @@ x 12 decks, bar "no loss" (pooled >= 49.5). Blunder set, 3 plays an item: 113.7 
 
 *Read, 1,440 games in twelve cells (amended before any read):* **PASS, 50.97 +- 1.98** (113 pairs won twice, 99 lost twice, 508 split),
 groups of three 51.4 / 50.3 / 50.6 / 51.7 (bar 46.0), 50.8 at the look after six. No loss is what it shows; a gain is not, the interval
-holds 49. Turning it on is the user's call: the seven bits go into `RF_ADOPTED`, and the client's FRA config takes `loss_by_turn`,
-`margin_scaled`, `declare_only`, `reserve_attacks`, `rollout_guards` and `RF_LIST_FIXES`.
+holds 49.
+
+**ADOPTED for the client's FRA duels, on the user's word (2026-12-23):** `MctsConfig::with_fra_corpus_fixes`, built by `local_bot`. The
+seven rule bits go in with it and not into `RF_ADOPTED`, which would also move the client's other limited games (not gated on the
+client) and the scored bots. New FRA gates of the client pilot are played from
+`mcts-net67-menu-mc-df-anm10-wd2-wl-hm1-ll-ms-do-ra-rg-cf-cr-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea+evid`.
 
 *Playing a client gate here.* The switches cost no time (47.5 CPU-s a game without, 47.7 with, 12 games), but games have a long tail (one
 of 35 turns with 20 permanents a side took over 15 CPU-minutes, both seats alike): a cell of 120 games took 95 to over 210 CPU-minutes,

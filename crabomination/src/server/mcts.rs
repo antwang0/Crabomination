@@ -852,6 +852,25 @@ impl MctsConfig {
         Self { win_discount_wins_only: true, hold_margin: 0.01, ..self }
     }
 
+    /// The plain mistakes of the 2026-12-22 corpus's 600 FRA games, fixed
+    /// (ladder `-ll-ms-do-ra-rg-cf-cr`; [`super::bot::RF_LIST_FIXES`],
+    /// [`super::bot::RF_RULE_FIXES`] and five search switches). Adopted
+    /// 2026-12-23 for the client's FRA duels on top of
+    /// [`Self::with_fra_endgame`] (the user's call; ML_NOTES x66: 50.97
+    /// +- 1.98 over 1,440 games, no loss). Played on FRA only.
+    pub fn with_fra_corpus_fixes(self) -> Self {
+        let both = super::bot::RF_LIST_FIXES | super::bot::RF_RULE_FIXES;
+        Self {
+            loss_by_turn: true,
+            margin_scaled: true,
+            declare_only: true,
+            reserve_attacks: true,
+            rollout_guards: true,
+            weights: EvalWeights { rating_fixes: self.weights.rating_fixes | both, ..self.weights },
+            ..self
+        }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -4162,10 +4181,11 @@ mod tests {
         let reviewed = MctsConfig { weights: reviewed.weights.evidence(), ..reviewed };
         let client = built.with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
         assert_eq!(format!("{reviewed:?}"), format!("{client:?}"), "the builder is the profiles gated");
-        // 2026-12-23: the client's FRA duels add `-wl-hm1`.
-        let fra = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-wl-hm1-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea").expect("the FRA client");
+        // 2026-12-23: the client's FRA duels add `-wl-hm1`, then x66's bundle.
+        let fra = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-wl-hm1-ll-ms-do-ra-rg-cf-cr-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea").expect("the FRA client");
         let fra = MctsConfig { weights: fra.weights.evidence(), ..fra };
-        assert_eq!(format!("{fra:?}"), format!("{:?}", client.with_fra_endgame()), "the FRA client is its ladder name");
+        let built_fra = client.with_fra_endgame().with_fra_corpus_fixes();
+        assert_eq!(format!("{fra:?}"), format!("{built_fra:?}"), "the FRA client is its ladder name");
         // 2026-12-23: the extra-slot answer, opt-in and nothing else.
         let xs = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-xs").expect("parses");
         assert!(xs.rollout_extra_slots && !audited.rollout_extra_slots);
