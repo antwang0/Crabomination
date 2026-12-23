@@ -28303,7 +28303,7 @@ impl GameState {
                         min: u32::from(!optional),
                         max: 1,
                         eligible: None,
-                        value: PickValue::Cost,
+                        value: self.offboard_pick_value(pending.effect.targeting_view(pending.mode), None),
                     }
                 } else {
                     Decision::ChooseTarget {
@@ -29271,6 +29271,7 @@ impl GameState {
             if candidates.is_empty() {
                 return Err(GameError::SelectionRequirementViolated);
             }
+            let value = self.offboard_pick_value(&ability.effect, None);
             let source_name = self.battlefield[pos].definition.name.to_string();
             self.pending_decision = Some(Box::new(PendingDecision {
                 decision: Decision::ChooseCards {
@@ -29283,7 +29284,7 @@ impl GameState {
                     min: 1,
                     max: 1,
                     eligible: None,
-                    value: PickValue::Cost,
+                    value,
                 },
                 resume: ResumeContext::CastSlot0TargetPick {
                     caster: p,

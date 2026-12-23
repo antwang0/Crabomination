@@ -519,8 +519,8 @@ impl GameState {
             }
         }
         // The declarer's pass is an attack with nothing (CR 508.1a).
-        if self.declaring.attack && self.may_declare_attack(self.priority.player_with_priority) {
-            self.declaring.attack = false;
+        if self.attack_owed_by(self.priority.player_with_priority) {
+            self.attack_declared();
         }
         let alive = self.alive_count();
         self.priority.consecutive_passes += 1;

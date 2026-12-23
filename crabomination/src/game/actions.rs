@@ -6854,13 +6854,14 @@ impl GameState {
                             (
                                 f.resolve_x(x_value.unwrap_or(0)),
                                 card.definition.name.to_string(),
+                                self.offboard_pick_value(&card.definition.effect, mode),
                             )
                         })
                 })
             } else {
                 None
             };
-            if let Some((filter, source_name)) = slot0 {
+            if let Some((filter, source_name, value)) = slot0 {
                 let candidates: Vec<(CardId, String)> = self
                     .players
                     .iter()
@@ -6891,7 +6892,7 @@ impl GameState {
                         min: 1,
                         max: 1,
                         eligible: None,
-                        value: PickValue::Cost,
+                        value,
                     },
                     resume: crate::game::types::ResumeContext::CastSlot0TargetPick {
                         caster: p,
@@ -14737,12 +14738,15 @@ impl GameState {
         if target.is_some() || !self.seat_prompts(p) {
             return Ok(false);
         }
-        let Some((filter, source_name)) = self.find_card_anywhere(card_id).and_then(|card| {
+        let Some((filter, source_name, value)) = self.find_card_anywhere(card_id).and_then(|card| {
             card.definition
                 .effect
                 .target_filter_for_slot_in_mode(0, mode)
                 .filter(|f| f.mentions_offboard_zone())
-                .map(|f| (f.resolve_x(x_value.unwrap_or(0)), card.definition.name.to_string()))
+                .map(|f| {
+                    let value = self.offboard_pick_value(&card.definition.effect, mode);
+                    (f.resolve_x(x_value.unwrap_or(0)), card.definition.name.to_string(), value)
+                })
         }) else {
             return Ok(false);
         };
@@ -14758,7 +14762,7 @@ impl GameState {
                 min: 1,
                 max: 1,
                 eligible: None,
-                value: PickValue::Cost,
+                value,
             },
             resume: crate::game::types::ResumeContext::CastSlot0TargetPick { caster: p, action: Box::new(replay()) },
         }));
@@ -23797,6 +23801,7 @@ impl GameState {
             if candidates.is_empty() {
                 return Err(GameError::SelectionRequirementViolated);
             }
+            let value = self.offboard_pick_value(&ability.effect, chosen_mode);
             let source_name = self
                 .find_card_anywhere(card_id)
                 .map(|c| c.definition.name.to_string())
@@ -23812,7 +23817,7 @@ impl GameState {
                     min: 1,
                     max: 1,
                     eligible: None,
-                    value: PickValue::Cost,
+                    value,
                 },
                 resume: crate::game::types::ResumeContext::CastSlot0TargetPick {
                     caster: p,

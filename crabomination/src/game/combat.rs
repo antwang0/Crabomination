@@ -3039,7 +3039,7 @@ impl GameState {
 
         self.fire_declare_attackers_delayed();
         self.hold_declaration_trigger_order(p, stack_base);
-        self.declaring.attack = false;
+        self.attack_declared();
         self.give_priority_to_active();
         Ok(events)
     }
@@ -3735,8 +3735,7 @@ impl GameState {
 
         // All valid — apply (merge into existing block_map so multiple
         // defenders can submit independently in multiplayer).
-        let last = self.note_blocks_declared(&assignments);
-        self.blockers_declared = last;
+        self.blockers_declared = self.last_blocks();
         // CR 702.22h — blocking one member of a band blocks every other member
         // by that same blocker. Expanded before the apply loop so the added
         // pairs go through the same bookkeeping and events.
@@ -3798,9 +3797,7 @@ impl GameState {
                 c.pump(d, d);
             }
         }
-        if last {
-            self.sweep_unblocked_attackers(&mut events);
-        }
+        self.blocks_are_in(&mut events);
         // CR 506.4 / 509.1h — a blocker its own block cost killed (Wall of
         // Roots paying Archangel of Tithes' tax at 0/1) was declared, so its
         // attacker is blocked, but it leaves combat.
@@ -3809,7 +3806,6 @@ impl GameState {
         for b in gone {
             self.remove_from_combat(b);
         }
-        self.priority_after_blocks();
         Ok(events)
     }
 

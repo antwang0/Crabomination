@@ -4754,12 +4754,11 @@ impl HeuristicBot {
 
         match state.step {
             TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
-                // At three or more seats the engine says whose turn it is.
-                let due = if state.players.len() > 2 {
-                    state.block_declaration_due(seat)
-                } else {
-                    !self.blocks_declared && !state.attacking().is_empty()
-                };
+                // At three or more seats the engine says whose turn it is. Once
+                // a step: a refused declaration is followed by a pass.
+                let due = !self.blocks_declared
+                    && !state.attacking().is_empty()
+                    && (state.players.len() == 2 || state.block_declaration_due(seat));
                 if due {
                     // Kill the biggest attacker BEFORE committing blocks —
                     // removal cast here shrinks the combat the blocks then
@@ -10211,6 +10210,9 @@ fn decide_choose_cards(
         }
         return fill_to_min(chosen);
     }
+    if gain && let Some(answer) = super::zone_picks::pick_from_graveyards(state, seat, candidates, max) {
+        return answer;
+    }
     let owner_of = |id: crate::card::CardId| -> Option<usize> {
         state
             .players
@@ -10377,7 +10379,7 @@ const AVERAGE_CARD10: i64 = 70;
 /// builder's own static fallback rebuilt from the definition
 /// (`CardBrief::base_score + quality`, which `draft::score_brief_rated` uses
 /// for an unlisted card). A mana rock is rated like any other spell.
-fn card_value10(def: &CardDefinition) -> i64 {
+pub(super) fn card_value10(def: &CardDefinition) -> i64 {
     let score = crate::card_ratings::rated_score(def.name).unwrap_or_else(|| {
         use crate::card::CardType;
         let pips: u32 = crate::draft::pip_counts(&def.cost).iter().map(|(_, n)| n).sum();

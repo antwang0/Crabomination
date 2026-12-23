@@ -5,20 +5,27 @@
 //! [`GameState::defender_declares_first`]'s own case.
 
 use super::{GameError, GameEvent, GameState};
+use crate::card::CardId;
 use crate::game::types::{GameAction, TurnStep};
 
-/// Declarations the current step still waits for. Plain scalars, written once
-/// a step: never in a cold group.
+/// The declaration the current step waits for. One byte, written once a step:
+/// it fits `GameState`'s padding and is never in a cold group.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Declaring {
-    /// The attack is not declared yet. Commander and multiplayer games only.
-    pub attack: bool,
-    /// Seats still to declare blocks, one bit each. Always 0 in a duel.
-    pub blocks: u32,
-}
+pub struct Declaring(u8);
 
-fn bit(seat: usize) -> u32 {
-    1u32.checked_shl(seat as u32).unwrap_or(0)
+impl Declaring {
+    const NONE: Self = Self(0);
+    /// The attack. Commander and multiplayer games only.
+    const ATTACK: Self = Self(u8::MAX);
+
+    /// `seat`'s blocks. Multiplayer games only.
+    fn blocks(seat: usize) -> Self {
+        u8::try_from(seat + 1).map_or(Self::NONE, Self)
+    }
+
+    fn blocker(self) -> Option<usize> {
+        (self != Self::NONE && self != Self::ATTACK).then(|| usize::from(self.0) - 1)
+    }
 }
 
 impl GameState {
@@ -30,34 +37,52 @@ impl GameState {
 
     /// The declare attackers step begins: its declaration comes first.
     pub(crate) fn open_attack_declaration(&mut self) {
-        self.declaring.attack = self.declarations_come_first();
+        self.declaring = if self.declarations_come_first() { Declaring::ATTACK } else { Declaring::NONE };
+    }
+
+    pub(crate) fn attack_owed_by(&self, seat: usize) -> bool {
+        self.declaring == Declaring::ATTACK && self.attacking.is_empty() && self.may_declare_attack(seat)
+    }
+
+    /// The attack is declared, or passed on (an attack with nothing).
+    pub(crate) fn attack_declared(&mut self) {
+        if self.declaring == Declaring::ATTACK {
+            self.declaring = Declaring::NONE;
+        }
     }
 
     /// The declare blockers step of a multiplayer game begins: the first
     /// attacked player in turn order is up. `false` if nobody is to declare.
     pub(crate) fn open_block_declarations(&mut self) -> bool {
-        self.declaring.blocks = if self.attacking.is_empty() {
-            0
-        } else {
-            self.living_seats().filter(|&s| self.may_declare_blocks(s)).fold(0, |m, s| m | bit(s))
-        };
-        let Some(first) = self.next_block_declarer() else {
-            self.declaring.blocks = 0;
+        if self.attacking.is_empty() {
             return false;
-        };
-        self.priority.player_with_priority = first;
-        self.priority.consecutive_passes = 0;
-        true
+        }
+        self.pass_blocks_on(0)
     }
 
-    /// The next seat, in turn order from the active player, still to declare.
-    fn next_block_declarer(&self) -> Option<usize> {
-        if self.declaring.blocks == 0 {
-            return None;
+    /// Seats from the active player's in turn order.
+    fn turn_offset(&self, seat: usize) -> usize {
+        let (n, a) = (self.players.len(), self.active_player_idx);
+        if self.turn_order_reversed { (a + n - seat) % n } else { (seat + n - a) % n }
+    }
+
+    /// The next attacked seat past `offset` declares: one whose creatures
+    /// aren't blocking yet (a caller may answer for several at once).
+    fn pass_blocks_on(&mut self, offset: usize) -> bool {
+        let blocking = |s: usize| self.block_map.keys().any(|&b| self.battlefield_find(b).is_some_and(|c| c.controller == s));
+        let next = self
+            .living_seats()
+            .filter(|&s| self.turn_offset(s) > offset && self.may_declare_blocks(s) && !blocking(s))
+            .min_by_key(|&s| self.turn_offset(s));
+        self.declaring = next.map_or(Declaring::NONE, Declaring::blocks);
+        match next {
+            Some(s) => {
+                self.priority.player_with_priority = s;
+                self.priority.consecutive_passes = 0;
+                true
+            }
+            None => false,
         }
-        self.seats_in_turn_order_from(self.active_player_idx)
-            .into_iter()
-            .find(|&s| self.declaring.blocks & bit(s) != 0 && self.may_declare_blocks(s))
     }
 
     /// Whether `seat` has a block declaration to make now.
@@ -65,91 +90,75 @@ impl GameState {
         self.step == TurnStep::DeclareBlockers
             && !self.blockers_declared
             && !self.attacking.is_empty()
-            && (self.declaring.blocks == 0 || self.declaring.blocks & bit(seat) != 0)
+            && self.declaring.blocker().is_none_or(|s| s == seat)
             && self.may_declare_blocks(seat)
     }
 
     /// The seat a simulation declares blocks for: the one whose turn it is to,
     /// else (a duel, a hand-set step) the first that may.
     pub(crate) fn block_declarer_due(&self) -> Option<usize> {
-        self.next_block_declarer().or_else(|| self.living_seats().find(|&s| self.may_declare_blocks(s)))
+        self.declaring.blocker().or_else(|| self.living_seats().find(|&s| self.may_declare_blocks(s)))
     }
 
-    /// In a multiplayer game, blocks are still owed after some were declared.
+    /// In a multiplayer game, some attacked player is still to declare.
     pub(crate) fn more_blocks_due(&self) -> bool {
-        self.declaring.blocks != 0
+        self.declaring.blocker().is_some()
     }
 
-    /// Whether a named blocker's controller has already declared, or never may.
-    pub(crate) fn blocks_out_of_turn(&self, assignments: &[(crate::card::CardId, crate::card::CardId)]) -> bool {
-        self.declaring.blocks != 0
-            && assignments.iter().any(|(b, _)| {
-                self.battlefield_find(*b).is_some_and(|c| self.declaring.blocks & bit(c.controller) == 0)
-            })
+    /// Whether a named blocker's controller has declared already.
+    pub(crate) fn blocks_out_of_turn(&self, assignments: &[(CardId, CardId)]) -> bool {
+        self.declaring.blocker().is_some_and(|due| {
+            let from = self.turn_offset(due);
+            assignments
+                .iter()
+                .any(|(b, _)| self.battlefield_find(*b).is_some_and(|c| self.turn_offset(c.controller) < from))
+        })
     }
 
-    /// The priority holder has declared, and so has everyone whose creature the
-    /// batch names. `true` once nobody is left to.
-    pub(crate) fn note_blocks_declared(&mut self, assignments: &[(crate::card::CardId, crate::card::CardId)]) -> bool {
-        if self.declaring.blocks == 0 {
-            return true;
+    /// Whether the declaration being made is the last. A caller that isn't the
+    /// one declaring (no blocks, out of turn) answers for the table.
+    pub(crate) fn last_blocks(&mut self) -> bool {
+        match self.declaring.blocker() {
+            Some(due) if due == self.priority.player_with_priority => {}
+            _ => self.declaring = Declaring::NONE,
         }
-        let holder = bit(self.priority.player_with_priority);
-        // A caller that isn't one of the declarers answers for them all.
-        if assignments.is_empty() && self.declaring.blocks & holder == 0 {
-            self.declaring.blocks = 0;
-            return true;
-        }
-        let done = assignments
-            .iter()
-            .filter_map(|(b, _)| self.battlefield_find(*b))
-            .fold(holder, |m, c| m | bit(c.controller));
-        self.declaring.blocks &= !done;
-        if self.next_block_declarer().is_none() {
-            self.declaring.blocks = 0;
-        }
-        self.declaring.blocks == 0
+        !self.more_blocks_due()
     }
 
-    /// After a declaration: the next declarer's turn, or the active player's
-    /// priority (CR 509.2).
-    pub(crate) fn priority_after_blocks(&mut self) {
-        match self.next_block_declarer() {
-            Some(s) => {
-                self.priority.player_with_priority = s;
-                self.priority.consecutive_passes = 0;
-            }
-            None => self.give_priority_to_active(),
+    /// One declaration is in: the next declarer's turn, or what nobody blocked
+    /// is settled and the active player has priority (CR 509.2).
+    pub(crate) fn blocks_are_in(&mut self, events: &mut Vec<GameEvent>) {
+        if let Some(due) = self.declaring.blocker()
+            && self.pass_blocks_on(self.turn_offset(due))
+        {
+            self.blockers_declared = false;
+            return;
         }
+        self.blockers_declared = true;
+        self.sweep_unblocked_attackers(events);
+        self.give_priority_to_active();
     }
 
     /// A player left the game while blocks were being declared (CR 800.4a):
-    /// the next declarer is up, or the declaration is complete.
+    /// if it was the one declaring, the next is up.
     pub(crate) fn resettle_block_declarations(&mut self, events: &mut Vec<GameEvent>) {
-        if self.declaring.blocks == 0 || self.step != TurnStep::DeclareBlockers {
-            return;
-        }
-        if self.next_block_declarer().is_none() {
-            self.declaring.blocks = 0;
-            if !self.attacking.is_empty() {
-                self.blockers_declared = true;
-                self.sweep_unblocked_attackers(events);
+        if self.step == TurnStep::DeclareBlockers
+            && let Some(due) = self.declaring.blocker()
+        {
+            if self.attacking.is_empty() {
+                self.declaring = Declaring::NONE;
+            } else if self.players[due].is_alive() && self.may_declare_blocks(due) {
+                self.priority.player_with_priority = due;
+            } else {
+                self.blocks_are_in(events);
             }
         }
-        self.priority_after_blocks();
     }
 
     /// An empty declaration the rules refuse (CR 509.1c): this seat forgoes it.
     pub(crate) fn forgo_blocks(&mut self) -> Vec<GameEvent> {
         let mut events = Vec::new();
-        self.declaring.blocks &= !bit(self.priority.player_with_priority);
-        if self.declaring.blocks == 0 {
-            self.blockers_declared = true;
-            self.sweep_unblocked_attackers(&mut events);
-            self.give_priority_to_active();
-        } else {
-            self.resettle_block_declarations(&mut events);
-        }
+        self.blocks_are_in(&mut events);
         events
     }
 
@@ -161,9 +170,7 @@ impl GameState {
         }
         let seat = self.priority.player_with_priority;
         let owed = match self.step {
-            TurnStep::DeclareAttackers => {
-                self.declaring.attack && self.attacking.is_empty() && self.may_declare_attack(seat)
-            }
+            TurnStep::DeclareAttackers => self.attack_owed_by(seat),
             TurnStep::DeclareBlockers => self.defender_declares_first(),
             _ => false,
         };
