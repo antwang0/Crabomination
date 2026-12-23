@@ -12186,6 +12186,9 @@ differently at 252 (6 %), **+3.77 +- 1.87** points a differing spot, so about +0
 The scored bot plays out both seats, so this favours replies that bot can follow up. A gain of 0.8 is under what a client gate can see
 (+-2), so `-rw5` joins the second round's bundle in x68, before any game of it. The bar for that was set beforehand: a lower bound above 0.
 
+*Replies with the better playouts* (`-rw5-rk-rt` against the base, cut off by a time limit after 1,537 windows): 103 differ, +1.34 +-
+2.45 a spot. No sign that `-rk-rt` picks better replies; whole games (`.ladder/x69/run.sh`) have to say, since it moves every decision.
+
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.
 
