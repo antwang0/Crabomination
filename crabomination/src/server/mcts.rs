@@ -797,6 +797,15 @@ impl MctsConfig {
         Self { weights: EvalWeights { rating_fixes: self.weights.rating_fixes | both, ..self.weights }, ..self }
     }
 
+    /// A rollout fills a cast's leftover target slot as the seat would at
+    /// the table (ladder `-xs`, [`Self::rollout_extra_slots`]), adopted
+    /// 2026-12-23 on top of [`Self::with_review_fixes`] (ML_NOTES x62: FRA
+    /// 49.5 / 49.8 on decks rich in such casts; a correctness fix gated for
+    /// no loss, not a gain).
+    pub fn with_extra_slots(self) -> Self {
+        Self { rollout_extra_slots: true, ..self }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -3858,6 +3867,10 @@ mod tests {
         let xs = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-xs").expect("parses");
         assert!(xs.rollout_extra_slots && !audited.rollout_extra_slots);
         assert_eq!(format!("{:?}", MctsConfig { rollout_extra_slots: false, ..xs }), format!("{audited:?}"));
+        // Adopted the same day: x62's A, what the client and the lobby play.
+        let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs").expect("x62's A");
+        let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
+        assert_eq!(format!("{gated:?}"), format!("{:?}", client.with_extra_slots()), "the builder is the profile gated");
         assert!(menu_profile("mcts-net67-menu-mc-bogus").is_none());
         assert!(menu_profile("mcts-net67-256").is_none());
     }

@@ -751,8 +751,8 @@ fn icy_prison_melts_unless_someone_pays() {
         script(&mut g, [DecisionAnswer::Target(perm(bear))]);
         let p = cast(&mut g, catalog::icy_prison(), &[]);
         assert!(exiled(&g, bear));
-        for seat in 0..3 {
-            g.players[seat].mana_pool.empty();
+        for p in &mut g.players {
+            p.mana_pool.empty();
         }
         if let Some(seat) = payer {
             g.players[seat].mana_pool.add_colorless(3);

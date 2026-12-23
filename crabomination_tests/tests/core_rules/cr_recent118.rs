@@ -2189,3 +2189,80 @@ fn tap_any_number_then_keeps_the_resolutions_scratch() {
     resolve(&mut g, top, None, &effect);
     assert!(g.players[0].hand.iter().any(|c| c.id == top), "the milled card came back");
 }
+
+/// CR 601.2c — a cast's later "target" prompt reads the slots already named.
+/// Common Goal's optional second biter was offered the first one again, the
+/// only answer was refused, and the ask came back (2-seat pod, seed 33170).
+#[test]
+fn cr_601_2c_a_later_slot_isnt_offered_an_earlier_target() {
+    use crabomination::decision::Decision;
+    use crabomination::game::types::GameAction;
+    use crabomination::mana::Color;
+    for spare in [false, true] {
+        let mut g = main_phase();
+        g.players[0].wants_ui = true;
+        let foe = g.add_card_to_battlefield(1, catalog::craw_wurm());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let other = spare.then(|| g.add_card_to_battlefield(0, catalog::hill_giant()));
+        let spell = g.add_card_to_hand(0, catalog::common_goal());
+        g.players[0].mana_pool.add(Color::Green, 2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell,
+            target: Some(Target::Permanent(foe)),
+            additional_targets: vec![Target::Permanent(bear)],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        let asked = match g.pending_decision.as_ref().map(|d| &d.decision) {
+            Some(Decision::ChooseTarget { legal, .. }) => legal.clone(),
+            _ => vec![],
+        };
+        assert_eq!(asked, other.map(Target::Permanent).into_iter().collect::<Vec<_>>(), "spare {spare}");
+        assert_eq!(g.stack.is_empty(), spare, "with nobody left to name, the spell is cast");
+    }
+}
+
+/// CR 107.3a — the X prompt for a hand-paying seat: "creature with mana value
+/// X" was named by its target, and Treasure Vault, tapped for its own cost,
+/// makes no mana for the X (3-seat pod, seed 33170: X = 1 offered over one
+/// Forest, refused, and asked again).
+#[test]
+fn cr_107_3a_the_x_prompt_offers_only_what_can_be_paid_or_named() {
+    use crabomination::decision::Decision;
+    use crabomination::game::types::GameAction;
+    use crabomination::mana::Color;
+    let activate = |card_id, ability_index, target| GameAction::ActivateAbility {
+        card_id,
+        ability_index,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    };
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let plague = g.add_card_to_battlefield(0, catalog::plaguebearer());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Black, 5);
+    g.perform_action(activate(plague, 0, Some(Target::Permanent(bear)))).expect("X is 2");
+    assert!(g.pending_decision.is_none(), "the target named X");
+    g.resolve_top_of_stack().expect("resolves");
+    assert!(g.battlefield_find(bear).is_none());
+    assert_eq!(g.players[0].mana_pool.total(), 0, "{{2}}{{2}}{{B}} paid");
+
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let vault = g.add_card_to_battlefield(0, catalog::treasure_vault());
+    for forests in 1..=2 {
+        g.add_card_to_battlefield(0, catalog::forest());
+        let mut h = g.clone();
+        h.perform_action(activate(vault, 1, None)).expect("asks");
+        let Some(Decision::ChooseAmount { max, .. }) = h.pending_decision.as_ref().map(|d| &d.decision) else {
+            panic!("an X prompt")
+        };
+        assert_eq!(*max, forests / 2, "{forests} Forests");
+    }
+}

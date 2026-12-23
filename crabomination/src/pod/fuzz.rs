@@ -185,8 +185,14 @@ impl FuzzBot {
                 let d = &state.pending_decision.as_ref()?.decision;
                 self.answer(d).map(GameAction::SubmitDecision)
             }
-            GameAction::DeclareAttackers(v) if !v.is_empty() => Some(GameAction::DeclareAttackers(self.subset(v))),
-            GameAction::DeclareBlockers(v) if !v.is_empty() => Some(GameAction::DeclareBlockers(self.subset(v))),
+            // A subset can leave out a creature that must attack (CR 508.1d) or
+            // half of a menace block; the seat would lose its declaration.
+            GameAction::DeclareAttackers(v) if !v.is_empty() => {
+                Some(GameAction::DeclareAttackers(self.subset(v))).filter(|a| state.would_accept(a.clone()))
+            }
+            GameAction::DeclareBlockers(v) if !v.is_empty() => {
+                Some(GameAction::DeclareBlockers(self.subset(v))).filter(|a| state.would_accept(a.clone()))
+            }
             // Any window this seat holds priority in — a response in combat
             // or at end of turn as much as a main-phase play. The candidates
             // ignore timing; the engine refuses what it must.

@@ -10569,7 +10569,19 @@ is now M s43 (`nets_x6_M_s43/best.safetensors`; the r81 net is in git and at
 (M is 3–4 points behind it on FRA). The rest of the queue (X6, X4) stays
 pinned to the r81 net it was registered against.
 
-**X6 (generation 6, raw vs sharpened target) and X4 (anchor margin): running.**
+**X6 (generation 6, raw vs sharpened target) and X4 (anchor margin): done 2026-11-27, all FAIL** (recorded 2026-12-23 from
+`.ladder/x6/summary.txt`; 1,440 games a cell, base blunders 69.0).
+
+| Arm | SOS g211 / g307 | FRA g211 / g307 | Blunders | Verdict |
+|---|---|---|---|---|
+| X6 raw target (Q) | 47.9 / stopped | 49.4 / stopped | 67.0 | FAIL |
+| X6 sharpened target (S) | 48.1 / stopped | 50.5 / stopped | 68.0 | FAIL |
+| X4 `-anm5` vs `-anm10` | 50.8 / 52.2 | **54.7 / 53.3** | 66.0 | FAIL on the blunder clause alone |
+| X4 `-anm0` vs `-anm10` | 50.8 / 50.1 | **53.3 / 53.6** | 63.9 | FAIL (SOS 50.45 < 50.5, blunders) |
+
+`-anm5` newly fails `no_attack_into_deathtouch`, `no_chump_at_high_life` and `sos_no_attack_into_deathtouch`. The FRA gain
+was on the old leaf (`fra-champion`) and an older pilot, so it is a lead, not a number for today's client. The 600-game read
+(`corpora/fra-sealed-2026-12-22/findings`) points at the same margin.
 
 ### Bot fixes for TODO's "FRA ratings the bots distort"
 
@@ -11959,3 +11971,21 @@ x58's gate binary.
   client needs a bigger budget. EV9 stays the client leaf; no swap is proposed. No extra seeds.
 - **Late-AUC proxy, prospective pair 3 of ~6: right.** SH2 0.9743 < EV9 0.9771 called pooled < 50 before the gate. Plain
   AUC (0.8364 < 0.8514) called it too. 3 of 3 for both, every one within noise of 50, so it is still weak evidence.
+
+## x62: rollouts fill a cast's leftover target slot as the bot does at the table: NO LOSS, on for the client and the lobby (2026-12-23)
+
+No training. `-xs` (`MctsConfig::rollout_extra_slots`): a rollout asked for a cast's further target slot answers with the
+seat's own policy, not `AutoDecider`'s first legal target, which put the second counter of Predictive Preparations on the
+opponent's creature whenever the caster had one. A correctness fix, so the question was no loss. Pre-registered in
+`.ladder/x62/run.sh`: the client pilot (`P-fp-ea+evid`, EV9) with `-xs` vs without, FRA sealed 120 x 12 paired, the two deck
+seeds of 6601-6640 with the most decks (7 of 12) holding a card that leaves such a slot open.
+
+- **Gate: 49.5 [48.3, 50.7] (6602), 49.8 [48.5, 51.1] (6603), pooled 49.65 +- 0.90 -> KEEP** (bar: pooled >= 49.5, no cell <
+  48.5). 82 A-sweeps to 92 B-sweeps over 1,440 pairs. The margin is 0.15, and the interval [48.75, 50.55] excludes neither a
+  small gain nor a loss of about one point, on decks picked to show the effect. No win is claimed.
+- **Adopted** as `MctsConfig::with_extra_slots` for the client's and the lobby's search; a test pins the builder to the gated
+  profile. The client pilot is now `P-fp-ea-xs+evid`. The committed corpus was played without it.
+- **The doubled-target rules bug (findings/10-rules.md, CR 115.3) was in both arms.** It cannot reach this answer: the prompt
+  leaves out what is already chosen, and a doubled flashback names both targets up front, so it never asks. Fixing the bug
+  removes the doubled arms, so the leftover slot will come up more often: re-read those positions then.
+- Not run: the blunder set (not in the rule). It belongs in the next bot gate.
