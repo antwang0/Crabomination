@@ -461,6 +461,15 @@ pub enum CreatureType {
     Tosk,
     // Fifth Dawn (Moriok Rigger).
     Rigger,
+    // CR 205.3m types only a token ever has.
+    Caribou,
+    Deserter,
+    Orb,
+    Pentavite,
+    Prism,
+    Serf,
+    Splinter,
+    Tetravite,
 }
 
 /// Land subtypes (basic land types + others).
@@ -1233,6 +1242,8 @@ pub enum CounterType {
     Invasion,
     /// Embodiment of Flame's flame counters.
     Flame,
+    /// Fylgja's and Ursine Fylgja's healing counters.
+    Healing,
 }
 
 /// Every zone a card can occupy.

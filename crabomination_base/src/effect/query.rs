@@ -518,6 +518,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::SpellsCastThisTurn(w0)
         | V::HistoricSpellsCastThisTurn(w0)
         | V::OtherSpellsCastThisTurn(w0)
+        | V::SpellsOfColorCastThisTurn(w0, _)
         | V::InstantsOrSorceriesCastThisTurn(w0)
         | V::TotalManaValueOfOtherSpellsCastThisTurn(w0)
         | V::GreatestInstantOrSorceryManaValueCastThisTurn(w0)

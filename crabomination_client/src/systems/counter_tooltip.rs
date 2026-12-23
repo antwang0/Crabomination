@@ -1532,6 +1532,7 @@ pub(crate) fn counter_label(kind: CounterType) -> &'static str {
         CounterType::Task => "Task",
         CounterType::Invasion => "Invasion",
         CounterType::Flame => "Flame",
+        CounterType::Healing => "Healing",
         CounterType::Pupa => "Pupa",
         CounterType::Dream => "Dream",
         CounterType::Pin => "Pin",

@@ -2638,6 +2638,11 @@ impl GameState {
             Value::SpellsCastThisTurnTotal => {
                 self.players.iter().map(|p| p.spells_cast_this_game_turn as i32).sum()
             }
+            Value::SpellsOfColorCastThisTurn(p, color) => self
+                .resolve_players(p, ctx)
+                .into_iter()
+                .map(|q| self.players[q].spell_casts_this_turn.iter().filter(|c| c.colors.contains(color)).count() as i32)
+                .sum(),
             Value::OtherSpellsCastThisTurn(p) => self
                 .resolve_players(p, ctx)
                 .iter()

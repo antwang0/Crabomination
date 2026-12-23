@@ -945,6 +945,9 @@ pub enum Value {
     /// Spells `who` has cast this turn other than the source itself (the count
     /// minus one, floored at 0): Thunder Salvo's "other spells you've cast".
     OtherSpellsCastThisTurn(PlayerRef),
+    /// Spells of `1` that `0` has cast this turn, the source's own included
+    /// (`the caller` takes it off). Hotheaded Giant.
+    SpellsOfColorCastThisTurn(PlayerRef, Color),
     /// Instant and sorcery spells `who` has cast this turn, summed over seats
     /// (`Player.instants_or_sorceries_cast_this_turn`). Rionya, Fire Dancer.
     InstantsOrSorceriesCastThisTurn(PlayerRef),
