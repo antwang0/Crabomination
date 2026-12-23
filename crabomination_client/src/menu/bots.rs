@@ -206,8 +206,8 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
         // 2026-12-23 (ML_NOTES x62): rollouts fill a cast's leftover target
         // slot as the bot does at the table.
         let cfg = cfg.with_extra_slots();
-        // 2026-12-23 (ML_NOTES x63): the FRA corpus reading's play fixes, and
-        // in FRA playing on in a lost position.
+        // 2026-12-23 (ML_NOTES "x63 gate"): the FRA corpus reading's play
+        // fixes, and in FRA playing on in a lost position.
         let cfg = cfg.with_play_fixes();
         let cfg = if fra { cfg.with_wins_only_discount() } else { cfg };
         if evid { cfg.with_evidence_redeal() } else { cfg }

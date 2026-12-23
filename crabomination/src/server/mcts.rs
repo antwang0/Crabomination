@@ -817,7 +817,9 @@ impl MctsConfig {
 
     /// The sixteen play fixes of the FRA corpus reading (ladder `-pf`,
     /// [`super::bot::play_fixes`]), adopted 2026-12-23 on top of
-    /// [`Self::with_extra_slots`] (ML_NOTES x63: @@X63@@).
+    /// [`Self::with_extra_slots`] (ML_NOTES "x63 gate": SOS sealed 54.4;
+    /// FRA, with [`Self::with_wins_only_discount`], 54.4 / 52.6; blunders
+    /// 93.8 / 98 vs 90.4).
     pub fn with_play_fixes(self) -> Self {
         Self { weights: self.weights.with_play_fixes(super::bot::play_fixes::ALL), ..self }
     }
@@ -825,7 +827,7 @@ impl MctsConfig {
     /// The sooner-win preference counts wins only, so a lost position is
     /// played on instead of given up a turn early (ladder `-wl`,
     /// [`Self::win_discount_wins_only`]). FRA only: gated there with
-    /// [`Self::with_play_fixes`] (ML_NOTES x63).
+    /// [`Self::with_play_fixes`] (ML_NOTES "x63 gate").
     pub fn with_wins_only_discount(self) -> Self {
         Self { win_discount_wins_only: true, ..self }
     }
