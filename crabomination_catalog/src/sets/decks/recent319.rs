@@ -831,6 +831,7 @@ pub fn pentavus() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Flying],
+        subtypes: crate::card::Subtypes { creature_types: vec![crate::card::CreatureType::Pentavite], ..Default::default() },
         ..Default::default()
     };
     CardDefinition {
@@ -848,7 +849,7 @@ pub fn pentavus() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
-                sac_other_filter: Some((R::HasName("Pentavite".into()), 1)),
+                sac_other_filter: Some((R::HasCreatureType(crate::card::CreatureType::Pentavite), 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
