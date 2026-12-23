@@ -18680,6 +18680,11 @@ impl GameState {
                     };
                     let (id, mv) = (card.id, card.definition.cost.cmc());
                     self.last_revealed_from_hand = Some((id, mv));
+                    // CR 701.20a — a revealed card is shown to every player.
+                    let all = (0..self.players.len()).fold(0, |m, s| m | crate::card::seat_bit(s));
+                    if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == id) {
+                        c.known_to |= all;
+                    }
                 }
                 Ok(())
             }
@@ -48392,23 +48397,8 @@ impl GameState {
                         EntityRef::Player(p) => Some(p),
                         _ => None,
                     });
-                // CR 104.3d — a player who can't win isn't awarded the win,
-                // and opponents who can't lose stay in the game.
-                if let Some(w) = winner
-                    && !self.player_cant_win_game(w)
-                {
-                    for idx in 0..self.players.len() {
-                        if idx != w && !self.player_cant_lose_game(idx) {
-                            self.players[idx].eliminated = true;
-                            self.players[idx]
-                                .loss_cause
-                                .get_or_insert(crate::player::LossCause::Other);
-                        }
-                    }
-                    // CR 104.2a — the win is immediate, not the next sweep's;
-                    // with a seat that can't lose still in, CR 800.4a's leave
-                    // pass is too.
-                    self.settle_then_sweep_mid_resolution(events);
+                if let Some(w) = winner {
+                    self.award_win(w, events);
                 }
                 Ok(())
             }
@@ -48432,18 +48422,7 @@ impl GameState {
                     .map(|(i, _)| i)
                     .collect();
                 match leaders.as_slice() {
-                    [w] if !self.player_cant_win_game(*w) => {
-                        for idx in 0..self.players.len() {
-                            if idx != *w && !self.player_cant_lose_game(idx) {
-                                self.players[idx].eliminated = true;
-                                self.players[idx]
-                                    .loss_cause
-                                    .get_or_insert(crate::player::LossCause::Other);
-                            }
-                        }
-                        self.settle_then_sweep_mid_resolution(events);
-                    }
-                    [_] => {}
+                    [w] => self.award_win(*w, events),
                     _ => self.game_over = Some(None),
                 }
                 Ok(())

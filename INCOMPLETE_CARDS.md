@@ -8,6 +8,9 @@ from the graveyard but isn't). Distinct from *blank* cards (gated by
 
 ## Reading key — most of the tables here are history, not a worklist
 
+⚠ A "cube-frozen exact fix" row below is corrected in Commander games since 2026-12-23 when `decks/commander_texts.rs` names the card; the duel
+definition waits for the net retrain.
+
 An audit pass lands as a narrative plus a `| Card | Was | Printed |` table of
 what it **fixed**, so a card named in one of those rows is fixed, not open:
 the "Was" column is the old code. Only these are open work — 🟡 rows, a

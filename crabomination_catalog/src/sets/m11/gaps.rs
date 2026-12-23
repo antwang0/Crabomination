@@ -274,9 +274,7 @@ pub fn merfolk_spy() -> CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Island)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            // "Reveals a card at random from their hand" is modeled as a
-            // full hand look (knowledge-only either way).
-            effect: Effect::LookAtHand { who: Selector::Player(PlayerRef::Target(0)) },
+            effect: Effect::RevealRandomFromHand { who: Selector::Player(PlayerRef::Target(0)) },
         }],
         ..creature(
             "Merfolk Spy",

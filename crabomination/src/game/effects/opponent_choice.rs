@@ -70,12 +70,19 @@ impl GameState {
             return Ok(());
         }
         // Headless: the chooser gives up someone else's priciest, else its
-        // own cheapest.
+        // own cheapest; a +1/+1 counter (Erithizon) goes to its own priciest.
+        let gift = matches!(
+            body,
+            Effect::AddCounter { kind: crate::card::CounterType::PlusOnePlusOne, .. }
+        );
         let auto = candidates
             .iter()
             .max_by_key(|c| {
                 let mv = c.definition.cost.cmc() as i64;
-                if c.controller != chooser { (1, mv, c.id.0) } else { (0, -mv, c.id.0) }
+                match (c.controller != chooser, gift) {
+                    (true, false) | (false, true) => (1, mv, c.id.0),
+                    _ => (0, -mv, c.id.0),
+                }
             })
             .map(|c| c.id);
         let named: Vec<(CardId, String)> = candidates.iter().map(|c| (c.id, c.definition.name.to_string())).collect();

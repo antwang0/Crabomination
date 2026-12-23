@@ -22619,24 +22619,10 @@ impl GameState {
                     )
                 })
         });
-        use crate::player::LossCause;
         if wins {
             // CR 104.3d — the replacement still swallows the failed draw,
-            // but a player who can't win isn't awarded the win, and
-            // opponents who can't lose stay in the game.
-            if self.player_cant_win_game(p) {
-                return;
-            }
-            for idx in 0..self.players.len() {
-                if idx != p && !self.player_cant_lose_game(idx) {
-                    self.players[idx].eliminated = true;
-                    self.players[idx].loss_cause.get_or_insert(LossCause::Other);
-                }
-            }
-            // CR 800.4a — the losers leave at once: with a seat that can't
-            // lose still in, the game goes on, and their spells and
-            // abilities on the stack must not wait for the next sweep.
-            self.settle_then_sweep_mid_resolution(events);
+            // but a player who can't win isn't awarded the win.
+            self.award_win(p, events);
         } else {
             // CR 104.3c — the loss happens the next time a player would receive
             // priority (the next SBA check), not inside the draw. Arming a flag lets a
