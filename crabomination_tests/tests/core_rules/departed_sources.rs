@@ -212,8 +212,7 @@ fn cr_701_44c_a_departed_permanent_explores() {
 }
 
 /// The headless target pick ranks opponents (lowest life first here) for every
-/// slot: a numbered or filtered one used to name the lowest seat, so seat 0
-/// took every Lightning Bolt cast at a pod.
+/// slot: a numbered or filtered one used to name the lowest seat.
 #[test]
 fn target_picks_do_not_depend_on_the_chair() {
     for me in 0..4 {
@@ -449,4 +448,122 @@ fn cr_508_4_entering_attacking_is_not_having_attacked() {
     cast(&mut g, assault);
     assert!(!g.battlefield_find(garrison).unwrap().tapped);
     assert!(humans.iter().all(|&h| g.battlefield_find(h).unwrap().tapped));
+}
+
+/// Mangara, the Diplomat, 2020-06-23 — attackers that died since still attacked
+/// you. Curse of Opulence, 2017-08-25 — with no creature left attacking the
+/// cursed player, only the Curse's controller makes a Gold. Windbrisk Heights,
+/// 2007-10-01 — one creature attacking in two combats is one creature.
+#[test]
+fn rulings_on_who_attacked_whom() {
+    let swing = |g: &mut GameState, who: Vec<CardId>| {
+        g.step = TurnStep::DeclareAttackers;
+        let attacks = who.into_iter().map(|attacker| Attack { attacker, target: AttackTarget::Player(1) }).collect();
+        g.perform_action(GameAction::DeclareAttackers(attacks)).unwrap();
+    };
+    let mut g = pod(3);
+    ready(&mut g, 1, catalog::mangara_the_diplomat());
+    let bears: Vec<CardId> = (0..2).map(|_| ready(&mut g, 0, catalog::grizzly_bears())).collect();
+    swing(&mut g, bears.clone());
+    exile(&mut g, bears[0]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), 1);
+
+    for (dies, golds) in [(true, 1), (false, 2)] {
+        let mut g = pod(3);
+        let curse = ready(&mut g, 2, catalog::curse_of_opulence());
+        g.battlefield_find_mut(curse).unwrap().attached_to_player = Some(1);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        swing(&mut g, vec![bear]);
+        if dies {
+            exile(&mut g, bear);
+        }
+        drain_stack(&mut g);
+        assert_eq!(named(&g, "Gold").len(), golds, "attacker gone: {dies}");
+    }
+
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    swing(&mut g, vec![bear]);
+    g.attacking.clear();
+    g.battlefield_find_mut(bear).unwrap().tapped = false;
+    swing(&mut g, vec![bear]);
+    assert_eq!(g.players[0].creatures_attacked_this_turn, 1);
+}
+
+/// "If the target is legal but not destroyed (indestructible), its controller
+/// does create a Beast" (Beast Within, Pongify, Rapid Hybridization); Ghost
+/// Quarter and Demolition Field still search. Fumigate counts what was exiled
+/// instead (Rest in Peace) and not what is indestructible.
+#[test]
+fn rulings_on_destroying_the_indestructible() {
+    let on_myr = |spell: CardDefinition| {
+        let mut g = pod(2);
+        let myr = ready(&mut g, 1, catalog::darksteel_myr());
+        let id = g.add_card_to_hand(0, spell);
+        for c in Color::ALL {
+            g.players[0].mana_pool.add(c, 3);
+        }
+        cast_at(&mut g, id, Target::Permanent(myr));
+        assert!(g.battlefield_find(myr).is_some());
+        g.battlefield.iter().filter(|c| c.is_token && c.controller == 1).count()
+    };
+    for spell in [catalog::beast_within(), catalog::pongify(), catalog::rapid_hybridization()] {
+        let name = spell.name;
+        assert_eq!(on_myr(spell), 1, "{name}");
+    }
+    for quarter in [catalog::ghost_quarter(), catalog::demolition_field()] {
+        let name = quarter.name;
+        let mut g = pod(2);
+        if name == "Ghost Quarter" {
+            g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        }
+        let citadel = ready(&mut g, 1, catalog::darksteel_citadel());
+        let land = ready(&mut g, 0, quarter);
+        g.players[0].mana_pool.add(Color::White, 5);
+        let ability_index = g.battlefield_find(land).unwrap().definition.activated_abilities.len() - 1;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: land,
+            ability_index,
+            target: Some(Target::Permanent(citadel)),
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(citadel).is_some());
+        assert!(g.battlefield.iter().any(|c| c.controller == 1 && c.definition.name == "Island"), "{name}");
+    }
+
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::rest_in_peace());
+    ready(&mut g, 1, catalog::darksteel_myr());
+    for _ in 0..2 {
+        ready(&mut g, 1, catalog::grizzly_bears());
+    }
+    let life = g.players[0].life;
+    let fumigate = g.add_card_to_hand(0, catalog::fumigate());
+    g.players[0].mana_pool.add(Color::White, 5);
+    cast(&mut g, fumigate);
+    assert_eq!(g.players[0].life, life + 2);
+}
+
+/// CR 115.1 / 109.2 — "target creature" is a permanent: a card back in its
+/// owner's hand can't be named, though no filter says where it must be.
+#[test]
+fn cr_109_2_a_card_in_hand_is_no_target() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_hand(1, catalog::grizzly_bears());
+    let drag = g.add_card_to_hand(0, catalog::drag_under());
+    g.players[0].mana_pool.add(Color::Blue, 3);
+    let at_bear = GameAction::CastSpell {
+        card_id: drag,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert!(g.perform_action(at_bear).is_err());
+    assert!(g.players[0].hand.iter().any(|c| c.id == drag));
 }

@@ -17203,7 +17203,7 @@ impl GameState {
 
     /// CR 109.2 — a slot that doesn't say "card" names a permanent: graveyard
     /// and exile cards are out of reach unless the effect reaches off the board
-    /// or the filter names that zone.
+    /// or the filter names that zone. A hidden zone's always are.
     pub(crate) fn target_out_of_zone(
         &self,
         effect: &crate::effect::Effect,
@@ -17223,6 +17223,13 @@ impl GameState {
         let names_an_ability = || {
             self.stack.iter().any(|si| matches!(si, StackItem::Trigger { source, .. } if *source == *cid))
         };
+        // Nothing targets a card in a hand or a library (Drag Under at the
+        // creature another one just bounced).
+        if !offboard
+            && self.players.iter().any(|pl| pl.hand.iter().chain(pl.library.iter()).any(|c| c.id == *cid))
+        {
+            return !names_an_ability();
+        }
         let zoned = filter.is_some_and(|f| f.mentions_offboard_zone());
         // A loose `Move` may reach a graveyard card ("return target creature
         // card"), never an exiled one unless its filter names the zone: Run

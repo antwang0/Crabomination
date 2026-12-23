@@ -2262,6 +2262,9 @@ impl GameState {
             if melee_opponents > 0 && dfacts.melee {
                 card.pump(melee_opponents, melee_opponents);
             }
+            // "Three different creatures": one attacking again in a later combat
+            // isn't another (Windbrisk Heights, 2007-10-01).
+            let another_attacker = !card.attacked_this_turn;
             // CR 702.142 — record that this creature attacked (gates Boast).
             card.attacked_this_turn = true;
             card.attacked_own_turn = true;
@@ -2285,7 +2288,7 @@ impl GameState {
             self.attacking.push(atk);
             // Raid (CR 702.108 ability word): the controller attacked this turn.
             self.players[p].attacked_this_turn = true;
-            self.players[p].creatures_attacked_this_turn += 1;
+            self.players[p].creatures_attacked_this_turn += u32::from(another_attacker);
             if let AttackTarget::Player(d) = atk.target
                 && !self.players[p].attacked_players_this_turn.contains(&d)
             {

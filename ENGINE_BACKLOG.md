@@ -882,7 +882,8 @@ Claimed: pod seeds 33160-33199.
 - 💡 **`crabomination/examples/meta_sweep.rs`** runs every card in the catalog through a dozen events (its own turn and the next seat's) twice,
   in two ways that must come out the same, and prints what differs. No oracle text is needed, a debug build takes one to five minutes a relation,
   and a row is a lead to read against the card. Relations: `lki` (the source left in response), `subject` (what entered did), `fizzle` (every target
-  left), `stolen` (seat 1 owns the source), `clone` (a creature that became a copy), `left` (four seats, one conceded, against three), `rot` (another chair).
+  left), `stolen` (seat 1 owns the source), `clone` (a creature that became a copy), `twin` (a spell copied against cast twice), `left` (four seats, one
+  conceded, against three), `rot` (another chair).
 - ✅ **Engine, CR 508.5 — an attacker that left keeps its defending player** (`game/departed_attacks.rs`). "Defending player loses 2 life" hit the
   weakest opponent once the attacker was killed in response; "tapped and attacking" tokens and myriad copies never came (CR 508.4, 702.116a).
   `attack_or_last_known(id)` is the read. **⚠ A new arm asks it, never `self.attacking.iter().find(..)`,** and gates on `combat_has_attackers()`.
@@ -898,15 +899,21 @@ Claimed: pod seeds 33160-33199.
   target inside a `RepeatWhileMay` was invisible to the slot walkers (Delina copied an exiled creature).
 - ✅ **Engine, rulings — "an opponent lost life / was dealt damage / drew this turn" counts one who has left the game** (`seats_over_turn`: spectacle,
   Spinerock Knoll, Sygg, Notorious Throng, Thought Sponge); "for each opponent who …" doesn't (Gnoll War Band).
-- ✅ **Targeting: a headless pick doesn't depend on the chair.** The multi-slot picker named the lowest seat for a hostile slot, so seat 0 took every
-  Lightning Bolt in a pod (312 cards differed when the seats were turned; the ranked `default_hostile_opponent` is what the single-slot picker used
-  already). A graveyard target went by seat too, and a seat-0 Wreck Remover named its own graveyard, declined, and exiled nothing.
+- ✅ **Engine, CR 508.4 — what enters attacking never "attacked":** `put_into_combat_attacking` marked it `attacked_this_turn`, so Relentless Assault
+  untapped Hanweir Garrison's Humans. One creature attacking in two combats is one creature (Windbrisk Heights), attackers that died since still
+  attacked you (Mangara, Trouble in Pairs), and the Curse of Opulence cycle pays an opponent only while a creature of theirs still attacks.
+- ✅ **Engine, CR 109.2 / 115.1 — nothing targets a card in a hand or a library:** Drag Under could be cast at the creature another had just bounced
+  (`target_out_of_zone` knew graveyards and exile).
+- ✅ **Targeting: a headless pick doesn't depend on the chair.** The multi-slot picker named the lowest seat for a hostile slot (312 cards aimed
+  elsewhere when the seats were turned); it ranks opponents with `default_hostile_opponent` now, as the single-slot picker did already. A graveyard target went by seat too, and a seat-0 Wreck Remover named its own graveyard, declined, and exiled nothing.
 - ✅ **Cards:** Soaring Lightbringer triggers once per player attacked; Witch-king, Sky Scourge counts the Wraiths that attacked; Cyclops Gladiator,
   Tahngarth, Vein Drinker and Predatory Urge trade damage and don't fight (`shortcut::trade_damage`; the ruling: a Gladiator gone first still deals it).
-- 🔎 **Clean:** `stolen` (14 rows, all "its owner"), `clone` (3 rows, double-faced cards a copy can't turn over), `subject` and the opponents'-turn half of
+- 🔎 **Clean:** `left` (Rampant Frogantua alone, rightly), `stolen` (14 rows, all "its owner"), `clone` (3 rows, double-faced cards a copy can't turn
+  over), `twin` (storm, "cards named …", mana spent: a copy has none), `subject` and the opponents'-turn half of
   `lki` after the fixes. `rot` has 28 left: random picks, and second or graveyard slots with nothing to rank them.
 - **OPEN:** `Effect::ExileUpToNFromGraveyards` takes graveyards in seat order. Breath of Fury gone in response still owes the sacrifice.
-- **Not shown red first:** the "a player who left still counts", learn and explore-to-graveyard tests were written after their fixes; every other row was seen failing in a sweep.
+- **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
+  their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
 ### The Commander NEXT's lines 3χ and 5χ as `01WRuXc64S` (hundred-ninety-ninth) found them (moved verbatim, 2026-12-22)
 
