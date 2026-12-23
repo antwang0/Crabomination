@@ -965,10 +965,43 @@ hundred-ninety-seventh and hundred-ninety-ninth. Not the bot findings (01-09): t
     exiled-with return (`choose_exactly_cards`). **⚠ `choose_up_to_cards` is for text that says "may" or "up to".**
   - **CR 603.2c** — `DiscardedBatch` went out again at every question a resolution stopped for: Tinybones dealt 6, not 3.
 
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundredth, `01WRuXc3NF` routine)
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundredth, `01WRuXc3NF` routine) — 579 missing cards, 38 old approximations closed
 
-Claimed: pod seeds 33200-33239; card files `decks::cmdr_dec23_a` .. `_h`; every missing Commander-legal card at EDHREC rank 27,500 or later
-(no stickers, no Attractions); the hundred-ninety-eighth's two OPEN cards (Winter's Chill, Talruum Piper).
+Pod seeds 33200-33239; card files `decks::cmdr_dec23_a` / `_b` / `_c` (shared shorthand in `decks::cmdr_kit`, test scaffolding in `recent_b/cmdr_kit.rs`).
+
+- ✅ **Engine, CR 509.1c — a block that answers no requirement gives way to one that would** (Commander games, `block_may_give_way`): a Rampant Elephant
+  or Lure attacker's blockers may be declared against something else first and must still be found. The bot's block planner reads it.
+- ✅ **Engine, CR 508.1c / 509.1b — creatures that attack or block only beside others** (`CantAttackUnlessOthersAttack`, `CantBlockUnlessOthersBlock`); pod
+  attacks drop an unpartnered attacker (`drop_unpartnered`).
+- ✅ **Engine, CR 404.3 — a graveyard's order counts** (`Predicate::CardsAboveSourceInGraveyard`: Nether Shadow, Krovikan Horror). `Effect::Clash` reports
+  `KeywordAct::Clashed`. "You choose a card from their hand" with an X reads the paid X; protection "from that spell's colors" reads the stack.
+- ✅ **Engine, CR 614.6 — Wheel of Sun and Moon** (`EnchantedPlayersGraveyardCardsGoToLibraryBottom`): a subset of `graveyard_exiled_for`, so every "it never
+  died" reader covers it; only the two placement sites ask `graveyard_bottomed_for`.
+- ✅ **Engine, CR 704.5j — a resolved "becomes legendary" meets the legend rule.** The sweep looked for a *static* supertype grant only, so two
+  Vitu-Ghazis lived side by side. It asks `continuous_effects` too. Every format.
+- ✅ **Engine — who forced the discard:** `GameEvent::OpponentCausedYouToDiscard` carries `by`. **⚠ "That player" in a trigger is `trigger_that_player`, not
+  `event_actor`:** the event stays the discarder's, or Spiritual Focus stops hearing it.
+- ✅ **Engine — small locks and permissions:** a card name nobody can play until your next turn (`NamePlayLockForAll`, checked in `play_locked_for_all`, lands
+  too), a spell on the stack that taxes what targets it (`SpellsTargetingThisCostMore`), any-color mana for planeswalker spells, no turning face up on an opponent's
+  turn (Karlov Watchdog), "creatures enchanted player controls enter tapped", "whose controller has N cards in their graveyard".
+- ✅ **Cards — 38 old ones get the clause their doc comment said was dropped.** 💡 Census: grep the catalog's doc comments for *approximated / dropped / omitted /
+  not modelled* and ask of each whether today's primitives close it; most did. The Genjus came back when only the Aura died (the wrong half of the trigger), and
+  CARD_BACKLOG's note that the right one can't fire was stale. Tests that had set a counter by hand to match the approximation now make the event happen.
+- 🔎 **`cr_608_2_a_look_that_shrinks_to_nothing_spends_its_pick`** had gone red under the hundred-ninety-ninth's CR 608.2h change (a departed player's life loss
+  still counts), so its look no longer shrank; it now counts a board that leaves.
+- **OPEN (census, not built):** Weftwalking's free first spell, Light Up the Night's flashback (remove X loyalty), Scab-Clan Giant's random target, Titania's Song's
+  last turn, North Star's one spell, Altar of the Lost's flashback-only mana, Close Encounter's chosen creature, Wickerwing Effigy's Bird, Lost in Thought's buy-off,
+  Binding Negotiation's exile half; the revealing player's choice in `DiscardChosenFromRevealed` (hand order stands in). Cards: the five Shards Heralds (three disjoint
+  sacrifices), Winter's Chill, Talruum Piper, and about 170 Commander-legal cards left, nearly all needing their own primitive.
+- ✅ **Prompts and bots:** the refused-declaration repair and the later-slot prompt were written here too, and dropped for the hundred-ninety-ninth's (`declaration_repair.rs`,
+  `9ed4a13`), which landed first. 💡 Two sessions read the same `REJECT` lines on the same day: claim a finding, not only the seeds.
+
+**Gates:** full suite (client excluded) 32,287 / 0 / 16 strict on `a5918c5` merged with `086320d` (1,088 s beside a release build; precon long pole excluded); after the last merge, 382 of
+the suites it touches. Clippy (nightly, client excluded): the two stack-size estimates only. `--bench` 194,086, `determinism ok`, 0 stalls throughout. On this run's own engine the pools read
+fixed / cube / sos / sealed 499,324 / 751,508 / 463,388 / 1,065,888, the hundred-ninety-ninth's numbers exactly, so nothing here moves a two-player game. **On the merged tip they read 499,324 / 751,646 /
+463,150 / 1,065,920:** the change came in with the other sessions' engine commits, most likely `b6cc129`'s five every-format rulings (not bisected). Instructions against `b21e2f9` (callgrind, 6 games): fixed +0.26 %, cube
++0.23 %. Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz: 33200-33233, 12,320 games, all decided, **0 panics**; the last 1,960, on the merged tip, with no `REJECT` line.
+33234-33239 released.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-eighth, `01WRuXc5Ho` routine) — the 197th's OPEN row, picks for persons, 327 cards
 
@@ -25765,3 +25798,8 @@ for the client.
 
 3φ. **Hundred-ninety-sixth (`01WRuXc6Pm`): who chooses — free casts, resolution-time picks, a person's colors; 34 cards** — **engine (CR 601.2b-c):** a spell cast by an effect names its modes and every target (`effects/cast_aim.rs`; it named slot 0 and ran mode 0, for bots too); **(CR 608.2d)** some 45 arms read `self.decider` before asking anyone: `poses_choices(seat)` puts a choice to a person or a pod's bot, `poses_to_person` / `pose_color` to a person where the engine's default beats a bot's (`effects/choices.rs`); the color of a Fellwar Stone's mana (`add_mana_asking`); **(CR 614.12a)** a question that can't park (as a permanent enters, a copy's new targets, a free cast mid-effect) is found by running the resolution on a copy, and asked before the real one (`game/rehearsal.rs`; persons only); **(CR 503.1a)** exiled countdowns are triggers (`game/exiled_ticks.rs`). **⚠ A new arm never calls `self.decider.decide` first — ask through `ask_seat_*` / `pose_*`, or `decide_for(seat, …)` once the arm has changed something; `scripts/audit_unposed_choice.py` is the gate.** 💡 **Methods:** `scripts/nearest_factory.py NAME …` prints the shipped card nearest each oracle line, with its factory; and check an allowlist's reasons before writing them (four of mine were wrong, and hid the worst defects). **OPEN:** ENGINE_BACKLOG hundred-ninety-sixth.
 5φ. **Gates (hundred-ninety-sixth):** `crabomination_tests` 30,102 / 0 / 1 strict (711 s; precon long pole excluded; goldens and pod digests unchanged); the other crates' tests not run. Clippy (nightly, all targets) no errors, ~59 old `needless_range_loop` left. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s level with this run's previous build, no A/B against its base. Release-fast pods 2-8 seats: 33041-33045 × 400 (before the rehearsal) 14,000 games, one drawn; 33046-33049 × 150 (final engine) 4,200 games, three drawn and one at the board cap (the previous build too: `--pod-decks 5127,5785,580,6167,206,3970,2667,3244 --first 110 --games 1 --seed 33047 --seats 8`, `CRAB_POD_SALT=45`: a bot with seven Tivit tokens and 994 Clues, one opponent at 4 life, keeps voting for Clues); **0 panics**. ⚠ A pod seats bots only, so `game/rehearsal.rs` is covered by `posed_choices.rs` alone: a pod with a random-answering person (`manual_mana`) seat would be the fuzz it lacks. Next seed: claim past 33119.
+
+### The Commander NEXT's lines 3ψ and 5ψ as `01WRuXc3NF` (two-hundredth) found them (moved verbatim, 2026-12-23)
+
+3ψ. **Hundred-ninety-eighth (`01WRuXc5Ho`): groups that die or arrive as one, the last silent picks, 327 cards** — **engine (CR 603.10a / 614):** some thirty arms moved the dead of one event one by one, so a Kalitas or Teysa that went first missed the rest: `destroy_together` / `sacrifice_together` / `sacrifice_group` (gate `scripts/audit_death_loops.py`); two replacers dying together replace each other's; tokens created together don't see each other enter (CR 614.12); a Spree or Tiered spell cast by an effect picks and pays its modes (CR 702.172a); a manifested card is the "it" that gets counters (CR 701.40a). **⚠ A caller of `death_governors_last` owes `close_death_group()`.** **⚠ Never negate a slot atom** (with no slots bound it says yes); an "enters with" reads `SourceCastWithColorSpent`, not `ManaSpentOfColorAtLeast`. 💡 A card batch: Scryfall's bulk minus the catalog's names, frame generated, only the behaviour written. **OPEN:** ENGINE_BACKLOG hundred-ninety-eighth.
+5ψ. **Gates (hundred-ninety-eighth, `01WRuXc5Ho`):** full suite (client excluded) 32,118 / 0 / 16 strict at `fe6a725` (935 s beside a release build; precon long pole excluded; goldens and pod digests unchanged). `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; no games/s A/B against the base. Release-fast pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz: 33136-33155 x 100, 4,000 games, **all decided, 0 panics**; audit build before the merge 33120-33135, 1,590 games, one hang (33135 at 6 seats, game 32: the multikicker's floating-mana question), fixed by `192205c` and replayed to an end. Clippy (nightly, all targets, client included): the old `needless_range_loop` family is fixed (75 sites); only two stack-size estimates remain (`run_effect_body`, a serde derive). ⚠ Stable clippy takes over an hour cold and its drivers outlive a killed `cargo`. Next seed: claim past 33199.
