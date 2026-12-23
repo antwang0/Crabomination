@@ -335,6 +335,7 @@ pub fn pyre_of_heroes() -> CardDefinition {
             tap_cost: true,
             mana_cost: cost(&[generic(2)]),
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Search {
                 who: PlayerRef::You,

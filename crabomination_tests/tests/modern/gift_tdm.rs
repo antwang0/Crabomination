@@ -3459,7 +3459,7 @@ fn yavimaya_granger_fetches_a_basic_land() {
     let id = g.add_card_to_battlefield(0, catalog::yavimaya_granger());
     g.fire_self_etb_triggers(id, 0);
     drain_stack(&mut g);
-    assert!(g.players[0].hand.iter().any(|c| c.id == forest), "fetched a Forest to hand");
+    assert!(g.battlefield_find(forest).is_some_and(|c| c.tapped), "onto the battlefield, tapped");
 }
 
 #[test]

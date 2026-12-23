@@ -2790,6 +2790,16 @@ pub struct PreventionShield {
     /// unbudgeted shield that lets this much through. 0 = prevent it all.
     #[serde(default)]
     pub all_but: u32,
+    /// Soaks only damage dealt by creatures with flying (Scarecrow).
+    #[serde(default)]
+    pub from_flying: bool,
+    /// Judgment of Alexander — for each creature whose damage this shield soaks, the seat's commander creatures each
+    /// deal damage equal to their power to it: a trigger of this card.
+    #[serde(default)]
+    pub commanders_answer: Option<crate::card::CardId>,
+    /// `reflect_by`'s damage goes to this player instead (Divine Deflection aimed at one).
+    #[serde(default)]
+    pub reflect_to_player: Option<usize>,
     /// "The next time it would deal combat damage" (Forcefield): soaks only
     /// combat damage (CR 510.2).
     #[serde(default)]
@@ -2842,7 +2852,7 @@ impl PreventedSource {
 }
 
 /// CR 614 — "until end of turn, if a player taps a land for mana, it produces
-/// `output` instead of any other type and amount" (Pale Moon, Harvest Mage).
+/// `output` instead" (Pale Moon, Harvest Mage).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LandManaReplacement {
     /// Only this seat's land taps are replaced ("if **you** tap a land");
@@ -2865,10 +2875,21 @@ pub struct LandManaReplacement {
     pub land_type: Option<crate::card::LandType>,
 }
 
+impl LandManaReplacement {
+    /// Does it replace `player`'s tap of `land`, the land type aside?
+    pub(crate) fn applies_to(&self, land: &crate::card::CardInstance, player: usize) -> bool {
+        self.who.is_none_or(|w| w == player)
+            && !(self.nonbasic_only && land.definition.is_basic())
+            && self.land.is_none_or(|id| id == land.id)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LandManaOutput {
-    /// One colorless mana (Pale Moon).
+    /// Colorless mana "instead of any other type": the amount is kept (Pale Moon).
     Colorless,
+    /// Colorless mana instead of mana of this color only (Quarum Trench Gnomes).
+    ColorlessForColor(crate::mana::Color),
     /// One mana of a color the tapping player picks (Harvest Mage).
     ColorOfChoice,
 }

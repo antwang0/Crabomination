@@ -1333,7 +1333,7 @@ pub fn that_which_was_taken() -> CardDefinition {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
             effect: Effect::AddCounter {
-                what: target_filtered(R::OtherThanSource),
+                what: target_filtered(R::Permanent.and(R::OtherThanSource)),
                 kind: CounterType::Divinity,
                 amount: Value::ONE,
             },

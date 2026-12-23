@@ -570,13 +570,13 @@ pub fn leonin_battlemage() -> CardDefinition {
             },
             ..Default::default()
         }],
-        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::MayDo {
-            description: "Untap Leonin Battlemage".into(),
-            body: Box::new(Effect::Untap {
-                what: Selector::This,
-                up_to: None,
-            }),
-        })],
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::SpellCast, crate::card::EventScope::YourControl),
+            effect: Effect::MayDo {
+                description: "Untap Leonin Battlemage".into(),
+                body: Box::new(Effect::Untap { what: Selector::This, up_to: None }),
+            },
+        }],
         ..creature(
             "Leonin Battlemage",
             cost(&[generic(3), w()]),
@@ -662,6 +662,7 @@ pub fn krark_clan_stoker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: crate::effect::shortcut::add_mana(vec![Color::Red, Color::Red]),
             ..Default::default()
@@ -683,6 +684,7 @@ pub fn slobad_goblin_tinkerer() -> CardDefinition {
     CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Artifact),
@@ -887,6 +889,7 @@ pub fn spawning_pit() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,

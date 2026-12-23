@@ -466,7 +466,7 @@ pub fn wall_of_corpses() -> CardDefinition {
             mana_cost: cost(&[b()]),
             sac_cost: true,
             effect: Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::IsAttacking)),
+                what: target_filtered(R::Creature.and(R::BlockedBySourceNowOrAsItLeft)),
             },
             ..Default::default()
         }],
@@ -515,6 +515,7 @@ pub fn uktabi_wildcats() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
@@ -867,15 +868,24 @@ pub fn painful_memories() -> CardDefinition {
 
 /// Ether Well — {3}{U}: stack a creature (a red one may be bottomed instead).
 pub fn ether_well() -> CardDefinition {
+    let put = |pos| {
+        Box::new(Effect::Move {
+            what: target_filtered(R::Creature),
+            to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos },
+        })
+    };
+    let top = || put(crate::effect::LibraryPosition::Top);
     instant(
         "Ether Well",
         cost(&[generic(3), u()]),
-        Effect::Move {
-            what: target_filtered(R::Creature),
-            to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                pos: crate::effect::LibraryPosition::Top,
-            },
+        Effect::If {
+            cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::HasColor(Color::Red) },
+            then: Box::new(Effect::MayDoElse {
+                description: "Put it on the bottom of its owner's library instead?".into(),
+                body: put(crate::effect::LibraryPosition::Bottom),
+                else_: top(),
+            }),
+            else_: top(),
         },
     )
 }

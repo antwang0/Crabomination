@@ -185,3 +185,94 @@ fn cr_701_19_a_stripped_mossbridge_troll_doesnt_regenerate() {
         assert_eq!(g.battlefield_find(troll).is_none(), stripped, "stripped: {stripped}");
     }
 }
+
+/// CR 704.3 — state-based actions wait for a player to receive priority. A copy of a legend that enters with a counter
+/// (or gets one) used to meet the legend rule before the effect that made it was done.
+#[test]
+fn cr_704_3_the_legend_rule_waits_for_the_resolution_to_end() {
+    use crabomination::card::{CounterType, SelectionRequirement as R};
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value, shortcut::token_copy_of};
+    use crabomination::game::effects::EffectContext;
+    for def in [catalog::isamaru_hound_of_konda(), catalog::denry_klin_editor_in_chief()] {
+        let mut g = multi_player_game(3);
+        let name = def.name;
+        let model = g.add_card_to_battlefield(0, def);
+        let of_that_name = Selector::EachPermanent(R::HasName(name.into()));
+        let body = Effect::Seq(vec![
+            token_copy_of(PlayerRef::You, Value::ONE, Selector::This),
+            Effect::AddCounter { what: Selector::LastCreatedToken, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+            Effect::GainLife { who: Selector::You, amount: Value::CountOf(std::sync::Arc::new(of_that_name)) },
+        ]);
+        let life = g.players[0].life;
+        g.resolve_effect(&body, &EffectContext::for_ability(model, 0, None)).unwrap();
+        assert_eq!(g.players[0].life, life + 2, "{name}: both are there as it resolves");
+        g.check_state_based_actions();
+        assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == name).count(), 1, "{name}: then one is");
+    }
+}
+
+/// CR 701.21a / 603.2 — a creature sacrificed to cast a spell dies as any other does: a "whenever a creature dies" and a
+/// "whenever you sacrifice a creature" each hear it once, whatever the cost is called (emerge, offering, bargain,
+/// "rather than pay").
+#[test]
+fn cr_701_21_a_creature_sacrificed_to_a_cost_is_heard() {
+    let alternative = |card_id| GameAction::CastSpellAlternative {
+        card_id,
+        pitch_card: None,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    for (spell, fodder) in [
+        (catalog::wretched_gryff(), catalog::grizzly_bears()),
+        (catalog::patron_of_the_akki(), catalog::goblin_instigator()),
+        (catalog::dark_triumph(), catalog::grizzly_bears()),
+        (catalog::torch_the_tower(), catalog::ornithopter()),
+    ] {
+        let name = spell.name;
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::swamp());
+        let theirs = g.add_card_to_battlefield(1, catalog::blood_artist());
+        let fodder = g.add_card_to_battlefield(0, fodder);
+        let spell = g.add_card_to_hand(0, spell);
+        for c in crabomination::mana::Color::ALL {
+            g.players[0].mana_pool.add(c, 9);
+        }
+        let action = if name == "Torch the Tower" {
+            GameAction::CastSpellBargain {
+                card_id: spell,
+                sacrifice: Some(fodder),
+                target: Some(Target::Permanent(theirs)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            }
+        } else {
+            alternative(spell)
+        };
+        let events = g.perform_action(action).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert!(g.battlefield_find(fodder).is_none(), "{name}");
+        let heard = |f: fn(&GameEvent, CardId) -> bool| events.iter().filter(|e| f(e, fodder)).count();
+        let died = heard(|e, id| matches!(e, GameEvent::CreatureDied { card_id } if *card_id == id));
+        let sacrificed = heard(|e, id| matches!(e, GameEvent::CreatureSacrificed { card_id, .. } if *card_id == id));
+        assert_eq!((sacrificed, died), (1, 1), "{name}");
+        drain_stack(&mut g);
+        assert_eq!(g.players[1].life, 21, "{name}: Blood Artist heard it once");
+    }
+}
+
+/// CR 714.4 / 701.21a — a creature Saga sacrificed after its last chapter dies, once.
+#[test]
+fn cr_714_4_a_creature_saga_dies_of_its_last_chapter() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::blood_artist());
+    let saga = g.add_card_to_battlefield(0, catalog::summon_valefor());
+    let last = g.battlefield_find(saga).unwrap().definition.saga_chapters.iter().map(|(n, _)| *n).max().unwrap();
+    let kind = crabomination::card::CounterType::Lore;
+    g.battlefield_find_mut(saga).unwrap().add_counters(kind, last);
+    let events = g.check_state_based_actions();
+    let died = events.iter().filter(|e| matches!(e, GameEvent::CreatureDied { card_id } if *card_id == saga)).count();
+    assert!(g.battlefield_find(saga).is_none());
+    assert_eq!(died, 1);
+}

@@ -95,6 +95,7 @@ pub fn olivia_opulent_outlaw() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 2)),
             sorcery_speed: true,
             effect: Effect::AddCounter {

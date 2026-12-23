@@ -672,7 +672,7 @@ pub fn reflect_damage() -> CardDefinition {
     instant(
         "Reflect Damage",
         cost(&[generic(3), r(), w()]),
-        Effect::PreventNextEventFromChosenSourceAnywhere { what: None, reflect: true },
+        Effect::PreventNextEventFromChosenSourceAnywhere { what: None, reflect: true, filter: None },
     )
 }
 

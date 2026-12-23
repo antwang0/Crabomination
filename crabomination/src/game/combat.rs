@@ -7335,6 +7335,12 @@ impl GameState {
         if min_b <= 1 {
             return true;
         }
+        // Two or more, and "no more than one" (a menace Jaheira under a Lure
+        // and an Alpha Authority): no legal block, so no declaration, the
+        // empty one included, would have passed (6-seat pod, seed 33406).
+        if acp.keywords().has_kw(&Keyword::CantBeBlockedByMoreThanOne) {
+            return false;
+        }
         // CR 506.2 / 509.1c — a block cap (Silent Arbiter) with fewer free
         // slots than the count needs leaves the requirement no legal form
         // (must-be-blocked menace Jon Irenicus, 7-seat pod, seed 806097).

@@ -1086,7 +1086,7 @@ pub fn zealot_of_the_god_pharaoh() -> CardDefinition {
             effect: deal(
                 2,
                 target_filtered(
-                    SelectionRequirement::Player.or(SelectionRequirement::Planeswalker),
+                    SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker),
                 ),
             ),
             ..Default::default()
@@ -5926,6 +5926,7 @@ pub fn slobad_iron_goblin() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

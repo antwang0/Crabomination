@@ -764,6 +764,7 @@ pub fn angelic_voices() -> CardDefinition {
 pub fn horror_of_horrors() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land.and(R::HasLandType(LandType::Swamp)), 1)),
             effect: Effect::Regenerate {
                 what: target_filtered(R::Creature.and(R::HasColor(Color::Black))),

@@ -652,6 +652,7 @@ pub fn castle_doom() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Artifact, 1)),
                 sorcery_speed: true,
                 effect: make(doombot()),

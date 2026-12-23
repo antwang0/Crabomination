@@ -570,6 +570,7 @@ pub fn soldevi_machinist() -> CardDefinition {
 pub fn caribou_range() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken.and(kind(CreatureType::Caribou)), 1)),
             ..act(cost(&[]), gain(1))
         }],
@@ -3056,10 +3057,12 @@ pub fn valleymaker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Mountain), 1)),
                 ..tap_act(cost(&[]), dmg(tgt(R::Creature), n(3)))
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
                 ..tap_act(
                     cost(&[]),
@@ -4331,6 +4334,7 @@ pub fn tourachs_gate() -> CardDefinition {
         ]))],
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((kind(CreatureType::Thrull), 1)),
                 ..act(cost(&[]), put(Selector::This, CounterType::Time, 3))
             },
@@ -4356,6 +4360,7 @@ pub fn tourachs_gate() -> CardDefinition {
 pub fn fiery_bombardment() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             ..act(
                 cost(&[generic(2)]),

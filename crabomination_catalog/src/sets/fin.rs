@@ -3123,6 +3123,7 @@ pub fn the_gold_saucer() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(3)]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::Artifact, 2)),
                 effect: Effect::Draw {
                     who: Selector::You,

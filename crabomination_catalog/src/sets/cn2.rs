@@ -169,7 +169,7 @@ pub fn protector_of_the_crown() -> CardDefinition {
         triggered_abilities: vec![etb_monarch()],
         static_abilities: vec![StaticAbility {
             description: "All damage that would be dealt to you is dealt to this creature instead.",
-            effect: StaticEffect::RedirectDamageToSelf,
+            effect: StaticEffect::RedirectControllerDamageToSelf,
         }],
         ..creature(
             "Protector of the Crown",

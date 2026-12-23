@@ -295,6 +295,7 @@ pub fn kukemssa_serpent() -> CardDefinition {
         )))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
             effect: Effect::BecomeBasicLand {
                 what: target_filtered(R::Land.and(R::ControlledByOpponent)),

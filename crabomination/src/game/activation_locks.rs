@@ -4,10 +4,33 @@
 //! (hand sources). `activate_ability_inner` keeps its own copy of each gate.
 
 use super::{GameError, GameState};
-use crate::card::{CardId, CardType, Keyword, KeywordSlice};
+use crate::card::{CardId, CardInstance, CardType, Keyword, KeywordSlice};
 use crate::effect::StaticEffect;
 
 impl GameState {
+    /// CR 605.1a — does `src`'s live static `e` stop every activated ability of the
+    /// permanent `c`, mana abilities too, for its controller? What the mana
+    /// walkers leave out (`GrantScan::locked`), so the payer and the bot count
+    /// no source `activate_ability` refuses.
+    pub(crate) fn static_locks_mana_of(&self, src: &CardInstance, e: &StaticEffect, c: &CardInstance) -> bool {
+        let is = |t: CardType| self.computed_has_card_type(c, t);
+        let theirs = || !self.same_team(src.controller, c.controller);
+        match e {
+            StaticEffect::NamedSourcesAbilitiesCantBeActivatedInclMana => src
+                .cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(c.battlefield_name(), n))),
+            StaticEffect::ArtifactActivatedAbilitiesLockedInclMana => is(CardType::Artifact),
+            StaticEffect::CreatureActivatedAbilitiesLockedInclMana => self.computed_is_creature(c),
+            StaticEffect::OpponentsCantActivateArtifactAbilities => theirs() && is(CardType::Artifact),
+            StaticEffect::OpponentsCreatureAbilitiesLocked => theirs() && self.computed_is_creature(c),
+            StaticEffect::OpponentsCantActDuringYourTurn => {
+                self.on_active_team(src.controller)
+                    && !self.on_active_team(c.controller)
+                    && [CardType::Artifact, CardType::Creature, CardType::Enchantment].into_iter().any(is)
+            }
+            _ => false,
+        }
+    }
+
     /// `Err` when seat `p` can't activate a non-mana ability of `source` (on
     /// the battlefield, or a card in `p`'s hand) because of a lock: the
     /// seat's own (Abeyance, Sen Triplets, Overwhelming Splendor, Hand to

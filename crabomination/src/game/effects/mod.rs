@@ -146,6 +146,7 @@ mod politics;
 mod targeting;
 mod life_rounds;
 mod chosen_losses;
+mod shields;
 mod single_card_verbs;
 /// The target enumerator's call-site census — see
 /// [`targeting::call_site_census`]. Re-exported for `bot_ladder` under the
@@ -14252,7 +14253,9 @@ impl GameState {
             // Deep Water — every land this player taps for mana this turn
             // produces the named colour instead.
             Effect::YourLandsProduceColorThisTurn(color) => {
-                self.players[ctx.controller].lands_produce_color_this_turn = Some(*color);
+                let pl = &mut self.players[ctx.controller];
+                pl.lands_produce_color_this_turn = Some(*color);
+                pl.lands_produce_color_spares_colorless = false;
                 Ok(())
             }
 
@@ -14265,6 +14268,7 @@ impl GameState {
                 let Some(color) = self.pose_color(&theirs, &Color::ALL, want, effect) else { return Ok(()) };
                 for p in self.players.iter_mut() {
                     p.lands_produce_color_this_turn = Some(color);
+                    p.lands_produce_color_spares_colorless = true;
                 }
                 Ok(())
             }
@@ -15141,6 +15145,7 @@ impl GameState {
                     let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                     p
                 };
+                let whole_pool = pool;
                 // Unwrap a spend-restriction wrapper. The inner payload
                 // resolves exactly as normal; each colored pip it produces
                 // is tagged with `restriction` so `pay_for_spell` can gate
@@ -15245,115 +15250,31 @@ impl GameState {
                 // 26255) pushed millions and took the process past 6 GB.
                 const MANA_EVENT_CAP: u32 = crate::player::SCALE_CEILING as u32;
                 let unit_events = |n: u32| n.min(MANA_EVENT_CAP);
-                // One "is the source a land" lookup and one fused static walk for
-                // the three land-tap replacements below, and the walk runs only
-                // for a land source on a board whose mana-static lane carries a
-                // replacer (`LAND_MANA_REPLACER`; PERF `(-205)`).
-                let (src_is_land, src_is_basic) =
-                    match ctx.source.and_then(|s| self.battlefield_find(s)) {
-                        Some(c) => (c.definition.is_land(), c.definition.is_basic()),
-                        None => (false, false),
-                    };
-                let (contaminate, pulse) = if src_is_land && self.board_has_mana_static() {
-                    let (mut contaminate, mut pulse) = (None, None);
-                    for c in self.battlefield.iter() {
-                        for sa in self.live_statics(c) {
-                            match sa.effect {
-                                crate::effect::StaticEffect::LandsProduceColorInstead(col)
-                                    if contaminate.is_none() =>
-                                {
-                                    contaminate = Some(col);
-                                }
-                                // Scoped to the static's controller, so an
-                                // opponent's basics are untouched; a source
-                                // with no chosen colour does not claim the
-                                // slot, matching the `find_map` this replaces.
-                                crate::effect::StaticEffect::YourBasicLandsProduceChosenColorInstead
-                                    if pulse.is_none() && c.controller == p =>
-                                {
-                                    pulse = c.chosen_color;
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                    (contaminate, pulse)
-                } else {
-                    (None, None)
-                };
-                // Contamination — "if a land is tapped for mana, it produces
-                // [color] instead of any other type and amount." Replaces the
-                // whole payload for a land source.
-                if src_is_land
-                    // Deep Water — the turn-scoped, controller-scoped twin.
-                    && let Some(color) =
-                        contaminate.or(self.players[p].lands_produce_color_this_turn)
+                // CR 614 — what a land tapped for mana makes instead, a sacrificed one
+                // included. The walks run only on a board whose mana-static lane
+                // carries a replacer (`LAND_MANA_REPLACER`; PERF `(-205)`).
+                if let Some(land) =
+                    ctx.source.and_then(|s| self.source_or_last_known(s)).filter(|c| c.definition.is_land())
                 {
-                    add_one(self, p, color);
-                    events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
-                    return Ok(());
-                }
-                // CR 605 — Pulse of Llanowar: your *basic* lands produce the
-                // enchantment's chosen colour instead.
-                if src_is_land
-                    && src_is_basic
-                    && let Some(color) = pulse
-                {
-                    add_one(self, p, color);
-                    events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
-                    return Ok(());
-                }
-                // CR 614 — the turn-scoped land-tap replacements (Pale Moon,
-                // Harvest Mage). Same "instead of any other type and amount"
-                // shape as Contamination, but installed by a spell.
-                if src_is_land {
-                    let basic = src_is_basic;
-                    let out = self
-                        .land_mana_replacements_this_turn
-                        .iter()
-                        .find(|r| {
-                            r.who.is_none_or(|w| w == p)
-                                && !(r.nonbasic_only && basic)
-                                && r.land.is_none_or(|id| Some(id) == ctx.source)
-                                && r.land_type.is_none_or(|lt| {
-                                    ctx.source.is_some_and(|s| {
-                                        self.evaluate_requirement_static(
-                                            &crate::card::SelectionRequirement::HasLandType(lt),
-                                            &Target::Permanent(s),
-                                            p,
-                                            None,
-                                        )
-                                    })
-                                })
-                        })
-                        .map(|r| r.output);
-                    if let Some(out) = out {
-                        match out {
-                            crate::game::types::LandManaOutput::Colorless => {
-                                self.players[p].mana_pool.add_colorless(mult);
-                                events.push(GameEvent::ColorlessManaAdded {
-                                    player: p,
-                                    source: ctx.source,
-                                });
-                            }
-                            crate::game::types::LandManaOutput::ColorOfChoice => {
-                                let legal = vec![
-                                    Color::White,
-                                    Color::Blue,
-                                    Color::Black,
-                                    Color::Red,
-                                    Color::Green,
-                                ];
-                                let color = self.chosen_mana_color(p, &legal, ctx.source);
-                                add_one(self, p, color);
-                                events.push(GameEvent::ManaAdded {
-                                    player: p,
-                                    color,
-                                    source: ctx.source,
-                                });
-                            }
-                        }
+                    // Contamination — "instead of any other type and amount".
+                    if let Some(color) = self.contaminated_land_color() {
+                        add_one(self, p, color);
+                        events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
                         return Ok(());
+                    }
+                    // Harvest Mage — one mana of your choice, whatever the amount.
+                    if self.land_mana_replacements_this_turn.iter().any(|r| {
+                        r.output == crate::game::types::LandManaOutput::ColorOfChoice && r.applies_to(land, p)
+                    }) {
+                        let color = self.chosen_mana_color(p, &Color::ALL, ctx.source);
+                        add_one(self, p, color);
+                        events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
+                        return Ok(());
+                    }
+                    if let Some(swap) = self.land_mana_swap(land, p)
+                        && !self.scratch.land_mana_retyping
+                    {
+                        return self.add_land_mana_retyped(whole_pool, p, swap, ctx, events);
                     }
                 }
                 match pool {
@@ -18759,6 +18680,11 @@ impl GameState {
                     };
                     let (id, mv) = (card.id, card.definition.cost.cmc());
                     self.last_revealed_from_hand = Some((id, mv));
+                    // CR 701.20a — a revealed card is shown to every player.
+                    let all = (0..self.players.len()).fold(0, |m, s| m | crate::card::seat_bit(s));
+                    if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == id) {
+                        c.known_to |= all;
+                    }
                 }
                 Ok(())
             }
@@ -34036,9 +33962,9 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ReplaceTargetLandManaWithColorless { what } => {
+            Effect::ReplaceTargetLandManaWithColorless { what, color } => {
                 // CR 614 — "if target land is tapped for mana, it produces
-                // colorless instead" (Quarum Trench Gnomes). Indefinite, so it
+                // colorless instead of [color]" (Quarum Trench Gnomes). Indefinite, so it
                 // sits out the cleanup sweep.
                 use crate::game::types::{LandManaOutput, LandManaReplacement};
                 for ent in self.resolve_selector(what, ctx) {
@@ -34049,7 +33975,7 @@ impl GameState {
                         land: Some(id),
                         land_type: None,
                         indefinite: true,
-                        output: LandManaOutput::Colorless,
+                        output: LandManaOutput::ColorlessForColor(*color),
                     });
                 }
                 Ok(())
@@ -35707,6 +35633,13 @@ impl GameState {
             }
             Effect::LoreChain { who, cost } => self.lore_chain(who, cost, ctx, events, effect),
             Effect::ReorderGraveyard => self.reorder_graveyard(ctx, effect),
+            Effect::ShieldYouThisTurn { from_flying, from_opponents, commanders_answer } => {
+                self.shield_you_this_turn(*from_flying, *from_opponents, *commanders_answer, ctx)
+            }
+            Effect::ShieldTeamDealing { amount, to } => self.shield_team_dealing(amount, to, ctx),
+            Effect::BearYourCreaturesDamage { what } => self.bear_your_creatures_damage(what, ctx),
+            Effect::NoteCountersBefore { kind } => self.note_counters_before(*kind),
+            Effect::RemoveNewCountersAtNextCleanup { kind } => self.remove_new_counters_at_next_cleanup(*kind, ctx),
             Effect::EachPlayerExilesPermanentsOrHand { count } => {
                 self.each_player_exiles_permanents_or_hand(count, ctx, events, effect)
             }
@@ -42362,11 +42295,15 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::LureCreaturesToSourceNextTurn { who } => {
+            Effect::LureCreaturesToSourceNextTurn { who, to_you } => {
                 let Some(src) = ctx.source else { return Ok(()) };
                 let turn = self.turn_number;
                 for e in self.resolve_selector(who, ctx) {
                     if let EntityRef::Player(p) = e {
+                        if *to_you {
+                            self.players[p].taunted_by = Some((ctx.controller, turn));
+                            continue;
+                        }
                         self.players[p].attack_lure = Some((src, turn));
                     }
                 }
@@ -44142,7 +44079,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PreventNextEventFromChosenSourceAnywhere { what, reflect } => {
+            Effect::PreventNextEventFromChosenSourceAnywhere { what, reflect, filter } => {
                 // CR 615.7 — Martyr's Cause. One floating shield keyed to the
                 // chosen source; the first damage event it deals to anything is
                 // soaked whole.
@@ -44152,7 +44089,7 @@ impl GameState {
                         .into_iter()
                         .find_map(|e| e.as_permanent_id()),
                     None => self.choose_damage_prevention_source(
-                        &crate::card::SelectionRequirement::Any,
+                        filter.as_ref().unwrap_or(&crate::card::SelectionRequirement::Any),
                         ctx,
                         effect,
                     ),
@@ -44524,6 +44461,7 @@ impl GameState {
             }
 
             Effect::PreventNextDamage { target, amount }
+            | Effect::PreventNextCombatDamage { target, amount }
             | Effect::PreventNextDamageWithCounters { target, amount, .. } => {
                 // CR 615.7 — push a "prevent the next N damage to target"
                 // shield consumed by `apply_prevention_shields`.
@@ -44544,6 +44482,7 @@ impl GameState {
                             counters_on_target: counters,
                             counter_kind,
                             counters_at_end_step,
+                            combat_only: matches!(effect, Effect::PreventNextCombatDamage { .. }),
                             ..Default::default()
                         });
                     }
@@ -48458,23 +48397,8 @@ impl GameState {
                         EntityRef::Player(p) => Some(p),
                         _ => None,
                     });
-                // CR 104.3d — a player who can't win isn't awarded the win,
-                // and opponents who can't lose stay in the game.
-                if let Some(w) = winner
-                    && !self.player_cant_win_game(w)
-                {
-                    for idx in 0..self.players.len() {
-                        if idx != w && !self.player_cant_lose_game(idx) {
-                            self.players[idx].eliminated = true;
-                            self.players[idx]
-                                .loss_cause
-                                .get_or_insert(crate::player::LossCause::Other);
-                        }
-                    }
-                    // CR 104.2a — the win is immediate, not the next sweep's;
-                    // with a seat that can't lose still in, CR 800.4a's leave
-                    // pass is too.
-                    self.settle_then_sweep_mid_resolution(events);
+                if let Some(w) = winner {
+                    self.award_win(w, events);
                 }
                 Ok(())
             }
@@ -48498,18 +48422,7 @@ impl GameState {
                     .map(|(i, _)| i)
                     .collect();
                 match leaders.as_slice() {
-                    [w] if !self.player_cant_win_game(*w) => {
-                        for idx in 0..self.players.len() {
-                            if idx != *w && !self.player_cant_lose_game(idx) {
-                                self.players[idx].eliminated = true;
-                                self.players[idx]
-                                    .loss_cause
-                                    .get_or_insert(crate::player::LossCause::Other);
-                            }
-                        }
-                        self.settle_then_sweep_mid_resolution(events);
-                    }
-                    [_] => {}
+                    [w] => self.award_win(*w, events),
                     _ => self.game_over = Some(None),
                 }
                 Ok(())

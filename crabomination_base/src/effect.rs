@@ -2072,6 +2072,8 @@ pub enum Predicate {
     SourceAttackedThisTurn,
     /// The source attacked a battle this turn (War Historian).
     SourceAttackedBattleThisTurn,
+    /// The source was sacrificed to cast a spell for its emerge cost this turn (Foul Emissary; CR 702.119).
+    SourceSacrificedToEmerge,
     /// The top of the stack is an ability with one target, the source (Agrus Kos,
     /// Eternal Soldier), asked as it is announced.
     AbilityOnStackTargetsOnlySource,
@@ -6826,7 +6828,8 @@ pub enum Effect {
     },
     /// CR 614 — "if target land is tapped for mana, it produces colorless mana
     /// instead", indefinitely (Quarum Trench Gnomes).
-    ReplaceTargetLandManaWithColorless { what: Selector },
+    /// Only its `color` mana changes, whatever the amount.
+    ReplaceTargetLandManaWithColorless { what: Selector, color: Color },
     /// CR 615 — Silhouette: this turn, prevent damage to it from a source caused
     /// by a spell or ability that targets it.
     PreventTargetingDamageThisTurn { what: Selector },
@@ -7669,6 +7672,7 @@ pub enum Effect {
     YourLandsProduceColorThisTurn(crate::mana::Color),
     /// Hall of Gemstone: a chosen color for every land tapped for mana this turn,
     /// for every seat — global `YourLandsProduceColorThisTurn`.
+    /// Only colored mana changes ("instead of any other color").
     AllLandsProduceChosenColorThisTurn { chooser: PlayerRef },
     /// "Each player may discard up to `max` cards. This deals damage to each
     /// player equal to `max` minus the number they discarded" (Mind Bomb).
@@ -11517,6 +11521,9 @@ pub enum Effect {
         /// simply preventing.
         #[serde(default)]
         reflect: bool,
+        /// Only such a source may be chosen ("a black source of your choice", Pilgrim of Virtue).
+        #[serde(default)]
+        filter: Option<SelectionRequirement>,
     },
     /// "Creatures `what` gain protection from the colors of `of` until
     /// `duration`" (Samite Elder). Reads the live colors of the permanent(s)
@@ -11769,6 +11776,23 @@ pub enum Effect {
     /// CR 615 — prevent all damage to you this turn (Selfless Squire), emitting
     /// `GameEvent::DamagePrevented` per prevention.
     PreventAllDamageToPlayerThisTurn { who: PlayerRef },
+    /// CR 615 — "Prevent all damage that would be dealt to you this turn by creatures with flying" (`from_flying`:
+    /// Scarecrow) or "by sources your opponents control" (`from_opponents`: Judgment of Alexander). `commanders_answer`:
+    /// "whenever damage from a creature is prevented this way, each commander creature you control deals damage equal
+    /// to its power to that creature."
+    ShieldYouThisTurn { from_flying: bool, from_opponents: bool, commanders_answer: bool },
+    /// CR 615.7 — "Prevent the next `amount` damage that would be dealt to you and/or permanents you control this
+    /// turn. If damage is prevented this way, [this] deals that much damage to `to`" (Divine Deflection).
+    ShieldTeamDealing { amount: Value, to: Selector },
+    /// CR 614.9 — "Until your next turn, all damage that would be dealt to creatures you control is dealt to `what`
+    /// instead" (Ascent of the Worthy).
+    BearYourCreaturesDamage { what: Selector },
+    /// The first half of "for each +1/+1 counter you put on a creature this way, …" (Bounty of the Hunt): the counters
+    /// of `kind` on each permanent are noted before they are put.
+    NoteCountersBefore { kind: crate::card::CounterType },
+    /// The second half: "… remove a `kind` counter from that creature at the beginning of the next cleanup step", for
+    /// each one more than [`NoteCountersBefore`](Self::NoteCountersBefore) saw.
+    RemoveNewCountersAtNextCleanup { kind: crate::card::CounterType },
     /// CR 615 — "Until your next turn, prevent all damage that would be dealt
     /// to you" (Morningtide's Light): the player-scoped shield cleared as
     /// that player's next turn begins (`Player.all_damage_prevented_until_next_turn`).
@@ -11776,7 +11800,8 @@ pub enum Effect {
     /// CR 508.1d — "During `who`'s next turn, creatures that player controls
     /// attack [this] if able" (Gideon Jura's +2). Sets each resolved player's
     /// `attack_lure` to the source; the declaration enforces it.
-    LureCreaturesToSourceNextTurn { who: Selector },
+    /// `to_you`: they attack you instead (Taunt).
+    LureCreaturesToSourceNextTurn { who: Selector, #[serde(default)] to_you: bool },
     /// CR 508.1d — "During `who`'s next turn, each creature that player
     /// controls attacks if able" (Rowan Kenrith's +2): a requirement on the
     /// player, so a creature they get later is bound too.
@@ -11952,6 +11977,8 @@ pub enum Effect {
     /// CR 615.7 — prevent the next N damage to `target` this turn (Samite
     /// Healer): a per-target shield expiring at cleanup.
     PreventNextDamage { target: Selector, amount: Value },
+    /// `PreventNextDamage` against combat damage alone (Decorated Griffin).
+    PreventNextCombatDamage { target: Selector, amount: Value },
     /// Test of Faith: prevent the next N damage to `target` this turn, a +1/+1
     /// counter per point prevented (`counters_on_target`). `counter` overrides
     /// the kind (Sacred Boon's +0/+1).
@@ -13282,6 +13309,13 @@ pub fn static_effect_grants_activated(effect: &StaticEffect) -> bool {
         SE::GrantActivatedAbility { .. }
         | SE::ControlledHaveAbilitiesOfExiledWithSource { .. }
         | SE::ChosenPermanentAbilitiesCantBeActivated => true,
+        // The locks `grant_scan` notes for the mana walkers.
+        SE::NamedSourcesAbilitiesCantBeActivatedInclMana
+        | SE::ArtifactActivatedAbilitiesLockedInclMana
+        | SE::CreatureActivatedAbilitiesLockedInclMana
+        | SE::OpponentsCantActivateArtifactAbilities
+        | SE::OpponentsCreatureAbilitiesLocked
+        | SE::OpponentsCantActDuringYourTurn => true,
         SE::WhileClassLevelAtLeast { inner, .. }
         | SE::WhileYourTurn { inner }
         | SE::WhileNotYourTurn { inner }

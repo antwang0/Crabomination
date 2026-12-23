@@ -69,6 +69,7 @@ pub fn ezrim_agency_chief() -> CardDefinition {
         triggered_abilities: vec![etb(investigate(2))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.and(R::ControlledByYou), 1)),
             effect: Effect::ChooseMode(vec![
                 Effect::GrantKeyword {

@@ -891,6 +891,7 @@ pub fn skoa_embermage() -> CardDefinition {
         triggered_abilities: vec![etb(bolt())],
         activated_abilities: vec![ActivatedAbility {
             discard_cost: Some((R::HasName("Skoa, Embermage".to_string()), 1)),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Mountain), 2)),
             effect: bolt(),
             ..Default::default()

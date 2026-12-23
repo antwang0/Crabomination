@@ -990,6 +990,7 @@ pub fn clickslither() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 1)),
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
@@ -1654,6 +1655,7 @@ pub fn deathmark_prelate() -> CardDefinition {
             mana_cost: cost(&[generic(2), b()]),
             tap_cost: true,
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Zombie), 1)),
             effect: Effect::DestroyNoRegen {
                 what: target_filtered(
@@ -1694,6 +1696,7 @@ pub fn earthblighter() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 1)),
             effect: Effect::Destroy { what: target_filtered(R::Land) },
             ..Default::default()
@@ -1743,6 +1746,7 @@ pub fn goblin_clearcutter() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land.and(R::HasLandType(crate::card::LandType::Forest)), 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

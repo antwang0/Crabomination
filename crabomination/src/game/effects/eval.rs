@@ -3119,8 +3119,8 @@ impl GameState {
             Value::ChosenNumber => self.chosen_number_this_resolution as i32,
             Value::EmergeSacrificedToughness => ctx
                 .source
-                .and_then(|s| self.emerged_this_turn.iter().find(|(id, _)| *id == s))
-                .map_or(0, |(_, t)| *t),
+                .and_then(|s| self.emerged_this_turn.iter().find(|(id, ..)| *id == s))
+                .map_or(0, |(_, t, _)| *t),
             Value::ChosenNumberOfSource => ctx
                 .source
                 .and_then(|s| self.source_choices(s))
@@ -3672,8 +3672,11 @@ impl GameState {
                 .unwrap_or(0),
             Value::SquadCount => ctx
                 .source
-                .and_then(|s| self.battlefield_find(s))
-                .map(|c| c.squad_count as i32)
+                .and_then(|s| {
+                    let here = self.battlefield_find(s).map(|c| c.squad_count);
+                    here.or_else(|| self.resolving_spell(s).map(|c| c.squad_count))
+                })
+                .map(|n| n as i32)
                 .unwrap_or(0),
             // A permanent reads its own stamped count; a resolving spell
             // (Spell Contortion) reads the count threaded onto the context.
@@ -5130,6 +5133,9 @@ impl GameState {
                 .and_then(|cid| self.battlefield.find_by_id(cid))
                 .map(|c| c.attacked_this_turn)
                 .unwrap_or(false),
+            Predicate::SourceSacrificedToEmerge => {
+                ctx.source.is_some_and(|s| self.emerged_this_turn.iter().any(|(_, _, sac)| *sac == s))
+            }
             Predicate::SourceAttackedBattleThisTurn => {
                 ctx.source.is_some_and(|id| self.turn.battle_attackers_this_turn.contains(&id))
             }
@@ -5716,7 +5722,7 @@ impl GameState {
                     return false;
                 };
                 self.stack.iter().any(|si| match si {
-                    StackItem::Spell { card, .. } if card.id == cid => card.kicked,
+                    StackItem::Spell { card, .. } if card.id == cid => card.is_kicked_spell(),
                     _ => false,
                 })
             }
@@ -8912,7 +8918,7 @@ impl GameState {
                         self.battlefield_find(s).is_some_and(|m| m.crewed_by.contains(cid))
                     }),
                     R::SecondSpellCastThisTurn => {
-                        self.second_spell_this_turn == Some(*cid)
+                        self.players.iter().any(|p| p.cast_turns_second_spell == Some(*cid))
                             && self.stack.iter().any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == *cid))
                     }
                     R::SpellNoManaSpent => self.stack.iter().any(|si| matches!(

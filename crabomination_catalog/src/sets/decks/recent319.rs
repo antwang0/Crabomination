@@ -849,6 +849,7 @@ pub fn pentavus() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(crate::card::CreatureType::Pentavite), 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,

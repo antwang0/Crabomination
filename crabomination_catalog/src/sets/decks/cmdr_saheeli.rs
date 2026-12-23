@@ -306,12 +306,14 @@ pub fn retrofitter_foundry() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Servo), 1)),
                 effect: mint(artifact_token("Thopter", vec![CreatureType::Thopter], 1, 1, vec![Keyword::Flying])),
                 ..Default::default()
             },
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Thopter), 1)),
                 effect: mint(artifact_token("Construct", vec![CreatureType::Construct], 4, 4, vec![])),
                 ..Default::default()

@@ -272,6 +272,7 @@ pub fn bosco_just_a_bear() -> CardDefinition {
         ))))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((food().and(R::ControlledByYou), 1)),
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::Const(2) },

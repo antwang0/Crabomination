@@ -314,6 +314,7 @@ pub fn maximus_knight_apparent() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::AddEnergy(Value::Const(2)),
             ..Default::default()

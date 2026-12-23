@@ -298,6 +298,7 @@ pub fn phyrexian_tower() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::Creature, 1)),
                 effect: Effect::AddMana {
                     who: PlayerRef::You,

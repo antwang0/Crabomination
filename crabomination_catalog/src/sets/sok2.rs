@@ -1009,6 +1009,7 @@ pub fn miren_the_moaning_well() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,

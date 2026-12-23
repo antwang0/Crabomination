@@ -490,6 +490,7 @@ pub fn infernal_tribute() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Permanent.and(R::IsToken.negate()), 1)),
             effect: draw(1),
             ..Default::default()

@@ -6597,7 +6597,7 @@ fn pick_break_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
                 cant_win()
             } else {
                 (losing.contains(&c.controller)
-                    && (state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantLoseGame))
+                    && (state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose))
                         || state.permanent_has_keyword(c.id, &kw)))
                     || (losing.iter().any(|&l| l != c.controller && !state.same_team(l, c.controller)) && cant_win())
             }
@@ -14621,6 +14621,7 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::GraveyardCreaturesHaveScavenge
+                        | crate::effect::StaticEffect::GraveyardCreaturesMayBecomeTokens
                         | crate::effect::StaticEffect::GraveyardCardsHaveEncore { .. }
                         | crate::effect::StaticEffect::GraveyardCardsHaveUnearth { .. }
                 )

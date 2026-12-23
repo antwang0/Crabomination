@@ -2370,6 +2370,7 @@ pub fn stimulus_package() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(make(PlayerRef::You, Value::Const(2), crabomination_base::tokens::treasure_token()))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure).and(R::ControlledByYou), 1)),
             effect: make(PlayerRef::You, Value::ONE, token("Citizen", 1, 1, vec![Color::Green, Color::White], vec![CreatureType::Citizen])),
             ..Default::default()
@@ -2623,6 +2624,7 @@ pub fn bjorna_nightfall_alchemist() -> CardDefinition {
         keywords: vec![Keyword::PartnerLabel("Friends forever".into())],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.and(R::ControlledByYou), 1)),
             effect: Effect::Seq(vec![
                 Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::ONE },

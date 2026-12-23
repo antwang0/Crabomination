@@ -2588,6 +2588,7 @@ pub fn fountainport() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(2)]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::IsToken, 1)),
                 effect: Effect::Draw {
                     who: Selector::You,

@@ -527,6 +527,7 @@ pub fn aura_fracture() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ManaCost::default(),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Enchantment),

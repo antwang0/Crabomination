@@ -618,6 +618,7 @@ pub fn tivadars_crusade() -> CardDefinition {
 pub fn dark_heart_of_the_wood() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::HasLandType(LandType::Forest).and(R::ControlledByYou),
                 1,

@@ -429,6 +429,7 @@ pub fn scrap_welder() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             sac_other_mv: crate::effect::SacOtherMv::AboveTarget,
             effect: Effect::Seq(vec![

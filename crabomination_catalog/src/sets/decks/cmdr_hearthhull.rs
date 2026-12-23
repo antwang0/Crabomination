@@ -472,6 +472,7 @@ pub fn sprouting_goblin() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
@@ -536,6 +537,7 @@ pub fn uurg_spawn_of_turg() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
             ..Default::default()

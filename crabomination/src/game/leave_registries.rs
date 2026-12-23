@@ -61,6 +61,11 @@ impl GameState {
         if self.damage_redirect_this_turn.iter().any(|(_, to, _)| *to == id) {
             self.damage_redirect_this_turn.retain(|(_, to, _)| *to != id);
         }
+        for p in 0..self.players.len() {
+            if self.players[p].creature_damage_bearer == Some(id) {
+                self.players[p].creature_damage_bearer = None;
+            }
+        }
         if self.combat_damage_redirect_this_turn.iter().any(|(_, to)| *to == id) {
             self.combat_damage_redirect_this_turn.retain(|(_, to)| *to != id);
         }

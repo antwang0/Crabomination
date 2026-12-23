@@ -195,6 +195,7 @@ pub fn banquet_guests() -> CardDefinition {
         )),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((food(), 1)),
             effect: Effect::GrantKeyword {
                 what: Selector::This,
@@ -482,6 +483,7 @@ pub fn lobelia_defender_of_bag_end() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::ChooseMode(vec![
                 // "a card exiled with Lobelia" — your pick, not the priciest.
@@ -557,6 +559,7 @@ pub fn pippin_warden_of_isengard() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 sorcery_speed: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((food(), 4)),
                 effect: Effect::Seq(vec![
                     Effect::PumpPT {
@@ -747,6 +750,7 @@ pub fn savvy_hunter() -> CardDefinition {
             TriggeredAbility { event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource), effect: a_food() },
         ],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((food(), 2)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()

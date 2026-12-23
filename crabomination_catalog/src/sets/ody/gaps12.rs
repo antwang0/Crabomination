@@ -161,6 +161,7 @@ pub fn impulsive_maneuvers() -> CardDefinition {
                 on_tails: Box::new(Effect::PreventNextEventFromChosenSourceAnywhere {
                     reflect: false,
                     what: Some(Selector::TriggerSource),
+                    filter: None,
                 }),
             },
         }],

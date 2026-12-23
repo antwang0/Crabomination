@@ -5,19 +5,40 @@
 
 use super::GameState;
 use super::types::GameError;
+use crate::mana::{ManaCost, ManaError, ManaSymbol};
 
 impl GameState {
     /// The largest payable X, `guess` a first bound from the board; `None` when
     /// not even X = 0 is. `pays` announces that X on the clone it is handed.
     pub(crate) fn payable_x<T>(
         &self,
+        seat: usize,
         guess: u32,
         pays: impl Fn(&mut GameState, u32) -> Result<T, GameError>,
     ) -> Option<u32> {
-        let attempt = |x: u32| pays(&mut self.clone(), x);
-        // An error that isn't the mana's leaves the guess: the cast itself
-        // reports it.
-        let short = |x: u32| matches!(attempt(x), Err(GameError::Mana(_)));
+        let any_mana = ManaCost { symbols: vec![ManaSymbol::Generic(1)] };
+        // "Tap your mana for it" is said of any board with a source left to
+        // choose, one that makes nothing included (a Gyre Sage with no
+        // counters): only tapping all of them tells.
+        let attempt = |x: u32| match pays(&mut self.clone(), x) {
+            Err(e @ GameError::ManualTapRequired { .. }) if !self.hand_mana_source_could_pay(seat, &any_mana) => {
+                let mut g = self.clone();
+                g.players[seat].manual_mana = false;
+                match pays(&mut g, x) {
+                    Err(short @ GameError::Mana(ManaError::InsufficientGeneric { .. })) => Err(short),
+                    _ => Err(e),
+                }
+            }
+            r => r,
+        };
+        // "X target creatures" (Runed Arch) stops at the targets there are: a
+        // refusal X = 0 doesn't meet is X's doing. One it does meet leaves the
+        // guess: the cast itself reports it.
+        let asks = |r: &Result<T, GameError>| matches!(r, Ok(_) | Err(GameError::ManualTapRequired { .. }));
+        let short = |x: u32| match attempt(x) {
+            Err(GameError::Mana(_)) => true,
+            r => !asks(&r) && x > 0 && asks(&attempt(0)),
+        };
         let (mut lo, mut hi);
         if short(guess) {
             if guess == 0 || short(0) {
@@ -26,7 +47,7 @@ impl GameState {
             (lo, hi) = (0, guess);
         } else {
             // Sources that make more than one mana, and reductions.
-            let found = |x: u32| matches!(attempt(x), Ok(_) | Err(GameError::ManualTapRequired { .. }));
+            let found = |x: u32| asks(&attempt(x));
             let mut step = 1;
             lo = guess;
             while step <= 256 && found(lo + step) {

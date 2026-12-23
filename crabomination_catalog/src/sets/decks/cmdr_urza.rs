@@ -403,6 +403,7 @@ pub fn tawnos_solemn_survivor() -> CardDefinition {
                 mana_cost: cost(&[generic(1), w(), u(), b()]),
                 tap_cost: true,
                 sorcery_speed: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Artifact.and(R::IsToken), 2)),
                 exile_other_filter: Some((R::Artifact.or(R::Creature).and(R::InYourGraveyard), 1)),
                 effect: token_copy(Selector::CostExiledCards, vec![CardType::Artifact]),

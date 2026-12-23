@@ -806,6 +806,7 @@ pub fn dwarven_weaponsmith() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             condition: Some(upkeep_only()),
             effect: Effect::AddCounter {
@@ -866,6 +867,7 @@ pub fn orcish_mechanics() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
             ..Default::default()
@@ -900,6 +902,7 @@ pub fn priest_of_yawgmoth() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
@@ -922,6 +925,7 @@ pub fn sage_of_lat_nam() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
             ..Default::default()
@@ -1062,6 +1066,7 @@ pub fn damping_field() -> CardDefinition {
 pub fn gate_to_phyrexia() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             once_per_turn: true,
             condition: Some(upkeep_only()),

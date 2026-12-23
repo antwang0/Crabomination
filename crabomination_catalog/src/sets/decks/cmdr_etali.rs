@@ -983,6 +983,7 @@ pub fn professional_face_breaker() -> CardDefinition {
             effect: mint_treasures(1),
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 1)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
@@ -1037,6 +1038,7 @@ pub fn evendo_brushrazer() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

@@ -367,6 +367,11 @@ pub struct PlayerCold {
     /// cleared at the end of this player's next turn.
     #[serde(default)]
     pub attack_lure: Option<(crate::card::CardId, u32)>,
+    /// CR 508.1d — "during [this player]'s next turn, creatures they control
+    /// attack you if able" (Taunt): who said it and the turn. Read by
+    /// `GameState::public_enemies`, cleared with `attack_lure`.
+    #[serde(default)]
+    pub taunted_by: Option<(usize, u32)>,
     /// CR 508.1d — "during [this player]'s next turn, each creature they
     /// control attacks if able" (Rowan Kenrith's +2): the turn it was set on.
     /// Read by `GameState::side_attacks_if_able`, cleared with `attack_lure`.
@@ -1135,6 +1140,10 @@ pub struct PlayerData {
     /// (Morningtide's Light). Cleared as this player's turn begins.
     #[serde(default)]
     pub all_damage_prevented_until_next_turn: bool,
+    /// CR 614.9 — "until your next turn, all damage that would be dealt to creatures you control is dealt to that
+    /// creature instead" (Ascent of the Worthy).
+    #[serde(default)]
+    pub creature_damage_bearer: Option<crate::card::CardId>,
     /// "Until your next turn, you can't be attacked except by creatures with
     /// flying and/or islandwalk" (Island Sanctuary): only attackers matching
     /// the filter may attack this player. Cleared as this player's turn
@@ -1495,6 +1504,11 @@ pub struct PlayerData {
     /// `spell_names_cast_this_turn`.
     #[serde(default)]
     pub spell_ids_cast_this_turn: crate::copyvec::CopyVec<[crate::card::CardId; 4]>,
+    /// The second spell any player cast this turn, if this player cast it
+    /// (Second Guess). Here and not on the size-capped `GameState`: a cast
+    /// writes its caster's record anyway.
+    #[serde(default)]
+    pub cast_turns_second_spell: Option<CardId>,
     /// Turn number through which this player may cast creature spells from
     /// their graveyard by foraging (Osteomancer Adept). Cleared at cleanup.
     #[serde(default)]
@@ -1548,6 +1562,9 @@ pub struct PlayerData {
     /// this colour instead of its own. Cleared at end of turn.
     #[serde(default)]
     pub lands_produce_color_this_turn: Option<crate::mana::Color>,
+    /// The above changes colored mana only ("instead of any other color", Hall of Gemstone).
+    #[serde(default)]
+    pub lands_produce_color_spares_colorless: bool,
     /// Dark Sphere — pending "prevent half the next damage dealt to you,
     /// rounded down" shields. Cleared at end of turn.
     #[serde(default)]
@@ -2030,6 +2047,7 @@ impl Player {
             protected_from_everything: false,
             all_damage_prevented_this_turn: false,
             all_damage_prevented_until_next_turn: false,
+            creature_damage_bearer: None,
             attackable_only_by_until_next_turn: None,
             hand_locked_until_turn_of: None,
             nonmana_activations_this_turn: 0,
@@ -2122,6 +2140,7 @@ impl Player {
             attack_life_tax_until_your_turn: 0,
             spell_names_cast_this_turn: crate::copyvec::CopyVec::new(),
             spell_ids_cast_this_turn: crate::copyvec::CopyVec::new(),
+            cast_turns_second_spell: None,
             forage_graveyard_casts_turn: None,
             power_up_turn: None,
             graveyard_creature_cast_turn: None,
@@ -2135,6 +2154,7 @@ impl Player {
             next_turn_attack_bans: Vec::new(),
             lands_dont_untap_next_untap: 0,
             lands_produce_color_this_turn: None,
+            lands_produce_color_spares_colorless: false,
             half_damage_shields: 0,
             damage_mirrors: 0,
             creature_damage_to_you_this_turn: false,

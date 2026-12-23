@@ -191,6 +191,7 @@ pub fn gatherer_of_graces() -> CardDefinition {
             per: 1,
         }),
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasEnchantmentSubtype(EnchantmentSubtype::Aura), 1)),
             effect: Effect::Regenerate {
                 what: Selector::This,

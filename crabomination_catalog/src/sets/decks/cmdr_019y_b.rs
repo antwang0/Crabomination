@@ -63,6 +63,7 @@ pub fn ravenous_demon() -> CardDefinition {
     };
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((human(), 1)),
             sorcery_speed: true,
             effect: Effect::Transform { what: Selector::This },

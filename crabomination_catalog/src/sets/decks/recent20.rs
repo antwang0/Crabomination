@@ -215,6 +215,7 @@ pub fn magda_the_hoardmaster() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Treasure),
                 3,

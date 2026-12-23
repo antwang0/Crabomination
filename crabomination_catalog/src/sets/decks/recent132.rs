@@ -181,6 +181,7 @@ pub fn grabby_giant() -> CardDefinition {
         keywords: vec![Keyword::Reach],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.or(R::Land), 1)),
             effect: Effect::Draw {
                 who: Selector::You,
@@ -221,6 +222,7 @@ pub fn hollow_scavenger() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             once_per_turn: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,

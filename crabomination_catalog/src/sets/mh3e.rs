@@ -375,6 +375,7 @@ pub fn chthonian_nightmare() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
             energy_x_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             return_self_cost: true,
             effect: Effect::Move {

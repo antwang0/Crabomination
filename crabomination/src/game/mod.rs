@@ -145,6 +145,8 @@ mod cast_spell_targets;
 mod noncreature_affinity;
 mod jace_instant_loyalty;
 mod explore;
+mod commander_texts;
+mod land_mana_swap;
 mod filter_reads;
 mod same_defender;
 mod source_scoped_effects;
@@ -2363,7 +2365,7 @@ pub struct ColdState {
     /// cost was paid … X, the sacrificed creature's toughness"). Written only
     /// by an emerge cast; cleared (guarded) at cleanup.
     #[serde(default)]
-    pub(crate) emerged_this_turn: Vec<(CardId, i32)>,
+    pub(crate) emerged_this_turn: Vec<(CardId, i32, CardId)>,
     /// The natural faces of the most recent `RollDie` resolution, for
     /// `Value::LastRollFaceCount` (Luck Bobblehead's "if you rolled 6 exactly
     /// seven times"). Written only when it changes.
@@ -2631,6 +2633,9 @@ pub struct ResolutionScratch {
     /// for the same size cap; written only while that replacement applies.
     #[serde(skip)]
     pub(crate) in_first_draw_replacement: bool,
+    /// Set while a land's mana is being made to be retyped (`land_mana_swap.rs`); written only there.
+    #[serde(skip)]
+    pub(crate) land_mana_retyping: bool,
     /// CR 615.12 — set while an `Effect::DamageCantBePrevented` body runs
     /// ("The damage can't be prevented", Volcano Hellion); written only there.
     #[serde(default)]
@@ -2739,6 +2744,9 @@ pub struct ResolutionScratch {
     /// Spawning). Cleared at each resolution root (`reset_effect_scratch`).
     #[serde(default)]
     pub(crate) last_created_tokens: Vec<CardId>,
+    /// `Effect::NoteCountersBefore`: the counters each permanent had. Written only by it.
+    #[serde(default)]
+    pub(crate) counters_before: Vec<(CardId, u32)>,
     /// Transient: a one-token `CreateToken` that a doubler (CR 614.13) made
     /// into several — `Selector::LastCreatedToken` ("it") is all of them
     /// (Doubling Season rulings). Empty unless that happened this resolution.
@@ -3329,9 +3337,6 @@ pub struct GameState {
     /// masks share one word under `GameState`'s size cap.
     #[serde(default)]
     pub(crate) opponent_cast_since_your_turn: u32,
-    /// The second spell any player cast this turn (Second Guess).
-    #[serde(default)]
-    pub(crate) second_spell_this_turn: Option<CardId>,
     /// Seat mask: bit `s` is set once seat `s` has been dealt combat damage
     /// since its last turn ended (`Predicate::CombatDamagedSinceYourTurn`).
     /// Cleared for the active player at cleanup, as the mask above.
@@ -4798,7 +4803,6 @@ impl Clone for GameState {
             priority_to_actor: self.priority_to_actor,
             spells_cast_this_turn: self.spells_cast_this_turn,
             opponent_cast_since_your_turn: self.opponent_cast_since_your_turn,
-            second_spell_this_turn: self.second_spell_this_turn,
             combat_damaged_since_your_turn: self.combat_damaged_since_your_turn,
             last_cast_spell_colors: self.last_cast_spell_colors,
             noncreature_spells_cast_this_turn: self.noncreature_spells_cast_this_turn,
@@ -4949,6 +4953,9 @@ pub(crate) struct ResolvingSpell {
     /// `CardData::cast_desert_mana` — the card itself is out of every zone
     /// while it resolves.
     pub cast_desert_mana: u8,
+    /// CR 702.157 — times its squad cost was paid (Taste of Paradise reads it as it resolves).
+    #[serde(default)]
+    pub squad_count: u32,
     /// `CardData::cast_snow_mana`, for the same reason.
     pub cast_snow_mana: u8,
     /// `CardData::cost_tapped`, for the same reason.
@@ -5024,7 +5031,6 @@ impl GameState {
             priority_to_actor: false,
             spells_cast_this_turn: 0,
             opponent_cast_since_your_turn: 0,
-            second_spell_this_turn: None,
             combat_damaged_since_your_turn: 0,
             last_cast_spell_colors: crate::mana::ColorSet::empty(),
             noncreature_spells_cast_this_turn: 0,
@@ -7602,6 +7608,7 @@ impl GameState {
         for def in defs {
             let id = crate::card::CardId(self.next_id);
             self.next_id = self.next_id.saturating_add(1);
+            let def = crate::catalog::commander_text(&def).unwrap_or(def);
             let card = crate::card::CardInstance::new(id, def, seat);
             self.players[seat].command.push(card);
             self.players[seat].commanders.push(id);
@@ -7619,6 +7626,7 @@ impl GameState {
             self.register_commander_redirect(id);
             ids.push(id);
         }
+        self.seat_commander_texts(seat);
         self.choose_commander_colors(seat, &ids);
         self.circle_deck_colors(seat);
         ids
@@ -12344,7 +12352,7 @@ impl GameState {
         }
         self.battlefield.iter().any(|src| {
             self.live_statics(src).iter().any(|sa| match sa.effect {
-                StaticEffect::ControllerCantLoseGame => src.controller == seat,
+                StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose => src.controller == seat,
                 StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
                 _ => false,
             })
@@ -12360,7 +12368,7 @@ impl GameState {
         let kw = crate::card::Keyword::ControllerCantLoseGame;
         self.battlefield.iter().filter(move |src| {
             self.live_statics(src).iter().any(|sa| match sa.effect {
-                StaticEffect::ControllerCantLoseGame => src.controller == seat,
+                StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose => src.controller == seat,
                 StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
                 _ => false,
             }) || (src.controller == seat && self.permanent_has_keyword(src.id, &kw))
@@ -12611,7 +12619,8 @@ impl GameState {
                 None => "land".to_string(),
             };
             let makes = match r.output {
-                LandManaOutput::Colorless => "one colorless mana",
+                LandManaOutput::Colorless => "colorless mana",
+                LandManaOutput::ColorlessForColor(_) => "colorless mana for one color",
                 LandManaOutput::ColorOfChoice => "one mana of a chosen color",
             };
             out.push(format!("Each {whose}{which} tapped for mana produces {makes} instead"));
@@ -22610,24 +22619,10 @@ impl GameState {
                     )
                 })
         });
-        use crate::player::LossCause;
         if wins {
             // CR 104.3d — the replacement still swallows the failed draw,
-            // but a player who can't win isn't awarded the win, and
-            // opponents who can't lose stay in the game.
-            if self.player_cant_win_game(p) {
-                return;
-            }
-            for idx in 0..self.players.len() {
-                if idx != p && !self.player_cant_lose_game(idx) {
-                    self.players[idx].eliminated = true;
-                    self.players[idx].loss_cause.get_or_insert(LossCause::Other);
-                }
-            }
-            // CR 800.4a — the losers leave at once: with a seat that can't
-            // lose still in, the game goes on, and their spells and
-            // abilities on the stack must not wait for the next sweep.
-            self.settle_then_sweep_mid_resolution(events);
+            // but a player who can't win isn't awarded the win.
+            self.award_win(p, events);
         } else {
             // CR 104.3c — the loss happens the next time a player would receive
             // priority (the next SBA check), not inside the draw. Arming a flag lets a
@@ -35942,7 +35937,8 @@ fn static_effect_to_effects(
             | StaticEffect::CastSelfFromGraveyardForMore { .. }
             | StaticEffect::ExileOwnCyclingCardsUnlessCycled
             | StaticEffect::LandsProduceColorInstead(_)
-            | StaticEffect::YourBasicLandsProduceChosenColorInstead
+            | StaticEffect::YourBasicLandsProduceAnyColorInstead
+            | StaticEffect::LandsProduceTypeInstead(_)
             | StaticEffect::PreventDamageBetweenSharedColorCreatures
             | StaticEffect::RedirectChosenColorSpellDamageToController
             | StaticEffect::CantCastSharingColorWithLastCastSpell
@@ -36854,6 +36850,8 @@ fn static_effect_to_effects(
             | StaticEffect::OpponentExtraDrawsRedirected
             // Varolz — surfaced as granted graveyard abilities, not a layer.
             | StaticEffect::GraveyardCreaturesHaveScavenge
+            | StaticEffect::GraveyardCreaturesMayBecomeTokens
+            | StaticEffect::CountersReplaceUntap(_)
             | StaticEffect::GraveyardCardsHaveEncore { .. }
             | StaticEffect::GraveyardCardsHaveUnearth { .. }
             // ProliferateTwice / PoisonCappedAtOnePerTurn — consulted at the
@@ -36861,6 +36859,7 @@ fn static_effect_to_effects(
             | StaticEffect::ProliferateTwice
             | StaticEffect::PoisonCappedAtOnePerTurn
             | StaticEffect::RedirectDamageToSelf
+            | StaticEffect::RedirectControllerDamageToSelf
             | StaticEffect::RedirectControllerDamageToEquippedCreature
             | StaticEffect::ControllerCantCastPermanentSpells
             | StaticEffect::ControllerCantCastNoncreatureSpells
@@ -36890,6 +36889,7 @@ fn static_effect_to_effects(
             | StaticEffect::ReanimateInsteadOfDrawFromEmpty
             // CR 104.3d — consulted at the loss/win sites, no layer effect.
             | StaticEffect::ControllerCantLoseGame
+            | StaticEffect::ControllerCantLose
             | StaticEffect::ControllerCantWinGame
             // CR 615 — read by the combat-damage-to-player path (Thunderstaff).
             | StaticEffect::ReduceCombatDamageToControllerWhileUntapped(_)

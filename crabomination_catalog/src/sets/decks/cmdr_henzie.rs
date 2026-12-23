@@ -157,6 +157,7 @@ pub fn evolutionary_leap() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::RevealUntilFind {
                 who: PlayerRef::You,
@@ -264,6 +265,7 @@ pub fn jolene_the_plunder_queen() -> CardDefinition {
             effect: StaticEffect::TreasureCreationAddsTreasure,
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 5)),
             effect: plus_counters(Selector::This, Value::Const(5)),
             ..Default::default()

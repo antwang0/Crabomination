@@ -40,6 +40,7 @@ pub fn recurring_nightmare() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             return_self_cost: true,
             effect: Effect::Move {

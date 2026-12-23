@@ -29,6 +29,7 @@ pub fn alquist_proft_master_sleuth() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[x(), w(), u(), u()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Clue), 1)),
             effect: Effect::Seq(vec![
                 Effect::Draw {

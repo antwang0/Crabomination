@@ -1137,6 +1137,7 @@ pub fn hearthcage_giant() -> CardDefinition {
             ),
         ))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((kind(CreatureType::Elemental), 1)),
             ..act(
                 cost(&[]),
@@ -1339,6 +1340,7 @@ pub fn guardian_of_cloverdell() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(mint(Value::Const(3), kithkin()))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((kind(CreatureType::Kithkin), 1)),
             ..act(cost(&[g()]), gain(1))
         }],

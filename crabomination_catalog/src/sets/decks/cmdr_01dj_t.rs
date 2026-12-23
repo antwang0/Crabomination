@@ -249,6 +249,7 @@ pub fn transmogrant_altar() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[b()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
@@ -259,6 +260,7 @@ pub fn transmogrant_altar() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 sorcery_speed: true,
                 effect: Effect::CreateToken {

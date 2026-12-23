@@ -1538,7 +1538,7 @@ pub fn lichs_mastery() -> CardDefinition {
         keywords: vec![Keyword::Hexproof],
         static_abilities: vec![StaticAbility {
             description: "You can't lose the game.",
-            effect: StaticEffect::ControllerCantLoseGame,
+            effect: StaticEffect::ControllerCantLose,
         }],
         triggered_abilities: vec![
             TriggeredAbility {
@@ -1616,6 +1616,7 @@ pub fn ruthless_technomancer() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             sac_other_x: true,
             x_nonzero: true,
@@ -6200,12 +6201,14 @@ pub fn jan_jansen_chaos_crafter() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Artifact.and(R::Creature), 1)),
                 effect: mint(crabomination_base::tokens::treasure_token(), Value::Const(2)),
                 ..Default::default()
             },
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Artifact.and(R::Noncreature), 1)),
                 effect: mint(construct, Value::Const(2)),
                 ..Default::default()

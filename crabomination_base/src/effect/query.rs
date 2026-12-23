@@ -881,11 +881,7 @@ impl Effect {
                 f(on_most);
                 f(on_none);
             }
-            Effect::PutAuraFromHandAttachedTo { else_, .. } => {
-                if let Some(e) = else_ {
-                    f(e);
-                }
-            }
+            Effect::PutAuraFromHandAttachedTo { else_: Some(e), .. } => f(e),
             Effect::TemptingOffer { body, declined } => {
                 f(body);
                 if let Some(d) = declined {
@@ -1346,6 +1342,9 @@ impl Effect {
             | Effect::JaceLoyaltyAtInstantSpeedThisTurn
             | Effect::LoyaltyAbilitiesTwiceThisTurn
             | Effect::ReorderGraveyard
+            | Effect::ShieldYouThisTurn { .. }
+            | Effect::NoteCountersBefore { .. }
+            | Effect::RemoveNewCountersAtNextCleanup { .. }
             | Effect::PutHandFaceDownAsConstructs
             | Effect::NoteTypeForNextSpell
             | Effect::EachPlayerExilesPermanentsOrHand { .. }
@@ -1375,7 +1374,7 @@ impl Effect {
             | Effect::CantAttackNextTurn { what }
             | Effect::CantAttackThisTurn { what }
             | Effect::LicidAttach { host: what, .. }
-            | Effect::ReplaceTargetLandManaWithColorless { what }
+            | Effect::ReplaceTargetLandManaWithColorless { what, .. }
             | Effect::PreventTargetingDamageThisTurn { what } => sel_has_target(what),
             Effect::NameCardRevealRandomDiscardNamed { who, .. } => player_has_target(who),
             Effect::AtYourNextUpkeep { body } | Effect::AtNextTurnsUpkeep { body } => {
@@ -2379,7 +2378,7 @@ impl Effect {
             Effect::DiscardHandDrawThatMany { who } | Effect::DiscardHandDrawThatManyLess { who, .. } => {
                 sel_has_target(who)
             }
-            Effect::LureCreaturesToSourceNextTurn { who }
+            Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who } => sel_has_target(who),
             Effect::Draw { who, amount }
@@ -2511,6 +2510,7 @@ impl Effect {
             Effect::DoubleDamageFromSourceThisTurn { what }
             | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_has_target(what),
             Effect::RedirectYourDamageToChosen { what, .. }
+            | Effect::BearYourCreaturesDamage { what }
             | Effect::RedirectYourCombatDamageToTarget { what }
             | Effect::PreventAllDamageFromTargetThisTurn { what, .. }
             | Effect::BottomThenRevealUntilCreature { what }
@@ -2661,7 +2661,7 @@ impl Effect {
             | Effect::MustAttackPlayerFor { attacker, defender, .. } => {
                 sel_has_target(attacker) || sel_has_target(defender)
             }
-            Effect::PreventNextFromChosenSourceToTeam { amount, to, .. } => {
+            Effect::PreventNextFromChosenSourceToTeam { amount, to, .. } | Effect::ShieldTeamDealing { amount, to } => {
                 value_has_target(amount) || sel_has_target(to)
             }
             Effect::EnchantmentsBiteControllersAndHosts { .. } => false,
@@ -3181,6 +3181,7 @@ impl Effect {
             | Effect::PreventAllDamageByTargetThisTurn { target } => sel_has_target(target),
             Effect::CantBlockSourceThisTurn { target } => sel_has_target(target),
             Effect::PreventNextDamage { target, amount }
+            | Effect::PreventNextCombatDamage { target, amount }
             | Effect::PreventNextDamageWithCounters { target, amount, .. }
             | Effect::PreventNextDamageAndGainLife { target, amount } => {
                 sel_has_target(target) || value_has_target(amount)
@@ -3419,6 +3420,7 @@ impl Effect {
             // (Healing Salve, Candles' Glow, Militant Monk) — the recipient
             // side of CR 115.4, same four kinds.
             Effect::PreventNextDamage { target, .. }
+            | Effect::PreventNextCombatDamage { target, .. }
             | Effect::PreventNextDamageAndGainLife { target, .. } => {
                 sel_filter(target).or_else(|| implicit_any_target_if_bare(target))
             }
@@ -3476,7 +3478,7 @@ impl Effect {
             Effect::RedirectNextDamage { target, to, .. } => {
                 sel_filter(target).or_else(|| sel_filter(to))
             }
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } => sel_filter(to),
+            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_filter(to),
             Effect::ExchangeControlChoosing { with, .. } => sel_filter(with),
             // "Target player creates a … token" (Emeritus of Truce): the
             // only slot is a player, so the UI target picker must offer
@@ -3728,7 +3730,7 @@ impl Effect {
             // Sign in Blood) but can be narrower (Howling Mine-style "you").
             Effect::Discard { who, .. }
             | Effect::PlayerMayStampSourceTurn { who }
-            | Effect::LureCreaturesToSourceNextTurn { who }
+            | Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who }
             | Effect::DiscardAnyNumber { who, .. }
@@ -3766,6 +3768,7 @@ impl Effect {
             Effect::CounterSpellDiscardSplicedNames { what } => sel_filter(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_filter(who),
             Effect::RedirectYourDamageToChosen { what, .. }
+            | Effect::BearYourCreaturesDamage { what }
             | Effect::RedirectYourCombatDamageToTarget { what }
             | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_filter(what),
             Effect::ManaClash { opponent } => {
@@ -5453,7 +5456,7 @@ impl Effect {
             | Effect::DealDamageDividedEvenly { filter, .. } => filter.can_match_player(),
             Effect::ApplyToTargets { filter, .. } => filter.can_match_player(),
             // Refraction Trap's redirect slot is "any target".
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } => {
+            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => {
                 matches!(to, Selector::TargetFiltered { filter, .. } if filter.can_match_player())
             }
             Effect::DeliverUntoEvil { filter, .. } => filter.can_match_player(),
@@ -5803,7 +5806,7 @@ impl Effect {
                 // the bare slot falls through to the arms below.
                 Effect::Discard { who, .. }
                 | Effect::PlayerMayStampSourceTurn { who }
-                | Effect::LureCreaturesToSourceNextTurn { who }
+                | Effect::LureCreaturesToSourceNextTurn { who, .. }
                 | Effect::AttackIfAbleDuringTheirNextTurn { who }
                 | Effect::AttackIfAbleThisTurn { who }
                 | Effect::DiscardAnyNumber { who, .. }
@@ -6107,7 +6110,7 @@ impl Effect {
                 Effect::PreventTargetingDamageThisTurn { what }
                 | Effect::RedirectSpellDamageToItsController { what }
                 | Effect::TapAndHoldWhileSourceTapped { what }
-                | Effect::ReplaceTargetLandManaWithColorless { what } => sel_find(what, slot),
+                | Effect::ReplaceTargetLandManaWithColorless { what, .. } => sel_find(what, slot),
                 Effect::DealDamageExcessTo { to, amount, excess_to, .. } => sel_find(to, slot)
                     .or_else(|| val_find(amount, slot))
                     .or_else(|| sel_find(excess_to, slot)),
@@ -6184,6 +6187,7 @@ impl Effect {
                 | Effect::TurnFaceDownAs { what: target, .. }
                 | Effect::LookAtHand { who: target }
                 | Effect::PreventNextDamage { target, .. }
+                | Effect::PreventNextCombatDamage { target, .. }
                 | Effect::PreventNextDamageWithCounters { target, .. }
                 | Effect::PreventNextDamageAndGainLife { target, .. }
                 | Effect::PreventAllDamageThisTurn { target, .. }
@@ -6274,7 +6278,7 @@ impl Effect {
                 Effect::RedirectNextDamage { target, to, .. } => {
                     sel_find(target, slot).or_else(|| sel_find(to, slot))
                 }
-                Effect::PreventNextFromChosenSourceToTeam { to, .. } => sel_find(to, slot),
+                Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_find(to, slot),
                 Effect::ExchangeControlChoosing { with, .. } => sel_find(with, slot),
                 // `amount` may read a target's power (Soul's Grace gains life
                 // equal to target creature's power).
@@ -6290,7 +6294,7 @@ impl Effect {
                 | Effect::SacrificeHalf { who, .. }
                 | Effect::SacrificeAllButN { who, .. } => sel_find(who, slot),
                 Effect::SetLifeTotal { who, .. } => sel_find(who, slot),
-                Effect::LureCreaturesToSourceNextTurn { who }
+                Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who } => sel_find(who, slot),
                 Effect::Drain { from, to, .. } | Effect::DrainLifeLost { from, to, .. } => {
@@ -6329,6 +6333,7 @@ impl Effect {
                 Effect::CounterSpellDiscardSplicedNames { what } => sel_find(what, slot),
                 Effect::ExchangeCreatureControlWith { who, .. } => sel_find(who, slot),
                 Effect::RedirectYourDamageToChosen { what, .. }
+                | Effect::BearYourCreaturesDamage { what }
                 | Effect::RedirectYourCombatDamageToTarget { what }
                 | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_find(what, slot),
                 Effect::ExileSpellWithDelayCounters { what, .. } => sel_find(what, slot),

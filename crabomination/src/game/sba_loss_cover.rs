@@ -4,7 +4,7 @@
 //! (Platinum Angel, an opponent's Abyssal Persecutor) or a zero-life waiver
 //! dying in the same pass is read here, before anything moves.
 
-use super::GameState;
+use super::{GameEvent, GameState};
 
 /// Per-seat bits taken at the start of a pass: `cant_lose` (CR 104.3d) and
 /// `zero_life_waived` (Phyrexian Unlife, CR 704.5a's life half only).
@@ -44,5 +44,24 @@ impl GameState {
             }
         }
         cover
+    }
+}
+
+impl GameState {
+    /// CR 104.1 / 104.2b — an effect says `winner` wins: the game ends there,
+    /// a seat that "can't lose" included (Lich's Mastery's ruling). Only "your
+    /// opponents can't win the game" stops it (Platinum Angel, CR 104.3d).
+    pub(crate) fn award_win(&mut self, winner: usize, events: &mut Vec<GameEvent>) {
+        if self.player_cant_win_game(winner) {
+            return;
+        }
+        for idx in 0..self.players.len() {
+            if idx != winner && !(self.same_team(idx, winner) && self.player_cant_lose_game(idx)) {
+                self.players[idx].eliminated = true;
+                self.players[idx].loss_cause.get_or_insert(crate::player::LossCause::Other);
+            }
+        }
+        // The win is immediate, not the next sweep's.
+        self.settle_then_sweep_mid_resolution(events);
     }
 }

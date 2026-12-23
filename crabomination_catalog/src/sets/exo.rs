@@ -591,6 +591,7 @@ pub fn pygmy_troll() -> CardDefinition {
 pub fn rootwater_alligator() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()

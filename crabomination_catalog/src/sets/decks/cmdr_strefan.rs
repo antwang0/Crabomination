@@ -326,6 +326,7 @@ pub fn scion_of_opulence() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 2)),
             effect: impulse(),
             ..Default::default()

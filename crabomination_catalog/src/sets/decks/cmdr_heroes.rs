@@ -612,6 +612,7 @@ pub fn rat_king_pale_piper() -> CardDefinition {
         triggered_abilities: vec![on_nontoken_leaves(R::Creature.and(R::NotToken), create(rat_token(), Value::ONE))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             effect: draw(Value::ONE),
             ..Default::default()
@@ -680,6 +681,7 @@ pub fn tempestra_dame_of_games() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 Effect::CreateTokenCopyOf {
@@ -785,6 +787,7 @@ pub fn arcade_cabinet() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             effect: Effect::DoubleAllCountersOn { what: target_filtered(R::Creature) },
             ..Default::default()

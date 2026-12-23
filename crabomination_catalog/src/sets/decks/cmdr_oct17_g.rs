@@ -613,6 +613,7 @@ pub fn ferrovore() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: pump(Selector::This, 3, 0),
             ..Default::default()

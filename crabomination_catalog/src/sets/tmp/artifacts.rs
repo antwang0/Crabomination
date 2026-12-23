@@ -155,6 +155,7 @@ pub fn jinxed_idol() -> CardDefinition {
             "Jinxed Idol",
             cost(&[generic(2)]),
             vec![ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                     what: Selector::This,

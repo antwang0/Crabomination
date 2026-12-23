@@ -205,6 +205,7 @@ pub fn trap_digger() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Land.and(R::WithCounter(CounterType::Trap)), 1)),
                 effect: Effect::DealDamage {
                     to: target_filtered(

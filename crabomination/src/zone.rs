@@ -866,6 +866,7 @@ fn card_has_damage_replacement_static(c: &CardInstance) -> bool {
                 | S::ReplaceDamageToYouRemovingStampedCounters { .. }
                 | S::RedirectControllerDamageToEquippedCreature
                 | S::RedirectDamageToSelf
+                | S::RedirectControllerDamageToSelf
         )
     })
 }

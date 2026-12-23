@@ -216,6 +216,7 @@ pub fn izoni_center_of_the_web() -> CardDefinition {
         // "Sacrifice four tokens: Surveil 2, then draw two cards. You gain
         // 2 life." — the whole ability was absent.
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::IsToken, 4)),
             effect: Effect::Seq(vec![
                 Effect::Surveil { who: PlayerRef::You, amount: Value::Const(2) },

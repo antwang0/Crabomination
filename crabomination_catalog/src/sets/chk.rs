@@ -2321,6 +2321,7 @@ pub fn akki_avalanchers() -> CardDefinition {
         toughness: 1,
         activated_abilities: vec![ActivatedAbility {
             once_per_turn: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,
@@ -3852,6 +3853,7 @@ pub fn foratog() -> CardDefinition {
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::HasLandType(LandType::Forest), 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,

@@ -260,7 +260,16 @@ fn copper_leaf_angel_converts_a_land_into_a_counter() {
     let angel = g.add_card_to_battlefield(0, catalog::copper_leaf_angel());
     g.clear_sickness(angel);
     let land = g.add_card_to_battlefield(0, catalog::forest());
-    activate(&mut g, 0, angel, 0, None);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: angel,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: Some(1),
+        mode: None,
+    })
+    .expect("sacrifice X = 1 land");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(land).is_none(), "the land paid for it");
     assert_eq!(
         g.battlefield_find(angel).unwrap().counter_count(CounterType::PlusOnePlusOne),

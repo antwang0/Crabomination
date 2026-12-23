@@ -2865,6 +2865,7 @@ pub fn orcish_lumberjack() -> CardDefinition {
             exile_other_filter: None,
             self_counter_cost_reduction: None,
             // Sacrifice a Forest as an activation cost.
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::Land.and(SelectionRequirement::HasLandType(
                     crate::card::LandType::Forest,
@@ -17654,7 +17655,7 @@ pub fn yavimaya_granger() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
-            to: ZoneDest::Hand(PlayerRef::You),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
         })],
         ..Default::default()
     }
@@ -36725,6 +36726,7 @@ pub fn sai_master_thopterist() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 2)),
             effect: Effect::Draw {
                 who: Selector::You,
@@ -37600,6 +37602,7 @@ pub fn witchs_oven() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(Value::SacrificedToughness, Value::Const(4)),
@@ -37715,7 +37718,7 @@ pub fn felidar_guardian() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::Exile {
                     what: target_filtered(
-                        SelectionRequirement::ControlledByYou
+                        SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)
                             .and(SelectionRequirement::OtherThanSource),
                     ),
                 },
@@ -37773,11 +37776,11 @@ pub fn deceiver_exarch() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![etb(Effect::ChooseMode(vec![
                 Effect::Untap {
-                    what: target_filtered(SelectionRequirement::ControlledByYou),
+                    what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)),
                     up_to: None,
                 },
                 Effect::Tap {
-                    what: target_filtered(SelectionRequirement::ControlledByOpponent),
+                    what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByOpponent)),
                 },
             ]))],
         ..Default::default()
@@ -41361,10 +41364,10 @@ pub fn merrow_reejerey() -> CardDefinition {
                 description: "Tap or untap target permanent?".to_string(),
                 body: Box::new(Effect::ChooseMode(vec![
                     Effect::Tap {
-                        what: target_filtered(SelectionRequirement::Any),
+                        what: target_filtered(SelectionRequirement::Permanent),
                     },
                     Effect::Untap {
-                        what: target_filtered(SelectionRequirement::Any),
+                        what: target_filtered(SelectionRequirement::Permanent),
                         up_to: None,
                     },
                 ])),
@@ -56161,6 +56164,7 @@ pub fn goblin_engineer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
@@ -59606,6 +59610,7 @@ pub fn marsh_flitter() -> CardDefinition {
             }),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
@@ -61705,6 +61710,7 @@ pub fn weaponize_the_monsters() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),

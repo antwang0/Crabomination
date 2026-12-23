@@ -337,6 +337,7 @@ pub fn fiend_of_the_shadows() -> CardDefinition {
             ]),
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Human), 1)),
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
@@ -555,6 +556,7 @@ pub fn piper_of_the_swarm() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b(), b()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Rat), 3)),
                 effect: Effect::GainControl {
                     what: target_filtered(R::Creature),

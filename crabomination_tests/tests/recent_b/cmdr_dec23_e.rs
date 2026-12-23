@@ -1,6 +1,6 @@
 //! `decks::cmdr_dec23_e` — the last Commander-legal cards, each with a primitive of its own.
 
-use crabomination::card::{CardId, CounterType, Keyword};
+use crabomination::card::{CardId, CounterType, CreatureType, Keyword, LandType};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
@@ -431,7 +431,7 @@ fn sarpadian_empires_makes_the_chosen_people() {
         assert!(activate(&mut g, book, 0, &[]));
         let made = tokens(&g, 0);
         assert_eq!((made.len(), named(&g, name)), (1, 1));
-        assert!(g.computed_permanent(made[0]).unwrap().colors.contains(&color));
+        assert!(g.computed_permanent(made[0]).unwrap().colors.contains(color));
     }
 }
 
@@ -914,4 +914,342 @@ fn shapeshifter_is_seven_split_two_ways() {
     assert_eq!(pt(&g, shifter), (3, 4));
     upkeep(&mut g, 0);
     assert_eq!(pt(&g, shifter), (6, 1));
+}
+
+// ── `decks::cmdr_dec23_g` ───────────────────────────────────────────────────
+
+/// `amount` damage from `source`, dealt by its controller to `to`.
+fn hit(g: &mut GameState, source: CardId, to: Selector, amount: i32) {
+    let seat = g.battlefield_find(source).unwrap().controller;
+    let from = Selector::ExactObjects(vec![source]);
+    resolve(g, &Effect::DealDamageFrom { source: from, to, amount: Value::Const(amount) }, source, seat);
+}
+
+fn at(seat: usize) -> Selector {
+    Selector::Player(PlayerRef::Seat(seat))
+}
+
+fn onto(id: CardId) -> Selector {
+    Selector::ExactObjects(vec![id])
+}
+
+fn damage(g: &GameState, id: CardId) -> u32 {
+    g.battlefield_find(id).unwrap().damage
+}
+
+/// CR 615 — the shield asks what the source is as it deals the damage.
+#[test]
+fn scarecrow_minds_only_flyers() {
+    let mut g = pod(3);
+    let crow = ready(&mut g, 0, catalog::scarecrow());
+    let bird = ready(&mut g, 1, catalog::storm_crow());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    assert!(activate(&mut g, crow, 0, &[]));
+    hit(&mut g, bird, at(0), 3);
+    assert_eq!(life(&g, 0), 20);
+    hit(&mut g, bird, onto(crow), 1);
+    assert_eq!(damage(&g, crow), 1, "it guards you, not your creatures");
+    hit(&mut g, bear, at(0), 3);
+    assert_eq!(life(&g, 0), 17);
+}
+
+/// CR 603.2 / 615.5 — the answer is a trigger, one per creature's damage; a commander strikes with its power, and a
+/// source with no body is only prevented.
+#[test]
+fn judgment_of_alexander_sends_the_commander() {
+    let mut g = pod(3);
+    let general = ready(&mut g, 0, catalog::serra_angel());
+    g.players[0].commanders.push(general);
+    let other = ready(&mut g, 0, catalog::grizzly_bears());
+    let giant = ready(&mut g, 1, catalog::hill_giant());
+    cast(&mut g, catalog::judgment_of_alexander(), &[]);
+    hit(&mut g, other, at(0), 1);
+    assert_eq!(life(&g, 0), 19, "your own sources aren't stopped");
+    let altar = ready(&mut g, 1, catalog::ornithopter());
+    hit(&mut g, altar, onto(general), 1);
+    assert!(on_board(&g, altar), "damage to a creature isn't prevented");
+    hit(&mut g, giant, at(0), 3);
+    assert_eq!(life(&g, 0), 19);
+    assert!(!on_board(&g, giant), "the commander dealt it 4");
+}
+
+/// CR 615.7 — one pool for you and what you control; what it soaks, the spell deals.
+#[test]
+fn divine_deflection_hands_it_back() {
+    for aim_player in [true, false] {
+        let mut g = pod(3);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let giant = ready(&mut g, 1, catalog::hill_giant());
+        let wall = ready(&mut g, 2, catalog::wall_of_stone());
+        flood(&mut g, 0);
+        let spell = hand(&mut g, 0, catalog::divine_deflection());
+        let aim = if aim_player { Target::Player(2) } else { perm(wall) };
+        assert!(cast_x(&mut g, spell, &[aim], Some(4), None));
+        hit(&mut g, giant, onto(bear), 3);
+        hit(&mut g, giant, at(0), 3);
+        assert_eq!((damage(&g, bear), life(&g, 0)), (0, 18), "four in all");
+        let dealt = if aim_player { 20 - life(&g, 2) as u32 } else { damage(&g, wall) };
+        assert_eq!(dealt, 4, "aimed at a player: {aim_player}");
+    }
+}
+
+/// CR 614.9 — combat and other damage alike, to creatures only, until your next turn or while the hero stands.
+#[test]
+fn ascent_of_the_worthy_puts_one_in_front() {
+    let mut g = pod(2);
+    let angel = bury(&mut g, 0, catalog::grizzly_bears());
+    let wall = ready(&mut g, 0, catalog::wall_of_stone());
+    let bear = ready(&mut g, 0, catalog::hill_giant());
+    let foe = ready(&mut g, 1, catalog::hill_giant());
+    script(&mut g, [DecisionAnswer::Cards(vec![wall]), DecisionAnswer::Cards(vec![wall])]);
+    cast(&mut g, catalog::ascent_of_the_worthy(), &[]);
+    assert_eq!(g.players[0].creature_damage_bearer, Some(wall));
+    hit(&mut g, foe, onto(bear), 3);
+    assert_eq!((damage(&g, bear), damage(&g, wall)), (0, 3));
+    hit(&mut g, foe, at(0), 1);
+    assert_eq!(life(&g, 0), 19);
+    destroy(&mut g, wall);
+    hit(&mut g, foe, onto(bear), 1);
+    assert_eq!(damage(&g, bear), 1, "with the hero gone it lands where it was aimed");
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    drain_stack(&mut g);
+    let back = [angel, wall].into_iter().find(|&c| on_board(&g, c)).expect("the third chapter");
+    assert!(has(&g, back, Keyword::Flying));
+    let card = g.computed_permanent(back).unwrap();
+    let own = if back == wall { CreatureType::Wall } else { CreatureType::Bear };
+    for t in [own, CreatureType::Angel, CreatureType::Warrior] {
+        assert!(card.subtypes().creature_types.contains(&t), "{t:?}");
+    }
+}
+
+/// Only the counters it put come off, at cleanup, and only while the creature is the same object (CR 400.7).
+#[test]
+fn bounty_of_the_hunt_is_for_a_turn() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
+    cast(&mut g, catalog::bounty_of_the_hunt(), &[perm(bear)]);
+    assert_eq!(pt(&g, bear), (7, 7));
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert_eq!(pt(&g, bear), (4, 4));
+    // For a green card.
+    g.priority.player_with_priority = 0;
+    let bounty = hand(&mut g, 0, catalog::bounty_of_the_hunt());
+    let green = hand(&mut g, 0, catalog::grizzly_bears());
+    g.players[0].mana_pool.empty();
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: bounty,
+        pitch_card: Some(green),
+        target: Some(perm(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("for a green card");
+    drain_stack(&mut g);
+    assert!(exiled(&g, green));
+    assert_eq!(pt(&g, bear), (7, 7));
+}
+
+/// CR 614 / 502.3 — the untap itself is replaced.
+#[test]
+fn untaps_are_bought_with_counters() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    cast(&mut g, catalog::bewitching_leechcraft(), &[perm(bear)]);
+    assert!(tapped(&g, bear));
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert!(tapped(&g, bear), "no counter to remove");
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert!(!tapped(&g, bear));
+    assert_eq!(count(&g, bear, CounterType::PlusOnePlusOne), 1);
+
+    // CR 704.3 / 704.5f — a 0/0 that untaps for its last counter is dead before anyone may act.
+    let mut g = pod(2);
+    let ballista = ready(&mut g, 1, catalog::walking_ballista());
+    g.battlefield_find_mut(ballista).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    cast(&mut g, catalog::bewitching_leechcraft(), &[perm(ballista)]);
+    until(&mut g, 1, TurnStep::Upkeep);
+    assert!(!on_board(&g, ballista));
+
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::freyalises_winds());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let source = bear;
+    resolve(&mut g, &Effect::Tap { what: onto(bear) }, source, 1);
+    assert_eq!(count(&g, bear, CounterType::Wind), 1);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert!(tapped(&g, bear));
+    assert_eq!(count(&g, bear, CounterType::Wind), 0);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert!(!tapped(&g, bear), "every other turn");
+}
+
+#[test]
+fn swindlers_scheme_swaps_a_spell() {
+    for (top, swapped) in [(catalog::hill_giant(), true), (catalog::shock(), false)] {
+        let mut g = pod(3);
+        ready(&mut g, 0, catalog::swindlers_scheme());
+        let revealed = on_top(&mut g, 0, top);
+        begin(&mut g, 1, TurnStep::PreCombatMain);
+        flood(&mut g, 1);
+        let bear = hand(&mut g, 1, catalog::grizzly_bears());
+        script(&mut g, [yes(), yes()]);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bear,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .unwrap();
+        drain_stack(&mut g);
+        assert_eq!(on_board(&g, bear), !swapped);
+        assert_eq!(in_graveyard(&g, 1, bear), swapped);
+        assert_eq!(g.battlefield_find(revealed).map(|c| c.controller), swapped.then_some(1));
+    }
+}
+
+/// CR 105.3 — a spell takes the colour too; the right half is its own card.
+#[test]
+fn illusion_recolors_and_reality_breaks() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    script(&mut g, [DecisionAnswer::Color(Color::Red)]);
+    cast(&mut g, catalog::illusion_reality(), &[perm(bear)]);
+    assert_eq!(g.computed_permanent(bear).unwrap().colors.to_vec(), vec![Color::Red]);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert_eq!(g.computed_permanent(bear).unwrap().colors.to_vec(), vec![Color::Green]);
+    begin(&mut g, 0, TurnStep::PreCombatMain);
+    let rock = ready(&mut g, 1, catalog::sol_ring());
+    g.priority.player_with_priority = 0;
+    let card = hand(&mut g, 0, catalog::illusion_reality());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSplitRight {
+        card_id: card,
+        target: Some(perm(rock)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Reality");
+    drain_stack(&mut g);
+    assert!(!on_board(&g, rock));
+}
+
+#[test]
+fn delifs_cube_banks_an_unblocked_attack() {
+    let mut g = pod(2);
+    let cube = ready(&mut g, 0, catalog::delifs_cube());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    assert!(!activate(&mut g, cube, 1, &[perm(bear)]), "no cube counter yet");
+    assert!(activate(&mut g, cube, 0, &[perm(bear)]));
+    assert!(attack(&mut g, bear, 1));
+    finish_combat(&mut g);
+    assert_eq!((life(&g, 1), count(&g, cube, CounterType::Cube)), (20, 1));
+    assert!(activate(&mut g, cube, 1, &[perm(bear)]));
+    destroy(&mut g, bear);
+    assert!(on_board(&g, bear));
+}
+
+/// CR 702.119 — the token is for a sacrifice that paid for emerge, not any other.
+#[test]
+fn foul_emissary_feeds_an_emergence() {
+    let mut g = pod(2);
+    let emissary = ready(&mut g, 0, catalog::foul_emissary());
+    resolve(&mut g, &Effect::SacrificeSource, emissary, 0);
+    assert!(in_graveyard(&g, 0, emissary) && tokens(&g, 0).is_empty());
+
+    let mut g = pod(2);
+    let emissary = ready(&mut g, 0, catalog::foul_emissary());
+    flood(&mut g, 0);
+    let gryff = hand(&mut g, 0, catalog::wretched_gryff());
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: gryff,
+        pitch_card: None,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("emerge");
+    drain_stack(&mut g);
+    assert!(in_graveyard(&g, 0, emissary) && on_board(&g, gryff));
+    let made = tokens(&g, 0);
+    assert_eq!(made.len(), 1);
+    assert_eq!(pt(&g, made[0]), (3, 2));
+}
+
+/// "Its controller's next untap step", not the Farmer's.
+#[test]
+fn orcish_farmer_floods_a_field_until_its_owner_untaps() {
+    let mut g = pod(3);
+    let farmer = ready(&mut g, 0, catalog::orcish_farmer());
+    let forest = ready(&mut g, 2, catalog::forest());
+    let swamp = |g: &GameState| g.computed_permanent(forest).unwrap().subtypes().land_types.contains(&LandType::Swamp);
+    assert!(activate(&mut g, farmer, 0, &[perm(forest)]));
+    assert!(swamp(&g));
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert!(swamp(&g), "another player's untap step");
+    until(&mut g, 2, TurnStep::PreCombatMain);
+    assert!(!swamp(&g));
+}
+
+/// CR 702.33d — an additional cost that isn't a kicker doesn't make a kicked spell.
+#[test]
+fn an_additional_cost_paid_is_not_a_kicker() {
+    assert!(!catalog::undergrowth().has_kicker_ability());
+    for paid in [false, true] {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let giant = ready(&mut g, 0, catalog::hill_giant());
+        flood(&mut g, 0);
+        let fog = hand(&mut g, 0, catalog::undergrowth());
+        let (target, additional_targets, mode, x_value) = (None, vec![], None, None);
+        let action = if paid {
+            GameAction::CastSpellKicked { card_id: fog, target, additional_targets, mode, x_value }
+        } else {
+            GameAction::CastSpell { card_id: fog, target, additional_targets, mode, x_value }
+        };
+        g.perform_action(action).unwrap();
+        assert_eq!(g.players[0].kicked_spells_cast_this_turn, 0);
+        drain_stack(&mut g);
+        assert!(attack_all(&mut g, &[(bear, 1), (giant, 1)]));
+        finish_combat(&mut g);
+        assert_eq!(life(&g, 1), if paid { 17 } else { 20 }, "the red giant gets through: {paid}");
+    }
+}
+
+/// CR 702.145 / 303.4 — it turns into a creature by night and back onto a player by day.
+#[test]
+fn curse_of_leeches_drains_by_day_and_bites_by_night() {
+    use crabomination::game::types::DayNight;
+    let mut g = pod(3);
+    let curse = cast(&mut g, catalog::curse_of_leeches(), &[Target::Player(2)]);
+    let on = |g: &GameState| g.battlefield_find(curse).unwrap().attached_to_player;
+    assert_eq!((on(&g), g.day_night), (Some(2), Some(DayNight::Day)));
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert_eq!(life(&g, 2), 20);
+    let turn = |g: &mut GameState, to: DayNight| {
+        let mut events = vec![];
+        g.set_day_night(to, &mut events);
+        g.check_state_based_actions();
+    };
+    turn(&mut g, DayNight::Night);
+    assert_eq!(on(&g), None);
+    assert_eq!(pt(&g, curse), (4, 4));
+    assert!(has(&g, curse, Keyword::Lifelink));
+    turn(&mut g, DayNight::Day);
+    let host = on(&g).expect("attached as it transforms");
+    assert_ne!(host, 0);
+    let before = life(&g, host);
+    upkeep(&mut g, host);
+    assert_eq!((life(&g, host), life(&g, 0)), (before - 1, 21));
 }

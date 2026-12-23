@@ -599,6 +599,7 @@ pub fn diamond_valley() -> CardDefinition {
         "Diamond Valley",
         vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::ControlledByYou), 1)),
             effect: Effect::GainLife {
                 who: Selector::You,

@@ -180,14 +180,10 @@ fn pilgrim(name: &'static str, color: Color) -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
             sac_cost: true,
-            effect: Effect::PreventNextDamageFromChosenSource {
-                filter: R::HasColor(color),
+            effect: Effect::PreventNextEventFromChosenSourceAnywhere {
+                what: None,
                 reflect: false,
-                to: None,
-                gain_life: false,
-                redirect_to: None,
-                whole_turn: false,
-                exile_top_per_prevented: false,
+                filter: Some(R::HasColor(color)),
             },
             ..Default::default()
         }],

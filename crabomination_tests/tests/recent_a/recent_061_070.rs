@@ -1157,12 +1157,11 @@ mod recent68 {
     fn vulshok_replica_sac_burns() {
         let mut g = two_player_game();
         let id = g.add_card_to_battlefield(0, catalog::vulshok_replica());
-        let foe = g.add_card_to_battlefield(1, catalog::hill_giant()); // 3/3
         g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
         g.players[0].mana_pool.add_colorless(1);
-        activate(&mut g, id, 0, Some(Target::Permanent(foe)));
+        activate(&mut g, id, 0, Some(Target::Player(1)));
         assert!(g.battlefield_find(id).is_none(), "sacrificed as a cost");
-        assert!(g.battlefield_find(foe).is_none(), "3 damage kills the 3/3");
+        assert_eq!(g.players[1].life, 17);
     }
 
     #[test]

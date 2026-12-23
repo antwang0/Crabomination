@@ -421,10 +421,13 @@ pub fn pyrophobia() -> CardDefinition {
         name: "Pyrophobia",
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::DealDamage {
-            to: target_filtered(SelectionRequirement::Creature),
-            amount: Value::Const(3),
-        },
+        effect: Effect::Seq(vec![
+            Effect::DealDamage { to: target_filtered(SelectionRequirement::Creature), amount: Value::Const(3) },
+            Effect::MatchingCantBlockThisTurn {
+                filter: SelectionRequirement::HasCreatureType(crate::card::CreatureType::Coward),
+                live: true,
+            },
+        ]),
         ..Default::default()
     }
 }

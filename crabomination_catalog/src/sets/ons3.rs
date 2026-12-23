@@ -690,6 +690,7 @@ pub fn doom_cannon() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::IsSourceChosenCreatureType), 1)),
             effect: Effect::DealDamage {
                 to: target_any(),

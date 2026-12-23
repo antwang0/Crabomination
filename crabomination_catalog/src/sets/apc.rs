@@ -1253,7 +1253,7 @@ pub fn temporal_spring() -> CardDefinition {
         "Temporal Spring",
         cost(&[generic(1), g(), u()]),
         Effect::Move {
-            what: target_filtered(R::Any),
+            what: target_filtered(R::Permanent),
             to: ZoneDest::Library {
                 who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Top,
@@ -1377,6 +1377,7 @@ pub fn whirlpool_drake() -> CardDefinition {
 pub fn overgrown_estate() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
             ..Default::default()
@@ -1617,6 +1618,7 @@ pub fn goblin_trenches() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

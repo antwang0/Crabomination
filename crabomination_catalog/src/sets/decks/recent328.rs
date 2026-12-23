@@ -332,6 +332,7 @@ pub fn wick_the_whorled_mind() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), b(), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Snail), 1)),
             effect: Effect::Seq(vec![
                 Effect::DealDamage {

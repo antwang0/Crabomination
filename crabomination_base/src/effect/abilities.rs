@@ -1122,6 +1122,8 @@ pub enum StaticEffect {
     /// game" (Platinum Angel). Consulted by the SBA loss checks,
     /// `lose_to_empty_draw`, and the win/lose one-shot effects.
     ControllerCantLoseGame,
+    /// "You can't lose the game" and no more (Lich's Mastery): an opponent can still win it (CR 104.2b).
+    ControllerCantLose,
     /// CR 615 — "As long as this is untapped, if a creature would deal combat
     /// damage to you, prevent N of that damage" (Thunderstaff). Shaves N off
     /// each damaging creature's combat damage to the source's controller.
@@ -1350,6 +1352,9 @@ pub enum StaticEffect {
     /// (CR 614.5). Combat damage aimed at the controller's *other creatures*
     /// isn't redirected (blocker damage keeps its normal path).
     RedirectDamageToSelf,
+    /// CR 614.9 — "All damage that would be dealt to you is dealt to this creature instead" (Empyrial Archangel,
+    /// Protector of the Crown): yours only, not your other permanents'.
+    RedirectControllerDamageToSelf,
     /// CR 614.9 — "All damage that would be dealt to you is dealt to equipped
     /// creature instead" (Pariah's Shield). Only player-directed damage is
     /// redirected, and only to the creature this Equipment is attached to.
@@ -1626,13 +1631,13 @@ pub enum StaticEffect {
     /// Before taking mulligans, shuffle all but one of your hands into your
     /// library." (Backup Plan.) Each source grants one extra opening hand.
     ExtraOpeningHand,
-    /// Collector Ouphe / Karn-style lock: "Activated abilities of artifacts
-    /// can't be activated unless they're mana abilities." Checked globally
-    /// in `activate_ability` (affects every player). Mana abilities pass.
+    /// "Activated abilities of artifacts can't be activated unless they're
+    /// mana abilities" (Damping Matrix). Checked globally in
+    /// `activate_ability` (affects every player).
     ArtifactActivatedAbilitiesLocked,
-    /// `ArtifactActivatedAbilitiesLocked` without the mana-ability exception:
-    /// "Activated abilities of artifacts can't be activated" (Clarion
-    /// Conqueror). In `dispatch_bits::MANA_STATIC`, so the mana path's lane sees it.
+    /// `ArtifactActivatedAbilitiesLocked` without the mana-ability exception
+    /// (CR 605.1a): "Activated abilities of artifacts can't be activated"
+    /// (Clarion Conqueror; Null Rod, by `decks::commander_text`). In `dispatch_bits::MANA_STATIC`, so the mana path's lane sees it.
     ArtifactActivatedAbilitiesLockedInclMana,
     /// Teferi, Time Raveler-style: each opponent can cast spells only any
     /// time they could cast a sorcery. Checked at cast time on the
@@ -1679,6 +1684,13 @@ pub enum StaticEffect {
     /// ability at index ≥ printed_count on each of the controller's graveyard
     /// creature cards.
     GraveyardCreaturesHaveScavenge,
+    /// "Exile a creature card from your graveyard and pay its mana cost: Create a token that's a copy of that card.
+    /// Activate only as a sorcery" (Back from the Brink). Offered on each creature card as a virtual
+    /// `from_graveyard` ability, each at a cost of its own ({X} is 0, its ruling).
+    GraveyardCreaturesMayBecomeTokens,
+    /// CR 614 — "If a permanent with a `0` counter on it would untap during its controller's untap step, remove all
+    /// `0` counters from it instead" (Freyalise's Winds).
+    CountersReplaceUntap(crate::card::CounterType),
     /// CR 702.141 — "Each [filter] card in your graveyard has encore {X},
     /// where X is its mana value." Sliver Gravemother. Surfaced beside the
     /// scavenge grant as a virtual `from_graveyard` ability. With
@@ -4210,10 +4222,9 @@ pub enum StaticEffect {
     /// turns" (City of Solitude). Symmetric, and mana abilities are not
     /// exempt. The broader sibling of `PlayersCastOnlyOnOwnTurn` (Dosan).
     PlayersActOnlyOnTheirOwnTurn,
-    /// Cursed Totem / Damping Matrix — "Activated abilities of creatures
-    /// can't be activated unless they're mana abilities." Global lock
-    /// checked in `activate_ability` (sibling of
-    /// `ArtifactActivatedAbilitiesLocked`).
+    /// "Activated abilities of creatures can't be activated unless they're
+    /// mana abilities" (Damping Matrix), the sibling of
+    /// `ArtifactActivatedAbilitiesLocked`.
     CreatureActivatedAbilitiesLocked,
     /// `CreatureActivatedAbilitiesLocked` without the mana-ability exception
     /// (Clarion Conqueror). In `dispatch_bits::MANA_STATIC`.
@@ -4704,11 +4715,13 @@ pub enum StaticEffect {
     /// deal damage to you, it deals that damage to its controller instead"
     /// (Harsh Judgment). Reads the source's `chosen_color`.
     RedirectChosenColorSpellDamageToController,
-    /// CR 605 — "If a basic land you control is tapped for mana, it produces
-    /// mana of the chosen color instead of any other type" (Pulse of
-    /// Llanowar). The chosen-colour, own-basics-only sibling of
-    /// `LandsProduceColorInstead`.
-    YourBasicLandsProduceChosenColorInstead,
+    /// CR 614 — "If a basic land you control is tapped for mana, it produces mana of a color of your choice instead
+    /// of any other type" (Pulse of Llanowar): chosen at each tap, the amount kept.
+    YourBasicLandsProduceAnyColorInstead,
+    /// CR 614 — "If a [land type] is tapped for mana, it produces [mana] instead of any other type", each row a land
+    /// type (`None` = any land) and what it makes (`None` = {C}). The amount is kept, unlike
+    /// `LandsProduceColorInstead`'s (Infernal Darkness, Ritual of Subdual, Naked Singularity, Reality Twist).
+    LandsProduceTypeInstead(Vec<(Option<crate::card::LandType>, Option<crate::mana::Color>)>),
     /// CR 601.2 — "Players can't cast spells that share a color with the spell
     /// most recently cast this turn" (Mana Maze).
     CantCastSharingColorWithLastCastSpell,

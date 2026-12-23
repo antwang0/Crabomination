@@ -189,6 +189,7 @@ pub fn heroes_for_hire() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![etb(mint_treasures(3))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 1)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
