@@ -4821,8 +4821,8 @@ fn answers_a_held_body(state: &GameState, seat: usize, a: &GameAction) -> bool {
     let holder = |id: CardId| {
         state.battlefield.iter().find(|c| {
             c.attached_to == Some(id)
-                && c.definition
-                    .static_abilities
+                && state
+                    .live_statics(c)
                     .iter()
                     .any(|s| matches!(s.effect, StaticEffect::PreventUntapGlobal { condition: None, .. }))
         })
