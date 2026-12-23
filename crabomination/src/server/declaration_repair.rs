@@ -55,10 +55,18 @@ pub(super) fn repair_attacks(state: &GameState, seat: usize, attacks: Vec<Attack
             home.push(drop);
         } else {
             // CR 508.1d — one the pick left home and the rules don't.
-            if home.contains(&id) {
-                break;
-            }
             let statics = crate::game::combat::attack_static_scan(state);
+            if home.contains(&id) {
+                // CR 508.1c — sent home for attacking alone: it brings someone.
+                let Some(a) = obliged_aim(state, seat, id, statics) else { break };
+                let mine = state.battlefield.iter().filter(|c| c.controller == seat && c.id != id).map(|c| c.id);
+                return mine
+                    .filter(|&o| !out.iter().any(|x| x.attacker == o))
+                    .filter_map(|o| obliged_aim(state, seat, o, statics))
+                    .map(|with| out.iter().copied().chain([a, with]).collect::<Vec<_>>())
+                    .find(|next| refusal(state, GameAction::DeclareAttackers(next.clone())).is_none())
+                    .unwrap_or(attacks);
+            }
             let Some(a) = obliged_aim(state, seat, id, statics) else { break };
             out.push(a);
         }
@@ -95,8 +103,29 @@ fn obliged_block(
         match refusal(state, GameAction::DeclareBlockers(next.clone())) {
             None => return Some(next),
             Some(GameError::MustBeBlockedIfAble(id)) if id == named => {}
+            // CR 702.111b — menace takes a second blocker with it.
+            Some(GameError::MenaceRequiresTwoBlockers(_)) => {
+                let mine = state.battlefield.iter().filter(|c| c.controller == seat && c.id != b).map(|c| c.id);
+                let pair = mine
+                    .filter(|&o| state.blocker_can_block_attacker(o, a))
+                    .map(|o| next.iter().copied().filter(|&(x, _)| x != o).chain([(o, a)]).collect::<Vec<_>>())
+                    .find(|pair| refusal(state, GameAction::DeclareBlockers(pair.clone())).is_none());
+                if pair.is_some() {
+                    return pair;
+                }
+            }
             Some(_) => fallback = fallback.or(Some(next)),
         }
+    }
+    // Tromokratis can be blocked only by everyone at once.
+    let all: Vec<_> = state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat && state.blocker_can_block_attacker(c.id, named))
+        .map(|c| (c.id, named))
+        .collect();
+    if all.len() > 1 && refusal(state, GameAction::DeclareBlockers(all.clone())).is_none() {
+        return Some(all);
     }
     fallback
 }
@@ -228,5 +257,71 @@ mod tests {
         assert_eq!(both.iter().filter(|&&(_, a)| a == bully).count(), 1);
         assert_eq!(both.len(), 2);
         assert_eq!(repair_blocks(&g, 1, vec![]).len(), 1, "nobody blocks is refused too");
+    }
+
+    /// CR 509.1b / 509.1c — Tromokratis can be blocked only by every creature at
+    /// once, so one that must be blocked takes them all (4-seat pod, seed 33325).
+    #[test]
+    fn cr_509_1c_an_all_or_nothing_attacker_takes_every_blocker() {
+        let mut g = combat(TurnStep::DeclareAttackers);
+        let mut add = |seat, def| {
+            let id = g.add_card_to_battlefield(seat, def);
+            g.clear_sickness(id);
+            id
+        };
+        let kraken = add(0, catalog::tromokratis());
+        let plain = add(0, catalog::hill_giant());
+        let (b1, b2) = (add(1, catalog::grizzly_bears()), add(1, catalog::grizzly_bears()));
+        g.battlefield_find_mut(kraken).unwrap().granted_keywords_eot.push(Keyword::MustBeBlocked);
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        g.perform_action(GameAction::DeclareAttackers(vec![at(kraken), at(plain)])).expect("attack");
+        while g.step != TurnStep::DeclareBlockers {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        g.priority.player_with_priority = 1;
+        let mut all = repair_blocks(&g, 1, vec![(b1, plain), (b2, plain)]);
+        all.sort();
+        assert_eq!(all, [(b1, kraken), (b2, kraken)]);
+    }
+
+    /// CR 509.1c / 702.111b — one that must block, against a lone menace
+    /// attacker, blocks with a second (6- and 8-seat pods, seed 33322).
+    #[test]
+    fn cr_509_1c_a_forced_blocker_brings_a_second_to_menace() {
+        let mut g = combat(TurnStep::DeclareAttackers);
+        let mut add = |seat, def| {
+            let id = g.add_card_to_battlefield(seat, def);
+            g.clear_sickness(id);
+            id
+        };
+        let brute = add(0, catalog::boggart_brute());
+        let (forced, other) = (add(1, catalog::hill_giant()), add(1, catalog::grizzly_bears()));
+        g.battlefield_find_mut(forced).unwrap().granted_keywords_eot.push(Keyword::MustAttackOrBlock);
+        let at = Attack { attacker: brute, target: AttackTarget::Player(1) };
+        g.perform_action(GameAction::DeclareAttackers(vec![at])).expect("attack");
+        while g.step != TurnStep::DeclareBlockers {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        g.priority.player_with_priority = 1;
+        let mut both = repair_blocks(&g, 1, vec![]);
+        both.sort();
+        assert_eq!(both, [(forced, brute), (other, brute)]);
+    }
+
+    /// CR 508.1d — one that must attack and can't alone attacks beside another
+    /// (3-seat pod, seed 33331).
+    #[test]
+    fn cr_508_1d_a_forced_attacker_that_cant_attack_alone_brings_one() {
+        let mut g = combat(TurnStep::DeclareAttackers);
+        let mut add = |def| {
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            id
+        };
+        let (horn, bear) = (add(catalog::bonded_horncrest()), add(catalog::grizzly_bears()));
+        g.battlefield_find_mut(horn).unwrap().granted_keywords_eot.push(Keyword::MustAttack);
+        let mut out: Vec<_> = repair_attacks(&g, 0, vec![]).iter().map(|a| a.attacker).collect();
+        out.sort();
+        assert_eq!(out, [horn, bear]);
     }
 }

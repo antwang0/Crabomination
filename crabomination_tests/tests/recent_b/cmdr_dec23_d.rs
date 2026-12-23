@@ -1946,3 +1946,23 @@ fn cr_602_2b_a_tapped_source_asks_nothing() {
         assert!(g.perform_action(act).is_err() && g.pending_decision.is_none(), "{}", def().name);
     }
 }
+
+/// CR 601.2g — what the engine taps to pay for a spell asks its player nothing: under Black Market, Phyrexian
+/// Tower's sacrifice was asked and the cast went on without the answer.
+#[test]
+fn cr_601_2g_an_auto_tap_leaves_no_question_open() {
+    let mut g = pod(2);
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    ready(&mut g, 0, catalog::phyrexian_tower());
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::swamp());
+    }
+    let bears = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears())];
+    let market = hand(&mut g, 0, catalog::black_market());
+    let cast =
+        GameAction::CastSpell { card_id: market, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    assert!(g.pending_decision.is_none());
+    assert_eq!(bears.iter().filter(|&&b| on_board(&g, b)).count(), 1, "one paid for it");
+}
