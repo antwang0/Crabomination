@@ -979,6 +979,7 @@ impl GameState {
         if let (EntityRef::Player(p), Some(src)) = (ent, source)
             && !self.players[p].protection_colors_eot.is_empty()
             && self.source_colors(src).iter().any(|c| self.players[p].protection_colors_eot.contains(c))
+            && !self.ghostly_source(src)
         {
             if amount > 0 {
                 events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
@@ -1008,6 +1009,7 @@ impl GameState {
                     _ => None,
                 })
                 .filter(|(filter, _)| {
+                    let filter = &*self.as_damage_source(filter, src);
                     // A spell source (Lightning Bolt) is off the battlefield
                     // by the time it deals damage; read the card wherever it
                     // is so "a source an opponent controls" sees it.
@@ -1457,7 +1459,10 @@ impl GameState {
         let mut destroy_after: Option<crate::card::CardId> = None;
         // CR 615.7 — colors of the damage source, resolved before the loop
         // borrows the shield list (Avacyn's chosen-color shields).
-        let src_colors = source.map(|id| self.card_colors_anywhere(id)).unwrap_or_default();
+        let src_colors = source
+            .filter(|id| !self.ghostly_source(*id))
+            .map(|id| self.card_colors_anywhere(id))
+            .unwrap_or_default();
         // CR 609.7b — a source that has left every zone keeps its last known
         // characteristics; with nothing observable, the colour recheck can't
         // disprove a match. A resolving spell is known (its snapshot).
@@ -1737,7 +1742,7 @@ impl GameState {
             .filter_map(|c| self.computed_permanent(c.id).map(|cp| cp.power.max(0) as u32))
             .max();
         match (power, source) {
-            (Some(p), Some(src)) if p > amount && self.source_has_color(src, crate::mana::Color::Red) => p,
+            (Some(p), Some(src)) if p > amount && self.source_has_color(src, crate::mana::Color::Red) && !self.ghostly_source(src) => p,
             _ => amount,
         }
     }
@@ -1772,6 +1777,9 @@ impl GameState {
         source: Option<crate::card::CardId>,
         events: &mut Vec<GameEvent>,
     ) {
+        if !self.masked.is_empty() && amount > 0 {
+            self.unmask_for_damage(ent, source, events);
+        }
         // CR 615.12 — a source whose damage can't be prevented (Malignus,
         // Excruciator; Questing Beast's creatures in combat) switches every
         // prevention site below off for this one event. Written only when
@@ -1888,7 +1896,7 @@ impl GameState {
                 .flat_map(|cp| cp.keywords().iter())
                 .any(|k| match k {
                     crate::card::Keyword::PreventDamageFromMatching(f) => self
-                        .evaluate_requirement_static(f, &crate::game::types::Target::Permanent(src), self.battlefield_find(tgt).map_or(0, |c| c.controller), Some(src)),
+                        .evaluate_requirement_static(&self.as_damage_source(f, src), &crate::game::types::Target::Permanent(src), self.battlefield_find(tgt).map_or(0, |c| c.controller), Some(src)),
                     _ => false,
                 })
         {
@@ -2232,10 +2240,24 @@ impl GameState {
         if !combat
             && let (Some(src), Some(seat)) = (source, from_controller)
             && self.source_has_color(src, crate::mana::Color::Red)
+            && !self.ghostly_source(src)
         {
             match self.turn.red_noncombat_damage_this_turn.iter_mut().find(|(s, _)| *s == seat) {
                 Some(entry) => entry.1 = entry.1.saturating_add(amount),
                 None => self.turn.red_noncombat_damage_this_turn.push((seat, amount)),
+            }
+        }
+        // Suffocation — the last red instant or sorcery spell to have hurt each player.
+        if let (EntityRef::Player(victim), Some(src)) = (ent, source)
+            && let Some(caster) = self.scratch.resolving_source.as_ref().and_then(|(rid, caster, _, types)| {
+                use crate::card::CardType as T;
+                (*rid == src && (types.contains(&T::Instant) || types.contains(&T::Sorcery))).then_some(*caster)
+            })
+            && self.source_has_color(src, crate::mana::Color::Red)
+        {
+            match self.turn.last_red_spell_damager.iter_mut().find(|(v, _)| *v == victim) {
+                Some(entry) => entry.1 = caster,
+                None => self.turn.last_red_spell_damager.push((victim, caster)),
             }
         }
         // Backdraft — tally the damage each sorcery spell deals as it resolves.

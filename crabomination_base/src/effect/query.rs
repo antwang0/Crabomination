@@ -631,6 +631,7 @@ fn player_ref_selector(p: &PlayerRef) -> Option<&Selector> {
         | PlayerRef::OpponentOf(_)
         | PlayerRef::Target(_)
         | PlayerRef::CounteredSpellController
+        | PlayerRef::LastRedSpellDamagerOfYou
         | PlayerRef::AcceptingPlayer
         | PlayerRef::AssisterOfTriggerSpell
         | PlayerRef::CurrentVoter
@@ -736,6 +737,31 @@ impl Effect {
         }
     }
 
+
+    /// CR 702.165a — a backup ability's effect ([`TriggeredAbility::is_backup`] for the ability itself): +1/+1 counters on target creature, then nothing but grants
+    /// to that creature until end of turn (`shortcut::backup_with`'s shape, read rather than tagged).
+    pub fn is_backup(&self) -> bool {
+        use crate::card::CounterType;
+        use crate::card::SelectionRequirement as R;
+        let slot = |s: &Selector| matches!(s, Selector::TargetFiltered { slot: 0, filter: R::Creature });
+        let Effect::Seq(steps) = self else { return false };
+        // A card that adds a grant of its own kind wraps the shape (Voldaren Thrillseeker).
+        if let [inner @ Effect::Seq(_), Effect::If { .. }] = &steps[..] {
+            return inner.is_backup();
+        }
+        let Some((Effect::AddCounter { what, kind: CounterType::PlusOnePlusOne, .. }, grants)) = steps.split_first()
+        else {
+            return false;
+        };
+        slot(what)
+            && grants.iter().all(|e| match e {
+                Effect::GrantKeyword { what, duration: Duration::EndOfTurn, .. } => slot(what),
+                Effect::If { cond: Predicate::EntityMatches { filter, .. }, .. } => {
+                    *filter == R::OtherThanSource
+                }
+                _ => false,
+            })
+    }
 
     /// True if this effect is an *adapt* effect (CR 702.108) — the
     /// counter-check shape produced by `shortcut::adapt`: "if this creature
@@ -1564,6 +1590,12 @@ impl Effect {
             | Effect::GrantMatchingSpellsFlashThisTurn { .. }
             | Effect::RagingRiver
             | Effect::RaidingParty
+            | Effect::NameCardsWithAnOpponent
+            | Effect::TapAnyLandsThisTurn
+            | Effect::BlocksInRandomPiles
+            | Effect::IceASpell
+            | Effect::CastMaskedCreature
+            | Effect::DrainMireCounters
             | Effect::ChooseSecondBasicLandTypeForSource
             | Effect::YourCreaturesUntargetableByOpponentsThisTurn
             | Effect::TargetAttackersNowAttackTargetPlayer
@@ -1732,7 +1764,7 @@ impl Effect {
             Effect::OpponentVetoesOne { what, .. }
             | Effect::ChooseOneAtRandomAmong { what, .. } => sel_has_target(what),
             Effect::FaceDownFaceUpPiles { .. } => false,
-            Effect::CopyAbility { what, .. } => sel_has_target(what),
+            Effect::CopyAbility { what, .. } | Effect::CopyBackupAbilityOn { what } | Effect::WordOfCommand { what } => sel_has_target(what),
             Effect::StaggerPlayerUntilYourNextTurn { who } => player_has_target(who),
             Effect::LookTopKeepOneRestToGraveyard { who, .. } => {
                 who.as_ref().is_some_and(player_has_target)
@@ -2000,7 +2032,7 @@ impl Effect {
             Effect::ManifestFromHand { who, count, .. } => {
                 sel_has_target(who) || value_has_target(count)
             }
-            Effect::WishToHand { .. } => false,
+            Effect::WishToHand { .. } | Effect::PlayFromOutsideThisTurn => false,
             Effect::WishPairOpponentChooses => false,
             Effect::WishToHandOrFaceUpExile { .. } => false,
             Effect::SacrificeAllButOnePerType { who, .. }
@@ -2547,6 +2579,8 @@ impl Effect {
                     ManaPayload::AnyTypeTriggerSourceProduces
                     | ManaPayload::AnyTypeAGateYouControlCouldProduce
                     | ManaPayload::AnyTypeSacrificedLandProduces
+                    | ManaPayload::AnyTypeUntappedLandCouldProduce
+                    | ManaPayload::NotedForLastExiled
                     | ManaPayload::AnyColorAmongExiledWithSource
                     | ManaPayload::AnyColorAmongYourPermanents
                     | ManaPayload::OneOfEachColorAmongYourPermanents
@@ -6056,6 +6090,8 @@ impl Effect {
                 Effect::AdjustBattleDefense { what }
                 | Effect::BottomThenRevealUntilCreature { what }
                 | Effect::CopyAbility { what, .. }
+                | Effect::CopyBackupAbilityOn { what }
+                | Effect::WordOfCommand { what }
                 | Effect::GainAllActivatedAbilitiesOf { what, .. }
                 | Effect::LockOrUnlockRoomDoor { what } => sel_find(what, slot),
                 Effect::ExileFromHand { who, .. }
@@ -7527,5 +7563,14 @@ fn pred_has_target(p: &Predicate) -> bool {
         Predicate::IsTurnOf(p) | Predicate::CanPlayLandNow(p) => player_has_target(p),
         Predicate::EntityMatches { what, .. } => sel_has_target(what),
         _ => false,
+    }
+}
+
+impl crate::effect::TriggeredAbility {
+    /// CR 702.165a — "when this creature enters, …" in [`Effect::is_backup`]'s shape.
+    pub fn is_backup(&self) -> bool {
+        self.event.kind == EventKind::EntersBattlefield
+            && self.event.scope == EventScope::SelfSource
+            && self.effect.is_backup()
     }
 }

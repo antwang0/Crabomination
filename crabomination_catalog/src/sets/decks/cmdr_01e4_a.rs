@@ -4149,7 +4149,7 @@ pub fn nantuko_shaman() -> CardDefinition {
 
 /// Altar of the Lost — {3} artifact. Enters tapped. {T}: add two mana in any
 /// combination of colors; spend it only on spells with flashback cast from a
-/// graveyard (approximated as any spell cast from your graveyard).
+/// graveyard.
 pub fn altar_of_the_lost() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![crate::sets::enters_tapped()],
@@ -4159,7 +4159,7 @@ pub fn altar_of_the_lost() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::AnyColors(Value::Const(2))),
-                    crate::mana::SpendRestriction::SpellFromGraveyard,
+                    crate::mana::SpendRestriction::FlashbackSpellFromGraveyard,
                 ),
             },
             ..Default::default()

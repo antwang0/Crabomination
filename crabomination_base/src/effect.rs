@@ -103,6 +103,9 @@ pub enum PlayerRef {
     /// inner permanent this turn (`CardInstance.damaged_by_this_turn`). Belltower
     /// Sphinx.
     LastDamagerControllerOf(std::sync::Arc<Selector>),
+    /// The controller of the last red instant or sorcery spell that dealt damage to you this
+    /// turn (Suffocation); nobody when none has.
+    LastRedSpellDamagerOfYou,
     /// The player with the lowest life total, ties broken by the resolving
     /// controller's choice (auto-picks the earliest seat). Loxodon Peacekeeper.
     LowestLife,
@@ -2469,6 +2472,8 @@ pub enum Predicate {
     /// The source's chosen color is the most common, untied, among nontoken permanents its chosen
     /// player controls (Call to Arms). Printed colors: a static of this reads it mid-layer.
     ChosenColorLeadsForChosenPlayer,
+    /// A red instant or sorcery spell dealt damage to you this turn (Suffocation).
+    DamagedByRedSpellThisTurn,
     /// "If you've cast a spell from a graveyard or activated an ability of a
     /// card in a graveyard this turn" (Laboratory Drudge). Reads
     /// `Player.used_graveyard_this_turn`.
@@ -3183,6 +3188,12 @@ pub enum ManaPayload {
     /// could produce (Squandered Resources). The controller picks among the
     /// sacrificed lands' basic types; a typeless land yields {C}.
     AnyTypeSacrificedLandProduces,
+    /// One mana of any type the land untapped to pay this ability's cost could produce
+    /// (Benthic Explorers, CR 106.7); no type, no mana.
+    AnyTypeUntappedLandCouldProduce,
+    /// "This artifact's last noted type and amount of mana", for the last card exiled with it
+    /// only (Ice Cauldron).
+    NotedForLastExiled,
     /// One mana of any color among the cards exiled with this source (Pit of
     /// Offerings); nothing when that union is empty, as printed.
     AnyColorAmongExiledWithSource,
@@ -4100,6 +4111,9 @@ pub struct EventSpec {
     /// (a spell or a triggered ability doesn't count).
     #[serde(default)]
     pub by_activated_ability: bool,
+    /// "…becomes the target of a **backup** ability" (Mirror-Shield Hoplite, CR 702.165).
+    #[serde(default)]
+    pub by_backup_ability: bool,
     /// With `once_per_batch` on `LifeLost`: counts a player only if their batch
     /// total is exactly this (Ob Nixilis, Captive Kingpin; the ruling sums combat
     /// damage the engine emits per attacker).
@@ -4175,6 +4189,7 @@ impl EventSpec {
             or_copy: false,
             self_caused: false,
             by_activated_ability: false,
+            by_backup_ability: false,
             batch_life_lost_exactly: None,
             or_battle: false,
         }
@@ -6463,6 +6478,15 @@ pub enum Effect {
     /// Raiding Party: each player taps white creatures of theirs and names two Plains for each;
     /// every Plains nobody named is destroyed.
     RaidingParty,
+    /// Null Chamber: you and an opponent of your choice each choose a card name other than a basic
+    /// land card name, kept on the source (`named_card`, `named_card_2`).
+    NameCardsWithAnOpponent,
+    /// Cyclopean Tomb: remove all mire counters from a land this source put one on, then do it
+    /// again at your next upkeep while such a land is left.
+    DrainMireCounters,
+    /// "Copy that [backup] ability" (Mirror-Shield Hoplite): the topmost backup ability on the
+    /// stack targeting `what`.
+    CopyBackupAbilityOn { what: Selector },
     /// The second of "choose two basic land types" (Illusionary Terrain), after
     /// `ChooseBasicLandTypeForSource`.
     ChooseSecondBasicLandTypeForSource,
@@ -10512,6 +10536,22 @@ pub enum Effect {
     /// an opponent (the most hostile, or the caster's pick at 3+ seats) picks one
     /// for your hand. Fewer than two names: nothing happens.
     WishPairOpponentChooses,
+    /// Wish: a card you own from outside the game is yours to play this turn. It is picked now and
+    /// waits in exile.
+    PlayFromOutsideThisTurn,
+    /// Piracy: until end of turn you may tap lands you don't control for mana, spent only on spells.
+    TapAnyLandsThisTurn,
+    /// Camouflage: this turn blockers are declared as piles that meet attackers at random.
+    BlocksInRandomPiles,
+    /// Ice Cauldron: you may exile a nonland card from your hand and cast it while it stays there;
+    /// a charge counter, and the mana spent on this is noted.
+    IceASpell,
+    /// Word of Command: choose a card from that player's hand; they play it if able, off their lands
+    /// alone, and you control them as they do and while it resolves.
+    WordOfCommand { what: Selector },
+    /// Illusionary Mask: a creature card in hand that this activation's {X} could have paid for is
+    /// cast face down for nothing.
+    CastMaskedCreature,
     /// `WishToHand`, "or choose a face-up [filter] card you own in exile"
     /// (Karn, the Great Creator's −2) — only that card reaches into exile.
     WishToHandOrFaceUpExile { filter: SelectionRequirement },

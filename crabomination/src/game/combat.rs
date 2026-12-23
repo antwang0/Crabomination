@@ -3081,6 +3081,19 @@ impl GameState {
         &mut self,
         assignments: Vec<(CardId, CardId)>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        if self.turn.blocks_in_piles && self.step == TurnStep::DeclareBlockers && !assignments.is_empty() {
+            return self.declare_block_piles(assignments);
+        }
+        self.declare_blockers_checked(assignments, true)
+    }
+
+    /// [`declare_blockers`](Self::declare_blockers) proper. `bound`: the CR 509.1c requirements hold (nobody declares
+    /// under Camouflage, so nothing asks them there).
+    pub(super) fn declare_blockers_checked(
+        &mut self,
+        assignments: Vec<(CardId, CardId)>,
+        bound: bool,
+    ) -> Result<Vec<GameEvent>, GameError> {
         if self.step != TurnStep::DeclareBlockers {
             return Err(block_reject(line!(), GameError::WrongStep { actual: self.step }));
         }
@@ -3117,14 +3130,14 @@ impl GameState {
         // the participants. See `board_keyword_in_scope` for why `false` is
         // authoritative.
         let (computed, block_requirement) = self.with_frozen_layers(|g| {
-            let requirement = g.battlefield.iter().any(|c| c.must_block.is_some())
+            let requirement = bound && (g.battlefield.iter().any(|c| c.must_block.is_some())
                 || g.board_keyword_in_scope(&[
                     Keyword::MustBlock,
                     Keyword::MustAttackOrBlock,
                     Keyword::MustBeBlocked,
                     Keyword::AllMustBlock,
                     Keyword::CantBeBlockedUnlessAllBlock,
-                ]);
+                ]));
             if requirement {
                 return (g.compute_battlefield(), requirement);
             }
@@ -4003,6 +4016,9 @@ impl GameState {
         &mut self,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
+        if !self.masked.is_empty() {
+            self.unmask_for_combat(true, events);
+        }
         let computed = self.combat_damage_computed();
         // CR 510.4: in the first-strike combat damage step, only creatures
         // with first strike or double strike deal combat damage. The same
@@ -4037,6 +4053,9 @@ impl GameState {
     pub fn resolve_combat_into(&mut self, events: &mut Vec<GameEvent>) -> Result<(), GameError> {
         if self.combat_damage_dealt() {
             return Ok(());
+        }
+        if !self.masked.is_empty() {
+            self.unmask_for_combat(false, events);
         }
         let computed = self.combat_damage_computed();
         // CR 510.5: in the regular step, everyone who didn't deal first-strike

@@ -122,7 +122,9 @@ mod etb_keyword_counters;
 #[doc(hidden)]
 pub mod combat;
 mod combat_history;
+mod camouflage;
 mod mana_from;
+mod masks;
 mod random_target;
 // CR 508.1d — "attack [this] if able" during a player's next turn.
 mod attack_lure;
@@ -191,6 +193,7 @@ mod attack_lock;
 mod draw_skip_shield;
 mod loyalty_copy;
 mod gate_mana;
+mod ghostly_flame;
 mod eldrazi;
 mod fateshift;
 mod spree_targets;
@@ -1647,6 +1650,16 @@ pub struct TurnRegistries {
     /// of those sorcery spells". Cleared at cleanup.
     #[serde(default)]
     pub sorcery_damage_this_turn: Vec<(CardId, usize, u32)>,
+    /// `(victim, controller)` — who controlled the last red instant or sorcery spell that dealt
+    /// damage to each seat this turn (Suffocation). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) last_red_spell_damager: Vec<(usize, usize)>,
+    /// Seats that may tap lands they don't control for mana (Piracy). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) pirates: Vec<usize>,
+    /// Blockers are declared as piles this turn (Camouflage). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) blocks_in_piles: bool,
     /// `(seat, filter, cost)` — "each [filter] card in your graveyard gains
     /// unearth {cost} until end of turn" (Ghost Ark). Read beside the
     /// `GraveyardCardsHaveUnearth` static; cleared at cleanup.
@@ -2081,6 +2094,15 @@ pub struct ColdState {
     /// `SelectionRequirement::SharesCreatureTypeWithTapped` (Cryptic Gateway).
     #[serde(default)]
     pub(crate) tapped_for_cost: Vec<CardId>,
+    /// What each Ice Cauldron remembers (`effects/ice_cauldron.rs`).
+    #[serde(default)]
+    pub(crate) iced: Vec<effects::ice_cauldron::Iced>,
+    /// Face-down spells and creatures Illusionary Mask made (`game/masks.rs`).
+    #[serde(default)]
+    pub(crate) masked: Vec<CardId>,
+    /// The Word of Command being carried out (`effects/word_of_command.rs`).
+    #[serde(default)]
+    pub(crate) commanded: Option<effects::word_of_command::Command>,
     /// Seats whose library top has been revealed to everyone by a one-shot
     /// effect (Aven Windreader). Cleared whenever that seat draws or the top
     /// otherwise changes; see `reveal_library_top_for`.
@@ -10255,7 +10277,7 @@ impl GameState {
             .any(|k| match k {
                 crate::card::Keyword::PreventDamageFromMatching(f) => self
                     .evaluate_requirement_static(
-                        f,
+                        &self.as_damage_source(f, src),
                         &crate::game::types::Target::Permanent(src),
                         controller,
                         Some(src),
@@ -10297,12 +10319,12 @@ impl GameState {
             return self
                 .all_damage_prevented_by_matching_this_turn
                 .iter()
-                .any(|(seat, f)| self.evaluate_requirement_on_card(f, &card, *seat));
+                .any(|(seat, f)| self.evaluate_requirement_on_card(&self.as_damage_source(f, src), &card, *seat));
         }
         let target = crate::game::types::Target::Permanent(src);
         self.all_damage_prevented_by_matching_this_turn
             .iter()
-            .any(|(seat, f)| self.evaluate_requirement_static(f, &target, *seat, Some(src)))
+            .any(|(seat, f)| self.evaluate_requirement_static(&self.as_damage_source(f, src), &target, *seat, Some(src)))
     }
 
     /// CR 615 — true when all combat damage `dealer` would *deal* is prevented
@@ -10476,6 +10498,7 @@ impl GameState {
                         self.resolving_ability_card(s).map(|c| c.definition.printed_colors()),
                     ),
                 })
+                .map(|(seat, colors)| if self.ghostly_source(s) { (seat, Vec::new()) } else { (seat, colors) })
         });
         let mut amount = amount;
         let mut d = self.damage_doublers();
@@ -18529,7 +18552,7 @@ impl GameState {
     /// protection / color-setting effects count. Backs damage prevention
     /// (702.16e) and equip/attach legality (702.16f).
     pub(crate) fn is_protected_from(&self, source: CardId, target: CardId) -> bool {
-        self.damage_prevented_by_protection(source, target)
+        self.with_frozen_layers(|g| g.protected_by_keyword(source, target, false))
     }
 
     /// **The empty pool, answered at the call site**: the body's early return
@@ -19129,10 +19152,11 @@ impl GameState {
     /// through the layer system.
     pub fn damage_prevented_by_protection(&self, source: CardId, target: CardId) -> bool {
         // Both sides read through the layer system — share one gather.
-        self.with_frozen_layers(|g| g.damage_prevented_by_protection_inner(source, target))
+        self.with_frozen_layers(|g| g.protected_by_keyword(source, target, true))
     }
 
-    fn damage_prevented_by_protection_inner(&self, source: CardId, target: CardId) -> bool {
+    /// `as_damage`: `source` is judged as a source of damage (`ghostly_flame.rs`), not as an object.
+    fn protected_by_keyword(&self, source: CardId, target: CardId, as_damage: bool) -> bool {
         // Gated on the target carrying a protection keyword, which almost nothing
         // does; proving that took a whole-game gather per damage event, so the
         // presence gate answers from printed shapes. Except once the gather has
@@ -19152,7 +19176,8 @@ impl GameState {
         if !Self::view_has_protection(&tgt) {
             return false;
         }
-        self.protection_prevents_views(source, self.computed_permanent(source).as_deref(), &tgt)
+        let colorless = as_damage && self.ghostly_source(source);
+        self.protection_prevents_src(source, self.computed_permanent(source).as_deref(), None, &tgt, colorless)
     }
 
     /// [`damage_prevented_by_protection`](Self::damage_prevented_by_protection)
@@ -19166,7 +19191,7 @@ impl GameState {
         src_cp: Option<&crate::game::layers::ComputedPermanent>,
         tgt: &crate::game::layers::ComputedPermanent,
     ) -> bool {
-        self.protection_prevents_src(source, src_cp, None, tgt)
+        self.protection_prevents_src(source, src_cp, None, tgt, false)
     }
 
     /// CR 702.16c / 303.4f — would `host`'s protection stop `card` (an Aura or
@@ -19175,7 +19200,7 @@ impl GameState {
     /// the CR 702.16k keepers), asked of the card's printed qualities.
     pub(crate) fn protection_bars_attaching(&self, card: &crate::card::CardInstance, p: usize, host: CardId) -> bool {
         let Some(tgt) = self.computed_permanent(host) else { return false };
-        if !Self::view_has_protection(&tgt) || !self.protection_prevents_src(card.id, None, Some((&*card.definition, p)), &tgt) {
+        if !Self::view_has_protection(&tgt) || !self.protection_prevents_src(card.id, None, Some((&*card.definition, p)), &tgt, false) {
             return false;
         }
         let bonus = card.definition.equipped_bonus.as_ref();
@@ -19198,6 +19223,7 @@ impl GameState {
         src_cp: Option<&crate::game::layers::ComputedPermanent>,
         hint: Option<(&crate::card::CardDefinition, usize)>,
         tgt: &crate::game::layers::ComputedPermanent,
+        colorless: bool,
     ) -> bool {
         if !Self::view_has_protection(tgt) {
             return false;
@@ -19217,6 +19243,7 @@ impl GameState {
             // CR 105.2c / 702.114a — the printed colors (devoid, an indicator),
             // not the cost's pips.
             .unwrap_or_else(|| src_def.map(|d| d.printed_color_set()).unwrap_or_default());
+        let src_colors = if colorless { Default::default() } else { src_colors };
         let src_is_creature = src_cp
             .map(|c| c.card_types().contains(&crate::card::CardType::Creature))
             .unwrap_or_else(|| match src_printed {
@@ -19239,6 +19266,7 @@ impl GameState {
             Some(c) => c.card_types(),
             None => src_def.map_or(&[], |d| &d.card_types),
         };
+        let mut faded = None;
         tgt.keywords().iter().filter_map(ProtectionKind::of).any(|kind| match kind {
             ProtectionKind::Color(color) => src_colors.contains(color),
             // CR 702.16 — "protection from its colors" (Earnest Fellowship).
@@ -19256,7 +19284,7 @@ impl GameState {
             ProtectionKind::Creatures => src_is_creature,
             ProtectionKind::CreatureType(ty) => src_creature_types.contains(ty),
             ProtectionKind::Matching(f) => self.evaluate_requirement_static(
-                f,
+                if colorless { faded.insert(f.as_if_colorless()) } else { f },
                 &Target::Permanent(source),
                 tgt.controller,
                 None,
@@ -20962,6 +20990,9 @@ impl GameState {
 
     /// [`perform_action`](Self::perform_action) past its rejections.
     pub(crate) fn perform_action_now(&mut self, action: GameAction) -> Result<Vec<GameEvent>, GameError> {
+        if self.commanded.is_some() {
+            self.command_lets_go();
+        }
         // The mid-round priority pass needs no checkpoint: it cannot fail and
         // writes two integers, and every `return Err` before
         // `perform_action_inner`'s dispatch is a pure validation guard. It is a
@@ -25617,6 +25648,9 @@ impl GameState {
     #[inline(always)]
     pub fn dispatch_triggers_for_events(&mut self, events: &[GameEvent]) {
         self.note_damage_dealers(events);
+        if !self.masked.is_empty() {
+            self.unmask_tapped(events);
+        }
         if events.is_empty()
             && self.scratch.pending_cost_events.is_empty()
             && self.scratch.pending_cost_triggers.is_empty()
@@ -36223,6 +36257,8 @@ fn static_effect_to_effects(
             // NamedSpellCantBeCast — consulted in cast_spell_with_convoke
             // (Meddling Mage); no layer effect.
             | StaticEffect::NamedSpellCantBeCast
+            | StaticEffect::ChosenNamesCantBePlayed
+            | StaticEffect::BlackAndRedDamageIsColorless
             // OpponentsCantCastNamed (Ashiok's Erasure) — cast-legality gate,
             // no layer effect.
             | StaticEffect::OpponentsCantCastNamed

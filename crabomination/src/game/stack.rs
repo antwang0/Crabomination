@@ -2526,7 +2526,13 @@ impl GameState {
             _ => false,
         };
         let (depth_before, board_before) = (self.stack.len(), self.battlefield.len());
+        if self.commanded.is_some() {
+            self.command_takes_hold();
+        }
         let mut events = self.resolve_top_of_stack_inner()?;
+        if self.commanded.is_some() {
+            self.command_lets_go();
+        }
         if self.triggers_held() && self.pending_decision.is_none() {
             self.flush_held_triggers();
         }
@@ -6278,6 +6284,11 @@ impl GameState {
         clear_turn!(self.next_combat_damage_redirect);
         clear_turn!(self.spell_damage_to_controller);
         clear_turn!(self.sorcery_damage_this_turn);
+        clear_turn!(self.last_red_spell_damager);
+        clear_turn!(self.pirates);
+        if self.turn.blocks_in_piles {
+            self.turn.blocks_in_piles = false;
+        }
         clear_turn!(self.graveyard_unearth_eot);
         clear_turn!(self.graveyard_cast_eot);
         clear_turn!(self.adapt_waivers);

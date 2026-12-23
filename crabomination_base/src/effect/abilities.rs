@@ -4069,6 +4069,11 @@ pub enum StaticEffect {
     EnchantedPlayerNamedSpellTax { amount: u32 },
     /// Meddling Mage — spells with the source's `named_card` can't be cast.
     NamedSpellCantBeCast,
+    /// Null Chamber — spells with either of the source's chosen names can't be cast and lands with
+    /// them can't be played.
+    ChosenNamesCantBePlayed,
+    /// Ghostly Flame — black and/or red permanents and spells are colorless sources of damage.
+    BlackAndRedDamageIsColorless,
     /// Ashiok's Erasure — the controller's *opponents* can't cast spells with
     /// the source's `named_card` (the exiled card's name). Unlike
     /// `NamedSpellCantBeCast` (which locks everyone), this is controller-scoped.

@@ -63,7 +63,7 @@ PRINT_ANOTHER = re.compile(
 )
 # "Other" qualifying a zone, an ordinal or a player, never the source.
 NOT_THE_SOURCE = re.compile(
-    r"from anywhere other than (?:your hand|exile)|other than (?:your|the) first [^,.]*|each other player's[^,.]*", re.I
+    r"from anywhere other than (?:your hand|exile|a graveyard or exile)|other than (?:your|the) first [^,.]*|each other player's[^,.]*", re.I
 )
 ANOTHER_WORD = re.compile(r"\b(?:another|other)\b", re.I)
 

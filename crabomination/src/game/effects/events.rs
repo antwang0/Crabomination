@@ -850,6 +850,7 @@ fn event_matches_spec_rest(
         // CR 608.2h — a dealer that has left by now (a resolved burn spell, a
         // creature that died in the same combat) is read as it last existed.
         let gone = state.battlefield_find(*from).is_none();
+        let dealer = &*state.as_damage_source(dealer, *from);
         let matched = match gone.then(|| state.leaves_bf_lki.get(from).or_else(|| state.find_card_anywhere(*from))) {
             // The card walker has no source, so "the chosen color" is fixed first.
             Some(Some(last)) => state.evaluate_requirement_on_card(
@@ -896,6 +897,12 @@ fn event_matches_spec_rest(
         }) {
             return false;
         }
+    }
+
+    if spec.by_backup_ability
+        && !matches!(event, GameEvent::BecameTarget { target, by: Some(by), .. } if state.backup_from_targets(*by, *target))
+    {
+        return false;
     }
 
     // "…causes its controller to shuffle" (Widespread Panic).

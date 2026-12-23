@@ -363,8 +363,10 @@ impl GameState {
     /// of exile (CR 601.2a).
     pub fn spell_kind_for(&self, seat: usize, card: &CardInstance) -> SpellKind {
         let mut kind = card.definition.spell_kind();
+        kind.card = Some(card.id.0);
         kind.from_graveyard =
             self.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard));
+        kind.flashback |= kind.from_graveyard && self.has_flashback(seat, card);
         kind.from_exile = self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
             || self.exile.iter().any(|c| c.id == card.id);
         kind.not_owned = card.owner != seat;
