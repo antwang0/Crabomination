@@ -11,6 +11,8 @@ those decks. For analysis on any machine: decks and text logs need nothing but t
 | `records.tar.xz` | `records/gNNNN.jsonl`, a replayable record of every game (194 MB unpacked) |
 | `positions/` | the positions the findings name, with what the move there must or must not be; `bot_puzzles --positions` asks any bot |
 
+**The bot has moved on:** the client pilot of 2026-12-23 fixes most of what these games show (ML_NOTES x63 gate, x64, x65).
+
 **Looking for play mistakes? `ANALYSIS.md` is the brief.** `scripts/corpus.py` unpacks and reads the games (`--help`).
 
 To unpack by hand, outside the tracked tree (`python3 -m tarfile -e FILE DIR` works where `xz` is missing):

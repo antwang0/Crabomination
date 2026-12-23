@@ -593,6 +593,25 @@ impl ManaCost {
         }
     }
 
+    /// CR 609.4b — `color` mana may be spent as though it were mana of any color and other
+    /// mana only as though it were colorless (Celestial Dawn): every coloured pip is one of
+    /// `color`'s, a hybrid pip's generic half staying open to anything.
+    pub fn colored_only_by(&self, color: Color) -> ManaCost {
+        ManaCost {
+            symbols: self
+                .symbols
+                .iter()
+                .map(|s| match *s {
+                    ManaSymbol::Colored(_) | ManaSymbol::Hybrid(..) => ManaSymbol::Colored(color),
+                    ManaSymbol::Phyrexian(_) | ManaSymbol::PhyrexianHybrid(..) => ManaSymbol::Phyrexian(color),
+                    ManaSymbol::MonoHybrid(n, _) => ManaSymbol::MonoHybrid(n, color),
+                    ManaSymbol::ColorlessHybrid(_) => ManaSymbol::ColorlessHybrid(color),
+                    other => other,
+                })
+                .collect(),
+        }
+    }
+
     /// Total generic mana ({1}, {2}, …) in this cost — the portion Convoke /
     /// Improvise / Waterbend helpers may pay (CR 702.52 / 701.67).
     pub fn generic_total(&self) -> u32 {
@@ -1560,8 +1579,15 @@ pub struct ManaPool {
     /// ability. Read only to count "mana from a Desert spent to cast this
     /// spell" (Cataclysmic Prospecting); clamped and skipped on the wire
     /// exactly like `treasure`.
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
-    desert: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    desert: u16,
+    /// `desert`'s twin for a Cave's mana (Bat Colony).
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    cave: u16,
+}
+
+fn is_zero_u16(n: &u16) -> bool {
+    *n == 0
 }
 
 fn is_zero_u32(n: &u32) -> bool {
@@ -1691,6 +1717,7 @@ impl ManaPool {
             *n *= 2;
         }
         self.desert *= 2;
+        self.cave *= 2;
     }
 
     /// Add mana that a creature produced (`None` color = colorless). Ordinary
@@ -1732,7 +1759,10 @@ impl ManaPool {
         }
         self.artifact[5] = self.artifact[5].min(self.colorless);
         if self.desert > 0 {
-            self.desert = self.desert.min(self.total());
+            self.desert = self.desert.min(self.total().min(u32::from(u16::MAX)) as u16);
+        }
+        if self.cave > 0 {
+            self.cave = self.cave.min(self.total().min(u32::from(u16::MAX)) as u16);
         }
         self.clamp_snow_by();
     }
@@ -1759,7 +1789,13 @@ impl ManaPool {
     /// Tag `amount` mana just added as Desert-produced (the same
     /// activation-path delta as [`mark_from_treasure`](Self::mark_from_treasure)).
     pub fn mark_from_desert(&mut self, amount: u32) {
-        self.desert += amount;
+        self.desert = self.desert.saturating_add(amount.min(u32::from(u16::MAX)) as u16);
+        self.clamp_creature();
+    }
+
+    /// [`mark_from_desert`](Self::mark_from_desert) for a Cave.
+    pub fn mark_from_cave(&mut self, amount: u32) {
+        self.cave = self.cave.saturating_add(amount.min(u32::from(u16::MAX)) as u16);
         self.clamp_creature();
     }
 
@@ -1802,7 +1838,12 @@ impl ManaPool {
 
     /// Desert-produced mana floating (see the field).
     pub fn desert_amount(&self) -> u32 {
-        self.desert
+        u32::from(self.desert)
+    }
+
+    /// Cave-produced mana floating (see the field).
+    pub fn cave_amount(&self) -> u32 {
+        u32::from(self.cave)
     }
 
     /// Tag `amount` mana just added to `color`'s bucket (`None` = colorless)
@@ -2575,6 +2616,7 @@ impl ManaPool {
             && is_zero_prov(&self.artifact)
             && is_zero_prov(&self.snow_by)
             && self.desert == 0
+            && self.cave == 0
     }
 
     /// The part of `self` — mana an effect keeps across steps (CR 500.4's
@@ -2665,7 +2707,8 @@ impl ManaPool {
         for (i, n) in other.snow_by.iter().enumerate() {
             self.snow_by[i] += *n;
         }
-        self.desert += other.desert;
+        self.desert = self.desert.saturating_add(other.desert);
+        self.cave = self.cave.saturating_add(other.cave);
         for (n, r) in &other.restricted_colorless {
             self.add_restricted_colorless(*n, *r);
         }

@@ -142,7 +142,7 @@ pub fn scab_clan_giant() -> CardDefinition {
         toughness: 5,
         triggered_abilities: vec![etb(Effect::Fight {
             attacker: Selector::This,
-            defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+            defender: target_filtered(R::Creature.and(R::ControlledByOpponent).and(R::TargetChosenAtRandom)),
         })],
         ..Default::default()
     }

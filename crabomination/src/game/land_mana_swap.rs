@@ -149,11 +149,58 @@ impl GameState {
         Ok(())
     }
 
+    /// Is a "tapped for two or more mana" damper out (Damping Sphere)?
+    pub(crate) fn multi_mana_lands_damped(&self) -> bool {
+        self.board_has_mana_static()
+            && self.battlefield.iter().any(|c| {
+                self.live_statics(c)
+                    .iter()
+                    .any(|sa| matches!(sa.effect, StaticEffect::LandsTappedForTwoOrMoreMakeOneColorless))
+            })
+    }
+
+    /// Run a land's mana `pool` for `player`; two or more become one {C}.
+    pub(crate) fn add_land_mana_damped(
+        &mut self,
+        pool: &ManaPayload,
+        player: usize,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let before = self.players[player].mana_pool.clone();
+        let mark = events.len();
+        self.scratch.land_mana_retyping = true;
+        let add = Effect::AddMana { who: PlayerRef::Seat(player), pool: pool.clone() };
+        let out = self.run_effect(&add, ctx, events);
+        self.scratch.land_mana_retyping = false;
+        out?;
+        if self.players[player].mana_pool.total() >= before.total() + 2 {
+            self.players[player].mana_pool = before;
+            self.players[player].mana_pool.add_colorless(1);
+            events.truncate(mark);
+            events.push(GameEvent::ColorlessManaAdded { player, source: ctx.source });
+        }
+        Ok(())
+    }
+
     /// The type every tap of `land` makes under what replaces it now, for the
     /// auto-payer: `None` when nothing does, or only for some of its mana.
     fn retyped_land_output(&self, land: &CardInstance, player: usize, all: Option<Color>) -> Option<Makes> {
         if let Some(c) = all {
             return Some(one(c));
+        }
+        if self.multi_mana_lands_damped()
+            && land.definition.activated_abilities.iter().find(|a| super::actions::is_free_mana_tap(a)).is_some_and(|a| {
+                match &a.effect {
+                    Effect::AddMana { pool: ManaPayload::Colors(c), .. } => c.len() > 1,
+                    Effect::AddMana {
+                        pool: ManaPayload::Colorless(v) | ManaPayload::AnyOneColor(v) | ManaPayload::OfColor(_, v), ..
+                    } => self.evaluate_value(v, &EffectContext::for_ability(land.id, player, None)) > 1,
+                    _ => false,
+                }
+            })
+        {
+            return Some(Makes::Colorless);
         }
         let LandManaSwap(takes, makes) = self.land_mana_swap(land, player)?;
         let colorless_only = || {

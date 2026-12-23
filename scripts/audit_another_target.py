@@ -120,6 +120,10 @@ SOURCE_ALLOWLIST = {
 # Slot-relative rows whose two slots cannot name one object anyway, so the
 # printed "another" costs nothing. Same keying and the same staleness rule.
 SLOT_ALLOWLIST = {
+    "primitive_justice": (
+        "one `ApplyToTargets` instance capped at 1 + the times paid: CR 115.3 "
+        "forbids the repeat (`distinct_target_count`), as its ruling says"
+    ),
     "comet_storm": (
         "one `ApplyToTargets` instance, so CR 115.3's within-one-instance "
         "distinctness already forbids the repeat (`distinct_target_count`)"

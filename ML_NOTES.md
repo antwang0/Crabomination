@@ -12014,6 +12014,89 @@ paired on fresh seeds; on SOS sealed (champion net) `-pf` alone, since the lobby
 - **Limits.** Pods were not in it (they play the rule bot, without the fixes). Cube was not gated: it follows the SOS cell. The
   gate binary predates "one attack a step" (CR 508.1); both arms played the same rules. Seconds a decision were not measured.
 
+## x64: the search overrules the rule bot at 0.05, not 0.10, with exceptions for November's blunders: STRONGER, on (2026-12-23)
+
+No training. The search keeps the rule bot's move unless its own beats it by a margin. The FRA corpus's top lead was that 0.10
+is too much: right moves worth less than that were found and then dropped. In November 0.05 alone read about +4 on FRA and
+failed the blunder clause. `-anm5-ar` is 0.05 plus three exceptions (`play_fixes::overrule_needs_more`,
+`MctsConfig::menu_anchor_rules`): a pick that wins every rollout is taken; when the rule bot's move loses nearly every one,
+anything clearly better is; an attack into a deathtouch blocker, or a chump block at a safe life total, still needs 0.10.
+Pre-registered in `.ladder/x64/run.sh`, on top of what x63 kept: `P-fp-ea-xs-pf-wl-anm5-ar+evid` vs `P-fp-ea-xs-pf-wl+evid`,
+EV9, FRA sealed 120 x 12 paired, fresh seeds; SOS sealed the same without `-wl`.
+
+| cell | A win % | sweeps A : B | pairs |
+|---|---|---|---|
+| FRA 6711 | **52.5** [51.0, 54.0] | 80 : 44 | 719 |
+| FRA 6712 | **51.6** [50.0, 53.2] | 81 : 58 | 720 |
+| SOS 6713 | **52.4** [51.0, 53.7] | 67 : 33 | 720 |
+
+- **FRA pooled 52.05 +- 1.10 -> KEEP** (bar: pooled >= 49.5, no cell < 48.5). All three cells ran to the end.
+- **Blunders 93.4 / 98 with and without** (5 reps; plain 65.2 of 69, SOS 16.2 of 17, FRA 12 of 12 in both arms): the clause
+  November's version failed holds. The equal totals are a coincidence, not a dead flag: the SOS items differ
+  (`real_counter_112` 2 / 5 against 1 / 5, `real_removal_23` 4 / 5 against 5 / 5).
+- The corpus's worst positions: 81.3 / 92 against 77.0 (3 reps; reported, not a clause).
+- **Adopted** as `MctsConfig::with_small_margin` for the client's and the lobby's search, pinned by the profile test. The
+  client's FRA pilot is now `P-fp-ea-xs-pf-wl-anm5-ar+evid`, elsewhere `P-fp-ea-xs-pf-anm5-ar+evid`.
+- Not separated: the margin and the three exceptions. Cube was not gated.
+
+## x65: the same 200 decks again with the fixed bot: most counted mistakes gone, two leaks found (2026-12-23)
+
+Not a strength measurement. The decks and 600 pairings of `corpora/fra-sealed-2026-12-22` (seed 6100), played by the client's FRA
+pilot as x63 / x64 left it, on x63's gate binary; `scripts/corpus.py mistakes` on both sets. The games differ, so rates are
+compared, not places. Rule written before the run (`.ladder/x65/run.sh`): a fix works if its rate halves or better; a rise of a
+fifth or more is a finding.
+
+| mistake | before | after | |
+|---|---|---|---|
+| loyalty ability with a meaningless X | 2144 / 3204 (66.9 %) | 0 / 3130 | works |
+| helpful effect on an opposing creature | 22 / 255 (8.6 %) | 0 / 264 | works |
+| needed land binned by surveil | 81 / 82 (98.8 %) | 4 / 72 (5.6 %) | works |
+| haste not taken (Puppetbeast) | 8 / 8 | 0 / 9 | works |
+| basic land held, none played | 216 / 8736 (2.5 %) | 0 / 8942 | works |
+| Academic Ascent after combat damage | 11 / 240 (4.6 %) | 0 / 226 | works |
+| boost spell in the first main phase | 134 / 212 (63.2 %) | 21 / 180 (11.7 %) | works |
+| blocks declared under a spell | 68 / 6603 (1.0 %) | 13 / 6791 (0.2 %) | works, mostly the rules change (item 13) |
+| big creature attacks into small deathtouch | 72 / 157 (45.9 %) | 66 / 235 (28.1 %) | not halved |
+| boost ability bought after combat | 79 / 362 (21.8 %) | 43 / 317 (13.6 %) | not halved |
+| flash creature in the own main phase | 23 / 28 (82.1 %) | 20 / 40 (50.0 %) | not halved, few |
+| loser dies with a payable card | 186 / 598 (31.1 %) | 131 / 590 (22.2 %) | not halved |
+| turn with mana and a card unused | 266 / 9534 (2.8 %) | 270 / 9970 (2.7 %) | **unchanged** |
+| boost spell on the own turn after combat (counted since) | 8 / 212 (3.8 %) | 33 / 180 (18.3 %) | **rose** |
+
+What is left, read case by case:
+- **Undulating Witness is the whole rest of the after-combat boost abilities** (43 of 43; Pegasus 17 -> 0, Sentry 22 -> 0), and none
+  of its 119 activations came during blocks. Its boost is +1/-1, and `play_fixes::boost_leaves` asks
+  `prefers_friendly_target`, which calls a negative toughness a debuff, so the rule never sees it.
+- **Boost spells held past blocks get cast after combat instead.** 20 are Charge the Sanctum for its +1/+1 counter. 13 are
+  Tethermage's Advantage, 10 of them on an **untapped** creature: "untap it" counts as something that lasts
+  (`benign_trick_rider`) whether or not there is anything to untap. Boosts outside combat on the own turn still fell, 142 -> 54.
+- **The deathtouch attacks left are mostly all-out attacks:** 41 of 66 were lethal if unblocked (18 of 72 before); the rest fell
+  54 -> 25. Fewer of the attackers died (31 of 66, was 51 of 72).
+- The flash creatures left mostly do something as they enter (Divining Duelist is 10 of 20), which the rule allows.
+- "Mana and a card unused" had only one fix aimed near it (the rollout bot's targeting), and it did not move.
+
+## x66: FRA card values re-rated with the play fixes on: a mixed reading, NOT switched on, the user's call (2026-12-23)
+
+The 2026-11-17 method unchanged (16,000 pools, `--explore 3`, 30 rounds x 2 pairs, seed 7, 30-deck cut, the rule pilot), once as
+`fra-fixes+pf:all` and once as `fra-fixes` for control. Pre-registered in `.ladder/x66/run.sh`: propose if the rated builder's
+best-of-16 decks on the new table beat the compiled one on both seeds with the mean above +0.3; single samples reported beside.
+
+| 2,000 pools x 8 pairs | seed 43 | seed 97 | pooled |
+|---|---|---|---|
+| best of 16 | 50.52 [49.96, 51.07] | 50.68 [50.13, 51.22] | **50.60** +- 0.39 |
+| single sample | 49.06 [48.49, 49.62] | 49.18 [48.60, 49.76] | **49.12** +- 0.40 |
+
+- **The rule says propose; the single samples say worse, by more than their noise.** In 2026-11-17's adoption both readings were up
+  (51.5 / 51.3 and 51.2 / 51.9). Not explained. Recommendation to the user: keep the compiled table.
+- **The play fixes hardly move a card.** New vs control: Spearman 0.994, sd of the differences 0.24 (Tenured Tethermage -2.54,
+  Charge the Sanctum +1.33, Icy Reception +1.16 are the only ones past 1). New vs compiled: 0.924, sd 0.93. So the moves are
+  the engine and bot fixes since November: Gideon's Memorial -8.60 -> -2.70, Medic's Kitesail -3.07 -> 2.12, Lich's Relic 0.29 ->
+  4.24, Hunter's Axe -2.82 -> 1.04, Vindictive Triumph -3.90 -> -0.17; the 2026-11-22 re-rate saw the same and failed its gate.
+- **What the table still does.** Sealed decks come from the learned builder, not from it. It drives the rated builder (a colour
+  restriction, the posterior's deck bank) and the bot's own reads of a card's worth (what to discard, what to take back:
+  `card_ratings::rated_score`). The race changed the builder only, so a switch would also need a strength check of the bot.
+- Spearman with Draftsim 0.364, with 17lands 0.353. Tables and the card-by-card comparison: `.ladder/x66/{pf,base}`, `compare.tsv`.
+
 ## x63: four members stacked into one learner step: the same nets, NOT faster, reverted (2026-12-23)
 
 No training. x58 read "four learners at once are only ~1.27x one after another" as a serial GPU step that batching the

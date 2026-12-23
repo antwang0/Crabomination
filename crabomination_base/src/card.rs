@@ -2790,6 +2790,9 @@ pub enum Keyword {
     /// the bearer's damage bypasses the CR 510.1c blocker order entirely and
     /// is divided freely over the defending player and their creatures.
     DividesCombatDamageAmongDefenders,
+    /// "If this creature is unblocked, you may have it assign its combat damage to a creature
+    /// defending player controls" (Cunning Giant): the same division, all to one of them.
+    AssignsUnblockedDamageToOneDefender,
     /// "Assigns combat damage equal to its toughness rather than its power"
     /// (Doran, the Siege Tower; Bill the Pony's temporary grant). A marker
     /// keyword read off the *computed* keyword set in `combat.rs`: the bearer
@@ -3964,6 +3967,19 @@ pub enum SelectionRequirement {
     /// this turn (read off `GameState.blocks_declared_this_turn`). Fyndhorn
     /// Druid's "if it was blocked this turn".
     WasBlockedThisTurn,
+    /// The candidate creature attacked / blocked / was blocked since the evaluating player's last
+    /// upkeep, this turn included (the two Wiitigos). Earlier turns are
+    /// `GameState::combat_history`, kept only while a permanent that asks is out
+    /// (`StaticEffect::RemembersCombat`).
+    InCombatSinceYourLastUpkeep {
+        attacked: bool,
+        blocked: bool,
+        was_blocked: bool,
+    },
+    /// "… chosen at random" on a target (CR 115.1): every candidate matches, and slot 0 is
+    /// drawn uniformly from the legal ones as the ability goes on the stack, by nobody's
+    /// choice (`game/random_target.rs`; Scab-Clan Giant, Goblin Test Pilot).
+    TargetChosenAtRandom,
     /// CR 708 — true when the candidate permanent is face down (a manifested /
     /// morphed / cloaked / disguised permanent showing a 2/2 vanilla). Powers
     /// DSK "face-down permanent you control" matters (Cryptid Inspector).
@@ -4084,6 +4100,8 @@ pub enum SelectionRequirement {
     /// The candidate is attached to a creature on the battlefield — "each
     /// Aura you control that's attached to a creature" (Sage's Reverie).
     AttachedToCreature,
+    /// ... to a land (Pyramids).
+    AttachedToLand,
     /// [`Self::AttachedToCreature`] whose host the evaluating player controls
     /// — "target Aura or Equipment attached to a creature you control"
     /// (Halvar, God of Battle).
@@ -9777,6 +9795,7 @@ macro_rules! eot_wear_off_cold {
         $m!(scalar granted_jumpstart_eot, false);
         $m!(none granted_alt_cast_cost_eot);
         $m!(none granted_cast_surcharge_eot);
+        $m!(empty regeneration_draws);
         $m!(empty saddled_by);
         $m!(empty crewed_by);
     };
@@ -9822,6 +9841,7 @@ macro_rules! cast_history {
         $m!(scalar cast_marked_mana, 0);
         $m!(scalar cast_artifact_mana, 0);
         $m!(scalar cast_desert_mana, 0);
+        $m!(scalar cast_cave_mana, 0);
         $m!(scalar cast_snow_mana, 0);
         $m!(scalar cast_snow_colors, 0);
         $m!(scalar cast_creature_mana, 0);
@@ -10017,6 +10037,9 @@ pub struct CardCold {
     /// creature that saddled it this turn" (Fortune, Loyal Steed). Cleared with
     /// `saddled`.
     pub saddled_by: Vec<CardId>,
+    /// Seats that may draw as a shield of `Effect::RegenerateThenMayDraw` is used, one per
+    /// shield; gone with the shields.
+    pub regeneration_draws: Vec<u8>,
     /// CR 702.9 — the creatures that have crewed this Vehicle this turn. Read by
     /// `Value::SourceCrewerCount` for "for each creature that crewed it this
     /// turn" (Luxurious Locomotive). Cleared at end of turn / on leaving play.
@@ -11247,6 +11270,8 @@ pub struct CardData {
     /// `Value::DesertManaSpentToCastSource` (Cataclysmic
     /// Prospecting).
     pub cast_desert_mana: u8,
+    /// Its twin for Caves (Bat Colony).
+    pub cast_cave_mana: u8,
     /// Mana from snow sources spent to cast this spell, capped at 255. Read
     /// by `Value::SnowManaSpentToCastSource` (Blessing of
     /// Frost).
@@ -12371,6 +12396,7 @@ impl CardInstance {
             cast_marked_mana: 0,
             cast_artifact_mana: 0,
             cast_desert_mana: 0,
+            cast_cave_mana: 0,
             cast_snow_mana: 0,
             cast_snow_colors: 0,
             cast_creature_mana: 0,

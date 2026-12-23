@@ -23872,6 +23872,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             fused_relax |= state.live_statics(p).iter().any(|sa| match sa.effect {
                 StaticEffect::PlayersMaySpendManaAsAnyColor => true,
                 StaticEffect::YouMaySpendManaAsAnyColor => mine,
+                StaticEffect::YourCardsAndManaAreColor { .. } => mine && !p.face_down,
                 StaticEffect::MaySpendManaAsAnyColorForNamedSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells

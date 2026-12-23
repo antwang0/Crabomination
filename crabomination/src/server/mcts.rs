@@ -524,7 +524,8 @@ pub struct MctsConfig {
     /// the search's pick replaces it only when its mean reward is more than
     /// this far above the anchor's — at 0.0 a tie goes to the heuristic.
     /// Negative (the default) is off. Ladder suffix `-an<hundredths>`;
-    /// 0.10 wherever the menu search plays ([`MctsConfig::with_combat_fix`]).
+    /// 0.05 wherever the menu search plays
+    /// ([`MctsConfig::with_small_margin`]; 0.10 before 2026-12-23).
     pub menu_anchor: f64,
     /// Take the anchor from the heuristic on the *material* leaf (the
     /// pilot's weights with the net slot cleared). The net-leaf heuristic
@@ -538,8 +539,8 @@ pub struct MctsConfig {
     /// wins every rollout is taken; when the anchor loses nearly every one,
     /// anything clearly better is; and a pick that attacks into a deathtouch
     /// blocker or chumps at a safe life total still has to clear 0.10
-    /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; off by
-    /// default.
+    /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; on with
+    /// [`MctsConfig::with_small_margin`].
     pub menu_anchor_rules: bool,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
@@ -830,6 +831,15 @@ impl MctsConfig {
     /// [`Self::with_play_fixes`] (ML_NOTES "x63 gate").
     pub fn with_wins_only_discount(self) -> Self {
         Self { win_discount_wins_only: true, ..self }
+    }
+
+    /// The search overrules the anchor at 0.05 instead of
+    /// [`Self::with_combat_fix`]'s 0.10, with the exceptions
+    /// [`Self::menu_anchor_rules`] makes (ladder `-anm5-ar`), adopted
+    /// 2026-12-23 on top of [`Self::with_play_fixes`] (ML_NOTES x64: FRA
+    /// 52.5 / 51.6, SOS 52.4, blunders 93.4 / 98 with and without).
+    pub fn with_small_margin(self) -> Self {
+        Self { menu_anchor: 0.05, menu_anchor_rules: true, ..self }
     }
 
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
@@ -3999,10 +4009,11 @@ mod tests {
         let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs").expect("x62's A");
         let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
         assert_eq!(format!("{gated:?}"), format!("{:?}", client.with_extra_slots()), "the builder is the profile gated");
-        // x63's A sides: the lobby's (SOS) and the client's FRA one.
-        let client = client.with_extra_slots();
-        for (suffix, built) in [("-pf", client.with_play_fixes()), ("-pf-wl", client.with_play_fixes().with_wins_only_discount())] {
-            let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("x63's A");
+        // x63's A sides, the lobby's (SOS) and the client's FRA one, and x64's.
+        let sos = client.with_extra_slots().with_play_fixes();
+        let fra = sos.with_wins_only_discount();
+        for (suffix, built) in [("-pf", sos), ("-pf-wl", fra), ("-pf-anm5-ar", sos.with_small_margin()), ("-pf-wl-anm5-ar", fra.with_small_margin())] {
+            let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");
             let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
             assert_eq!(format!("{gated:?}"), format!("{built:?}"), "the builder is the profile gated");
         }

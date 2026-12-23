@@ -107,3 +107,54 @@ pub fn heard(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         .map(|(_, name)| format!("acts on {name}")).collect();
     (!out.is_empty()).then_some(out)
 }
+
+/// A person names slot 0 and is asked for the rest: whatever the next prompt offers is taken, and
+/// what it doesn't offer is refused (CR 601.2c).
+pub fn next_slot(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let act = match ev { "self" => None, "act0" => Some(0), "act1" => Some(1), "act2" => Some(2), _ => return None };
+    if act.is_none() && !(def.is_instant() || def.is_sorcery() || def.is_aura()) { return None; }
+    let mut b = with(def, if act.is_none() { "etb" } else { ev });
+    let me = b.me;
+    b.g.add_card_to_exile(me, catalog::hill_giant());
+    for c in crabomination::mana::Color::ALL { b.g.players[me].mana_pool.add(c, 8); }
+    let effect = match act {
+        Some(i) => b.g.battlefield_find(b.src)?.definition.activated_abilities.get(i)?.effect.clone(),
+        None => def.effect.clone(),
+    };
+    let modes = match &effect { Effect::ChooseMode(m) => m.len(), _ => 0 };
+    b.g.players[me].wants_ui = true;
+    let mut out = vec![];
+    for mode in (0..modes.max(1)).map(|m| (modes > 0).then_some(m)) {
+        let one = match (&effect, mode) { (Effect::ChooseMode(all), Some(m)) => &all[m], _ => &effect };
+        let first = b.g.auto_targets_for_effect_all_slots(one, me, None).0;
+        for x in [None, Some(2)] {
+            let mut g = b.g.clone();
+            let action = match act {
+                Some(i) => GameAction::ActivateAbility { card_id: b.src, ability_index: i, target: first.clone(), additional_targets: vec![], x_value: x, mode },
+                None => GameAction::CastSpell { card_id: b.src, target: first.clone(), additional_targets: vec![], mode, x_value: x },
+            };
+            if g.perform_action(action).is_err() { continue; }
+            // Down the prompts, first offer each time, every other tried on a copy.
+            for depth in 1..5 {
+                let Some(Decision::ChooseTarget { legal, .. }) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else { break };
+                for (t, name) in everything(&g) {
+                    let mut h = g.clone();
+                    let mut r = h.submit_decision(DecisionAnswer::Target(t.clone())).map(|_| ());
+                    for _ in 0..4 {
+                        let Some(Decision::ChooseTarget { legal, optional, .. }) = h.pending_decision.as_ref().map(|d| d.decision.clone()) else { break };
+                        if r.is_err() { break; }
+                        let a = match legal.first() { Some(t) if !optional => DecisionAnswer::Target(t.clone()), _ => DecisionAnswer::DeclineTarget };
+                        r = h.submit_decision(a).map(|_| ());
+                    }
+                    let offered = legal.contains(&t);
+                    if offered && let Err(e) = &r { out.push(format!("mode {mode:?} x {x:?} slot {depth} offered, refused: {name} {e:?}")); }
+                    if !offered && r.is_ok() { out.push(format!("mode {mode:?} x {x:?} slot {depth} taken, not offered: {name}")); }
+                }
+                let Some(t) = legal.first() else { break };
+                if g.submit_decision(DecisionAnswer::Target(t.clone())).is_err() { break; }
+            }
+        }
+    }
+    out.dedup();
+    (!out.is_empty()).then_some(out)
+}

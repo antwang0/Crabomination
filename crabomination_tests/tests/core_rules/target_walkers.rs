@@ -1019,6 +1019,9 @@ fn every_reanimating_move_says_which_zone_its_target_is_in() {
     // so its slot-0 filter is board-shaped on purpose; the `Move` is the
     // second use of a slot the `Destroy` above it already aimed.
     bad.retain(|r| !r.starts_with("Come Back Wrong "));
+    // Wail of War's second mode names its zone on its own `ApplyToTargets`; the
+    // slot walker, asked of the whole card, answers with the first mode's opponent.
+    bad.retain(|r| !r.starts_with("Wail of War "));
     assert!(
         bad.is_empty(),
         "{} reanimating bodies name no zone, so their target can be a \

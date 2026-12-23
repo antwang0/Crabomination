@@ -185,6 +185,8 @@ pub enum Modification {
     /// non-Aura enchantments into `MV/MV` creatures). Read per-permanent from
     /// its printed mana cost.
     SetPowerToughnessToManaValue,  // 7b
+    /// "Power and toughness each equal to the number of loyalty counters on it" (Spark Rupture).
+    SetPowerToughnessToLoyalty,    // 7b
     /// Set base power only (layer 7b), leaving base toughness intact — "this
     /// creature's base power becomes N" (Belligerent Yearling). Ordered with
     /// `SetPowerToughness` by timestamp; later wins.
@@ -294,6 +296,7 @@ pub fn modification_families(m: &Modification) -> u32 {
         // arm list.
         M::SetPowerToughness(..)
         | M::SetPowerToughnessToManaValue
+        | M::SetPowerToughnessToLoyalty
         | M::SetPower(_)
         | M::SetToughness(_)
         | M::ModifyPower(_)
@@ -1593,6 +1596,11 @@ fn compute_permanent_pass(
                 set_pt = Some((mv, mv));
                 set_power_only = None;
             }
+            Modification::SetPowerToughnessToLoyalty => {
+                let n = card.counter_count(crate::card::CounterType::Loyalty) as i32;
+                set_pt = Some((n, n));
+                set_power_only = None;
+            }
             // Rewritten by the gather; one that reaches here sets nothing.
             Modification::SetPowerToughnessLive(_) => {}
             Modification::SetPower(p) => set_power_only = Some(*p),
@@ -2129,6 +2137,10 @@ pub(crate) fn requirement_matches_card_typed(
         R::Unattached => card.attached_to.is_none() && card.attached_to_player.is_none(),
         R::AttachedToYou => card.attached_to_player == Some(source_controller),
         R::WithCounter(k) => card.counter_count(*k) > 0,
+        // Spark Rupture's own; other thresholds are resolved to ids (`requirement_live_leaves`).
+        R::WithCounterAtLeast(crate::card::CounterType::Loyalty, n) => {
+            card.counter_count(crate::card::CounterType::Loyalty) >= *n
+        }
         R::WithAnyCounter => card.has_any_counter(),
         R::ControlledByYou => card.controller == source_controller,
         R::ControlledByOpponent => card.controller != source_controller,

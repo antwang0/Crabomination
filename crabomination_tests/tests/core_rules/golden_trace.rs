@@ -611,7 +611,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-23: 3346 -> 3763 actions, 341 -> 422 plays, 72 -> 75 turns — a
     // trigger behind another's target ask is asked for its own (CR 603.3d; moved
     // by it alone). Then 3763 -> 3704, the same blocks.
-    (4, 0x903_0002, Some(1), 3704, 422, 75),
+    // 2026-12-23: 3704 -> 3705 actions, 422 -> 423 plays — a repeated kicker is
+    // part of the one payment (CR 601.2f, every seat's Everflowing Chalice), or
+    // Judith's Balefire Dragon as printed; not bisected, winner and turns unchanged.
+    (4, 0x903_0002, Some(1), 3705, 423, 75),
 ];
 
 #[test]

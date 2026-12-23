@@ -68,6 +68,10 @@ HELPERS = ("provoke()", "on_attack_goad()")
 # Rows the atom is the wrong question for. `--gate` fails on a stale entry
 # the same way it fails on a new finding.
 ALLOWLIST = {
+    "cunning_giant": (
+        "`Keyword::AssignsUnblockedDamageToOneDefender`: the combat code picks "
+        "among the defending player's creatures (`free_division_targets`)"
+    ),
     "kusari_gama": (
         "its `DealsCombatDamageToCreature` body resolves **after** the combat "
         "teardown, so `attack_for` finds nothing and neither the atom nor "

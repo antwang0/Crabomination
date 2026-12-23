@@ -1376,6 +1376,8 @@ pub enum Value {
     /// Mana from Deserts spent to cast the source spell (Cataclysmic
     /// Prospecting): the `CardData::cast_desert_mana` stamp.
     DesertManaSpentToCastSource,
+    /// `DesertManaSpentToCastSource` for Caves (Bat Colony).
+    CaveManaSpentToCastSource,
     /// Mana from snow sources spent to cast the source spell — "the amount of
     /// {S} spent to cast this spell" (Blessing of Frost): the
     /// `CardData::cast_snow_mana` stamp, read off the pool's snow provenance
@@ -6438,6 +6440,16 @@ pub enum Effect {
     /// price for the artifact). Flags each resolved permanent for the rest of
     /// the turn; combat damage assignment skips it.
     AssignsNoCombatDamageThisTurn { what: Selector },
+    /// `who` plays with their hand revealed for as long as the source remains on the
+    /// battlefield (Stromgald Spy): `GameState::hands_shown_while`.
+    RevealHandWhileSourceRemains { who: PlayerRef },
+    /// "Regenerate this creature. When it regenerates this way, [who] may draw a card"
+    /// (Soldevi Sentry, CR 701.19): the rider goes with this shield.
+    RegenerateThenMayDraw { who: PlayerRef },
+    /// Raging River (CR 509.1b): each defending player splits their creatures without flying
+    /// into "left" and "right", then you name a side for each creature you attack with; only
+    /// flyers and that side's creatures may block it this combat.
+    RagingRiver,
     /// CR 603.7a — "At the beginning of your next upkeep, `body`." A general
     /// one-shot delayed trigger bound to the resolving source (Giant Slug,
     /// Hazezon Tamar).
@@ -7877,6 +7889,9 @@ pub enum Effect {
     /// "You may cast sorcery spells this turn as though they had flash"
     /// (Complete the Circuit). Sets `Player.sorcery_spells_as_flash_this_turn`.
     GrantSorcerySpellsFlashThisTurn,
+    /// "You may cast [filter] spells this turn as though they had flash" (Cherished
+    /// Hatchling): `Player::matching_spells_flash_this_turn`.
+    GrantMatchingSpellsFlashThisTurn { filter: SelectionRequirement },
     /// "Creatures you control can't be the targets of spells or abilities your
     /// opponents control this turn" (Veilstone Amulet). Sets
     /// `Player.creatures_untargetable_by_opponents_this_turn`.
@@ -13062,7 +13077,7 @@ pub fn static_effect_changes_card_types(effect: &StaticEffect) -> bool {
     use StaticEffect as SE;
     match effect {
         // `static_effect_to_effects` arms.
-        SE::MatchingLandsAreCreatures { .. } | SE::AddCardTypeToMatching { .. } => true,
+        SE::MatchingLandsAreCreatures { .. } | SE::AddCardTypeToMatching { .. } | SE::LoyalPlaneswalkersAreCreatures => true,
         // The off-battlefield half: no layer effect, but the same gate tells
         // the card-type readers a type may differ from the printed line.
         SE::OwnedCardsOffBattlefieldHaveCardType { .. } => true,
@@ -13159,6 +13174,7 @@ pub fn static_effect_strips_abilities(effect: &StaticEffect) -> bool {
     match effect {
         // Dress Down; Titania's Song; Alpine Moon; Ultima.
         SE::CreaturesLoseAllAbilities
+        | SE::LoyalPlaneswalkersAreCreatures
         | SE::MatchingLoseAllAbilities { .. }
         | SE::LandsLoseNonManaAbilities
         | SE::NoncreatureArtifactsLoseAbilities
@@ -13202,6 +13218,7 @@ pub fn static_affects_spell_cost(effect: &StaticEffect) -> bool {
         // `extra_cost_for_spell_over`
         SE::AdditionalCost { .. }
         | SE::AdditionalCostAfterFirstSpell { .. }
+        | SE::AdditionalCostPerEarlierSpell { .. }
         | SE::NamedSpellTax { .. }
         | SE::OpponentsNamedSpellTax { .. }
         | SE::EnchantedPlayerNamedSpellTax { .. }

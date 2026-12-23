@@ -75,7 +75,6 @@ REVIEWED = {
     ("Griffnaut Tracker", "triggered"): G,
     ("Soul-Shackled Zombie", "triggered"): G,
     ("Faerie Macabre", "activated"): G,
-    ("Goblin Test Pilot", "activated"): "'any target chosen at random': RandomAmong",
     ("Echo Chamber", "activated"): "C: 'an opponent chooses target creature they control'",
     ("Thran Tome", "activated"): "C: the opponent's pick of the revealed card",
     ("The Abyss", "triggered"): "C: 'of their choice' destroy",

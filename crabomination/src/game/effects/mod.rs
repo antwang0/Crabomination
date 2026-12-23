@@ -147,6 +147,7 @@ mod targeting;
 mod life_rounds;
 mod chosen_losses;
 mod shields;
+mod raging_river;
 mod single_card_verbs;
 /// The target enumerator's call-site census — see
 /// [`targeting::call_site_census`]. Re-exported for `bot_ladder` under the
@@ -15276,6 +15277,9 @@ impl GameState {
                     {
                         return self.add_land_mana_retyped(whole_pool, p, swap, ctx, events);
                     }
+                    if !self.scratch.land_mana_retyping && self.multi_mana_lands_damped() {
+                        return self.add_land_mana_damped(whole_pool, p, ctx, events);
+                    }
                 }
                 match pool {
                     ManaPayload::Colors(colors) => {
@@ -19958,7 +19962,9 @@ impl GameState {
                 };
                 let source = ctx.source.unwrap_or(CardId(0));
                 for ent in self.resolve_selector(what, ctx) {
-                    let Some(cid) = ent.as_permanent_id() else { continue };
+                    // A cast trigger's subject is a card: the spell it saw (CR 400.7a).
+                    let spell = ent.as_card_id().filter(|c| self.stack_spell_caster(*c).is_some());
+                    let Some(cid) = ent.as_permanent_id().or(spell) else { continue };
                     // CR 613.7 — a permanent grant after a "loses all abilities"
                     // effect outlives it, which a trigger baked onto the
                     // printed list would not: it rides the timestamped list,
@@ -24362,6 +24368,34 @@ impl GameState {
 
             Effect::GrantSorcerySpellsFlashThisTurn => {
                 self.players[ctx.controller].sorcery_spells_as_flash_this_turn = true;
+                Ok(())
+            }
+
+            Effect::GrantMatchingSpellsFlashThisTurn { filter } => {
+                self.players[ctx.controller].matching_spells_flash_this_turn.push(filter.clone());
+                Ok(())
+            }
+
+            Effect::RagingRiver => self.raging_river(ctx, effect),
+
+            Effect::RevealHandWhileSourceRemains { who } => {
+                let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some()) else { return Ok(()) };
+                for q in self.resolve_players(who, ctx) {
+                    if !self.hands_shown_while.contains(&(source, q)) {
+                        self.hands_shown_while.push((source, q));
+                    }
+                }
+                Ok(())
+            }
+
+            Effect::RegenerateThenMayDraw { who } => {
+                let who = self.resolve_player(who, ctx);
+                if let Some(c) = ctx.source.and_then(|s| self.battlefield_find_mut(s)) {
+                    c.regeneration_shields = c.regeneration_shields.saturating_add(1);
+                    if let Some(q) = who {
+                        c.regeneration_draws.push(q as u8);
+                    }
+                }
                 Ok(())
             }
 
