@@ -832,6 +832,15 @@ impl MctsConfig {
         Self { win_discount_wins_only: true, ..self }
     }
 
+    /// The search overrules the anchor at 0.05 instead of
+    /// [`Self::with_combat_fix`]'s 0.10, with the exceptions
+    /// [`Self::menu_anchor_rules`] makes (ladder `-anm5-ar`), adopted
+    /// 2026-12-23 on top of [`Self::with_play_fixes`] (ML_NOTES x64:
+    /// @@X64@@).
+    pub fn with_small_margin(self) -> Self {
+        Self { menu_anchor: 0.05, menu_anchor_rules: true, ..self }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -3999,10 +4008,11 @@ mod tests {
         let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs").expect("x62's A");
         let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
         assert_eq!(format!("{gated:?}"), format!("{:?}", client.with_extra_slots()), "the builder is the profile gated");
-        // x63's A sides: the lobby's (SOS) and the client's FRA one.
-        let client = client.with_extra_slots();
-        for (suffix, built) in [("-pf", client.with_play_fixes()), ("-pf-wl", client.with_play_fixes().with_wins_only_discount())] {
-            let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("x63's A");
+        // x63's A sides, the lobby's (SOS) and the client's FRA one, and x64's.
+        let sos = client.with_extra_slots().with_play_fixes();
+        let fra = sos.with_wins_only_discount();
+        for (suffix, built) in [("-pf", sos), ("-pf-wl", fra), ("-pf-anm5-ar", sos.with_small_margin()), ("-pf-wl-anm5-ar", fra.with_small_margin())] {
+            let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");
             let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
             assert_eq!(format!("{gated:?}"), format!("{built:?}"), "the builder is the profile gated");
         }
