@@ -269,7 +269,7 @@ impl GameState {
     /// `RF_PAYOFF` seats (bots) get the same screen on their own answers:
     /// Divining Duelist untapped an already-untapped creature 16 times.
     pub(crate) fn skip_fruitless_auto_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
-        let rf_payoff = self.players.get(controller).is_some_and(|p| p.rating_fixes & crate::server::bot::RF_PAYOFF != 0);
+        let rf_payoff = self.players.get(controller).is_some_and(|p| p.rating_fixes & crate::server::bot::seat_fixes(crate::server::bot::RF_PAYOFF) != 0);
         if !rf_payoff && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             return idx;
         }
@@ -357,7 +357,7 @@ impl GameState {
         }
         // `RF_TRIGGER_MODE`: no empty mode, so any other mode that is
         // targetless, friendly, or finds a target that isn't ours.
-        if self.players.get(controller).is_some_and(|p| p.rating_fixes & crate::server::bot::RF_TRIGGER_MODE != 0)
+        if self.players.get(controller).is_some_and(|p| p.rating_fixes & crate::server::bot::seat_fixes(crate::server::bot::RF_TRIGGER_MODE) != 0)
             && own(mode)
         {
             let ok = |m: &Effect| {
@@ -368,7 +368,7 @@ impl GameState {
             // `RF_PAYOFF`: a targetless mode first (Divining Duelist's loot
             // over its untap, which was the first friendly mode and often
             // found nothing tapped), and never a fruitless one.
-            if self.players[controller].rating_fixes & crate::server::bot::RF_PAYOFF != 0 {
+            if self.players[controller].rating_fixes & crate::server::bot::seat_fixes(crate::server::bot::RF_PAYOFF) != 0 {
                 let alt = modes.iter().enumerate().position(|(i, m)| i != idx && !m.requires_target()).or_else(|| {
                     modes
                         .iter()

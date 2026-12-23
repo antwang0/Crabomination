@@ -972,7 +972,7 @@ fn play_recorded_game_mcts_inner(
         g.players[seat].tap_timing = w.tap_timing;
         g.players[seat].color_fixing = w.color_fixing;
         g.players[seat].gy_value_picks = w.rating_fixes & crate::server::bot::RF_GRAVEYARD != 0;
-        g.players[seat].rating_fixes = w.rating_fixes;
+        g.players[seat].rating_fixes = crate::server::bot::seat_fixes(w.rating_fixes);
     }
     let mut rng = StdRng::seed_from_u64(seed);
     for player in g.players.iter_mut().take(2) {

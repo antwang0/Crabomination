@@ -2386,8 +2386,8 @@ fn play_one_game_traced(
             _ => false,
         };
         g.players[seat].rating_fixes = match pilot {
-            Pilot::Scored(w) | Pilot::Policy(w) => w.rating_fixes,
-            Pilot::Mcts(cfg) => cfg.weights.rating_fixes,
+            Pilot::Scored(w) | Pilot::Policy(w) => crate::server::bot::seat_fixes(w.rating_fixes),
+            Pilot::Mcts(cfg) => crate::server::bot::seat_fixes(cfg.weights.rating_fixes),
             Pilot::Uniform => 0,
         };
     }

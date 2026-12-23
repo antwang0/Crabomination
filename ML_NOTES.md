@@ -12046,3 +12046,41 @@ land is no better:
 The picker takes any land that casts something now; playing the tapped dual and casting the bigger spell next turn often spends as
 much mana. A picker that compares two turns of mana is the better version of the rule (`docs/AI_IMPROVEMENTS.md`, which also has
 the same playouts for creatures and tricks cast before combat).
+
+## x65 / x66: the corpus's plain mistakes, fixed behind flags (2026-12-23)
+
+The top of `docs/AI_IMPROVEMENTS.md`, from the ten findings in `corpora/fra-sealed-2026-12-22/findings/`. All off by default; a seat
+turns them on by ladder suffix (client pilot) or `+rf:` name (scored pilots).
+
+| suffix | what it does | finding |
+|---|---|---|
+| `-ms` | the combat margin is `0.10 * 2 * sqrt(q (1 - q))`; none for a pick at 0.995 or over a rule pick at 0.002 | 03.2, 04.1, 04.2, 09.1 |
+| `-ll` | a lost playout is worth 0.0005 a turn survived (0.002 at most), so `-wl` still tells a late loss from an early one | 01.2 |
+| `-do` | an open combat window offers declarations only | 06.2 |
+| `-ra` | two of the eight attack options are "everyone" and the best attack on a planeswalker | 09.2 |
+| `-rg` | the playouts' random bot doesn't aim harm at its own creatures or help at theirs | 01.1 |
+| `-cf` | the list drops X copies of a loyalty ability, gifts to the opponent, fight buffs outside the fight, flash bodies on the own turn | 05.1, 05.2, 06.1, 06.3, 07.1, 07.3 |
+| `-cr` | seven rule fixes: `tramplelethal`, `coverdamage`, `returns`, `keepland`, `tokenbody`, `hastemode`, `trickstrike` | 03.4, 04.1, 06.4, 08.1-08.4 |
+
+`rating_fixes` is 64 bits wide now; the engine still reads the low 32 (`seat_fixes`), so a bit the engine reads must be under 32.
+
+**The rule bits on the scored bots** (`.ladder/x65/run.sh`, `fixes+rf:adopted,BITS` against `fra-fixes`, 125 games x 48 decks a cell,
+paired). Each alone on FRA 43 / 97, pairs won twice against lost twice:
+
+| fairtrade | tramplelethal | coverdamage | returns | keepland | tokenbody | hastemode | trickstrike |
+|---|---|---|---|---|---|---|---|
+| 83 / 98 (49.87) | 2 / 0 | 6 / 1 | 1 / 0 | 64 / 67 | 34 / 32 | 2 / 2 | 33 / 16 (50.14) |
+
+- *All eight, the pre-registered gate:* **FAIL.** FRA 50.17 / 50.34 / 49.70 / 49.63 (11 / 29 / 53 / 61), pooled 49.96; cube 50.00 / 50.03,
+  SOS 49.98. Bar: every cell >= 49.8, FRA >= 50.0.
+- *Without `fairtrade`, x65b, registered after that read:* **PASS.** FRA 49.90 / 50.18 / 50.05 / 49.98 (71 / 83 / 113 / 127), pooled
+  50.03; cube 50.07, SOS 50.03. It is a second try, and what it shows is no loss, not a gain: these spots are rare.
+
+The seven are not in `RF_ADOPTED` yet: that constant also drives the client, whose own gate comes first.
+
+*A bonus in `w.unit`s is invisible to a net pilot.* `hastemode` first added power x `unit`, which passed its test on scored weights and
+changed 0 of 5 recorded positions: with a net leaf `eval_material` is a win chance in 10,000ths and `unit` is 1. It now adds what the
+evaluation itself says the hit is worth, and changes 5 of 5. Check a rule on the pilot that made the mistake, not only in a unit test.
+
+**The client bundle, x66** (`.ladder/x66/run.sh`, pre-registered): P + `-ll-ms-do-ra-rg-cf-cr` against P, FRA on EV9, 4 cells of 30 games
+x 12 decks, bar "no loss" (pooled >= 49.5). Blunder set, 3 plays an item: 113.7 of 124 with the bundle, 113.3 without.

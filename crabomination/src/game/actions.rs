@@ -20956,7 +20956,7 @@ impl GameState {
         // stranded Theorix Metamage {2}{U/B}: 165 turns in 3,000 games).
         // Hybrid pips are flexible and don't count.
         let hand_need: crate::mana::ColorSet = if generic_to_tap > 0
-            && self.players[player].rating_fixes & crate::server::bot::RF_AUTOTAP != 0
+            && self.players[player].rating_fixes & crate::server::bot::seat_fixes(crate::server::bot::RF_AUTOTAP) != 0
         {
             let mut need = crate::mana::ColorSet::empty();
             for c in self.players[player].hand.iter().filter(|c| !c.definition.is_land()) {

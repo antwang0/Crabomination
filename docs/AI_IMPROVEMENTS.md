@@ -12,15 +12,19 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63 
 | # | Change | Why | State | Next step |
 |---|---|---|---|---|
 | 1 | Turn on `-wl-hm1` for the client's FRA duels | Four FRA gates read 51.1 / 50.6 / 51.8 / 50.5. It stops the client preferring to die next turn (finding 01.2, 09.3) | **On since 2026-12-23**, at the user's word | Nothing |
-| 2 | Attack and block margin relative to the position, not a flat 0.10 | Four findings blame it (03.2, 04.1, 04.2, 09.1). When a position is worth 0.05-0.20, no attack or block can beat the rule's by 0.10 | A flag to write | Gate against the client; the two deathtouch and chump puzzles must hold |
-| 3 | Keep two of the eight attack options for "everyone attacks" and "the best attack on a planeswalker" | With five or more attackers most options are nobody or one creature. 4 of 20 re-asked with 64 options changed to a clearly better attack (09.2) | To write. Replace options, don't add: 12 at the same budget lost 1.0 before | Same gate as 2 |
-| 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | Two existing guards to switch on there | Re-ask the recorded turns, then gate |
-| 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | Small fixes | One bundle, one gate |
+| 2 | Attack and block margin relative to the position, not a flat 0.10 | Four findings blame it (03.2, 04.1, 04.2, 09.1). When a position is worth 0.05-0.20, no attack or block can beat the rule's by 0.10 | **Built, off** (`-ms`): the margin shrinks with the position, `0.10 * 2 * sqrt(q (1 - q))`, and is dropped for a winning pick or a lost rule pick. Lost playouts also tell a late loss from an early one (`-ll`) | Gate x66, one bundle, "no loss" |
+| 3 | Keep two of the eight attack options for "everyone attacks" and "the best attack on a planeswalker" | With five or more attackers most options are nobody or one creature. 4 of 20 re-asked with 64 options changed to a clearly better attack (09.2) | **Built, off** (`-ra`) | Gate x66, one bundle, "no loss" |
+| 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | **Built, off** (`-rg`) | Gate x66, one bundle, "no loss" |
+| 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **Built, off** (`-cf`, `-do`), but for A7 and A8 | Gate x66, one bundle, "no loss" |
 | 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | 200 games each against the same field. They share a net slot, so not head to head |
 | 7 | Finish the deck-value gate x63 | Deck values fitted to the client's own games. The current ones come from the scored bot's games | 28 of 600 pools played | Read at 600 pools |
 | 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off | Compare at equal time, after 4 |
 
 ## A. Bugs and wrong rules (small, no debate about whether they are wrong)
+
+**Built 2026-12-23, off until gate x66 reads** (ML_NOTES x65): 1-6 for the search (`-cf`, `-do`), 10-16 for the rules both bots use
+(`-cr`). Asked again at 90 of the recorded places, the client changes 66 answers. 9 is built and stays off: it lost a little
+alone, and the set failed its first gate with it. Not built: 7, 8, 17-20.
 
 Search move list:
 
