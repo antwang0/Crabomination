@@ -931,9 +931,36 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## IN FLIGHT 2026-12-23 (Commander run, `modern_decks` two-hundred-seventh, `01WRuXc4Pb` routine) — a departure mid-combat, offers for later slots, the last missing cards
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-seventh, `01WRuXc4Pb` routine) — a Commander deck plays the printed text; one encoding, two printed texts
 
-Claimed: pod seeds 33480-33519; card file `decks::cmdr_dec23_f`; of the two-hundred-sixth's OPEN cards, all of them.
+Claimed: pod seeds 33480-33519; card files `decks::cmdr_dec23_f`, `decks::commander_texts`.
+
+- ✅ **Engine, the frozen pile is live in Commander** (`catalog::commander_text`, `game/commander_texts.rs`): a card whose duel definition is held for the nets (`cube`, `sos`, the
+  `fixed` decks) is swapped for its printed text as `seat_commanders` seats a deck, so a duel stays byte-identical and a pod plays the card. 78 rows: Null Rod, Stony Silence,
+  Cursed Totem, Goblin King, Umezawa's Jitte, Corpse Dance, Goryo's Vengeance, Phelia, Vengevine, Hellrider, Vorinclex, Urza .. **⚠ A wrong frozen card gets a row there, any other card is
+  fixed where it is defined** (`core_rules::commander_texts` holds both ways). At the net retrain each row moves into its definition.
+- 💡 **The method: cards with one encoding must print one text.** `scripts/audit_same_encoding.py`: group `dump_cards --effects` (or `--trigger-events`) by the encoded string, name and prompts
+  aside, compare each card's printed clause with its group's by a set of qualifier words, read the odd ones out. 1,150 rows, 220 after the grammar ("may", "its", "you") is
+  dropped, some 25 bugs; the trigger heads gave 5 in 170. The same over `StaticEffect` variants gave 7 in 22 groups. It finds what a sweep can't: a card that is wrong the same way every time.
+- ✅ **Engine, CR 614 — "instead of any other type" keeps the amount** (`game/land_mana_swap.rs`): Infernal Darkness, Deep Water, Pale Moon, Chaos Moon, Hall of Gemstone, Pulse of
+  Llanowar and Quarum Trench Gnomes shared Contamination's "type **and amount**", so an Ancient Tomb made one mana. Pulse asks at each tap; the Hall ("any other color") and the Gnomes ("instead
+  of white mana") leave the rest; a land sacrificed for its mana counts; the auto-payer reads the new types.
+- ✅ **Engine, CR 605.1a — the payer and the bot pass over a locked source** (`static_locks_mana_of`, fed to `GrantScan::locked`; pods): a rock under Karn, Null Rod, Linvala, Grand Abolisher, Revoker,
+  detain or Interdict was tapped, refused, and the cast failed beside lands that could pay. **⚠ A new lock on activated abilities goes there and in `static_effect_grants_activated`.**
+- ✅ **Cards, by definition:** Lich's Tomb saved its player from poison, decking and commander damage; Empyrial Archangel and Protector of the Crown took their controller's *creatures'* damage; Planar Void was a
+  Rest in Peace (it is a trigger: creatures die, CR 700.4); Pristine Angel and Leonin Battlemage heard only their own cast; Mongrel Pack died anywhere; Sunhome Enforcer's life came off players only; Cinder
+  Hellion, Zealot of the God-Pharaoh, Vulshok Replica and Razortip Whip hit whom they don't name; Pilgrims of Justice and Virtue shielded you alone; Decorated Griffin all damage; Catch took creatures only;
+  Final Payment killed planeswalkers; Yavimaya Granger found to hand; Wall of Corpses killed any attacker; Ether Well and Pyrophobia lacked a clause; Undying Rage came back from exile.
+- ✅ **6 cards** (`decks::cmdr_dec23_f`): Reality Twist, Naked Singularity, Ritual of Subdual (`LandsProduceTypeInstead`), Back from the Brink (`GraveyardCreaturesMayBecomeTokens`), Taunt (`taunted_by`, beside
+  Public Enemy), Taste of Paradise (`Keyword::Squad` is a repeatable cost that is no kicker).
+- 💡 **`meta_sweep heard`**: a trigger resolving with a target it was never offered does nothing (CR 608.2b); `agree` reads each mode of a "choose one". @SWEEP@
+- **OPEN:** Lithomancer's Focus's "by colorless sources"; Scab-Clan Giant's target "chosen at random"; Wishmonger's color (its target's controller's choice); Veteran Bodyguard takes combat damage only. Frozen rows not
+  in the table yet (each needs more than a swap): Restless Spire, Concealing Curtains, Elite Spellbinder's and Blood Seeker's "may", Remand, Nowhere to Run, Solemnity, Damping Sphere's scale, Kaya / Karn Liberated, Doomsday Excruciator (`ExileFaceDown`).
+- **OPEN (cards), 49 left:** Judgment of Alexander, Curse of Leeches, Celestial Dawn, Ascent of the Worthy, Paleontologist's Pick-Axe, Cherished Hatchling, Divine Deflection, Raging River, Camouflage, Spark Rupture,
+  Undergrowth, Primitive Justice, Merseine, Swindler's Scheme, Wiitigo and Shape of the Wiitigo ("since your last upkeep"), Fatal Lore, Orcish Farmer, Soldevi Sentry, Suffocation, Null Chamber, Call to Arms,
+  Freyalise's Winds, Bat Colony (Cave mana), Imperiosaur, Security Rhox and the rest.
+
+@GATES@
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — 72 of the last missing cards, copies of copies
 
