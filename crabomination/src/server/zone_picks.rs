@@ -60,9 +60,118 @@ pub(super) fn pick_from_opponents_hand(
     Some(DecisionAnswer::Discard(ranked.into_iter().take(count).map(|(id, ..)| id).collect()))
 }
 
+/// A Commander seat's `Gain` pick over graveyards ("return target card from
+/// your graveyard", "put target creature card from a graveyard onto the
+/// battlefield"): the richest card, and for a return to hand one the seat can
+/// cast within two turns. The fallback named the cheapest.
+pub(super) fn pick_from_graveyards(
+    state: &GameState,
+    seat: usize,
+    candidates: &[(CardId, String)],
+    max: u32,
+) -> Option<DecisionAnswer> {
+    if !state.commander_game() {
+        return None;
+    }
+    let find = |id: CardId| state.players.iter().find_map(|p| p.graveyard.iter().find(|c| c.id == id));
+    let cards: Vec<&CardInstance> = candidates.iter().map(|(id, _)| find(*id)).collect::<Option<_>>()?;
+    let to_board = lands_on_the_battlefield(state);
+    let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count() as u32;
+    // The trigger's own card comes last: Karmic Guide returning itself under an
+    // opposing Elesh Norn does so without end (CR 104.4b).
+    let own = match state.pending_decision.as_ref().map(|d| &d.resume) {
+        Some(crate::game::types::ResumeContext::TriggerTargetPick { pending, .. }) => Some(pending.source),
+        _ => None,
+    };
+    let mut ranked: Vec<(CardId, bool, i64, u32)> = cards
+        .iter()
+        .map(|c| {
+            let d = &c.definition;
+            let mv = d.cost.cmc();
+            if to_board {
+                (c.id, d.is_creature(), i64::from(mv), mv)
+            } else {
+                (c.id, !d.is_land() && mv <= lands + 2, super::bot::card_value10(d), mv)
+            }
+        })
+        .collect();
+    ranked.sort_by_key(|&(id, first, worth, mv)| std::cmp::Reverse((Some(id) != own, first, worth, mv)));
+    Some(DecisionAnswer::Cards(ranked.into_iter().take(max as usize).map(|(id, ..)| id).collect()))
+}
+
+/// Whether the effect asking puts what it names onto the battlefield.
+fn lands_on_the_battlefield(state: &GameState) -> bool {
+    use crate::effect::{Effect, ZoneDest};
+    use crate::game::types::{GameAction, ResumeContext};
+    let onto = |e: &Effect| {
+        e.any_nested(&|e| {
+            matches!(
+                e,
+                Effect::Move { to: ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. }, .. }
+            )
+        })
+    };
+    match state.pending_decision.as_ref().map(|d| &d.resume) {
+        Some(ResumeContext::TriggerTargetPick { pending, .. }) => onto(&pending.effect),
+        Some(ResumeContext::CastSlot0TargetPick { action, .. }) => match &**action {
+            GameAction::ActivateAbility { card_id, ability_index, .. } => state
+                .find_card_anywhere(*card_id)
+                .and_then(|c| c.definition.activated_abilities.get(*ability_index))
+                .is_some_and(|a| onto(&a.effect)),
+            GameAction::ActivateLoyaltyAbility { card_id, ability_index, .. } => state
+                .find_card_anywhere(*card_id)
+                .and_then(|c| c.definition.loyalty_abilities.get(*ability_index))
+                .is_some_and(|a| onto(&a.effect)),
+            a => a.cast_card_id().and_then(|id| state.find_card_anywhere(id)).is_some_and(|c| onto(&c.definition.effect)),
+        },
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// CR 601.2c — Eternal Witness's owner takes the best card it can cast
+    /// soon, a reanimation the biggest body in any graveyard.
+    #[test]
+    fn a_commander_seat_returns_the_best_graveyard_card() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::sigarda_host_of_herons()]);
+        g.players[0].wants_ui = true;
+        g.add_card_to_graveyard(0, catalog::forest());
+        g.add_card_to_graveyard(0, catalog::llanowar_elves());
+        let angel = g.add_card_to_graveyard(0, catalog::serra_angel());
+        g.add_card_to_graveyard(0, catalog::craw_wurm());
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let hydra = g.add_card_to_graveyard(1, catalog::craw_wurm());
+        let w = super::super::bot::EvalWeights::default();
+        let ask = |g: &mut GameState, def: crate::card::CardDefinition| {
+            let id = g.add_card_to_hand(0, def);
+            for c in crate::mana::Color::ALL {
+                g.players[0].mana_pool.add(c, 5);
+            }
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.step = crate::game::types::TurnStep::PreCombatMain;
+            let cast = crate::game::types::GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
+            g.perform_action(cast).expect("cast");
+            for _ in 0..12 {
+                if g.pending_decision.is_some() {
+                    break;
+                }
+                g.perform_action(crate::game::types::GameAction::PassPriority).expect("pass");
+            }
+            let d = g.pending_decision.as_ref().expect("the graveyard ask").decision.clone();
+            super::super::bot::decide_pending_policy(g, 0, &w, &d, true)
+        };
+        assert_eq!(ask(&mut g, catalog::eternal_witness()), DecisionAnswer::Cards(vec![angel]));
+        g.pending_decision = None;
+        g.players[0].graveyard.retain(|c| c.id == angel);
+        assert_eq!(ask(&mut g, catalog::reanimate()), DecisionAnswer::Cards(vec![hydra]));
+    }
     use crate::catalog;
 
     /// A free pick from exile takes the biggest card, not nothing.

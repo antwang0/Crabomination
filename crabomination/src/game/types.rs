@@ -3617,6 +3617,9 @@ impl TriggerPush {
 pub enum GameError {
     #[error("It is not your priority to act")]
     NotYourPriority,
+    /// CR 508.1 / 509.1 — nobody acts in a declaration step before it is made.
+    #[error("Declare attackers or blockers first")]
+    DeclareFirst,
     /// CR 300.2a — a land card (even one that's also an artifact) is played,
     /// not cast.
     #[error("A land can only be played, not cast")]

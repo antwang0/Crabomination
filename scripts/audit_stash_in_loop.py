@@ -57,6 +57,7 @@ SINGLE_SLOT = (
     "take_opt_scratch!(self.stashed_resolution_answer)",
     "self.ask_seat_cards(",
     "self.choose_up_to_cards(",
+    "self.choose_exactly_cards(",
 )
 
 # path:line -> why the loop around it runs at most once.

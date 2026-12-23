@@ -2305,6 +2305,9 @@ impl GameState {
             if melee_opponents > 0 && dfacts.melee {
                 card.pump(melee_opponents, melee_opponents);
             }
+            // "Three different creatures": one attacking again in a later combat
+            // isn't another (Windbrisk Heights, 2007-10-01).
+            let another_attacker = !card.attacked_this_turn;
             // CR 702.142 — record that this creature attacked (gates Boast).
             card.attacked_this_turn = true;
             card.attacked_own_turn = true;
@@ -2328,7 +2331,7 @@ impl GameState {
             self.attacking.push(atk);
             // Raid (CR 702.108 ability word): the controller attacked this turn.
             self.players[p].attacked_this_turn = true;
-            self.players[p].creatures_attacked_this_turn += 1;
+            self.players[p].creatures_attacked_this_turn += u32::from(another_attacker);
             if let AttackTarget::Player(d) = atk.target
                 && !self.players[p].attacked_players_this_turn.contains(&d)
             {
@@ -3039,6 +3042,7 @@ impl GameState {
 
         self.fire_declare_attackers_delayed();
         self.hold_declaration_trigger_order(p, stack_base);
+        self.attack_declared();
         self.give_priority_to_active();
         Ok(events)
     }
@@ -3058,6 +3062,9 @@ impl GameState {
         if let Some(chooser) = self.block_chooser()
             && self.priority.player_with_priority != chooser
         {
+            return Err(block_reject(line!(), GameError::NotYourPriority));
+        }
+        if self.blocks_out_of_turn(&assignments) {
             return Err(block_reject(line!(), GameError::NotYourPriority));
         }
 
@@ -3731,7 +3738,7 @@ impl GameState {
 
         // All valid — apply (merge into existing block_map so multiple
         // defenders can submit independently in multiplayer).
-        self.blockers_declared = true;
+        self.blockers_declared = self.last_blocks();
         // CR 702.22h — blocking one member of a band blocks every other member
         // by that same blocker. Expanded before the apply loop so the added
         // pairs go through the same bookkeeping and events.
@@ -3793,9 +3800,22 @@ impl GameState {
                 c.pump(d, d);
             }
         }
-        // CR 509.3g — emit `AttackerWentUnblocked` for each attacker
-        // with no blockers assigned. Trigger source is the unblocked
-        // attacker; consumers can read it via `Selector::TriggerSource`.
+        self.blocks_are_in(&mut events);
+        // CR 506.4 / 509.1h — a blocker its own block cost killed (Wall of
+        // Roots paying Archangel of Tithes' tax at 0/1) was declared, so its
+        // attacker is blocked, but it leaves combat.
+        let gone: SmallVec<[CardId; 2]> =
+            self.block_map.keys().copied().filter(|&b| self.battlefield_find(b).is_none()).collect();
+        for b in gone {
+            self.remove_from_combat(b);
+        }
+        Ok(events)
+    }
+
+    /// CR 509.3g — `AttackerWentUnblocked` for each attacker with no blockers,
+    /// once every defending player has declared. Trigger source is the
+    /// unblocked attacker; consumers can read it via `Selector::TriggerSource`.
+    pub(crate) fn sweep_unblocked_attackers(&mut self, events: &mut Vec<GameEvent>) {
         let mut frenzy_deltas: SmallVec<[(CardId, i32); 8]> = SmallVec::new();
         // One gather for the whole sweep. `computed_permanent` is `&self` and
         // this loop runs at depth 0, so unfrozen it rebuilds the full effect
@@ -3828,16 +3848,6 @@ impl GameState {
                 c.pump(d, 0);
             }
         }
-        // CR 506.4 / 509.1h — a blocker its own block cost killed (Wall of
-        // Roots paying Archangel of Tithes' tax at 0/1) was declared, so its
-        // attacker is blocked, but it leaves combat.
-        let gone: SmallVec<[CardId; 2]> =
-            self.block_map.keys().copied().filter(|&b| self.battlefield_find(b).is_none()).collect();
-        for b in gone {
-            self.remove_from_combat(b);
-        }
-        self.give_priority_to_active();
-        Ok(events)
     }
 
     // ── Combat resolution ─────────────────────────────────────────────────────
@@ -3942,6 +3952,15 @@ impl GameState {
         subset
     }
 
+    /// Combat damage waits on an ordering or assignment choice, so none is
+    /// dealt yet. A trigger the damage put on the stack may ask too: the step
+    /// is then past its damage and the active player's (CR 510.3).
+    pub(crate) fn combat_damage_paused(&self) -> bool {
+        self.pending_decision
+            .as_ref()
+            .is_some_and(|d| matches!(d.resume, ResumeContext::CombatDamage { .. }))
+    }
+
     pub fn resolve_first_strike_damage(&mut self) -> Result<Vec<GameEvent>, GameError> {
         let mut events = Vec::new();
         self.resolve_first_strike_damage_into(&mut events)?;
@@ -3968,7 +3987,7 @@ impl GameState {
         self.consume_combat_damage_doubles(&events[mark..]);
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // has been dealt yet; `submit_decision` re-enters this step.
-        if self.pending_decision.is_some() {
+        if self.combat_damage_paused() {
             return Ok(());
         }
         self.check_state_based_actions_into(events);
@@ -4002,7 +4021,7 @@ impl GameState {
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.
-        if self.pending_decision.is_some() {
+        if self.combat_damage_paused() {
             return Ok(());
         }
 
@@ -8748,16 +8767,25 @@ impl GameState {
 
 /// The combat-damage value a creature assigns (CR 510.1c): its toughness
 /// under `AssignsCombatDamageByToughness` (Doran; unconditional, so a 5/1
-/// assigns 1), |power| for a negative-power
+/// assigns 1) or its "if greater" twin (Ghalta), |power| for a negative-power
 /// `AssignsCombatDamageAsThoughPowerPositive` bearer (Loot), else its power.
 pub(crate) fn combat_damage_value(cp: &ComputedPermanent) -> i32 {
-    if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByToughness) {
+    if assigns_by_toughness(cp) {
         cp.toughness
     } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
         -cp.power
     } else {
         cp.power
     }
+}
+
+/// Whether [`combat_damage_value`] is the creature's toughness.
+pub(crate) fn assigns_by_toughness(cp: &ComputedPermanent) -> bool {
+    cp.keywords().iter().any(|k| match k {
+        Keyword::AssignsCombatDamageByToughness => true,
+        Keyword::AssignsCombatDamageByGreaterToughness => cp.toughness > cp.power,
+        _ => false,
+    })
 }
 
 /// Resolution-time snapshot of one attacker's combat-relevant data. Captures

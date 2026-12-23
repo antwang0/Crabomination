@@ -10274,3 +10274,129 @@ fn cr_733_2_a_headless_optional_loop_stops_at_its_bound() {
     g.resolve_effect(&loop_, &EffectContext::for_ability(src, 0, None)).unwrap();
     assert_eq!(g.players[0].life, life + 31, "the first pass and 30 repeats");
 }
+
+// ── CR 508.1 / 509.1 — declarations come before priority ─────────────────────
+
+/// Four seats at the declare blockers step: seat 0's frenzied creatures, which
+/// gain 1 life when unblocked, attack seats 1 and 3. Returns the attackers and
+/// a bear of each defender.
+fn two_seats_attacked() -> (GameState, [crabomination::card::CardId; 2], [crabomination::card::CardId; 2]) {
+    use crabomination::card::{CardDefinition, CardType, EventKind, EventScope, EventSpec, Keyword, TriggeredAbility};
+    use crabomination::effect::{Effect, Selector, Value};
+    let slicer = || CardDefinition {
+        name: "Slicer",
+        card_types: vec![CardType::Creature],
+        power: 1,
+        toughness: 1,
+        keywords: vec![Keyword::Frenzy(1)],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::AttacksAndIsntBlocked, EventScope::SelfSource),
+            effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
+        }],
+        ..Default::default()
+    };
+    let mut g = multi_player_game(4);
+    let attackers = [(); 2].map(|()| g.add_card_to_battlefield(0, slicer()));
+    let bears = [1, 3].map(|s| g.add_card_to_battlefield(s, catalog::grizzly_bears()));
+    for id in attackers {
+        g.clear_sickness(id);
+    }
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    let at = |i: usize, seat| Attack { attacker: attackers[i], target: AttackTarget::Player(seat) };
+    g.perform_action(GameAction::DeclareAttackers(vec![at(0, 1), at(1, 3)])).expect("attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    (g, attackers, bears)
+}
+
+/// CR 509.1 / 802.4a — each attacked player declares blocks in turn order, and
+/// nobody casts anything before the last has. CR 509.3g / 702.68a — what wasn't
+/// blocked is known only then, once.
+#[test]
+fn cr_509_1_every_attacked_player_declares_before_anyone_acts() {
+    let (mut g, attackers, bears) = two_seats_attacked();
+    let growths = [0, 1, 3].map(|s| g.add_card_to_hand(s, catalog::giant_growth()));
+    let forest = g.add_card_to_battlefield(1, catalog::forest());
+    for s in [0, 1, 3] {
+        g.players[s].mana_pool.add(crabomination::mana::Color::Green, 1);
+    }
+    let grow = |card_id| GameAction::CastSpell {
+        card_id,
+        target: Some(Target::Permanent(attackers[1])),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert_eq!(g.player_with_priority(), 1, "the first attacked player, not the active one");
+    assert!(matches!(g.perform_action(grow(growths[1])), Err(GameError::DeclareFirst)));
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: forest,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("a mana ability pays for blocks (CR 509.1e)");
+    g.perform_action(GameAction::DeclareBlockers(vec![(bears[0], attackers[0])])).expect("seat 1 blocks");
+    assert_eq!(g.player_with_priority(), 3, "seat 2 isn't attacked");
+    assert!(!g.blockers_declared() && g.stack.is_empty());
+    assert!(matches!(g.perform_action(grow(growths[2])), Err(GameError::DeclareFirst)));
+    assert!(g.perform_action(GameAction::DeclareBlockers(vec![(bears[0], attackers[0])])).is_err(), "seat 1 is done");
+    g.perform_action(GameAction::PassPriority).expect("a pass is no blocks");
+    assert!(g.blockers_declared());
+    assert_eq!(g.player_with_priority(), 0);
+    assert_eq!(g.stack.len(), 1, "one attacker went unblocked, once");
+    assert_eq!(g.battlefield_find(attackers[1]).unwrap().power(), 2, "frenzy once");
+    assert_eq!(g.battlefield_find(attackers[0]).unwrap().power(), 1, "blocked");
+    g.perform_action(grow(growths[0])).expect("now anyone may act");
+}
+
+/// CR 800.4a — a player who leaves while blocks are being declared is passed
+/// over; the last one leaving completes the declaration.
+#[test]
+fn cr_800_4a_a_departed_defender_owes_no_blocks() {
+    let (mut g, attackers, _) = two_seats_attacked();
+    g.concede(1);
+    assert_eq!(g.player_with_priority(), 3);
+    assert!(!g.blockers_declared());
+    g.concede(3);
+    assert!(g.battlefield_find(attackers[0]).is_some());
+    for _ in 0..12 {
+        if g.step == TurnStep::PostCombatMain {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("the table goes on");
+    }
+    assert_eq!(g.step, TurnStep::PostCombatMain);
+    assert_eq!(g.players[2].life, 20);
+}
+
+/// CR 508.1 — the active player declares the attack before casting anything in
+/// the declare attackers step, an attack with nothing included.
+#[test]
+fn cr_508_1_the_attack_is_declared_before_anyone_acts() {
+    let mut g = multi_player_game(3);
+    let shock = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    let bolt = GameAction::CastSpell {
+        card_id: shock,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.active_player_idx = 0;
+    g.step = TurnStep::BeginCombat;
+    g.priority.player_with_priority = 0;
+    while g.step != TurnStep::DeclareAttackers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    assert!(matches!(g.perform_action(bolt.clone()), Err(GameError::DeclareFirst)));
+    g.perform_action(GameAction::DeclareAttackers(vec![])).expect("no attack");
+    g.perform_action(bolt).expect("after the declaration");
+}

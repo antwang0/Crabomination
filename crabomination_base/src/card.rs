@@ -2765,6 +2765,11 @@ pub enum Keyword {
     /// steps (CR 510.1c — the substitution is unconditional, so a 5/1 bearer
     /// assigns 1).
     AssignsCombatDamageByToughness,
+    /// "Each creature you control *with toughness greater than its power*
+    /// assigns combat damage equal to its toughness" (Ghalta the Immovable).
+    /// The comparison is made on the computed body as damage is assigned: a
+    /// layer-6 grant can't see layer 7.
+    AssignsCombatDamageByGreaterToughness,
     /// CR 510.1a — "If this creature's power is negative, it assigns combat
     /// damage as though its power were positive" (Loot, the Anomaly): read off
     /// the computed keyword set in `combat.rs`, the bearer assigns |power|.

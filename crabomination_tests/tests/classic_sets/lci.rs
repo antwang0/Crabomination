@@ -494,7 +494,7 @@ fn bedrock_tortoise_turn_hexproof_and_toughness_damage() {
     g.active_player_idx = 1;
     assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Hexproof), "no hexproof off-turn");
     // The 0/6 tortoise (T>P) assigns combat damage by toughness.
-    assert!(g.computed_permanent(tortoise).unwrap().keywords().contains(&Keyword::AssignsCombatDamageByToughness));
+    assert!(g.computed_permanent(tortoise).unwrap().keywords().contains(&Keyword::AssignsCombatDamageByGreaterToughness));
 }
 
 /// Amalia explores on lifegain; at exactly 20 power she wraths the board.

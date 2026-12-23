@@ -1965,10 +1965,9 @@ pub fn bedrock_tortoise() -> CardDefinition {
                 effect: StaticEffect::GrantKeyword {
                     applies_to: Selector::EachPermanent(
                         SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::ToughnessGreaterThanPower),
+                            .and(SelectionRequirement::ControlledByYou),
                     ),
-                    keyword: Keyword::AssignsCombatDamageByToughness,
+                    keyword: Keyword::AssignsCombatDamageByGreaterToughness,
                 },
             },
         ],

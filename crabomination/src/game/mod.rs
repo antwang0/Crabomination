@@ -128,6 +128,7 @@ mod attack_requirements;
 
 mod adventure_grant;
 mod cast_target_fit;
+pub mod declare_first;
 mod enchanted_control;
 mod damage_dealers;
 mod goad;
@@ -3277,6 +3278,9 @@ pub struct GameState {
     pub(crate) combat_damage_plan_step: Option<TurnStep>,
     /// Set to true once `declare_blockers` has been called during the current DeclareBlockers step.
     pub(crate) blockers_declared: bool,
+    /// The declarations this step still waits for (`game/declare_first.rs`).
+    #[serde(default)]
+    pub(crate) declaring: declare_first::Declaring,
     /// CR 510.1c — attackers that became blocked this combat. An attacker stays
     /// blocked even if every blocker leaves combat, and without trample assigns
     /// no damage. Cleared when combat ends.
@@ -4770,6 +4774,7 @@ impl Clone for GameState {
             next_id: self.next_id,
             combat_damage_plan_step: self.combat_damage_plan_step,
             blockers_declared: self.blockers_declared,
+            declaring: self.declaring,
             skip_first_draw: self.skip_first_draw,
             priority_to_actor: self.priority_to_actor,
             spells_cast_this_turn: self.spells_cast_this_turn,
@@ -4990,6 +4995,7 @@ impl GameState {
             combat_damage_assignment: Default::default(),
             combat_damage_plan_step: None,
             blockers_declared: false,
+            declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
             // Multiplayer (3+) doesn't skip the first draw — only the 2-player
@@ -20932,12 +20938,14 @@ impl GameState {
 
     /// A declined "up to N targets" slot is scoped to one cast attempt. The
     /// attempt ends when the cast lands (the card is no longer in the caster's
-    /// hand) — everything before that is a replay of the same decision,
+    /// hand or graveyard, and nothing more is asked) — everything before that is a replay of the same decision,
     /// including the `ManualTapRequired` bounces, so the record has to survive
     /// those.
     fn clear_stale_target_suppression(&mut self) {
         if let Some(declined) = &self.scratch.suppress_extra_target_prompts
+            && self.pending_decision.is_none()
             && !self.players[declined.caster].hand.iter().any(|c| c.id == declined.card_id)
+            && !self.players[declined.caster].graveyard.iter().any(|c| c.id == declined.card_id)
         {
             self.scratch.suppress_extra_target_prompts = None;
         }
@@ -21153,6 +21161,9 @@ impl GameState {
         }
         if self.pending_decision.is_some() {
             return Err(GameError::DecisionPending);
+        }
+        if let Some(e) = self.declaration_comes_first(&action) {
+            return Err(e);
         }
         // Revel in Silence-style lock: a silenced player can't cast spells
         // or activate loyalty abilities this turn. Gated here so every
@@ -28080,6 +28091,15 @@ impl GameState {
             return;
         }
         let mut mode_settled = first_mode_settled;
+        // CR 603.3d — a trigger already asking for its target or mode is
+        // followed by these, each asked in its turn.
+        if let Some(pd) = self.pending_decision.as_mut()
+            && let ResumeContext::TriggerTargetPick { remaining, .. }
+            | ResumeContext::TriggerModePick { remaining, .. } = &mut pd.resume
+        {
+            remaining.extend(queue);
+            return;
+        }
         // Don't stack up multiple pending decisions — if the engine
         // already suspended on something else we can't surface a target
         // picker, so the whole batch falls back to auto-targeting (the
@@ -28285,7 +28305,7 @@ impl GameState {
                         min: u32::from(!optional),
                         max: 1,
                         eligible: None,
-                        value: PickValue::Cost,
+                        value: self.offboard_pick_value(pending.effect.targeting_view(pending.mode), None),
                     }
                 } else {
                     Decision::ChooseTarget {
@@ -29250,34 +29270,38 @@ impl GameState {
                 })
                 .map(|c| (c.id, c.definition.name.to_string()))
                 .collect();
-            if candidates.is_empty() {
-                return Err(GameError::SelectionRequirementViolated);
+            let (optional, skip) = self.offboard_slot0_optional(&ability.effect, None, x_value, card_id, &candidates);
+            if !skip {
+                if candidates.is_empty() {
+                    return Err(GameError::SelectionRequirementViolated);
+                }
+                let value = self.offboard_pick_value(&ability.effect, None);
+                let source_name = self.battlefield[pos].definition.name.to_string();
+                self.pending_decision = Some(Box::new(PendingDecision {
+                    decision: Decision::ChooseCards {
+                        source: card_id,
+                        prompt: format!(
+                            "{source_name}{}",
+                            crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
+                        ),
+                        candidates,
+                        min: u32::from(!optional),
+                        max: 1,
+                        eligible: None,
+                        value,
+                    },
+                    resume: ResumeContext::CastSlot0TargetPick {
+                        caster: p,
+                        action: Box::new(GameAction::ActivateLoyaltyAbility {
+                            card_id,
+                            ability_index,
+                            target: None,
+                            x_value,
+                        }),
+                    },
+                }));
+                return Ok(vec![]);
             }
-            let source_name = self.battlefield[pos].definition.name.to_string();
-            self.pending_decision = Some(Box::new(PendingDecision {
-                decision: Decision::ChooseCards {
-                    source: card_id,
-                    prompt: format!(
-                        "{source_name}{}",
-                        crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX,
-                    ),
-                    candidates,
-                    min: 1,
-                    max: 1,
-                    eligible: None,
-                    value: PickValue::Cost,
-                },
-                resume: ResumeContext::CastSlot0TargetPick {
-                    caster: p,
-                    action: Box::new(GameAction::ActivateLoyaltyAbility {
-                        card_id,
-                        ability_index,
-                        target: None,
-                        x_value,
-                    }),
-                },
-            }));
-            return Ok(vec![]);
         }
 
         // Validate the target: targeting legality (hexproof / shroud / protection
@@ -30232,10 +30256,12 @@ impl GameState {
                     TurnStep::CombatDamage => self.resolve_combat()?,
                     _ => Vec::new(),
                 };
-                if self.pending_decision.is_none() {
+                if !self.combat_damage_paused() {
                     self.give_priority_to_active();
-                    self.dispatch_triggers_for_events(&evs);
                 }
+                // As `perform_action` does: a dies trigger's target ask must
+                // not swallow what else the damage triggered.
+                self.dispatch_triggers_for_events(&evs);
                 return Ok(evs);
             }
             ResumeContext::CastAdditionalCost {
@@ -30406,26 +30432,35 @@ impl GameState {
                 let DecisionAnswer::Cards(ids) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
-                let Some(id) = ids.first().copied() else {
-                    return Err(GameError::DecisionAnswerMismatch);
-                };
-                let _ = caster;
                 let mut action = *action;
                 match &mut action {
-                    GameAction::CastSpell { target, .. }
-                    | GameAction::CastPrepareSpell { target, .. }
-                    | GameAction::CastFlashback { target, .. }
-                    | GameAction::CastHarmonize { target, .. }
-                    | GameAction::CastRetrace { target, .. }
-                    | GameAction::CastEscape { target, .. }
-                    | GameAction::ActivateAbility { target, .. }
-                    | GameAction::ActivateLoyaltyAbility { target, .. } => {
-                        *target = Some(Target::Permanent(id));
-                    }
+                    GameAction::CastSpell { target, card_id, .. }
+                    | GameAction::CastPrepareSpell { target, creature_id: card_id, .. }
+                    | GameAction::CastFlashback { target, card_id, .. }
+                    | GameAction::CastHarmonize { target, card_id, .. }
+                    | GameAction::CastRetrace { target, card_id, .. }
+                    | GameAction::CastEscape { target, card_id, .. }
+                    | GameAction::ActivateAbility { target, card_id, .. }
+                    | GameAction::ActivateLoyaltyAbility { target, card_id, .. } => match ids.first() {
+                        Some(id) => *target = Some(Target::Permanent(*id)),
+                        // "Up to one target card", and none is named. A required
+                        // slot ignores the record and asks again.
+                        None => {
+                            self.scratch.suppress_extra_target_prompts = Some(DeclinedExtraTargets {
+                                caster,
+                                card_id: *card_id,
+                                target: None,
+                                additional_targets: Vec::new(),
+                            });
+                        }
+                    },
                     _ => return Err(GameError::DecisionAnswerMismatch),
                 }
                 let cast_card = action.cast_card_id();
                 let result = self.replay_action(action);
+                if cast_card.is_none() && ids.is_empty() && self.pending_decision.is_none() {
+                    self.scratch.suppress_extra_target_prompts = None;
+                }
                 return match cast_card {
                     Some(id) => self.settle_prepare_after_cast(id, result),
                     None => result,

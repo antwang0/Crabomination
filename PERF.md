@@ -3183,6 +3183,21 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-23 (Commander run, `modern_decks` hundred-ninety-ninth `01WRuXc64S`) — guardrail; departed attackers and sources
+
+A combat, a source's choices and a copied permanent are read from last-known information once the object has left.
+`release-fast`, 4-core Xeon, base `0d71261`:
+
+```
+wall             bench_ab.py x10: median +1.16 %, sd 1.84 points (closing engine x8: +6.47 %, sd 8.98 — a noisy box, read as "no loss")
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,508 / 463,388 / 1,065,888 —
+                 fixed, sos and sealed identical; cube was 751,390
+--bench          194,086, 0 stalls, determinism ok (identical)
+```
+
+`cube` moves in about ten of 1,600 games, by two rulings: a creature sacrificed to Greater Good still explores under Path of
+Discovery (CR 701.44c), and a token copy of a sacrificed Scute Swarm still comes (CR 608.2h). **751,508 is the new `cube` row.**
+
 ### 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth `01WRuXc4Q6`) — guardrail; CR 805 shared team turns
 
 Every "is it X's turn" read is `on_active_team` (one flag test ahead of the compare). `release`, 4-core Xeon, base
