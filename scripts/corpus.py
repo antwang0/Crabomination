@@ -78,6 +78,8 @@ class Game:
 
 
 def unpack(corpus):
+    if os.path.isdir(f"{corpus}/traces"):  # straight from `bot_ladder --corpus`, never packed
+        return corpus
     out = f"{ROOT}/target/corpus/{os.path.basename(corpus)}"
     for part in ('traces', 'records', 'positions/positions'):
         name = part.split('/')[-1]
@@ -181,6 +183,7 @@ PUMP_ABILITIES = ('Undulating Witness', 'Afterthought Sentry', 'Shatterwing Pega
 MISTAKES = {
     'loyalty-x': '07.1 a planeswalker ability activated with a meaningless X',
     'pump-early': '06.1 a pump spell cast in the own first main phase, not after blocks',
+    'pump-late': 'x65 a pump spell cast on the own turn after combat',
     'pump-ability': '07.3 a pump ability bought on the own turn after combat',
     'gift': '05.1-2 a helpful spell or flying given to an opposing creature',
     'into-deathtouch': '03.1 a creature with 8+ power and toughness attacks into an untapped deathtoucher with 4 or less',
@@ -231,6 +234,9 @@ def mistakes(corpus, n, only):
                     chance('pump-early')
                     if snap.step == 'PreCombatMain':
                         hit('pump-early', a.line, a.rec)
+                    chance('pump-late')
+                    if snap.step in ('PostCombatMain', 'End'):
+                        hit('pump-late', a.line, a.rec)
                 if a.src in ON_OWN:
                     chance('gift')
                     if theirs & set(aimed):
