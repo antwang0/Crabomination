@@ -3170,6 +3170,8 @@ pub enum GameEventWire {
     /// Wire mirror of `GameEvent::DidAtRandom` (engine-internal, filtered out
     /// like `LifeLostToOwnEffect`).
     DidAtRandom { player: usize },
+    /// Wire mirror of `GameEvent::Clashed` (engine-internal, filtered out).
+    Clashed { player: usize, won: bool },
     /// Wire mirror of `GameEvent::FacedDilemma` (engine-internal, filtered out).
     FacedDilemma { player: usize },
     /// Wire mirror of `GameEvent::ExcessCombatDamage` (CR 120.10).
@@ -3181,7 +3183,7 @@ pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
     events
         .iter()
         .filter(|e| {
-            !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::FacedDilemma { .. })
+            !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::Clashed { .. } | GameEvent::FacedDilemma { .. })
                 // The crew / saddle payment: the client hears the resolution.
                 && !matches!(e, GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. })
         })
@@ -3651,6 +3653,7 @@ impl From<&GameEvent> for GameEventWire {
             }
             GameEvent::GameOver { winner } => GameEventWire::GameOver { winner: *winner },
             GameEvent::DeathStepEnded => GameEventWire::DeathStepEnded,
+            GameEvent::Clashed { player, won } => GameEventWire::Clashed { player: *player, won: *won },
             GameEvent::DidAtRandom { player } => GameEventWire::DidAtRandom { player: *player },
             GameEvent::FacedDilemma { player } => GameEventWire::FacedDilemma { player: *player },
             GameEvent::LifeLostToOwnEffect { player, amount } => {
@@ -3689,7 +3692,7 @@ impl GameEventWire {
             E::AttractionOpened { card_id, player } => format!("{} opened {}", pn(*player), name(*card_id)),
             E::PrizeClaimed { card_id, player } => format!("{} claimed the prize of {}", pn(*player), name(*card_id)),
             // Engine-internal; the server never sends it.
-            E::DeathStepEnded | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::FacedDilemma { .. } => String::new(),
+            E::DeathStepEnded | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::Clashed { .. } | E::FacedDilemma { .. } => String::new(),
             E::TurnStarted { player, turn } => format!("Turn {turn} — {}", pn(*player)),
             E::CardDrawn { player, card_id } => format!("{} drew {}", pn(*player), name(*card_id)),
             E::CardDiscarded { player, card_id } => {

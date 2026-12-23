@@ -455,6 +455,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::TotalCountersOn { what: s0 }
         | V::CommanderCastsOf(s0)
         | V::ManaValueOf(s0)
+        | V::ManaSymbolsIn { what: s0, .. }
         | V::HighestManaValueAmong(s0)
         | V::ColorCountOf(s0)
         | V::NotedCreatureTypesOf(s0)

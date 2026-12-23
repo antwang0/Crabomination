@@ -19015,6 +19015,7 @@ pub(crate) fn trim_attacks_to_payable_tax(
     {
         attacks.clear();
     }
+    super::pod_attack::drop_unpartnered(state, attacks);
 }
 
 /// The attack declaration, chosen by search rather than by rule.
@@ -21046,7 +21047,7 @@ fn enforce_block_requirements(
             .filter(|b| {
                 b.controller == seat
                     && !state.is_blocking(b.id)
-                    && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                    && (!blocks.iter().any(|(bid, _)| *bid == b.id) || state.block_may_give_way(b.id, blocks))
                     && matches(b.id)
                     && state.block_requirement_able(b, atk.attacker)
                     && state.blocker_can_block_attacker(b.id, atk.attacker)
@@ -21078,7 +21079,7 @@ fn enforce_block_requirements(
                 .filter(|b| {
                     b.controller == seat
                         && !state.is_blocking(b.id)
-                        && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                        && (!blocks.iter().any(|(bid, _)| *bid == b.id) || state.block_may_give_way(b.id, blocks))
                         && state.block_requirement_able(b, atk.attacker)
                         && state.blocker_can_block_attacker(b.id, atk.attacker)
                 })
@@ -21113,7 +21114,7 @@ fn enforce_block_requirements(
                 .filter(|b| {
                     b.controller == seat
                         && !state.is_blocking(b.id)
-                        && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                        && (!blocks.iter().any(|(bid, _)| *bid == b.id) || state.block_may_give_way(b.id, blocks))
                         && state.block_requirement_able(b, atk.attacker)
                         && state.blocker_can_block_attacker(b.id, atk.attacker)
                 })
@@ -22616,6 +22617,20 @@ fn drop_lone_cant_block_alone(state: &GameState, blocks: &mut Vec<(CardId, CardI
             .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::CantAttackOrBlockAlone))
     {
         blocks.clear();
+    }
+    // CR 509.1b — nor one short of the others it must block beside.
+    let blocking = |blocks: &[(CardId, CardId)]| {
+        let mut ids: Vec<CardId> = state.block_map().keys().copied().chain(blocks.iter().map(|b| b.0)).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.len()
+    };
+    while let Some(&(short, _)) = blocks.iter().find(|(b, _)| {
+        state
+            .computed_permanent(*b)
+            .is_some_and(|cp| crate::game::combat::block_partners(cp.keywords()) >= blocking(blocks))
+    }) {
+        blocks.retain(|(b, _)| *b != short);
     }
 }
 

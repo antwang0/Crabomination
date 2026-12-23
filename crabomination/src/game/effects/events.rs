@@ -106,6 +106,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::AttractionOpened { .. }
         | E::PrizeClaimed { .. }
         | E::DidAtRandom { .. }
+        | E::Clashed { .. }
         | E::FacedDilemma { .. }
         | E::RolledToVisitAttractions { .. }
         | E::CardsPutIntoLibrary { .. }
@@ -332,6 +333,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
+        (A::Clashed, GameEvent::Clashed { .. }) => true,
         (A::FacedDilemma, GameEvent::FacedDilemma { .. }) => true,
         (A::RolledToVisit, GameEvent::RolledToVisitAttractions { .. }) => true,
         (A::CardsPutIntoLibrary, GameEvent::CardsPutIntoLibrary { .. }) => true,
@@ -1629,6 +1631,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::EchoPaid { controller: player, .. }
         | GameEvent::StickerPlaced { player, .. }
         | GameEvent::DidAtRandom { player }
+        | GameEvent::Clashed { player, .. }
         | GameEvent::FacedDilemma { player }
         | GameEvent::AttractionOpened { player, .. }
         | GameEvent::PrizeClaimed { player, .. }
@@ -2217,6 +2220,7 @@ mod tests {
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },
             E::DidAtRandom { player: 0 },
+            E::Clashed { player: 0, won: true },
             E::FacedDilemma { player: 0 },
             E::CardsPutIntoLibrary { player: 0, count: 1 },
             E::TappedForTeamwork { card_id: c, controller: 0 },
@@ -2418,6 +2422,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),
+            K::Performed(crate::effect::KeywordAct::Clashed),
             K::Performed(crate::effect::KeywordAct::FacedDilemma),
             K::Performed(crate::effect::KeywordAct::RolledToVisit),
             K::Performed(crate::effect::KeywordAct::CardsPutIntoLibrary),

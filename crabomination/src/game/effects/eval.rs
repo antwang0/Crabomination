@@ -3852,6 +3852,16 @@ impl GameState {
                 .unwrap_or(0),
             // Every zone, the stack included: "each of that spell's colors"
             // reads a spell mid-cast (Ancient Cornucopia).
+            Value::ManaSymbolsIn { what, color } => self
+                .resolve_selector(what, ctx)
+                .into_iter()
+                .filter_map(|e| e.as_permanent_id().or(e.as_card_id()))
+                .map(|cid| {
+                    self.find_card_anywhere(cid)
+                        .or_else(|| self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid))
+                        .map_or(0, |c| c.definition.cost.pips_of(*color) as i32)
+                })
+                .sum(),
             Value::ColorCountOf(s) => self
                 .resolve_selector(s, ctx)
                 .into_iter()
@@ -5146,6 +5156,20 @@ impl GameState {
                 .and_then(|cid| self.battlefield.find_by_id(cid))
                 .map(|c| c.bestowed)
                 .unwrap_or(false),
+            Predicate::CardsAboveSourceInGraveyard { filter, at_least, adjacent } => ctx.source.is_some_and(|src| {
+                self.players.iter().enumerate().any(|(p, pl)| {
+                    // The last card is the top one.
+                    pl.graveyard.iter().position(|c| c.id == src).is_some_and(|i| {
+                        pl.graveyard
+                            .iter()
+                            .skip(i + 1)
+                            .take(if *adjacent { 1 } else { usize::MAX })
+                            .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+                            .count()
+                            >= *at_least as usize
+                    })
+                })
+            }),
             Predicate::SourceOnBattlefield => {
                 ctx.source.is_some_and(|cid| self.battlefield_find(cid).is_some())
             }

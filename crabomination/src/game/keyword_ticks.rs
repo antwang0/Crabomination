@@ -688,11 +688,20 @@ impl GameState {
     /// control since their last upkeep. `None` is echo—discard a card.
     fn echoes_due(&self) -> Vec<(CardId, Option<crate::mana::ManaCost>)> {
         let active = self.active_player_idx;
+        let waived = || {
+            self.battlefield.iter().any(|c| {
+                c.controller == active
+                    && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::EchoCostsZero))
+            })
+        };
         self.battlefield
             .iter()
             .filter(|c| c.controller == active && !c.echo_paid)
             .filter_map(|c| {
                 c.definition.keywords.iter().find_map(|k| match k {
+                    Keyword::Echo(_) | Keyword::EchoLifeTotal | Keyword::EchoDiscard if waived() => {
+                        Some((c.id, Some(crate::mana::ManaCost::default())))
+                    }
                     Keyword::Echo(cost) => Some((c.id, Some(cost.clone()))),
                     Keyword::EchoLifeTotal => Some((
                         c.id,

@@ -1819,3 +1819,44 @@ fn cr_511_3_attackers_stay_in_combat_through_end_of_combat() {
     assert!(!attacking(&g, a) && !attacking(&g, b), "removed from combat as the step ended");
     assert_eq!(g.players[1].life, 16);
 }
+
+/// CR 509.1c — a declaration obeys as many requirements as it can: the one
+/// creature able to block "must be blocked if able" can't block another
+/// attacker instead. It may when moving would strand a menace block, or when
+/// a requirement put it there. The bot's plan moves its blocker over.
+#[test]
+fn cr_509_1c_a_block_that_answers_nothing_gives_way() {
+    let with = |k: Keyword| crabomination::card::CardDefinition { keywords: vec![k], ..catalog::hill_giant() };
+    let table = |other: crabomination::card::CardDefinition, blockers: usize| {
+        let mut g = multi_player_game(3);
+        let cmd = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+        g.players[2].commanders.push(cmd);
+        g.active_player_idx = 0;
+        let lure = g.add_card_to_battlefield(0, with(Keyword::MustBeBlocked));
+        let other = g.add_card_to_battlefield(0, other);
+        let bs: Vec<_> = (0..blockers).map(|_| g.add_card_to_battlefield(1, catalog::craw_wurm())).collect();
+        for id in [lure, other] {
+            g.clear_sickness(id);
+        }
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let at = |attacker| Attack { attacker, target: AttackTarget::Player(1) };
+        g.perform_action(GameAction::DeclareAttackers(vec![at(lure), at(other)])).unwrap();
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        (g, lure, other, bs)
+    };
+    let ok = |g: &GameState, pairs: Vec<(CardId, CardId)>| {
+        g.clone().perform_action(GameAction::DeclareBlockers(pairs)).is_ok()
+    };
+    let (g, lure, other, b) = table(catalog::hill_giant(), 1);
+    assert!(!ok(&g, vec![(b[0], other)]) && ok(&g, vec![(b[0], lure)]));
+    let plan = crabomination::server::bot::pick_blocks_for_test(&g, 1);
+    assert!(ok(&g, plan.clone()) && plan.contains(&(b[0], lure)), "{plan:?}");
+    // Two on a menace attacker: neither can leave without stranding the other.
+    let (g, lure, other, b) = table(with(Keyword::Menace), 2);
+    assert!(ok(&g, vec![(b[0], other), (b[1], other)]) && ok(&g, vec![(b[0], lure)]));
+    // Two that must be blocked and one body: either will do.
+    let (g, lure, other, b) = table(with(Keyword::MustBeBlocked), 1);
+    assert!(ok(&g, vec![(b[0], other)]) && ok(&g, vec![(b[0], lure)]) && !ok(&g, vec![]));
+}

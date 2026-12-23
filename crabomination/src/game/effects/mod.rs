@@ -37082,6 +37082,7 @@ impl GameState {
                 if let Some(w) = winner {
                     events.push(GameEvent::ClashWon { player: w });
                 }
+                events.extend(seats.map(|player| GameEvent::Clashed { player, won: winner == Some(player) }));
                 let payoff = if winner == Some(me) { Some(&**on_win) } else { on_lose.as_deref() };
                 if let Some(payoff) = payoff {
                     // "That player" in the payoff is the clashed opponent.
@@ -45065,6 +45066,13 @@ impl GameState {
                 pay_own_cost,
                 uncast_penalty,
             } => {
+                // "Until your next turn" is the exiling player's, whoever's card it is.
+                let duration = &match duration {
+                    crate::card::MayPlayDuration::UntilSeatsNextTurn { .. } => {
+                        crate::card::MayPlayDuration::UntilSeatsNextTurn { seat: ctx.controller }
+                    }
+                    d => *d,
+                };
                 self.arm_step_bounded_may_play(*duration);
                 // Atomic helper: move the top `count` cards of `who`'s library
                 // to exile and stamp `may_play_until` on each in one step.

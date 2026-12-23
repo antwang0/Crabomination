@@ -20518,16 +20518,18 @@ impl GameState {
                     self.defender_controls_land_type(defender, lt) && !self.landwalk_ignored(*lt)
                 }
                 // CR 702.14c — filtered landwalk (artifact / nonbasic / snow).
-                Keyword::LandwalkFiltered(f) => self.battlefield.iter().any(|c| {
-                    c.controller == defender
-                        && self.evaluate_requirement_static_on(f.as_ref(), c, defender, None)
-                }),
+                Keyword::LandwalkFiltered(f) => {
+                    self.battlefield.iter().any(|c| {
+                        c.controller == defender
+                            && self.evaluate_requirement_static_on(f.as_ref(), c, defender, None)
+                    }) && !self.all_landwalk_ignored()
+                }
                 // CR 702.14 — legendary landwalk (Livonya Silone).
                 Keyword::LegendaryLandwalk => self.battlefield.iter().any(|c| {
                     c.controller == defender
                         && self.is_land_now(c)
                         && c.definition.supertypes.contains(&crate::card::Supertype::Legendary)
-                }),
+                }) && !self.all_landwalk_ignored(),
                 // CR 702.43 — domain landwalk: one landwalk per basic land
                 // type among the attacker's controller's lands.
                 Keyword::DomainLandwalk => crate::card::LandType::BASICS.iter().any(|lt| {
@@ -34150,6 +34152,7 @@ fn event_amount(event: &GameEvent) -> u32 {
         GameEvent::ScryPerformed { bottomed, .. } => *bottomed as u32,
         GameEvent::CardsExiledFromHandOrBy { count, .. } => *count,
         GameEvent::CardsPutIntoLibrary { count, .. } => *count,
+        GameEvent::Clashed { won, .. } => u32::from(*won),
         GameEvent::CounterAdded { count, .. } | GameEvent::KeywordCounterAdded { count, .. } => *count,
         GameEvent::CounterRemoved { count, .. } => *count,
         GameEvent::Discovered { value, .. } => *value,
@@ -35727,6 +35730,9 @@ fn static_effect_to_effects(
             | StaticEffect::AdditionalVotes(_)
             // Consulted directly in the block-legality walk, not a layer effect.
             | StaticEffect::LandwalkIgnored(_)
+            | StaticEffect::AllLandwalkIgnored
+            // Read as the echo comes due.
+            | StaticEffect::EchoCostsZero
             // Consulted directly at the turn advance, not a layer effect.
             | StaticEffect::OpponentsSkipExtraTurns
             | StaticEffect::PlayersSkipExtraTurns

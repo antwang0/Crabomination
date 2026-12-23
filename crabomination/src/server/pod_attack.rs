@@ -504,7 +504,20 @@ pub(crate) fn settle_declaration(state: &GameState, seat: usize, mut attacks: Ve
     {
         attacks.clear();
     }
+    drop_unpartnered(state, &mut attacks);
     attacks
+}
+
+/// CR 508.1c — an attacker short of the others it must attack beside (Orcish
+/// Conscripts) stays home, until the declaration stands.
+pub(crate) fn drop_unpartnered(state: &GameState, attacks: &mut Vec<Attack>) {
+    while let Some(i) = attacks.iter().position(|a| {
+        state
+            .computed_permanent(a.attacker)
+            .is_some_and(|cp| crate::game::combat::attack_partners(cp.keywords()) >= attacks.len())
+    }) {
+        attacks.remove(i);
+    }
 }
 
 /// CR 704.5b / 121.4 — an attacker whose own "whenever this attacks" trigger

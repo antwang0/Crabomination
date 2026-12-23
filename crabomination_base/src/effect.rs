@@ -948,6 +948,9 @@ pub enum Value {
     /// Spells of `1` that `0` has cast this turn, the source's own included
     /// (`the caller` takes it off). Hotheaded Giant.
     SpellsOfColorCastThisTurn(PlayerRef, Color),
+    /// Chroma: the mana symbols of `color` in the mana costs of the objects or
+    /// cards picked (CR 107.4, a hybrid symbol counting once). Fiery Bombardment.
+    ManaSymbolsIn { what: std::sync::Arc<Selector>, color: Color },
     /// Instant and sorcery spells `who` has cast this turn, summed over seats
     /// (`Player.instants_or_sorceries_cast_this_turn`). Rionya, Fire Dancer.
     InstantsOrSorceriesCastThisTurn(PlayerRef),
@@ -2095,6 +2098,10 @@ pub enum Predicate {
     /// intervening-'if' half of "…if [this] is still on the battlefield"
     /// (Shirei, Shizo's Caretaker's delayed return).
     SourceOnBattlefield,
+    /// CR 404.3 — "if this card is in your graveyard with `at_least` [filter]
+    /// cards above it" (Nether Shadow); `adjacent` asks the one card directly
+    /// above instead (Death Spark). False off a graveyard.
+    CardsAboveSourceInGraveyard { filter: SelectionRequirement, at_least: u32, adjacent: bool },
     /// The trigger's leaving permanent had one or more counters on it as it
     /// left (CR 603.10 — its last-known information; Nikara, Lair Scavenger).
     TriggerSourceHadCounters,
@@ -3728,6 +3735,9 @@ pub enum KeywordAct {
     /// CR 701.52a — the actor rolled to visit their Attractions; the result is
     /// the amount ("if you roll a 6" — "Lifetime" Pass Holder).
     RolledToVisit,
+    /// "Whenever you clash" (CR 701.30): the actor took part in a clash, won or
+    /// not, after it ends; the amount is 1 for the winner, else 0.
+    Clashed,
 }
 
 /// The four bending actions [`KeywordAct::Bent`] tells apart.
