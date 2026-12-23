@@ -204,6 +204,7 @@ mod legend_rule;
 mod simultaneous_deaths;
 mod sba_loss_cover;
 mod strive_slots;
+mod announced_x;
 mod departed_attacks;
 mod departed_listeners;
 mod rehearsal;
