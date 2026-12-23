@@ -5106,11 +5106,13 @@ impl GameState {
                         card.clear_summoning_sickness();
                         continue;
                     }
-                    if let Some((_, kind)) = counter_paid.iter().find(|(id, _)| *id == card.id)
-                        && card.remove_counters(*kind, 1) == 0
-                    {
-                        card.clear_summoning_sickness();
-                        continue;
+                    if let Some((_, kind)) = counter_paid.iter().find(|(id, _)| *id == card.id) {
+                        if card.remove_counters(*kind, 1) == 0 {
+                            card.clear_summoning_sickness();
+                            continue;
+                        }
+                        // CR 704.3 — a 0/0 that paid its last +1/+1 counter dies at the next check.
+                        self.scratch.phased_since_sweep = true;
                     }
                 }
                 // CR 502.3 — a tapped permanent beyond the first this player

@@ -1069,6 +1069,14 @@ fn untaps_are_bought_with_counters() {
     assert!(!tapped(&g, bear));
     assert_eq!(count(&g, bear, CounterType::PlusOnePlusOne), 1);
 
+    // CR 704.3 / 704.5f — a 0/0 that untaps for its last counter is dead before anyone may act.
+    let mut g = pod(2);
+    let ballista = ready(&mut g, 1, catalog::walking_ballista());
+    g.battlefield_find_mut(ballista).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    cast(&mut g, catalog::bewitching_leechcraft(), &[perm(ballista)]);
+    until(&mut g, 1, TurnStep::Upkeep);
+    assert!(!on_board(&g, ballista));
+
     let mut g = pod(2);
     ready(&mut g, 0, catalog::freyalises_winds());
     let bear = ready(&mut g, 1, catalog::grizzly_bears());
