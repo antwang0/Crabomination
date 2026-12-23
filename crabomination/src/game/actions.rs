@@ -23344,6 +23344,10 @@ impl GameState {
         let x_value = x_value.or_else(|| {
             let asks = ability.mana_cost.has_x() && self.players[p].manual_mana;
             asks.then(|| {
+                // CR 601.2c — of "X target creatures", the ones named are X.
+                if target.is_some() && matches!(ability.effect, Effect::TargetsExactlyX { .. }) {
+                    return Some(1 + additional_targets.len() as u32);
+                }
                 let filter = ability.effect.target_filter_for_slot_in_mode(0, chosen_mode);
                 self.x_named_by_target(filter, target.as_ref(), p, card_id)
             })?

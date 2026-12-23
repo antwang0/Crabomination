@@ -31,9 +31,14 @@ impl GameState {
             }
             r => r,
         };
-        // An error that isn't the mana's leaves the guess: the cast itself
-        // reports it.
-        let short = |x: u32| matches!(attempt(x), Err(GameError::Mana(_)));
+        // "X target creatures" (Runed Arch) stops at the targets there are: a
+        // refusal X = 0 doesn't meet is X's doing. One it does meet leaves the
+        // guess: the cast itself reports it.
+        let asks = |r: &Result<T, GameError>| matches!(r, Ok(_) | Err(GameError::ManualTapRequired { .. }));
+        let short = |x: u32| match attempt(x) {
+            Err(GameError::Mana(_)) => true,
+            r => !asks(&r) && x > 0 && asks(&attempt(0)),
+        };
         let (mut lo, mut hi);
         if short(guess) {
             if guess == 0 || short(0) {
@@ -42,7 +47,7 @@ impl GameState {
             (lo, hi) = (0, guess);
         } else {
             // Sources that make more than one mana, and reductions.
-            let found = |x: u32| matches!(attempt(x), Ok(_) | Err(GameError::ManualTapRequired { .. }));
+            let found = |x: u32| asks(&attempt(x));
             let mut step = 1;
             lo = guess;
             while step <= 256 && found(lo + step) {
