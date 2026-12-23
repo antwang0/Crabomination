@@ -8,6 +8,7 @@
 //!   meta_sweep stolen   seat 0's trigger, ability or permanent does the same
 //!                       though seat 1 owns the source (CR 109.5)
 //!   meta_sweep clone   a creature that became a copy of it does the same (CR 707.2)
+//!   meta_sweep left    four seats, one of which conceded, play as three (CR 800.4)
 //!   meta_sweep rot      a pod plays the same from another chair
 //!
 //! `meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -44,11 +45,14 @@ const N: usize = 4;
 
 struct Board { g: GameState, me: usize, src: CardId, seat: [usize; N] }
 
-fn board(def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
+fn board(def: &CardDefinition, rot: usize, on_bf: bool) -> Board { board_of(N, def, rot, on_bf) }
+
+/// `board` with `n` seats; `seat` names the first `n` only.
+fn board_of(n: usize, def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
     let seat: [usize; N] = std::array::from_fn(|i| (i + rot) % N);
-    let mut g = multi_player_game(N);
+    let mut g = multi_player_game(n);
     g.decider = Box::new(Yes);
-    for (l, &s) in seat.iter().enumerate() {
+    for (l, &s) in seat.iter().enumerate().take(n) {
         g.seat_commanders(s, vec![[catalog::sigarda_host_of_herons, catalog::krenko_mob_boss, catalog::talrand_sky_summoner, catalog::grizzly_bears][l]()]);
         g.players[s].life = 40 - 3 * l as i32;
         for k in 0..24 {
@@ -56,7 +60,7 @@ fn board(def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
             g.add_card_to_library(s, d);
         }
     }
-    for (l, &s) in seat.iter().enumerate() {
+    for (l, &s) in seat.iter().enumerate().take(n) {
         for d in [catalog::grizzly_bears(), catalog::sol_ring(), catalog::glorious_anthem(), catalog::serra_angel(), catalog::forest(), catalog::island(), catalog::swamp(), catalog::mountain(), catalog::plains()] {
             let id = g.add_card_to_battlefield(s, d);
             g.clear_sickness(id);
@@ -81,8 +85,8 @@ fn drain(g: &mut GameState) -> bool {
     false
 }
 
-fn digest(g: &GameState, seat: &[usize; N], skip: &[CardId]) -> Vec<String> {
-    let log = |s: usize| seat.iter().position(|&x| x == s).unwrap();
+fn digest(g: &GameState, seat: &[usize], skip: &[CardId]) -> Vec<String> {
+    let log = |s: usize| seat.iter().position(|&x| x == s).unwrap_or(9);
     let mut out = vec![];
     for (l, &s) in seat.iter().enumerate() {
         let p = &g.players[s];
@@ -285,6 +289,29 @@ fn stolen(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     diff(run(0)?, run(1)?)
 }
 
+fn left(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    static B: [std::sync::OnceLock<Board>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    let run = |conceded: bool| {
+        let base = B[conceded as usize].get_or_init(|| {
+            let mut b = board_of(3 + conceded as usize, &catalog::grizzly_bears(), 0, false);
+            if conceded { b.g.concede(3); }
+            b
+        });
+        let mut g = base.g.clone();
+        g.decider = Box::new(Yes);
+        let src = if ev == "self" { g.add_card_to_hand(base.me, def.clone()) } else { let id = g.add_card_to_battlefield(base.me, def.clone()); g.clear_sickness(id); id };
+        let mut b = Board { g, me: base.me, src, seat: base.seat };
+        if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat[..3], &[]))
+    };
+    match (run(false), run(true)) {
+        (Some(a), Some(b)) => diff(a, b),
+        (None, None) => None,
+        (a, _) => Some(vec![format!("only {}", if a.is_some() { "three" } else { "four" })]),
+    }
+}
+
 /// The card against a Grizzly Bears made a copy of it.
 fn clone(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     let bear = catalog::grizzly_bears();
@@ -367,12 +394,13 @@ fn main() {
                 if mode == "rot" && ev == "etb" { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "rot" | "fizzle") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "rot" | "fizzle" | "left") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
                     "fizzle" => fizzle(&def, ev),
                     "clone" => if ev == "etb" || ev == "self" || !def.is_creature() { None } else { clone(&def, ev) },
+                    "left" => if ev == "etb" { None } else { left(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);
                         match (a, b) { (Some(a), Some(b)) => diff(a, b), (None, None) => None, (a, _) => Some(vec![format!("only {}", if a.is_some() { "0" } else { "2" })]) } }

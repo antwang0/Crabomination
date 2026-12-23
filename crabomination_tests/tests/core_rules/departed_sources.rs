@@ -429,3 +429,24 @@ fn a_departed_opponents_turn_still_counts() {
     assert!(!g.players[1].is_alive());
     assert!(all(&g) && is(&g, Value::OpponentsDealtDamageThisTurn, 0));
 }
+
+/// CR 508.4 — a creature put onto the battlefield attacking never "attacked":
+/// "untap all creatures that attacked this turn" (Relentless Assault) leaves
+/// Hanweir Garrison's Humans tapped.
+#[test]
+fn cr_508_4_entering_attacking_is_not_having_attacked() {
+    let mut g = pod(2);
+    let garrison = ready(&mut g, 0, catalog::hanweir_garrison());
+    attack(&mut g, garrison);
+    drain_stack(&mut g);
+    let humans = named(&g, "Human");
+    assert_eq!(humans.len(), 2);
+    let assault = g.add_card_to_hand(0, catalog::relentless_assault());
+    while g.step != TurnStep::PostCombatMain {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    g.players[0].mana_pool.add(Color::Red, 4);
+    cast(&mut g, assault);
+    assert!(!g.battlefield_find(garrison).unwrap().tapped);
+    assert!(humans.iter().all(|&h| g.battlefield_find(h).unwrap().tapped));
+}

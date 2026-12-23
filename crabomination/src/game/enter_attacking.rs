@@ -153,7 +153,8 @@ impl GameState {
     }
 
     /// Mark `id` (already on the battlefield) as attacking `target`, without
-    /// declaring it (CR 508.4). Returns false if it isn't on the battlefield,
+    /// declaring it (CR 508.4): it never "attacked", so `attacked_this_turn`
+    /// stays off. Returns false if it isn't on the battlefield,
     /// or it entered but is never an attacking creature (CR 506.3a-c): it isn't
     /// a creature, an attacking player doesn't control it (an Akroan Horse
     /// copy entering under an opponent's control), or its defender left.
@@ -168,8 +169,6 @@ impl GameState {
         {
             return false;
         }
-        let Some(c) = self.battlefield.find_by_id_mut(id) else { return false };
-        c.attacked_this_turn = true;
         self.note_attack_defender(target);
         self.attacking.push(Attack { attacker: id, target });
         true
