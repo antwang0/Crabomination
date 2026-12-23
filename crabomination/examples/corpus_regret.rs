@@ -7,7 +7,7 @@
 //! not flattered by the picking.
 //!
 //! ```text
-//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--threads 4] [--from 0] [--to 600] > rows.jsonl
+//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--one-in 8] [--threads 4] [--from 0] [--to 600] > rows.jsonl
 //! ```
 //!
 //! `--versus-scripted` is the cheap question: only where the scripted bot (`fra-fixes`) would do something else, and against that
@@ -16,7 +16,8 @@
 //! `--a PROFILE --b PROFILE` asks two search bots (`mcts-net67-menu-...`, as on the ladder) at every sampled spot and plays out
 //! only the spots where they differ: `gain` is what A's move wins over B's. Both searches run on one seed a spot, so a rerun gives
 //! the same rows. `CRAB_NET` and `CRAB_POLICY_NET` as for a ladder run. Spots with a single move are skipped, and the class
-//! `play` stands for every class at once (sampled as they come up in games).
+//! `play` stands for every class at once (sampled as they come up in games). One spot in eight is looked at; `--one-in 1` looks at
+//! every one, for a class too rare to fill otherwise.
 //!
 //! `--rf` asks a scripted bot with other rating fixes (the names after `+rf:` on the ladder) for that move; the playouts keep
 //! `fra-fixes`. That prices a new rule at the spots where it disagrees with the recorded bot.
@@ -179,7 +180,7 @@ fn main() {
     let get = |f: &str| args.iter().position(|a| a == f).and_then(|j| args.get(j + 1)).cloned();
     let num = |f: &str, d: usize| get(f).map_or(d, |v| v.parse().expect("a number"));
     let dir = get("--records").expect("--records DIR");
-    let (per, threads) = (num("--per-class", 100), num("--threads", 4));
+    let (per, threads, one_in) = (num("--per-class", 100), num("--threads", 4), num("--one-in", 8).max(1));
     let (lo, hi) = (num("--from", 0), num("--to", 600));
     let only: Option<Vec<String>> = get("--classes").map(|v| v.split(';').map(str::to_string).collect());
     let cards: Option<Vec<String>> = get("--cards").map(|v| v.split(';').map(str::to_string).collect());
@@ -230,7 +231,7 @@ fn main() {
                         let (n, kept) = mine.entry(group.clone()).or_default();
                         *n += 1;
                         // Thin early: a game cannot fill a class alone.
-                        let thin = tag < u64::MAX / 8;
+                        let thin = tag <= u64::MAX / one_in as u64;
                         if pair.is_some() {
                             if !thin {
                                 return;
@@ -272,9 +273,8 @@ fn main() {
     jobs.sort_by_key(|j| j.0);
     eprintln!("{} classes, {} sampled spots", counts.len(), jobs.len());
     if pair.is_some() {
-        // One spot in eight was looked at.
         let (l, c) = (looked.into_inner(), chances.into_inner());
-        println!("{}", serde_json::json!({ "looked": l, "chances": c, "chances_a_game": 8.0 * c as f64 / (hi - lo) as f64 }));
+        println!("{}", serde_json::json!({ "looked": l, "chances": c, "chances_a_game": (one_in * c) as f64 / (hi - lo) as f64 }));
     }
     for (c, n) in &counts {
         println!("{}", serde_json::json!({ "class_count": c, "n": n }));

@@ -12165,3 +12165,11 @@ All off by default. Why `-lh`: at 317 recorded decisions the search's own value 
 *The second round after combat, priced* (class `pass main2`, 2.0 such decisions a game a seat): `-pm3-lp-wp` answers differently at 88 of
 307 (29 %), -0.08 +- 0.91 points a differing spot, so -0.05 +- 0.53 a game: no loss, nothing to see. `-wp` alone, 41 of 307, -0.71 +-
 1.24: the idle planeswalker (07.2) looks bad in a replay and is worth nothing, as that finding's own values said.
+
+*Cost*, CPU for the same eight games at 64 rollouts, both seats: 154 s without, 204 s with `-rk-rt`, 480 s with `-lh8` (games differ, so
+rough). An even screen for either is therefore a loss at equal time.
+
+*The cleaner list and the replies, first look* (one spot in eight): `-cf3` answers differently at 3 of 601 random decisions, too few to
+price; it only touches modal spells and spells aimed at a graveyard. `-rw5` differs at 19 of 1,272 reply windows, never in their end step
+(0 of 400 passes with an empty stack) nor in our own main phase (0 of 391): +2.84 +- 8.00 a differing spot, single spots from -52 (a pump
+spent before combat) to +45. `corpus_regret --one-in 1` looks at every spot instead, for the full count.
