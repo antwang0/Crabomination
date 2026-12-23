@@ -94,6 +94,15 @@ MSG
     exit 1
 fi
 
+# Test runs keep their temp files on disk: the suite writes over 300 MB, and
+# a /tmp in memory with a per-user quota fills up under other work (2026-12-23:
+# `every_audit_gate_holds` failed that way). An explicit TMPDIR wins.
+if [ -z "${TMPDIR:-}" ]; then
+    TMPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/target/tmp"
+    mkdir -p "$TMPDIR"
+    export TMPDIR
+fi
+
 # Append rather than replace, so an explicit RUSTFLAGS still composes.
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-Zthreads=${threads}"
 

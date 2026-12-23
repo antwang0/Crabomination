@@ -20954,6 +20954,34 @@ impl GameState {
         } else {
             crate::mana::ColorSet::empty()
         };
+        // `RF_TAP_CASTABLE`: one colour set per pip of the hand cards the lands
+        // left over could cast, a hybrid pip's being either of its colours.
+        let castable_only = self.players[player].rating_fixes & crate::server::bot::RF_TAP_CASTABLE != 0;
+        let castable_needs: SmallVec<[crate::mana::ColorSet; 8]> = if generic_to_tap > 0 && castable_only {
+            let untapped = sources.iter().filter(|s| self.source_card(s).is_some_and(|c| !c.tapped)).count();
+            let left = untapped.saturating_sub(generic_to_tap as usize) as u32;
+            self.players[player]
+                .hand
+                .iter()
+                .filter(|c| !c.definition.is_land() && c.definition.cost.cmc() <= left)
+                .flat_map(|c| c.definition.cost.symbols.iter())
+                .filter_map(|sym| {
+                    let mut need = crate::mana::ColorSet::empty();
+                    match sym {
+                        ManaSymbol::Colored(a) => need.insert(*a),
+                        ManaSymbol::Hybrid(a, b) => {
+                            need.insert(*a);
+                            need.insert(*b);
+                        }
+                        _ => return None,
+                    }
+                    Some(need)
+                })
+                .collect()
+        } else {
+            SmallVec::new()
+        };
+        let hand_need = if castable_only { crate::mana::ColorSet::empty() } else { hand_need };
         for _ in 0..generic_to_tap {
             // Controller, not owner, as in the coloured-pip loop. Under
             // `diverse`, a source that can make a colour not yet spent
@@ -21009,6 +21037,12 @@ impl GameState {
                                 && s.colors.contains(c)
                                 && !sources.iter().enumerate().any(|(j, o)| {
                                     j != i && o.colors.contains(c) && self.source_card(o).is_some_and(|c| !c.tapped)
+                                })
+                        })
+                        || castable_needs.iter().any(|need| {
+                            s.colors.intersects(*need)
+                                && !sources.iter().enumerate().any(|(j, o)| {
+                                    j != i && o.colors.intersects(*need) && self.source_card(o).is_some_and(|c| !c.tapped)
                                 })
                         });
                     (unsnowy, fresh.is_none(), rarity, last_of_needed, s.rank, std::cmp::Reverse(keep), s.id, idx, fresh)

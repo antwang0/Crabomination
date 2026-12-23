@@ -377,16 +377,16 @@ The plan (snapshot ring, `SubmitAuto`, consent, view rewind) is in
 ### IN PROGRESS 2026-12-23 (ML session): the 25-item batch, approved by the user
 From `corpora/fra-sealed-2026-12-22/findings`. No training run in it. Order: 13-15, 1-11 + one gate (x63), 12 + its own gate (x64), 16, 17;
 client and upkeep items while the gates run. Tick a line here when it lands.
-- Bot, duels: [ ] 1 loyalty X copies · [ ] 2 targeting rules for the rollout bot · [ ] 3 pumps held until blocks, none that can't matter · [ ] 4 best
+- Bot, duels (1-10 are written, off, as `EvalWeights::play_fixes`, ladder suffix `-pf`; ticked when the gate passes): [ ] 1 loyalty X copies · [ ] 2 targeting rules for the rollout bot · [ ] 3 pumps held until blocks, none that can't matter · [ ] 4 best
   graveyard card · [ ] 5 own buffs on opposing creatures · [ ] 6 big attackers into small deathtouch · [ ] 7 trample in the lethal-over-walkers
   read · [ ] 8 all-out / walker attacks and every blocker offered · [ ] 9 first strike, haste, token sacrifices, surveilled lands · [ ] 10 flash
   timing, unplayed lands, auto-tap · [ ] 11 `-wl`, FRA only · [ ] 12 anchor margin 0.05 with exceptions
-- Rules: [ ] 13 declarations first in duels (`declarations_come_first()`, CR 508.1 / 509.1)
-- Measuring: [ ] 14 corpus positions in the blunder set · [ ] 15 a mistake counter over any corpus · [ ] 16 same 200 decks, fixed bot · [ ] 17
+- Rules: [x] 13 declarations first in duels (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
+- Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
   re-rate the FRA cards (proposal only)
 - Client: [ ] 18 wrong / blocked actions · [ ] 19 wrong state shown · [ ] 20 keyboard and text · [ ] 21 opponent strength · [ ] 22 win chance on the
   game-over screen
-- Upkeep: [ ] 23 four learners in one batched step · [ ] 24 two open PERF candidates · [ ] 25 suite on a full /tmp or a busy box
+- Upkeep: [ ] 23 four learners in one batched step · [ ] 24 two open PERF candidates · [x] 25 suite on a full /tmp or a busy box
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 
@@ -811,10 +811,13 @@ being worked in PERF / ML_NOTES.
   (bar 49.5, one cell 48.2; ML_NOTES x60).
 - **A budget for nets that ship.** x60 leaves this open. The cheapest candidate is the same shared stream at 250k games
   (EV9's games a member; ~20 min for four at x59b's rate), gated vs EV9 at the no-loss bar.
-- **Stack the four members into one batched forward / backward.** Four learners at once are only ~1.27x one after
-  another (13.1 vs 4 x 4.15 ms a step), so the GPU step is still mostly serial. Needs `--member-seeds` (members on one
-  window). An exactness check on a fixed shard replaces a gate only if the losses match; batched kernels may round
-  differently. The build itself needs no training run. TF32 matmuls are closed (x20 prelude: no gain).
+- **Stack the four members into one batched forward / backward: BUILT, NOT FASTER, reverted** (ML_NOTES x63; code in
+  65deed652). Same nets up to rounding, 20.5 ms a step of four against 19.3 as threads. The step's cost is rows through
+  kernels, not launches, so batching members has nothing to save. TF32 matmuls are closed (x20 prelude: no gain).
+- **The card embedding's one-hot matmul, ~13 % of the learner's GPU time by a trace (x63), untried.** Its forward can be a
+  lookup, and candle computes a gradient for the one-hot itself that nothing reads (`Op::Matmul` in
+  `vendor/candle-core/src/backprop.rs` never checks whether an operand is tracked). Should be bit-identical: check with
+  a fixed-shard run, time with `--bench-learner`. No training run needed.
 - DONE x57: gates on `scripts/pgo_gate_build.sh` binaries (~1.5x on a real gate); the PGO + order cuda trainer
   (`.ladder/x57/build.sh`: `PGO_CARGO_ARGS` / `LAYOUT_CARGO_ARGS="--features cuda"`), shards byte-identical.
 - **Actor thread layout: parked** (actors are idle 73 % of the time). Fewer actors per driver may free cores at no cost.

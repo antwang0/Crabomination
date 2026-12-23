@@ -9,6 +9,7 @@ those decks. For analysis on any machine: decks and text logs need nothing but t
 | `games.tsv` | One line a game: `game`, `deck0`, `deck1`, `winner_seat`, `winner_deck`, `turns`, `actions`, `stop`, `seed` |
 | `traces.tar.xz` | `traces/gNNNN.txt`, a readable log of every game (81 MB unpacked) |
 | `records.tar.xz` | `records/gNNNN.jsonl`, a replayable record of every game (194 MB unpacked) |
+| `positions/` | the positions the findings name, with what the move there must or must not be; `bot_puzzles --positions` asks any bot |
 
 **Looking for play mistakes? `ANALYSIS.md` is the brief.** `scripts/corpus.py` unpacks and reads the games (`--help`).
 
@@ -25,7 +26,8 @@ action does, and that record then stops at the first action that no longer fits.
     cargo run --bin bot_ladder -- --replay target/corpus/fra-sealed-2026-12-22/records
 
 It names every record that no longer replays and exits 1 if there are any. The rest are good. To have all of them, check out
-the commit above. The text logs, decks and results never go stale.
+the commit above. The text logs, decks and results never go stale. (Since 2026-12-23 a duel's declarations come before anyone
+acts, CR 508.1 / 509.1, so the 60 or so games with a spell cast before blocks no longer replay to the end.)
 
     R=target/corpus/fra-sealed-2026-12-22/records/g0000.jsonl
     cargo run --bin bot_ladder -- --replay $R                       # list every action

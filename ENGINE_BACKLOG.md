@@ -994,8 +994,8 @@ hundred-ninety-seventh and hundred-ninety-ninth. Not the bot findings (01-09): t
   power" is `Keyword::AssignsCombatDamageByGreaterToughness`, compared as damage is assigned (CR 510.1a / 613.4: a layer-6 grant can't see layer 7;
   Ghalta, Ancient Lumberknot, Bedrock Tortoise, Tapestry Warden, the Kingpin, Bark of Doran); a combat that asks two questions keeps its
   events' triggers. With it: a trigger behind another's target ask is asked for its own (CR 603.3d; it was aimed by the engine), and the
-  active player has priority after such a combat (CR 510.3). **5 (acting before the declaration) is done for pods and Commander; a duel keeps
-  the old order** — `declarations_come_first()` is the switch, for the ML session to measure.
+  active player has priority after such a combat (CR 510.3). 5 (acting before the declaration) was done for pods and Commander here, and for
+  duels on 2026-12-23 (`cr_508_1_509_1_a_duel_declares_before_anyone_acts`).
 - ✅ **Bot, pods — a return takes the best graveyard card** (corpus finding 08 #1): the ask was labelled `Cost`, so Eternal Witness fetched the
   cheapest. `offboard_pick_value` says `Gain` in Commander games unless the slot exiles; `zone_picks::pick_from_graveyards` ranks. Duels unchanged.
 - 💡 **`meta_sweep asked`:** the catalog at a table that is asked and answers as the engine would, against one that isn't. A minute or five; only rows whose
