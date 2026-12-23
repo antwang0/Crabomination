@@ -792,6 +792,12 @@ pub enum SpendRestriction {
     /// "Spend this mana only to cast spells with mana value 5 or greater or
     /// spells with {X} in their mana costs." (Troyan, Gutsy Explorer.)
     HighMvOrX,
+    /// "Spend this mana only to cast spells with exactly three colors"
+    /// (Meeting of the Five).
+    ThreeColorSpells,
+    /// "Spend this mana only to pay cumulative upkeep costs" (Snowfall,
+    /// Adarkar Unicorn). Reads `SpellKind::cumulative_upkeep`.
+    CumulativeUpkeepOnly,
     /// "Spend this mana only to cast spells with mana value 4 or greater"
     /// (Ashling, Rimebound). Reads `SpellKind::mana_value`.
     SpellManaValueAtLeast4,
@@ -1071,6 +1077,8 @@ impl SpendRestriction {
             }
             SpendRestriction::ColorlessSpellsOrAbilities => "only colorless spells or abilities",
             SpendRestriction::ColorlessSpellsOnly => "only colorless spells",
+            SpendRestriction::CumulativeUpkeepOnly => "only cumulative upkeep costs",
+            SpendRestriction::ThreeColorSpells => "only spells with exactly three colors",
             SpendRestriction::HighMvOrX => "only mana value 5+ or {X} spells",
             SpendRestriction::SpellManaValueAtLeast4 => "only mana value 4+ spells",
             SpendRestriction::XCostsOnly => "only costs that contain {X}",
@@ -1270,6 +1278,8 @@ impl SpendRestriction {
                 kind.colorless || kind.activating_ability
             }
             SpendRestriction::ColorlessSpellsOnly => kind.colorless && !kind.activating_ability,
+            SpendRestriction::CumulativeUpkeepOnly => kind.cumulative_upkeep,
+            SpendRestriction::ThreeColorSpells => kind.colors.len() == 3 && !kind.activating_ability,
             SpendRestriction::HighMvOrX => kind.mana_value >= 5 || kind.has_x,
             SpendRestriction::SpellManaValueAtLeast4 => !kind.activating_ability && kind.mana_value >= 4,
             SpendRestriction::XCostsOnly => kind.has_x,
@@ -1342,6 +1352,8 @@ pub struct SpellKind {
     /// The caster doesn't own the spell being cast (Thieving Varmint's mana;
     /// filled by `GameState::spell_kind_for`).
     pub not_owned: bool,
+    /// Paying a cumulative upkeep (Snowfall's mana; CR 702.24a).
+    pub cumulative_upkeep: bool,
     /// This payment is **not** the cost of casting a spell or activating an
     /// ability — a ward or other "unless [player] pays" cost paid as a
     /// trigger resolves. CR 119.4b's ban (Angel of Jubilation's "players

@@ -29,7 +29,8 @@ PINNED = re.compile(
     r"|PutAnyNumberFromGraveyardOnTop|ExileRandomFromGraveyardWithSource|FinaleOfPromise|who: You, zone: Graveyard"
 )
 # Cards whose "your graveyard" target is pinned some other way, checked by hand.
-ALLOW = set()
+# The Lores' target is the opponent who chooses among your cards.
+ALLOW = {"Forgotten Lore", "Shrouded Lore"}
 
 
 def main():

@@ -350,6 +350,7 @@ pub fn balduvian_warlord() -> CardDefinition {
             tap_cost: true,
             condition: Some(Predicate::CurrentStepIs(TurnStep::DeclareBlockers)),
             effect: Effect::RemoveBlockerThenReblock {
+                may: false,
                 what: crate::effect::shortcut::target_filtered(R::Creature.and(R::IsBlocking)),
             },
             ..Default::default()

@@ -31,6 +31,9 @@ impl GameState {
         {
             card.known_to = crate::card::KNOWN_ALL;
         }
+        if let StackItem::Spell { card, .. } = &mut item {
+            card.unmute();
+        }
         self.choose_unchosen_mode_on_push(&mut item);
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);

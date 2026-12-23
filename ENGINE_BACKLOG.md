@@ -974,7 +974,7 @@ Claimed: pod seeds 33360-33399.
   of its own keeps its exile links through a blink (`drop_old_links`), and so does one recast.
 
 **Gates (merged tip `916e91e`):** `crabomination_tests` 30,550 / 0 / 1 strict; two-player goldens unchanged. `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube / sos /
-sealed 499,324 / 752,312 / 463,138 / 1,066,464 (were 499,324 / 751,646 / 463,150 / 1,066,512; every-format rulings, not bisected). Throughput was not A/B'd against the tip before.
+sealed 499,324 / 752,312 / 463,138 / 1,066,464 (were 499,324 / 751,646 / 463,150 / 1,066,512; every-format rulings, not bisected). Callgrind (6 games) against `7ac3ad1`, neighbours' `(-392)` included: fixed +0.08 %, cube -0.42 %, sealed +0.07 %.
 Pods 33360-33373, 2-8 seats: 17,900 games, 0 panics, two draws, no `REJECT` line on the closing engine. 33374-33399 released.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-third, `01WRuXc4Bu` routine) — "you" on a permanent is its controller

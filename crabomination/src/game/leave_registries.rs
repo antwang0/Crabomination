@@ -64,6 +64,9 @@ impl GameState {
         if self.combat_damage_redirect_this_turn.iter().any(|(_, to)| *to == id) {
             self.combat_damage_redirect_this_turn.retain(|(_, to)| *to != id);
         }
+        if self.unblocked_damage_redirect_this_turn.iter().any(|(_, to)| *to == id) {
+            self.unblocked_damage_redirect_this_turn.retain(|(_, to)| *to != id);
+        }
     }
 
     /// What an earlier object of card `id` did or had this turn, forgotten as

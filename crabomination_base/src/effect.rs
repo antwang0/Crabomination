@@ -809,6 +809,9 @@ pub enum Value {
     /// ("as long as you've rolled three or more dice this turn" — The Space
     /// Family Goblinson; "your third die each turn" — Resolute Veggiesaur).
     DiceRolledThisTurn(PlayerRef),
+    /// CR 706.2 — how many of the resolved players rolled `.1` this turn
+    /// (Eelectrocute's "as long as you've rolled a 6 this turn").
+    PlayersWhoRolledThisTurn(PlayerRef, u8),
     /// CR 718.5 — Attractions the resolved players visited this turn, summed
     /// ("for each Attraction you've visited this turn" — Squirrel Squatters).
     AttractionsVisitedThisTurn(PlayerRef),
@@ -2067,6 +2070,8 @@ pub enum Predicate {
     /// True if the effect's source creature attacked this turn (CR 702.142
     /// Boast gate). Backed by `CardInstance.attacked_this_turn`.
     SourceAttackedThisTurn,
+    /// The source attacked a battle this turn (War Historian).
+    SourceAttackedBattleThisTurn,
     /// The top of the stack is an ability with one target, the source (Agrus Kos,
     /// Eternal Soldier), asked as it is announced.
     AbilityOnStackTargetsOnlySource,
@@ -3709,6 +3714,9 @@ pub enum KeywordAct {
     /// upkeep; the permanent is the subject ("When this creature's echo cost
     /// is paid" — Shah of Naar Isle).
     EchoPaid,
+    /// CR 702.24a — a player paid a permanent's cumulative upkeep
+    /// (Hibernation's End); the subject is the permanent.
+    CumulativeUpkeepPaid,
     /// A creature became tapped to pay a teamwork cost; it is the subject
     /// (Agent Maria Hill).
     TappedForTeamwork,
@@ -3896,6 +3904,9 @@ pub enum EventScope {
     /// ability an opponent controls — once per such target (Leovold, Rayne;
     /// their rulings). Hears `PlayerBecameTarget` as well as `BecameTarget`.
     YouOrYourPermanentTargetedByOpponent,
+    /// **You** become the target of anyone's spell or ability; a filter says
+    /// which (Dormant Gomazoa). `PlayerBecameTarget` only.
+    YouTargeted,
     /// A creature **you control** or a creature **spell** you control becomes
     /// the target of a spell or ability an **opponent** controls (Surrak,
     /// Elusive Hunter). Used with `EventKind::BecameTarget`.
@@ -5568,10 +5579,31 @@ pub enum Effect {
     /// Musician's "{T}: Put a music counter on target creature. If it doesn't
     /// have [the upkeep toll], it gains that ability" (`game/effects/music.rs`).
     AddMusicCounterGrantUpkeepToll { what: Selector },
+    /// Forgotten Lore, Shrouded Lore: `who` chooses a card in your graveyard;
+    /// you may pay `cost` to have them choose another, over and over; the last
+    /// one chosen goes to your hand.
+    LoreChain { who: Selector, cost: crate::mana::ManaCost },
+    /// CR 404.3 — "reorder your graveyard as you choose" (Fossil Find).
+    ReorderGraveyard,
+    /// "Each player exiles `count` permanents they control and/or cards from
+    /// their hand" (Descent into Madness): all chosen, then all exiled.
+    EachPlayerExilesPermanentsOrHand { count: Value },
+    /// Call to the Void: each player secretly chooses a creature they control
+    /// and one they don't; every creature chosen is destroyed.
+    EachPlayerSecretlyDooms,
+    /// CR 614.9 — "all combat damage that would be dealt to you by unblocked
+    /// creatures this turn is dealt to this creature instead" (Kjeldoran Royal
+    /// Guard).
+    RedirectUnblockedCombatDamageToSource,
     /// Balduvian Warlord: remove a blocker from combat (its attackers unblocked
     /// unless blocked by another), then it blocks an attacker of your choice
     /// (`game/effects/reblock.rs`).
-    RemoveBlockerThenReblock { what: Selector },
+    /// `may`: "you may have it block", whatever it was doing (False Orders).
+    RemoveBlockerThenReblock {
+        what: Selector,
+        #[serde(default)]
+        may: bool,
+    },
     /// Beamsplitter Mage — `CopyForEachOtherTargetableCreature` with one
     /// copy, aimed at the other creature its caster chooses
     /// (`game/effects/spell_copy_others.rs`).
@@ -12244,7 +12276,28 @@ pub enum Effect {
     /// "You may put an Aura card from your hand onto the battlefield attached
     /// to `host`" (Academy Researchers). The Aura's own enchant filter is
     /// re-checked against the host; nothing happens when no Aura fits.
-    PutAuraFromHandAttachedTo { host: Selector },
+    PutAuraFromHandAttachedTo {
+        host: Selector,
+        /// "An Aura card with mana value X or less" (Evershrike).
+        #[serde(default)]
+        max_mv: Option<Value>,
+        /// "If you don't, …"
+        #[serde(default)]
+        else_: Option<Box<Effect>>,
+    },
+    /// Tezzeret, Cruel Machinist: any number of cards from your hand onto the
+    /// battlefield face down as 5/5 artifact creatures.
+    PutHandFaceDownAsConstructs,
+    /// Drain Power: `who` taps each land they control for mana, loses all
+    /// unspent mana, and you add what was lost.
+    DrainPower { who: Selector },
+    /// Long List of the Ents: note a creature type not noted for this yet; the
+    /// next creature spell of it you cast this turn enters with a +1/+1 counter
+    /// more.
+    NoteTypeForNextSpell,
+    /// [`Self::RedirectSpellTargetToSelf`] for the permanent this is attached
+    /// to (Captured by the Consulate).
+    RedirectSpellTargetToHost { what: Selector },
 
     /// "Choose a color. `who` reveals their hand and discards all cards of
     /// that color" (Persecute). The color is chosen by the resolving

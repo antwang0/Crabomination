@@ -1447,6 +1447,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::ExileDyingOpponentCreaturesWithCounterCastable { .. }
             | SE::ExileDyingOpponentCreaturesWithCounter { .. }
             | SE::ExileDyingOpponentCreaturesGrowingThis
+            | SE::ExileOtherDyingCreaturesWithThis
             | SE::DiesToLibraryTopInstead { .. }
             | SE::DiesToOwnersHandInstead { .. }
             | SE::DiesToExileInstead { .. }
@@ -5152,6 +5153,11 @@ impl crate::game::GameState {
                     continue;
                 }
                 ExtraManaKind::AnyColor => Some(self.best_color_for_hand(p)),
+                ExtraManaKind::Restricted(c, n, only) => {
+                    self.players[p].mana_pool.add_restricted(c, n, only);
+                    events.extend((0..n).map(|_| GameEvent::ManaAdded { player: p, color: c, source: Some(src_id) }));
+                    continue;
+                }
                 ExtraManaKind::FixedWhileSourceCounters(c, kind, n) => {
                     if self.battlefield_find(src_id).is_some_and(|s| s.counter_count(kind) >= n) {
                         Some(c)
@@ -13598,6 +13604,9 @@ impl GameState {
             let me = &mut *self.players[p];
             me.spell_names_cast_this_turn.push(fdef.name);
             me.spell_ids_cast_this_turn.push(card.id);
+            if self.players.iter().map(|q| q.spell_ids_cast_this_turn.len()).sum::<usize>() == 2 {
+                self.second_spell_this_turn = Some(card.id);
+            }
         }
         // "First noncreature spell of a turn" tally (Nullstone Gargoyle).
         if !fdef.is_creature() {
@@ -20655,7 +20664,28 @@ impl GameState {
     /// source whose ability costs mana (or is granted, so unread here) is
     /// marked as paying (`mana_sources_paying`) so its own cost's auto-tap
     /// cannot pick it again; a free one cannot recurse and writes nothing.
-    fn activate_mana_source_into(
+    pub(crate) fn activate_mana_source_into(
+        &mut self,
+        id: CardId,
+        idx: usize,
+        x_value: Option<u32>,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        // The engine is paying, so it picks: a hand-paying seat asked here was
+        // left with a question the cast had already gone past (Phyrexian
+        // Tower's sacrifice under Black Market; 3-seat pod, seed 33326).
+        let asked = self.battlefield_find(id).map(|c| c.controller).filter(|&p| self.players[p].manual_mana);
+        if let Some(p) = asked {
+            self.players[p].manual_mana = false;
+        }
+        let r = self.activate_mana_source_unasked(id, idx, x_value, events);
+        if let Some(p) = asked {
+            self.players[p].manual_mana = true;
+        }
+        r
+    }
+
+    fn activate_mana_source_unasked(
         &mut self,
         id: CardId,
         idx: usize,

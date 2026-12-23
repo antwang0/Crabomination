@@ -34,6 +34,7 @@ may = '--may' in sys.argv
 gate = '--gate' in sys.argv
 # Read, gated one level down (an engine arm, an entry/additional cost, a fizzling target, X = 0).
 READ = {
+    "Flameskull",  # gated on the exile having happened (`ExiledThisResolution`)
     "Emeritus of Ideation",  # MayDo behind "eight cards in your graveyard"
     'Blue Mage\'s Cane', 'Breath of Fury', 'Feather, the Redeemed', 'Flickerform', 'Heart of Yavimaya', 'Kindle the Carnage',
     'Kjeldoran Outpost', 'Lake of the Dead', 'Lilah, Undefeated Slickshot', 'Lotus Vale', 'Nyla, Shirshu Sleuth', 'Scorched Ruins',

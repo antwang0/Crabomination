@@ -311,6 +311,9 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     // "Beam me up {cost}" (Star Trek) is flashback plus returning a creature
     // you control to its owner's hand: the keyword carries the graveyard cast.
     ("Boarding Action", "flashback"),
+    // "Cast this from your graveyard … If it would be put into your graveyard, exile it
+    // instead": flashback at its own cost, under `flashback_condition`.
+    ("Eelectrocute", "flashback"),
     ("There's Coffee in that Nebula", "flashback"),
     ("Final Frontier", "flashback"),
     ("Open Communications", "flashback"),
@@ -1296,7 +1299,7 @@ fn a_land_type_setting_aura_takes_the_lands_abilities() {
 #[test]
 fn a_card_that_prints_losing_all_abilities_strips_them() {
     /// Everything that reaches `Modification::RemoveAllAbilities`.
-    const STRIPPERS: [&str; 9] = [
+    const STRIPPERS: [&str; 10] = [
         "remove_abilities: true",
         "RemoveAllAbilities",
         "LoseAllAbilities",
@@ -1310,6 +1313,8 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
         "BecomeCreatureType",
         // Blood Sun: every land, mana abilities spared.
         "LandsLoseNonManaAbilities",
+        // Yixlid Jailer: cards in graveyards.
+        "GraveyardCardsLoseAbilities",
     ];
     let cache_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/.scryfall_cache.json");
@@ -1355,6 +1360,7 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
 /// ability wants a primitive the engine does not have. **An entry is a filed
 /// card job, not a pass** — the card is missing an ability until it is done.
 const PRINTED_TAP_ALLOWED: &[(&str, &str)] = &[
+    ("Sarpadian Empires, Vol. VII", "the {3}, {T} ability is on each entry mode's own static, one per token"),
     ("Biomancer's Familiar", "\"the next time target creature adapts this turn, it \
       adapts as though it had no +1/+1 counters\" — adapt is an `Effect::If` on a \
       counter test, not a keyword, so there is nothing for a delayed modifier to hook"),
