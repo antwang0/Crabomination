@@ -3942,6 +3942,15 @@ impl GameState {
         subset
     }
 
+    /// Combat damage waits on an ordering or assignment choice, so none is
+    /// dealt yet. A trigger the damage put on the stack may ask too: the step
+    /// is then past its damage and the active player's (CR 510.3).
+    pub(crate) fn combat_damage_paused(&self) -> bool {
+        self.pending_decision
+            .as_ref()
+            .is_some_and(|d| matches!(d.resume, ResumeContext::CombatDamage { .. }))
+    }
+
     pub fn resolve_first_strike_damage(&mut self) -> Result<Vec<GameEvent>, GameError> {
         let mut events = Vec::new();
         self.resolve_first_strike_damage_into(&mut events)?;
@@ -3968,7 +3977,7 @@ impl GameState {
         self.consume_combat_damage_doubles(&events[mark..]);
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // has been dealt yet; `submit_decision` re-enters this step.
-        if self.pending_decision.is_some() {
+        if self.combat_damage_paused() {
             return Ok(());
         }
         self.check_state_based_actions_into(events);
@@ -4002,7 +4011,7 @@ impl GameState {
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.
-        if self.pending_decision.is_some() {
+        if self.combat_damage_paused() {
             return Ok(());
         }
 
@@ -8748,16 +8757,25 @@ impl GameState {
 
 /// The combat-damage value a creature assigns (CR 510.1c): its toughness
 /// under `AssignsCombatDamageByToughness` (Doran; unconditional, so a 5/1
-/// assigns 1), |power| for a negative-power
+/// assigns 1) or its "if greater" twin (Ghalta), |power| for a negative-power
 /// `AssignsCombatDamageAsThoughPowerPositive` bearer (Loot), else its power.
 pub(crate) fn combat_damage_value(cp: &ComputedPermanent) -> i32 {
-    if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByToughness) {
+    if assigns_by_toughness(cp) {
         cp.toughness
     } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
         -cp.power
     } else {
         cp.power
     }
+}
+
+/// Whether [`combat_damage_value`] is the creature's toughness.
+pub(crate) fn assigns_by_toughness(cp: &ComputedPermanent) -> bool {
+    cp.keywords().iter().any(|k| match k {
+        Keyword::AssignsCombatDamageByToughness => true,
+        Keyword::AssignsCombatDamageByGreaterToughness => cp.toughness > cp.power,
+        _ => false,
+    })
 }
 
 /// Resolution-time snapshot of one attacker's combat-relevant data. Captures

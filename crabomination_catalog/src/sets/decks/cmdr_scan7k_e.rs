@@ -57,9 +57,9 @@ pub fn the_kingpin_of_crime() -> CardDefinition {
                         description: "creatures you control with toughness greater than their power assign combat damage equal to their toughness",
                         effect: crate::effect::StaticEffect::GrantKeyword {
                             applies_to: Selector::EachPermanent(
-                                R::Creature.and(R::ToughnessGreaterThanPower).and(R::ControlledByYou),
+                                R::Creature.and(R::ControlledByYou),
                             ),
-                            keyword: Keyword::AssignsCombatDamageByToughness,
+                            keyword: Keyword::AssignsCombatDamageByGreaterToughness,
                         },
                     }],
                 }),

@@ -5956,13 +5956,7 @@ fn attacker_damage_value_hinted(
         None => state.computed_permanent(id),
     };
     if let Some(cp) = computed {
-        let mut base = if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByToughness) {
-            cp.toughness
-        } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
-            -cp.power
-        } else {
-            cp.power
-        };
+        let mut base = crate::game::combat::combat_damage_value(&cp);
         // CR 702.121 — Melee grows the attacker +1/+1 per opponent it attacks
         // this combat. In a duel that's a guaranteed +1 the moment it's
         // declared, so the planner should weigh it in.
@@ -17521,7 +17515,7 @@ fn add_free_attackers(state: &GameState, seat: usize, mut attacks: Vec<Attack>, 
                     let k = bcp.keywords();
                     deathtouch |= k.has_kw(&Keyword::Deathtouch);
                     // `blocker_damage`'s rule, on the computed body already in hand.
-                    let dealt = if k.has_kw(&Keyword::AssignsCombatDamageByToughness) { bcp.toughness } else { bcp.power };
+                    let dealt = crate::game::combat::combat_damage_value(&bcp);
                     damage = damage.saturating_add(dealt.max(0).saturating_mul(if k.has_kw(&Keyword::DoubleStrike) { 2 } else { 1 }));
                 }
             }
@@ -17888,7 +17882,7 @@ fn blocker_damage(state: &GameState, b: &crate::card::CardInstance) -> i32 {
     if t > p
         && state
             .computed_permanent_on(b)
-            .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::AssignsCombatDamageByToughness))
+            .is_some_and(|cp| crate::game::combat::assigns_by_toughness(&cp))
     {
         t
     } else {

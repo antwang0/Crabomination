@@ -2397,8 +2397,8 @@ pub fn ghalta_the_immovable() -> CardDefinition {
             StaticAbility {
                 description: "Each creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.",
                 effect: StaticEffect::GrantKeyword {
-                    applies_to: Selector::EachPermanent(R::Creature.and(R::ToughnessGreaterThanPower).and(R::ControlledByYou)),
-                    keyword: Keyword::AssignsCombatDamageByToughness,
+                    applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                    keyword: Keyword::AssignsCombatDamageByGreaterToughness,
                 },
             },
         ],

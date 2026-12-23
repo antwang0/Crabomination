@@ -1170,13 +1170,13 @@ impl GameState {
                 self.resolve_first_strike_damage_into(&mut events)?;
                 // Combat damage may suspend on a `wants_ui` player's ordering /
                 // assignment choice; leave priority alone until it's answered.
-                if self.pending_decision.is_none() {
+                if !self.combat_damage_paused() {
                     self.give_priority_to_active();
                 }
             }
             TurnStep::CombatDamage => {
                 self.resolve_combat_into(&mut events)?;
-                if self.pending_decision.is_none() {
+                if !self.combat_damage_paused() {
                     self.give_priority_to_active();
                 }
             }
@@ -4333,9 +4333,8 @@ impl GameState {
 
     pub fn untap_prevented_by_static(&self, card_id: crate::card::CardId) -> bool {
         use crate::card::CounterType;
-        use crate::effect::{Selector, StaticEffect};
         let Some(card) = self.battlefield_find(card_id) else { return false };
-        if card.counter_count(CounterType::Stun) > 0 || self.cant_become_untapped(card_id) {
+        if card.counter_count(CounterType::Stun) > 0 {
             return true;
         }
         // Every other reason `do_untap` skips a permanent, so the client's
@@ -4373,6 +4372,18 @@ impl GameState {
             || (pl.creatures_dont_untap_next_untap > 0 && self.computed_is_creature(card))
             || pl.skip_next_untap_step > 0
         {
+            return true;
+        }
+        self.untap_static_holds(card_id)
+    }
+
+    /// Whether a static ability in play keeps `card_id` tapped: the half of
+    /// [`untap_prevented_by_static`](Self::untap_prevented_by_static) that
+    /// isn't the permanent's own counters, flags and locks.
+    fn untap_static_holds(&self, card_id: crate::card::CardId) -> bool {
+        use crate::effect::{Selector, StaticEffect};
+        let Some(card) = self.battlefield_find(card_id) else { return false };
+        if self.cant_become_untapped(card_id) {
             return true;
         }
         self.battlefield.iter().any(|c| {
@@ -4752,7 +4763,9 @@ impl GameState {
             }
             if global_prevent {
                 for id in self.battlefield.iter().map(|c| c.id).collect::<Vec<_>>() {
-                    if self.untap_prevented_by_static(id) {
+                    // Not the badge's wider question: a stun counter comes off
+                    // in the loop below (CR 122.1d), and so do one-shot flags.
+                    if self.untap_static_holds(id) {
                         blocked.insert(id);
                     }
                 }

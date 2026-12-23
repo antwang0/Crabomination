@@ -11352,23 +11352,10 @@ impl GameState {
         // number of / N target …"), the same object can't be chosen twice.
         // Separate "target" clauses (a Seq of single-target effects) may share
         // a target, so this only fires for the divide/support-style effects.
-        if let Some((first, n)) = card.definition.effect.distinct_target_range(mode) {
-            let mut chosen: Vec<&Target> = Vec::with_capacity(1 + additional_targets.len());
-            if let Some(t) = target.as_ref() {
-                chosen.push(t);
-            }
-            chosen.extend(additional_targets.iter());
-            chosen.truncate(usize::from(first) + usize::from(n));
-            chosen.drain(..usize::from(first).min(chosen.len()));
-            for i in 0..chosen.len() {
-                for j in (i + 1)..chosen.len() {
-                    if chosen[i] == chosen[j] {
-                        cast_census::rollback(line!());
-                        self.players[p].hand.push(card);
-                        return Err(GameError::DuplicateTarget);
-                    }
-                }
-            }
+        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode) {
+            cast_census::rollback(line!());
+            self.players[p].hand.push(card);
+            return Err(GameError::DuplicateTarget);
         }
 
         // CR 601.2c — "N target …" needs N targets (Aether Gale's six), and
@@ -17165,6 +17152,9 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> bool {
+        if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode) {
+            return true;
+        }
         self.target_slots_scratch =
             std::iter::once(target.cloned()).chain(additional_targets.iter().cloned().map(Some)).collect();
         let slots: Vec<(u8, Target)> = target

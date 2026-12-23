@@ -28054,6 +28054,15 @@ impl GameState {
             return;
         }
         let mut mode_settled = first_mode_settled;
+        // CR 603.3d — a trigger already asking for its target or mode is
+        // followed by these, each asked in its turn.
+        if let Some(pd) = self.pending_decision.as_mut()
+            && let ResumeContext::TriggerTargetPick { remaining, .. }
+            | ResumeContext::TriggerModePick { remaining, .. } = &mut pd.resume
+        {
+            remaining.extend(queue);
+            return;
+        }
         // Don't stack up multiple pending decisions — if the engine
         // already suspended on something else we can't surface a target
         // picker, so the whole batch falls back to auto-targeting (the
@@ -30206,10 +30215,12 @@ impl GameState {
                     TurnStep::CombatDamage => self.resolve_combat()?,
                     _ => Vec::new(),
                 };
-                if self.pending_decision.is_none() {
+                if !self.combat_damage_paused() {
                     self.give_priority_to_active();
-                    self.dispatch_triggers_for_events(&evs);
                 }
+                // As `perform_action` does: a dies trigger's target ask must
+                // not swallow what else the damage triggered.
+                self.dispatch_triggers_for_events(&evs);
                 return Ok(evs);
             }
             ResumeContext::CastAdditionalCost {
