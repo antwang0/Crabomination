@@ -6841,7 +6841,12 @@ impl GameState {
                         (self.players[p].hand.len().saturating_sub(1)) as u32
                     }
                 } else {
-                    self.max_prompt_x(p, &card.definition.cost, None)
+                    // CR 903.8 — the commander tax comes off the top.
+                    let mut cost = card.definition.cost.clone();
+                    if self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone)) {
+                        cost.add_generic(self.commander_tax_for(card).0);
+                    }
+                    self.max_prompt_x(p, &cost, None)
                 };
                 let source_name = card.definition.name.to_string();
                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
