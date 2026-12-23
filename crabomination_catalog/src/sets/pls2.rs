@@ -1347,10 +1347,7 @@ pub fn tahngarth_talruum_hero() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
             tap_cost: true,
-            effect: Effect::Fight {
-                attacker: Selector::This,
-                defender: target_filtered(R::Creature),
-            },
+            effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
             ..Default::default()
         }],
         ..creature(

@@ -58,7 +58,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         // A chained copy exception must not reach an older token.
         self.last_created_token = None;
-        if self.attacking.is_empty() {
+        if !self.combat_has_attackers() {
             return Ok(());
         }
         let me = ctx.controller;
@@ -66,15 +66,14 @@ impl GameState {
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
-            .and_then(|id| self.find_card_anywhere(id))
+            .and_then(|id| self.source_choices(id))
             .map(|c| c.copiable_definition())
         else {
             return Ok(());
         };
         let target = ctx
             .source
-            .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
-            .map(|a| a.target)
+            .and_then(|src| self.attack_or_last_known(src))
             .or_else(|| self.default_hostile_opponent(me).map(AttackTarget::Player));
         let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
@@ -102,7 +101,7 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
-        if self.attacking.is_empty() {
+        if !self.combat_has_attackers() {
             return Ok(());
         }
         let me = ctx.controller;
@@ -110,15 +109,14 @@ impl GameState {
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
-            .and_then(|id| self.find_card_anywhere(id))
+            .and_then(|id| self.source_choices(id))
             .map(|c| c.copiable_definition())
         else {
             return Ok(());
         };
         let target = ctx
             .source
-            .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
-            .map(|a| a.target)
+            .and_then(|src| self.attack_or_last_known(src))
             .or_else(|| self.default_hostile_opponent(me).map(AttackTarget::Player));
         let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.

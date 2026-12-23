@@ -553,8 +553,8 @@ impl GameState {
                 let gift = || eff.player_slot_is_gift(0) && eff.target_slot_optional(0, None);
                 if player_ok(&player_secondary) && !gift() { return Some(player_secondary); }
             } else if let Some(t) = self
-                .living_seats()
-                .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
+                .opponents_in_turn_order(controller)
+                .filter(|&p| p != primary_player)
                 .map(Target::Player)
                 .find(|t| player_ok(t))
             {
@@ -769,8 +769,8 @@ impl GameState {
         // a third seat's sat there. A duel has no other opponent.
         if !prefer_friendly && self.players.len() > 2 {
             let mut others: Vec<(CardId, i32)> = self
-                .living_seats()
-                .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
+                .opponents_in_turn_order(controller)
+                .filter(|&p| p != primary_player)
                 .flat_map(collect_legal_on_player)
                 .collect();
             others.sort_by_cached_key(|c| {
@@ -852,6 +852,17 @@ impl GameState {
         // after one target. The source itself is this last resort's to take
         // (Golgari Thug's dies trigger tops the Thug).
         let avoid = avoid.get(1..).unwrap_or(&[]);
+        // Seat order had a seat-0 controller name its own graveyard and then
+        // decline it. A duel keeps the old walk (frozen until the nets retrain).
+        if self.players.len() > 2 || self.commander_game() {
+            let friendly = !eff.graveyard_slot_is_hostile(0, None);
+            let pick = best_graveyard_card(self, controller, opp, friendly, false, |c| {
+                !avoid.contains(&c.id) && is_legal(&Target::Permanent(c.id))
+            });
+            if pick.is_some() {
+                return pick;
+            }
+        }
         for player in &self.players {
             if let Some(c) = player
                 .graveyard
@@ -1259,9 +1270,12 @@ impl GameState {
         let per_opponent = eff.per_opponent_targets(mode);
         let mut picked_controllers: Vec<usize> = Vec::new();
         let mut slot: u8 = if slot0_filter.is_some() { 0 } else { 1 };
-        // Loop-invariant: the seat does not change between slots.
+        // Loop-invariant: the seat does not change between slots. Ranked as in
+        // the single-slot picker: the first seat took every Lightning Bolt cast
+        // at a pod.
         let opp = self
-            .first_opponent_of(controller)
+            .default_hostile_opponent(controller)
+            .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
         // Asked lazily: most effects meet no player or counter question.
         let strips = std::cell::OnceCell::new();
@@ -1390,8 +1404,7 @@ impl GameState {
                         // CR 102.2 — at N seats a hostile slot the first
                         // opponent can't take ("any other target") names the
                         // next opponent, not the caster's own face.
-                        self.opponents_of(controller)
-                            .into_iter()
+                        self.opponents_in_turn_order(controller)
                             .map(Target::Player)
                             .find(|t| *t != player_first && is_legal(t) && !taken(t) && !strip_skip(t))
                     })

@@ -204,6 +204,7 @@ mod legend_rule;
 mod simultaneous_deaths;
 mod sba_loss_cover;
 mod strive_slots;
+mod departed_attacks;
 mod departed_listeners;
 mod rehearsal;
 mod entry_load;
@@ -1995,7 +1996,11 @@ pub struct ColdState {
     /// so "whenever an attacking creature dies" (Kardur) reads them as
     /// attacking. Cleared with the rest of combat (CR 511.3).
     #[serde(default)]
-    pub(crate) left_while_attacking: Vec<CardId>,
+    pub(crate) left_while_attacking: Vec<Attack>,
+    /// CR 508.5 — attacks of creatures removed from combat but still on the
+    /// battlefield (regenerated, stolen). Cleared with `left_while_attacking`.
+    #[serde(default)]
+    pub(crate) removed_attacks: Vec<Attack>,
     /// CR 508.1d — attackers a requirement bound as they were declared this
     /// combat ("if that creature had to attack", Firkraag). Cleared with
     /// `left_while_attacking`.
@@ -7097,6 +7102,13 @@ impl GameState {
     /// seat is at or below zero life and would otherwise always be "lowest".
     pub fn living_seats(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.players.len()).filter(move |p| self.players[*p].is_alive())
+    }
+
+    /// `seat`'s living opponents in turn order from it, so an unranked pick is
+    /// the same whatever chair `seat` sits in.
+    pub(crate) fn opponents_in_turn_order(&self, seat: usize) -> impl Iterator<Item = usize> + '_ {
+        let n = self.players.len();
+        (1..n).map(move |k| (seat + k) % n).filter(move |&p| self.players[p].is_alive() && !self.same_team(p, seat))
     }
 
     pub fn effective_life(&self, seat: usize) -> i32 {
@@ -18247,7 +18259,9 @@ impl GameState {
     }
 
     /// CR 113.7a / 603.10 — a permanent leaving while one of its own triggers
-    /// waits on the stack, or the host of such a trigger's Aura / Equipment:
+    /// waits on the stack, what set such a trigger off (Warstorm Surge's
+    /// "that creature"), a member of the batch it names, or the host of its
+    /// Aura / Equipment:
     /// that trigger resolves with their last-known information (Pain for
     /// All's "enchanted creature deals damage equal to its power").
     fn note_stacked_source_lki(&mut self, id: CardId) {
@@ -18255,8 +18269,11 @@ impl GameState {
             return;
         }
         let named = self.stack.iter().any(|i| {
-            matches!(i, crate::game::types::StackItem::Trigger { source, .. }
-                if *source == id || self.battlefield_find(*source).is_some_and(|s| s.attached_to == Some(id)))
+            matches!(i, crate::game::types::StackItem::Trigger { source, effect, trigger_source, .. }
+                if *source == id
+                    || trigger_source.as_ref().and_then(|t| t.as_permanent_id()) == Some(id)
+                    || matches!(&**effect, Effect::WithTriggerBatch { ids, .. } if ids.contains(&id))
+                    || self.battlefield_find(*source).is_some_and(|s| s.attached_to == Some(id)))
         });
         if !named {
             return;
@@ -32269,7 +32286,7 @@ impl GameState {
             let bf_slots = card.cast_bf_slots;
             let slot_illegal = |g: &Self, slot: u8, t: &Target| {
                 // A graveyard card target's zone is the filter's to check.
-                let gone = slot < 8
+                let gone = slot < 32
                     && bf_slots & (1 << slot) != 0
                     && matches!(t, Target::Permanent(tid) if g.battlefield_find(*tid).is_none());
                 let filter_fail = resolving_slot_filter(effect, &card.spree_modes, slot, mode, card.kicked)
@@ -32288,7 +32305,7 @@ impl GameState {
             // A bare `Target(n)` with no slot filter isn't a declared target.
             let hole_if_illegal = |g: &Self, slot: u8, t: &Target| {
                 !crate::game::target_hole::is_hole(t)
-                    && (matches!(t, Target::Player(_)) || (slot < 8 && bf_slots & (1 << slot) != 0))
+                    && (matches!(t, Target::Player(_)) || (slot < 32 && bf_slots & (1 << slot) != 0))
                     && resolving_slot_filter(effect, &card.spree_modes, slot, mode, card.kicked).is_some()
                     && slot_illegal(g, slot, t)
             };
@@ -32928,7 +32945,7 @@ impl GameState {
         trigger_player: Option<usize>,
         mut additional_targets: Vec<Target>,
         // `StackItem::Trigger::bf_slots` (CR 608.2b).
-        bf_slots: u8,
+        bf_slots: u32,
         // `StackItem::Trigger::ts_in_gy` (CR 400.7).
         ts_in_gy: bool,
         // True when this is the continuation of a trigger resolution that

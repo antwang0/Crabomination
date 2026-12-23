@@ -54,8 +54,7 @@ impl GameState {
             .collect();
         let source_target = ctx
             .source
-            .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
-            .map(|a| a.target)
+            .and_then(|src| self.attack_or_last_known(src))
             .filter(|t| self.defender_for(*t).is_some());
         let source = ctx.source.unwrap_or(CardId(0));
         let mut cursor = 0;
@@ -154,7 +153,8 @@ impl GameState {
     }
 
     /// Mark `id` (already on the battlefield) as attacking `target`, without
-    /// declaring it (CR 508.4). Returns false if it isn't on the battlefield,
+    /// declaring it (CR 508.4): it never "attacked", so `attacked_this_turn`
+    /// stays off. Returns false if it isn't on the battlefield,
     /// or it entered but is never an attacking creature (CR 506.3a-c): it isn't
     /// a creature, an attacking player doesn't control it (an Akroan Horse
     /// copy entering under an opponent's control), or its defender left.
@@ -169,8 +169,6 @@ impl GameState {
         {
             return false;
         }
-        let Some(c) = self.battlefield.find_by_id_mut(id) else { return false };
-        c.attacked_this_turn = true;
         self.note_attack_defender(target);
         self.attacking.push(Attack { attacker: id, target });
         true
@@ -234,8 +232,8 @@ impl GameState {
     /// What the permanent `ctx.source` is attached to is attacking — an
     /// attachment's own combat trigger reads its host (CR 603.3a).
     pub(crate) fn attack_of_source_host(&self, ctx: &crate::game::effects::EffectContext) -> Option<AttackTarget> {
-        let host = self.battlefield.find_by_id(ctx.source?)?.attached_to?;
-        self.attacking.iter().find(|a| a.attacker == host).map(|a| a.target)
+        let host = self.source_or_last_known(ctx.source?)?.attached_to?;
+        self.attack_or_last_known(host)
     }
 
     /// Whether `id` is attacking the player `seat` itself (CR 506.3) — not

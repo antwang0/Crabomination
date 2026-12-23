@@ -1,0 +1,417 @@
+//! Metamorphic sweeps over the whole catalog: no oracle needed, each card is
+//! its own.
+//!
+//!   meta_sweep lki      a trigger or activated ability resolves the same though
+//!                       its source left in response (CR 113.7a / 608.2h)
+//!   meta_sweep subject  ... or though the permanent that entered did
+//!   meta_sweep fizzle   an object whose every target left does nothing (CR 608.2b)
+//!   meta_sweep stolen   seat 0's trigger, ability or permanent does the same
+//!                       though seat 1 owns the source (CR 109.5)
+//!   meta_sweep clone   a creature that became a copy of it does the same (CR 707.2)
+//!   meta_sweep left    four seats, one of which conceded, play as three (CR 800.4)
+//!   meta_sweep rot      a pod plays the same from another chair
+//!
+//! `meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
+//! `+` the second); `DBG=1` prints the stack. A row is a lead, not a bug: a
+//! source that counts itself, sacrifices itself or puts a counter on itself
+//! differs rightly. A minute or two in a debug build.
+
+// `every_simulating_binary_sets_mimalloc` keeps the list whole.
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+use crabomination::card::{CardId, CardDefinition, CounterType};
+use crabomination::catalog;
+use crabomination::decision::{AutoDecider, Decider, Decision, DecisionAnswer};
+use crabomination::effect::{Effect, Selector};
+use crabomination::game::effects::EffectContext;
+use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TurnStep};
+use crabomination::game::*;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+#[derive(Clone)]
+struct Yes;
+impl Decider for Yes {
+    fn decide(&mut self, d: &Decision) -> DecisionAnswer {
+        match d {
+            Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+            _ => AutoDecider.decide(d),
+        }
+    }
+}
+
+const N: usize = 4;
+
+struct Board { g: GameState, me: usize, src: CardId, seat: [usize; N] }
+
+fn board(def: &CardDefinition, rot: usize, on_bf: bool) -> Board { board_of(N, def, rot, on_bf) }
+
+/// `board` with `n` seats; `seat` names the first `n` only.
+fn board_of(n: usize, def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
+    let seat: [usize; N] = std::array::from_fn(|i| (i + rot) % N);
+    let mut g = multi_player_game(n);
+    g.decider = Box::new(Yes);
+    for (l, &s) in seat.iter().enumerate().take(n) {
+        g.seat_commanders(s, vec![[catalog::sigarda_host_of_herons, catalog::krenko_mob_boss, catalog::talrand_sky_summoner, catalog::grizzly_bears][l]()]);
+        g.players[s].life = 40 - 3 * l as i32;
+        for k in 0..24 {
+            let d = match k % 4 { 0 => catalog::forest(), 1 => catalog::grizzly_bears(), 2 => catalog::island(), _ => catalog::lightning_bolt() };
+            g.add_card_to_library(s, d);
+        }
+    }
+    for (l, &s) in seat.iter().enumerate().take(n) {
+        for d in [catalog::grizzly_bears(), catalog::sol_ring(), catalog::glorious_anthem(), catalog::serra_angel(), catalog::forest(), catalog::island(), catalog::swamp(), catalog::mountain(), catalog::plains()] {
+            let id = g.add_card_to_battlefield(s, d);
+            g.clear_sickness(id);
+        }
+        for d in [catalog::hill_giant(), catalog::swamp(), catalog::lightning_bolt()] { g.add_card_to_hand(s, d); }
+        for _ in 0..l { g.add_card_to_hand(s, catalog::ornithopter()); }
+        for d in [catalog::llanowar_elves(), catalog::mountain(), catalog::giant_growth(), catalog::sol_ring()] { g.add_card_to_graveyard(s, d); }
+    }
+    let me = seat[0];
+    let src = if on_bf { let id = g.add_card_to_battlefield(me, def.clone()); g.clear_sickness(id); id } else { g.add_card_to_hand(me, def.clone()) };
+    g.active_player_idx = me;
+    g.priority.player_with_priority = me;
+    g.step = TurnStep::PreCombatMain;
+    Board { g, me, src, seat }
+}
+
+fn drain(g: &mut GameState) -> bool {
+    for _ in 0..200 {
+        if g.stack.is_empty() || g.is_game_over() { return true; }
+        if g.perform_action(GameAction::PassPriority).is_err() { return false; }
+    }
+    false
+}
+
+fn digest(g: &GameState, seat: &[usize], skip: &[CardId]) -> Vec<String> {
+    let log = |s: usize| seat.iter().position(|&x| x == s).unwrap_or(9);
+    let mut out = vec![];
+    for (l, &s) in seat.iter().enumerate() {
+        let p = &g.players[s];
+        let n = |v: Vec<(CardId, &'static str)>| { let mut v: Vec<_> = v.into_iter().filter(|(i, _)| !skip.contains(i)).map(|x| x.1).collect(); v.sort(); v.join(",") };
+        out.push(format!("p{l} life {} poison {} mana {}", p.life, p.poison_counters, p.mana_pool.total()));
+        out.push(format!("p{l} hand {}", n(p.hand.iter().map(|c| (c.id, c.definition.name)).collect())));
+        out.push(format!("p{l} lib {}", p.library.iter().filter(|c| !skip.contains(&c.id)).count()));
+        out.push(format!("p{l} gy {}", n(p.graveyard.iter().map(|c| (c.id, c.definition.name)).collect())));
+    }
+    let mut b: Vec<String> = g.battlefield.iter().filter(|c| !skip.contains(&c.id)).map(|c| {
+        let cp = g.computed_permanent(c.id);
+        let (pw, t) = cp.map(|c| (c.power, c.toughness)).unwrap_or((0, 0));
+        let ctr: Vec<String> = [CounterType::PlusOnePlusOne, CounterType::MinusOneMinusOne, CounterType::Charge].iter().map(|k| c.counter_count(*k).to_string()).collect();
+        format!("bf p{} {} {}/{} [{}] t{} d{}", log(c.controller), c.definition.name, pw, t, ctr.join(" "), c.tapped as u8, c.damage)
+    }).collect();
+    b.sort();
+    out.extend(b);
+    let mut e: Vec<String> = g.exile.iter().filter(|c| !skip.contains(&c.id)).map(|c| format!("ex p{} {}", log(c.owner), c.definition.name)).collect();
+    e.sort();
+    out.extend(e);
+    out
+}
+
+fn bounce(g: &mut GameState, id: CardId) {
+    let to = g.battlefield_find(id).map(|c| c.owner).unwrap_or(0);
+    let _ = g.resolve_effect(&Effect::Exile { what: Selector::Target(0) }, &EffectContext::for_spell(to, Some(Target::Permanent(id)), 0, 0));
+}
+
+/// Puts the card `id` onto the battlefield, its triggers onto the stack.
+fn arrive(g: &mut GameState, me: usize, id: CardId) -> Option<()> {
+    let to = crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::You, tapped: false };
+    let ctx = EffectContext::for_spell(me, Some(Target::Permanent(id)), 0, 0);
+    let events = g.resolve_effect(&Effect::Move { what: Selector::Target(0), to }, &ctx).ok()?;
+    g.dispatch_triggers_for_events(&events);
+    g.battlefield_find(id).map(|_| ())
+}
+
+fn events() -> Vec<&'static str> { vec!["etb", "act0", "act1", "act2", "upkeep", "combat", "attack", "end", "damage", "enter", "land", "die", "cast", "self", "o-upkeep", "o-combat", "o-attack", "o-end", "o-land", "o-enter", "o-die", "o-cast"] }
+
+/// Runs `ev`, leaving the triggers on the stack; the subject card, if one.
+fn fire(b: &mut Board, ev: &str) -> Option<Option<CardId>> {
+    // `o-…`: the next seat's turn, the card still seat 0's.
+    let (me, ev) = match ev.strip_prefix("o-") {
+        Some(ev) => (b.seat[1], ev),
+        None => (b.me, ev),
+    };
+    let foe = if me == b.me { b.seat[1] } else { b.me };
+    let g = &mut b.g;
+    if me != b.me {
+        g.active_player_idx = me;
+        g.priority.player_with_priority = me;
+    }
+    match ev {
+        "upkeep" => { g.step = TurnStep::Untap; for _ in 0..12 { if g.step == TurnStep::Upkeep { break; } g.perform_action(GameAction::PassPriority).ok()?; } Some(None) }
+        "combat" => { for _ in 0..12 { if g.step == TurnStep::BeginCombat { break; } g.perform_action(GameAction::PassPriority).ok()?; } Some(None) }
+        "end" => { g.step = TurnStep::PostCombatMain; for _ in 0..12 { if g.step == TurnStep::End { break; } g.perform_action(GameAction::PassPriority).ok()?; } Some(None) }
+        "etb" => {
+            arrive(g, me, b.src)?;
+            g.battlefield_find(b.src)?;
+            Some(None)
+        }
+        "act0" | "act1" | "act2" => {
+            let idx = ev.as_bytes()[3] as usize - b'0' as usize;
+            for c in crabomination::mana::Color::ALL { g.players[me].mana_pool.add(c, 8); }
+            let eff = g.battlefield_find(b.src)?.definition.activated_abilities.get(idx)?.effect.clone();
+            let (target, additional_targets) = g.auto_targets_for_effect_all_slots(&eff, me, None);
+            g.perform_action(GameAction::ActivateAbility { card_id: b.src, ability_index: idx, target, additional_targets, x_value: Some(2), mode: None }).ok()?;
+            g.battlefield_find(b.src)?;
+            Some(None)
+        }
+        "attack" | "damage" => {
+            let body = if me != b.me {
+                g.battlefield.iter().find(|c| c.controller == me && c.definition.name == "Serra Angel")?.id
+            } else if g.battlefield_find(b.src)?.definition.is_creature() { b.src } else { g.battlefield_find(b.src)?.attached_to? };
+            g.step = TurnStep::DeclareAttackers;
+            g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: body, target: AttackTarget::Player(foe) }])).ok()?;
+            if ev == "damage" {
+                if !drain(g) { return None; }
+                for _ in 0..40 { if g.step == TurnStep::CombatDamage || g.step == TurnStep::PostCombatMain { break; } g.perform_action(GameAction::PassPriority).ok()?; }
+            }
+            Some(None)
+        }
+        "enter" | "land" => {
+            let c = g.add_card_to_hand(me, if ev == "land" { catalog::mountain() } else { catalog::craw_wurm() });
+            if ev == "land" { g.perform_action(GameAction::PlayLand(c)).ok()?; }
+            else { arrive(g, me, c)?; }
+            Some(Some(c))
+        }
+        "die" => {
+            let c = g.add_card_to_battlefield(me, catalog::craw_wurm());
+            let e = g.resolve_effect(&Effect::Destroy { what: Selector::Target(0) }, &EffectContext::for_spell(foe, Some(Target::Permanent(c)), 0, 0)).ok()?;
+            g.dispatch_triggers_for_events(&e);
+            Some(None)
+        }
+        "cast" => {
+            let c = g.add_card_to_hand(me, catalog::lightning_bolt());
+            g.players[me].mana_pool.add(crabomination::mana::Color::Red, 1);
+            g.perform_action(GameAction::CastSpell { card_id: c, target: Some(Target::Player(foe)), additional_targets: vec![], mode: None, x_value: None }).ok()?;
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
+fn base() -> &'static Board {
+    static B: std::sync::OnceLock<Board> = std::sync::OnceLock::new();
+    B.get_or_init(|| board(&catalog::grizzly_bears(), 0, false))
+}
+
+/// The shared board plus `def` on seat 0's battlefield.
+fn with(def: &CardDefinition, ev: &str) -> Board {
+    let b = base();
+    let mut g = b.g.clone();
+    g.decider = Box::new(Yes);
+    if ev == "etb" {
+        let src = g.add_card_to_hand(b.me, def.clone());
+        return Board { g, me: b.me, src, seat: b.seat };
+    }
+    let src = g.add_card_to_battlefield(b.me, def.clone());
+    g.clear_sickness(src);
+    if def.is_creature() {
+        let gear = g.add_card_to_battlefield(b.me, catalog::bonesplitter());
+        g.battlefield_find_mut(gear).unwrap().attached_to = Some(src);
+    } else if def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") || def.is_aura() {
+        let host = g.battlefield.iter().find(|c| c.controller == b.me && c.definition.is_creature()).map(|c| c.id);
+        g.battlefield_find_mut(src).unwrap().attached_to = host;
+    }
+    Board { g, me: b.me, src, seat: b.seat }
+}
+
+fn lki(def: &CardDefinition, ev: &str, subject: bool) -> Option<Vec<String>> {
+    let mut b = with(def, ev);
+    if let Some(c) = b.g.battlefield_find_mut(b.src) { c.add_counters(CounterType::PlusOnePlusOne, 3); }
+    let subj = fire(&mut b, ev)?;
+    let gone = if subject { subj? } else { b.src };
+    let src = b.src;
+    if std::env::var_os("DBG").is_some() {
+        for it in b.g.stack.iter() { eprintln!("{it:?}"); }
+        for c in b.g.battlefield.iter() { eprintln!("{:?} {} p{}", c.id, c.definition.name, c.controller); }
+    }
+    let mut hit = false;
+    for it in b.g.stack.iter() {
+        if let StackItem::Trigger { source, target, .. } = it && *source == src {
+            hit = true;
+            if *target == Some(Target::Permanent(gone)) { return None; }
+        }
+    }
+    if !hit { return None; }
+    let mut a = b.g.clone();
+    a.decider = Box::new(Yes);
+    let mut c = b.g;
+    if !drain(&mut a) { return None; }
+    bounce(&mut a, gone);
+    bounce(&mut c, gone);
+    if !drain(&mut a) || !drain(&mut c) { return None; }
+    let (da, dc) = (digest(&a, &b.seat, &[gone]), digest(&c, &b.seat, &[gone]));
+    diff(da, dc)
+}
+
+/// `def` cast, or its trigger / ability put on the stack; every permanent it
+/// targets leaves. It resolves in one copy and is taken off the stack in the other.
+fn fizzle(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let mut b = with(def, if ev == "self" { "etb" } else { ev });
+    if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+    let mut named: Vec<CardId> = vec![];
+    let mut mine = vec![];
+    for (i, it) in b.g.stack.iter().enumerate() {
+        let (src, target, more) = match it {
+            StackItem::Trigger { source, target, additional_targets, .. } => (*source, target, additional_targets),
+            StackItem::Spell { card, target, additional_targets, .. } => (card.id, target, additional_targets),
+        };
+        if src != b.src { continue; }
+        for t in target.iter().chain(more) {
+            match t { Target::Permanent(id) if *id != b.src => named.push(*id), _ => return None }
+        }
+        mine.push(i);
+    }
+    if named.is_empty() || mine.len() != 1 { return None; }
+    if named.iter().any(|t| b.g.battlefield_find(*t).is_none()) { return None; }
+    for t in &named { bounce(&mut b.g, *t); }
+    let skip: Vec<CardId> = std::iter::once(b.src).chain(named).collect();
+    let mut a = b.g.clone();
+    a.decider = Box::new(Yes);
+    let mut c = b.g;
+    if mine[0] >= c.stack.len() { return None; }
+    c.stack.remove(mine[0]);
+    if !drain(&mut a) || !drain(&mut c) { return None; }
+    diff(digest(&a, &b.seat, &skip), digest(&c, &b.seat, &skip))
+}
+
+fn stolen(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |owner: usize| {
+        let mut b = with(def, ev);
+        b.g.battlefield_find_mut(b.src)?.owner = owner;
+        fire(&mut b, ev)?;
+        if !b.g.stack.iter().any(|i| matches!(i, StackItem::Trigger { source, .. } if *source == b.src)) { return None; }
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat, &[b.src]))
+    };
+    diff(run(0)?, run(1)?)
+}
+
+fn left(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    static B: [std::sync::OnceLock<Board>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    let run = |conceded: bool| {
+        let base = B[conceded as usize].get_or_init(|| {
+            let mut b = board_of(3 + conceded as usize, &catalog::grizzly_bears(), 0, false);
+            if conceded { b.g.concede(3); }
+            b
+        });
+        let mut g = base.g.clone();
+        g.decider = Box::new(Yes);
+        let src = if ev == "self" { g.add_card_to_hand(base.me, def.clone()) } else { let id = g.add_card_to_battlefield(base.me, def.clone()); g.clear_sickness(id); id };
+        let mut b = Board { g, me: base.me, src, seat: base.seat };
+        if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat[..3], &[]))
+    };
+    match (run(false), run(true)) {
+        (Some(a), Some(b)) => diff(a, b),
+        (None, None) => None,
+        (a, _) => Some(vec![format!("only {}", if a.is_some() { "three" } else { "four" })]),
+    }
+}
+
+/// The card against a Grizzly Bears made a copy of it.
+fn clone(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let bear = catalog::grizzly_bears();
+    let run = |copied: bool| {
+        let mut b = with(if copied { &bear } else { def }, ev);
+        // A bear stands in for the model, so "a permanent left" is true of both.
+        let model = b.g.add_card_to_battlefield(b.me, if copied { def.clone() } else { bear.clone() });
+        if copied {
+            let become_it = Effect::BecomeCopyOfFor {
+                what: Selector::This,
+                source: Selector::ExactObjects(vec![model]),
+                duration: crabomination::effect::Duration::Permanent,
+                non_legendary: false,
+            };
+            b.g.resolve_effect(&become_it, &EffectContext::for_trigger(b.src, b.me, None, 0)).ok()?;
+        }
+        b.g.remove_from_battlefield_to_exile(model);
+        b.g.exile.retain(|c| c.id != model);
+        while !b.g.stack.is_empty() { b.g.stack.remove(0); }
+        fire(&mut b, ev)?;
+        if !b.g.stack.iter().any(|i| matches!(i, StackItem::Trigger { source, .. } if *source == b.src)) { return Some(vec!["no trigger".into()]); }
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat, &[b.src]))
+    };
+    diff(run(false)?, run(true)?)
+}
+
+fn diff(a: Vec<String>, b: Vec<String>) -> Option<Vec<String>> {
+    if a == b { return None; }
+    let mut bb = b.clone();
+    let mut out = vec![];
+    for x in &a { if let Some(i) = bb.iter().position(|y| y == x) { bb.remove(i); } else { out.push(format!("-{x}")); } }
+    out.extend(bb.into_iter().map(|x| format!("+{x}")));
+    (!out.is_empty()).then_some(out)
+}
+
+fn cast_me(b: &mut Board) -> Option<()> {
+    let me = b.me;
+    let g = &mut b.g;
+    for c in crabomination::mana::Color::ALL { g.players[me].mana_pool.add(c, 8); }
+    let def = g.players[me].hand.iter().find(|c| c.id == b.src)?.definition.clone();
+    if def.is_land() { g.perform_action(GameAction::PlayLand(b.src)).ok()?; return Some(()); }
+    let ts = g.auto_targets_for_effect_all_slots(&def.effect, me, None);
+    let (first, rest) = ts;
+    if std::env::var_os("DBG").is_some() { eprintln!("aim {first:?} {rest:?} hostile {:?}", g.default_hostile_opponent(me)); }
+    g.perform_action(GameAction::CastSpell { card_id: b.src, target: first, additional_targets: rest, mode: None, x_value: Some(2) }).ok()?;
+    Some(())
+}
+
+fn rotated(def: &CardDefinition, ev: &str, rot: usize) -> Option<Vec<String>> {
+    static B: [std::sync::OnceLock<Board>; N] = [const { std::sync::OnceLock::new() }; N];
+    let base = B[rot].get_or_init(|| board(&catalog::grizzly_bears(), rot, false));
+    let mut g = base.g.clone();
+    g.decider = Box::new(Yes);
+    let src = if ev != "self" { let id = g.add_card_to_battlefield(base.me, def.clone()); g.clear_sickness(id); id } else { g.add_card_to_hand(base.me, def.clone()) };
+    let mut b = Board { g, me: base.me, src, seat: base.seat };
+    if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+    if !drain(&mut b.g) { return None; }
+    Some(digest(&b.g, &b.seat, &[]))
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let mode = a[1].clone();
+    let only = a.get(2).cloned().filter(|s| !s.is_empty());
+    std::panic::set_hook(Box::new(|_| {}));
+    let defs: Vec<_> = crabomination::catalog::sets::all_factories::all_catalog_card_factories().collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let runs = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| { for _ in 0..4 {
+        std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || loop {
+            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some(f) = defs.get(i) else { break };
+            let def = f();
+            if only.as_ref().is_some_and(|o| !o.split('|').any(|o| o == def.name)) { continue; }
+            for ev in events() {
+                let perm = def.is_permanent();
+                if (ev != "self") && !perm { continue; }
+                if matches!(ev, "attack" | "damage") && !def.is_creature() && !def.is_aura() && !def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") { continue; }
+                if mode == "rot" && ev == "etb" { continue; }
+                if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
+                if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
+                if !matches!(mode.as_str(), "rot" | "fizzle" | "left") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
+                    "lki" => lki(&def, ev, false),
+                    "subject" => lki(&def, ev, true),
+                    "fizzle" => fizzle(&def, ev),
+                    "clone" => if ev == "etb" || ev == "self" || !def.is_creature() { None } else { clone(&def, ev) },
+                    "left" => if ev == "etb" { None } else { left(&def, ev) },
+                    "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
+                    _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);
+                        match (a, b) { (Some(a), Some(b)) => diff(a, b), (None, None) => None, (a, _) => Some(vec![format!("only {}", if a.is_some() { "0" } else { "2" })]) } }
+                }));
+                match r {
+                    Ok(None) => {}
+                    Ok(Some(d)) => println!("{}\t{ev}\t{}", def.name, d.join(" ; ")),
+                    Err(e) => println!("{}\t{ev}\tPANIC {}", def.name, e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
+                }
+            }
+        }).unwrap();
+    } });
+    eprintln!("runs {runs:?}");
+}

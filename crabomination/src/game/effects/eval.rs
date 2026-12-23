@@ -2492,13 +2492,13 @@ impl GameState {
             // Max over the resolved set, so `EachOpponent` reads "the most
             // life any opponent lost this turn" (Spinerock Knoll).
             Value::LifeLostThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].life_lost_this_turn as i32)
                 .max()
                 .unwrap_or(0),
             Value::TotalLifeLostThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].life_lost_this_turn as i32)
                 .sum(),
@@ -2515,7 +2515,7 @@ impl GameState {
             // Summed across the resolved set: "damage dealt to your opponents
             // this turn" counts every opponent's total (Petrified Wood-Kin).
             Value::DamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].damage_taken_this_turn as i32)
                 .sum(),
@@ -2533,13 +2533,13 @@ impl GameState {
                 self.resolve_players(p, ctx).iter().map(|&p| self.players[p].dice_rolled_this_turn as i32).sum()
             }
             Value::MostDamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].damage_taken_this_turn as i32)
                 .max()
                 .unwrap_or(0),
             Value::NoncombatDamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| {
                     let pl = &self.players[p];
@@ -2578,7 +2578,7 @@ impl GameState {
                 })
                 .count() as i32,
             Value::CombatDamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].combat_damage_taken_this_turn as i32)
                 .max()
@@ -2966,8 +2966,8 @@ impl GameState {
                 counts.values().max().copied().unwrap_or(0) + changelings
             }
             Value::GreatestCardsDrawnThisTurnByAnOpponent => self
-                .living_seats()
-                .filter(|&q| q != ctx.controller && !self.same_team(q, ctx.controller))
+                .seats_over_turn(&crate::effect::PlayerRef::EachOpponent, ctx)
+                .into_iter()
                 .map(|q| self.players[q].cards_drawn_this_turn as i32)
                 .max()
                 .unwrap_or(0),
@@ -3120,7 +3120,7 @@ impl GameState {
                 .map_or(0, |(_, t)| *t),
             Value::ChosenNumberOfSource => ctx
                 .source
-                .and_then(|s| self.battlefield_find(s))
+                .and_then(|s| self.source_choices(s))
                 .and_then(|c| c.chosen_number)
                 .unwrap_or(0) as i32,
             Value::NonlandCardsExiledThisEffect => self.nonland_cards_exiled_this_effect as i32,
@@ -4926,7 +4926,7 @@ impl GameState {
                 .into_iter()
                 .any(|p| self.players[p].speed >= *speed),
             Predicate::PlayerDamagedThisTurn { who } => self
-                .resolve_players(who, ctx)
+                .seats_over_turn(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].was_dealt_damage_this_turn),
             Predicate::HasEnduringStory { who } => {
@@ -4940,7 +4940,7 @@ impl GameState {
                 .into_iter()
                 .any(|p| self.turn.excess_damaged_seats.contains(&p)),
             Predicate::PlayerLostLifeThisTurn { who } => self
-                .resolve_players(who, ctx)
+                .seats_over_turn(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].lost_life_this_turn),
             Predicate::PlayerLostLifeLastTurn { who } => self
@@ -5000,7 +5000,7 @@ impl GameState {
                     .any(|p| self.effective_life(p) >= max_life)
             }
             Predicate::YouControlPermanentOfSourcesChosenColor => {
-                let Some(color) = ctx.source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.chosen_color) else {
+                let Some(color) = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_color) else {
                     return false;
                 };
                 self.battlefield.iter().filter(|c| c.controller == ctx.controller).any(|c| {
@@ -5746,7 +5746,7 @@ impl GameState {
                 .and_then(|s| self.find_card_anywhere(s))
                 .is_some_and(|c| c.cast_mana_spent_by_color.iter().any(|(_, n)| *n >= *at_least)),
             Predicate::CastSpellSharesChosenColorOfSource => {
-                let Some(color) = ctx.source.and_then(|s| self.find_card_anywhere(s)).and_then(|c| c.chosen_color) else {
+                let Some(color) = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_color) else {
                     return false;
                 };
                 let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
@@ -6159,7 +6159,7 @@ impl GameState {
                     Some(EntityRef::Player(p)) => Some(p),
                     _ => self.trigger_event_player_scratch,
                 };
-                let n = ctx.source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.chosen_number);
+                let n = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_number);
                 let (Some(seat), Some(n)) = (seat, n) else { return false };
                 let n = n as i32;
                 self.attacking.iter().any(|a| {
@@ -6835,11 +6835,28 @@ impl GameState {
             .map(|c| c.definition.cost.cmc())
     }
 
+    /// Whose tallies "an opponent lost life / was dealt damage / drew … this
+    /// turn" looks over: a player who has left the game since still counts
+    /// (Light Up the Stage, Spinerock Knoll, Sygg, Thought Sponge rulings). "For
+    /// each opponent who …" doesn't count them (Gnoll War Band) and keeps
+    /// [`Self::resolve_players`].
+    fn seats_over_turn(&self, who: &crate::effect::PlayerRef, ctx: &EffectContext) -> Vec<usize> {
+        use crate::effect::PlayerRef;
+        let mut seats = self.resolve_players(who, ctx);
+        if matches!(who, PlayerRef::EachOpponent | PlayerRef::EachPlayer) {
+            let gone = |&p: &usize| {
+                !self.players[p].is_alive() && (matches!(who, PlayerRef::EachPlayer) || !self.same_team(p, ctx.controller))
+            };
+            seats.extend((0..self.players.len()).filter(gone));
+        }
+        seats
+    }
+
     /// CR 506.2 — the defending player of the stamped trigger subject, while
     /// it is attacking.
     pub(crate) fn trigger_subject_defender(&self) -> Option<usize> {
         let id = self.scratch.trigger_subject?;
-        self.attack_for(id).and_then(|a| self.defender_for(a.target))
+        self.attack_or_last_known(id).and_then(|t| self.defender_for(t))
     }
 
     /// CR 201.2 — `card` has the trigger subject's name (last known for a
@@ -7115,13 +7132,13 @@ impl GameState {
     /// Equipment source, the player its host is attacking. `None` outside
     /// combat and whenever neither is an attacker.
     pub(crate) fn defending_player_for_source(&self, source: Option<CardId>) -> Option<usize> {
-        let attacker = source.filter(|id| self.attack_for(*id).is_some()).or_else(|| {
+        let attacker = source.filter(|id| self.attack_or_last_known(*id).is_some()).or_else(|| {
             source
-                .and_then(|id| self.battlefield_find(id))
+                .and_then(|id| self.source_or_last_known(id))
                 .and_then(|c| c.attached_to)
-                .filter(|id| self.attack_for(*id).is_some())
+                .filter(|id| self.attack_or_last_known(*id).is_some())
         });
-        attacker.and_then(|id| self.attack_for(id)).and_then(|a| self.defender_for(a.target))
+        attacker.and_then(|id| self.attack_or_last_known(id)).and_then(|t| self.defender_for(t))
     }
 
     /// [`defending_player_for_source`](Self::defending_player_for_source),
@@ -9057,7 +9074,7 @@ impl GameState {
                         .and_then(|t| t.as_ref())
                         .is_none_or(|o| *o != Target::Permanent(*cid)),
                     R::NotSourcesChosenPermanent => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_choices(s))
                         .and_then(|s| s.chosen_permanent)
                         .is_none_or(|chosen| *cid != chosen),
                     R::IsSource => source == Some(*cid),
@@ -9358,7 +9375,7 @@ impl GameState {
                         })
                     }
                     R::IsSourceChosenCardType => source
-                        .and_then(|sid| self.battlefield_find(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|s| s.chosen_card_type.clone())
                         .is_some_and(|t| card.definition.card_types.contains(&t)),
                     R::SameNameAsTarget | R::SharesCardTypeWithTarget => false,
@@ -9390,7 +9407,7 @@ impl GameState {
                         card.definition.printed_colors().iter().any(|c| theirs.contains(c))
                     }
                     R::IsSourceChosenCreatureType => source
-                        .and_then(|sid| self.find_card_anywhere(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|s| s.chosen_creature_type)
                         .or(self.chosen_creature_type_scratch)
                         .or_else(|| self.departed_source_chosen_type(source))
@@ -9416,12 +9433,12 @@ impl GameState {
                     }),
                     // Story Circle — "a source of the chosen colour".
                     R::HasChosenColorOfSource => source
-                        .and_then(|sid| self.find_card_anywhere(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|src| src.chosen_color)
                         .is_some_and(|color| card.definition.printed_colors().contains(&color)),
                     // Roots of Life — "a land of the chosen type".
                     R::HasChosenLandTypeOfSource => source
-                        .and_then(|sid| self.find_card_anywhere(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|src| src.chosen_land_type)
                         .is_some_and(|lt| card.definition.subtypes.land_types.contains(&lt)),
                     // Mourner's Shield — "shares a color with the exiled card".
@@ -10345,7 +10362,7 @@ impl GameState {
             // (Thijarian Witness) reads the declared combat, departed included.
             R::IsAttackingAlone => {
                 self.attacking.len() + self.left_while_attacking.len() == 1
-                    && self.left_while_attacking.contains(&card.id)
+                    && self.left_while_attacking.iter().any(|a| a.attacker == card.id)
             }
             R::IsBlockingAlone => {
                 self.block_map.len() + self.left_while_blocking.len() == 1

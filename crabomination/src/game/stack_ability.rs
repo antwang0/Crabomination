@@ -70,7 +70,7 @@ impl GameState {
         }
     }
 
-    fn stack_item_bf_slots(&self, item: &StackItem) -> u8 {
+    fn stack_item_bf_slots(&self, item: &StackItem) -> u32 {
         match item {
             StackItem::Trigger { target, additional_targets, .. } | StackItem::Spell { target, additional_targets, .. } => {
                 self.battlefield_target_slots(target.as_ref(), additional_targets)
@@ -80,14 +80,14 @@ impl GameState {
 
     /// CR 608.2b — which of slots 0..8 name a permanent on the battlefield
     /// right now (`StackItem::Trigger::bf_slots`, `CardInstance::cast_bf_slots`).
-    pub(crate) fn battlefield_target_slots(&self, target: Option<&Target>, rest: &[Target]) -> u8 {
+    pub(crate) fn battlefield_target_slots(&self, target: Option<&Target>, rest: &[Target]) -> u32 {
         target
             .into_iter()
             .chain(rest)
-            .take(8)
+            .take(32)
             .enumerate()
             .filter(|(_, t)| matches!(t, Target::Permanent(id) if self.battlefield_find(*id).is_some()))
-            .fold(0u8, |m, (i, _)| m | (1 << i))
+            .fold(0u32, |m, (i, _)| m | (1 << i))
     }
 
     /// One past every ability id on the stack or named by a stack target, so

@@ -3949,6 +3949,7 @@ impl Effect {
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4192,6 +4193,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4311,6 +4313,7 @@ impl Effect {
                 | Effect::MayDoBy { body, .. }
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
+                | Effect::RepeatWhileMay { body, .. }
                 | Effect::OneSearch { body }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
@@ -4481,6 +4484,7 @@ impl Effect {
             | Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4604,6 +4608,7 @@ impl Effect {
             | Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4710,6 +4715,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -5188,6 +5194,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -5543,6 +5550,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -5919,6 +5927,7 @@ impl Effect {
                 | Effect::MayDo { body, .. }
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
+                | Effect::RepeatWhileMay { body, .. }
                 | Effect::OneSearch { body }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
@@ -6968,6 +6977,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -7197,6 +7207,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
@@ -7228,6 +7239,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
@@ -7301,6 +7313,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }

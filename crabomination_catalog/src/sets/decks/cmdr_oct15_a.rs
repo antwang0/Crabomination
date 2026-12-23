@@ -1110,20 +1110,27 @@ pub fn howl_of_the_horde() -> CardDefinition {
 /// Noble. Whenever you attack with one or more Wraiths, exile the top X cards
 /// of your library (X = their total power); you may play them this turn.
 pub fn witch_king_sky_scourge() -> CardDefinition {
-    let wraiths = || Selector::EachPermanent(R::HasCreatureType(CreatureType::Wraith).and(R::IsAttacking).and(R::ControlledByYou));
     CardDefinition {
         cost: cost(&[generic(5), b(), r()]),
         keywords: vec![Keyword::Flying, Keyword::Undying],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(Predicate::SelectorExists(wraiths())),
-            effect: Effect::ExileTopAndGrantMayPlay {
-                who: PlayerRef::You,
-                count: Value::PowerOf(std::sync::Arc::new(wraiths())),
-                duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                pay_any_color: false,
-                max_mana_value: None,
-                pay_own_cost: true,
-                uncast_penalty: None,
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                .with_filter(Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::HasCreatureType(CreatureType::Wraith),
+                })
+                .once_per_batch(),
+            effect: Effect::WithTriggerBatch {
+                ids: vec![],
+                body: Box::new(Effect::ExileTopAndGrantMayPlay {
+                    who: PlayerRef::You,
+                    count: Value::PowerOf(std::sync::Arc::new(Selector::BoundTriggerBatch)),
+                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                    pay_any_color: false,
+                    max_mana_value: None,
+                    pay_own_cost: true,
+                    uncast_penalty: None,
+                }),
             },
         }],
         ..legend("Witch-king, Sky Scourge", vec![CreatureType::Wraith, CreatureType::Noble], 5, 5)

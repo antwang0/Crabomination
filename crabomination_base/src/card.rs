@@ -11015,9 +11015,9 @@ pub struct CardData {
     /// (rebound does **not** chain).
     pub cast_from_hand: bool,
     /// CR 608.2b — bit `i` set when this spell's target slot `i` was a
-    /// battlefield permanent at cast time (slots past 7 unchecked), so
+    /// battlefield permanent at cast time (slots past 31 unchecked), so
     /// resolution can tell "left the battlefield" from a graveyard-card slot.
-    pub cast_bf_slots: u8,
+    pub cast_bf_slots: u32,
     /// True if this permanent's current battlefield entry was caused by
     /// resolving the spell you cast (not a token, reanimation, or blink).
     /// Set when a permanent spell resolves; cleared at the CR 400.7 new-object
@@ -13560,7 +13560,7 @@ struct CardInstanceWire {
     encoded_on: Option<CardId>,
     /// CR 608.2b fizzle bookkeeping — `CardInstance::cast_bf_slots`.
     #[serde(default)]
-    cast_bf_slots: u8,
+    cast_bf_slots: u32,
     /// `Effect::GainActivatedAbility` grants (Urza's Saga). `#[serde(default)]`
     /// for back-compat.
     #[serde(default)]

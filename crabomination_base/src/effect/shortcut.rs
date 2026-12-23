@@ -3434,3 +3434,13 @@ pub fn flash_cleanup_sacrifice() -> TriggeredAbility {
         },
     }
 }
+
+/// "This creature deals damage equal to its power to `target`. That creature
+/// deals damage equal to its power to this creature." Not a fight (CR 701.14):
+/// one side leaving doesn't stop the other (Cyclops Gladiator, 2010-08-15).
+pub fn trade_damage(target: Selector) -> Effect {
+    Effect::Seq(vec![
+        Effect::DealDamageEqualToPower { source: Selector::This, target },
+        Effect::DealDamageEqualToPower { source: Selector::Target(0), target: Selector::This },
+    ])
+}

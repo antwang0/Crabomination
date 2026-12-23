@@ -1564,10 +1564,7 @@ pub fn predatory_urge() -> CardDefinition {
         EquipBonus {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::Fight {
-                    attacker: Selector::This,
-                    defender: target_filtered(R::Creature),
-                },
+                effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
                 ..Default::default()
             }],
             ..Default::default()

@@ -64,7 +64,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         let DecisionAnswer::Amount(i) = answer else { return Err(GameError::DecisionAnswerMismatch) };
         let Some(&pick) = seats.get(*i as usize).or(seats.first()) else { return Ok(()) };
-        if let Some(c) = self.battlefield_find_mut(source) {
+        if let Some(c) = self.source_choices_mut(source) {
             c.chosen_player = Some(pick);
         }
         Ok(())
