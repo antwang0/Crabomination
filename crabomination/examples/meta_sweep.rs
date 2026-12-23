@@ -39,6 +39,8 @@
 //!   meta_sweep landed   cast (X = 0) or played, a permanent enters as one put onto
 //!                       the battlefield does; "if you cast it" differs rightly
 //!   meta_sweep minted   a token copy enters and lives as the card does (CR 707.2)
+//!   meta_sweep recopied  ... and a copy of a copy as a copy of the card does
+//!   meta_sweep touched   ... and nothing done to the original shows on it
 //!   meta_sweep theirs   seat 0's permanent changes nothing for seat 1's own
 //!                       board, turn, mana and combat: only a card that says
 //!                       "each", "opponent", "players" .. may (CR 109.5)
@@ -47,6 +49,20 @@
 //!                       and hears no event: every row is a bug (CR 613.1f)
 //!   meta_sweep masked   ... nor does one turned face down (CR 708.2a)
 //!   meta_sweep gone     ... nor one that was there and left, its triggers aside
+//!   meta_sweep quit     a seat that concedes with it on the stack leaves the
+//!                       table as if it had never had the card (CR 800.4a / d)
+//!   meta_sweep parted   ... and once it resolved, as if the card had left first
+//!   meta_sweep returned  a permanent a departed seat had taken is as it was
+//!   meta_sweep willed   seat 0's ability outlives the owner of its source
+//!   meta_sweep thinned  a seat gone in response counts as one gone before
+//!   meta_sweep vain     an object whose every target left with its seat does
+//!                       nothing (CR 608.2b)
+//!   meta_sweep faded    ... and what it did "this turn" ends though they left
+//!                       (CR 800.4k)
+//!   meta_sweep crowned  a commander does what the card does, unless its text
+//!                       speaks of one or it leaves (CR 903.3)
+//!   meta_sweep astray   nothing aims at a graveyard or exile unless its text
+//!                       names the zone (CR 109.2)
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -67,6 +83,9 @@ use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TurnStep};
 use crabomination::game::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+
+#[path = "meta_sweep_parts/leave.rs"]
+mod leave;
 
 #[derive(Clone)]
 struct Yes;
@@ -786,6 +805,75 @@ fn minted(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
 }
 
+/// A token copy of the card, against one of a token copy of it ("recopied"), or
+/// of the card after effects have changed all they can about it ("touched").
+fn copied_twice(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
+    use crabomination::card::{CreatureType, Keyword};
+    use crabomination::effect::{Duration, PlayerRef, Value, shortcut::token_copy_of};
+    let run = |second: bool| {
+        let b = base();
+        let mut g = b.g.clone();
+        g.decider = Box::new(Yes);
+        let mut model = g.add_card_to_battlefield(b.me, def.clone());
+        let clear = |g: &mut GameState, model: CardId| {
+            g.remove_from_battlefield_to_exile(model);
+            g.exile.retain(|c| c.id != model);
+            g.stack.clear();
+        };
+        let copy = |g: &mut GameState, model: CardId| {
+            let known: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
+            let mint = token_copy_of(PlayerRef::You, Value::ONE, Selector::ExactObjects(vec![model]));
+            let e = g.resolve_effect(&mint, &EffectContext::for_spell(b.me, None, 0, 0)).ok()?;
+            Some((g.battlefield.iter().find(|c| !known.contains(&c.id) && c.is_token && c.definition.name == def.name)?.id, e))
+        };
+        if second && how == "recopied" {
+            let (first, _) = copy(&mut g, model)?;
+            clear(&mut g, model);
+            model = first;
+        }
+        if second && how == "touched" {
+            let what = || Selector::Target(0);
+            let rest = Duration::Permanent;
+            for e in [
+                Effect::AddCounter { what: what(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+                Effect::GrantKeyword { what: what(), keyword: Keyword::Shadow, duration: rest },
+                Effect::GainActivatedAbility { what: what(), ability: Box::new(Default::default()), duration: rest },
+                Effect::GrantTriggeredAbility { what: what(), trigger: Box::new(crabomination::effect::shortcut::etb(Effect::GainLife { who: Selector::You, amount: Value::ONE })), duration: rest },
+                Effect::BecomeColor { what: what(), colors: vec![crabomination::mana::Color::White], duration: rest, additive: false },
+                Effect::BecomeCreatureType { what: what(), creature_types: vec![CreatureType::Homarid], duration: rest },
+                Effect::SetBasePT { what: what(), power: Value::Const(7), toughness: Value::Const(7), duration: rest },
+                Effect::LoseAllAbilities { what: what(), duration: rest },
+            ] {
+                let at = EffectContext::for_spell(b.me, Some(Target::Permanent(model)), 0, 0);
+                let _ = g.resolve_effect(&e, &at);
+            }
+        }
+        g.stack.clear();
+        let (src, e) = copy(&mut g, model)?;
+        g.dispatch_triggers_for_events(&e);
+        while let Some(i) = g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == model)) { g.stack.remove(i); }
+        g.remove_from_battlefield_to_exile(model);
+        g.exile.retain(|c| c.id != model);
+        while let Some(i) = g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == model)) { g.stack.remove(i); }
+        let mut b = Board { g, me: b.me, src, seat: b.seat };
+        if !drain(&mut b.g) { return None; }
+        if ev != "etb" {
+            b.g.battlefield_find(src)?;
+            b.g.clear_sickness(src);
+            let _ = after(&mut b, ev);
+            if !drain(&mut b.g) { return None; }
+        }
+        let mut out = digest(&b.g, &b.seat, &[src]);
+        out.push(portrait(&b.g, src));
+        Some(out)
+    };
+    match (run(false), run(true)) {
+        (Some(a), Some(b)) => diff(a, b),
+        (None, None) => None,
+        (a, _) => Some(vec![format!("only {}", if a.is_some() { "once" } else { "twice" })]),
+    }
+}
+
 /// The spell cast from the hand, and from exile by "you may cast that card".
 fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
@@ -1136,9 +1224,9 @@ fn main() {
             let def = f();
             if only.as_ref().is_some_and(|o| !o.split('|').any(|o| o == def.name)) { continue; }
             // The stand-ins differ at once or not at all: few events, one row a card.
-            let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted");
+            let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
-                "minted" => vec!["etb", "gone", "upkeep"],
+                "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
             };
@@ -1153,7 +1241,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1174,10 +1262,20 @@ fn main() {
                         "self" => beside(&def, 1, &mode),
                         _ => deaf(&def, ev, &mode),
                     },
+                    "quit" => leave::quit(&def, ev),
+                    "parted" => leave::parted(&def, ev),
+                    "returned" => if matches!(ev, "etb" | "self") { None } else { leave::returned(&def, ev) },
+                    "willed" => if matches!(ev, "etb" | "self") { None } else { leave::willed(&def, ev) },
+                    "thinned" => leave::thinned(&def, ev),
+                    "faded" => leave::faded(&def, ev),
+                    "crowned" => leave::crowned(&def, ev),
+                    "astray" => leave::astray(&def, ev),
+                    "vain" => leave::vain(&def, ev),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
                     "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },
                     "landed" => if ev == "etb" && !def.is_aura() { landed(&def) } else { None },
+                    "recopied" | "touched" => if ev == "self" || def.is_aura() { None } else { copied_twice(&def, ev, &mode) },
                     "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);

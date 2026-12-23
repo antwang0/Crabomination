@@ -1283,6 +1283,7 @@ impl GameState {
                     pl.non_phyrexian_spells_cast_this_game_turn = 0;
                     if pl.dice_rolled_this_turn != 0 {
                         pl.dice_rolled_this_turn = 0;
+                        pl.die_faces_this_turn = 0;
                     }
                     if pl.next_roll_extra_die_by.is_some() {
                         pl.next_roll_extra_die_by = None;
@@ -1490,6 +1491,7 @@ impl GameState {
             | EventScope::FromYourGraveyardSourceDamagedOpponent => false,
             EventScope::YourPermanentTargetedByOpponent
             | EventScope::YouOrYourPermanentTargetedByOpponent
+            | EventScope::YouTargeted
             | EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
             | EventScope::YourCreatureTargeted
             | EventScope::OpponentCreatureTargetedByYou
@@ -6232,6 +6234,9 @@ impl GameState {
         clear_turn!(self.attack_locks);
         clear_turn!(self.block_locks);
         clear_cold!(self.combat_damage_redirect_this_turn);
+        clear_cold!(self.unblocked_damage_redirect_this_turn);
+        clear_turn!(self.battle_attackers_this_turn);
+        self.second_spell_this_turn = None;
         clear_cold!(self.doubled_damage_sources_this_turn);
         clear_cold!(self.assigns_no_combat_damage_this_turn);
         self.creature_combat_damage_doublers = 0;
@@ -6298,6 +6303,7 @@ impl GameState {
         let ended_team = self.turn_team();
         for q in self.active_team_members() {
             self.expire_attack_lure(q, ended_turn);
+            self.players[q].last_turn_ended = ended_turn;
             self.expire_adventure_grants(q, ended_turn);
         }
         // CR 614 — "If an opponent would begin an extra turn, that player
@@ -6757,12 +6763,42 @@ impl GameState {
         // other player's "whenever a … leaves the battlefield" sees each one
         // (Twilight Drover's ruling: once per creature token). The departed
         // seat's own leave triggers are refused on push (CR 800.4d).
-        let leavers: Vec<crate::card::CardInstance> =
-            self.battlefield.iter().filter(|c| c.owner == p).cloned().collect();
-        for c in &leavers {
-            self.note_left_without_dying(self.lki_clone(c), events);
+        // CR 113.7a / 608.2h — an ability another seat controls still reads
+        // what left as it last was, and what lasted while it was here ends:
+        // each is noted as any other exit is, all of them before the first goes.
+        let leavers: Vec<(CardId, usize, bool, bool)> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.owner == p)
+            .map(|c| (c.id, c.controller, self.computed_is_creature(c), c.definition.is_land()))
+            .collect();
+        for &(id, ..) in &leavers {
+            self.note_target_lki(id);
+        }
+        for &(id, controller, creature, land) in &leavers {
+            if let Some(was) = self.dying_snapshot(id) {
+                self.note_left_without_dying(was, events);
+            }
+            self.note_permanent_left_battlefield(controller, creature);
+            if !land {
+                self.nonland_permanent_left_bf_this_turn = true;
+            }
+            if creature {
+                events.push(GameEvent::CreatureLeftWithoutDying { card_id: id, controller });
+            }
+            // "Whenever this becomes unattached, sacrifice that permanent"
+            // (Stitcher's Graft) is its controller's trigger.
+            if controller != p
+                && let Some((host, def)) =
+                    self.battlefield_find(id).and_then(|c| Some((c.attached_to?, c.definition.arc())))
+            {
+                self.note_unattached(id, &def, controller, host);
+            }
         }
         self.battlefield.retain(|c| c.owner != p);
+        for &(id, ..) in &leavers {
+            self.remove_effects_from_source(id);
+        }
         // The departed seat's phased-out permanents first (CR 702.26a — still
         // on the battlefield): the control reverts below exile a permanent it
         // held with no effect under it, and that leaving phases in what the
@@ -6896,6 +6932,7 @@ impl GameState {
                 }
             }
         }
+        let departed: Vec<CardId> = durations.iter().chain(&leave_triggers).copied().collect();
         for id in durations {
             // A token in the card's place (Skyclave Apparition, Severance
             // Priest) is a leave TRIGGER's doing — CR 800.4a drops it.
@@ -6910,8 +6947,9 @@ impl GameState {
                     c.exiled_by = None;
                 }
             }
-            self.return_linked_exiles(id, events);
-            self.phase_in_held_by(id, events);
+        }
+        for id in departed {
+            self.on_left_battlefield(id, events);
         }
         self.players[p].hand.clear();
         self.players[p].library.clear();
@@ -7318,6 +7356,7 @@ impl GameState {
                             matches!(
                                 sa.effect,
                                 crate::effect::StaticEffect::GrantStaticAbility { .. }
+                                    | crate::effect::StaticEffect::GraveyardCardsLoseAbilities
                                     | crate::effect::StaticEffect::ControlEnchanted
                             )
                         })
@@ -7668,6 +7707,10 @@ impl GameState {
         // before anything below reads a definition's statics.
         if (scan.static_grant || self.static_grants_live) && self.sync_granted_statics() {
             scan = self.sba_board_scan();
+        }
+
+        if scan.static_grant || self.graveyards_muted {
+            self.sync_graveyard_mute();
         }
 
         // CR 613.1b — "You control enchanted creature" (Control Magic).
@@ -9532,6 +9575,23 @@ impl GameState {
             } else {
                 None
             };
+            // Void Maw — any other creature, exiled with it.
+            let maw_redirect: Option<CardId> = if redirects
+                && valentin_redirect.is_none()
+                && slime_redirect.is_none()
+                && was_creature
+            {
+                self.death_replacers(id).find_map(|src| {
+                    self.live_statics(src)
+                        .iter()
+                        .any(|sa| {
+                            matches!(sa.effect, crate::effect::StaticEffect::ExileOtherDyingCreaturesWithThis)
+                        })
+                        .then_some(src.id)
+                })
+            } else {
+                None
+            };
             // Rayami, First of the Fallen — any player's nontoken creature,
             // exiled with a counter; Draugr Necromancer — an opponent's, and
             // its controller may cast the card (the grant's holder).
@@ -9633,6 +9693,7 @@ impl GameState {
                 || (own_flags_live && card.definition.dies_to_exile)
                 || valentin_redirect.is_some()
                 || slime_redirect.is_some()
+                || maw_redirect.is_some()
                 || exile_instead
                 || rayami_counter.is_some()
                 || self_exile_counters.is_some()
@@ -9704,6 +9765,9 @@ impl GameState {
                 (&valentin_redirect, resolved)
             {
                 card.exiled_with = Some(*src_id);
+            }
+            if let (Some(src), crate::card::Zone::Exile) = (maw_redirect, resolved) {
+                card.exiled_with = Some(src);
             }
             // Vren, the Relentless counts creatures exiled from under each
             // player's control this turn — including via a death replacement.

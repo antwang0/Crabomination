@@ -127,7 +127,7 @@ fn put_aura_from_hand_attached_to_brings_the_priciest_aura() {
     }
     let ctx = EffectContext::for_ability(researcher, 0, None);
     g.resolve_effect(
-        &Effect::PutAuraFromHandAttachedTo { host: Selector::This },
+        &Effect::PutAuraFromHandAttachedTo { host: Selector::This, max_mv: None, else_: None },
         &ctx,
     )
     .unwrap();

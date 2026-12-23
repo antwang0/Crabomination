@@ -690,6 +690,12 @@ pub struct PlayerData {
     /// player at Cleanup.
     #[serde(default)]
     pub dice_rolled_this_turn: u32,
+    /// The results among them, one bit a face (faces past 31 share the last).
+    #[serde(default)]
+    pub die_faces_this_turn: u32,
+    /// `turn_number` of the last turn this player finished; 0 before the first.
+    #[serde(default)]
+    pub last_turn_ended: u32,
     /// Bamboozling Beeble — the seat that will choose which of this player's
     /// next roll's dice (one extra) to ignore, this turn. Cleared at Cleanup.
     #[serde(default)]
@@ -1918,6 +1924,8 @@ impl Player {
             nonartifact_spells_cast_this_game_turn: 0,
             non_phyrexian_spells_cast_this_game_turn: 0,
             dice_rolled_this_turn: 0,
+            die_faces_this_turn: 0,
+            last_turn_ended: 0,
             next_roll_extra_die_by: None,
             spell_cap_this_turn: None,
             life_gained_this_turn: 0,

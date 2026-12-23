@@ -498,6 +498,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::DamageTakenThisTurn(w0)
         | V::MostDamageTakenThisTurn(w0)
         | V::DiceRolledThisTurn(w0)
+        | V::PlayersWhoRolledThisTurn(w0, _)
         | V::AttractionsVisitedThisTurn(w0)
         | V::AttachedToPlayerMatching { who: w0, .. }
         | V::NoncombatDamageTakenThisTurn(w0)
@@ -879,6 +880,11 @@ impl Effect {
             Effect::SecretCouncilPermanentVoteMost { on_most, on_none, .. } => {
                 f(on_most);
                 f(on_none);
+            }
+            Effect::PutAuraFromHandAttachedTo { else_, .. } => {
+                if let Some(e) = else_ {
+                    f(e);
+                }
             }
             Effect::TemptingOffer { body, declined } => {
                 f(body);
@@ -1339,6 +1345,12 @@ impl Effect {
             | Effect::NextNoncreatureSpellHasAffinityForArtifacts
             | Effect::JaceLoyaltyAtInstantSpeedThisTurn
             | Effect::LoyaltyAbilitiesTwiceThisTurn
+            | Effect::ReorderGraveyard
+            | Effect::PutHandFaceDownAsConstructs
+            | Effect::NoteTypeForNextSpell
+            | Effect::EachPlayerExilesPermanentsOrHand { .. }
+            | Effect::EachPlayerSecretlyDooms
+            | Effect::RedirectUnblockedCombatDamageToSource
             | Effect::EachPlayerPaysLifeForTokens { .. } => false,
             Effect::PayPerCounterOrSacrifice { then, .. } => then.requires_target(),
             Effect::MayPayRepeatedly { body, .. } => body.requires_target(),
@@ -1763,7 +1775,10 @@ impl Effect {
             }
             Effect::ReturnEachUnlessPays { .. }
             | Effect::CreateTokenReturnSelfWhenItDies { .. } => false,
-            Effect::TopTwoGraveyardOpponentSplits { who } => sel_has_target(who),
+            Effect::TopTwoGraveyardOpponentSplits { who }
+            | Effect::LoreChain { who, .. }
+            | Effect::DrainPower { who }
+            | Effect::RedirectSpellTargetToHost { what: who } => sel_has_target(who),
             Effect::RedirectNextCombatDamageTo { what, to } => {
                 sel_has_target(what) || sel_has_target(to)
             }
@@ -1944,7 +1959,7 @@ impl Effect {
             | Effect::MillAddManaForColoredSymbols { who } => player_has_target(who),
             Effect::GainControlAndReattachAura { what } => sel_has_target(what),
             Effect::AddMusicCounterGrantUpkeepToll { what } => sel_has_target(what),
-            Effect::RemoveBlockerThenReblock { what } => sel_has_target(what),
+            Effect::RemoveBlockerThenReblock { what, .. } => sel_has_target(what),
             Effect::BounceStealAttachmentsReattach { what } => sel_has_target(what),
             Effect::DiscardUnlessKind { who, count, .. } => {
                 player_has_target(who) || value_has_target(count)
@@ -2611,7 +2626,7 @@ impl Effect {
             | Effect::ModularCounters { what }
             | Effect::BecomeBlocked { what }
             | Effect::RememberPermanentOnSource { what }
-            | Effect::PutAuraFromHandAttachedTo { host: what }
+            | Effect::PutAuraFromHandAttachedTo { host: what, .. }
             | Effect::TurnFaceUpFree { what, .. }
             | Effect::Tap { what }
             | Effect::DistributeCountersAmong { what, .. }
@@ -3586,7 +3601,7 @@ impl Effect {
             | Effect::GainControlAndReattachAura { what }
             | Effect::BounceStealAttachmentsReattach { what }
             | Effect::AddMusicCounterGrantUpkeepToll { what }
-            | Effect::RemoveBlockerThenReblock { what } => sel_filter(what),
+            | Effect::RemoveBlockerThenReblock { what, .. } => sel_filter(what),
             Effect::SacrificeEachWhenOtherLeavesThisTurn { a, b } => sel_filter(a).or_else(|| sel_filter(b)),
             Effect::LookExileAnyNumberRestBack { who, .. }
             | Effect::PutTopOnBottom { who }
@@ -4671,10 +4686,62 @@ impl Effect {
 
     /// CR 109.2 — whether a target slot filtered by `req` reaches cards off the
     /// battlefield: its filter names the zone, or the effect moves its target
-    /// and the slot doesn't say "permanent". The one scope the auto-picker, the
-    /// enumerator and the cast-time check share.
+    /// and the slot names no kind of permanent, or the effect only ever takes a
+    /// graveyard card. The one scope the auto-picker, the enumerator and the
+    /// cast-time check share.
     pub fn offboard_target_scope(&self, req: &SelectionRequirement) -> bool {
-        req.mentions_offboard_zone() || (self.may_target_offboard_card() && !req.names_permanent())
+        req.mentions_offboard_zone()
+            || (self.may_target_offboard_card() && (!req.is_board_only() || self.takes_only_graveyard_cards()))
+    }
+
+    /// Whether the slot filtered by `req` is looked for in graveyards first:
+    /// [`prefers_graveyard_target`](Self::prefers_graveyard_target), where the
+    /// slot reaches one at all.
+    pub fn graveyard_first(&self, req: &SelectionRequirement) -> bool {
+        self.prefers_graveyard_target() && self.offboard_target_scope(req)
+    }
+
+    /// The target is a graveyard card by the effect's own nature, whatever its
+    /// filter leaves unsaid ("target creature card in your graveyard gains
+    /// embalm", an Aura fetched back, a target put into your hand or onto the
+    /// battlefield under your control). A blink's second half names what its
+    /// first exiled (a bare `Target(0)`), and says nothing; a slot that names
+    /// its own zone speaks for itself alone (Cruel Revival).
+    fn takes_only_graveyard_cards(&self) -> bool {
+        match self {
+            Effect::Move { what: Selector::TargetFiltered { filter, .. }, to } => {
+                !filter.mentions_offboard_zone()
+                    && matches!(
+                        to,
+                        ZoneDest::Hand(PlayerRef::You)
+                            | ZoneDest::Battlefield { controller: PlayerRef::You, .. }
+                            | ZoneDest::BattlefieldAttached { .. }
+                    )
+            }
+            Effect::GrantFlashbackThisTurn { .. }
+            | Effect::GrantJumpStartThisTurn { .. }
+            | Effect::GrantFlashbackWithCostThisTurn { .. }
+            | Effect::GrantEscapeThisTurn { .. }
+            | Effect::GrantEscapeWithCostThisTurn { .. }
+            | Effect::GrantEmbalmThisTurn { .. }
+            | Effect::GrantEncoreThisTurn { .. }
+            | Effect::GrantHarmonizeThisTurn { .. }
+            | Effect::AttachAuraFromGraveyardTo { .. } => true,
+            Effect::ExileUntilSourceLeaves { return_to, .. } => {
+                matches!(return_to, crate::card::ExileReturnZone::Graveyard)
+            }
+            Effect::CastWithoutPayingImmediate { source_zone, .. }
+            | Effect::CastImmediateForLife { source_zone, .. }
+            | Effect::CastImmediateAnyManaType { source_zone, .. } => {
+                matches!(source_zone, crate::card::Zone::Graveyard)
+            }
+            Effect::Reflexive { .. } | Effect::ReflexiveTrigger { .. } => false,
+            other => {
+                let mut found = false;
+                other.for_each_inner(&mut |e| found |= e.takes_only_graveyard_cards());
+                found
+            }
+        }
     }
 
     /// May this effect's target be a card in a graveyard or exile rather than a
@@ -6282,6 +6349,8 @@ impl Effect {
                 | Effect::UnlockRoomDoor { what }
                 | Effect::RevealRandomFromHand { who: what, .. }
                 | Effect::TopTwoGraveyardOpponentSplits { who: what }
+                | Effect::LoreChain { who: what, .. }
+                | Effect::DrainPower { who: what }
                 | Effect::CoffinExile { what, .. }
                 | Effect::ReturnSourceWhenTargetLeaves { what }
                 | Effect::GrantSuspendManaValueCounters { what }
@@ -6407,7 +6476,7 @@ impl Effect {
                 | Effect::GainControlAndReattachAura { what }
                 | Effect::BounceStealAttachmentsReattach { what }
                 | Effect::AddMusicCounterGrantUpkeepToll { what }
-                | Effect::RemoveBlockerThenReblock { what } => sel_find(what, slot),
+                | Effect::RemoveBlockerThenReblock { what, .. } => sel_find(what, slot),
                 Effect::ExileFromGraveyardBecomeCopy { what }
                 | Effect::BecomeCopyOfExiledCard { what, .. }
                 | Effect::ReturnSameNameFromAllGraveyards { what } => sel_find(what, slot),

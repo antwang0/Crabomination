@@ -931,6 +931,11 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
+## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-sixth, `01WRuXc5NV` routine) — the last missing cards, copies of copies
+
+Claimed: pod seeds 33440-33479; card file `decks::cmdr_dec23_e`; the Commander-legal cards still missing (each its own primitive) and the OPEN rows of
+the two-hundred-third / two-hundred-fourth; `meta_sweep` relations for a copy of a copy and a card cast again.
+
 ## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-fifth, `01WRuXc3bw` routine) — a player leaves (CR 800.4), every card
 
 Claimed: pod seeds 33400-33439; new `meta_sweep` relations that hold a seat's leaving (with things on the stack, as a thief, as an owner, with
@@ -967,6 +972,10 @@ Claimed: pod seeds 33360-33399.
 - 🔎 **Read, right:** a pod bot's `DeclareAttackers([])` refused with Orcish Conscripts goaded (CR 508.1d: two others could have attacked with them); it recovers.
 - **OPEN:** a token copy of an Eldrazi titan dying doesn't trigger "put into a graveyard from anywhere" (CR 111.7; four cards). A card with a "when this leaves"
   of its own keeps its exile links through a blink (`drop_old_links`), and so does one recast.
+
+**Gates (merged tip `916e91e`):** `crabomination_tests` 30,550 / 0 / 1 strict; two-player goldens unchanged. `--bench` 194,086 / 0 stalls / `determinism ok`; pools fixed / cube / sos /
+sealed 499,324 / 752,312 / 463,138 / 1,066,464 (were 499,324 / 751,646 / 463,150 / 1,066,512; every-format rulings, not bisected). Callgrind (6 games) against `7ac3ad1`, neighbours' `(-392)` included: fixed +0.08 %, cube -0.42 %, sealed +0.07 %.
+Pods 33360-33373, 2-8 seats: 17,900 games, 0 panics, two draws, no `REJECT` line on the closing engine. 33374-33399 released.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-third, `01WRuXc4Bu` routine) — "you" on a permanent is its controller
 

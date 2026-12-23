@@ -1230,6 +1230,10 @@ pub enum CounterType {
     Rope,
     /// Braided Net's net counters.
     Net,
+    /// Descent into Madness's despair counters.
+    Despair,
+    /// Dread Wight's paralyzation counters.
+    Paralyzation,
     /// Soul Echo's echo counters.
     Echo,
     /// CR 718 — a midway counter on an Attraction (Myra the Magnificent).
@@ -2320,6 +2324,9 @@ pub enum Keyword {
     /// (Rakdos Headliner). Processed by the same `process_echo` turn-based
     /// check as `Echo`.
     EchoDiscard,
+    /// CR 702.30b — "Echo—Sacrifice two lands" (Skizzik Surger): paid with
+    /// `count` permanents matching `filter`.
+    EchoSacrifice { filter: std::sync::Arc<SelectionRequirement>, count: u32 },
     /// Echo {X} where X is your life total, read at the upkeep it is paid
     /// (Volcano Hellion). Processed by `process_echo` with `Echo`.
     EchoLifeTotal,
@@ -3396,6 +3403,9 @@ pub enum SelectionRequirement {
     /// The *player* target was dealt damage by the evaluating source this turn
     /// (Wicked Akuba's "target player dealt damage by this creature this turn").
     PlayerDamagedBySourceThisTurn,
+    /// The *player* target was dealt damage by the evaluating source at any
+    /// time this game (Diseased Vermin's "previously dealt damage by it").
+    PlayerDamagedBySourceThisGame,
     /// The permanent's controller was dealt combat damage by the evaluating
     /// source this turn, whoever controlled the permanent then (Steel
     /// Hellkite's ruling). Reads `creatures_that_combat_damaged_me_this_turn`.
@@ -3963,6 +3973,12 @@ pub enum SelectionRequirement {
     /// entered the battlefield under your control this turn" (Shaile, Dean of
     /// Radiance). Combine with `ControlledByYou` for the controller clause.
     EnteredThisTurn,
+    /// Entered since the evaluating player's last turn ended (Premature
+    /// Burial): this turn, and every turn between, whoever's it was.
+    EnteredSinceYourLastTurn,
+    /// The spell on the stack was the second any player cast this turn
+    /// (Second Guess).
+    SecondSpellCastThisTurn,
     /// CR 302.6 — its controller has controlled it continuously since their
     /// most recent turn began (any permanent: `summoning_sick` is clear).
     /// Rocket Launcher's activation window.
@@ -4412,6 +4428,10 @@ pub enum SelectionRequirement {
     /// matching the inner filter, from the evaluating controller's side —
     /// Scrap Welder's target, payable by some artifact it could sacrifice.
     ManaValueLessThanOneAmong(std::sync::Arc<SelectionRequirement>),
+    /// The card's mana value is one more than that of some permanent matching
+    /// the filter ("sacrifice a creature with mana value X: … target creature
+    /// card with mana value X plus 1").
+    ManaValueOneAboveOneAmong(std::sync::Arc<SelectionRequirement>),
     /// A land whose activated abilities include at least one that isn't a mana
     /// ability (CR 605.1a) — Tsabo's Web's untap lock.
     HasNonManaActivatedAbility,
@@ -4719,10 +4739,16 @@ pub enum SelectionRequirement {
 impl SelectionRequirement {
     /// The filter less a trailing cast-only leaf (`And(f, TappedAsCastTarget)`
     /// → `f`): what the target must still satisfy at resolution (CR 601.2c,
-    /// 608.2b) and what "enchant ___" means (CR 303.4a).
+    /// 608.2b) and what "enchant ___" means (CR 303.4a). A mana value held
+    /// against what the cost sacrificed is settled once that is paid.
     pub fn without_cast_only(&self) -> &SelectionRequirement {
         match self {
-            SelectionRequirement::And(f, cast) if matches!(**cast, SelectionRequirement::TappedAsCastTarget) => f,
+            SelectionRequirement::And(f, cast) if matches!(
+                **cast,
+                SelectionRequirement::TappedAsCastTarget
+                    | SelectionRequirement::ManaValueLessThanOneAmong(_)
+                    | SelectionRequirement::ManaValueOneAboveOneAmong(_)
+            ) => f,
             f => f,
         }
     }
@@ -5320,14 +5346,27 @@ impl SelectionRequirement {
         }
     }
 
-    /// CR 109.2 / 110.1 — the filter says "permanent" (not "permanent card"):
-    /// every branch of it requires `Permanent`, so off the battlefield it
-    /// names nothing ("return up to one other target nonland permanent").
-    pub fn names_permanent(&self) -> bool {
+    /// CR 109.2 — "target creature", "target artifact", "target nonland …":
+    /// the filter names a kind of permanent and no zone, so it is a permanent.
+    /// "Target creature card from your graveyard" names its zone
+    /// (`scripts/audit_target_zone.py`); a bare `Any` or "instant or sorcery"
+    /// could be a card anywhere, and is not.
+    pub fn is_board_only(&self) -> bool {
+        !self.mentions_offboard_zone() && self.names_permanent_kind()
+    }
+
+    fn names_permanent_kind(&self) -> bool {
         match self {
-            Self::Permanent => true,
-            Self::And(a, b) => a.names_permanent() || b.names_permanent(),
-            Self::Or(a, b) => a.names_permanent() && b.names_permanent(),
+            Self::Permanent
+            | Self::Creature
+            | Self::Artifact
+            | Self::Enchantment
+            | Self::Planeswalker
+            | Self::Land
+            | Self::Nonland => true,
+            Self::HasCardType(t) => !matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred),
+            Self::And(a, b) => a.names_permanent_kind() || b.names_permanent_kind(),
+            Self::Or(a, b) => a.names_permanent_kind() && b.names_permanent_kind(),
             _ => false,
         }
     }
@@ -5616,6 +5655,13 @@ impl SelectionRequirement {
         match self {
             Self::ManaValueEqualsSourceCounters(kind) => Self::ManaValueExactly(counts(*kind)),
             Self::ManaValueAtMostSourceCounters(kind) => Self::ManaValueAtMost(counts(*kind)),
+            // The live-read trio, for a walk that can't see the source.
+            Self::ManaValueEqualsCountersOnSource(kind) => Self::ManaValueExactly(counts(*kind)),
+            Self::ManaValueAtMostCountersOnSource(kind) => Self::ManaValueAtMost(counts(*kind)),
+            Self::ManaValueLessThanCountersOnSource(kind) => match counts(*kind) {
+                0 => Self::Not(std::sync::Arc::new(Self::Any)),
+                n => Self::ManaValueAtMost(n - 1),
+            },
             Self::And(a, b) => Self::And(
                 std::sync::Arc::new(a.resolve_source_counters(counts)),
                 std::sync::Arc::new(b.resolve_source_counters(counts)),
@@ -8573,7 +8619,9 @@ impl CardDefinition {
                 | StaticEffect::LegendRuleDoesntApplyToYourPermanents
                 | StaticEffect::LegendRuleDoesntApplyToYourMatching(_) => m |= b::LEGEND_RULE_OFF,
                 StaticEffect::LethalDamageByPower { .. } => m |= b::LETHAL_BY_POWER,
-                StaticEffect::GrantStaticAbility { .. } | StaticEffect::ControlEnchanted => {
+                StaticEffect::GrantStaticAbility { .. }
+                | StaticEffect::ControlEnchanted
+                | StaticEffect::GraveyardCardsLoseAbilities => {
                     STATIC_GRANT_SEEN.store(true, std::sync::atomic::Ordering::Relaxed)
                 }
                 _ => {}
@@ -9034,6 +9082,7 @@ impl CardDefinition {
         let kindred = self.card_types.contains(&CardType::Kindred);
         crate::mana::SpellKind {
             not_owned: false,
+            cumulative_upkeep: false,
             not_a_cast_or_activation: false,
             freerunning: self.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
             wants_converge: self.wants_converge(),
@@ -9576,6 +9625,16 @@ pub fn facedown_cyberman_definition() -> CardDefinition {
     }
 }
 
+/// Tezzeret, Cruel Machinist's −7: "They're 5/5 artifact creatures."
+pub fn facedown_construct_definition() -> CardDefinition {
+    CardDefinition {
+        card_types: vec![CardType::Artifact, CardType::Creature],
+        power: 5,
+        toughness: 5,
+        ..facedown_creature_definition()
+    }
+}
+
 /// Magar of the Magic Strings' face-down body: a nameless colorless 3/3. Its
 /// combat-damage ability is baked on by `Effect::PutFaceDownAsNotedSpell`.
 pub fn facedown_noted_spell_definition() -> CardDefinition {
@@ -10066,6 +10125,9 @@ pub struct CardCold {
     /// restored as it leaves the battlefield so the grant ends with the
     /// object. Any wholesale definition swap drops it.
     pub pre_grant_definition: Option<Arc<CardDefinition>>,
+    /// Its abilities are off while it lies in a graveyard (Yixlid Jailer), the
+    /// whole of it kept in `pre_grant_definition` ([`CardInstance::mute`]).
+    pub muted: bool,
     /// The Rod of Absorption / River Song's Diary on the battlefield as this
     /// instant or sorcery was cast: it is exiled with that permanent as it
     /// resolves (`game/absorb.rs`).
@@ -11568,6 +11630,39 @@ impl CardData {
         self.definition_make_mut()
     }
 
+    /// CR 613.1f — a card in a graveyard loses its abilities: what it can do
+    /// from there, and what it would do on its way out of it. The spell a
+    /// nonpermanent card makes (`effect`) stays: it is not one it has here.
+    pub fn mute(&mut self) {
+        if self.cold_any(|k| k.muted) {
+            return;
+        }
+        self.muted = true;
+        let def = self.bake_grant();
+        def.keywords = Default::default();
+        def.static_abilities.clear();
+        def.triggered_abilities.clear();
+        def.activated_abilities.clear();
+        def.dynamic_pt = None;
+        def.counts_as_named_in_graveyard = None;
+        def.mutate_from_graveyard = false;
+        if def.alternative_cost.as_ref().is_some_and(|a| a.from_graveyard || a.also_from_graveyard) {
+            def.alternative_cost = None;
+        }
+        if let Some(split) = def.split.as_mut().filter(|s| s.aftermath) {
+            split.aftermath = false;
+        }
+    }
+
+    /// Every way out of a graveyard gives a [`Self::mute`]d card itself back.
+    #[inline]
+    pub fn unmute(&mut self) {
+        if self.cold_any(|k| k.muted) {
+            self.muted = false;
+            self.revert_baked_grants();
+        }
+    }
+
     /// CR 400.7 — the object that left the battlefield is gone, and with it
     /// every grant [`Self::bake_grant`] wrote into its definition.
     pub fn revert_baked_grants(&mut self) {
@@ -12763,6 +12858,18 @@ impl CardInstance {
     /// CR 702.62 — has suspend: printed, or gained (CR 702.62a).
     pub fn has_suspend(&self) -> bool {
         self.granted_suspend || self.definition.keywords.iter().any(|k| matches!(k, Keyword::Suspend(..)))
+    }
+
+    /// Turn this card face down as a 5/5 artifact creature
+    /// ([`facedown_construct_definition`]); no-op if already face down.
+    pub fn turn_face_down_as_construct(&mut self) {
+        if self.face_up_def.is_some() {
+            return;
+        }
+        self.face_up_def = Some(self.definition.arc());
+        self.set_definition(Arc::new(facedown_construct_definition()));
+        self.face_down = true;
+        self.turn_up_by_morph_only = true;
     }
 
     /// Turn this card face down as a 2/2 Cyberman artifact creature

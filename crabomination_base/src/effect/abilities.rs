@@ -56,6 +56,9 @@ pub enum ExtraManaKind {
     /// more tide counters on Rikala, add an additional {U}"). Below the
     /// threshold the grant adds nothing.
     FixedWhileSourceCounters(crate::mana::Color, CounterType, u32),
+    /// N of a color with a spending restriction (Snowfall's {U}, "only to pay
+    /// cumulative upkeep costs").
+    Restricted(crate::mana::Color, u32, crate::mana::SpendRestriction),
     /// One more of the source's ETB-chosen color, only when the tap produced
     /// that color (Gauntlet of Power — "a basic land is tapped for mana of the
     /// chosen color").
@@ -3544,6 +3547,10 @@ pub enum StaticEffect {
     /// graveyard to your hand instead. If you can't, you lose the game"
     /// (Forbidden Crypt). Mandatory.
     ReplaceDrawWithGraveyardReturn,
+    /// CR 121.2a — "If you would draw a card, instead reveal the top `count`
+    /// cards of your library. Put all creature cards revealed this way into
+    /// your hand and the rest on the bottom" (Sages of the Anima). Mandatory.
+    ReplaceDrawWithRevealedCreatures { count: u32 },
     /// CR 121.2a — "If you would draw a card, reveal the top card of your
     /// library instead. If it's a creature card, put it into your graveyard.
     /// Otherwise, draw a card" (Enduring Renewal). Mandatory.
@@ -3690,6 +3697,10 @@ pub enum StaticEffect {
     /// Ironscale Hydra. A self-only combat-damage replacement consulted at the
     /// creature-vs-creature damage sites.
     PreventCombatDamageToSelfAndGrow,
+    /// CR 615 — "If combat damage would be dealt to this creature, prevent
+    /// that damage and exile that many cards from the top of your library"
+    /// (Gloom Surgeon).
+    PreventCombatDamageToSelfExilingLibrary,
     /// CR 615 — "If this creature would deal combat damage to a creature,
     /// prevent that damage and that creature's owner shuffles it into their
     /// library" (Weeping Angel). Read at the creature-vs-creature combat
@@ -4476,6 +4487,13 @@ pub enum StaticEffect {
     /// this creature" (Ravenous Slime). Tokens too; the counters are part of
     /// the replacement, not a trigger.
     ExileDyingOpponentCreaturesGrowingThis,
+    /// CR 613.1f — "Cards in graveyards lose all abilities" (Yixlid Jailer).
+    /// Written onto the cards as they arrive (`game/graveyard_mute.rs`), back
+    /// off them as they leave.
+    GraveyardCardsLoseAbilities,
+    /// CR 614 — "If another creature would die, exile it instead", the card
+    /// exiled with this permanent (Void Maw): anyone's, tokens too.
+    ExileOtherDyingCreaturesWithThis,
     /// CR 702.15 — "Instant and sorcery spells you control have lifelink."
     /// Consulted in the non-combat damage path (`deal_damage_to_from`): when
     /// an instant/sorcery spell whose controller has this static deals damage,
@@ -4804,6 +4822,20 @@ pub struct StateTriggeredAbility {
     pub effect: Effect,
 }
 
+/// "Sacrifice a [filter] with mana value X: … target …" — which permanents pay
+/// for a chosen target ([`ActivatedAbility::sac_other_mv`]). The slot's filter
+/// says the same of the board (`ManaValueLessThanOneAmong`,
+/// `ManaValueOneAboveOneAmong`), so only a payable target can be named.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SacOtherMv {
+    #[default]
+    Any,
+    /// "… with mana value less than X" (Scrap Welder).
+    AboveTarget,
+    /// "… with mana value X plus 1" (Sidisi, Regent of the Mire).
+    OneBelowTarget,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ActivatedAbility {
     pub tap_cost: bool,
@@ -5063,12 +5095,10 @@ pub struct ActivatedAbility {
     /// picks must carry distinct names (Transmutation Font's artifact tokens).
     #[serde(default)]
     pub sac_other_distinct_names: bool,
-    /// "Sacrifice an artifact with mana value X: … target … with mana value
-    /// less than X" (Scrap Welder): only a permanent whose mana value exceeds
-    /// the slot-0 target's pays `sac_other_filter`; the auto-pick takes the
-    /// cheapest such.
+    /// How the mana value of what pays `sac_other_filter` stands to the slot-0
+    /// target's; the auto-pick takes the cheapest that fits.
     #[serde(default)]
-    pub sac_other_mv_above_target: bool,
+    pub sac_other_mv: SacOtherMv,
     /// "Sacrifice **a** creature:" printed on a creature, not "another" (Viscera
     /// Seer, Carrion Feeder): the source itself may pay `sac_other_filter`.
     /// The auto-pick takes it only when nothing else matches.

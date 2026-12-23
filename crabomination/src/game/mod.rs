@@ -123,6 +123,7 @@ mod etb_keyword_counters;
 pub mod combat;
 // CR 508.1d — "attack [this] if able" during a player's next turn.
 mod attack_lure;
+mod graveyard_mute;
 // CR 508.1d — the defender-naming requirements, scored together.
 mod attack_requirements;
 
@@ -203,6 +204,7 @@ mod empty_draw;
 pub(crate) mod token_scale_memo;
 // CR 702.63a — vanishing's last-counter sacrifice trigger.
 mod vanishing;
+mod commander_comes_back;
 mod commander_return;
 mod legend_rule;
 mod simultaneous_deaths;
@@ -1612,6 +1614,9 @@ pub struct TurnRegistries {
     /// (Reverse Polarity). Cleared at cleanup.
     #[serde(default)]
     pub artifact_damage_to_players_this_turn: Vec<(usize, u32)>,
+    /// Creatures that attacked a battle this turn (War Historian).
+    #[serde(default)]
+    pub(crate) battle_attackers_this_turn: Vec<CardId>,
     /// `(seat, damage)` of noncombat damage dealt this turn by red sources
     /// each seat controlled as it was dealt (Temple of Power). Cleared at
     /// cleanup.
@@ -1964,6 +1969,9 @@ pub struct ColdState {
     /// (to take it back out). Written only on that transition.
     #[serde(default)]
     pub(crate) static_grants_live: bool,
+    /// Every graveyard's cards have lost their abilities (Yixlid Jailer).
+    #[serde(default)]
+    pub(crate) graveyards_muted: bool,
     /// Edgar, Master Machinist — spells cast this turn through a grant whose
     /// permanent "enters tapped". Read as it enters; cleared at each untap.
     #[serde(default)]
@@ -2219,6 +2227,9 @@ pub struct ColdState {
     /// and only damage aimed at the player. Cleared at cleanup.
     #[serde(default)]
     pub(crate) combat_damage_redirect_this_turn: Vec<(usize, CardId)>,
+    /// The same for damage by unblocked creatures only (Kjeldoran Royal Guard).
+    #[serde(default)]
+    pub(crate) unblocked_damage_redirect_this_turn: Vec<(usize, CardId)>,
     /// Lightning, Army of One's Stagger — `(victim, registrant)` pairs: until
     /// the registrant's next turn, damage to the victim or a permanent they
     /// control is doubled (applied in `scale_damage_to`). Cleared as the
@@ -3318,6 +3329,9 @@ pub struct GameState {
     /// masks share one word under `GameState`'s size cap.
     #[serde(default)]
     pub(crate) opponent_cast_since_your_turn: u32,
+    /// The second spell any player cast this turn (Second Guess).
+    #[serde(default)]
+    pub(crate) second_spell_this_turn: Option<CardId>,
     /// Seat mask: bit `s` is set once seat `s` has been dealt combat damage
     /// since its last turn ended (`Predicate::CombatDamagedSinceYourTurn`).
     /// Cleared for the active player at cleanup, as the mask above.
@@ -4784,6 +4798,7 @@ impl Clone for GameState {
             priority_to_actor: self.priority_to_actor,
             spells_cast_this_turn: self.spells_cast_this_turn,
             opponent_cast_since_your_turn: self.opponent_cast_since_your_turn,
+            second_spell_this_turn: self.second_spell_this_turn,
             combat_damaged_since_your_turn: self.combat_damaged_since_your_turn,
             last_cast_spell_colors: self.last_cast_spell_colors,
             noncreature_spells_cast_this_turn: self.noncreature_spells_cast_this_turn,
@@ -5009,6 +5024,7 @@ impl GameState {
             priority_to_actor: false,
             spells_cast_this_turn: 0,
             opponent_cast_since_your_turn: 0,
+            second_spell_this_turn: None,
             combat_damaged_since_your_turn: 0,
             last_cast_spell_colors: crate::mana::ColorSet::empty(),
             noncreature_spells_cast_this_turn: 0,
@@ -22742,6 +22758,17 @@ impl GameState {
         })
     }
 
+    /// CR 121.2a — the source and count of the reveal-and-keep-creatures draw
+    /// replacement `p` controls (Sages of the Anima).
+    fn revealed_creatures_instead_of_drawing(&self, p: usize) -> Option<(CardId, u32)> {
+        self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::ReplaceDrawWithRevealedCreatures { count } => Some((c.id, count)),
+                _ => None,
+            })
+        })
+    }
+
     /// CR 121.2a — `p` controls an Enduring Renewal draw replacement.
     fn creature_draws_to_graveyard(&self, p: usize) -> bool {
         self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
@@ -23035,6 +23062,9 @@ impl GameState {
             }
             if self.graveyard_return_instead_of_drawing(p) {
                 applicable.push(DrawDig::GraveyardReturn);
+            }
+            if self.revealed_creatures_instead_of_drawing(p).is_some() {
+                applicable.push(DrawDig::RevealedCreatures);
             }
             if self.others_may_bin_draw().is_some() {
                 applicable.push(DrawDig::OthersMayBin);
@@ -23463,6 +23493,21 @@ impl GameState {
                 if let Ok(mut evs) = self.resolve_effect_driven(&body, &ctx) {
                     events.append(&mut evs);
                 }
+                true
+            }
+            // Sages of the Anima — mandatory; an empty library reveals nothing
+            // and decks no one (the draw never happens).
+            DrawDig::RevealedCreatures => {
+                let Some((src, n)) = self.revealed_creatures_instead_of_drawing(p) else { return false };
+                let ctx = crate::game::effects::EffectContext::for_ability(src, p, None);
+                let (take, rest): (Vec<_>, Vec<_>) = self.players[p]
+                    .library
+                    .iter()
+                    .take(n as usize)
+                    .partition(|c| self.computed_is_creature(c));
+                let ids = |v: Vec<&crate::card::CardInstance>| v.iter().map(|c| c.id).collect::<Vec<_>>();
+                let (take, rest) = (ids(take), ids(rest));
+                self.gather_revealed(p, take, rest, &ctx, events);
                 true
             }
             // Asmodeus — "exile the top card of your library face down
@@ -33166,7 +33211,7 @@ impl GameState {
             // checked against mode 0's filter fizzled every such trigger.
             Some(t) => match effect.target_filter_for_slot_in_mode(0, Some(mode)).map(|f| {
                 self.stamp_trigger_subject(Some(f), trigger_source_ent);
-                f.resolve_x(x_value).resolve_converge(converged_value)
+                f.without_cast_only().resolve_x(x_value).resolve_converge(converged_value)
             }) {
                 // Checked once, as the ability starts to resolve: a resumed
                 // continuation is mid-resolution, and its own first part may
@@ -36415,6 +36460,7 @@ fn static_effect_to_effects(
             // PreventCombatDamageToSelfAndGrow — consulted at the combat damage
             // sites, not a continuous effect.
             | StaticEffect::PreventCombatDamageToSelfAndGrow
+            | StaticEffect::PreventCombatDamageToSelfExilingLibrary
             | StaticEffect::CombatDamageToCreatureShufflesIt
             // ReplaceDamageToSelfWithCounters / CombatDamageToPlayerBecomes… —
             // consulted at the combat + noncombat damage sites, not continuous.
@@ -36697,6 +36743,7 @@ fn static_effect_to_effects(
             | StaticEffect::ReplaceDrawWithExileFaceDownWithSource
             | StaticEffect::ReplaceDrawCreaturesToGraveyard
             | StaticEffect::ReplaceDrawWithGraveyardReturn
+            | StaticEffect::ReplaceDrawWithRevealedCreatures { .. }
             | StaticEffect::DrawsRevealedOthersMayPayLifeToBin { .. }
             | StaticEffect::DrawsRevealedTaxed { .. }
             // Possessed Portal / Shared Fate — consulted by `draw_one`; no
@@ -36742,6 +36789,8 @@ fn static_effect_to_effects(
             // `remove_from_battlefield_to_graveyard_raw`; no layer effect.
             | StaticEffect::ExileDyingOpponentCreatures { .. }
             | StaticEffect::ExileDyingOpponentCreaturesGrowingThis
+            | StaticEffect::ExileOtherDyingCreaturesWithThis
+            | StaticEffect::GraveyardCardsLoseAbilities
             // YourInstantSorcerySpellsHaveLifelink (Radiant Scrollwielder) —
             // consulted in the non-combat damage path; no layer effect.
             | StaticEffect::YourInstantSorcerySpellsHaveLifelink
@@ -38026,6 +38075,8 @@ pub(crate) enum DrawDig {
     CreatureToGraveyard,
     /// Forbidden Crypt — return a graveyard card to hand; none, and you lose.
     GraveyardReturn,
+    /// Sages of the Anima — reveal the top N, creature cards to hand.
+    RevealedCreatures,
     /// Zur's Weirding — reveal it; another player may pay life to bin it,
     /// otherwise it is drawn.
     OthersMayBin,
@@ -38044,6 +38095,7 @@ impl DrawDig {
             DrawDig::MillOneOfTwo => "Look at the top two, bin one, then draw",
             DrawDig::CreatureToGraveyard => "Reveal the top card; bin it if it's a creature",
             DrawDig::OthersMayBin => "Reveal it; another player may pay life to bin it",
+            DrawDig::RevealedCreatures => "Reveal the top cards and take the creatures",
             DrawDig::GraveyardReturn => "Return a card from your graveyard to your hand",
         }
     }

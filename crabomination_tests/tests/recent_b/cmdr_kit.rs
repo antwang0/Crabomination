@@ -4,7 +4,7 @@
 use crabomination::card::{CardDefinition, CardId, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-use crabomination::effect::{Effect, Selector};
+use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
@@ -215,4 +215,44 @@ pub fn cards(g: &GameState, seat: usize) -> usize {
 
 pub fn tokens(g: &GameState, seat: usize) -> Vec<CardId> {
     g.battlefield.iter().filter(|c| c.is_token && c.controller == seat).map(|c| c.id).collect()
+}
+
+/// Everyone passes until `seat`'s `step`.
+pub fn until(g: &mut GameState, seat: usize, step: TurnStep) {
+    for _ in 0..400 {
+        if g.active_player_idx == seat && g.step == step && g.stack.is_empty() {
+            return;
+        }
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    panic!("never reached seat {seat}'s {step:?}");
+}
+
+pub fn enters(g: &mut GameState, seat: usize, def: CardDefinition) -> CardId {
+    let id = bury(g, seat, def);
+    let enter = Effect::Move {
+        what: Selector::This,
+        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+    };
+    resolve(g, &enter, id, seat);
+    id
+}
+
+/// `effect` resolves with `source` as its source and `seat` as its controller.
+pub fn resolve(g: &mut GameState, effect: &Effect, source: CardId, seat: usize) {
+    let ev = g.resolve_effect(effect, &EffectContext::for_ability(source, seat, None)).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(g);
+}
+
+/// Permanents of that name in play.
+pub fn named(g: &GameState, name: &str) -> usize {
+    g.battlefield.iter().filter(|c| c.definition.name == name).count()
+}
+
+/// `def` as the top card of `seat`'s library.
+pub fn on_top(g: &mut GameState, seat: usize, def: CardDefinition) -> CardId {
+    let id = g.add_card_to_library(seat, def);
+    g.players[seat].library.rotate_right(1);
+    id
 }

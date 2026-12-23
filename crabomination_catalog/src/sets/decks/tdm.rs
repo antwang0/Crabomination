@@ -2590,11 +2590,13 @@ pub fn sidisi_regent_of_the_mire() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             sac_other_filter: Some((R::Creature.and(R::ControlledByYou), 1)),
+            sac_other_mv: crate::effect::SacOtherMv::OneBelowTarget,
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: R::Creature.and(R::ManaValueEqualsSacrificedPlus(1))
-                        .from_your_graveyard(),
+                    filter: R::Creature.from_your_graveyard().and(R::ManaValueOneAboveOneAmong(std::sync::Arc::new(
+                        R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
+                    ))),
                 },
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },

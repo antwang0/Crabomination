@@ -1447,6 +1447,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::ExileDyingOpponentCreaturesWithCounterCastable { .. }
             | SE::ExileDyingOpponentCreaturesWithCounter { .. }
             | SE::ExileDyingOpponentCreaturesGrowingThis
+            | SE::ExileOtherDyingCreaturesWithThis
             | SE::DiesToLibraryTopInstead { .. }
             | SE::DiesToOwnersHandInstead { .. }
             | SE::DiesToExileInstead { .. }
@@ -5152,6 +5153,11 @@ impl crate::game::GameState {
                     continue;
                 }
                 ExtraManaKind::AnyColor => Some(self.best_color_for_hand(p)),
+                ExtraManaKind::Restricted(c, n, only) => {
+                    self.players[p].mana_pool.add_restricted(c, n, only);
+                    events.extend((0..n).map(|_| GameEvent::ManaAdded { player: p, color: c, source: Some(src_id) }));
+                    continue;
+                }
                 ExtraManaKind::FixedWhileSourceCounters(c, kind, n) => {
                     if self.battlefield_find(src_id).is_some_and(|s| s.counter_count(kind) >= n) {
                         Some(c)
@@ -13598,6 +13604,9 @@ impl GameState {
             let me = &mut *self.players[p];
             me.spell_names_cast_this_turn.push(fdef.name);
             me.spell_ids_cast_this_turn.push(card.id);
+            if self.players.iter().map(|q| q.spell_ids_cast_this_turn.len()).sum::<usize>() == 2 {
+                self.second_spell_this_turn = Some(card.id);
+            }
         }
         // "First noncreature spell of a turn" tally (Nullstone Gargoyle).
         if !fdef.is_creature() {
@@ -17232,14 +17241,15 @@ impl GameState {
             return !names_an_ability();
         }
         let zoned = filter.is_some_and(|f| f.mentions_offboard_zone());
-        // A loose `Move` may reach a graveyard card ("return target creature
-        // card"), never an exiled one unless its filter names the zone: Run
+        // A loose `Move` may reach a graveyard card ("return target card"; not
+        // "exile target creature"), never an exiled one unless its filter names
+        // the zone: Run
         // Away Together's "target creature" bounced a warped Starfield
         // Vocalist out of exile (fuzzed audit pod, seed 3195392 game 7).
         offboard
             && !names_an_ability()
             && !zoned
-            && (exiled || !effect.may_target_offboard_card() || filter.is_some_and(|f| f.names_permanent()))
+            && (exiled || filter.map_or(!effect.may_target_offboard_card(), |f| !effect.offboard_target_scope(f)))
     }
 
     /// Validate that a target is legally targetable by the given controller:
@@ -20653,7 +20663,28 @@ impl GameState {
     /// source whose ability costs mana (or is granted, so unread here) is
     /// marked as paying (`mana_sources_paying`) so its own cost's auto-tap
     /// cannot pick it again; a free one cannot recurse and writes nothing.
-    fn activate_mana_source_into(
+    pub(crate) fn activate_mana_source_into(
+        &mut self,
+        id: CardId,
+        idx: usize,
+        x_value: Option<u32>,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        // The engine is paying, so it picks: a hand-paying seat asked here was
+        // left with a question the cast had already gone past (Phyrexian
+        // Tower's sacrifice under Black Market; 3-seat pod, seed 33326).
+        let asked = self.battlefield_find(id).map(|c| c.controller).filter(|&p| self.players[p].manual_mana);
+        if let Some(p) = asked {
+            self.players[p].manual_mana = false;
+        }
+        let r = self.activate_mana_source_unasked(id, idx, x_value, events);
+        if let Some(p) = asked {
+            self.players[p].manual_mana = true;
+        }
+        r
+    }
+
+    fn activate_mana_source_unasked(
         &mut self,
         id: CardId,
         idx: usize,
@@ -23993,6 +24024,7 @@ impl GameState {
             && let Some(filter) = ability
                 .effect
                 .target_filter_for_slot(0)
+                .filter(|f| ability.effect.offboard_target_scope(f))
                 .map(|f| f.resolve_x(x_value.unwrap_or(0)))
         {
             let candidates: Vec<CardId> = self
@@ -24532,23 +24564,23 @@ impl GameState {
             } else {
                 candidates
             };
-            // "Sacrifice an artifact with mana value X: … less than X" — only
-            // a permanent above the target's mana value pays (Scrap Welder).
-            let floor = ability
-                .sac_other_mv_above_target
-                .then(|| {
-                    target
-                        .as_ref()
-                        .and_then(|t| match t {
-                            Target::Permanent(id) => self.find_card_anywhere(*id),
-                            Target::Player(_) => None,
-                        })
-                        .map_or(u32::MAX, |c| c.definition.cost.cmc())
-                });
+            // "Sacrifice a … with mana value X: target … less than X" (Scrap
+            // Welder), "… X plus 1" (Sidisi): only what stands so to the
+            // target's mana value pays.
+            use crate::effect::SacOtherMv;
             let mv_of = |id: &CardId| self.battlefield_find(*id).map_or(0, |c| c.definition.cost.cmc());
-            let candidates: Vec<CardId> = match floor {
-                Some(f) => candidates.into_iter().filter(|id| mv_of(id) > f).collect(),
-                None => candidates,
+            let candidates: Vec<CardId> = if ability.sac_other_mv == SacOtherMv::Any {
+                candidates
+            } else {
+                let theirs = target.as_ref().and_then(|t| match t {
+                    Target::Permanent(id) => self.find_card_anywhere(*id),
+                    Target::Player(_) => None,
+                });
+                let pays = |mv: u32| theirs.is_some_and(|c| {
+                    let t = c.definition.cost.cmc();
+                    if ability.sac_other_mv == SacOtherMv::AboveTarget { mv > t } else { mv + 1 == t }
+                });
+                candidates.into_iter().filter(|id| pays(mv_of(id))).collect()
             };
             if candidates.len() < count {
                 return Err(GameError::SelectionRequirementViolated);
@@ -24558,7 +24590,7 @@ impl GameState {
             let others: Vec<CardId> = candidates.iter().copied().filter(|&id| id != card_id).collect();
             let auto_pool = if others.len() >= count { &others } else { &candidates };
             let auto_pick = |g: &Self, pool: &[CardId]| -> Vec<CardId> {
-                if floor.is_some() {
+                if ability.sac_other_mv == SacOtherMv::AboveTarget {
                     let mut by_mv = pool.to_vec();
                     by_mv.sort_by_key(|id| (mv_of(id), *id));
                     by_mv.truncate(count);

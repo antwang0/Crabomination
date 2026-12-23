@@ -4,7 +4,7 @@
 use crabomination::card::{CardDefinition, CardId, CounterType, CreatureType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
-use crabomination::effect::{Duration, Effect, PlayerRef, Selector, Value, ZoneDest};
+use crabomination::effect::{Duration, Effect, PlayerRef, Selector, Value};
 use crabomination::game::drain_stack;
 use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{GameAction, Target, TurnStep};
@@ -15,38 +15,6 @@ use super::cmdr_kit::*;
 
 const P1: CounterType = CounterType::PlusOnePlusOne;
 const M1: CounterType = CounterType::MinusOneMinusOne;
-
-/// Everyone passes until `seat`'s `step`.
-fn until(g: &mut GameState, seat: usize, step: TurnStep) {
-    for _ in 0..400 {
-        if g.active_player_idx == seat && g.step == step && g.stack.is_empty() {
-            return;
-        }
-        g.perform_action(GameAction::PassPriority).unwrap();
-    }
-    panic!("never reached seat {seat}'s {step:?}");
-}
-
-fn enters(g: &mut GameState, seat: usize, def: CardDefinition) -> CardId {
-    let id = bury(g, seat, def);
-    let enter = Effect::Move {
-        what: Selector::This,
-        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-    };
-    resolve(g, &enter, id, seat);
-    id
-}
-
-/// `effect` resolves with `source` as its source and `seat` as its controller.
-fn resolve(g: &mut GameState, effect: &Effect, source: CardId, seat: usize) {
-    let ev = g.resolve_effect(effect, &EffectContext::for_ability(source, seat, None)).unwrap();
-    g.dispatch_triggers_for_events(&ev);
-    drain_stack(g);
-}
-
-fn named(g: &GameState, name: &str) -> usize {
-    g.battlefield.iter().filter(|c| c.definition.name == name).count()
-}
 
 /// `seat` takes `what` for good.
 fn steal(g: &mut GameState, what: CardId, seat: usize) {
@@ -1945,4 +1913,24 @@ fn cr_602_2b_a_tapped_source_asks_nothing() {
         g.battlefield_find_mut(id).unwrap().tapped = true;
         assert!(g.perform_action(act).is_err() && g.pending_decision.is_none(), "{}", def().name);
     }
+}
+
+/// CR 601.2g — what the engine taps to pay for a spell asks its player nothing: under Black Market, Phyrexian
+/// Tower's sacrifice was asked and the cast went on without the answer.
+#[test]
+fn cr_601_2g_an_auto_tap_leaves_no_question_open() {
+    let mut g = pod(2);
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    ready(&mut g, 0, catalog::phyrexian_tower());
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::swamp());
+    }
+    let bears = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears())];
+    let market = hand(&mut g, 0, catalog::black_market());
+    let cast =
+        GameAction::CastSpell { card_id: market, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    assert!(g.pending_decision.is_none());
+    assert_eq!(bears.iter().filter(|&&b| on_board(&g, b)).count(), 1, "one paid for it");
 }
