@@ -386,11 +386,17 @@ client and upkeep items while the gates run. Tick a line here when it lands.
   read · [x] 8 all-out / walker attacks and every blocker offered · [x] 9 first strike, haste, token sacrifices, surveilled lands · [x] 10 flash
   timing, unplayed lands, auto-tap · [x] 11 `-wl`, FRA only · [x] 12 anchor margin 0.05 with exceptions (ON, ML_NOTES x64: FRA 52.5 / 51.6, SOS 52.4)
 - Rules: [x] 13 declarations first in duels, and one attack a step (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
-- Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [ ] 16 same 200 decks, fixed bot · [ ] 17
+- Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [x] 16 same 200 decks, fixed bot (ML_NOTES x65: 8 of 13 counted mistakes gone or nearly; leads below) · [ ] 17
   re-rate the FRA cards (proposal only)
 - Client: [x] 18 wrong / blocked actions · [x] 19 wrong state shown · [x] 20 keyboard and text · [x] 21 opponent strength (Easy / Medium / Hard;
   the gaps are not measured) · [x] 22 win chance on the game-over screen
 - Upkeep: [x] 23 four learners in one batched step (built: the same nets, not faster, taken out; ML_NOTES "x63: four members stacked") · [x] 24 two open PERF candidates (PERF `(-392)`, `(-393)`: cube -0.56 %) · [x] 25 suite on a full /tmp or a busy box
+
+Leads from item 16 (ML_NOTES x65), not started; each changes the gated bot, so together they want one no-loss gate:
+- `play_fixes::boost_leaves` misses a boost with a drawback (+1/-1, Undulating Witness): 119 activations in 600 games, none after blocks.
+- An untap rider counts as lasting when the creature is untapped, so the trick is thrown away after combat (10 of 13 such casts);
+  and a boost spell held past blocks is spent after combat for its +1/+1 counter (Charge the Sanctum, 20).
+- A turn that ends with mana and a castable card unused is as common as before (2.7 % of turns; finding 01): nothing aimed at it worked.
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 
@@ -410,7 +416,7 @@ A rollout answered the leftover slot with `AutoDecider`'s first legal target, so
 ours was priced with the second counter on whatever came first in play: with one creature of our own, always theirs. `-xs`
 (`MctsConfig::rollout_extra_slots`) answers as the bot does at the table. Gate x62 (ML_NOTES): 49.5 / 49.8, no loss; the
 client and the lobby play it (`with_extra_slots`). Owed: re-read those positions once flashback refuses a doubled target
-(`corpora/fra-sealed-2026-12-22/findings/10-rules.md`), and run the blunder set in the next bot gate.
+(`corpora/fra-sealed-2026-12-22/findings/10-rules.md`).
 ⚠ The first note here (2026-12-22) was wrong: training actors and rollout casts do **not** lose targets. The scored bot names
 every slot it wants; over 96 client-built FRA decks (11,520 games) the dry run declined 1,172 slots, all with only opposing
 creatures left. The scored bot *without* `target_eval` does aim such a slot at them when it is asked (a server seat): unread
