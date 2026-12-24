@@ -652,6 +652,32 @@ mod tests {
         }
     }
 
+    /// The bot plays the deck that is picked for it, against one the player
+    /// picked as against one they brought.
+    #[test]
+    fn a_duel_is_dealt_as_picked() {
+        let pool = CardPool::Modern;
+        let (kind, format) = (DeckKind::Sixty(pool), MatchFormat::Constructed(pool));
+        let [yours, theirs] = [1, 2].map(|i| &STOCK_DECKS[kind.field()[i]]);
+        let decks = with(&[(0, DeckChoice::Stock(kind.field()[1])), (1, DeckChoice::Stock(kind.field()[2]))]);
+        let fields = MenuFields { duel_decks: decks, ..Default::default() };
+        let names = |cards: &mut dyn Iterator<Item = &'static str>| {
+            let mut names: Vec<_> = cards.collect();
+            names.sort_unstable();
+            names
+        };
+        let list = |main: &[CardFactory]| names(&mut main.iter().map(|f| card_def(*f).name));
+        let dealt = |state: &GameState, seat: usize| {
+            names(&mut state.players[seat].library.iter().map(|c| c.definition.name))
+        };
+        let state = deal(&fields, format, None, Some("Ann")).state;
+        assert_eq!((dealt(&state, 0), dealt(&state, 1)), (list(&yours.main), list(&theirs.main)));
+        let hers = &STOCK_DECKS[kind.field()[0]];
+        let brought = ImportedDeck { name: "Hers".into(), main: hers.main.clone(), ..Default::default() };
+        let state = deal(&fields, format, Some(brought), Some("Ann")).state;
+        assert_eq!((dealt(&state, 0), dealt(&state, 1)), (list(&hers.main), list(&theirs.main)));
+    }
+
     /// A forty meets a forty of its own kind: a Reality Fracture list met
     /// Strixhaven decks once, and a Strixhaven or cube one a Modern deck.
     #[test]
