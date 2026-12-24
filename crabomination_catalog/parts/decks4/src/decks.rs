@@ -1718,3 +1718,6 @@ pub use restricted::*;
 #[path = "../../../src/sets/decks/alchemy_p.rs"]
 mod alchemy_p;
 pub use alchemy_p::*;
+#[path = "../../../src/sets/decks/playtest_c.rs"]
+mod playtest_c;
+pub use playtest_c::*;

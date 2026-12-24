@@ -310,6 +310,8 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     /// player's* pool, the textbook mana-adding ability that is not a mana
     /// ability (Spectral Searchlight's "choose a player" is no target).
     const REVIEWED_TARGETING_MANA: &[&str] = &[
+        // "Target player adds one mana of any color", beside a targeted exile.
+        "Color Pie",
         "Deathrite Shaman",
         // "Target player adds that much {C}" (Radiant Lotus's shape).
         "Jetfire, Ingenious Scientist",
@@ -348,6 +350,9 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     /// table, so it keeps the stack (INCOMPLETE_CARDS).
     const REVIEWED_ASKS_THE_TABLE: &[&str] = &["Rhystic Cave"];
 
+    /// Mana on a coin or a die: kept on the stack, so no payment counts on it.
+    const REVIEWED_CHANCE: &[&str] = &["Jack-in-the-Mox", "Mana Screw"];
+
     // Mana anywhere in the tree, not `effect_could_add_mana`: asked itself, a
     // wrapper it can't see (a `ChooseMode` around two snow taplands' colours,
     // Metalworker's reveal) read as "adds no mana" and passed (2026-12-24).
@@ -367,6 +372,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
             if REVIEWED_TARGETING_MANA.contains(&def.name)
                 || REVIEWED_LIBRARY_MANA.contains(&def.name)
                 || REVIEWED_ASKS_THE_TABLE.contains(&def.name)
+                || REVIEWED_CHANCE.contains(&def.name)
             {
                 hit.insert(def.name);
                 continue;
@@ -388,6 +394,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         .iter()
         .chain(REVIEWED_LIBRARY_MANA)
         .chain(REVIEWED_ASKS_THE_TABLE)
+        .chain(REVIEWED_CHANCE)
         .copied()
         .filter(|n| !hit.contains(n))
         .collect();

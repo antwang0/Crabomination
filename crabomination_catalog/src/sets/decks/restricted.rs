@@ -3,6 +3,7 @@
 
 use super::cmdr_kit::{card, creature, each, filtered, n, on, stat, tap_act, untap, you_cast, yours};
 use crate::card::{ActivatedAbility, CardDefinition, CardType, CreatureType as C, EventKind, EventScope, Keyword, Predicate, SelectionRequirement as R, Supertype};
+use crate::effect::shortcut::land_was_played;
 use crate::effect::{Effect, ManaPayload, PlayerRef, Selector, StaticEffect, Value};
 use crate::mana::{SpendRestriction, cost, g, generic, u, w};
 use crate::sets::enters_tapped;
@@ -25,7 +26,10 @@ pub fn fastbond() -> CardDefinition {
                 EventScope::YourControl,
                 Effect::DealDamage { to: Selector::You, amount: n(1) },
             ),
-            Predicate::ValueAtLeast(Value::LandsPlayedThisTurn(PlayerRef::You), n(2)),
+            Predicate::All(vec![
+                land_was_played(),
+                Predicate::ValueAtLeast(Value::LandsPlayedThisTurn(PlayerRef::You), n(2)),
+            ]),
         )],
         ..card("Fastbond", cost(&[g()]), CardType::Enchantment, Effect::Noop)
     }

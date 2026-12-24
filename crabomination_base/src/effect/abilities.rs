@@ -4868,6 +4868,9 @@ pub enum StaticEffect {
     /// turns are unaffected. Read where `extra_turns` is consumed (`stack.rs`'s
     /// turn advance), off printed statics.
     OpponentsSkipExtraTurns,
+    /// "Poison Tolerance +N" — the poison total that loses you the game is N
+    /// higher (CR 104.3d; Burn the Phyresis).
+    PoisonTolerance(u32),
     /// CR 614.10 — "if you would begin your turn while this is tapped, you may
     /// skip that turn instead. If you do, untap this" (Time Vault).
     MaySkipTurnToUntap,

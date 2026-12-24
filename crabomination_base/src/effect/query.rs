@@ -559,6 +559,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::DistinctManaValuesInHand(w0)
         | V::DistinctManaValuesInGraveyardMatching { who: w0, .. }
         | V::CommanderCastsFromCommandZone(w0)
+        | V::HighestCommanderTax(w0)
         | V::GreatestPowerControlled { who: w0 }
         | V::GreatestPowerControlledLookBack { who: w0 }
         | V::CommandersColorIdentityCount(w0)

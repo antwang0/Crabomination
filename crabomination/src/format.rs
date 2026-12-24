@@ -5,6 +5,7 @@
 
 use crate::fxhash::HashMap;
 
+use crate::ban_lists;
 use crate::card::{CardDefinition, CompanionRule, Supertype};
 use crate::mana::{ColorSet, ManaSymbol};
 
@@ -69,68 +70,18 @@ pub struct FormatRules {
     pub multiplayer_starting_life: Option<i32>,
 }
 
-/// Representative point-in-time ban lists, filtered to cards that could
-/// plausibly appear in the catalog. Not exhaustive — extend as the catalog
-/// grows.
-const MODERN_BANNED: &[&str] = &[
-    "Uro, Titan of Nature's Wrath", "Oko, Thief of Crowns", "Once Upon a Time",
-    "Hogaak, Arisen Necropolis", "Nadu, Winged Wisdom", "Birthing Pod",
-    "Blazing Shoal", "Bridge from Below", "Chrome Mox", "Dark Depths",
-    "Deathrite Shaman", "Dig Through Time", "Dread Return", "Glimpse of Nature",
-    "Hypergenesis", "Krark-Clan Ironworks", "Mental Misstep", "Mox Opal",
-    "Mystic Sanctuary", "Treasure Cruise", "Seething Song", "Second Sunrise",
-    "Sensei's Divining Top", "Simian Spirit Guide", "Skullclamp", "Summer Bloom",
-    "Tibalt's Trickery", "Umezawa's Jitte", "Up the Beanstalk", "Eye of Ugin",
-    "Arcum's Astrolabe", "Gitaxian Probe", "Golgari Grave-Troll",
-];
-const LEGACY_BANNED: &[&str] = &[
-    "Black Lotus", "Ancestral Recall", "Time Walk", "Timetwister",
-    "Mox Pearl", "Mox Sapphire", "Mox Jet", "Mox Ruby", "Mox Emerald",
-    "Treasure Cruise", "Dig Through Time", "Deathrite Shaman",
-    "Sensei's Divining Top", "Wrenn and Six", "Oko, Thief of Crowns",
-    "Expressive Iteration", "Mental Misstep", "Gitaxian Probe", "Skullclamp",
-    "Demonic Tutor", "Necropotence", "Frantic Search", "Windfall", "Channel",
-];
-const VINTAGE_RESTRICTED: &[&str] = &[
-    "Black Lotus", "Ancestral Recall", "Time Walk", "Timetwister",
-    "Mox Pearl", "Mox Sapphire", "Mox Jet", "Mox Ruby", "Mox Emerald",
-    "Demonic Tutor", "Brainstorm", "Ponder", "Treasure Cruise",
-    "Dig Through Time", "Chalice of the Void", "Channel", "Windfall",
-    "Necropotence", "Sol Ring", "Time Vault", "Trinisphere",
-    "Mystic Forge", "Karn, the Great Creator",
-];
-/// CR 903.5 — the Commander ban list, from Scryfall (`banned:commander`) on
-/// 2026-09-18, by *front-face* name (what a `CardDefinition` carries). The
-/// earlier "representative" list banned legal cards and missed Rofellos, the
-/// Commander demo's own commander.
-const COMMANDER_BANNED: &[&str] = &[
-    "Adriana's Valor", "Advantageous Proclamation", "Amulet of Quoz", "Ancestral Recall",
-    "Assemble the Rank and Vile", "Backup Plan", "Balance", "Black Lotus", "Brago's Favor",
-    "Bronze Tablet", "Channel", "Chaos Orb", "Cleanse", "Contract from Below", "Crusade",
-    "Darkpact", "Demonic Attorney", "Dockside Extortionist", "Double Stroke", "Echoing Boon",
-    "Emissary's Ploy", "Emrakul, the Aeons Torn", "Erayo, Soratami Ascendant", "Falling Star",
-    "Fastbond", "Flash", "Golos, Tireless Pilgrim", "Griselbrand", "Hired Heist",
-    "Hold the Perimeter", "Hullbreacher", "Hymn of the Wilds", "Immediate Action", "Imprison",
-    "Incendiary Dissent", "Invoke Prejudice", "Iona, Shield of Emeria", "Iterative Analysis",
-    "Jeweled Bird", "Jeweled Lotus", "Jihad", "Karakas", "Leovold, Emissary of Trest",
-    "Library of Alexandria", "Limited Resources", "Mana Crypt", "Mox Emerald", "Mox Jet",
-    "Mox Pearl", "Mox Ruby", "Mox Sapphire", "Muzzio's Preparations", "Nadu, Winged Wisdom",
-    "Natural Unity", "Paradox Engine", "Power Play", "Pradesh Gypsies", "Primeval Titan",
-    "Prophet of Kruphix", "Rebirth", "Recurring Nightmare", "Rofellos, Llanowar Emissary",
-    "Secret Summoning", "Secrets of Paradise", "Sentinel Dispatch", "Shahrazad",
-    "Sovereign's Realm", "Stone-Throwing Devils", "Summoner's Bond", "Sundering Titan",
-    "Sylvan Primordial", "Tempest Efreet", "Time Vault", "Time Walk", "Timmerian Fiends",
-    "Tinker", "Tolarian Academy", "Trade Secrets", "Unexpected Potential", "Upheaval",
-    "Weight Advantage", "Worldknit", "Yawgmoth's Bargain",
-];
-
 impl Format {
-    /// Cards banned outright in this format (representative list).
+    /// Cards banned outright in this format (CR 100.6). Brawl keeps
+    /// Commander's list: its own is Arena's.
     pub fn banned_cards(self) -> &'static [&'static str] {
         match self {
-            Format::Modern | Format::Pioneer | Format::Standard | Format::Pauper => MODERN_BANNED,
-            Format::Legacy => LEGACY_BANNED,
-            Format::Commander | Format::Brawl => COMMANDER_BANNED,
+            Format::Standard => ban_lists::STANDARD_BANNED,
+            Format::Pioneer => ban_lists::PIONEER_BANNED,
+            Format::Modern => ban_lists::MODERN_BANNED,
+            Format::Legacy => ban_lists::LEGACY_BANNED,
+            Format::Vintage => ban_lists::VINTAGE_BANNED,
+            Format::Pauper => ban_lists::PAUPER_BANNED,
+            Format::Commander | Format::Brawl => ban_lists::COMMANDER_BANNED,
             _ => &[],
         }
     }
@@ -138,7 +89,7 @@ impl Format {
     /// Cards restricted to one copy in this format (Vintage).
     pub fn restricted_cards(self) -> &'static [&'static str] {
         match self {
-            Format::Vintage => VINTAGE_RESTRICTED,
+            Format::Vintage => ban_lists::VINTAGE_RESTRICTED,
             _ => &[],
         }
     }
@@ -791,19 +742,20 @@ fn is_background(def: &CardDefinition) -> bool {
 /// CR 903.3 — may `def` be a commander on its own? Legendary and either a
 /// creature card (incl. creature only off the battlefield, CR 604.3), a
 /// Vehicle (Shorikai), or a Spacecraft with a power/toughness box (The
-/// Seriema); or it prints "can be your commander" (CR 903.3a, 113.6n). A
+/// Seriema); or it prints "can be your commander" (CR 903.3a, 113.6n),
+/// legendary or not (Lava, Axe). A
 /// CR 702.124k Background is legal only with its partner, which
 /// `validate_commander_deck` checks, not this.
 pub fn is_legal_commander(def: &CardDefinition) -> bool {
-    def.is_legendary()
-        && (def.is_creature()
-            // CR 604.3 — a card that is a creature while it isn't on the
-            // battlefield (Grist, the Hunger Tide) is a creature card in the
-            // command zone, where CR 903.3 judges it.
-            || def.creature_off_battlefield
-            || def.can_be_commander
-            || def.is_vehicle()
-            || is_spacecraft_with_pt(def))
+    def.can_be_commander
+        || def.is_legendary()
+            && (def.is_creature()
+                // CR 604.3 — a card that is a creature while it isn't on the
+                // battlefield (Grist, the Hunger Tide) is a creature card in
+                // the command zone, where CR 903.3 judges it.
+                || def.creature_off_battlefield
+                || def.is_vehicle()
+                || is_spacecraft_with_pt(def))
 }
 
 /// CR 903.3(c)'s qualifier — a Spacecraft "with one or more power/toughness

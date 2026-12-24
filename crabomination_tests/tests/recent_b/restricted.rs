@@ -114,9 +114,7 @@ fn jeweled_lotus_pays_for_a_commander_alone() {
     let cast = GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None };
     assert!(g.perform_action(cast.clone()).is_err());
     g.players[0].commanders.push(bear);
-    // Three of one color can't pay {1}{G} unless that color is green.
-    let green = g.players[0].mana_pool.total();
-    assert_eq!(green, 3);
+    assert_eq!(g.players[0].mana_pool.restricted_total(), 3);
 }
 
 /// The draws past the first of a draw step are Treasures; the draw step's own stands (CR 614.6).
@@ -184,7 +182,7 @@ fn goramou_brings_a_discarded_land_back() {
     enters(&mut g, 0, catalog::goramou_the_coral_taken());
     assert_eq!(named(&g, "Blood"), 1);
     let lands = [hand(&mut g, 0, catalog::forest()), hand(&mut g, 0, catalog::forest())];
-    script(&mut g, [DecisionAnswer::Cards(vec![lands[0]])]);
+    script(&mut g, [DecisionAnswer::Discard(lands.to_vec()), yes(), DecisionAnswer::Cards(vec![lands[0]])]);
     let source = bury(&mut g, 0, catalog::island());
     resolve(&mut g, &Effect::Discard { who: Selector::You, amount: Value::Const(2), random: false }, source, 0);
     assert_eq!(lands.iter().filter(|&&id| exiled(&g, id)).count(), 1);
@@ -242,17 +240,14 @@ fn case_of_the_lost_witness_hides_four_fblthps() {
     let library = g.players[0].library.iter().chain(g.players[0].hand.iter());
     assert_eq!(library.filter(|c| c.definition.name == "Fblthp, the Lost").count(), 4);
     assert_eq!(cards(&g, 0), 1);
-    end_step(&mut g, 0);
     let top = on_top(&mut g, 0, catalog::grizzly_bears());
     let play = |g: &mut GameState| cast_x(g, top, &[], None, None);
     assert!(!play(&mut g.clone()));
     ready(&mut g, 0, catalog::fblthp_the_lost());
-    end_step(&mut g, 0);
-    assert!(g.battlefield_find(case).is_some());
+    g.process_case_solves(&mut vec![]);
+    assert!(g.battlefield_find(case).unwrap().case_solved);
     g.step = TurnStep::PreCombatMain;
-    flood(&mut g, 0);
-    let from_top = GameAction::CastFromTopOfLibrary { target: None, additional_targets: vec![], mode: None, x_value: None };
-    assert!(g.perform_action(from_top).is_ok());
+    assert!(play(&mut g) && on_board(&g, top));
 }
 
 #[test]
@@ -298,7 +293,8 @@ fn forsaken_crossroads_untaps_on_the_draw() {
     for first in [0, 1] {
         let mut g = pod(2);
         g.starting_player = first;
-        script(&mut g, [DecisionAnswer::Color(Color::Green), yes()]);
+        let untap = (first == 1).then(|| yes());
+        script(&mut g, [DecisionAnswer::Color(Color::Green)].into_iter().chain(untap));
         let land = enters(&mut g, 0, catalog::forsaken_crossroads());
         assert_eq!(tapped(&g, land), first == 0);
     }

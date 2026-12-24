@@ -338,7 +338,7 @@ pub fn sword_of_dungeons_and_dragons() -> CardDefinition {
     let gold = Color::ALL.to_vec();
     let dragon = with_keywords(token("Dragon", 4, 4, gold, vec![C::Dragon]), &[Keyword::Flying]);
     let quest = Effect::RepeatWhile {
-        body: Box::new(seq(vec![mint(n(1), dragon), roll(20, vec![])])),
+        body: Box::new(seq(vec![mint(n(1), dragon), roll(20, vec![(1, 20, Effect::Noop)])])),
         again: Predicate::ValueAtLeast(Value::LastDieRoll, n(20)),
         max: 20,
     };
@@ -1122,7 +1122,7 @@ pub fn the_crafter() -> CardDefinition {
         ..Default::default()
     };
     CardDefinition {
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(yours(R::Artifact)),
         triggered_abilities: vec![etb(mint(n(2), scrap))],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Artifact, 1)),
@@ -1378,21 +1378,21 @@ pub fn chimney_goyf() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         dynamic_pt: Some(DynamicPt::DistinctTypesInAllGraveyards),
-        triggered_abilities: vec![on_dies(from_their_hand_to_top(1))],
+        triggered_abilities: vec![on_dies(target_player(R::OpponentPlayer, tops_from_hand(1)))],
         ..creature("Chimney Goyf", cost(&[generic(4), b()]), vec![C::Lhurgoyf, C::Imp], 0, 1)
     }
 }
 
-/// "target opponent puts [count] cards from their hand on top of their library".
-fn from_their_hand_to_top(count: i32) -> Effect {
-    target_player(R::OpponentPlayer, Effect::PutOnLibraryFromHand { who: PlayerRef::Target(0), count: n(count) })
+/// That player "puts [count] cards from their hand on top of their library".
+fn tops_from_hand(count: i32) -> Effect {
+    Effect::PutOnLibraryFromHand { who: PlayerRef::Target(0), count: n(count) }
 }
 
 /// Phyrexian Chimney Imp — {4}{B/P} 2/3 flier. Dies: target opponent puts two cards from their hand on top of their library.
 pub fn phyrexian_chimney_imp() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_dies(from_their_hand_to_top(2))],
+        triggered_abilities: vec![on_dies(target_player(R::OpponentPlayer, tops_from_hand(2)))],
         ..creature(
             "Phyrexian Chimney Imp",
             cost(&[generic(4), phyrexian(Color::Black)]),

@@ -153,6 +153,28 @@ fn banlist_and_restricted_list_enforced() {
     assert!(errs.iter().any(|e| matches!(e, DeckError::RestrictedCard { card_name, found: 2 } if *card_name == "Treasure Cruise")));
 }
 
+/// Each constructed format reads its own list: all four newer ones read Modern's once.
+#[test]
+fn every_format_has_its_own_ban_list() {
+    use crabomination::format::Format as F;
+    let formats = [F::Standard, F::Pioneer, F::Modern, F::Legacy, F::Vintage, F::Pauper, F::Commander];
+    // Which of them ban it.
+    let table: [(&str, [bool; 7]); 7] = [
+        ("Winota, Joiner of Forces", [false, true, false, false, false, false, false]),
+        ("Fury", [false, false, true, false, false, false, false]),
+        ("Balance", [false, false, false, true, false, false, true]),
+        ("Daze", [false, false, false, false, false, true, false]),
+        ("Shahrazad", [false, false, false, true, true, false, true]),
+        ("Vivi Ornitier", [true, false, false, false, false, false, false]),
+        ("Grizzly Bears", [false; 7]),
+    ];
+    for (name, banned) in table {
+        assert_eq!(formats.map(|f| f.banned_cards().contains(&name)), banned, "{name}");
+    }
+    assert!(F::Vintage.restricted_cards().contains(&"Balance"));
+    assert!(formats.iter().flat_map(|f| f.banned_cards()).all(|n| !n.contains('\n')), "a name wrapped by its generator");
+}
+
 // ── Companion deck restrictions (CR 702.139c) ─────────────────────────────
 
 use crabomination::format::companion_restriction_met;

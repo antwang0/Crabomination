@@ -3,13 +3,13 @@
 use super::alchemy_kit::{conjure, conjure_n, into_library, legend, on_the_draw, onto_battlefield, once_per_batch};
 use super::cmdr_kit::{
     arc, card, creature, each, filtered, gain, kind, may, mint, n, named, on,
-    only_if, put, seq, stat, subject, tap_act, theirs, yours,
+    only_if, put, seq, stat, subject, tap_act, theirs, when, yours,
 };
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CaseData, CounterType, CreatureType as C, EnchantmentSubtype,
     EventKind, EventScope, Keyword, Predicate, SelectionRequirement as R, Subtypes, Supertype,
 };
-use crate::effect::shortcut::etb;
+use crate::effect::shortcut::{choose_one_then, chosen_one, etb};
 use crate::effect::{DelayedTriggerKind, Effect, LibraryPosition, ManaPayload, PlayerRef, Selector, StaticEffect, ZoneDest};
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 use crate::sets::{enters_tapped, tap_add};
@@ -55,24 +55,28 @@ pub fn calmwater_mentor() -> CardDefinition {
 /// Goramou the Coral-Taken — {1}{R}{G} 3/4. Enters: a Blood. You discard land cards: you may exile one, which enters tapped at
 /// the next end step.
 pub fn goramou_the_coral_taken() -> CardDefinition {
-    let sink = seq(vec![
-        Effect::ClearLastMoved,
-        Effect::MoveChosen {
-            from: Selector::MatchingAmong { inner: arc(Selector::BoundTriggerBatch), filter: R::InYourGraveyard },
-            filter: Some(R::Land),
-            count: n(1),
-            up_to: true,
-            to: ZoneDest::Exile,
-        },
-        super::cmdr_kit::when(
-            Predicate::SelectorExists(Selector::LastMoved),
-            Effect::DelayUntilWithCapture {
-                kind: DelayedTriggerKind::NextEndStep,
-                capture: Selector::LastMoved,
-                body: Box::new(Effect::Move { what: Selector::Target(0), to: onto_battlefield(true) }),
-            },
+    let discarded = Selector::MatchingAmong {
+        inner: arc(Selector::BoundTriggerBatch),
+        filter: R::Land.and(R::InYourGraveyard),
+    };
+    let sink = when(
+        Predicate::SelectorExists(discarded.clone()),
+        may(
+            "Exile a land you discarded, to enter tapped at the next end step?",
+            choose_one_then(
+                discarded,
+                PlayerRef::You,
+                seq(vec![
+                    Effect::Exile { what: chosen_one() },
+                    Effect::DelayUntilWithCapture {
+                        kind: DelayedTriggerKind::NextEndStep,
+                        capture: chosen_one(),
+                        body: Box::new(Effect::Move { what: Selector::Target(0), to: onto_battlefield(true) }),
+                    },
+                ]),
+            ),
         ),
-    ]);
+    );
     CardDefinition {
         triggered_abilities: vec![
             etb(mint(n(1), crabomination_base::tokens::blood_token())),

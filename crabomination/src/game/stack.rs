@@ -9511,7 +9511,7 @@ impl GameState {
             // other loss.
             let decked = self.players[i].pending_deck_loss;
             let lost = (self.effective_life(i) <= 0 && !unlife(self))
-                || self.effective_poison(i) >= self.poison_loss_threshold(i)
+                || (self.effective_poison(i) >= 10 && self.effective_poison(i) >= self.poison_loss_threshold(i))
                 || lost_to_commander
                 || decked;
             // CR 104.3d — a player who can't lose (Angel's Grace, Platinum

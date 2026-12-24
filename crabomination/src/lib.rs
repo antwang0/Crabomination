@@ -17,6 +17,7 @@ pub mod catalog {
     pub use crate::card_registry::{all_known_factories, lookup_arc_by_name, lookup_by_name};
 }
 
+mod ban_lists;
 mod card_registry;
 pub mod audit;
 pub mod bracket;

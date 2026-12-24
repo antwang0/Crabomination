@@ -63,6 +63,23 @@ fn cr_509_1c_must_block_is_enforced() {
         .expect("forced block is legal");
 }
 
+/// CR 121.2 — a draw of three is three draws: a Notion Thief takes each, and
+/// a skipped one doesn't end the rest.
+#[test]
+fn cr_121_2_notion_thief_takes_each_card_of_a_larger_draw() {
+    use crabomination::effect::{Effect, Selector, Value};
+    let mut g = two_player_game();
+    let thief = g.add_card_to_battlefield(1, catalog::notion_thief());
+    for _ in 0..4 {
+        g.add_card_to_library(1, catalog::hill_giant());
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    let held = [g.players[0].hand.len(), g.players[1].hand.len()];
+    let ctx = crabomination::game::effects::EffectContext::for_ability(thief, 0, None);
+    g.resolve_effect(&Effect::Draw { who: Selector::You, amount: Value::Const(3) }, &ctx).unwrap();
+    assert_eq!([g.players[0].hand.len(), g.players[1].hand.len()], [held[0], held[1] + 3]);
+}
+
 /// CR 121.2a / 614 — Notion Thief redirects (replaces) the opponent's draw: the
 /// opponent's library is untouched and the thief's library loses the card.
 #[test]

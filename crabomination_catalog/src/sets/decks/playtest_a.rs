@@ -668,11 +668,14 @@ pub fn fear_of_fear_itself() -> CardDefinition {
 
 /// Super-Duper Death Ray — {2}{R} Instant. 4 damage to target creature, the excess to its controller.
 pub fn super_duper_death_ray() -> CardDefinition {
-    instant(
-        "Super-Duper Death Ray",
-        cost(&[generic(2), r()]),
-        Effect::DealDamageExcessToController { to: tgt(R::Creature), amount: n(4) },
-    )
+    CardDefinition {
+        keywords: vec![Keyword::Trample],
+        ..instant(
+            "Super-Duper Death Ray",
+            cost(&[generic(2), r()]),
+            Effect::DealDamageExcessToController { to: tgt(R::Creature), amount: n(4) },
+        )
+    }
 }
 
 /// Math is for Blockers — {4}{R}{R} Sorcery. No damage is prevented this turn; your creatures double strike, trample and
@@ -1627,7 +1630,7 @@ pub fn kamigawa_charm() -> CardDefinition {
 pub fn phyrexian_broodstar() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        affinity_filter: Some(kind(C::Phyrexian)),
+        affinity_filter: Some(yours(kind(C::Phyrexian))),
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
