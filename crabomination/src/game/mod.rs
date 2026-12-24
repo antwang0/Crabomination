@@ -12022,8 +12022,23 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == p && c.definition.is_land())
-            .filter(|c| self.permanent_has_land_type(c, land_type) || self.granted_by(&granters, c))
+            .filter(|c| {
+                self.permanent_has_land_type(c, land_type)
+                    || self.granted_by(&granters, c)
+                    || self.land_type_from_resolved(c, land_type)
+            })
             .count() as i32
+    }
+
+    /// A resolved effect that adds `land_type` to this one permanent (Eluge's
+    /// flooded lands, "it's an Island in addition to its other types").
+    fn land_type_from_resolved(&self, card: &CardInstance, land_type: crate::card::LandType) -> bool {
+        use crate::game::layers::{AffectedPermanents, Modification};
+        self.continuous_effects.has_family(mod_families::LAND_TYPE)
+            && self.continuous_effects.iter().any(|e| {
+                matches!(e.modification, Modification::AddLandType(t) if t == land_type)
+                    && matches!(&e.affected, AffectedPermanents::Specific(ids) if ids.contains(&card.id))
+            })
     }
 
     /// Whether a battlefield static's `EachPermanent` filter adds `land_type`
@@ -12032,7 +12047,7 @@ impl GameState {
     /// lands") reads the printed line inside the walk instead of re-entering
     /// it — unguarded, that was a stack overflow in pods (seed 29565).
     pub(crate) fn land_type_granted_to(&self, card: &CardInstance, land_type: crate::card::LandType) -> bool {
-        self.granted_by(&self.land_type_granters(land_type), card)
+        self.granted_by(&self.land_type_granters(land_type), card) || self.land_type_from_resolved(card, land_type)
     }
 
     /// [`Self::land_type_granted_to`] over granters the caller already holds
