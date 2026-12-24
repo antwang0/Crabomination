@@ -170,3 +170,32 @@ win chance per decision.
 
 Over 566 random decisions the client's move beat its best screened alternative by 2.0 +- 0.9 points, so the client's choices are sound on
 average: the gains above are in particular spots, not everywhere. Holding a castable creature costs about 0.4 points a game in all.
+
+## From reading 20 games by hand (2026-12-24)
+
+Twenty of the client's games read turn by turn: 6 of the 2026-12-22 corpus and 14 new ones by the bot now on `modern_decks`
+(`-pf-wl-anm5-ar`), recorded with the search's estimates. Every play that looked wrong was then looked for in all 600 recorded games and
+the new ones, and **played out**: 150-400 games from the position for the play and for the alternative, `modern_decks`' scored bot in both
+seats (the 32 landcycles with `corpus_regret`). Plus means the alternative wins more, in points of win chance each time.
+
+**Most plays that look wrong are not.** One habit clearly costs games, and it is rare.
+
+| # | Habit | The alternative, played out | How often | Verdict |
+|---|---|---|---|---|
+| 52 | Landcycles a card it could cast now or next turn (half of them Vinelasher Adept with five lands or more) | **+10 +- 6** (32) | 32 in 600 games; 3 in 15 new ones | **Fix it**: no landcycle on the search's list when one more land pays for the card, unless it fixes a colour (`decision_menu::hand_actions`; the rule bot already keeps to this, `cycling.rs`). Worth about 0.3 points a game to the old client. The three in the new games cost nothing (0, 0, -7.7) |
+| 53 | Surveillance Phantasm's "it can attack" ability used after combat, or not at all | +2.2 +- 1.9 (14) | 15 turns in 600 games | Cheap to add (offer it only before attackers), too rare to notice |
+| - | Ends the turn with Seed Suture (+1/+1 counter, 1 life, one mana, on a prepared creature) uncast and the mana unused | +0.2 +- 1.9 (38) | 124 turns in 600 games | No fix. ⚠ Read +2.9 +- 1.9 while the best of its targets was picked by the same playouts that priced it; the target was then fixed first |
+| - | Leaves the other prepared spells uncast (Peer Review, Vicious Verse, Omit Variables, Enroot, Soul Tether) | +1.1 +- 1.9 (41) | 149 turns in 600 games | No fix |
+| - | Attacks with more creatures where a smaller attack read better (the margin keeps the rule's attack) | -0.7 +- 9.0 (9) | 38 of 153 new attacks | No fix: single cases run from -21 to +23 |
+| - | Stays home on a winning board | -7.0 +- 6.2 (9) | 6 of 63 such turns | Staying home was right |
+| - | Attacks alone into a free block (mostly Blessed Ghoul) | -4.5 +- 3.9 (17) | 64 in 600 games | The attack was right |
+| - | Casts something else with Infinite Coursework in hand and a 4-power creature opposite | -1.0 +- 4.0 (18) | 20 of 58 turns | No fix |
+| - | Decks with 16 or fewer lands and landcyclers together | a land for the worst spell: -0.9 +- 2.1 (11 decks, 400 games a list) | 30 of 200 decks; they won 38 % | More lands don't mend them |
+
+**Seen, not priced:** the opponent the search imagines blocks just enough to live at 1 life and never puts two chump blockers before a
+trampler, so an attack can read far too well (one read 1.00, then 0.54 after the real blocks). On average the estimates hold (+0.1 +- 0.9
+from the main phase to the attack, 85 attacks), so this is rare. No bot pumps a creature to win a fight outside its own attack (about 8
+chances in 600 games).
+
+**Checked and fine:** Surveil's keeps and bins (2,775), enters-the-battlefield targets (66 played out, -0.01), Memory Trap's targets, free
+blocks declined (91 of 11,946), Jace left unused, landcycling a card that is out of reach (122 played out, the alternatives -2.0 +- 1.9).
