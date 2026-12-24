@@ -4075,7 +4075,13 @@ impl GameState {
         // per-object activation limits (CR 602.5f "only once each turn",
         // CR 702.177a exhaust's "activate only once") start over.
         let mut fold = None;
+        let mut sings = false;
         if let Some(c) = self.find_card_anywhere_mut(id) {
+            sings = c
+                .definition
+                .static_abilities
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::NoncreatureArtifactsLoseAbilities));
             fold = Some((c.owner, c.max_damage_from_single_source()));
             // All four are `CardCold` fields; clearing unconditionally would
             // unshare the group for every permanent that leaves the
@@ -4121,7 +4127,9 @@ impl GameState {
         {
             self.players[owner].greatest_hit_this_turn = hit;
         }
-        self.linger_artifact_song(id);
+        if sings {
+            self.linger_artifact_song(id);
+        }
         self.drop_self_scoped_effects(id);
         self.forget_object_registries(id);
         self.end_text_exchanges_on_leave(id);
