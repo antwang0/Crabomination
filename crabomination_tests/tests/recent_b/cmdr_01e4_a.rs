@@ -2872,7 +2872,7 @@ fn graceful_takedown_gangs_up() {
     g.perform_action(GameAction::CastSpell {
         card_id: takedown,
         target: Some(Target::Permanent(giant)),
-        additional_targets: vec![Target::Permanent(other)],
+        additional_targets: vec![Target::Permanent(other), Target::Permanent(enchanted)],
         mode: None,
         x_value: None,
     })

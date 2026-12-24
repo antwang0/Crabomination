@@ -156,6 +156,7 @@ mod put_from_hand;
 mod land_ramp;
 mod loyalty_crew;
 mod untap_ramp;
+mod alt_answer;
 mod graveyard_cast;
 mod helper_cast;
 mod hideaway;

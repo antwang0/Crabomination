@@ -1007,6 +1007,10 @@ Pod seeds 33760-33799; tests `recent_b::cmdr_dec24_c`, `game/live_mana.rs`. Not 
 - ✅ The Muckslinger Gang's +3/+3 off the battlefield (`game/off_board_pt.rs`); Talruum Piper lures fliers only (`StaticEffect::LuresOnly`).
 - 💡 **Three censuses, a minute or less each, kept in `scripts/`:** `payer_census.rs` puts every card with a mana ability on a board and holds what a hand can make of it against what a payment finds; `cost_census.rs` pays every
   cost (spells, abilities, alternative casts) off a filled pool and off lands; `nested_mana.rs` lists mana a mana ability hides. **⚠ A test or a census that asks a predicate about itself passes: ask the board.**
+- ✅ **CR 118.9 — a pod bot answers for an alternative cost** (`server/alt_answer.rs`): the stack responses paid mana only, so Fierce Guardianship (303 decks), Flawless Maneuver (266) and Deadly Rollick (339) sat in hand
+  beside the commander that frees them and Force of Will (175) was a five-mana spell. A pitched card is priced against the threat; a life-only cost (Snuff Out) is weighed on the main path. Swords to Plowshares and Path met no attacker either:
+  `pick_defensive_removal` read destroy and damage, not exile.
+- 💡 `scripts/unplayed_census.py BIN SEED GROUPS GAMES` lists the cards pod bots never play, by the share of their expected seatings (3 s a group at 30 games); `--dead` pools the abilities never activated.
 - **⚠ At the next net retrain** drop `weighs_mana_sources`' gate: a duel's bots still can't pay {C} or tap a Mox Amber for a colour.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-thirteenth, `01WRuXc3PT` routine) — printed "target" cards that chose on resolution; what a look shows
