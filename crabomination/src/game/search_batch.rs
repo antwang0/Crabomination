@@ -9,10 +9,9 @@ use super::GameState;
 use super::types::GameEvent;
 
 /// Where the running batch stands.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// No batch: each search is its own (the plain `Search` path).
-    #[default]
     Idle,
     /// A batch whose first pick hasn't searched yet.
     First,
@@ -24,26 +23,62 @@ enum Phase {
     Refused,
 }
 
-/// The running batch, and what a suspended pick leaves for its continuation.
+/// The running batch, and what a suspended pick leaves for its continuation:
+/// the [`Phase`] in the low bits and four flags, one byte in `GameState`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct SearchBatch {
-    phase: Phase,
-    /// Inside a `OneSearch`: an "up to N" in its body joins it.
-    one: bool,
-    /// A pick waits for its seat's answer; the continuation goes on from here.
-    waiting: bool,
-    /// That pick is an "up to N"'s, …
-    up_to: bool,
-    /// … and its seat found nothing more, which ends it.
-    declined: bool,
-}
+pub(crate) struct SearchBatch(u8);
+
+/// Inside a `OneSearch`: an "up to N" in its body joins it.
+const ONE: u8 = 1 << 3;
+/// A pick waits for its seat's answer; the continuation goes on from here.
+const WAITING: u8 = 1 << 4;
+/// That pick is an "up to N"'s, …
+const UP_TO: u8 = 1 << 5;
+/// … and its seat found nothing more, which ends it.
+const DECLINED: u8 = 1 << 6;
 
 impl SearchBatch {
+    fn new(phase: Phase, one: bool) -> Self {
+        let mut b = SearchBatch::default();
+        b.set_phase(phase);
+        b.set(ONE, one);
+        b
+    }
+
+    fn phase(self) -> Phase {
+        match self.0 & 7 {
+            0 => Phase::Idle,
+            1 => Phase::First,
+            2 => Phase::Searched,
+            3 => Phase::Shuffled,
+            _ => Phase::Refused,
+        }
+    }
+
+    fn set_phase(&mut self, phase: Phase) {
+        self.0 = self.0 & !7 | phase as u8;
+    }
+
+    fn is(self, flag: u8) -> bool {
+        self.0 & flag != 0
+    }
+
+    fn set(&mut self, flag: u8, on: bool) {
+        self.0 = if on { self.0 | flag } else { self.0 & !flag };
+    }
+
+    /// Clear [`DECLINED`], returning it.
+    fn take_declined(&mut self) -> bool {
+        let declined = self.is(DECLINED);
+        self.set(DECLINED, false);
+        declined
+    }
+
     /// The gate for one pick: `None` runs the usual checks (and then reports
     /// through [`SearchBatch::settle`]); `Some(go)` skips them, searching
     /// only when `go`.
     pub(crate) fn skip_gate(self) -> Option<bool> {
-        match self.phase {
+        match self.phase() {
             Phase::Idle | Phase::First => None,
             Phase::Searched | Phase::Shuffled => Some(true),
             Phase::Refused => Some(false),
@@ -52,8 +87,8 @@ impl SearchBatch {
 
     /// A gated pick searched (`ok`) or was refused.
     pub(crate) fn settle(&mut self, ok: bool) {
-        if self.phase == Phase::First {
-            self.phase = if ok { Phase::Searched } else { Phase::Refused };
+        if self.phase() == Phase::First {
+            self.set_phase(if ok { Phase::Searched } else { Phase::Refused });
         }
     }
 }
@@ -64,33 +99,38 @@ impl GameState {
     /// (`None` when joined), and whether the seat asked last declined.
     pub(crate) fn open_search_batch(&mut self, one: bool) -> (Option<SearchBatch>, bool) {
         let b = &mut self.search_batch;
-        if b.one && !one {
-            b.up_to = false;
-            return (None, std::mem::take(&mut b.declined));
+        if b.is(ONE) && !one {
+            b.set(UP_TO, false);
+            return (None, b.take_declined());
         }
-        if b.waiting {
-            b.waiting = false;
-            b.one = one;
+        if b.is(WAITING) {
+            b.set(WAITING, false);
+            b.set(ONE, one);
             // A `OneSearch` leaves the answer for the "up to N" it wraps.
-            let declined = !one && std::mem::take(&mut b.declined);
-            b.up_to &= one;
+            let declined = !one && b.take_declined();
+            if !one {
+                b.set(UP_TO, false);
+            }
             return (Some(SearchBatch::default()), declined);
         }
-        let outer = std::mem::replace(b, SearchBatch { phase: Phase::First, one, ..SearchBatch::default() });
+        let outer = std::mem::replace(b, SearchBatch::new(Phase::First, one));
         (Some(outer), false)
     }
 
     /// The running pick suspended: hold the batch for its continuation.
     pub(crate) fn hold_search_batch(&mut self, up_to: bool) {
-        self.search_batch.waiting = true;
-        self.search_batch.up_to |= up_to;
-        self.search_batch.one &= up_to;
+        self.search_batch.set(WAITING, true);
+        if up_to {
+            self.search_batch.set(UP_TO, true);
+        } else {
+            self.search_batch.set(ONE, false);
+        }
     }
 
     /// The seat a pick waited for found nothing.
     pub(crate) fn note_search_declined(&mut self) {
         let b = &mut self.search_batch;
-        b.declined = b.waiting && b.up_to;
+        b.set(DECLINED, b.is(WAITING) && b.is(UP_TO));
     }
 
     /// CR 701.23 — a searched library is shuffled whether or not anything was
@@ -98,7 +138,7 @@ impl GameState {
     /// them on top" (Goblin Recruiter) — a later pick's shuffle would bury the
     /// earlier ones.
     pub(crate) fn shuffle_searched_library(&mut self, seat: usize, to_top: bool, events: &mut Vec<GameEvent>) {
-        match self.search_batch.phase {
+        match self.search_batch.phase() {
             Phase::Shuffled => {
                 if !to_top {
                     self.shuffle_library_quietly(seat);
@@ -106,7 +146,7 @@ impl GameState {
                 return;
             }
             Phase::Idle => {}
-            _ => self.search_batch.phase = Phase::Shuffled,
+            _ => self.search_batch.set_phase(Phase::Shuffled),
         }
         self.shuffle_library(seat, events);
     }

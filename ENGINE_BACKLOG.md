@@ -2155,6 +2155,8 @@ Pod seeds 33880-33919; tests `recent_b::alchemy_{k,l,m}`. 145 cards (nine more a
 - ✅ Single cards: Sarkhan, the Dragonspeaker stayed a planeswalker as a Dragon; Liliana, Untouched by Death reached only the Zombies already dead; Roving Actuator ignored Void; Tomb Hex asked for a land still in play; Valkyrie's Call gave a flying counter; Huatli stopped five creatures at most; three "{2}: Sacrifice this" were costs; Charitable Levy; seven "create two" were two creations.
 - 📐 Gates: `structural_audit::{a_removal_pays_last_and_one_search_is_one, a_back_face_without_a_cost_has_its_colour}`.
 - 💡 Bot: an ability with "blight X" is asked about at each mana value it can reach (`generic_sink`).
+- ✅ A series listed a player's deck in the order of its shuffled library (one lobby test in fifteen failed on it).
+- **Gates** (the two-hundred-nineteenth and -twentieth merged): `crabomination_tests` 31,406 / 0 strict, goldens unchanged; the other crates 2,053 run, two failures (eight bytes too many in `GameState`, a Modern deck with The One Ring, banned since the exact lists) fixed and their neighbours re-run, 64 / 0. Release-fast builds; `--bench` 194,086, 0 stalls, `determinism ok`. Pods 33880-33901, ~27,000 games, 2-8 seats, the new cards or the whole unseated catalog dealt in (`CRAB_POD_SALT=45`), one block conceding: 0 panics, 0 stalls, 0 caps, two draws (both players dead at once). ⚠ Not run: clippy, the client, the precon long pole.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-seventeenth, `01WRuXc44T` routine) — specialize, heist, prismatic, incorporate; ~275 more of Arena's cards
 
