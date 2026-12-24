@@ -12687,18 +12687,19 @@ impl GameState {
                 let mut shared: Vec<crate::card::Keyword> = Vec::new();
                 for id in &mine {
                     let Some(cp) = self.computed_permanent(*id) else { continue };
-                    // "Landwalk" and "protection" name a family; every other entry is itself.
-                    shared.extend(cp.keywords().iter().filter(|k| {
-                        keywords.iter().any(|w| match w {
+                    for k in cp.keywords().iter() {
+                        // "Landwalk" and "protection" name a family; every other entry is itself.
+                        let listed = keywords.iter().any(|w| match w {
                             crate::card::Keyword::Landwalk(_) | crate::card::Keyword::ProtectionFromEverything => {
                                 k.answers_listed(w)
                             }
-                            _ => k == &w,
-                        })
-                    }).cloned());
+                            _ => k == w,
+                        });
+                        if listed && !shared.contains(k) {
+                            shared.push(k.clone());
+                        }
+                    }
                 }
-                shared.sort_by_key(|k| keywords.iter().position(|w| k.answers_listed(w)));
-                shared.dedup();
                 for id in mine {
                     for kw in &shared {
                         self.grant_keyword_eot(id, kw.clone());
@@ -46824,10 +46825,11 @@ impl GameState {
             Effect::BottomInsteadAfterGrantedCast { what } => {
                 for ent in self.resolve_selector(what, ctx) {
                     let (EntityRef::Card(cid) | EntityRef::Permanent(cid)) = ent else { continue };
-                    if let Some(card) = self.find_card_anywhere_mut(cid)
-                        && let Some(perm) = card.may_play_until.as_mut()
-                    {
-                        perm.bottom_after = true;
+                    let Some(card) = self.find_card_anywhere_mut(cid) else { continue };
+                    match card.may_play_until.as_mut() {
+                        Some(perm) => perm.bottom_after = true,
+                        // Cast at once, with no grant to carry it (Kylox's Voltstrider).
+                        None => card.bottom_on_leave_stack = true,
                     }
                 }
                 Ok(())

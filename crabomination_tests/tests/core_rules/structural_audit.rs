@@ -857,7 +857,6 @@ fn no_shipped_card_nests_two_answer_log_arms() {
         "Reckless Detective: MaySacrifice > MayDiscard",
         "Rottenmouth Viper: MaySacrifice > MayDiscard",
         "Sail into the West: Vote > MayDoBy",
-        "Skirk Drill Sergeant: MayPay > RevealTopMayPutOntoBattlefield",
         // Rottenmouth Viper's shape: the discard offer is the declined
         // sacrifice's `else_`, its last act.
         "Vision of Love: MaySacrifice > MayDiscard",

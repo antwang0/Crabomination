@@ -15991,7 +15991,7 @@ impl GameState {
         // cast, the grant (and its miracle alt-cost) is consumed.
         let locks_further_casts = card.may_play_until.is_some_and(|m| m.locks_further_casts);
         let played_this_way = card.may_play_until.is_some();
-        let bottom_after = card.may_play_until.is_some_and(|m| m.bottom_after);
+        let bottom_after = card.may_play_until.map_or(card.bottom_on_leave_stack, |m| m.bottom_after);
         // Kaldring — "if you do, it enters tapped": the resolving permanent
         // reads the same set Edgar's graveyard casts fill.
         if card.may_play_until.is_some_and(|m| m.enters_tapped) {

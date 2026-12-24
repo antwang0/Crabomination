@@ -159,6 +159,13 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 duration: Duration::EndOfTurn,
             }));
         }),
+        ("Bottomless Pool // Locker Room", |d| {
+            // "Whenever one or more creatures … deal combat damage": each combat, not once a turn.
+            if let Some(room) = &mut d.room {
+                let hit = &mut room.right.triggered_abilities[0].event;
+                (hit.once_per_turn, hit.once_per_batch) = (false, true);
+            }
+        }),
         ("Brightglass Gearhulk", |d| {
             let small = R::ManaValueAtMost(1).and(R::Artifact.or(R::Creature).or(R::Enchantment));
             d.triggered_abilities[0].effect = Effect::SearchUpToN {
@@ -166,13 +173,6 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 filter: small,
                 to: ZoneDest::Hand(PlayerRef::You),
                 count: Value::Const(2),
-            }
-        }),
-        ("Bottomless Pool // Locker Room", |d| {
-            // "Whenever one or more creatures … deal combat damage": each combat, not once a turn.
-            if let Some(room) = &mut d.room {
-                let hit = &mut room.right.triggered_abilities[0].event;
-                (hit.once_per_turn, hit.once_per_batch) = (false, true);
             }
         }),
         ("Broodstar", own_affinity),

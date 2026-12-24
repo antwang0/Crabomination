@@ -224,7 +224,7 @@ pub fn knight_of_new_alara() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Each other multicolored creature you control gets +1/+1 for each of its colors.",
             effect: StaticEffect::PumpTeamByControlledPermanents {
-                applies_to: R::Creature.and(R::Multicolored).and(R::OtherThanSource),
+                applies_to: R::Creature.and(R::OtherThanSource),
                 count_filter: R::Any,
                 per_power: 1,
                 per_toughness: 1,

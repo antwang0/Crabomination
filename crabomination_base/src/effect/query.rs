@@ -289,6 +289,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::OpponentsWithHandSizeAtMost(_)
         | V::OpponentsBelowHalfStartingLife
         | V::SourceActivationsThisTurn
+        | V::SourceResolutionsThisTurn
         | V::OpponentsWithHandSizeAtLeast(_)
         | V::OpponentsWithCardsInLibrary
         | V::PlayersWithGreaterTally(_)

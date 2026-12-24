@@ -2430,6 +2430,10 @@ impl GameState {
                 .into_iter()
                 .filter(|&o| self.players[o].hand.len() <= *n as usize)
                 .count() as i32,
+            Value::SourceResolutionsThisTurn => ctx
+                .source
+                .and_then(|id| self.ability_resolutions_this_turn.get(&id))
+                .map_or(0, |n| *n as i32),
             Value::SourceActivationsThisTurn => ctx
                 .source
                 .and_then(|s| self.battlefield_find(s))

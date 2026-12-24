@@ -37561,6 +37561,7 @@ mod tests {
                 "Induce Despair",
                 "Irradiate",
                 "Leeching Bite",
+                "Martial Glory",
                 "Nightmarish End",
                 "Rookie Mistake",
                 "Schismotivate",

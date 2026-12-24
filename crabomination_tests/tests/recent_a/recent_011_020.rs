@@ -756,6 +756,8 @@ mod recent17 {
         let mut g = two_player_game();
         let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // 2/2
         let id = g.add_card_to_battlefield(0, catalog::affectionate_indrik()); // 4/4
+        // "You may have it fight."
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
         g.fire_self_etb_triggers(id, 0);
         drain_stack(&mut g);
         assert!(g.battlefield_find(victim).is_none(), "2/2 died to the 4/4's fight");

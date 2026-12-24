@@ -286,7 +286,7 @@ pub fn reward_the_faithful() -> CardDefinition {
         "Reward the Faithful",
         cost(&[w()]),
         Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Player,
             effect: Box::new(Effect::GainLife {

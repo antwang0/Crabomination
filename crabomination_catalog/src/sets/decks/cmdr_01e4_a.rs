@@ -9840,19 +9840,22 @@ pub fn ethereal_ambush() -> CardDefinition {
 }
 
 /// Bronze Cudgels — {1} Equipment. {2}: until end of turn, equipped creature
-/// gets +X/+0, X the number of times this ability has resolved this turn
-/// (read as activations: this one included, so the first gives +1). Equip {1}.
+/// gets +X/+0, X the number of times this ability has resolved this turn, this
+/// one included. Equip {1}.
 pub fn bronze_cudgels() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            max_activations_per_turn: Some(u32::MAX),
-            effect: Effect::PumpPT {
-                what: Selector::attached_to(Selector::This),
-                power: Value::SourceActivationsThisTurn,
-                toughness: Value::ZERO,
-                duration: Duration::EndOfTurn,
-            },
+            effect: Effect::Seq(vec![
+                // Tallies this resolution.
+                Effect::NthResolutionThisTurn { branches: vec![] },
+                Effect::PumpPT {
+                    what: Selector::attached_to(Selector::This),
+                    power: Value::SourceResolutionsThisTurn,
+                    toughness: Value::ZERO,
+                    duration: Duration::EndOfTurn,
+                },
+            ]),
             ..Default::default()
         }],
         ..equipment("Bronze Cudgels", cost(&[generic(1)]), cost(&[generic(1)]), EquipBonus::default())

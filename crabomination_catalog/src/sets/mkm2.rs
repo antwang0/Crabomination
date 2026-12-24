@@ -1129,15 +1129,18 @@ pub fn kyloxs_voltstrider() -> CardDefinition {
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
             },
             PlayerRef::You,
-            // Its own cost is paid: the printed line has no "without paying".
-            Effect::CastWithoutPayingImmediate {
-                what: crate::effect::shortcut::chosen_one(),
-                source_zone: crate::card::Zone::Exile,
-                exile_after: false,
-                copy: false,
-                reduce_generic: 0,
-                pay_own_cost: true,
-            },
+            Effect::Seq(vec![
+                Effect::BottomInsteadAfterGrantedCast { what: crate::effect::shortcut::chosen_one() },
+                // Its own cost is paid: the printed line has no "without paying".
+                Effect::CastWithoutPayingImmediate {
+                    what: crate::effect::shortcut::chosen_one(),
+                    source_zone: crate::card::Zone::Exile,
+                    exile_after: false,
+                    copy: false,
+                    reduce_generic: 0,
+                    pay_own_cost: true,
+                },
+            ]),
         ))],
         ..Default::default()
     }

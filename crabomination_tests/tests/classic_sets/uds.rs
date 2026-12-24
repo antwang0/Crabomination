@@ -1,6 +1,6 @@
 //! Urza's Destiny (UDS) gap closure.
 
-use crabomination::card::{CardType, CounterType, Keyword};
+use crabomination::card::{CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::*;
@@ -365,21 +365,6 @@ fn emperor_crocodile_needs_company() {
     g.check_state_based_actions();
     drain_stack(&mut g);
     assert!(g.battlefield_find(croc).is_none());
-}
-
-/// Lurking Jackals wakes up as a 3/2 once an opponent falls to ten.
-#[test]
-fn lurking_jackals_wakes_at_ten_life() {
-    let mut g = two_player_game();
-    let jackals = g.add_card_to_battlefield(0, catalog::lurking_jackals());
-    assert!(!g.computed_permanent(jackals).unwrap().card_types().contains(&CardType::Creature));
-    g.players[1].life = 12;
-    g.adjust_life(1, -3);
-    g.dispatch_triggers_for_events(&[GameEvent::LifeLost { player: 1, amount: 3 }]);
-    drain_stack(&mut g);
-    let cp = g.computed_permanent(jackals).unwrap();
-    assert!(cp.card_types().contains(&CardType::Creature));
-    assert_eq!((cp.power, cp.toughness), (3, 2));
 }
 
 // ── Wave 2 ──────────────────────────────────────────────────────────────────

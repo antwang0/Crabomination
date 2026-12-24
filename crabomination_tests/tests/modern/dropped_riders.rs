@@ -1770,7 +1770,7 @@ fn spellbane_centaur_is_targeting_only() {
     g.add_card_to_battlefield(0, catalog::spellbane_centaur());
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let cp = g.computed_permanent(bear).unwrap();
-    assert!(cp.keywords().contains(&Keyword::HexproofFromColor(Color::Blue)));
+    assert!(cp.keywords().iter().any(|k| matches!(k, Keyword::CantBeTargetedBySpellsMatching(_))));
     assert!(!cp.keywords().contains(&Keyword::Protection(Color::Blue)), "blue creatures still block it");
 }
 

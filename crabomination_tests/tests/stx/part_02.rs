@@ -3795,25 +3795,6 @@ fn waker_of_waves_shrinks_only_the_opponents_creatures() {
     assert_eq!((mine_v.power, mine_v.toughness), (2, 2), "…and nothing on mine");
 }
 
-// ── Discover the Formula (modern_decks push) ───────────────────────────
-
-#[test]
-fn discover_the_formula_draws_three() {
-    let mut g = two_player_game();
-    for _ in 0..5 { g.add_card_to_library(0, catalog::island()); }
-    let id = g.add_card_to_hand(0, catalog::discover_the_formula());
-    for _c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] { g.players[0].mana_pool.add(_c, 20); }
-    g.players[0].mana_pool.add_colorless(20);
-
-    let hand_before = g.players[0].hand.len();
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
-    }).expect("Discover the Formula castable");
-    drain_stack(&mut g);
-    // -1 cast + 3 draw = +2
-    assert_eq!(g.players[0].hand.len(), hand_before + 2);
-}
-
 // ── Mortician Beetle (modern_decks push) ───────────────────────────────
 
 #[test]

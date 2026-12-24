@@ -747,6 +747,9 @@ pub enum Value {
     /// turn — the ability must record its uses (`max_activations_per_turn`;
     /// Dragon Whelp's uncapped `Some(u32::MAX)`).
     SourceActivationsThisTurn,
+    /// "The number of times this ability has resolved this turn", tallied by an
+    /// `Effect::NthResolutionThisTurn` earlier in the body (Bronze Cudgels).
+    SourceResolutionsThisTurn,
     /// Opponents of the controller holding at least N cards (Wolfcaller's
     /// Howl).
     OpponentsWithHandSizeAtLeast(u32),
@@ -9885,6 +9888,7 @@ pub enum Effect {
     LockSpellsAfterGrantedCast { what: Selector },
     /// After `GrantMayPlay`: a spell cast through it goes to the library bottom
     /// instead of the graveyard (Quintorius, Loremaster).
+    /// With no grant it marks the card itself, for a cast that follows at once.
     BottomInsteadAfterGrantedCast { what: Selector },
     /// After `GrantMayPlay`: what is played through it enters tapped (Kaldring,
     /// the Rimestaff; CR 614.1c).

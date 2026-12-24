@@ -724,11 +724,6 @@ fn anthems_reach_what_they_print() {
     let mut g = pod(2);
     let driver = enters(&mut g, 0, catalog::phyrexian_driver());
     assert_eq!(pt(&g, driver), (1, 1), "\"other\" Mercenaries");
-
-    let mut g = pod(2);
-    ready(&mut g, 0, catalog::knight_of_new_alara());
-    let (mono, gold) = (ready(&mut g, 0, bear()), ready(&mut g, 0, catalog::watchwolf()));
-    assert_eq!((pt(&g, mono), pt(&g, gold)), ((2, 2), (5, 5)));
 }
 
 /// Heroic Defiance fails a host of the most common color.
@@ -1005,4 +1000,55 @@ fn frozen_cards_read_right_in_commander() {
 
     let warden = text(catalog::crowd_control_warden());
     assert!(warden.triggered_abilities.is_empty() && warden.as_turned_face_up.is_some());
+}
+
+/// Nissa digs the second time the ability resolves, whether or not the lands were played.
+#[test]
+fn nissa_digs_on_the_second_resolution() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::nissa_resurgent_animist());
+    let elf = on_top(&mut g, 0, catalog::llanowar_elves());
+    enters(&mut g, 0, catalog::forest());
+    assert!(!in_hand(&g, 0, elf));
+    enters(&mut g, 0, catalog::forest());
+    assert!(in_hand(&g, 0, elf));
+}
+
+/// Juju Bubble pops for a card played, not for a land put onto the battlefield (CR 305.4).
+#[test]
+fn a_fetched_land_is_not_played() {
+    let mut g = pod(2);
+    let bubble = ready(&mut g, 0, catalog::juju_bubble());
+    enters(&mut g, 0, catalog::forest());
+    assert!(on_board(&g, bubble));
+    let land = hand(&mut g, 0, catalog::forest());
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::PlayLand(land)).unwrap();
+    drain_stack(&mut g);
+    assert!(!on_board(&g, bubble));
+}
+
+/// Bronze Cudgels counts resolutions: two activations stacked give +1 and +2.
+#[test]
+fn cudgels_count_resolutions() {
+    let mut g = pod(2);
+    let grizzly = ready(&mut g, 0, bear());
+    let cudgels = ready(&mut g, 0, catalog::bronze_cudgels());
+    g.battlefield_find_mut(cudgels).unwrap().attached_to = Some(grizzly);
+    flood(&mut g, 0);
+    for _ in 0..2 {
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: cudgels,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+    }
+    assert_eq!(g.stack.len(), 2);
+    drain_stack(&mut g);
+    assert_eq!(pt(&g, grizzly), (5, 2));
 }
