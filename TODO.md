@@ -341,7 +341,7 @@ Leads from x67's play-outs, not started:
 - **Seats without the play fixes:** the client's Medium (+1.9 +- 0.9 SOS, +0.5 +- 0.8 FRA with them), every Commander pod (one seat 28.5 % where 25 is even, four
   decks only: needs a wider check), and the seats on plain `HeuristicBot::new()`: restored games, Watch, the server's `run_bot_match`.
 - **Going first** is worth 45-48 % to the search and 51 % to the rule bot on the same pairings. Not explained.
-- **An untargeted team pump** isn't cast after blocks.
+- **An untargeted team pump** isn't cast after blocks: written, off (`+pf:team`, x76).
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 
