@@ -38,7 +38,7 @@ OFF_STACK = "OPEN: an opponent named for a cost or a state-based action, or befo
 REVIEWED = {
     "roll_one_die": RANDOM,
     "choose_seat_at_once": OFF_STACK,
-    "ChooseModeNotLastCombat": "`unchosen_trigger_ask` parks a prompting seat's before this runs",
+    "ChooseUnchosenMode": "`unchosen_trigger_ask` parks a prompting seat's before this runs",
     "ChooseSector": "no Commander card (Space Beleren)",
 }
 

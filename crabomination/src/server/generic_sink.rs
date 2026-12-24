@@ -76,6 +76,7 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
                 && ab.sac_other_filter.is_none()
                 && ab.tap_others_cost.is_none()
                 && ab.tap_n_filter.is_none()
+                && !ab.return_self_cost
             {
                 continue;
             }
@@ -303,6 +304,26 @@ mod tests {
             "got {got:?}"
         );
         let _ = bears;
+    }
+
+    /// CR 701.68 — "Blight X, return this to your hand" (Blighted Nightmare):
+    /// a wall soaks the counters for the Dreadmaw in the graveyard.
+    #[test]
+    fn blight_x_pays_for_the_best_card_it_reaches() {
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        let dream = g.add_card_to_battlefield(0, crate::catalog::blighted_nightmare());
+        g.add_card_to_battlefield(0, crate::catalog::wall_of_stone());
+        g.add_card_to_graveyard(0, crate::catalog::grizzly_bears());
+        let maw = g.add_card_to_graveyard(0, crate::catalog::colossal_dreadmaw());
+        let got = pick_generic_ability(&g, 0, &EvalWeights::default());
+        assert!(
+            matches!(&got, Some(GameAction::ActivateAbility { card_id, x_value: Some(6), target: Some(Target::Permanent(t)), .. })
+                if *card_id == dream && *t == maw),
+            "got {got:?}"
+        );
     }
 
     /// CR 601.2c — "{X}{X}{R}, {T}, sacrifice: destroy X target lands"
