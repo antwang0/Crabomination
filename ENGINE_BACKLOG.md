@@ -944,12 +944,21 @@ Pod seeds 33680-33719; tests `recent_b::cmdr_dec24_a`.
 - ✅ **CR 706 — a stored die result is a roll** (`announce_roll`, `Value::LastRollDice`); Resolute Veggiesaur triggers once a roll.
 - ✅ Cards: Stick, Daredevil, Farsight Mask, Slagstone Refinery, Power Depot (none could fire); Winter's Chill (this combat), Tranquil Frillback (one trigger, up to X modes), Simic Guildmage (`ReattachAuraSameController`), Firestorm
   Phoenix (`SelfDiesToHandLocked`), Emblazoned Golem (five one-pip kicker options), Stolen Uniform and Ogre Geargrabber (`unattach_as_control_is_lost`). A bot pays the *most* kicker options it can, not the highest index.
+- ✅ **CR 509.1c — two bot creatures that must block a menace attacker block it together** (`gang_for_obliged`; each alone found nothing to block, and the empty declaration was refused: a person-fuzz `REJECT`).
+- ✅ Pod bots: a "discard any number" parts with the lands past the seventh (`game/surplus_discard.rs`; none before).
+- ✅ **CR 509.1c — a bot choosing another seat's blocks** (Invasion Plans, Master Warcraft) meets what that seat owes; a "must be blocked if able" attacker left alone sank the declaration.
+- ✅ **CR 107.3a — the X a person is offered** was about 1,023 when the activation also asks for a sacrifice (Fiend Artisan): that ask came before the mana, and the probe read it as paid (`x_prompt.rs`).
 - ✅ Pod bots: "tap target creature" on an attack aims at the attacked player's untapped blockers (`game/attack_clear.rs`); a trigger passes over a target the seat's own stack already takes away (`game/spoken_for.rs`).
 - 💡 **`scripts/inert_census.rs` has five relations over the whole catalog, 30-100 s each** (copy it to `crabomination_tests/examples/`, build release-fast, delete it after): `TRIG=1` (never fires / changes nothing), `KILL=1` (works
-  only if the opponent survives), `AIM=1` (same event from another opponent), `SUM=1` (two opponents at once against apart), `PAIR=1` (a second copy adds nothing). `TRIG` and `KILL` paid. `PAIR` was read for a fifteenth of the
-  catalog only: **the next census to run.**
+  only if the opponent survives), `AIM=1` (same event from another opponent), `SUM=1` (two opponents at once against apart), `PAIR=1` (a second copy adds nothing). `TRIG` and `KILL` paid; `AIM`, `SUM`
+  and `PAIR` read out (181 `PAIR` rows, one bug: Charismatic Conqueror, whose second copy makes its Vampire off a permanent the first got tapped).
 - **Released, not built:** Guardian Angel's rider (a player-hosted ability), Lightning Storm (an ability of a stack item), Glamerdye / Sleight of Mind / Magical Hack on a spell, Kor Dirge's bot pick.
 - **OPEN:** INCOMPLETE_CARDS' last list.
+
+### The Commander NEXT's lines 3λ′ and 5ν′ as `01WRuXc2M3` (two-hundred-twelfth) found them (moved verbatim, 2026-12-24)
+
+3λ′. **Two-hundred-tenth (`01WRuXc5VV`): stickers are one subsystem (CR 123), and a person picks what a cost is paid with.** Every Commander-legal card Scryfall lists is in. **⚠ `set_definition` re-applies a card's stickers; `CardDefinition::unstickered` is what is under them.** **⚠ A cost that picks objects ends in `pays_with` / `person_pays_with`** (flashback, alternative and activation costs took the cheapest without asking a person; a flashback X paid only by an additional cost was 0 for people and bots). **⚠ "An opponent gains .." with `PlayerRef::HostileOpponent` asks a person once a resolution: list a new effect in `name_the_opponent`.** 💡 `meta_sweep paid` finds a cost that doesn't ask, `meta_sweep singled` anything taken from a person without a question (both read out). **⚠ `Move` of a `Selector::Take` asks by itself (`person_takes`); a new verb over one joins it there. ⚠ A mana source that costs a creature ranks last in `mana_source_cost_rank`: give a new odd cost its rank.** **Best next moves:** which creature a person's forced payment gives up, the ~65 🟡 rows of INCOMPLETE_CARDS (seated ones first: Winter's Chill, Resolute Veggiesaur, Vaevictis, Tranquil Frillback), the stickers' OPEN row, then `meta_sweep` relations and pods with persons.
+5ν′. **Gates (two-hundred-thirteenth, `01WRuXc3PT`):** integration suite 30,866 / 0 / 1 strict, goldens hold; `--bench` 194,080, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146 as before; callgrind -0.23 % fixed, -0.12 % cube. Pods 33720-33731, 2,260 games, 2-8 seats, plain / concede / persons with fuzz: **0 panics, 0 stalls**, one legal draw, no `REJECT`. The client typechecks. Next seed: claim past 33759. (The two-hundred-eleventh's: ENGINE_BACKLOG.)
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-fourteenth, `01WRuXc4hV` routine) — the auto-payer counts mana; mana abilities behind another effect; the admitted approximations
 
