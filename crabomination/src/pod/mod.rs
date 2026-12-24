@@ -39164,11 +39164,12 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                     .filter(|p| p.controller == seat)
                     .flat_map(|p| p.definition.triggered_abilities.iter())
                     .filter(|tr| {
-                        // Picked among them (`choose_one_then`) or named in the copy.
                         tr.effect.any_nested(&|e| match e {
                             Effect::CreateTokenCopyOf { source, .. } => reads_cast_target(source),
-                            Effect::ChooseOneAmong { what, chosen, .. } | Effect::ChooseSomeAmong { what, chosen, .. } => {
-                                reads_cast_target(what) && chosen.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+                            // Orvar asks which of them, then copies the pick.
+                            Effect::ChooseOneAmong { what, chosen, .. } => {
+                                reads_cast_target(what)
+                                    && chosen.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
                             }
                             _ => false,
                         })

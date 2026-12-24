@@ -15,7 +15,7 @@ impl GameState {
     pub(crate) fn last_added_combat_number(&self) -> u32 {
         // A bare combat comes straight after this main phase, before any other.
         if self.additional_bare_combats > 0 {
-            return self.combat_phases_this_turn.saturating_add(self.additional_bare_combats.into());
+            return self.combat_phases_this_turn.saturating_add(u32::from(self.additional_bare_combats));
         }
         let before_combat = matches!(
             self.step,
