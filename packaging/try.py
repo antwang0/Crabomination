@@ -142,7 +142,7 @@ def main():
 
     def picture(name, *options, delay):
         file = pictures / f"{name}.png"
-        said = run("--window", "1280x800", "--screenshot", file, "--screenshot-delay", str(delay), *options, seconds=600)
+        said = run("--window", "1280x800", "--screenshot", file, "--screenshot-delay", str(delay), *options, seconds=1200)
         rows = pixels(file)
         show(rows)
         # A window that was never drawn has one color, or a few.
