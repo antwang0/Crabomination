@@ -18433,13 +18433,17 @@ fn add_pressure_trades(state: &GameState, seat: usize, mut attacks: Vec<Attack>,
     attacks
 }
 
+/// Land drops a bot makes in one turn; no real hand comes near it.
+const LAND_DROPS_MAX: u32 = 64;
+
 /// The land-drop board gate, shared by every bot land play: false when
 /// `seat`'s landfall fan-out (a board of Scute Swarms) would carry the
 /// battlefield past `BOARD_GATE`. The MCTS arm list skipped it, and 853
 /// Swarms stacked 854 empty triggers per land (audit 31973 4 seats seed
-/// 3201060, 336 s for one game).
+/// 3201060, 336 s for one game). Nor past [`LAND_DROPS_MAX`] a turn: Fastbond
+/// replays a fetch land from the graveyard for nothing (6 seats 33992 game 55).
 pub(super) fn land_drop_fits_board(state: &GameState, seat: usize) -> bool {
-    state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat) <= crate::recommend::BOARD_GATE as i64
+    state.players[seat].lands_played_this_turn < LAND_DROPS_MAX && state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat) <= crate::recommend::BOARD_GATE as i64
 }
 
 fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
