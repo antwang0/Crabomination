@@ -809,6 +809,21 @@ pub(crate) mod tests {
         }
     }
 
+    /// A record from an earlier build still loads. On 2026-12-24 one field of
+    /// `GameState` changed from a name to a number, and every game recorded or
+    /// saved until then was refused. The file is the first line of one, its
+    /// libraries and hands cut short: a field that is added needs a default,
+    /// and one that changes shape has to read its old shape too.
+    #[test]
+    fn a_record_from_an_earlier_build_loads() {
+        let old = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/server/game_record/start_2026_12_22.jsonl");
+        let rec = load(&old).unwrap_or_else(|e| panic!("{e}"));
+        let cards: Vec<usize> = rec.start.players.iter().map(|p| p.library.len() + p.hand.len()).collect();
+        assert_eq!(cards, [3, 3]);
+        let again: GameState = serde_json::from_str(&serde_json::to_string(&rec.start).unwrap()).unwrap();
+        assert_eq!(Fingerprint::of(&again), Fingerprint::of(&rec.start));
+    }
+
     /// Records are pruned to the newest `keep`, oldest names first.
     #[test]
     fn prune_keeps_the_newest() {

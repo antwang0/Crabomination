@@ -219,13 +219,13 @@ pub fn drakuseth_maw_of_flames() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamage { to: target_any(), amount: Value::Const(4) },
                     Effect::DealDamage {
-                        to: Selector::TargetFiltered { slot: 1, filter: R::Any.and(R::OtherThanTargetSlot(0)) },
+                        to: Selector::TargetFiltered { slot: 1, filter: R::any_target().and(R::OtherThanTargetSlot(0)) },
                         amount: Value::Const(3),
                     },
                     Effect::DealDamage {
                         to: Selector::TargetFiltered {
                             slot: 2,
-                            filter: R::Any.and(R::OtherThanTargetSlot(0)).and(R::OtherThanTargetSlot(1)),
+                            filter: R::any_target().and(R::OtherThanTargetSlot(0)).and(R::OtherThanTargetSlot(1)),
                         },
                         amount: Value::Const(3),
                     },
@@ -411,7 +411,7 @@ pub fn provoke_the_trolls() -> CardDefinition {
 }
 
 /// Sarkhan, the Dragonspeaker — +1: a 4/4 flying, indestructible, hasty
-/// Dragon until end of turn; −3: 4 damage to target creature; −6: an emblem
+/// Dragon (no planeswalker, CR 205.1b) until end of turn; −3: 4 damage to target creature; −6: an emblem
 /// with two extra draws and an end-step hand discard.
 pub fn sarkhan_the_dragonspeaker() -> CardDefinition {
     CardDefinition {
@@ -424,7 +424,14 @@ pub fn sarkhan_the_dragonspeaker() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility { condition: None,
                 loyalty_cost: 1,
-                effect: crate::effect::shortcut::colored_animation(Effect::BecomeCreature {
+                effect: Effect::Seq(vec![
+                    // CR 205.1b — "becomes a … creature": no planeswalker meanwhile.
+                    Effect::SetCardTypesFor {
+                        what: Selector::This,
+                        card_types: vec![CardType::Creature],
+                        duration: Duration::EndOfTurn,
+                    },
+                    crate::effect::shortcut::colored_animation(Effect::BecomeCreature {
                     what: Selector::This,
                     power: Value::Const(4),
                     toughness: Value::Const(4),
@@ -432,6 +439,7 @@ pub fn sarkhan_the_dragonspeaker() -> CardDefinition {
                     keywords: vec![Keyword::Flying, Keyword::Indestructible, Keyword::Haste],
                     duration: Duration::EndOfTurn,
                 }, &[crate::mana::Color::Red]),
+                ]),
                 x_cost: false,
             },
             LoyaltyAbility { condition: None,

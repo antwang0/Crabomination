@@ -301,7 +301,7 @@ fn horned_kavu_returns_a_creature_chosen_on_resolution() {
 /// do, it enters with a +1/+1 counter" — nothing to return, no counter.
 #[test]
 fn rescuer_sphinx_counter_needs_a_return() {
-    let etb = catalog::rescuer_sphinx().triggered_abilities[0].effect.clone();
+    let etb = catalog::rescuer_sphinx().as_enters_effect.unwrap();
     let mut g = game(true, 0);
     let sphinx = g.add_card_to_battlefield(0, catalog::rescuer_sphinx());
     let counters = |g: &GameState| g.battlefield.iter().find(|c| c.id == sphinx).unwrap().counter_count(CounterType::PlusOnePlusOne);

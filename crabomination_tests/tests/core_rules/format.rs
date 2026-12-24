@@ -176,6 +176,29 @@ fn a_deck_has_only_the_cards_of_its_format() {
     assert_eq!(out("Black Lotus", Format::Modern).to_string(), "Black Lotus isn't legal in Modern");
 }
 
+/// Each constructed format reads its own list: all four newer ones read Modern's once.
+#[test]
+fn every_format_has_its_own_ban_list() {
+    use crabomination::format::Format as F;
+    use crabomination::printings::Legality;
+    let formats = [F::Standard, F::Pioneer, F::Modern, F::Legacy, F::Vintage, F::Pauper, F::Commander];
+    // Which of them ban it.
+    let table: [(&str, [bool; 7]); 7] = [
+        ("Winota, Joiner of Forces", [false, true, false, false, false, false, false]),
+        ("Fury", [false, false, true, false, false, false, false]),
+        ("Balance", [false, false, false, true, false, false, true]),
+        ("Daze", [false, false, false, false, false, true, false]),
+        ("Shahrazad", [false, false, false, true, true, false, true]),
+        ("Vivi Ornitier", [true, false, false, false, false, false, false]),
+        ("Grizzly Bears", [false; 7]),
+    ];
+    for (name, banned) in table {
+        assert_eq!(formats.map(|f| f.legality(name) == Legality::Banned), banned, "{name}");
+    }
+    assert_eq!(F::Vintage.legality("Balance"), Legality::Restricted);
+    assert_eq!(F::Brawl.legality("Balance"), Legality::Banned, "Brawl keeps Commander's list: its own is Arena's");
+}
+
 // ── Companion deck restrictions (CR 702.139c) ─────────────────────────────
 
 use crabomination::format::companion_restriction_met;

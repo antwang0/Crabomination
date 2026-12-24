@@ -479,7 +479,7 @@ pub fn teysa_opulent_oligarch() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: SelectionRequirement::HasName("Clue".to_string()),
+                        filter: SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Clue),
                     })
                     .once_per_turn(),
                 effect: Effect::CreateToken {

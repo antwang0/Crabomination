@@ -846,8 +846,7 @@ pub fn wharf_infiltrator() -> CardDefinition {
 
 /// Yarok's Fenlurker — {B}{B} Creature — Horror 1/1. "When this creature
 /// enters, each opponent exiles a card from their hand. {2}{B}: This creature
-/// gets +1/+1 until end of turn." (The exiled card is auto-picked by hand
-/// order.)
+/// gets +1/+1 until end of turn."
 pub fn yaroks_fenlurker() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::ExileFromHand {

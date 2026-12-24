@@ -38,6 +38,7 @@ CLAUSE = re.compile(r"attack(?:s|ing) you\b", re.I)
 # The atoms, the per-seat count, and the defender-side trigger scopes (the
 # `combat.rs` listener walk fires them only for the attacked seat).
 TOKENS = (
+    "OnAttackedUntilYourNextTurn",  # `AttackedScope` says which
     "IsAttackingYou",
     "CreaturesAttackingPlayer",
     "AttackedDefenderWithCountAtLeast",

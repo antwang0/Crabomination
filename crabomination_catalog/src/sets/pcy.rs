@@ -448,11 +448,11 @@ pub fn despoil() -> CardDefinition {
         "Despoil",
         cost(&[generic(3), b()]),
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Land) },
             Effect::LoseLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
-            Effect::Destroy { what: target_filtered(R::Land) },
         ]),
     )
 }

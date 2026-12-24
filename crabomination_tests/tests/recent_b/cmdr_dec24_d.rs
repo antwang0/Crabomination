@@ -407,6 +407,30 @@ fn cr_603_10a_an_anthem_that_leaves_with_a_creature_counted_for_it() {
     }
 }
 
+/// CR 603.2d / 702.32a / 702.24a — a keyword's upkeep trigger is doubled like a printed one: two fade counters go, two age
+/// counters come.
+#[test]
+fn cr_603_2d_keyword_upkeep_triggers_are_doubled() {
+    for doubled in [false, true] {
+        let mut g = edh(2);
+        if doubled {
+            ready(&mut g, 0, realm());
+        }
+        let fader = enters(&mut g, 0, catalog::jolting_merfolk());
+        let remora = enters(&mut g, 0, catalog::mystic_remora());
+        let before = count(&g, fader, CounterType::Fade);
+        until(&mut g, 1, TurnStep::PreCombatMain);
+        flood(&mut g, 0);
+        until(&mut g, 0, TurnStep::Upkeep);
+        settle(&mut g);
+        let n = 1 + u32::from(doubled);
+        assert_eq!(before - count(&g, fader, CounterType::Fade), n);
+        if let Some(c) = g.battlefield_find(remora) {
+            assert_eq!(c.counter_count(CounterType::Age), n);
+        }
+    }
+}
+
 /// CR 614.12 — a lock that enters with other permanents wasn't there as what may
 /// enter was settled: Weathered Runestone put down first keeps none of them out.
 #[test]
@@ -441,4 +465,61 @@ fn a_doubled_cast_trigger_takes_two_targets() {
     script(&mut g, vec![yes(); 4]);
     cast(&mut g, catalog::dark_ritual(), &[]);
     assert!(foes.iter().all(|&f| in_graveyard(&g, 1, f)));
+}
+
+/// CR 800.4a — a player leaves while another is choosing what to sacrifice: what they own is no longer offered,
+/// and with nothing left the resolution goes on. (Every answer naming one was refused, for ever.)
+#[test]
+fn cr_800_4a_an_open_sacrifice_stops_offering_what_left() {
+    for own in [2, 0] {
+        let mut g = pod(3);
+        let lent: Vec<CardId> = (0..3).map(|_| ready(&mut g, 2, catalog::grizzly_bears())).collect();
+        for &c in &lent {
+            g.battlefield_find_mut(c).unwrap().controller = 1;
+        }
+        let mine: Vec<CardId> = (0..own).map(|_| ready(&mut g, 1, catalog::hill_giant())).collect();
+        g.players[1].wants_ui = true;
+        let ballad = hand(&mut g, 0, catalog::mycelic_ballad());
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastSpell {
+            card_id: ballad,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .unwrap();
+        while g.pending_decision.is_none() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        g.concede(2);
+        if own > 0 {
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(mine.clone()))).unwrap();
+        }
+        assert!(g.pending_decision.is_none());
+        assert!(mine.iter().all(|&c| in_graveyard(&g, 1, c)));
+        assert_eq!(life(&g, 0), 22, "the rest of the spell resolved");
+    }
+}
+
+/// CR 603.3d / 608.2b — the same for a trigger's target: the defending player leaves while the attacker aims at them.
+#[test]
+fn cr_800_4a_a_trigger_aimed_at_who_left_goes_on() {
+    let mut g = pod(3);
+    for _ in 0..2 {
+        ready(&mut g, 1, catalog::grizzly_bears());
+    }
+    let dwarf = ready(&mut g, 0, catalog::moradins_disciples());
+    g.players[0].wants_ui = true;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    let strike = Attack { attacker: dwarf, target: AttackTarget::Player(1) };
+    g.perform_action(GameAction::DeclareAttackers(vec![strike])).unwrap();
+    while !matches!(g.pending_decision.as_ref().map(|d| &d.decision), Some(Decision::ChooseTarget { .. })) {
+        let answer = DecisionAnswer::TriggerOrder(vec![]);
+        g.perform_action(GameAction::SubmitDecision(answer)).unwrap();
+    }
+    g.concede(1);
+    assert!(g.pending_decision.is_none());
+    until(&mut g, 0, TurnStep::PostCombatMain);
 }

@@ -306,7 +306,7 @@ pub fn path_of_the_animist() -> CardDefinition {
         name: "Path of the Animist",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(
+        effect: crate::effect::shortcut::one_search(Effect::Seq(
             (0..2)
                 .map(|_| Effect::Search {
                     who: PlayerRef::You,
@@ -315,7 +315,7 @@ pub fn path_of_the_animist() -> CardDefinition {
                 })
                 .chain([will_of_the_planeswalkers()])
                 .collect(),
-        ),
+        )),
         ..Default::default()
     }
 }

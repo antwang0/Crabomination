@@ -1768,11 +1768,11 @@ pub fn aragorn_company_leader() -> CardDefinition {
                 event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::YouPutCounters)
                     .with_filter(trigger_is(R::OtherThanSource.negate()))
                     .once_per_batch(),
-                effect: Effect::AddCounterOfTriggerKind {
+                effect: crate::effect::shortcut::up_to_one(Effect::AddCounterOfTriggerKind {
                     what: target_filtered(R::Creature.and(R::OtherThanSource)),
                     amount: Value::ONE,
                     event_placer: false,
-                },
+                }),
             },
         ],
         ..legend("Aragorn, Company Leader", vec![CreatureType::Human, CreatureType::Ranger], 3, 3)

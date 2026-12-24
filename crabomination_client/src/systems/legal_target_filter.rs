@@ -170,6 +170,7 @@ fn evaluate_player(req: &SelectionRequirement, p: &PlayerView, cv: &ClientView) 
         R::OpponentPlayer => is_opponent(cv, p),
         R::PlayerAttackedYouLastTurn
         | R::PlayerAttackedThisTurn
+        | R::PlayerLostLifeThisTurn
         | R::TriggerPlayer
         | R::PlayerDamagedBySourceThisTurn => return None,
         R::OpponentTallyDiffers { .. } => {
@@ -257,6 +258,7 @@ fn evaluate_permanent(
         | R::SourceOwnerPlayer
         | R::TriggerPlayer
         | R::PlayerAttackedThisTurn
+        | R::PlayerLostLifeThisTurn
         | R::PlayerAttackedYouLastTurn
         | R::PlayerDamagedBySourceThisTurn
         | R::OpponentTallyDiffers { .. } => false,

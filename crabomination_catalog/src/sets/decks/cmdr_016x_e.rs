@@ -244,7 +244,8 @@ pub fn thunderkin_awakener() -> CardDefinition {
                 ),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
             },
-            Effect::JoinCombatAttacking { what: Selector::LastMoved },
+            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
             Effect::SacrificeAtNextEndStep { what: Selector::LastMoved },
         ]))],
         ..creature(
@@ -286,7 +287,7 @@ pub fn chandra_novice_pyromancer() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -2,
                 effect: Effect::DealDamage {
-                    to: target_filtered(R::Creature.or(R::Planeswalker).or(R::Player)),
+                    to: target_filtered(R::any_target()),
                     amount: Value::Const(2),
                 },
                 ..Default::default()

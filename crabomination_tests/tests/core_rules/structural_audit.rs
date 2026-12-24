@@ -310,6 +310,8 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     /// player's* pool, the textbook mana-adding ability that is not a mana
     /// ability (Spectral Searchlight's "choose a player" is no target).
     const REVIEWED_TARGETING_MANA: &[&str] = &[
+        // "Target player adds one mana of any color", beside a targeted exile.
+        "Color Pie",
         "Deathrite Shaman",
         // "Target player adds that much {C}" (Radiant Lotus's shape).
         "Jetfire, Ingenious Scientist",
@@ -333,6 +335,8 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Darkwater Egg",
         "Millikin",
         "Mossfire Egg",
+        // "When you do, add {U}{U}{U}": a reflexive trigger's mana.
+        "Oyaminartok, Polar Werebear",
         "Prismari Painter",
         // Its parley ends in "then each player draws a card".
         "Selvala, Explorer Returned",
@@ -345,6 +349,9 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     /// "Unless any player pays {1}": a payment under way can't stop to ask the
     /// table, so it keeps the stack (INCOMPLETE_CARDS).
     const REVIEWED_ASKS_THE_TABLE: &[&str] = &["Rhystic Cave"];
+
+    /// Mana on a coin or a die: kept on the stack, so no payment counts on it.
+    const REVIEWED_CHANCE: &[&str] = &["Jack-in-the-Mox", "Mana Screw"];
 
     // Mana anywhere in the tree, not `effect_could_add_mana`: asked itself, a
     // wrapper it can't see (a `ChooseMode` around two snow taplands' colours,
@@ -365,6 +372,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
             if REVIEWED_TARGETING_MANA.contains(&def.name)
                 || REVIEWED_LIBRARY_MANA.contains(&def.name)
                 || REVIEWED_ASKS_THE_TABLE.contains(&def.name)
+                || REVIEWED_CHANCE.contains(&def.name)
             {
                 hit.insert(def.name);
                 continue;
@@ -386,6 +394,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         .iter()
         .chain(REVIEWED_LIBRARY_MANA)
         .chain(REVIEWED_ASKS_THE_TABLE)
+        .chain(REVIEWED_CHANCE)
         .copied()
         .filter(|n| !hit.contains(n))
         .collect();
@@ -604,6 +613,8 @@ fn no_cost_sacrifice_is_spelled_as_the_first_step_of_the_effect() {
     // or (Grab the Prize) whose payoff reads the discard, which a cost-time
     // discard doesn't yet record.
     const SPELL_OPENERS: &[&str] = &[
+        // "Discard a card. If you do, seek two cards that don't share a card type with" it.
+        "Anguished Recollection",
         // "Discard your hand, then draw eight cards" — the discard is the
         // effect, not a cost.
         "Blood for the Blood God!",
@@ -801,6 +812,9 @@ fn no_shipped_card_nests_two_answer_log_arms() {
                             hits.push(format!("{o} > {k}"));
                         }
                         walk(inner, Some(k), hits);
+                    } else if k == "ReflexiveTrigger" {
+                        // CR 603.7 — a resolution, and a log, of its own.
+                        walk(inner, None, hits);
                     } else {
                         walk(inner, outer, hits);
                     }
@@ -831,7 +845,7 @@ fn no_shipped_card_nests_two_answer_log_arms() {
             flagged.push(format!("{}: {h}", def.name));
         }
     }
-    // The ten shipped nestings (Conspiracy Theorist left when its "pay {1}
+    // The eleven shipped nestings (Conspiracy Theorist left when its "pay {1}
     // and discard" became one payment; Sail into the West's majority vote
     // clears the log before the winning option, which is its last act —
     // `cmdr_galadriel::sail_into_the_west_embark_resumes_for_ui_seats`). Each is safe for the reason in this test's
@@ -843,6 +857,8 @@ fn no_shipped_card_nests_two_answer_log_arms() {
     const KNOWN: &[&str] = &[
         "Emberwilde Djinn: MayPayBy > MayPayLife",
         "Giant Albatross: MayPay > DestroyEachUnlessPaysLife",
+        // Rottenmouth Viper's shape, the life loss its last `else_`.
+        "Hag of Ceaseless Torment: MaySacrifice > MayDiscard",
         // "Unless they pay {B} or {3}": the outer tax clears the log on every
         // path before its `then`, and the inner tax is that `then`'s last act.
         "Lim-Dûl's Hex: UnlessPlayerPays > UnlessPlayerPays",
@@ -850,7 +866,9 @@ fn no_shipped_card_nests_two_answer_log_arms() {
         "Reckless Detective: MaySacrifice > MayDiscard",
         "Rottenmouth Viper: MaySacrifice > MayDiscard",
         "Sail into the West: Vote > MayDoBy",
-        "Skirk Drill Sergeant: MayPay > RevealTopMayPutOntoBattlefield",
+        // Lim-Dûl's Hex's shape: the damage tax clears the log before its
+        // `if_paid`, whose only act is the discard offer.
+        "Tibalt, Wicked Tormentor: UnlessPlayerPays > MayDiscard",
         // Rottenmouth Viper's shape: the discard offer is the declined
         // sacrifice's `else_`, its last act.
         "Vision of Love: MaySacrifice > MayDiscard",
@@ -2543,7 +2561,8 @@ fn regex_lite_plays_a_land(text: &str) -> bool {
 /// Cannon's token, Dragon Mask's creature, Planeswalker's Mischief's card and
 /// Dawn of the Dead's creature were never touched. Resolve the object now
 /// (`ExileAtNextEndStep { what }` and kin, `DelayUntilWithCapture`). Allowed:
-/// a body that moves something first and then reads its own move. The same
+/// a body that moves something first and then reads its own move (said by its
+/// `ClearLastMoved`, or listed). The same
 /// for `block_map` reads in an end-step body (Tangle Asp). Bug fix.
 #[test]
 fn no_delayed_body_reads_last_moved_from_its_scheduling_resolution() {
@@ -2560,7 +2579,8 @@ fn no_delayed_body_reads_last_moved_from_its_scheduling_resolution() {
                         // Combat partners are gone by the end step too (Tangle Asp).
                         let combat = k == "AtNextEndStep"
                             && (b.contains("\"BlockedAttacker\"") || b.contains("\"BlockingCreatures\""));
-                        if b.contains("\"LastMoved\"") || combat {
+                        let own_move = b.contains("\"ClearLastMoved\"");
+                        if b.contains("\"LastMoved\"") && !own_move || combat {
                             *hit = true;
                         }
                     }
@@ -2925,4 +2945,111 @@ fn every_simulating_binary_sets_mimalloc() {
         "these binaries simulate games on glibc malloc; add the `#[cfg(feature = \"mimalloc\")] \
          #[global_allocator]` block from bot_ladder.rs (or exempt them with a reason): {missing:?}"
     );
+}
+
+/// CR 608.2c — "destroy target creature. Its controller creates …" removes
+/// first (Rapid Hybridization on a Soul Warden heard its own Frog); CR 701.23 —
+/// "search for an A card and a B card" is one search (`shortcut::one_search`).
+#[test]
+fn a_removal_pays_last_and_one_search_is_one() {
+    use crabomination::effect::{Effect, Selector};
+    // Frozen duel definitions: the removals play in order at a Commander table (`commander_texts`).
+    const REVIEWED: &[&str] = &[
+        "Beast Within", "Brightglass Gearhulk", "Generous Gift", "Lay Down Arms", "Nature's Claim", "Oust",
+        "Path of Peace", "Planar Engineering", "Pongify", "Ranger of Eos", "Rapid Hybridization", "Reality Shift",
+        "Smash to Smithereens", "Springbloom Druid", "Tooth and Nail", "Vapor Snag",
+        // Not frozen: "if it was …" reads the target while it is there; Unification prints the draw first.
+        "Faller's Faithful", "Hour of Glory", "Icequake", "Liliana's Defeat", "Prophesied End", "Public Execution",
+        "Unification",
+    ];
+    fn removes(e: &Effect) -> bool {
+        matches!(
+            e,
+            Effect::Destroy { what } | Effect::DestroyNoRegen { what } | Effect::Exile { what } | Effect::Move { what, .. }
+                if matches!(what, Selector::TargetFiltered { slot: 0, .. })
+        )
+    }
+    fn pays(e: &Effect) -> bool {
+        let s = format!("{e:?}");
+        s.contains("ControllerOf(Target(0))") || s.contains("OwnerOf(Target(0))")
+    }
+    /// Whose library `e` searches, looking inside a condition.
+    fn searcher(e: &Effect) -> Option<String> {
+        match e {
+            Effect::Search { who, .. } | Effect::SearchUpToN { who, .. } => Some(format!("{who:?}")),
+            Effect::If { then, else_, .. } => searcher(then).or_else(|| searcher(else_)),
+            _ => None,
+        }
+    }
+    fn walk(e: &Effect, one: bool, bad: &mut Vec<&'static str>) {
+        if let Effect::Seq(v) = e {
+            if let Some(j) = v.iter().position(removes)
+                && v[..j].iter().any(pays)
+            {
+                bad.push("pays before it removes");
+            }
+            let mut searchers = v.iter().filter_map(searcher);
+            if !one && searchers.next().is_some_and(|w| searchers.any(|x| x == w)) {
+                bad.push("searches twice");
+            }
+        }
+        if let Effect::Repeat { body, .. } = e
+            && matches!(**body, Effect::Search { .. })
+        {
+            bad.push("searches over and over");
+        }
+        let one = one || matches!(e, Effect::OneSearch { .. });
+        e.for_each_inner(&mut |x| walk(x, one, bad));
+    }
+    let mut rows: std::collections::BTreeMap<&'static str, Vec<&'static str>> = Default::default();
+    for factory in all_known_factories() {
+        let def = factory();
+        let mut bad = Vec::new();
+        for face in [Some(&def), def.back_face.as_deref()].into_iter().flatten() {
+            let roots = [&face.effect]
+                .into_iter()
+                .chain(face.triggered_abilities.iter().map(|t| &t.effect))
+                .chain(face.activated_abilities.iter().map(|a| &a.effect))
+                .chain(face.loyalty_abilities.iter().map(|a| &a.effect))
+                .chain(face.saga_chapters.iter().map(|(_, e)| e));
+            roots.for_each(|e| walk(e, false, &mut bad));
+        }
+        if !bad.is_empty() {
+            rows.insert(def.name, bad);
+        }
+    }
+    let new: Vec<_> = rows.iter().filter(|(n, _)| !REVIEWED.contains(n)).collect();
+    let stale: Vec<_> = REVIEWED.iter().filter(|n| !rows.contains_key(*n)).collect();
+    assert!(new.is_empty() && stale.is_empty(), "new: {new:#?}\nstale: {stale:?}");
+}
+
+/// CR 204.2 / 712.8a — a transforming back face has no mana cost, so its colour
+/// is its indicator; ~95 of them had none and were colourless.
+#[test]
+fn a_back_face_without_a_cost_has_its_colour() {
+    // Colourless as printed, or coloured by an ability; the rest are frozen and
+    // corrected at a Commander table (`commander_texts`).
+    const COLOURLESS: &[&str] = &[
+        "Conduit of Storms", "Curious Homunculus", "Docent of Perfection", "Extricator of Sin", "Grizzled Angler",
+        "Kessig Prowler", "Lone Rider", "Shrill Howler", "Smoldering Werewolf", "The Kami War", "Ulvenwald Captive",
+        "Vildin-Pack Outcast",
+    ];
+    let mut bad: Vec<&str> = Vec::new();
+    for factory in all_known_factories() {
+        let def = crabomination::catalog::commander_text(&factory()).unwrap_or_else(factory);
+        let Some(back) = def.back_face.as_deref() else { continue };
+        let coloured = |d: &crabomination::card::CardDefinition| !d.printed_colors().is_empty();
+        if back.cost.symbols.is_empty()
+            && !back.is_land()
+            && !back.is_artifact()
+            && coloured(&def)
+            && !coloured(back)
+            && !COLOURLESS.contains(&def.name)
+        {
+            bad.push(def.name);
+        }
+    }
+    bad.sort_unstable();
+    bad.dedup();
+    assert!(bad.is_empty(), "{bad:?}");
 }

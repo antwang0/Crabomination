@@ -106,6 +106,10 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::StickerPlaced { .. }
         | E::AttractionOpened { .. }
         | E::PrizeClaimed { .. }
+        | E::Acted { .. }
+        | E::Sought { .. }
+        | E::Specialized { .. }
+        | E::Conjured { .. }
         | E::DidAtRandom { .. }
         | E::Clashed { .. }
         | E::FacedDilemma { .. }
@@ -120,7 +124,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         E::EvidenceCollected { .. } => bits!(K::EvidenceCollected),
         E::GiftGiven { .. } => bits!(K::GiftGiven),
         E::ClassLevelReached { .. } => bits!(K::ClassLevelReached),
-        E::PoisonAdded { .. } => bits!(K::PoisonAdded),
+        E::PoisonAdded { .. } | E::PlayerCountersAdded { .. } => bits!(K::PlayerCountersAdded),
         E::RingTempted { .. } => bits!(K::RingTempted),
         E::LifeLost { .. } | E::LifeLostToOwnEffect { .. } => bits!(K::LifeLost),
         E::StepChanged(_) => bits!(K::StepBegins(crate::TurnStep::Untap)),
@@ -132,7 +136,10 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         // CR 122.1b — a keyword counter is a counter.
         E::KeywordCounterAdded { .. } => bits!(K::AnyCounterAdded),
         E::CounterRemoved { .. } => {
-            bits!(K::CounterRemoved(crate::card::CounterType::PlusOnePlusOne))
+            bits!(
+                K::CounterRemoved(crate::card::CounterType::PlusOnePlusOne),
+                K::Performed(crate::effect::KeywordAct::CountersRemoved)
+            )
         }
         E::AbilityActivated { mana: false, .. } => bits!(
             K::AbilityActivated,
@@ -337,6 +344,12 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::StickerPlaced(kinds), GameEvent::StickerPlaced { kind, .. }) => kinds.meets(*kind),
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
+        (A::Sought, GameEvent::Sought { .. }) => true,
+        (A::PutIntoHandFromLibrary | A::SoughtCard, GameEvent::Acted { act: did, .. }) => act == *did,
+        (A::CountersRemoved, GameEvent::CounterRemoved { .. }) => true,
+        (A::Specialized, GameEvent::Specialized { .. }) => true,
+        (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,
+        (A::Conjured, GameEvent::Conjured { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
         (A::Clashed, GameEvent::Clashed { .. }) => true,
         (A::FacedDilemma, GameEvent::FacedDilemma { .. }) => true,
@@ -443,7 +456,7 @@ fn reference_event_kind_matches(
         (EventKind::EvidenceCollected, GameEvent::EvidenceCollected { .. }) => true,
         (EventKind::GiftGiven, GameEvent::GiftGiven { .. }) => true,
         (EventKind::ClassLevelReached, GameEvent::ClassLevelReached { .. }) => true,
-        (EventKind::PoisonAdded, GameEvent::PoisonAdded { .. }) => true,
+        (EventKind::PlayerCountersAdded, GameEvent::PoisonAdded { .. } | GameEvent::PlayerCountersAdded { .. }) => true,
         (EventKind::RingTempted, GameEvent::RingTempted { .. }) => true,
         // The synthesized twin reaches only "causes you to lose life" listeners;
         // every other `LifeLost` trigger already saw the loss itself.
@@ -795,6 +808,10 @@ pub(crate) fn is_graveyard_self_source_kind(kind: &EventKind) -> bool {
             | EventKind::OpponentCausedYouToDiscard
             // "When this is put into a graveyard from anywhere" (Emrakul).
             | EventKind::PutIntoGraveyard
+            // Karlach, Raging Tiefling's faces.
+            | EventKind::Performed(
+                crate::effect::KeywordAct::Specialized | crate::effect::KeywordAct::SpecializedFromGraveyard
+            )
     )
 }
 
@@ -1130,7 +1147,9 @@ fn event_matches_spec_rest(
             event,
             GameEvent::PermanentPhasedIn { card_id }
             | GameEvent::PermanentPhasedOut { card_id }
-            | GameEvent::CumulativeUpkeepUnpaid { card_id, .. } if *card_id == source.id
+            | GameEvent::CumulativeUpkeepUnpaid { card_id, .. }
+            | GameEvent::CumulativeUpkeepPaid { card_id, .. }
+            | GameEvent::EchoPaid { card_id, .. } if *card_id == source.id
         ) || matches!(
             // CR 701.44 — "Whenever this creature explores." Source must
             // equal the exploring permanent.
@@ -1151,6 +1170,14 @@ fn event_matches_spec_rest(
             // in the merged pile) is the merged host.
             event,
             GameEvent::Mutated { card_id } if *card_id == source.id
+        ) || matches!(
+            // "When this [specializes / enlists / exploits / becomes renowned]."
+            event,
+            GameEvent::Specialized { card_id, .. }
+                | GameEvent::Enlisted { card_id, .. }
+                | GameEvent::Exploited { card_id, .. }
+                | GameEvent::BecameRenowned { card_id, .. }
+                if *card_id == source.id
         ) || matches!(
             // CR 708.8 — "When this is turned face up." Source must equal
             // the flipped permanent.
@@ -1222,9 +1249,15 @@ fn event_matches_spec_rest(
             // opponents' subjects too (Felisa, Sparring Regimen).
             let Some(target) = event_card(event) else { return false; };
             if target == source.id { return false; }
+            let died = matches!(event, GameEvent::CreatureDied { .. } | GameEvent::PermanentDied { .. });
             let subject_controller = state
                 .battlefield_find(target)
                 .map(|c| c.controller)
+                // CR 603.10a — a death is read as it last was: a stolen creature
+                // was its thief's, whoever's graveyard it is in.
+                .or_else(|| {
+                    state.died_card_snapshots.get(&target).filter(|_| died).map(|c| c.controller)
+                })
                 .or_else(|| {
                     state.players.iter().position(|p|
                         p.graveyard.iter().any(|c| c.id == target))
@@ -1572,7 +1605,7 @@ pub(crate) fn counter_placer(state: &GameState, event: &GameEvent) -> Option<usi
         GameEvent::CounterAdded { placer: Some(p), .. } | GameEvent::KeywordCounterAdded { placer: Some(p), .. } => {
             Some(*p)
         }
-        GameEvent::PoisonAdded { placer, .. } => *placer,
+        GameEvent::PoisonAdded { placer, .. } | GameEvent::PlayerCountersAdded { placer, .. } => *placer,
         GameEvent::CounterAdded { card_id, placer: None, .. }
         | GameEvent::KeywordCounterAdded { card_id, placer: None, .. } => {
             state.battlefield_find(*card_id).map(|c| c.controller)
@@ -1670,6 +1703,9 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::FacedDilemma { player }
         | GameEvent::AttractionOpened { player, .. }
         | GameEvent::PrizeClaimed { player, .. }
+        | GameEvent::Acted { player, .. }
+        | GameEvent::Sought { player, .. }
+        | GameEvent::Conjured { player, .. }
         | GameEvent::CardsPutIntoLibrary { player, .. }
         | GameEvent::TappedForTeamwork { controller: player, .. }
         | GameEvent::ScryPerformed { player, .. }
@@ -1679,6 +1715,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::Exploited { controller: player, .. }
         | GameEvent::Enlisted { controller: player, .. }
         | GameEvent::BecameRenowned { controller: player, .. }
+        | GameEvent::Specialized { controller: player, .. }
         | GameEvent::LifeLost { player, .. }
         | GameEvent::LifeLostToOwnEffect { player, .. }
         | GameEvent::PaidLife { player, .. }
@@ -1693,6 +1730,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::GiftGiven { player }
         | GameEvent::ClassLevelReached { player, .. }
         | GameEvent::PoisonAdded { player, .. }
+        | GameEvent::PlayerCountersAdded { player, .. }
         | GameEvent::CardMilled { player, .. }
         | GameEvent::CardSurveiledIntoGraveyard { player, .. }
         | GameEvent::CardRevealedIntoGraveyard { player, .. }
@@ -1788,7 +1826,8 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         GameEvent::CreatureFought { card_id, .. }
         | GameEvent::Exploited { card_id, .. }
         | GameEvent::Enlisted { card_id, .. }
-        | GameEvent::BecameRenowned { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
+        | GameEvent::BecameRenowned { card_id, .. }
+        | GameEvent::Specialized { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
         GameEvent::CreatureDied { card_id } => Some(EntityRef::Card(*card_id)),
         GameEvent::PermanentExiled { card_id } => Some(EntityRef::Card(*card_id)),
         GameEvent::CardExiledFrom { card_id, .. } => Some(EntityRef::Card(*card_id)),
@@ -1878,11 +1917,13 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         GameEvent::ManifestedDread { milled, .. } => Some(EntityRef::Card(*milled)),
         // The spell that caused the gain (Firesong and Sunspeaker's filter).
         GameEvent::SpellCausedLifeGain { spell, .. } => Some(EntityRef::Card(*spell)),
+        GameEvent::Acted { card_id, .. } => Some(EntityRef::Card(*card_id)),
         GameEvent::EchoPaid { card_id, .. }
         | GameEvent::CumulativeUpkeepPaid { card_id, .. }
         | GameEvent::TappedForTeamwork { card_id, .. }
         | GameEvent::StickerPlaced { card_id, .. }
         | GameEvent::AttractionOpened { card_id, .. }
+        | GameEvent::Conjured { card_id, .. }
         | GameEvent::PrizeClaimed { card_id, .. } => {
             Some(EntityRef::Permanent(*card_id))
         }
@@ -1910,7 +1951,8 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         | GameEvent::ColorlessManaAdded { player, .. }
         | GameEvent::DungeonCompleted { player }
         | GameEvent::MonarchChanged { player }
-        | GameEvent::PoisonAdded { player, .. } => Some(EntityRef::Player(*player)),
+        | GameEvent::PoisonAdded { player, .. }
+        | GameEvent::PlayerCountersAdded { player, .. } => Some(EntityRef::Player(*player)),
         GameEvent::CardLeftGraveyard { card_id, .. } => Some(EntityRef::Card(*card_id)),
         GameEvent::SagaFinalChapterResolved { saga, .. } => Some(EntityRef::Card(*saga)),
         GameEvent::CardPutIntoGraveyard { card_id, .. } => Some(EntityRef::Card(*card_id)),
@@ -2259,10 +2301,14 @@ mod tests {
             E::LifeGained { player: 0, amount: 1 },
             E::SpellCausedLifeGain { player: 0, spell: c, amount: 1 },
             E::EchoPaid { card_id: c, controller: 0 },
-            E::CumulativeUpkeepPaid { card_id: c, controller: 0 },
+            E::CumulativeUpkeepPaid { card_id: c, controller: 0, black_or_red: 0 },
             E::StickerPlaced { card_id: c, player: 0, kind: crate::sticker::StickerKinds::ART },
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },
+            E::Sought { player: 0, count: 1 },
+            E::Acted { act: crate::effect::KeywordAct::SoughtCard, player: 0, card_id: c },
+            E::Acted { act: crate::effect::KeywordAct::PutIntoHandFromLibrary, player: 0, card_id: c },
+            E::Conjured { player: 0, count: 1, card_id: c },
             E::DidAtRandom { player: 0 },
             E::Clashed { player: 0, won: true },
             E::FacedDilemma { player: 0 },
@@ -2281,6 +2327,7 @@ mod tests {
             E::Exploited { card_id: c, controller: 0, power: 0, human: false, token: false },
             E::Enlisted { card_id: c, controller: 0 },
             E::BecameRenowned { card_id: c, controller: 0 },
+            E::Specialized { card_id: c, controller: 0, from_graveyard: true },
             E::EvidenceCollected { player: 0 },
             E::GiftGiven { player: 0 },
             E::ClassLevelReached { source: c, player: 0, level: 2 },
@@ -2376,6 +2423,7 @@ mod tests {
             E::CommanderPutIntoCommandZone { card_id: c, owner: 0 },
             E::CaseSolved { case: c, controller: 0 },
             E::PoisonAdded { player: 0, amount: 1, placer: None },
+            E::PlayerCountersAdded { player: 0, kind: crate::game::types::PlayerCounter::Rad, amount: 1, placer: None },
             E::MonarchChanged { player: 0 },
             E::InitiativeTaken { player: 0 },
             E::CityBlessingGained { player: 0 },
@@ -2469,6 +2517,13 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::StickerPlaced(crate::sticker::StickerKinds::ANY)),
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
+            K::Performed(crate::effect::KeywordAct::Sought),
+            K::Performed(crate::effect::KeywordAct::SoughtCard),
+            K::Performed(crate::effect::KeywordAct::PutIntoHandFromLibrary),
+            K::Performed(crate::effect::KeywordAct::CountersRemoved),
+            K::Performed(crate::effect::KeywordAct::Specialized),
+            K::Performed(crate::effect::KeywordAct::SpecializedFromGraveyard),
+            K::Performed(crate::effect::KeywordAct::Conjured),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),
             K::Performed(crate::effect::KeywordAct::Clashed),
             K::Performed(crate::effect::KeywordAct::FacedDilemma),
@@ -2478,7 +2533,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::ScryBottomed),
             K::EvidenceCollected,
             K::GiftGiven,
-            K::PoisonAdded,
+            K::PlayerCountersAdded,
             K::RingTempted,
             K::Expend,
             K::ClassLevelReached,

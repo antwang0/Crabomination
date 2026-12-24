@@ -7,6 +7,7 @@
 //! [`GameEvent`]s.
 
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
+mod digital;
 mod distinct_mv_return;
 mod life_redistribute;
 mod fog_scope;
@@ -186,7 +187,6 @@ use crate::effect::{
 };
 use crate::decision::{AmountKind, OptionalKind, PayFor, PickValue};
 use crate::game::layers::EffectDuration;
-use crate::game::search_batch::SearchBatch;
 use crate::mana::Color;
 
 /// What `bind_scratch` displaced, for `restore_scratch` to put back. Not a
@@ -384,6 +384,7 @@ pub(crate) fn map_effect_duration(
         // Only a `BecomeCopyOfFor` copy uses it, and `TurnFaceDown` ends that
         // (`temporary_copies`); as a layer effect it would never end on time.
         crate::effect::Duration::UntilTurnedFaceDown => EffectDuration::Indefinite,
+        crate::effect::Duration::UntilCreatureSpellCast => EffectDuration::UntilCreatureSpellCast,
         crate::effect::Duration::WhileHasCounter(kind) => EffectDuration::WhileHasCounter(kind),
         crate::effect::Duration::WhileHasKeywordCounter(kind) => EffectDuration::WhileHasKeywordCounter(kind),
         crate::effect::Duration::WhileTapped => EffectDuration::WhileTapped,
@@ -3271,6 +3272,11 @@ impl GameState {
                     def.keywords.push(kw.clone());
                 }
             }
+            for ty in &mode.creature_types {
+                if !def.subtypes.creature_types.contains(ty) {
+                    def.subtypes.creature_types.push(*ty);
+                }
+            }
             // The choice is a replacement, not a pump — the printed base is
             // now the chosen P/T, so clear any leftover mode marker.
             def.enters_as_choice = None;
@@ -4196,9 +4202,10 @@ impl GameState {
                     c.counters.remove(&crate::card::CounterType::Shield);
                 }
             }
+            events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Shield, count: 1 });
             return false;
         }
-        if self.shed_counters_instead_of_destroyed(cid) {
+        if self.shed_counters_instead_of_destroyed(cid, events) {
             return false;
         }
         // CR 701.15 — regeneration shield replaces destruction (skipped for
@@ -6004,9 +6011,7 @@ impl GameState {
                             .cloned()
                     });
                     let Some(ability) = ability else { continue };
-                    if let Some(c) = self.battlefield_find_mut(id) {
-                        c.tapped = true;
-                    }
+                    self.tap_as_cost(&[id]);
                     let land_ctx = EffectContext::for_ability(id, defender, None);
                     self.run_effect(&ability.effect, &land_ctx, events)?;
                 }
@@ -8686,7 +8691,7 @@ impl GameState {
             }
 
             Effect::ChooseUnchosenMode { modes }
-            | Effect::ChooseUnchosenModeThisTurn { modes } => {
+            | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes } => {
                 // CR 700.2a — a headless seat chose as this went on the stack
                 // (`game/unchosen_mode.rs`); a prompting seat chooses here,
                 // restricted to modes this permanent hasn't chosen (Captive
@@ -9529,7 +9534,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::DealDamageExcessTo { to, amount, excess_to, condition } => {
+            Effect::DealDamageExcessTo { source, to, amount, excess_to, condition } => {
                 // CR 120.4a — the damage event is split before it's dealt: the
                 // creature takes exactly lethal and the remainder lands on
                 // `excess_to`.
@@ -9538,8 +9543,11 @@ impl GameState {
                     return Ok(());
                 }
                 let redirect = condition.as_ref().is_none_or(|p| self.evaluate_predicate(p, ctx));
-                let deathtouch = ctx
-                    .source
+                let dealer = match source {
+                    Some(sel) => self.resolve_selector(sel, ctx).into_iter().find_map(|e| e.as_permanent_id()),
+                    None => ctx.source,
+                };
+                let deathtouch = dealer
                     .and_then(|s| self.computed_permanent(s))
                     .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Deathtouch));
                 let mut spill = 0u32;
@@ -9553,12 +9561,12 @@ impl GameState {
                     let dealt = lethal.map_or(amt, |l| amt.min(l));
                     spill += amt - dealt;
                     if dealt > 0 {
-                        self.deal_damage_to_from(ent, dealt, ctx.source, events);
+                        self.deal_damage_to_from(ent, dealt, dealer, events);
                     }
                 }
                 if spill > 0 {
                     for ent in self.resolve_selector(excess_to, ctx) {
-                        self.deal_damage_to_from(ent, spill, ctx.source, events);
+                        self.deal_damage_to_from(ent, spill, dealer, events);
                     }
                 }
                 self.check_state_based_actions_mid_resolution(events);
@@ -10893,31 +10901,14 @@ impl GameState {
             }
 
             Effect::AddEnergy(amount) => {
-                let base = self.evaluate_value(amount, ctx).max(0) as u32;
-                let p = ctx.controller;
-                if base == 0 || self.player_counters_locked(p) { return Ok(()); }
-                // CR 122 / 614.16 — Winding Constrictor's player half also boosts
-                // {E} a player gets ("that many plus one"); Izzet Generatorium's
-                // energy-only bonus stacks on top (CR 614).
-                let mut amt = base
-                    .saturating_add(self.extra_any_kind_adders_for(p))
-                    .saturating_add(self.energy_gain_bonus_for(p));
-                for _ in 0..self.energy_gain_doublers_for(p) {
-                    amt = amt.saturating_mul(2);
-                }
-                self.players[p].energy = self.players[p].energy.saturating_add(amt);
-                events.push(GameEvent::EnergyGained { player: p, amount: amt });
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                self.give_player_counters(ctx.controller, PlayerCounter::Energy, n, self.resolution_causer, events);
                 Ok(())
             }
 
             Effect::AddExperience(amount) => {
-                let base = self.evaluate_value(amount, ctx).max(0) as u32;
-                let p = ctx.controller;
-                if base == 0 || self.player_counters_locked(p) { return Ok(()); }
-                // CR 122 / 614.16 — Winding Constrictor's player half boosts the
-                // experience counters a player gets, like energy.
-                let amt = base.saturating_add(self.extra_any_kind_adders_for(p));
-                self.players[p].experience = self.players[p].experience.saturating_add(amt);
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                self.give_player_counters(ctx.controller, PlayerCounter::Experience, n, self.resolution_causer, events);
                 Ok(())
             }
 
@@ -11286,6 +11277,8 @@ impl GameState {
                     picks = ids;
                 }
                 self.clear_answer_log();
+                let mark = events.len();
+                let pool = self.black_and_red_in_pool(p);
                 let paid = pay
                     && match cost {
                         CumulativeUpkeepCost::GraveyardCardsToBottom(_) => {
@@ -11303,7 +11296,8 @@ impl GameState {
                         _ => self.pay_cumulative_upkeep(id, p, cost, n, &picks, events),
                     };
                 if paid {
-                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: p });
+                    let black_or_red = self.black_and_red_spent(p, pool, &events[mark..]);
+                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: p, black_or_red });
                 } else {
                     self.cumulative_upkeep_unpaid(id, p, events, true);
                 }
@@ -11672,10 +11666,13 @@ impl GameState {
                     // `draw_n`: Alms Collector and the per-turn cap see the
                     // whole draw; each card takes the per-draw funnel (dredge,
                     // CR 702.52 — AutoDecider declines it by default).
-                    if let EntityRef::Player(p) = ent
-                        && !self.draw_n(p, n, events)
-                    {
-                        return Ok(());
+                    // One player's empty library is their loss at the next
+                    // check (CR 704.5b), not the end of the others' draws.
+                    if let EntityRef::Player(p) = ent {
+                        self.draw_n(p, n, events);
+                        if self.is_game_over() {
+                            return Ok(());
+                        }
                     }
                 }
                 Ok(())
@@ -11855,11 +11852,20 @@ impl GameState {
                         use rand::RngExt;
                         let had = self.players[p].hand.len();
                         for _ in 0..n {
-                            let len = self.players[p].hand.len();
+                            // Hanabi Blast — a spell already sent back to hand is one of the cards.
+                            let back = self.return_resolving_spell_to_hand && p == ctx.controller;
+                            let len = self.players[p].hand.len() + usize::from(back);
                             if len == 0 {
                                 break;
                             }
                             let idx = self.rng.draw().random_range(0..len);
+                            if idx == self.players[p].hand.len() {
+                                self.return_resolving_spell_to_hand = false;
+                                if let Some(card_id) = ctx.source {
+                                    events.push(GameEvent::CardDiscarded { player: p, card_id });
+                                }
+                                continue;
+                            }
                             let cid = self.players[p].hand[idx].id;
                             self.discard_card(p, cid, events);
                         }
@@ -12440,7 +12446,7 @@ impl GameState {
                     } else if let Some(card) =
                         Self::take_card(&mut self.players[p].library, cid)
                     {
-                        self.players[p].send_to_graveyard(card);
+                        self.bin_off_library(p, card, events);
                     }
                 }
                 // Everything still on top (the bought cards) goes to hand.
@@ -12660,16 +12666,22 @@ impl GameState {
                     .collect();
                 // Snapshot first, so a keyword granted in this pass doesn't
                 // widen the shared set mid-sweep.
-                let shared: Vec<crate::card::Keyword> = keywords
-                    .iter()
-                    .filter(|kw| {
-                        mine.iter().any(|id| {
-                            self.computed_permanent(*id)
-                                .is_some_and(|cp| cp.keywords().contains(kw))
-                        })
-                    })
-                    .cloned()
-                    .collect();
+                let mut shared: Vec<crate::card::Keyword> = Vec::new();
+                for id in &mine {
+                    let Some(cp) = self.computed_permanent(*id) else { continue };
+                    for k in cp.keywords().iter() {
+                        // "Landwalk" and "protection" name a family; every other entry is itself.
+                        let listed = keywords.iter().any(|w| match w {
+                            crate::card::Keyword::Landwalk(_) | crate::card::Keyword::ProtectionFromEverything => {
+                                k.answers_listed(w)
+                            }
+                            _ => k == w,
+                        });
+                        if listed && !shared.contains(k) {
+                            shared.push(k.clone());
+                        }
+                    }
+                }
                 for id in mine {
                     for kw in &shared {
                         self.grant_keyword_eot(id, kw.clone());
@@ -12693,7 +12705,7 @@ impl GameState {
                         // Everything above the named card is binned; it stays on top.
                         let binned: Vec<_> = self.players[victim].library.drain(..pos).collect();
                         for card in binned {
-                            self.players[victim].send_to_graveyard(card);
+                            self.bin_off_library(victim, card, events);
                         }
                     }
                     None => self.shuffle_library(victim, events),
@@ -12715,7 +12727,7 @@ impl GameState {
                 if card.definition.name == named {
                     self.put_in_hand(victim, card, crate::card::Zone::Library);
                 } else {
-                    self.players[victim].send_to_graveyard(card);
+                    self.bin_off_library(victim, card, events);
                 }
                 Ok(())
             }
@@ -13311,7 +13323,7 @@ impl GameState {
                 }
                 self.clear_answer_log();
                 if *destroy {
-                    self.ready_simultaneous_destroy(&mut doomed, |&c| Some(c));
+                    self.ready_simultaneous_destroy(&mut doomed, |&c| Some(c), events);
                 } else {
                     self.death_governors_last(&mut doomed, |&c| Some(c));
                 }
@@ -15945,7 +15957,7 @@ impl GameState {
                     .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                     .map(|c| (c.id, c.controller, c.definition.cost.cmc() as i32))
                     .collect();
-                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0));
+                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0), events);
                 for (cid, controller, mv) in victims {
                     if self.destroy_permanent(cid, true, events) && mv > 0 {
                         self.adjust_life_emit(controller, mv, events);
@@ -15962,7 +15974,7 @@ impl GameState {
                 // identical to plain `Destroy`.
                 let no_regen = matches!(effect, Effect::DestroyNoRegen { .. });
                 let mut entities = self.resolve_selector(what, ctx);
-                self.ready_simultaneous_destroy(&mut entities, |e| e.as_permanent_id());
+                self.ready_simultaneous_destroy(&mut entities, |e| e.as_permanent_id(), events);
                 for ent in entities {
                     if let Some(cid) = ent.as_permanent_id() {
                         let victim = self
@@ -16004,7 +16016,7 @@ impl GameState {
                     .filter_map(|e| e.as_permanent_id())
                     .filter_map(|cid| self.battlefield_find(cid).map(|c| (cid, c.controller)))
                     .collect();
-                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0));
+                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0), events);
                 for (cid, _) in &victims {
                     self.destroy_permanent(*cid, *no_regen, events);
                 }
@@ -16210,10 +16222,11 @@ impl GameState {
                 }
                 Ok(())
             }
-            Effect::ExileIfLeavesBattlefield { what } => {
+            Effect::ExileIfLeavesBattlefield { what } | Effect::ExileIfLeavesBattlefieldThisTurn { what } => {
+                let eot = matches!(effect, Effect::ExileIfLeavesBattlefieldThisTurn { .. });
                 for ent in self.resolve_selector(what, ctx) {
                     if let Some(cid) = ent.as_permanent_id() {
-                        self.exile_if_leaves_battlefield(cid);
+                        self.exile_if_leaves_battlefield(cid, eot);
                     }
                 }
                 Ok(())
@@ -16261,6 +16274,14 @@ impl GameState {
                     }
                 }
                 Ok(())
+            }
+
+            Effect::ExileIfWouldDieThisTurnLinked { what } => {
+                if let Some(src) = ctx.source {
+                    let ids = self.selected_cards(what, ctx);
+                    self.turn.dies_exiled_with.extend(ids.into_iter().map(|id| (id, src)));
+                }
+                self.run_effect(&Effect::ExileIfWouldDieThisTurn { what: what.clone() }, ctx, events)
             }
 
             Effect::GrantMiracle { what, .. } | Effect::GrantMiracleReduced { what, .. } => {
@@ -17360,9 +17381,8 @@ impl GameState {
                     if *draw_for_hand_exiles
                         && from_hand > 0
                         && let Some(owner) = owner
-                        && !self.draw_n(owner, from_hand, events)
                     {
-                        return Ok(());
+                        self.draw_n(owner, from_hand, events);
                     }
                 }
                 Ok(())
@@ -20501,6 +20521,26 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::SpellBecomesCreature { what, colors, creature_types, keywords, power, toughness } => {
+                for ent in self.resolve_selector(what, ctx) {
+                    let Some(cid) = ent.as_card_id() else { continue };
+                    for it in self.stack.iter_mut() {
+                        if let StackItem::Spell { card, .. } = it
+                            && card.id == cid
+                        {
+                            let mut hues = card.definition.printed_colors();
+                            hues.extend(colors.iter().copied());
+                            let def = card.definition_make_mut();
+                            def.color_indicator = hues;
+                            def.subtypes.creature_types.extend(creature_types.iter().copied());
+                            def.keywords.extend(keywords.iter().cloned());
+                            (def.power, def.toughness) = (*power, *toughness);
+                        }
+                    }
+                }
+                Ok(())
+            }
+
             Effect::SpellReturnsToHandOnResolve { what } => {
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_card_id() else { continue };
@@ -20516,7 +20556,8 @@ impl GameState {
                         if let StackItem::Spell { card, .. } = it
                             && card.id == cid
                         {
-                            card.definition_make_mut().triggered_abilities.push((**trigger).clone());
+                            // CR 400.7 — gone with the permanent the spell becomes.
+                            card.bake_grant().triggered_abilities.push((**trigger).clone());
                         }
                     }
                 }
@@ -23846,9 +23887,7 @@ impl GameState {
                     .map(|c| c.id)
                     .collect();
                 for cid in mine {
-                    if let Some(c) = self.battlefield.find_by_id_mut(cid) {
-                        c.tapped = false;
-                    }
+                    self.untap_permanent(cid, events);
                 }
                 self.additional_combat_phases = self.additional_combat_phases.saturating_add(1);
                 Ok(())
@@ -25192,8 +25231,35 @@ impl GameState {
                 use crate::card::{CardType, CounterType, PlaneswalkerSubtype};
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
+                // "You may instead put that many loyalty counters on a Jace you
+                // control" (Remnants of Beleren): the biggest first.
+                let mut grown = None;
+                if self.controls_static(p, |e| matches!(e, crate::effect::StaticEffect::EmpowerMayGrowAnyJace)) {
+                    let mut jaces: Vec<(u32, CardId, String)> = self
+                        .battlefield
+                        .iter()
+                        .filter(|c| {
+                            c.controller == p
+                                && c.definition.subtypes.planeswalker_subtypes.contains(&PlaneswalkerSubtype::Jace)
+                        })
+                        .map(|c| (c.counter_count(CounterType::Loyalty), c.id, c.definition.name.to_string()))
+                        .collect();
+                    jaces.sort_by_key(|j| std::cmp::Reverse((j.0, j.1)));
+                    if !jaces.is_empty() {
+                        let mut labels: Vec<String> = jaces.iter().map(|j| j.2.clone()).collect();
+                        labels.push("The Jace token".into());
+                        let source = ctx.source.unwrap_or(CardId(0));
+                        let mut cursor = 0;
+                        let Some(i) = self.ask_seat_option(&mut cursor, p, "Empower which Jace?".into(), source, labels, effect)
+                        else {
+                            return Ok(());
+                        };
+                        self.clear_answer_log();
+                        grown = jaces.get(i).map(|j| j.1);
+                    }
+                }
                 // A Jace token you control, else a fresh blue Jace token.
-                let jace = self
+                let jace = grown.or_else(|| self
                     .battlefield
                     .iter()
                     .find(|c| {
@@ -25201,7 +25267,7 @@ impl GameState {
                             && c.is_token
                             && c.definition.subtypes.planeswalker_subtypes.contains(&PlaneswalkerSubtype::Jace)
                     })
-                    .map(|c| c.id);
+                    .map(|c| c.id));
                 let jace = match jace {
                     Some(id) => id,
                     None => {
@@ -25308,6 +25374,10 @@ impl GameState {
                     (self.evaluate_value(pv, ctx), self.evaluate_value(tv, ctx))
                 });
                 let def = token_arc_with_pt(definition, dyn_pt);
+                // CR 508.4 — what an unnamed "attacking" attacks is its controller's
+                // choice, once the token is there.
+                let picks = defender.is_none() && self.picks_what_it_attacks(p, target);
+                let mut unaimed: Vec<CardId> = Vec::new();
                 for _ in 0..n {
                     let id = self.mint_token_onto_battlefield(def.clone(), p, true, events);
                     if base == 1 && n > 1 {
@@ -25329,6 +25399,10 @@ impl GameState {
                             expires_after_turn: None,
                         });
                     }
+                    if picks {
+                        unaimed.push(id);
+                        continue;
+                    }
                     // Join combat tapped + attacking (CR 508.3a) — bypasses the
                     // declare-attackers timing/sickness gates, like Ninjutsu.
                     if self.put_into_combat_attacking(id, target) {
@@ -25342,6 +25416,13 @@ impl GameState {
                     }
                 }
                 self.record_token_twins(&twins);
+                if !unaimed.is_empty() {
+                    let at_end = match cleanup {
+                        AttackingTokenCleanup::SacrificeAtNextEndStep => AttackingTokenCleanup::None,
+                        c => *c,
+                    };
+                    return self.join_combat_attacking_chosen(&Selector::ExactObjects(unaimed), at_end, ctx, effect);
+                }
                 Ok(())
             }
 
@@ -25539,6 +25620,7 @@ impl GameState {
                     }
                     // CR 702.154c — it enlisted the tapped creature.
                     events.push(GameEvent::Enlisted { card_id: src, controller: ctrl });
+                    self.scratch.last_moved_cards = vec![helper];
                 }
                 Ok(())
             }
@@ -25882,12 +25964,7 @@ impl GameState {
             Effect::RollDiceSetBasePt { sides } => self.roll_dice_set_base_pt(*sides, ctx, events),
             Effect::GainTickets { who, amount } => {
                 for p in self.resolve_players(who, ctx) {
-                    if self.player_counters_locked(p) {
-                        continue;
-                    }
-                    if let Some(pl) = self.players.get_mut(p) {
-                        pl.tickets = pl.tickets.saturating_add(*amount);
-                    }
+                    self.give_player_counters(p, PlayerCounter::Ticket, *amount, self.resolution_causer, events);
                 }
                 Ok(())
             }
@@ -26049,9 +26126,7 @@ impl GameState {
                         // That player shuffles (searched their library —
                         // CR 701.19), then draws per hand-exile.
                         self.shuffle_library(owner, events);
-                        if !self.draw_n(owner, hand_exiled, events) {
-                            return Ok(());
-                        }
+                        self.draw_n(owner, hand_exiled, events);
                     }
                 }
                 Ok(())
@@ -27204,7 +27279,7 @@ impl GameState {
                         self.sacrifice_together(doomed, ctx, events);
                         self.suspend_signal = Some(Box::new((
                             decision,
-                            PendingEffectState::SacrificePending { player: p },
+                            PendingEffectState::SacrificePending { player: p, none_left: false },
                             rest,
                         )));
                         return Ok(());
@@ -27731,7 +27806,7 @@ impl GameState {
                     };
                     self.suspend_signal = Some(Box::new((
                         decision,
-                        PendingEffectState::SacrificePending { player: p },
+                        PendingEffectState::SacrificePending { player: p, none_left: false },
                         Effect::Noop,
                     )));
                     return Ok(());
@@ -27936,11 +28011,8 @@ impl GameState {
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 if n == 0 { return Ok(()); }
                 for ent in self.resolve_selector(who, ctx) {
-                    if let EntityRef::Player(p) = ent
-                        && !self.player_counters_locked(p)
-                    {
-                        self.players[p].rad_counters =
-                            self.players[p].rad_counters.saturating_add(n);
+                    if let EntityRef::Player(p) = ent {
+                        self.give_player_counters(p, PlayerCounter::Rad, n, self.resolution_causer, events);
                     }
                 }
                 Ok(())
@@ -28058,6 +28130,13 @@ impl GameState {
                     // downstream step may name it. A library or battlefield
                     // card can move within its zone (a put-on-top, a blink).
                     use crate::card::Zone;
+                    // Into a graveyard from a library (Oglor's upkeep pick).
+                    if before == Some(Zone::Library)
+                        && matches!(to, ZoneDest::Graveyard)
+                        && let Some(player) = self.players.iter().position(|p| p.graveyard.iter().any(|c| c.id == cid))
+                    {
+                        events.push(GameEvent::CardRevealedIntoGraveyard { player, card_id: cid });
+                    }
                     if before.is_some_and(|z| !matches!(z, Zone::Library | Zone::Battlefield))
                         && self.find_card_zone(cid) == before
                     {
@@ -28837,7 +28916,7 @@ impl GameState {
                         ctx,
                         events,
                     );
-                    self.exile_if_leaves_battlefield(cid);
+                    self.exile_if_leaves_battlefield(cid, false);
                     if let Some(c) = self.battlefield_find_mut(cid) {
                         c.bake_grant().triggered_abilities.push(crate::card::TriggeredAbility {
                             event: crate::card::EventSpec::new(
@@ -28906,8 +28985,9 @@ impl GameState {
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 let mut pile = Vec::new();
                 let you = ctx.controller;
-                for id in self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_permanent_id()) {
-                    if self.battlefield_find(id).is_none() {
+                for id in self.selected_cards(what, ctx) {
+                    // A card in hand joins too (Sleuth Instructor's sought one).
+                    if self.battlefield_find(id).is_none() && !self.players[you].hand.iter().any(|c| c.id == id) {
                         continue;
                     }
                     self.move_card_to(id, &ZoneDest::Exile, ctx, events);
@@ -29070,11 +29150,11 @@ impl GameState {
                     Effect::Search { who: who.clone(), filter: filter.clone(), to: to.clone() };
                 // CR 701.23 — the N picks are one search (`game/search_batch.rs`):
                 // a nested batch (a pick's own trigger) restores the outer one.
-                let outer = std::mem::replace(&mut self.search_batch, SearchBatch::First);
-                for done in 0..n {
+                let (outer, declined) = self.open_search_batch(false);
+                for done in 0..if declined { 0 } else { n } {
                     let step = self.run_effect(&one, ctx, events);
                     if step.is_err() {
-                        self.search_batch = outer;
+                        self.search_batch = outer.unwrap_or_default();
                     }
                     step?;
                     // A `wants_ui` pick suspends: splice the outstanding picks
@@ -29087,21 +29167,27 @@ impl GameState {
                             count: crate::effect::Value::Const(n - done - 1),
                         };
                         self.suspend_signal = Some(Box::new((d, p, Effect::Seq(vec![tail, rest]))));
-                        self.search_batch = outer;
+                        self.hold_search_batch(true);
                         return Ok(());
                     }
                 }
-                self.search_batch = outer;
+                if let Some(outer) = outer {
+                    self.search_batch = outer;
+                }
                 Ok(())
             }
 
             Effect::OneSearch { body } => {
                 // CR 701.23 — the body's picks share one search gate, as
                 // `SearchUpToN`'s do; a nested batch restores the outer one.
-                let outer = std::mem::replace(&mut self.search_batch, SearchBatch::First);
+                let (outer, _) = self.open_search_batch(true);
                 let step = self.run_effect(body, ctx, events);
-                self.search_batch = outer;
                 // A suspended pick's continuation runs later: keep it one search.
+                if self.suspend_signal.is_some() {
+                    self.hold_search_batch(false);
+                } else {
+                    self.search_batch = outer.unwrap_or_default();
+                }
                 if let Some((d, p, tail)) = self.suspend_signal.take().map(|b| *b) {
                     self.suspend_signal = Some(Box::new((d, p, Effect::OneSearch { body: Box::new(tail) })));
                 }
@@ -29285,7 +29371,7 @@ impl GameState {
                     // Praetor's Grasp) is the searcher: its locks, its tax.
                     let searcher = picker_ref.and_then(|pr| self.resolve_player(pr, ctx)).unwrap_or(p);
                     let ok = self.library_search_allowed_by(searcher, p) && self.pay_search_tax(searcher);
-                    self.search_batch = self.search_batch.settle(ok);
+                    self.search_batch.settle(ok);
                     // "Search your library and/or graveyard" — a library that
                     // can't be searched leaves the other zones searchable.
                     if !ok && !(include_graveyard || include_hand) {
@@ -29593,24 +29679,205 @@ impl GameState {
             }
 
             Effect::Seek { who, filter, count, to } => {
-                use rand::seq::IndexedRandom;
-                let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
-                let n = self.evaluate_value(count, ctx).max(0) as usize;
-                let filter = filter.resolve_x(ctx.x_value).resolve_converge(ctx.converged_value);
-                for _ in 0..n {
-                    // CR 701.52a — randomly choose from the matching cards.
-                    let ids: Vec<crate::card::CardId> = self.players[p]
-                        .library
-                        .iter()
-                        .filter(|c| self.evaluate_requirement_on_card(&filter, c, p))
-                        .map(|c| c.id)
-                        .collect();
-                    let Some(&pick) = ids.choose(&mut self.rng.draw()) else { break };
-                    let Some(card) = Self::take_card(&mut self.players[p].library, pick)
-                    else { break };
-                    self.place_card_in_dest(card, p, to, events);
-                    self.scratch.last_moved_cards.push(pick);
+                self.seek(who, filter, count, to, ctx, events);
+                Ok(())
+            }
+            Effect::Conjure(c) => self.conjure(c, effect, ctx, events),
+            Effect::Perpetually { what, change } => {
+                self.change_perpetually(what, change, ctx);
+                Ok(())
+            }
+            Effect::SeekByCardType { with, count, shares } => {
+                self.seek_by_card_type(with, count, *shares, ctx, events);
+                Ok(())
+            }
+            Effect::GetBoon { uses, trigger, .. } => {
+                self.get_boon(*uses, trigger, ctx);
+                Ok(())
+            }
+            Effect::SpellEntersWithKeywordCounter { what, keyword } => {
+                self.spell_enters_with_keyword_counter(what, keyword, ctx);
+                Ok(())
+            }
+            Effect::SpendBoon { id } => {
+                self.spend_boon(*id);
+                Ok(())
+            }
+            Effect::MarkTriggeredOnce => {
+                if let Some(c) = ctx.source.and_then(|s| self.battlefield_find_mut(s)) {
+                    c.exhausted_abilities.push(eval::TRIGGERED_ONCE);
                 }
+                Ok(())
+            }
+            Effect::DiscardThese { what, exile } => {
+                let holder = |g: &Self, id| g.players.iter().position(|p| p.hand.iter().any(|c| c.id == id));
+                let mut ids = self.selected_cards(what, ctx);
+                ids.retain(|&id| holder(self, id).is_some());
+                if *exile {
+                    return self.run_effect(&Effect::Exile { what: Selector::ExactObjects(ids) }, ctx, events);
+                }
+                for id in ids {
+                    if let Some(p) = holder(self, id) {
+                        self.discard_card(p, id, events);
+                    }
+                }
+                Ok(())
+            }
+            Effect::DiscardTheseLater { what, kind, exile } => {
+                let ids = self.selected_cards(what, ctx);
+                if ids.is_empty() {
+                    return Ok(());
+                }
+                let body = Box::new(Effect::DiscardThese { what: Selector::ExactObjects(ids), exile: *exile });
+                self.run_effect(&Effect::DelayUntil { kind: *kind, body }, ctx, events)
+            }
+            Effect::Specialize { into, quiet } => {
+                self.specialize(into, *quiet, ctx, events);
+                Ok(())
+            }
+            Effect::SeekPrevalentType => {
+                if let Some(t) = self.most_prevalent_type(ctx.controller) {
+                    let filter = SelectionRequirement::Creature.and(SelectionRequirement::HasCreatureType(t));
+                    let to = crate::effect::ZoneDest::Hand(PlayerRef::You);
+                    self.seek(&PlayerRef::You, &filter, &crate::effect::Value::ONE, &to, ctx, events);
+                }
+                Ok(())
+            }
+            Effect::NotePrevalentTypes { who, protect } => {
+                self.note_prevalent_types(who, *protect, ctx);
+                Ok(())
+            }
+            Effect::Heist { who } => self.heist(who, ctx, events),
+            Effect::HeistTake { what } => {
+                self.heist_take(what, ctx, events);
+                Ok(())
+            }
+            Effect::SeekAmongTop { filter, count, depth } => {
+                self.seek_among_top(filter, count, *depth, ctx, events);
+                Ok(())
+            }
+            Effect::WhenWinsFight { winner, loser, body } => {
+                self.when_wins_fight(winner, loser, body, ctx);
+                Ok(())
+            }
+            Effect::AddCounterToBuriedSource { kind, amount } => {
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                let at = self.players.iter().enumerate().find_map(|(p, pl)| {
+                    pl.graveyard.iter().position(|c| Some(c.id) == ctx.source).map(|i| (p, i))
+                });
+                if n > 0
+                    && let Some((p, i)) = at
+                {
+                    let c = &mut self.players[p].graveyard[i];
+                    c.add_counters(*kind, n);
+                    let card_id = c.id;
+                    events.push(GameEvent::CounterAdded {
+                        card_id, counter_type: *kind, count: n, placer: self.resolution_causer,
+                    });
+                }
+                Ok(())
+            }
+            Effect::SpellEntersTapped { what } => {
+                for id in self.selected_cards(what, ctx) {
+                    self.graveyard_cast_enters_tapped.insert(id);
+                }
+                Ok(())
+            }
+            Effect::ExchangeBasePowerPerpetually { a, b } => {
+                self.exchange_base_power_perpetually(a, b, ctx);
+                Ok(())
+            }
+            Effect::GainRandomMissingColor { what } => {
+                self.gain_random_missing_color(what, ctx, events)
+            }
+            Effect::NextSpellCosts { who, filter, less } => {
+                let n = self.evaluate_value(less, ctx);
+                if n != 0 {
+                    for p in self.resolve_players(who, ctx) {
+                        self.players[p].next_spell_costs.push((filter.clone(), n));
+                    }
+                }
+                Ok(())
+            }
+            Effect::WatchHandArrivals => {
+                self.watch_hand_arrivals();
+                Ok(())
+            }
+            Effect::ChooseAmongRandom { count, options } => {
+                use rand::seq::SliceRandom;
+                let mut some = options.clone();
+                some.shuffle(&mut self.rng.draw());
+                some.truncate(*count as usize);
+                self.run_effect(&Effect::PlayerChoosesOne { who: PlayerRef::You, options: some }, ctx, events)
+            }
+            Effect::MayPayValue { description, generic, plus, body } => {
+                let mut mana_cost = plus.clone();
+                mana_cost.add_generic(self.evaluate_value(generic, ctx).max(0) as u32);
+                let pay = Effect::MayPay { description: description.clone(), mana_cost, body: body.clone(), else_: None };
+                self.run_effect(&pay, ctx, events)
+            }
+            Effect::ChooseHandColorsForSource { max } => {
+                self.choose_hand_colors_for_source(*max, effect, ctx);
+                Ok(())
+            }
+            Effect::ForgePlaneswalker { from, pools } => self.forge_planeswalker(from, pools, effect, ctx, events),
+            Effect::GrantWarpThisTurn { what, cost } => {
+                let statics: Vec<crate::card::StaticAbility> = self
+                    .selected_cards(what, ctx)
+                    .into_iter()
+                    .map(|id| crate::card::StaticAbility {
+                        description: "Warp until end of turn.",
+                        effect: crate::effect::StaticEffect::GrantWarpToHandCards {
+                            filter: crate::card::SelectionRequirement::IsObject(id),
+                            cost: cost.clone(),
+                        },
+                    })
+                    .collect();
+                if statics.is_empty() {
+                    return Ok(());
+                }
+                self.run_effect(&Effect::StaticsThisTurn { statics }, ctx, events)
+            }
+            Effect::ManifestCards { what } => {
+                for id in self.selected_cards(what, ctx) {
+                    self.manifest_card(id, ctx.controller, ctx, events);
+                }
+                Ok(())
+            }
+            Effect::TokenOfRandomCard { filter } => {
+                let filter = filter.resolve_x(ctx.x_value);
+                if let Some(def) = self.random_card(&filter, ctx.controller) {
+                    let made = self.mint_tokens_scaled(def, ctx.controller, 1, false, events);
+                    self.scratch.last_created_tokens = made;
+                }
+                Ok(())
+            }
+            Effect::LoseNonManaAbilities { what } => {
+                for id in self.selected_cards(what, ctx) {
+                    if let Some(c) = self.battlefield_find_mut(id) {
+                        let def = c.bake_grant();
+                        def.keywords = Default::default();
+                        def.static_abilities.clear();
+                        def.triggered_abilities.clear();
+                        def.activated_abilities.retain(|a| crate::game::actions::is_mana_ability(&a.effect));
+                    }
+                }
+                Ok(())
+            }
+            Effect::FaceUpCostsLess { what, amount } => {
+                for id in self.selected_cards(what, ctx) {
+                    if let Some(c) = self.battlefield_find_mut(id).filter(|c| c.face_down) {
+                        c.turn_up_discount = c.turn_up_discount.saturating_add(*amount);
+                    }
+                }
+                Ok(())
+            }
+            Effect::GetBoonNoting { noted, trigger } => {
+                self.get_boon_noting(noted, trigger, ctx);
+                Ok(())
+            }
+            Effect::DoubleTeam => {
+                self.double_team(ctx, events);
                 Ok(())
             }
 
@@ -30479,6 +30746,9 @@ impl GameState {
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
                         removed -= stun.unwrap_or(0);
+                        events.extend(c.counters.iter().map(|(&counter_type, &count)| {
+                            GameEvent::CounterRemoved { card_id: cid, counter_type, count }
+                        }));
                         c.counters.clear();
                         if let Some(n) = prepared {
                             c.counters.insert(crate::card::CounterType::Prepared, n);
@@ -35592,7 +35862,16 @@ impl GameState {
             Effect::ShieldTeamDealing { amount, to } => self.shield_team_dealing(amount, to, ctx),
             Effect::BearYourCreaturesDamage { what } => self.bear_your_creatures_damage(what, ctx),
             Effect::NoteCountersBefore { kind } => self.note_counters_before(*kind),
-            Effect::RemoveNewCountersAtNextCleanup { kind } => self.remove_new_counters_at_next_cleanup(*kind, ctx),
+            Effect::RemoveNewCountersAtNextCleanup { kind } => {
+                self.remove_new_counters_at(crate::game::types::DelayedKind::NextCleanupStep, *kind, ctx)
+            }
+            Effect::RemoveNewCountersAtNextEndStep { kind } => {
+                self.remove_new_counters_at(crate::game::types::DelayedKind::NextEndStep, *kind, ctx)
+            }
+            Effect::ShieldYouFromGroundAttackersThisTurn => self.shield_you_from_ground_attackers(ctx),
+            Effect::PreventNextFromChosenSourceTo { what, amount, reflect_color } => {
+                self.prevent_next_from_chosen_source_to(what, amount.as_ref(), *reflect_color, ctx, effect)
+            }
             Effect::EachPlayerExilesPermanentsOrHand { count } => {
                 self.each_player_exiles_permanents_or_hand(count, ctx, events, effect)
             }
@@ -35766,6 +36045,7 @@ impl GameState {
                         if n > 0 {
                             c.remove_counters(*kind, n);
                             moved += n;
+                            events.push(GameEvent::CounterRemoved { card_id: id, counter_type: *kind, count: n });
                         }
                     }
                 }
@@ -37002,11 +37282,11 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::OnAttackedUntilYourNextTurn { body } => {
+            Effect::OnAttackedUntilYourNextTurn { body, scope } => {
                 self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                     controller: ctx.controller,
                     source: ctx.source.unwrap_or(CardId(0)),
-                    kind: crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn,
+                    kind: crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn(*scope),
                     effect: (**body).clone(),
                     target: None,
                     bound_token: None,
@@ -43236,6 +43516,15 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::NextCombatDamageThisTurn { what, doubled } => {
+                for ent in self.resolve_selector(what, ctx) {
+                    if let Some(id) = ent.as_permanent_id() {
+                        self.turn.next_combat_damage.push((id, *doubled));
+                    }
+                }
+                Ok(())
+            }
+
             Effect::CoinFlipDoubleOrPreventNextDamage { what } => {
                 // Desperate Gambit — one flip decides whether the chosen
                 // source's next damage this turn doubles or is prevented.
@@ -46689,10 +46978,11 @@ impl GameState {
             Effect::BottomInsteadAfterGrantedCast { what } => {
                 for ent in self.resolve_selector(what, ctx) {
                     let (EntityRef::Card(cid) | EntityRef::Permanent(cid)) = ent else { continue };
-                    if let Some(card) = self.find_card_anywhere_mut(cid)
-                        && let Some(perm) = card.may_play_until.as_mut()
-                    {
-                        perm.bottom_after = true;
+                    let Some(card) = self.find_card_anywhere_mut(cid) else { continue };
+                    match card.may_play_until.as_mut() {
+                        Some(perm) => perm.bottom_after = true,
+                        // Cast at once, with no grant to carry it (Kylox's Voltstrider).
+                        None => card.bottom_on_leave_stack = true,
                     }
                 }
                 Ok(())
@@ -47854,6 +48144,7 @@ impl GameState {
                             continue;
                         }
                         progressed = true;
+                        self.scratch.cast_immediately_this_resolution = true;
                         if mv_budget != u32::MAX {
                             mv_budget -= mv;
                         }
@@ -48181,9 +48472,20 @@ impl GameState {
                             statics: statics.clone(),
                             this_turn: false,
                             until_your_next_turn: false,
-                            source: None,
-                        });
+                            source: None, boon: None });
                         self.offboard_keyword_grants = true;
+                        // An emblem's own activated ability works from the
+                        // command zone, on a card standing for it.
+                        for sa in &statics {
+                            let crate::effect::StaticEffect::EmblemHasAbility { ability } = &sa.effect else { continue };
+                            let ability =
+                                crate::effect::ActivatedAbility { from_command_zone: true, ..(**ability).clone() };
+                            let def = CardDefinition { name: "Emblem", activated_abilities: vec![ability], ..Default::default() };
+                            let id = self.next_id();
+                            let mut card = CardInstance::new(id, def, p);
+                            card.is_token = true;
+                            self.players[p].command.push(card);
+                        }
                     }
                 }
                 Ok(())
@@ -48203,8 +48505,7 @@ impl GameState {
                     statics: statics.clone(),
                     this_turn: true,
                     until_your_next_turn: false,
-                    source: None,
-                });
+                    source: None, boon: None });
                 self.offboard_keyword_grants = true;
                 Ok(())
             }
@@ -48220,8 +48521,7 @@ impl GameState {
                     statics: Vec::new(),
                     this_turn,
                     until_your_next_turn: !this_turn,
-                    source: ctx.source,
-                });
+                    source: ctx.source, boon: None });
                 Ok(())
             }
 
@@ -48306,6 +48606,12 @@ impl GameState {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 self.additional_post_main_combats =
                     self.additional_post_main_combats.saturating_add(n);
+                Ok(())
+            }
+
+            Effect::AdditionalCombatPhaseOnly { count } => {
+                let n = self.evaluate_value(count, ctx).max(0) as u32;
+                self.additional_bare_combats = self.additional_bare_combats.saturating_add(n.min(255) as u8);
                 Ok(())
             }
 
@@ -48635,6 +48941,16 @@ impl GameState {
         }
     }
 
+    /// `card`, already lifted off `p`'s library, into its owner's graveyard:
+    /// CR 614 replacements apply, and it is announced as put there from a
+    /// library.
+    pub(crate) fn bin_off_library(&mut self, p: usize, card: crate::card::CardInstance, events: &mut Vec<GameEvent>) {
+        let card_id = card.id;
+        if !self.route_to_graveyard(card, events) {
+            events.push(GameEvent::CardRevealedIntoGraveyard { player: p, card_id });
+        }
+    }
+
     /// CR 122.1c-aware untap: a Stun counter is removed instead of untapping.
     /// Returns whether the permanent was tapped (i.e. the untap "counted").
     fn untap_permanent(
@@ -48655,6 +48971,7 @@ impl GameState {
         if c.remove_counters(crate::card::CounterType::Stun, 1) > 0 {
             // The Stun counter is removed instead of untapping; the accessor
             // drops the entry when the last one comes off (CR 122.1).
+            events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Stun, count: 1 });
         } else {
             c.tapped = false;
             events.push(GameEvent::PermanentUntapped { card_id: cid });
@@ -49679,6 +49996,22 @@ impl GameState {
                 }
                 out
             }
+            Selector::CardsYouOwn(filter) => {
+                let seat = ctx.controller;
+                let filter = filter.resolve_x(ctx.x_value);
+                self.cards_owned_by(seat)
+                    .into_iter()
+                    .filter(|c| self.evaluate_requirement_on_card(&filter, c, seat))
+                    .map(|c| {
+                        if self.battlefield_find(c.id).is_some() {
+                            EntityRef::Permanent(c.id)
+                        } else {
+                            EntityRef::Card(c.id)
+                        }
+                    })
+                    .chain(self.resolving_spell_matching(&filter, ctx).map(EntityRef::Card))
+                    .collect()
+            }
             Selector::CardsInZone { who, zone, filter } => {
                 // Multi-player resolver, so EachPlayer / EachOpponent aggregate
                 // every matching seat (Soul-Guide Lantern, Bojuka Bog).
@@ -49700,14 +50033,7 @@ impl GameState {
                 // "… all cards with the same name as that creature from it"
                 // (Hour of Glory, Legion's End): the target's name, last known.
                 if filter.mentions_target_name() {
-                    let name = ctx.targets.iter().find_map(|t| match t {
-                        Target::Permanent(id) => self
-                            .find_card_anywhere(*id)
-                            .or_else(|| self.lki_snapshot(*id))
-                            .map(|c| c.definition.name),
-                        Target::Player(_) => None,
-                    });
-                    filter = filter.resolve_target_name(name);
+                    filter = filter.resolve_target_name(self.first_target_name(ctx));
                 }
                 if filter.mentions_noted_names() {
                     let noted: Vec<String> = ctx
@@ -49922,7 +50248,13 @@ impl GameState {
                 // CR 107.3 — a card filter may name the resolution's X
                 // (Summons of Saruman's "mana value X or less from among
                 // them"); the card-level evaluator has no context to read it.
-                let resolved;
+                let (named, resolved);
+                let filter = if filter.mentions_target_name() {
+                    named = filter.resolve_target_name(self.first_target_name(ctx));
+                    &named
+                } else {
+                    filter
+                };
                 let filter = if filter.names_x_or_converge() || filter.mentions_target_slot() {
                     resolved = filter.resolve_x(ctx.x_value).resolve_target_slots(&self.target_slot_seats(ctx));
                     &resolved
@@ -50723,16 +51055,16 @@ impl GameState {
             }
         }
         // CR 701.34a — a chosen player gets one more of each kind they have
-        // (poison, rad, experience, energy), so the choice is per player, as
-        // for permanents: take one when more of its kinds are wanted than not
-        // — poison and rad on an opponent, experience and energy on your side.
+        // (poison, rad, experience, energy, tickets), so the choice is per
+        // player, as for permanents: take one when more of its kinds are wanted
+        // than not — poison and rad on an opponent, the rest on your side.
         for i in 0..self.players.len() {
             let pl = &self.players[i];
             if pl.eliminated || self.player_counters_locked(i) {
                 continue;
             }
             let bad = u32::from(pl.poison_counters > 0) + u32::from(pl.rad_counters > 0);
-            let good = u32::from(pl.experience > 0) + u32::from(pl.energy > 0);
+            let good = u32::from(pl.experience > 0) + u32::from(pl.energy > 0) + u32::from(pl.tickets > 0);
             // Poison is a win condition (CR 104.3d): it decides on its own.
             let take = if self.same_team(i, proliferating) {
                 pl.poison_counters == 0 && good > bad
@@ -50742,20 +51074,7 @@ impl GameState {
             if !take {
                 continue;
             }
-            let pl = &mut self.players[i];
-            if pl.rad_counters > 0 {
-                pl.rad_counters = pl.rad_counters.saturating_add(1);
-            }
-            if pl.experience > 0 {
-                pl.experience += 1;
-            }
-            if pl.energy > 0 {
-                pl.energy += 1;
-                events.push(GameEvent::EnergyGained { player: i, amount: 1 });
-            }
-            if self.players[i].poison_counters > 0 {
-                self.add_poison(i, 1, Some(proliferating), events);
-            }
+            self.add_each_player_counter_held(i, Some(proliferating), events);
         }
     }
 
@@ -52504,7 +52823,7 @@ pub(crate) fn for_trigger_event(state: &GameState, effect: &Effect, ev: &GameEve
                 };
             }
             Effect::Seq(v) => v.iter_mut().for_each(|x| fix(x, kind.clone(), placer)),
-            Effect::MayDo { body, .. } => fix(body, kind, placer),
+            Effect::MayDo { body, .. } | Effect::OptionalTargets { body, .. } => fix(body, kind, placer),
             Effect::If { then, else_, .. } => {
                 fix(then, kind.clone(), placer);
                 fix(else_, kind, placer);

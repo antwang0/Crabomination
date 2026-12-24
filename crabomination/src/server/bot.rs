@@ -7042,12 +7042,16 @@ fn pick_break_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         .battlefield
         .iter()
         .filter(|c| {
-            let cant_win = || state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame));
+            // Through the gate: The Bird Champion locks nothing below twelve Birds.
+            let prints = |want: fn(&StaticEffect) -> bool| {
+                state.live_statics(c).iter().any(|sa| state.active_static_where(&sa.effect, c, want).is_some())
+            };
+            let cant_win = || prints(|e| matches!(e, StaticEffect::ControllerCantWinGame));
             if c.controller == seat {
                 cant_win()
             } else {
                 (losing.contains(&c.controller)
-                    && (state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose))
+                    && (prints(|e| matches!(e, StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose))
                         || state.permanent_has_keyword(c.id, &kw)))
                     || (losing.iter().any(|&l| l != c.controller && !state.same_team(l, c.controller)) && cant_win())
             }
@@ -9682,7 +9686,7 @@ pub(super) fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Eff
     // `EachPlayerDoes`, so "each player may wheel" (Arc of Fortune) slipped
     // past the deck-out screen and two seats drew into empty libraries.
     eff.find_nested(&|e| match e {
-        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. } if description == desc => {
+        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. } | Effect::MayPayValue { description, body, .. } if description == desc => {
             Some(&**body)
         }
         // A reflexive tap-cost (Caparocti Sunborn) or discard-cost (Toph,
@@ -11199,7 +11203,7 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
         match eff {
             Effect::MayDiscard { description, count, then, .. } if description == desc => Some((count, then)),
             Effect::MayDo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayTap { then: body, .. }
             | Effect::MayDiscard { then: body, .. }
             | Effect::ForEach { body, .. } => find(body, desc),
@@ -12231,7 +12235,12 @@ impl BoardFacts {
             grants_replicate: false,
             grants_gy_cast: false,
             grants_gy_cast_any_turn: false,
-            grants_alt_cost: state.players[seat].life_alt_next_spell_this_turn,
+            grants_alt_cost: state.players[seat].life_alt_next_spell_this_turn
+                || state.players[seat].emblems.iter().any(|em| {
+                    em.statics
+                        .iter()
+                        .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantWarpToHandCards { .. }))
+                }),
             grants_casualty: false,
             grants_artifact_casualty: false,
         };
@@ -12292,6 +12301,7 @@ impl BoardFacts {
                     | SE::ZeroAlternativeCostOncePerTurn { .. }
                     | SE::ZeroAlternativeCostOncePerYourTurn { .. }
                     | SE::FirstSpellOnOwnTurnFree
+                    | SE::ZeroCostOncePerTurnFromAnywhere { .. }
                     | SE::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
                     // Henzie's granted blitz, Ashling's granted evoke.
                     | SE::GrantBlitzToSpells { .. }
@@ -16161,6 +16171,9 @@ fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have
     // Pay to flip a counter-carrying Incubator into a creature (CR 701.53).
     // Last resort, dry-run-gated.
     gated_pick!(state, sinks, sink::AB_TRANSFORM, super::transform_sink::pick_transform_self(state, seat));
+    if let Some(action) = super::transform_sink::pick_specialize(state, seat) {
+        return BotStep::plain(action);
+    }
     if let Some(action) = super::transform_sink::pick_flip_to_saga(state, seat) {
         return BotStep::plain(action);
     }
@@ -18420,13 +18433,17 @@ fn add_pressure_trades(state: &GameState, seat: usize, mut attacks: Vec<Attack>,
     attacks
 }
 
+/// Land drops a bot makes in one turn; no real hand comes near it.
+const LAND_DROPS_MAX: u32 = 64;
+
 /// The land-drop board gate, shared by every bot land play: false when
 /// `seat`'s landfall fan-out (a board of Scute Swarms) would carry the
 /// battlefield past `BOARD_GATE`. The MCTS arm list skipped it, and 853
 /// Swarms stacked 854 empty triggers per land (audit 31973 4 seats seed
-/// 3201060, 336 s for one game).
+/// 3201060, 336 s for one game). Nor past [`LAND_DROPS_MAX`] a turn: Fastbond
+/// replays a fetch land from the graveyard for nothing (6 seats 33992 game 55).
 pub(super) fn land_drop_fits_board(state: &GameState, seat: usize) -> bool {
-    state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat) <= crate::recommend::BOARD_GATE as i64
+    state.players[seat].lands_played_this_turn < LAND_DROPS_MAX && state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat) <= crate::recommend::BOARD_GATE as i64
 }
 
 fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
@@ -24777,6 +24794,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
                 StaticEffect::MaySpendManaAsAnyColorForNamedSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
+                | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => {
                     mine && !p.face_down
                 }
@@ -25133,6 +25151,7 @@ fn no_cost_reduction_possible(
         && p.pending_is_discounts.is_empty()
         && p.pending_spell_discounts.is_empty()
         && p.next_matching_spell_discounts.is_empty()
+        && p.next_spell_costs.is_empty()
         && p.turn_spell_discounts.is_empty()
         && state.extra_cast_reduction == 0
         // Saheeli's next-spell affinity and a "spells that player casts cost
@@ -26550,6 +26569,7 @@ fn is_boon_player_aura(def: &CardDefinition) -> bool {
                     | Effect::AdditionalUpkeepStep { .. }
                     | Effect::AdditionalCombatPhase { .. }
                     | Effect::AdditionalCombatPhaseAfterMain { .. }
+                    | Effect::AdditionalCombatPhaseOnly { .. }
             )
         })
 }
@@ -29339,6 +29359,10 @@ fn pick_combat_trick_any(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
     }
     let picked =
         if w.trick_sim { pick_combat_trick_scored(state, seat, w) } else { pick_combat_trick(state, seat, w) };
+    let team = (w.fixes(play_fixes::TEAM_TRICK) && state.step == TurnStep::DeclareBlockers)
+        .then(|| play_fixes::pick_team_trick(state, seat, w, picked.as_ref()))
+        .flatten();
+    let picked = team.or(picked);
     if picked.is_some() {
         response_census::add(1, 1);
     }
@@ -37622,6 +37646,7 @@ mod tests {
                 "Induce Despair",
                 "Irradiate",
                 "Leeching Bite",
+                "Martial Glory",
                 "Nightmarish End",
                 "Rookie Mistake",
                 "Schismotivate",
@@ -42510,8 +42535,7 @@ mod stack_response_tests {
             statics: vec![],
             this_turn: false,
             until_your_next_turn: false,
-            source: None,
-        };
+            source: None, boon: None };
         let draw = emblem(Effect::Draw { who: Selector::You, amount: Value::Const(2) });
         let life = emblem(Effect::GainLife { who: Selector::You, amount: Value::Const(1) });
         assert!(

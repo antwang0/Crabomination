@@ -36,6 +36,7 @@ PLAYER_TARGET = re.compile(
 
 # Reviewed and left as an object target, with the reason.
 REVIEWED = {
+    "Juggernaut Peddler": "helper",
     # `planeswalkers_enchantment` (pls2.rs) targets the opponent for all three.
     "Planeswalker's Favor": "helper", "Planeswalker's Mirth": "helper", "Planeswalker's Scorn": "helper",
     "Lonis, Cryptozoologist": "OpponentRevealsPickToBattlefield: IMPLICIT_OPPONENT_TARGET",
@@ -49,6 +50,7 @@ REVIEWED = {
     "Reversal of Fortune": "IMPLICIT_OPPONENT_TARGET (hundred-seventy-fifth)",
     "Guild Feud": "Effect::GuildFeud reads its opponent slot",
     "Tribute to Hunger": "on_target_opponent() shell",
+    "Boareskyr Tollkeeper": "their_hand() shell", "Wingbright Thief": "their_hand() shell",
     "End of the Hunt": "GAP, frozen sos pool: targets the creature, not the opponent; exact fix is "
     "on_target_opponent + the opponent's pick among its greatest-MV creatures / planeswalkers",
 }

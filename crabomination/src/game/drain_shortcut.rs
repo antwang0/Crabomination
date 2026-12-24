@@ -129,6 +129,7 @@ impl GameState {
             p.life = p.life.saturating_add(total);
             let tally = |x: i64| u32::try_from(x.saturating_mul(k)).unwrap_or(u32::MAX);
             p.life_gained_this_turn = p.life_gained_this_turn.saturating_add(tally(gained));
+            p.life_gained_this_game = p.life_gained_this_game.saturating_add(tally(gained));
             p.life_lost_this_turn = p.life_lost_this_turn.saturating_add(tally(lost));
         }
     }

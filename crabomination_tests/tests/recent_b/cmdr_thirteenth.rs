@@ -590,14 +590,15 @@ fn cr_508_1c_last_night_together_only_the_chosen_attack() {
     assert!(probe.perform_action(GameAction::DeclareAttackers(vec![at(giant)])).is_err(), "the giant wasn't chosen");
     g.perform_action(GameAction::DeclareAttackers(vec![at(a), at(b)])).expect("the chosen attack");
     drain_stack(&mut g);
+    // No main phase follows the added combat.
     for _ in 0..20 {
-        if g.step == TurnStep::PostCombatMain {
+        if g.step == TurnStep::End {
             break;
         }
         g.priority.player_with_priority = g.active_player_idx;
         let _ = g.perform_action(GameAction::PassPriority);
     }
-    assert_eq!(g.step, TurnStep::PostCombatMain);
+    assert_eq!(g.step, TurnStep::End);
     assert!(
         !g.computed_permanent(giant).unwrap().keywords().contains(&crabomination::card::Keyword::CantAttack),
         "the restriction ends with that combat"
@@ -635,7 +636,8 @@ fn cr_500_8_last_night_together_binds_the_added_combat() {
             combats = g.combat_phases_this_turn;
             let mut probe = g.clone();
             let giant_ok = probe.perform_action(GameAction::DeclareAttackers(vec![at(giant)])).is_ok();
-            assert_eq!(giant_ok, combats == 1, "combat {combats}");
+            // "After this main phase": the added combat comes first (CR 500.8).
+            assert_eq!(giant_ok, combats == 2, "combat {combats}");
             g.perform_action(GameAction::DeclareAttackers(vec![])).expect("no attack");
         }
         if g.step == TurnStep::End {

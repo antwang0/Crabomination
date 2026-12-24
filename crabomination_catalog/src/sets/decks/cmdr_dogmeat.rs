@@ -533,7 +533,7 @@ pub fn grim_reapers_sprint() -> CardDefinition {
             Effect::Untap { what: yours(R::Creature), up_to: None },
             Effect::If {
                 cond: Predicate::YourMainPhase,
-                then: Box::new(Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE }),
+                then: Box::new(Effect::AdditionalCombatPhaseOnly { count: Value::ONE }),
                 else_: Box::new(Effect::Noop),
             },
         ]))],
@@ -899,7 +899,7 @@ pub fn super_mutant_scavenger() -> CardDefinition {
 /// sacrifice an Aura attached to it; a copy of that Aura then goes onto each
 /// other attacking creature of yours.
 pub fn three_dog_galaxy_news_dj() -> CardDefinition {
-    let on_me = || aura_card().and(R::AttachedToSource);
+    let on_me = || aura_card().and(R::AttachedToThisSource);
     CardDefinition {
         triggered_abilities: vec![on_you_attack(Effect::If {
             cond: Predicate::SelectorExists(Selector::EachPermanent(on_me())),

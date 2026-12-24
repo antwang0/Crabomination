@@ -347,19 +347,17 @@ pub fn electroduplicate() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Flashback(cost(&[generic(2), r(), r()]))],
-        effect: Effect::CreateTokenCopiesHasteSac {
-            who: PlayerRef::You,
-            count: Value::ONE,
-            source: target_filtered(R::Creature.and(R::ControlledByYou)),
-            exile: false,
-        },
+        effect: crate::effect::shortcut::token_copy_haste_until_end_step(
+            target_filtered(R::Creature.and(R::ControlledByYou)),
+            false,
+        ),
         ..Default::default()
     }
 }
 
 /// Fear of Falling — {3}{U}{U} 4/4 Nightmare Enchantment Creature with flying.
 /// Whenever it attacks, target creature the defending player controls gets -2/-0
-/// and loses flying until your next turn. (Duration modeled until end of turn.)
+/// and loses flying until your next turn.
 pub fn fear_of_falling() -> CardDefinition {
     CardDefinition {
         name: "Fear of Falling",
@@ -381,7 +379,7 @@ pub fn fear_of_falling() -> CardDefinition {
                     toughness: Value::Const(0),
                     duration: Duration::UntilNextTurn,
                 },
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+                Effect::LoseKeyword { duration: Duration::UntilNextTurn,
                     what: Selector::Target(0),
                     keyword: Keyword::Flying,
                 },

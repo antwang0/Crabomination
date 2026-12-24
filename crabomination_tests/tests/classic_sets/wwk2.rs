@@ -618,9 +618,9 @@ fn tomb_hex_doubles_on_landfall() {
     let shrink = |landfall: bool| {
         let mut g = two_player_game();
         if landfall {
-            let l = g.add_card_to_battlefield(0, catalog::swamp());
-            let turn = g.turn_number;
-            g.battlefield_find_mut(l).unwrap().entered_turn = Some(turn);
+            let land = g.add_card_to_hand(0, catalog::swamp());
+            g.step = TurnStep::PreCombatMain;
+            g.perform_action(GameAction::PlayLand(land)).unwrap();
         }
         let victim = g.add_card_to_battlefield(1, catalog::serra_angel());
         let hex = g.add_card_to_hand(0, catalog::tomb_hex());

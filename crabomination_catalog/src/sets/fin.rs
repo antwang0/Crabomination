@@ -2515,7 +2515,8 @@ pub fn instant_ramen() -> CardDefinition {
 }
 
 /// Sahagin — {1}{U} 1/3 Merfolk Warrior. Whenever you cast a noncreature spell,
-/// if at least four mana was spent to cast it, put a +1/+1 counter on it.
+/// if at least four mana was spent to cast it, put a +1/+1 counter on it
+/// and it can't be blocked this turn.
 pub fn sahagin() -> CardDefinition {
     CardDefinition {
         name: "Sahagin",
@@ -2531,14 +2532,21 @@ pub fn sahagin() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::All(vec![
                     Predicate::CastSpellMatches(SelectionRequirement::Noncreature),
-                    Predicate::CastSpellMatches(SelectionRequirement::ManaValueAtLeast(4)),
+                    Predicate::CastSpellManaSpentAtLeast(4),
                 ]),
             ),
-            effect: Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            },
+            effect: Effect::Seq(vec![
+                Effect::AddCounter {
+                    what: Selector::This,
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::ONE,
+                },
+                Effect::GrantKeyword {
+                    what: Selector::This,
+                    keyword: Keyword::Unblockable,
+                    duration: Duration::EndOfTurn,
+                },
+            ]),
         }],
         ..Default::default()
     }
@@ -2807,6 +2815,7 @@ pub fn commune_with_beavers() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::LookPickToHand(Box::new(LookPick {
+                    optional: true,
             who: PlayerRef::You,
             count: Value::Const(3),
             pick_filter: Some(
@@ -4018,8 +4027,9 @@ pub fn sandworm() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            // Search first so `Target(0)` (the land) is still live for the
-            // controller lookup; the net board state matches the printed order.
+            Effect::Destroy {
+                what: target_filtered(SelectionRequirement::Land),
+            },
             Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
@@ -4028,9 +4038,6 @@ pub fn sandworm() -> CardDefinition {
                     tapped: true,
                 },
                 count: Value::ONE,
-            },
-            Effect::Destroy {
-                what: target_filtered(SelectionRequirement::Land),
             },
         ]))],
         ..Default::default()
@@ -6693,18 +6700,12 @@ pub fn ether() -> CardDefinition {
             exile_self_cost: true,
             effect: Effect::Seq(vec![
                 crate::effect::shortcut::add_mana(vec![Color::Blue]),
-                Effect::OnYourNextSpellCastThisTurn {
-                    body: Box::new(Effect::If {
-                        cond: Predicate::EntityMatches {
-                            what: Selector::TriggerSource,
-                            filter: SelectionRequirement::HasCardType(CardType::Instant)
-                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-                        },
-                        then: Box::new(Effect::CopySpellMayChooseTargets {
-                            what: Selector::TriggerSource,
-                            count: Value::ONE,
-                        }),
-                        else_: Box::new(Effect::Noop),
+                Effect::OnYourNextSpellMatchingThisTurn {
+                    filter: SelectionRequirement::HasCardType(CardType::Instant)
+                        .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                    body: Box::new(Effect::CopySpellMayChooseTargets {
+                        what: Selector::TriggerSource,
+                        count: Value::ONE,
                     }),
                 },
             ]),
@@ -7892,7 +7893,8 @@ pub fn summoners_grimoire() -> CardDefinition {
                         cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: SelectionRequirement::Enchantment },
                         then: Box::new(Effect::Seq(vec![
                             Effect::Tap { what: Selector::LastMoved },
-                            Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                         ])),
                         else_: Box::new(Effect::Noop),
                     })),
@@ -8644,11 +8646,11 @@ pub fn galufs_final_act() -> CardDefinition {
                 what: Selector::Target(0),
                 trigger: Box::new(TriggeredAbility {
                     event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-                    effect: Effect::AddCounter {
+                    effect: crate::effect::shortcut::up_to_one(Effect::AddCounter {
                         what: target_filtered(SelectionRequirement::Creature),
                         kind: CounterType::PlusOnePlusOne,
                         amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                    },
+                    }),
                 }),
                 duration: Duration::EndOfTurn,
             },
@@ -8755,6 +8757,7 @@ pub fn kefka_court_mage() -> CardDefinition {
         ])
     };
     let ruler = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black, crate::mana::Color::Red],
         name: "Kefka, Ruler of Ruin",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],
@@ -8933,7 +8936,7 @@ pub fn torgal_a_fine_hound() -> CardDefinition {
                 once_per_turn: true,
                 once_per_batch: false,
                 ..EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
-                    Predicate::CastSpellMatches(SelectionRequirement::HasCreatureType(
+                    Predicate::CastSpellFirstMatchingThisTurn(SelectionRequirement::HasCreatureType(
                         CreatureType::Human,
                     )),
                 )
@@ -9288,7 +9291,11 @@ pub fn vaynes_treachery() -> CardDefinition {
 /// owner's hand. Target creature you control deals damage equal to its power
 /// (twice its power if kicked) to target creature an opponent controls.
 pub fn chocobo_kick() -> CardDefinition {
-    let bite = |mult: i32| Effect::DealDamage {
+    let bite = |mult: i32| Effect::DealDamageFrom {
+        source: Selector::TargetFiltered {
+            slot: 0,
+            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+        },
         to: Selector::TargetFiltered {
             slot: 1,
             filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
@@ -9965,6 +9972,7 @@ pub fn memories_returning() -> CardDefinition {
 /// transformed into Chaos, the Endless, a 5/5 flier that bottoms itself on death.
 pub fn garland_knight_of_cornelia() -> CardDefinition {
     let chaos = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black, crate::mana::Color::Red],
         name: "Chaos, the Endless",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],

@@ -266,6 +266,7 @@ pub fn sidequest_card_collection() -> CardDefinition {
             ),
         ],
         CardDefinition {
+            color_indicator: vec![crate::mana::Color::Blue],
             name: "Magicked Card",
             card_types: vec![CardType::Artifact],
             subtypes: Subtypes {
@@ -370,6 +371,7 @@ pub fn sidequest_hunt_the_mark() -> CardDefinition {
             },
         ],
         CardDefinition {
+            color_indicator: vec![crate::mana::Color::Black],
             name: "Yiazmat, Ultimate Mark",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -438,6 +440,7 @@ pub fn sidequest_play_blitzball() -> CardDefinition {
             },
         ],
         CardDefinition {
+            color_indicator: vec![crate::mana::Color::Red],
             name: "World Champion, Celestial Weapon",
             card_types: vec![CardType::Artifact],
             supertypes: vec![Supertype::Legendary],
@@ -504,6 +507,7 @@ pub fn sidequest_raise_a_chocobo() -> CardDefinition {
             ),
         ],
         CardDefinition {
+            color_indicator: vec![crate::mana::Color::Green],
             name: "Black Chocobo",
             card_types: vec![CardType::Creature],
             subtypes: Subtypes {
@@ -574,6 +578,7 @@ pub fn exdeath_void_warlock() -> CardDefinition {
             ),
         ],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Black, crate::mana::Color::Green],
             name: "Neo Exdeath, Dimension's End",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -629,6 +634,7 @@ pub fn emet_selch_unsundered() -> CardDefinition {
             },
         ],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black],
             name: "Hades, Sorcerer of Eld",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -725,6 +731,7 @@ pub fn kuja_genome_sorcerer() -> CardDefinition {
             ]),
         }],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Black, crate::mana::Color::Red],
             name: "Trance Kuja, Fate Defied",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -803,6 +810,7 @@ pub fn the_emperor_of_palamecia() -> CardDefinition {
             ]),
         }],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Red],
             name: "The Lord Master of Hell",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -859,6 +867,7 @@ pub fn vincent_valentine() -> CardDefinition {
             }),
         ],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Black],
             name: "Galian Beast",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -924,6 +933,7 @@ pub fn ultimecia_time_sorceress() -> CardDefinition {
             },
         ],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black],
             name: "Ultimecia, Omnipotent",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -1000,6 +1010,7 @@ pub fn clive_ifrits_dominant() -> CardDefinition {
         })],
         activated_abilities: vec![dominant_flip(cost(&[generic(4), r(), r()]))],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Red],
             name: "Ifrit, Warden of Inferno",
             card_types: vec![CardType::Enchantment, CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -1098,6 +1109,7 @@ pub fn dion_bahamuts_dominant() -> CardDefinition {
         })],
         activated_abilities: vec![dominant_flip(cost(&[generic(4), w(), w()]))],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White],
             name: "Bahamut, Warden of Light",
             card_types: vec![CardType::Enchantment, CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -1158,6 +1170,7 @@ pub fn jill_shivas_dominant() -> CardDefinition {
         })],
         activated_abilities: vec![dominant_flip(cost(&[generic(3), u(), u()]))],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Blue],
             name: "Shiva, Warden of Ice",
             card_types: vec![CardType::Enchantment, CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -1223,6 +1236,7 @@ pub fn joshua_phoenixs_dominant() -> CardDefinition {
         ]))],
         activated_abilities: vec![dominant_flip(cost(&[generic(3), r(), w()]))],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Red],
             name: "Phoenix, Warden of Fire",
             card_types: vec![CardType::Enchantment, CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -1286,6 +1300,7 @@ pub fn jecht_reluctant_guardian() -> CardDefinition {
             },
         }],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Black],
             name: "Braska's Final Aeon",
             card_types: vec![CardType::Enchantment, CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -1358,6 +1373,7 @@ pub fn serah_farron() -> CardDefinition {
             },
         }],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Green],
             name: "Crystallized Serah",
             card_types: vec![CardType::Artifact],
             supertypes: vec![Supertype::Legendary],
@@ -1426,6 +1442,7 @@ pub fn venat_heart_of_hydaelyn() -> CardDefinition {
             ..Default::default()
         }],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White],
             name: "Hydaelyn, the Mothercrystal",
             card_types: vec![CardType::Creature],
             supertypes: vec![Supertype::Legendary],
@@ -1495,6 +1512,7 @@ pub fn crystal_fragments() -> CardDefinition {
             ..Default::default()
         }],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White],
             name: "Summon: Alexander",
             card_types: vec![CardType::Enchantment, CardType::Creature],
             subtypes: Subtypes {
@@ -1564,6 +1582,7 @@ pub fn zenos_yae_galvus() -> CardDefinition {
             },
         ],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Black],
             name: "Shinryu, Transcendent Rival",
             supertypes: vec![Supertype::Legendary],
             card_types: vec![CardType::Creature],
@@ -1650,6 +1669,7 @@ pub fn sephiroth_fabled_soldier() -> CardDefinition {
             },
         ],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Black],
             name: "Sephiroth, One-Winged Angel",
             supertypes: vec![Supertype::Legendary],
             card_types: vec![CardType::Creature],
@@ -1737,6 +1757,7 @@ pub fn terra_magical_adept() -> CardDefinition {
             ..Default::default()
         }],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Red, crate::mana::Color::Green],
             name: "Esper Terra",
             supertypes: vec![Supertype::Legendary],
             card_types: vec![CardType::Enchantment, CardType::Creature],
@@ -1801,6 +1822,7 @@ pub fn esper_origins() -> CardDefinition {
             },
         ]),
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::Green],
             name: "Summon: Esper Maduin",
             card_types: vec![CardType::Enchantment, CardType::Creature],
             subtypes: Subtypes {
@@ -1813,11 +1835,10 @@ pub fn esper_origins() -> CardDefinition {
             saga_chapters: vec![
                 (
                     1,
-                    Effect::RevealTopTakeMatchingToHand {
+                    Effect::RevealTopAndDrawIf {
                         who: PlayerRef::You,
-                        count: Value::ONE,
-                        filter: R::PermanentCard,
-                        distinct_powers: false,
+                        reveal_filter: R::PermanentCard,
+                        may_graveyard_miss: false,
                     },
                 ),
                 (

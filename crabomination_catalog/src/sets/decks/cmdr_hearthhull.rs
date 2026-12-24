@@ -332,7 +332,7 @@ pub fn moraug_fury_of_akoum() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::intervening_if(landfall(Effect::If {
             cond: Predicate::YourMainPhase,
             then: Box::new(Effect::Seq(vec![
-                Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+                Effect::AdditionalCombatPhaseOnly { count: Value::ONE },
                 Effect::AtTheAddedCombat {
                     body: Box::new(Effect::Untap { what: yours(R::Creature), up_to: None }),
                 },

@@ -163,8 +163,8 @@ pub fn cactarantula() -> CardDefinition {
 }
 
 /// Inventive Wingsmith — {2}{W} 2/4 Dwarf Artificer. At the beginning of your
-/// end step, if you haven't cast a spell this turn and it isn't already flying
-/// (its flying counter), put a flying counter on it.
+/// end step, if you haven't cast a spell from your hand this turn and it has
+/// no flying counter, put a flying counter on it.
 pub fn inventive_wingsmith() -> CardDefinition {
     CardDefinition {
         name: "Inventive Wingsmith",
@@ -182,14 +182,15 @@ pub fn inventive_wingsmith() -> CardDefinition {
                 EventScope::ActivePlayer,
             )
             .with_filter(Predicate::All(vec![
-                Predicate::SpellsCastThisTurnEquals {
-                    who: PlayerRef::You,
-                    count: Value::Const(0),
-                },
-                Predicate::EntityMatches {
-                    what: Selector::This,
-                    filter: R::HasKeyword(Keyword::Flying).negate(),
-                },
+                // "Cast a spell from your hand": the rest of the turn's spells don't count.
+                Predicate::ValueAtMost(
+                    Value::Diff(
+                        std::sync::Arc::new(Value::SpellsCastThisTurn(PlayerRef::You)),
+                        std::sync::Arc::new(Value::SpellsCastNotFromHandThisTurn(PlayerRef::You)),
+                    ),
+                    Value::ZERO,
+                ),
+                Predicate::Not(Box::new(Predicate::SourceHasKeywordCounter(Keyword::Flying))),
             ])),
             effect: Effect::AddKeywordCounter {
                 what: Selector::This,

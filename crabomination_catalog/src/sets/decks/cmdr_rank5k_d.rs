@@ -391,9 +391,11 @@ pub fn exhaustion() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::TargetPlayerThen {
             filter: R::OpponentPlayer,
-            then: Box::new(Effect::SkipNextUntap {
-                what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature.or(R::Land) },
-            }),
+            // Creatures and lands that come under their control meanwhile too.
+            then: Box::new(Effect::Seq(vec![
+                Effect::LandsDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+                Effect::CreaturesDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+            ])),
         },
         ..Default::default()
     }
@@ -519,6 +521,7 @@ pub fn michikos_reign_of_truth() -> CardDefinition {
     let count = || Value::count(Selector::EachPermanent(R::Artifact.or(R::Enchantment).and(R::ControlledByYou)));
     let pump = || Effect::PumpPT { what: target_filtered(R::Creature), power: count(), toughness: count(), duration: Duration::EndOfTurn };
     let portrait = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Portrait of Michiko",
         card_types: vec![CardType::Enchantment, CardType::Creature],
         subtypes: Subtypes { creature_types: vec![CreatureType::Human, CreatureType::Noble], ..Default::default() },

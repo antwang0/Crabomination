@@ -43,7 +43,7 @@ Only here, off, and next in line for a gate on top of the app's bot: four of the
 | 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | **On since 2026-12-23** (`-rg`) | Nothing. Passed x66b in one bundle (50.97 +- 1.98, no loss) |
 | 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **On since 2026-12-23** (`-cf`, `-do`; A7 and A8 are in the second round) | Nothing. Passed x66b in one bundle (50.97 +- 1.98, no loss) |
 | 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | Registered as x70b (`.ladder/x70/run.sh`): 400 games each against the same field, after x63b. They share a net slot, so not head to head |
-| 7 | Finish the deck-value gate x63b | Deck values fitted to the client's own games. The current ones come from the scored bot's games | Playing, a third of 600 pools at 2026-12-23 20:00 UTC | Read at 600 pools |
+| 7 | ~~Finish the deck-value gate x63b~~ | Deck values fitted to the client's own games. The current ones come from the scored bot's games | **Failed 2026-12-24**: 47.25 % (44.9 to 49.6) over 600 pools, against a forecast of +2.9 points. The current values stay | None |
 | 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off; 2.8 times the CPU | Registered as an x69b screen at equal rollouts: 52.0 or it is dropped |
 
 ## A. Bugs and wrong rules (small, no debate about whether they are wrong)
@@ -56,7 +56,8 @@ alone, and the set failed its first gate with it.
 **The second round, built 2026-12-23, off** (ML_NOTES x67b): 7 and 17-20 as rules both bots use, with 30 (`-cr2`), and 8 for the
 search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`). The six rules together **passed** their gate on the scored bot
 (x67b: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them: x68b was registered on the bot before the merge
-and never played. **x74b** takes its place, on the app's bot of today: `-rw5`, `-rx`, `-cr2` and `-cr3`, each priced on that bot first.
+and never played. **x74b** takes its place, on the app's bot of today: `-rw5`, `-rx`, `-cr2` and `-cr3`.
+Priced on that bot, `-rx` and `-rw5` are worth about +0.7 a game each, `-cr3` +0.1, and `-cr2` changes 1 answer in 8,000.
 
 **The third round, built 2026-12-23, off** (ML_NOTES x69b): from group B, 27 (`-rw5`) and 28 (`-rk-rt`: playouts that hold cards for the
 other player's turn, so holding is priced by what it is for); from group C, 32 (`-rk`) and 34 (`-lh8`); and two small ones the findings
@@ -149,7 +150,8 @@ Rules the bot falls back on:
 
 ## E. Decks
 
-42. If x63b passes, refit card values on a second, larger set of client games (each side of each matchup once).
+42. ~~If x63b passes, refit card values on a second, larger set of client games (each side of each matchup once).~~ It failed (row 7).
+    Values fitted to games on 200 decks don't say what to change in a deck.
 43. Colours: the client's edge over the scored bot is not even. Black decks won 42.8 % with the client and 52.2 % with the scored bot;
     blue 55.6 % and 48.4 %. Each field played itself, so this is a lead, not proof. Test: client against scored bot, by colour.
 44. Search a few final deck choices by playing them, at the client's level, rather than by the deck score alone. **Built, off**
@@ -209,7 +211,7 @@ seats (the 32 landcycles with `corpus_regret`). Plus means the alternative wins 
 
 | # | Habit | The alternative, played out | How often | Verdict |
 |---|---|---|---|---|
-| 52 | Landcycles a card it could cast now or next turn (half of them Vinelasher Adept with five lands or more) | **+10 +- 6** (32) | 32 in 600 games; 3 in 15 new ones | **Built, off** (`play_fixes::KEEP_CYCLER`, `-pf524287`): no landcycle on the search's list when the lands pay for the card, now or with the land in hand, unless a colour is missing. Gate registered as x73b, plays after x63b. Worth about 0.3 points a game to the old client, +0.2 +- 0.4 to today's (965 spots asked again). The three in the new games cost nothing (0, 0, -7.7) |
+| 52 | Landcycles a card it could cast now or next turn (half of them Vinelasher Adept with five lands or more) | **+10 +- 6** (32) | 32 in 600 games; 3 in 15 new ones | **On since 2026-12-24** (`play_fixes::KEEP_CYCLER`, in `-pf`): no landcycle on the search's list when the lands pay for the card, now or with the land in hand, unless a colour is missing. **Passed x73b as no loss** (50.4 +- 1.6 % over 719 games). Worth about 0.3 points a game to the old client, +0.2 +- 0.4 to today's (965 spots asked again). The three in the new games cost nothing (0, 0, -7.7) |
 | 53 | Surveillance Phantasm's "it can attack" ability used after combat, or not at all | +2.2 +- 1.9 (14) | 15 turns in 600 games | Cheap to add (offer it only before attackers), too rare to notice |
 | - | Ends the turn with Seed Suture (+1/+1 counter, 1 life, one mana, on a prepared creature) uncast and the mana unused | +0.2 +- 1.9 (38) | 124 turns in 600 games | No fix. ⚠ Read +2.9 +- 1.9 while the best of its targets was picked by the same playouts that priced it; the target was then fixed first |
 | - | Leaves the other prepared spells uncast (Peer Review, Vicious Verse, Omit Variables, Enroot, Soul Tether) | +1.1 +- 1.9 (41) | 149 turns in 600 games | No fix |

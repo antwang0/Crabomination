@@ -266,6 +266,9 @@ impl Cards {
         for make in crabomination::catalog::all_known_factories() {
             let def = make();
             makes.insert(def.name, make);
+            if def.specialized {
+                not_cards.insert(def.name);
+            }
             not_cards.extend(def.back_face.map(|back| back.name));
         }
         let mut cards = Cards::of(&makes.into_values().collect::<Vec<_>>());

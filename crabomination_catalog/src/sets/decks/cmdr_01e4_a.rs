@@ -4884,9 +4884,17 @@ pub fn solitary_camel() -> CardDefinition {
 
 /// Black Hole — {3}{B} sorcery. Destroy target creature and up to X other
 /// target creatures, where X is the number of Attractions you've visited
-/// this turn. The engine has no Attractions, so X is always 0.
+/// this turn (CR 718.5).
 pub fn black_hole() -> CardDefinition {
-    spell("Black Hole", cost(&[generic(3), b()]), CardType::Sorcery, Effect::Destroy { what: target_filtered(R::Creature) })
+    spell("Black Hole", cost(&[generic(3), b()]), CardType::Sorcery, Effect::CapTargetsAt {
+        amount: Value::Sum(vec![Value::ONE, Value::AttractionsVisitedThisTurn(PlayerRef::You)]),
+        body: Box::new(Effect::ApplyToTargets {
+            max_targets: 20,
+            min_targets: 1,
+            filter: R::Creature,
+            effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+        }),
+    })
 }
 
 /// Harvesttide Infiltrator // Harvesttide Assailant — {2}{R} 3/2 trampling
@@ -5326,6 +5334,7 @@ pub fn harvest_pyre() -> CardDefinition {
 /// craft it at random; you may cast it without paying its mana cost.
 pub fn ore_rich_stalactite() -> CardDefinition {
     let catalyst = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Cosmium Catalyst",
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
@@ -5458,6 +5467,7 @@ pub fn invasion_of_new_phyrexia() -> CardDefinition {
         ..token("Knight", 2, 2, vec![Color::White, Color::Blue], vec![CreatureType::Knight])
     };
     let teferi = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Blue],
         name: "Teferi Akosa of Zhalfir",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Planeswalker],
@@ -9809,7 +9819,7 @@ pub fn nephalia_seakite() -> CardDefinition {
 /// becomes a 3/3, a 2/2 with flying, or a 1/6 with defender.
 pub fn primal_plasma() -> CardDefinition {
     use crate::card::EntersChoiceMode;
-    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords };
+    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, creature_types: vec![] };
     CardDefinition {
         enters_as_choice: Some(vec![
             mode(3, 3, vec![]),
@@ -9832,19 +9842,22 @@ pub fn ethereal_ambush() -> CardDefinition {
 }
 
 /// Bronze Cudgels — {1} Equipment. {2}: until end of turn, equipped creature
-/// gets +X/+0, X the number of times this ability has resolved this turn
-/// (read as activations: this one included, so the first gives +1). Equip {1}.
+/// gets +X/+0, X the number of times this ability has resolved this turn, this
+/// one included. Equip {1}.
 pub fn bronze_cudgels() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            max_activations_per_turn: Some(u32::MAX),
-            effect: Effect::PumpPT {
-                what: Selector::attached_to(Selector::This),
-                power: Value::SourceActivationsThisTurn,
-                toughness: Value::ZERO,
-                duration: Duration::EndOfTurn,
-            },
+            effect: Effect::Seq(vec![
+                // Tallies this resolution.
+                Effect::NthResolutionThisTurn { branches: vec![] },
+                Effect::PumpPT {
+                    what: Selector::attached_to(Selector::This),
+                    power: Value::SourceResolutionsThisTurn,
+                    toughness: Value::ZERO,
+                    duration: Duration::EndOfTurn,
+                },
+            ]),
             ..Default::default()
         }],
         ..equipment("Bronze Cudgels", cost(&[generic(1)]), cost(&[generic(1)]), EquipBonus::default())
@@ -10171,7 +10184,7 @@ pub fn snowblind() -> CardDefinition {
     let host = || Selector::attached_to(Selector::This);
     let snow_of = |who: PlayerRef| Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who, filter: snow_land() }));
     let x = || Value::IfAtLeast {
-        value: std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::AttachedToSource.and(R::IsAttacking))))),
+        value: std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::IsHostOfSource.and(R::IsAttacking))))),
         threshold: 1,
         then: std::sync::Arc::new(snow_of(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(host())))),
         else_: std::sync::Arc::new(snow_of(PlayerRef::ControllerOf(std::sync::Arc::new(host())))),

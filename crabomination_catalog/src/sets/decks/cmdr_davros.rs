@@ -506,7 +506,7 @@ pub fn ensnared_by_the_mara() -> CardDefinition {
                     free: true,
                     hand_unless_mv_below: None,
                     grant_to_exiling_player: false,
-                    cast_now: false,
+                    cast_now: true,
                     discard_cost: false,
                 }),
                 Effect::Seq(vec![
@@ -516,7 +516,7 @@ pub fn ensnared_by_the_mara() -> CardDefinition {
                     },
                     Effect::DealDamage {
                         to: Selector::Player(PlayerRef::You),
-                        amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Any })),
+                        amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::OwnedByYou })),
                     },
                 ]),
             )),

@@ -382,6 +382,7 @@ pub fn born_to_drive() -> CardDefinition {
 /// you control have menace.
 fn nezumi_road_captain() -> CardDefinition {
     CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Menace],
         static_abilities: vec![static_ab(

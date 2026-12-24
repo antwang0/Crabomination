@@ -221,13 +221,13 @@ pub fn stroke_of_midnight() -> CardDefinition {
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::Nonland),
+            },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(white_human_token()),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::Nonland),
             },
         ]),
         ..Default::default()

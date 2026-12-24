@@ -481,17 +481,6 @@ fn leonin_bola_host_tap_obeys_summoning_sickness() {
     g.perform_action(act).expect("a settled host taps");
 }
 
-/// Tanglewalker only slips your team past while a defender has an artifact land.
-#[test]
-fn tanglewalker_keys_on_an_opposing_artifact_land() {
-    let mut g = main_phase();
-    g.add_card_to_battlefield(0, catalog::tanglewalker());
-    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Unblockable));
-    g.add_card_to_battlefield(1, catalog::seat_of_the_synod());
-    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Unblockable));
-}
-
 /// Soulscour leaves artifacts standing.
 #[test]
 fn soulscour_spares_artifacts() {

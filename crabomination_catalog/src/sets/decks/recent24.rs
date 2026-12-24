@@ -802,14 +802,8 @@ pub fn unwilling_vessel() -> CardDefinition {
             },
             keywords: vec![Keyword::Flying],
             dynamic_pt: Some((
-                Value::CountersOn {
-                    what: std::sync::Arc::new(Selector::This),
-                    kind: CounterType::Possession,
-                },
-                Value::CountersOn {
-                    what: std::sync::Arc::new(Selector::This),
-                    kind: CounterType::Possession,
-                },
+                Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
+                Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
             )),
             ..Default::default()
         }),
@@ -1103,7 +1097,7 @@ pub fn full_throttle() -> CardDefinition {
         cost: cost(&[generic(4), r(), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::AdditionalCombatPhaseAfterMain {
+            Effect::AdditionalCombatPhaseOnly {
                 count: Value::Const(2),
             },
             Effect::AtEachCombatThisTurn {

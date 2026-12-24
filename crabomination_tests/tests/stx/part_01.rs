@@ -4038,7 +4038,7 @@ fn burst_lightning_kicked_deals_four_damage() {
 }
 
 /// Postmortem Lunge at X=2 lifts a creature with MV=2 from the graveyard
-/// to the battlefield (haste, exile EOT).
+/// to the battlefield (haste, exile EOT), for no life beyond its Phyrexian pip.
 #[test]
 fn postmortem_lunge_returns_two_mana_creature_to_battlefield() {
     use crabomination::card::Keyword;
@@ -4068,20 +4068,15 @@ fn postmortem_lunge_returns_two_mana_creature_to_battlefield() {
         on_bf.unwrap().has_keyword(&Keyword::Haste),
         "returned creature has haste"
     );
-    // Life loss = X = 2.
-    assert_eq!(g.players[0].life, life_before - 2, "lost 2 life");
+    assert_eq!(g.players[0].life, life_before, "the black pip was paid with mana");
 }
 
-/// Postmortem Lunge's `Predicate::ValueEquals` gate stays put when the
-/// graveyard target's MV doesn't equal X — at X=2 a 3-MV Prodigal
-/// Sorcerer is targeted, but the equality gate fails and the body
-/// short-circuits: no Move, no Haste grant, no delayed exile. The
-/// life-cost half still runs (LoseLife is sequenced ahead of the If).
+/// Postmortem Lunge targets "a creature card with mana value X": an MV-3 card
+/// is no target at X = 2 (CR 601.2c).
 #[test]
-fn postmortem_lunge_value_equals_rejects_off_by_one_mana_value() {
+fn postmortem_lunge_rejects_off_by_one_mana_value() {
     let mut g = two_player_game();
     let sorcerer = g.add_card_to_graveyard(0, catalog::prodigal_sorcerer()); // MV 3
-    let life_before = g.players[0].life;
     let pl = g.add_card_to_hand(0, catalog::postmortem_lunge());
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
@@ -4092,24 +4087,7 @@ fn postmortem_lunge_value_equals_rejects_off_by_one_mana_value() {
         mode: None,
         x_value: Some(2),
     })
-    .expect("Postmortem Lunge castable for {X=2}{B}");
-    drain_stack(&mut g);
-
-    // ValueEquals(MV=3, X=2) is false — sorcerer stays in graveyard.
-    assert!(
-        g.battlefield.iter().all(|c| c.id != sorcerer),
-        "MV-3 sorcerer should NOT return when X=2"
-    );
-    assert!(
-        g.players[0].graveyard.iter().any(|c| c.id == sorcerer),
-        "MV-3 sorcerer remains in graveyard"
-    );
-    // The LoseLife half still runs (it precedes the If gate).
-    assert_eq!(
-        g.players[0].life,
-        life_before - 2,
-        "lost X=2 life regardless of equality gate"
-    );
+    .expect_err("mana value 3 isn't X");
 }
 
 /// Channeled Force discards X as an additional cost, draws the target player

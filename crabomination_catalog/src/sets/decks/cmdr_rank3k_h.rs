@@ -248,14 +248,14 @@ pub fn roads_go_ever_ever_on() -> CardDefinition {
         saga_chapters: vec![
             (
                 1,
-                Effect::Seq(vec![
+                crate::effect::shortcut::one_search(Effect::Seq(vec![
                     search(),
                     search(),
                     Effect::GainLife {
                         who: Selector::You,
                         amount: Value::Const(2),
                     },
-                ]),
+                ])),
             ),
             (2, fetch_back()),
             (3, fetch_back()),

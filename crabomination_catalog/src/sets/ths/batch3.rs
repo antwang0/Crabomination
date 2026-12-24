@@ -1518,12 +1518,12 @@ pub fn destructive_revelry() -> CardDefinition {
         cost(&[r(), g()]),
         CardType::Instant,
         Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::Artifact.or(R::Enchantment)),
+            },
             Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::Artifact.or(R::Enchantment)),
             },
         ]),
     )

@@ -3793,13 +3793,13 @@ mod tests {
         let deck = |m: &mut LobbyManager, conn, text: &str| {
             m.handle(ConnId(conn), ClientMsg::SetLobbyDeck { decklist: text.into(), name: "Mine".into() })
         };
-        let ringed = "56 Swamp\n1 The One Ring\n3 Orcish Bowmasters\n\nSideboard\n3 Duress\n";
+        let ringed = "56 Swamp\n1 Delighted Halfling\n3 Orcish Bowmasters\n\nSideboard\n3 Duress\n";
         assert!(!refused(&deck(&mut m, 1, BURN)));
         assert!(!refused(&deck(&mut m, 2, ringed)));
         let out = m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings: ban });
         let told: Vec<_> = out.sends.iter().filter(|(_, m)| matches!(m, ServerMsg::LobbyError { .. })).map(|(c, _)| *c).collect();
         assert_eq!(told, [ConnId(2)]);
-        assert!(lobby_error(&out).unwrap().contains("Orcish Bowmasters; The One Ring"), "{:?}", lobby_error(&out));
+        assert!(lobby_error(&out).unwrap().contains("Delighted Halfling; Orcish Bowmasters"), "{:?}", lobby_error(&out));
         let info = info_for(&out, ConnId(1));
         assert_eq!((info.settings, info.member_decks), (ban, vec![Some("Mine".into()), None]));
         assert!(refused(&deck(&mut m, 2, ringed)));

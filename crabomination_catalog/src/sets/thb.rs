@@ -127,7 +127,13 @@ pub fn medomais_prophecy() -> CardDefinition {
                     }),
                 },
             ),
-            (4, Effect::Noop),
+            (
+                4,
+                Effect::ForEach {
+                    selector: Selector::Player(PlayerRef::EachPlayer),
+                    body: Box::new(Effect::LookAtTop { who: PlayerRef::Triggerer, amount: Value::ONE }),
+                },
+            ),
         ],
         ..Default::default()
     }
@@ -1194,10 +1200,7 @@ pub fn gallia_of_the_endless_dance() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
-                Predicate::ValueAtLeast(
-                    Value::CreaturesAttackedWithThisTurn(PlayerRef::You),
-                    Value::Const(3),
-                ),
+                Predicate::AttackedWithCountAtLeast { who: PlayerRef::You, at_least: 3 },
             ),
             effect: Effect::MayDo {
                 description: "Discard a card at random to draw two?".into(),
@@ -1855,12 +1858,12 @@ pub fn pheres_band_brawler() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Fight {
+        triggered_abilities: vec![etb(crate::effect::shortcut::up_to_one(Effect::Fight {
             attacker: Selector::This,
             defender: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -5811,9 +5814,9 @@ pub fn thassas_intervention() -> CardDefinition {
     }
 }
 
-/// Relentless Pursuit — {2}{G} Sorcery. Reveal the top four cards; put a
-/// creature and/or land from among them into your hand, the rest into your
-/// graveyard. (Modeled as "take up to two creature/land cards".)
+/// Relentless Pursuit — {2}{G} Sorcery. Reveal the top four cards; you may put a
+/// creature card and/or a land card from among them into your hand, the rest
+/// into your graveyard.
 pub fn relentless_pursuit() -> CardDefinition {
     CardDefinition {
         name: "Relentless Pursuit",
@@ -5825,6 +5828,8 @@ pub fn relentless_pursuit() -> CardDefinition {
             rest_to_graveyard: true,
             pick_filter: Some(SelectionRequirement::Creature.or(SelectionRequirement::Land)),
             take: Some(Value::Const(2)),
+            one_each: vec![SelectionRequirement::Creature, SelectionRequirement::Land],
+            optional: true,
     ..Default::default()
 })),
         ..Default::default()
@@ -6313,6 +6318,7 @@ pub fn calix_destinys_hand() -> CardDefinition {
                 loyalty_cost: 1,
                 effect: Effect::LookPickToHand(Box::new(LookPick {
                     rest_bottom_random: true,
+                    optional: true,
                     who: PlayerRef::You,
                     count: Value::Const(4),
                     pick_filter: Some(SelectionRequirement::Enchantment),
@@ -7374,6 +7380,7 @@ pub fn bronzehide_lion() -> CardDefinition {
         ..Default::default()
     };
     let aura_back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green, crate::mana::Color::White],
         name: "Bronzehide Lion",
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes {

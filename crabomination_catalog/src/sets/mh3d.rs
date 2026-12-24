@@ -925,22 +925,20 @@ pub fn charitable_levy() -> CardDefinition {
                         counter: CounterType::Growth,
                         n: 3,
                     },
-                    // Draw + fetch before the sacrifice so the source leaving
-                    // play doesn't cut the rest of the sequence short.
                     then: Box::new(Effect::Seq(vec![
-                        Effect::Draw {
-                            who: Selector::You,
-                            amount: Value::ONE,
-                        },
-                        Effect::Search {
-                            who: PlayerRef::You,
-                            filter: R::HasLandType(LandType::Plains),
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::You,
-                                tapped: true,
-                            },
-                        },
                         Effect::SacrificeSource,
+                        Effect::If {
+                            cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                            then: Box::new(Effect::Seq(vec![
+                                Effect::Draw { who: Selector::You, amount: Value::ONE },
+                                Effect::Search {
+                                    who: PlayerRef::You,
+                                    filter: R::HasLandType(LandType::Plains),
+                                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                                },
+                            ])),
+                            else_: Box::new(Effect::Noop),
+                        },
                     ])),
                     else_: Box::new(Effect::Noop),
                 },

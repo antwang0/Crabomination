@@ -237,7 +237,7 @@ pub fn darksteel_splicer() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: phyrexian().and(R::NotToken) },
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches { what: Selector::TriggerSource, filter: phyrexian().and(R::NotToken) }]),
             ),
             effect: create(Value::OpponentCount, golem_token()),
         }],

@@ -37,6 +37,7 @@ pub fn radiant_grace() -> CardDefinition {
             },
         )],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White],
             static_abilities: vec![stat(
                 "Creatures enchanted player controls enter tapped.",
                 StaticEffect::EntersTapped {
@@ -100,7 +101,7 @@ pub fn hidetsugu_consumes_all() -> CardDefinition {
                     EventKind::DealsDamageToPlayer,
                     when(
                         Predicate::ValueAtLeast(
-                            counters_on(Selector::This, CounterType::PlusOnePlusOne),
+                            Value::DamageToPlayerBySourceThisTurn(PlayerRef::TriggerEventPlayer),
                             n(10),
                         ),
                         Effect::LoseGame {

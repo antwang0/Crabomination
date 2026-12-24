@@ -811,12 +811,6 @@ pub fn prismari_alchemist() -> CardDefinition {
 ///   trigger that mints the Elemental (the death funnel collects granted
 ///   SelfSource LTB triggers, so it fires whether the creature dies into
 ///   the redirect or otherwise leaves).
-///
-/// ⚠️ Approximation: there is no grantable "would leave the battlefield →
-/// exile instead" replacement primitive covering non-death exits (bounce,
-/// blink, -1/-1 shrink to library, …) — only the death path is redirected
-/// to exile. The token payoff still fires per grant instance (each
-/// magecraft grant pushes its own trigger, so instances stack per oracle).
 pub fn elemental_expressionist() -> CardDefinition {
     CardDefinition {
         name: "Elemental Expressionist",
@@ -829,9 +823,7 @@ pub fn elemental_expressionist() -> CardDefinition {
         power: 4,
         toughness: 4,
         triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(Effect::Seq(vec![
-            // "If this creature would leave the battlefield, exile it
-            // instead" — death half (graveyard → exile redirect, EOT).
-            Effect::ExileIfWouldDieThisTurn {
+            Effect::ExileIfLeavesBattlefieldThisTurn {
                 what: target_filtered(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ),

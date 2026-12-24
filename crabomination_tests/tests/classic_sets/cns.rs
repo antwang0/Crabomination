@@ -179,6 +179,9 @@ fn sentinel_dispatch_and_hold_the_perimeter_seed_the_first_upkeep() {
     g.turn_number = 1;
     upkeep(&mut g);
     assert_eq!(g.battlefield.iter().filter(|c| c.controller == 0 && c.is_token).count(), 2);
+    g.turn_number = 2;
+    g.active_player_idx = 1;
+    upkeep(&mut g);
     assert_eq!(g.battlefield.iter().filter(|c| c.controller == 1 && c.is_token).count(), 1);
 }
 

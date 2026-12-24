@@ -145,12 +145,12 @@ pub fn arahbo_the_first_fang() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches {
+                .with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature
                         .and(R::HasCreatureType(CreatureType::Cat))
                         .and(R::NotToken),
-                }),
+                }])),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,
@@ -281,8 +281,9 @@ pub fn vanguard_seraph() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
-            // once_per_turn models "for the first time each turn".
-            event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl).once_per_turn(),
+            event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl)
+                .with_filter(crate::effect::Predicate::FirstLifeGainThisTurn { who: PlayerRef::You })
+                .once_per_turn(),
             effect: Effect::Surveil {
                 who: PlayerRef::You,
                 amount: Value::ONE,

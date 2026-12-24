@@ -26,6 +26,21 @@ fn first_upkeep(effect: Effect) -> TriggeredAbility {
     }
 }
 
+/// "At the beginning of your (or each other player's) first upkeep."
+fn own_first_upkeep(yours: bool, effect: Effect) -> TriggeredAbility {
+    let mine = Predicate::IsTurnOf(PlayerRef::You);
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer).with_filter(
+            Predicate::All(vec![
+                if yours { mine } else { Predicate::Not(Box::new(mine)) },
+                Predicate::ValueAtMost(Value::TurnsBegunBy(PlayerRef::ActivePlayer), Value::ONE),
+                Predicate::IsFirstUpkeepThisTurn,
+            ]),
+        ),
+        effect,
+    }
+}
+
 fn token(name: &str, p: i32, t: i32, ct: CreatureType, colors: Vec<Color>) -> TokenDefinition {
     TokenDefinition {
         name: name.into(),
@@ -110,7 +125,7 @@ pub fn sentinel_dispatch() -> CardDefinition {
 pub fn hold_the_perimeter() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            first_upkeep(Effect::CreateToken {
+            own_first_upkeep(true, Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,
                 definition: std::sync::Arc::new(TokenDefinition {
@@ -118,8 +133,8 @@ pub fn hold_the_perimeter() -> CardDefinition {
                     ..token("Soldier", 1, 2, CreatureType::Soldier, vec![Color::White])
                 }),
             }),
-            first_upkeep(Effect::CreateToken {
-                who: PlayerRef::EachOpponent,
+            own_first_upkeep(false, Effect::CreateToken {
+                who: PlayerRef::ActivePlayer,
                 count: Value::ONE,
                 definition: std::sync::Arc::new(TokenDefinition {
                     keywords: vec![Keyword::CantBlock],

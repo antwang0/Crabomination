@@ -64,7 +64,10 @@ pub fn valgavoth_harrower_of_souls() -> CardDefinition {
             event: EventSpec {
                 once_per_turn: true,
                 ..EventSpec::new(EventKind::LifeLost, EventScope::OpponentControl)
-                    .with_filter(Predicate::IsTurnOf(PlayerRef::Triggerer))
+                    .with_filter(Predicate::All(vec![
+                        Predicate::IsTurnOf(PlayerRef::Triggerer),
+                        Predicate::ValueAtMost(Value::LifeLostThisTurn(PlayerRef::Triggerer), Value::TriggerEventAmount),
+                    ]))
             },
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
@@ -217,14 +220,14 @@ pub fn persistent_constrictor() -> CardDefinition {
         keywords: vec![Keyword::Persist],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::OpponentControl),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                 Effect::LoseLife { who: Selector::Player(PlayerRef::ActivePlayer), amount: Value::ONE },
                 Effect::AddCounter {
                     what: target_filtered(R::Creature.and(R::ControlledByActivePlayer)),
                     kind: CounterType::MinusOneMinusOne,
                     amount: Value::ONE,
                 },
-            ]),
+            ])),
         }],
         ..creature(
             "Persistent Constrictor",
@@ -325,11 +328,11 @@ pub fn suspended_sentence() -> CardDefinition {
         keywords: vec![Keyword::Suspend(3, cost(&[generic(1), b()]))],
         exile_on_resolve_time_counters: 3,
         effect: Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Creature.and(R::ControlledByOpponent)) },
             Effect::LoseLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
-            Effect::Destroy { what: target_filtered(R::Creature.and(R::ControlledByOpponent)) },
         ]),
         ..Default::default()
     }

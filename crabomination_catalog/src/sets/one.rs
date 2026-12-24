@@ -6845,17 +6845,17 @@ pub fn white_suns_twilight() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::XFromCost,
             },
-            Effect::If {
-                cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
-                then: Box::new(Effect::Destroy {
-                    what: Selector::EachPermanent(SelectionRequirement::Creature),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::XFromCost,
                 definition: std::sync::Arc::new(mite_token()),
+            },
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
+                then: Box::new(Effect::Destroy {
+                    what: Selector::EachPermanentExceptLastCreated(SelectionRequirement::Creature),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         ..Default::default()
@@ -7370,8 +7370,8 @@ pub fn all_will_be_one() -> CardDefinition {
                 effect: ping(),
             },
             TriggeredAbility {
-                // CR 122.6 — poison *you* put, on any player.
-                event: EventSpec::new(EventKind::PoisonAdded, EventScope::YouPutCounters),
+                // CR 122.6 — what *you* put, on any player.
+                event: EventSpec::new(EventKind::PlayerCountersAdded, EventScope::YouPutCounters),
                 effect: ping(),
             },
             // "You get {E}" — energy counters you put on yourself.
@@ -8016,19 +8016,17 @@ pub fn blade_of_shared_souls() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Have the equipped creature copy another creature you control?"
                         .into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::ChoosePermanentForSource {
-                            filter: SelectionRequirement::Creature
-                                .and(SelectionRequirement::ControlledByYou),
-                        },
-                        // CR 611.2c — "for as long as this Equipment remains attached to it".
-                        Effect::BecomeCopyOfFor {
-                            what: Selector::TriggerSource,
-                            source: Selector::ChosenPermanentOfSource,
-                            duration: Duration::WhileSourceAttached,
-                            non_legendary: false,
-                        },
-                    ])),
+                    // CR 611.2c — "for as long as this Equipment remains attached to it".
+                    body: Box::new(Effect::BecomeCopyOfFor {
+                        what: Selector::TriggerSource,
+                        source: target_filtered(
+                            SelectionRequirement::Creature
+                                .and(SelectionRequirement::ControlledByYou)
+                                .and(SelectionRequirement::IsHostOfSource.negate()),
+                        ),
+                        duration: Duration::WhileSourceAttached,
+                        non_legendary: false,
+                    }),
                 },
             },
         ],

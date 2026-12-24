@@ -7,6 +7,7 @@ use crate::fxhash::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::card::{CardDefinition, CompanionRule, Supertype};
+use crate::catalog::sets::all_factories;
 use crate::mana::{ColorSet, ManaSymbol};
 use crate::printings::{self, Legality};
 
@@ -97,8 +98,13 @@ impl Format {
     /// Whether the card named `name` may be played in this format, by the
     /// lists of [`crate::printings`]. Commander goes by its ban list alone:
     /// its players let in what was never printed for play, the catalog's own
-    /// cards too. A format without a list lets in everything.
+    /// cards too, but not Arena's or a playtest card. A format without a list
+    /// lets in everything.
     pub fn legality(self, name: &str) -> Legality {
+        let paper = !matches!(self, Format::Casual | Format::Freeform | Format::Draft | Format::Sealed);
+        if paper && (all_factories::is_digital_only(name) || all_factories::is_playtest(name)) {
+            return Legality::Out;
+        }
         let format = if self == Format::Brawl { Format::Commander } else { self };
         match printings::legality(name, format) {
             None => Legality::Legal,
@@ -276,6 +282,12 @@ pub enum DeckError {
     SideboardNotAllowed { found: u32 },
     /// CR 407.3 — an ante-only card in a deck that isn't playing for ante.
     AnteCardOutsideAnteGame { card_name: &'static str },
+    /// One of Arena's own cards in a paper format.
+    DigitalOnlyCard { card_name: &'static str },
+    /// A playtest or un-set card, legal in no format.
+    PlaytestCard { card_name: &'static str },
+    /// A face only specializing reaches (`CardDefinition::specialized`).
+    SpecializedFace { card_name: &'static str },
     /// Sovereign's Realm — "your starting deck can't have basic land cards".
     BasicLandsForbidden { card_name: &'static str },
 }
@@ -291,6 +303,15 @@ impl std::fmt::Display for DeckError {
             }
             DeckError::TooManyCopies { card_name, found, maximum } => {
                 write!(f, "{card_name}: {found} copies, maximum is {maximum}")
+            }
+            DeckError::SpecializedFace { card_name } => {
+                write!(f, "{card_name} is a face, not a card to put in a deck")
+            }
+            DeckError::DigitalOnlyCard { card_name } => {
+                write!(f, "{card_name} exists only on MTG Arena")
+            }
+            DeckError::PlaytestCard { card_name } => {
+                write!(f, "{card_name} is a playtest or un-set card, legal in no format")
             }
             DeckError::BannedCard { card_name } => {
                 write!(f, "{card_name} is banned in this format")
@@ -386,6 +407,8 @@ fn legality_errors<'a>(cards: impl Iterator<Item = &'a CardDefinition> + Clone, 
     let mut seen = HashSet::default();
     let of_card = |card_name: &'static str| match format.legality(card_name) {
         Legality::Banned => Some(DeckError::BannedCard { card_name }),
+        Legality::Out if all_factories::is_digital_only(card_name) => Some(DeckError::DigitalOnlyCard { card_name }),
+        Legality::Out if all_factories::is_playtest(card_name) => Some(DeckError::PlaytestCard { card_name }),
         Legality::Out => Some(DeckError::NotInFormat { card_name, format }),
         Legality::Restricted => {
             let found = copies[card_name];
@@ -411,6 +434,9 @@ fn construction_errors(deck: &[&CardDefinition], format: Format) -> Vec<DeckErro
             errors.push(DeckError::TooManyCards { found: count, maximum: max });
         }
 
+    for card in deck.iter().filter(|c| c.specialized) {
+        errors.push(DeckError::SpecializedFace { card_name: card.name });
+    }
     // CR 407.3 — "Remove this card from your deck before playing if you're not
     // playing for ante." No format here is an ante game.
     for card in deck.iter().filter(|c| c.ante_only) {
@@ -797,19 +823,20 @@ fn is_background(def: &CardDefinition) -> bool {
 /// CR 903.3 — may `def` be a commander on its own? Legendary and either a
 /// creature card (incl. creature only off the battlefield, CR 604.3), a
 /// Vehicle (Shorikai), or a Spacecraft with a power/toughness box (The
-/// Seriema); or it prints "can be your commander" (CR 903.3a, 113.6n). A
+/// Seriema); or it prints "can be your commander" (CR 903.3a, 113.6n),
+/// legendary or not (Lava, Axe). A
 /// CR 702.124k Background is legal only with its partner, which
 /// `validate_commander_deck` checks, not this.
 pub fn is_legal_commander(def: &CardDefinition) -> bool {
-    def.is_legendary()
-        && (def.is_creature()
-            // CR 604.3 — a card that is a creature while it isn't on the
-            // battlefield (Grist, the Hunger Tide) is a creature card in the
-            // command zone, where CR 903.3 judges it.
-            || def.creature_off_battlefield
-            || def.can_be_commander
-            || def.is_vehicle()
-            || is_spacecraft_with_pt(def))
+    def.can_be_commander
+        || def.is_legendary()
+            && (def.is_creature()
+                // CR 604.3 — a card that is a creature while it isn't on the
+                // battlefield (Grist, the Hunger Tide) is a creature card in
+                // the command zone, where CR 903.3 judges it.
+                || def.creature_off_battlefield
+                || def.is_vehicle()
+                || is_spacecraft_with_pt(def))
 }
 
 /// CR 903.3(c)'s qualifier — a Spacecraft "with one or more power/toughness
@@ -866,6 +893,11 @@ fn rulebreaker_allows(cards: &crate::effect::RulebreakerCards, card: &CardDefini
         }
         RC::Auras => card.is_aura(),
         RC::Lands => card.is_land(),
+        RC::CreaturesWithPowerAtLeast(n) => creature && card.power >= *n,
+        RC::InstantsAndSorceries => {
+            [crate::card::CardType::Instant, crate::card::CardType::Sorcery].iter().any(|t| card.card_types.contains(t))
+        }
+        RC::LegendaryPermanents => card.supertypes.contains(&crate::card::Supertype::Legendary) && card.is_permanent(),
     }
 }
 

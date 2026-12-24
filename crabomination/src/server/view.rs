@@ -622,10 +622,7 @@ pub(crate) fn library_top_known_to(state: &GameState, player_seat: usize, viewer
     let has_static = |pred: &dyn Fn(&StaticEffect) -> bool| {
         state.battlefield.iter().any(|c| {
             c.controller == player_seat
-                && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
-                    StaticEffect::WhileClassLevelAtLeast { n, inner } => c.level() >= *n && pred(inner),
-                    e => pred(e),
-                })
+                && c.definition.static_abilities.iter().any(|sa| state.static_active_is(&sa.effect, c, pred))
         })
     };
     // Lantern of Insight — any permanent with the all-players static
@@ -648,6 +645,9 @@ pub(crate) fn library_top_known_to(state: &GameState, player_seat: usize, viewer
                 | StaticEffect::PlayFromLibraryTopByRemovingCounter { .. }
                 | StaticEffect::MayLookAtOwnLibraryTop))
             || state.players[player_seat].play_from_top_this_turn
+            || state.players[player_seat].library.first().is_some_and(|c| {
+                c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::CastSelfFromLibraryTop))
+            })
             // Glowcap Lantern — the equipped creature's controller may look.
             || state.battlefield.iter().any(|c| {
                 c.definition.equipped_bonus.as_ref().is_some_and(|b| b.library_top_look)
@@ -2449,7 +2449,7 @@ fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
             Effect::MayDo { body, .. }
             | Effect::PayEnergy { then: body, .. }
             | Effect::PayEnergyValue { then: body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayLife { body, .. } => modal(body),
             _ => None,
         }
@@ -2927,7 +2927,7 @@ fn structural_children(effect: &Effect) -> Vec<&Effect> {
         Effect::MayDoElse { body, else_, .. } => vec![body, else_],
         Effect::MayDo { body, .. }
         | Effect::MayDoBy { body, .. }
-        | Effect::MayPay { body, .. }
+        | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
         | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
         | Effect::CapTargetsAt { body, .. }
         | Effect::CapTargetsAtX { body }
@@ -2962,6 +2962,10 @@ fn ability_effect_text(effect: &Effect) -> String {
         && let Some(label) = mana_payload_label(pool)
     {
         return label;
+    }
+    // Five abilities that differ only in the face.
+    if let Effect::Specialize { into, .. } = effect {
+        return format!("Specialize: {into}");
     }
     let curated = ability_effect_label(effect);
     if !label_is_contentless(curated) {
@@ -3021,7 +3025,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         // MayDo / MayPay wrap an inner effect — surface the inner label
         // so the UI shows what the player gets to do (the "may"
         // prompting goes through the decision panel separately).
-        Effect::MayDo { body, .. } | Effect::MayPay { body, .. } => ability_effect_label(body),
+        Effect::MayDo { body, .. } | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. } => ability_effect_label(body),
         // "You may pay {X}" (Well of Lost Dreams) — surface the paid-for body.
         Effect::MayPayGenericUpTo { body, .. } => ability_effect_label(body),
         // Reflexive / optional-cost wrappers surface the payoff they gate.
@@ -3134,8 +3138,8 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::ChooseNewTargetsForSpell { .. } | Effect::ChooseNewTargetsForAnyNumber => "Choose new targets",
         Effect::GainControlOfSpell { .. } => "Gain control of spell",
         Effect::GainControl { .. } => "Gain control",
-        Effect::ExileIfWouldDieThisTurn { .. } => "Exile if it would die",
-        Effect::ExileIfLeavesBattlefield { .. } => "Exile if it would leave",
+        Effect::ExileIfWouldDieThisTurn { .. } | Effect::ExileIfWouldDieThisTurnLinked { .. } => "Exile if it would die",
+        Effect::ExileIfLeavesBattlefield { .. } | Effect::ExileIfLeavesBattlefieldThisTurn { .. } => "Exile if it would leave",
         Effect::ExileLinkedTo { .. } => "Exile, linked",
         Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. } => "Choose modes",
         Effect::ResetCreature { .. } => "Reset creature",
@@ -3260,6 +3264,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::PreventNextDamageFromChosenSource { .. }
         | Effect::PreventNextDamageFromSourceThisTurn { .. }
         | Effect::PreventNextEventFromChosenSourceAnywhere { .. }
+        | Effect::PreventNextFromChosenSourceTo { .. }
         | Effect::PreventNextFromChosenSourceToTeam { .. } => "Prevent damage from a source",
         Effect::PreventAllDamageFromChosenSourceThisTurn { .. }
         | Effect::PreventAllDamageFromChosenColorThisTurn { .. }
@@ -5630,8 +5635,7 @@ mod tests {
             statics: vec![],
             this_turn: false,
             until_your_next_turn: false,
-            source: None,
-        });
+            source: None, boon: None });
         let view = project(&state, 0);
         assert_eq!(view.players[0].emblems, vec!["Professor Dellian Fel".to_string()]);
     }
@@ -5654,8 +5658,7 @@ mod tests {
             }],
             this_turn: false,
             until_your_next_turn: false,
-            source: None,
-        });
+            source: None, boon: None });
         let view = project(&state, 0);
         assert_eq!(
             view.players[0].emblems,

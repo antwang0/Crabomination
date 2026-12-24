@@ -218,11 +218,13 @@ pub fn fear_my_authority() -> CardDefinition {
         }],
         TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::MayPayLife {
-                description: "Pay 3 life to keep Fear My Authority?".into(),
-                amount: Value::Const(3),
-                body: Box::new(Effect::Noop),
-                else_: Some(Box::new(Effect::AbandonThisScheme)),
+            effect: Effect::Punisher {
+                chooser: Selector::You,
+                options: vec![
+                    Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
+                    Effect::LoseLife { who: Selector::You, amount: Value::Const(3) },
+                ],
+                otherwise: Box::new(Effect::AbandonThisScheme),
             },
         },
     )

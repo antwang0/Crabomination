@@ -169,12 +169,19 @@ pub fn volatile_stormdrake() -> CardDefinition {
                     filter: R::Creature.and(R::ControlledByOpponent),
                 },
             },
+            // "If you do": the creature is yours only once the swap happened.
+            Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ControlledByYou },
+                then: Box::new(Effect::Seq(vec![
             Effect::AddEnergy(Value::Const(4)),
             Effect::PayEnergyOrElseValue {
                 amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 otherwise: Box::new(Effect::SacrificePermanent {
                     what: Selector::Target(0),
                 }),
+            },
+                ])),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..Default::default()

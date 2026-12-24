@@ -343,7 +343,7 @@ pub fn endless_ranks_of_hydra() -> CardDefinition {
         body: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::You) }),
         else_: None,
     };
-    let commander = || R::IsCommander.and(R::ControlledByYou);
+    let commander = || R::IsCommander.and(R::ControlledByYou).and(R::OwnedByYou);
     CardDefinition {
         name: "Endless Ranks of HYDRA",
         cost: cost(&[generic(3), b()]),
@@ -642,7 +642,10 @@ pub fn klaw_master_of_sound() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
+                    Predicate::All(vec![
+                        crate::effect::shortcut::land_was_played(),
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
+                    ]),
                 ),
                 effect: indestructible(),
             },

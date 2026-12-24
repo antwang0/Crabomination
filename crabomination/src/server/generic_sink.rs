@@ -54,9 +54,9 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
         }
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
             // A shape a generator above owns (they don't choose an X, so an
-            // `{X}` one stays here), a mana ability, or one whose tap it
-            // can't pay this turn.
-            if (ability_sink_bits(ab) != 0 && !ab.mana_cost.has_x())
+            // `{X}` or blight X one stays here), a mana ability, or one whose
+            // tap it can't pay this turn.
+            if (ability_sink_bits(ab) != 0 && !ab.mana_cost.has_x() && !ab.blight_x)
                 || crate::game::actions::is_mana_ability(&ab.effect)
                 || ab.remove_counter_x.is_some()
                 || ab.energy_x_cost
@@ -76,6 +76,7 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
                 && ab.sac_other_filter.is_none()
                 && ab.tap_others_cost.is_none()
                 && ab.tap_n_filter.is_none()
+                && !ab.return_self_cost
             {
                 continue;
             }
@@ -115,7 +116,15 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
             // value exactly (Steel Hellkite's "each nonland permanent with mana
             // value X"), where each mana value on the board is its own answer.
             let exact_x = !ab.effect.requires_target() && sweeps_by_x(&ab.effect);
-            let xs: Vec<Option<u32>> = if ab.mana_cost.has_x() && exact_x {
+            let xs: Vec<Option<u32>> = if ab.blight_x {
+                // "Blight X": each mana value in the graveyard it could reach.
+                let cap = state.greatest_toughness_of(seat);
+                let mut mvs: Vec<u32> =
+                    state.players[seat].graveyard.iter().map(|c| c.definition.cost.cmc()).filter(|&mv| mv <= cap).collect();
+                mvs.sort_unstable_by(|a, b| b.cmp(a));
+                mvs.dedup();
+                mvs.into_iter().take(3).map(Some).collect()
+            } else if ab.mana_cost.has_x() && exact_x {
                 let max = budget.saturating_sub(cmc);
                 let mut mvs: Vec<u32> = state
                     .battlefield

@@ -164,14 +164,13 @@ def slug(name):
 # factory. Each row is `(fn, label): reason`. A row here is NOT a pass for the
 # card's body — it says the *event* is the right device for that clause.
 ALLOW = {
+    ("davriel_soul_broker", "CardDrawn"): "an offer and a condition, printed on no card",
+    ("sandcloud_harbinger", "LandPlayed"): "\"whenever a player plays a Desert\"",
     # CR 603.8 state triggers. "When you control no Islands, sacrifice this"
     # has no timing at all; the engine checks it at upkeep.
     # Documented approximations, each with its note in the factory.
     ("zaffai_and_the_tempests", "StepBegins(PreCombatMain)"): "'once each of your turns' as a main-phase grant",
     ("skizzik", "EntersBattlefield"): "the un-kicked end-step sacrifice registered as a delayed trigger on entry",
-    # "You may play an additional land on each of your turns" as a per-turn
-    # grant at upkeep (plus once on entry / level-up) — `decks::cmdr_homer`.
-    ("druid_class", "StepBegins(Upkeep)"): "level 2's extra land drop granted each upkeep",
     # Devices for printed behaviour the engine has no event for:
     ("intet_the_dreamer", "PermanentLeavesBattlefield"): "ends 'for as long as you control Intet' on its departure",
     ("the_day_of_the_doctor", "PermanentLeavesBattlefield"): "ends 'for as long as this Saga remains on the battlefield'",
@@ -184,6 +183,7 @@ ALLOW = {
     ("avalanche_of_sector_7", "TappedForMana"): "a mana ability is an activated ability of the artifact",
     ("reyhan_last_of_the_abzan", "CreatureLeavesBattlefieldNotDying"): "'put into the command zone' (CR 903.9b route)",
     ("syr_vondam_sunstar_exemplar", "CreatureLeavesBattlefieldNotDying"): "'or is put into exile'",
+    ("the_dogronmaster", "DealsDamage"): "the Armadillo Cloak its trigger copies gains life by it",
     ("the_book_of_vile_darkness", "StepBegins(BeginCombat)"): "Vecna has the exiled Hand of Vecna's triggered abilities",
 }
 

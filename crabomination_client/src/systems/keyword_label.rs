@@ -157,7 +157,7 @@ fn keyword_tag(kw: &Keyword) -> Option<&'static str> {
         HexproofExceptColors(_) => "HexX",
         HexproofFromAbilities => "HexA",
         HexproofFromInstants => "HexI",
-        HexproofFromArtifactsCreaturesEnchantments => "HexACE",
+        HexproofFromCardTypes(_) => "HexT",
         HexproofFromMonocolored => "HexM",
         Shroud => "Shr",
         Unblockable => "Unb",

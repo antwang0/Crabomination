@@ -1702,11 +1702,11 @@ pub fn lotuslight_dancers() -> CardDefinition {
         power: 3,
         toughness: 6,
         keywords: vec![Keyword::Lifelink],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(crate::effect::shortcut::one_search(Effect::Seq(vec![
             search(Color::Black),
             search(Color::Green),
             search(Color::Blue),
-        ]))],
+        ])))],
         ..Default::default()
     }
 }

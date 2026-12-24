@@ -1450,6 +1450,8 @@ pub struct SimCost {
     pub no_legal_move: u64,
     /// Games that ended by the rules with no winner (CR 104.4 draw).
     pub draws: u64,
+    /// Games won by seat 0, the one that takes the first turn.
+    pub first_wins: u64,
 }
 
 impl SimCost {
@@ -1457,6 +1459,7 @@ impl SimCost {
         self.games += 1;
         self.decisions += o.actions as u64;
         self.turns += o.turns as u64;
+        self.first_wins += u64::from(o.winner == Some(0));
         self.count_stop(o.stop, o.winner.is_none());
     }
 
@@ -1483,6 +1486,7 @@ impl std::ops::AddAssign for SimCost {
         self.board_capped += r.board_capped;
         self.no_legal_move += r.no_legal_move;
         self.draws += r.draws;
+        self.first_wins += r.first_wins;
     }
 }
 

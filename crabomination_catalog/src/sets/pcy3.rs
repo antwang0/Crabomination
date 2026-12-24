@@ -516,7 +516,11 @@ fn informer(
     bottoms: CreatureType,
 ) -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::HexproofFromColor(safe_from)],
+        // Any player's, its own controller's too: shroud from a color, not hexproof.
+        keywords: vec![
+            Keyword::CantBeTargetedBySpellsMatching(std::sync::Arc::new(R::HasColor(safe_from))),
+            Keyword::CantBeTargetedByAbilitiesFromMatching(std::sync::Arc::new(R::HasColor(safe_from))),
+        ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ability_cost,
             effect: Effect::Move {

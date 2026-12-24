@@ -63,6 +63,9 @@ pub enum ExtraManaKind {
     /// that color (Gauntlet of Power — "a basic land is tapped for mana of the
     /// chosen color").
     ChosenColorIfProduced,
+    /// {color} equal to the source's intensity, which then intensifies
+    /// (Runaway Growth).
+    FixedBySourceIntensity(crate::mana::Color),
 }
 
 /// serde default for `ReplaceDamageToSelfWithCounters.kind` — Phytohydra's
@@ -101,6 +104,9 @@ pub enum GraveyardPlayRider {
     ExileIfItWouldLeave,
     /// Nothing (The Holodeck).
     None,
+    /// "It perpetually becomes a 2/1 Rat creature in addition to its other
+    /// types" (Mischievous Lookout).
+    PerpetualRat,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -670,6 +676,8 @@ pub enum StaticEffect {
     LethalDamageByPower { applies_to: Selector },
     /// Controller may play one additional land per turn.
     ExtraLandPerTurn,
+    /// "You may play any number of lands on each of your turns" (Fastbond).
+    AnyNumberOfLandPlays,
     /// "Each player may play an additional land during each of their turns"
     /// (Storm Cauldron): `ExtraLandPerTurn` for every player, whoever
     /// controls the source.
@@ -1339,6 +1347,9 @@ pub enum StaticEffect {
     /// that player skips the draw and the source's controller draws instead.
     /// Consulted in `draw_one`, exempting the turn-based draw-step draw.
     OpponentExtraDrawsRedirected,
+    /// Hullbreacher — `OpponentExtraDrawsRedirected`'s reach, but the source's
+    /// controller creates a Treasure instead of drawing.
+    OpponentExtraDrawsBecomeTreasures,
     /// CR 121.2a / 614 — "If you would draw a card while you have no cards in
     /// hand, instead draw `extra` additional card(s) and lose `life_loss` life"
     /// (Blood Scrivener). Consulted in `draw_one` only when the source's
@@ -1549,6 +1560,9 @@ pub enum StaticEffect {
     /// clause also blanks the colour of cards in other zones, which nothing in
     /// the engine reads.
     GrantColorless { applies_to: Selector },
+    /// "Other players can't gain control of [filter you control]" (Guardian
+    /// Beast). Read by `change_control`.
+    OthersCantGainControlOfYour { filter: SelectionRequirement },
     /// CR 613.1e — "all cards that aren't on the battlefield [and] spells are
     /// colorless" (Mycosynth Lattice's off-battlefield half; `GrantColorless`
     /// covers its permanents). Read by `off_battlefield_colors`.
@@ -1620,6 +1634,8 @@ pub enum StaticEffect {
     /// "You may spend mana as though it were mana of any type to cast
     /// creature spells" (Vizier of the Menagerie) — read as any color.
     MaySpendManaAsAnyColorForCreatureSpells,
+    /// The same for Case spells (Case File Auditor).
+    MaySpendManaAsAnyColorForCaseSpells,
     /// The planeswalker-spell half of the same (Oath of Nissa).
     MaySpendManaAsAnyColorForPlaneswalkerSpells,
     /// "As long as this is on the stack, spells that target it cost {N} more
@@ -2260,6 +2276,48 @@ pub enum StaticEffect {
     /// "Damage isn't removed from this creature during cleanup steps"
     /// (Ancient Adamantoise) — the CR 514.2 sweep skips it.
     KeepsDamageThroughCleanup,
+    /// "If damage would be dealt to this creature while it's equipped, prevent
+    /// that damage. When damage is prevented this way, sacrifice an Equipment
+    /// attached to this creature" (Outfitted Jouster).
+    PreventDamageToSelfSacrificingEquipment,
+    /// "Damage isn't removed from creatures during cleanup steps" (Case of the
+    /// Market Melee): [`Self::KeepsDamageThroughCleanup`] for the whole board.
+    CreaturesKeepDamageThroughCleanup,
+    /// "You may pay {0} rather than pay the unearth cost of the first unearth
+    /// ability you activate each turn" (Highway Reaver).
+    FirstUnearthEachTurnFree,
+    /// "It can't become night" (Angel of Eternal Dawn).
+    CantBecomeNight,
+    /// "Your opponents can't cast spells with mana value greater than the
+    /// number of turns they have begun" (Angel of Eternal Dawn).
+    OpponentsCantCastAboveTurnsBegun,
+    /// "As long as this card is on top of your library, … you may cast it"
+    /// (Chittering Illuminator). Read off the card there.
+    CastSelfFromLibraryTop,
+    /// "If this would deal noncombat damage, it deals that much plus `amount`
+    /// instead" (Conductive Current's gift).
+    OwnNoncombatDamagePlus { amount: u32 },
+    /// An emblem's activated ability: `CreateEmblem` puts a card with it in
+    /// the command zone (Enter the Eternities).
+    EmblemHasAbility { ability: Box<ActivatedAbility> },
+    /// "Once each turn, you may pay {0} rather than pay the mana cost for a
+    /// [filter] spell you cast", from any zone (Grenzo, Crooked Jailer).
+    ZeroCostOncePerTurnFromAnywhere { filter: SelectionRequirement },
+    /// "If you would empower Jace, you may instead put that many loyalty
+    /// counters on a Jace you control" (Remnants of Beleren).
+    EmpowerMayGrowAnyJace,
+    /// "Each [creature] crews Vehicles and stations permanents as though its
+    /// power were `amount` greater" (Stoic Star-Captain).
+    CrewStationPowerBonus { applies_to: Selector, amount: i32 },
+    /// Covercast — "whenever you cast another instant or sorcery spell, if
+    /// five or more mana was spent, this card intensifies", wherever it is.
+    Covercast,
+    /// A triggered ability of yours a creature you control becoming a target
+    /// caused triggers an additional time (Valiant Emberkin).
+    DoubleControllerCreatureTargetedTriggers,
+    /// "The first spell you cast [each turn] that targets a creature costs
+    /// `less` less", colored pips only (Head of the Class).
+    FirstCreatureTargetingSpellColoredLess { less: crate::mana::ManaCost },
     /// CR 614.1c / 508.4 — "If a creature you control would enter while you
     /// control an attacking creature, instead it enters tapped and attacking"
     /// (Kira Nerys, Firebrand). Applied by `apply_enters_attacking_replacement`.
@@ -4348,6 +4406,9 @@ pub enum StaticEffect {
     /// hand instead. Until that player's next turn, that player … can't play it."
     /// (Firestorm Phoenix; `Player::hand_cards_locked`).
     SelfDiesToHandLocked,
+    /// CR 614.1a — this permanent's own: "If this would die, shuffle it into
+    /// its owner's library instead" (Saiba Syphoner).
+    SelfDiesShuffledIntoLibrary,
     /// CR 614 — "If a [matching permanent] you control would die, exile it
     /// instead" (Lorcan, Warlock Collector's Warlocks). Read against the
     /// battlefield (layered) permanent just before it leaves, so a type an
@@ -4812,6 +4873,12 @@ pub enum StaticEffect {
     /// turns are unaffected. Read where `extra_turns` is consumed (`stack.rs`'s
     /// turn advance), off printed statics.
     OpponentsSkipExtraTurns,
+    /// "Poison Tolerance +N" — the poison total that loses you the game is N
+    /// higher (CR 104.3d; Burn the Phyresis).
+    PoisonTolerance(u32),
+    /// CR 614.10 — "if you would begin your turn while this is tapped, you may
+    /// skip that turn instead. If you do, untap this" (Time Vault).
+    MaySkipTurnToUntap,
     /// The symmetric form — "if a player would begin an extra turn, that
     /// player skips that turn instead" (Gerrard's Hourglass Pendant): binds
     /// its controller too.
@@ -5085,6 +5152,11 @@ pub struct ActivatedAbility {
     /// `exiled_with` so its effects can read them back (CR 607.2a — Ludevic).
     #[serde(default)]
     pub exile_other_linked: bool,
+    /// `exile_other_filter`'s cards go to the bottom of the library instead of
+    /// exile ("Put three cards from your graveyard on the bottom of your
+    /// library:" — Battlefield Scrounger).
+    #[serde(default)]
+    pub exile_other_to_library_bottom: bool,
     /// "Exile any number of [filter] cards from your graveyard with total mana
     /// value N or greater" (The Capitoline Triad): `exile_other_filter`'s
     /// count is ignored and the pick is the fewest matching cards, highest
@@ -5355,6 +5427,10 @@ pub struct ActivatedAbility {
     /// the state for `Value::CountersRemovedAsCost` to read at resolution.
     #[serde(default)]
     pub remove_all_counters_cost: Option<crate::card::CounterType>,
+    /// `remove_all_counters_cost` comes off the attachment that grants the
+    /// ability to its host, not the host (Hankyu's aim counters).
+    #[serde(default)]
+    pub counters_from_attachment: bool,
     /// Optional cost: tap `count` untapped permanents matching the filter
     /// (Lullmage Mentor's "Tap seven untapped Merfolk you control:"). The
     /// source itself is eligible when it matches. Rejected before any other
@@ -5526,6 +5602,10 @@ pub struct ActivatedAbility {
     /// the other non-mana costs (`game/blight_cost.rs`).
     #[serde(default)]
     pub blight_cost: u32,
+    /// "Blight X" (Blighted Nightmare): X is the activation's, at most the
+    /// greatest toughness you could put it on.
+    #[serde(default)]
+    pub blight_x: bool,
     /// CR 701.43a — "Exert this creature" as an activation cost (Angel of
     /// Condemnation): it won't untap during its controller's next untap step.
     /// Always payable (CR 701.43b), and paid even if the ability fizzles.
@@ -5558,6 +5638,13 @@ pub struct ActivatedAbility {
 }
 
 impl ActivatedAbility {
+    /// CR 702.84 — `shortcut::unearth`'s shape.
+    pub fn is_unearth(&self) -> bool {
+        self.from_graveyard
+            && matches!(&self.effect, Effect::Seq(v)
+                if v.iter().any(|e| matches!(e, Effect::ExileIfLeavesBattlefield { what: Selector::This })))
+    }
+
     /// CR 702.128a / 702.129a — the shape `shortcut::embalm` / `eternalize`
     /// build: exile this card from your graveyard for a Zombie token copy of
     /// it with no mana cost.
@@ -5642,6 +5729,12 @@ pub enum RulebreakerCards {
     /// Creature cards with mana value `n` or greater (Maular, the Next
     /// Evolution).
     CreaturesWithManaValueAtLeast(u32),
+    /// Creature cards with power `n` or greater (Hadran, Naya Sunseeder).
+    CreaturesWithPowerAtLeast(i32),
+    /// Instant and sorcery cards (Daxiver, Izzet Electromancer).
+    InstantsAndSorceries,
+    /// Legendary permanent cards (Arvad of the Weatherlight).
+    LegendaryPermanents,
     /// Cards of this creature type, changelings included (Seluma's Angels).
     OfCreatureType(crate::card::CreatureType),
     /// Artifact creature and Equipment cards (The Everforger).

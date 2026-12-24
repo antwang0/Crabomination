@@ -73,6 +73,8 @@ pub enum EffectDuration {
     WhileSourceAttached,
     /// Indefinite (e.g. counters, "for as long as" effects).
     Indefinite,
+    /// Ends as any player casts a creature spell (Soul Sculptor).
+    UntilCreatureSpellCast,
     /// CR 611.2b — "for as long as you control [the source]": ends when the
     /// source leaves the battlefield or `player` stops controlling it.
     WhileSourceControlledBy { player: usize },
@@ -1563,16 +1565,9 @@ fn compute_permanent_pass(
             Modification::LoseAllColors => colors.clear(),
 
             // Layer 6. Duplicate grants of a binary keyword collapse to one,
-            // but Toxic/Poisonous instances are cumulative (CR 702.180b /
-            // 702.70b — "total toxic value" sums every instance; Plague
-            // Nurse's granted toxic 1 stacks with a printed toxic 1).
+            // one whose instances each work (`Keyword::instances_add`) doesn't.
             Modification::AddKeyword(kw) => {
-                // Ward too: each instance is its own trigger (CR 113.2c), so
-                // a granted ward {1} beside a printed one charges twice; and
-                // riot, whose instances each work separately (CR 702.136b).
-                let cumulative =
-                    matches!(kw, Keyword::Toxic(_) | Keyword::Poisonous(_) | Keyword::Ward(_) | Keyword::Riot);
-                if cumulative || !keywords.contains(kw) {
+                if kw.instances_add() || !keywords.contains(kw) {
                     keywords.push(kw.clone());
                 }
             }
@@ -1998,6 +1993,8 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         // The printed activated abilities (Raggadragga's "each creature you
         // control with a mana ability").
         R::HasManaAbility => true,
+        // Likewise (Sala, Deck Boss).
+        R::HasExhaustAbility => true,
         // Live counter state likewise (Innkeeper's Talent).
         R::WithAnyCounter | R::WithCounter(_) => true,
         R::IsOutlaw | R::HasColor(_) | R::HasCreatureType(_) | R::HasLandType(_) | R::HasSupertype(_)
@@ -2129,6 +2126,7 @@ pub(crate) fn requirement_matches_card_typed(
         R::IsToken => card.is_token,
         R::NotToken => !card.is_token,
         R::HasManaAbility => def.activated_abilities.iter().any(|a| crate::game::actions::is_mana_ability(&a.effect)),
+        R::HasExhaustAbility => def.activated_abilities.iter().any(|a| a.exhaust),
         // A milled or revealed card's printed abilities (Tazri, Stalwart
         // Survivor's "creature cards with activated abilities that aren't mana
         // abilities"): this walker answered false for both leaves.

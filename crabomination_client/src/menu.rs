@@ -150,9 +150,9 @@ pub struct CliBootFormat(pub Option<MatchFormat>);
 
 #[derive(Clone, Debug)]
 pub enum NetMode {
-    /// In-process server, HeuristicBot opponent.
+    /// In-process server, against [`local_bot`]s.
     LocalBot,
-    /// In-process server with two HeuristicBots; the local UI is a spectator.
+    /// In-process server with a bot in every seat; the local UI is a spectator.
     SpectateBots,
     /// Load a `<repo>/debug/state-*.json` snapshot and run the client in
     /// inspection mode (no live server; the HUD is read-only). Used for
@@ -913,7 +913,10 @@ pub fn start_net_session_from_menu(world: &mut World) {
             // "P1", which the HUD and log printed as the seats' names.
             name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
             world.insert_resource(crate::systems::puzzles::PuzzleRun { active: Some(run) });
-            spawn_restored_state(world, state, 0);
+            let bots = state.clone();
+            // Its answers don't count, so they come at once: no search.
+            let bot = || resumed_bot(&bots, BotStrength::Medium);
+            spawn_against(world, state, 0, bot);
         }
         NetMode::Lesson => {
             let state = crate::lesson::table::deal(&menu_player_name(world));
@@ -1087,7 +1090,7 @@ impl LatestSnapshot {
     }
 }
 
-/// Spectate-only mode: both seats are HeuristicBots, the local UI hooks
+/// Spectate-only mode: every seat is a bot of the menu's strength, the local UI hooks
 /// up a spectator channel that mirrors seat 0's projection. Any actions
 /// the local UI submits are silently dropped server-side.
 fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
@@ -1102,7 +1105,10 @@ fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
     let state = dealt.state;
     crate::scryfall::want_match_art(&state);
     let pace = crate::systems::watching::WatchPace::default();
-    let occupants = pace.bots(state.players.len());
+    honest_for(format, &state);
+    let fra = crabomination::fra_mode::is_fra_game(&state);
+    let seats = state.players.len();
+    let occupants = pace.bots(seats, || local_bot(seats, fra, format.is_limited(), fields.bots));
     world.insert_resource(pace);
     spawn_match_thread(move || {
         run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
@@ -1169,9 +1175,12 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
 }
 
 /// Run `state` as a live local match with the human in `viewer_seat` and a
-/// HeuristicBot in every other seat (a restored pod keeps all its seats).
+/// bot of the menu's strength in every other seat (a restored pod keeps all
+/// its seats).
 fn spawn_restored_state(world: &mut World, state: GameState, viewer_seat: usize) {
-    spawn_against(world, state, viewer_seat, || Box::new(HeuristicBot::new()));
+    let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
+    let seats = state.clone();
+    spawn_against(world, state, viewer_seat, move || resumed_bot(&seats, strength));
 }
 
 /// [`spawn_restored_state`], against bots of the caller's making.
@@ -1197,7 +1206,7 @@ fn spawn_against(world: &mut World, state: GameState, viewer_seat: usize, bot: i
 
 /// Load a previously exported debug state file. If the export carries a
 /// full `GameSnapshot` (the new format), the snapshot is restored into a
-/// real `GameState` and run as an in-process match against a `HeuristicBot`
+/// real `GameState` and run as an in-process match against [`resumed_bot`]s
 /// — meaning the user can keep playing from the saved board, which is
 /// the whole point of this debug workflow.
 ///

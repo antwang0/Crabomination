@@ -283,6 +283,7 @@ pub fn bloodline_recollector() -> CardDefinition {
 pub fn bloodline_keeper() -> CardDefinition {
     let make_flyer = tapper(ManaCost::default(), mint_one(black_flyer()));
     let lord = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         static_abilities: vec![other_vampires_pump(
             2,
             2,
@@ -472,6 +473,7 @@ pub fn charismatic_conqueror() -> CardDefinition {
 /// bloodline counters on it, remove those counters and transform it."
 pub fn edgar_charmed_groom() -> CardDefinition {
     let coffin = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Black],
         name: "Edgar Markov's Coffin",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Artifact],
@@ -1762,7 +1764,10 @@ pub fn sorin_lord_of_innistrad() -> CardDefinition {
                             what: Selector::Target(0),
                         },
                         Effect::Move {
-                            what: Selector::DestroyedThisResolution { filter: R::Any },
+                            what: Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Any }),
+                                filter: R::InGraveyard,
+                            },
                             to: ZoneDest::Battlefield {
                                 controller: PlayerRef::You,
                                 tapped: false,

@@ -133,13 +133,16 @@ impl GameState {
             c.attacked_this_turn
                 || c.times_attacked_this_turn != 0
                 || c.blocked_this_turn
-                || c.cold_any(|k| k.combat_defenders.is_some())
+                || c.cold_any(|k| k.combat_defenders.is_some() || k.times_attacked_this_game != 0)
         };
         if self.battlefield_find(id).is_some_and(acted)
             && let Some(c) = self.battlefield_find_mut(id)
         {
             c.attacked_this_turn = false;
             c.times_attacked_this_turn = 0;
+            if c.times_attacked_this_game != 0 {
+                c.times_attacked_this_game = 0;
+            }
             c.attacked_players = 0;
             c.blocked_this_turn = false;
             if c.combat_defenders.is_some() {
@@ -156,6 +159,7 @@ impl GameState {
             || t.fought_this_turn.contains(&id)
             || t.combat_damage_becomes_draws.contains(&id)
             || t.double_next_damage_from.contains(&id)
+            || t.next_combat_damage.iter().any(|(c, _)| *c == id)
             || t.mirrormind_used.contains(&id);
         if !stale {
             return;
@@ -165,11 +169,13 @@ impl GameState {
         t.counter_put_this_turn.retain(|(c, _)| *c != id);
         t.adapt_waivers.retain(|c| *c != id);
         t.dies_to_exile_eot.remove(&id);
+        t.dies_exiled_with.retain(|(c, _)| *c != id);
         t.cant_block_this_turn.retain(|c| *c != id);
         t.turned_face_up_this_turn.remove(&id);
         t.fought_this_turn.remove(&id);
         t.combat_damage_becomes_draws.retain(|c| *c != id);
         t.double_next_damage_from.retain(|c| *c != id);
+        t.next_combat_damage.retain(|(c, _)| *c != id);
         t.mirrormind_used.retain(|c| *c != id);
     }
 }

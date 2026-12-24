@@ -852,17 +852,8 @@ pub fn molten_hydra() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::Seq(vec![
-                    Effect::DealDamage {
-                        to: target_any(),
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-                    },
-                    Effect::RemoveCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-                    },
-                ]),
+                remove_all_counters_cost: Some(CounterType::PlusOnePlusOne),
+                effect: Effect::DealDamage { to: target_any(), amount: Value::CountersRemovedAsCost },
                 ..Default::default()
             },
         ],
@@ -1435,11 +1426,11 @@ pub fn viashino_heretic() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             tap_cost: true,
             effect: Effect::Seq(vec![
+                Effect::Destroy { what: target_filtered(R::Artifact) },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
-                Effect::Destroy { what: target_filtered(R::Artifact) },
             ]),
             ..Default::default()
         }],
@@ -1702,7 +1693,11 @@ pub fn lurking_skirge() -> CardDefinition {
     opal(
         "Lurking Skirge",
         cost(&[generic(1), b()]),
-        EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
+        // "An opponent's graveyard": its owner's, whoever controlled it.
+        EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
+            what: Selector::TriggerSource,
+            filter: R::OwnedByYou.negate(),
+        }),
         vec![CreatureType::Phyrexian, CreatureType::Imp],
         3,
         2,

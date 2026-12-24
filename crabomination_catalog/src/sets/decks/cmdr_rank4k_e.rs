@@ -389,12 +389,10 @@ pub fn malachite_talisman() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {3} to untap a permanent?".into(),
                 mana_cost: cost(&[generic(3)]),
-                body: Box::new(Effect::Reflexive {
-                    body: Box::new(Effect::Untap {
+                body: Box::new(Effect::Untap {
                         what: target_filtered(R::Permanent),
                         up_to: None,
                     }),
-                }),
                 else_: None,
             },
         }],

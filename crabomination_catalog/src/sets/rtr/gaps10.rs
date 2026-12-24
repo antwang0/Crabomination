@@ -253,7 +253,7 @@ pub fn jarads_orders() -> CardDefinition {
         name: "Jarad's Orders",
         cost: cost(&[generic(2), b(), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::SearchUpToN {
                 who: PlayerRef::You,
                 filter: R::Creature,
@@ -266,7 +266,7 @@ pub fn jarads_orders() -> CardDefinition {
                 to: ZoneDest::Graveyard,
                 count: Value::ONE,
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

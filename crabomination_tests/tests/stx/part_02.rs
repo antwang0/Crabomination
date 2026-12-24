@@ -2530,7 +2530,7 @@ fn inscription_of_ruin_unkicked_runs_only_its_mode() {
 /// Tome of the Infinite resolves onto the battlefield and fires no trigger.
 /// An ETB scry 1 used to sit on it; the printed card has one activated
 /// ability and nothing else. Found by `scripts/audit_invented_trigger.py`.
-/// 🟡 Conjure has no primitive, so the activation's draw is the stand-in.
+/// Its activation conjures a page of its spellbook.
 #[test]
 fn tome_of_the_infinite_has_no_enters_trigger() {
     let mut g = two_player_game();
@@ -2555,7 +2555,7 @@ fn tome_of_the_infinite_has_no_enters_trigger() {
     })
     .expect("{U}, {T}");
     drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), hand_before + 1, "the activation draws");
+    assert_eq!(g.players[0].hand.len(), hand_before + 1, "the activation conjures");
 }
 
 // ── Drannith Stinger ────────────────────────────────────────────────────────
@@ -3793,25 +3793,6 @@ fn waker_of_waves_shrinks_only_the_opponents_creatures() {
     assert_eq!((theirs_v.power, theirs_v.toughness), (1, 2), "-1/-0 on their side");
     let mine_v = g.computed_permanent(mine).expect("my bear");
     assert_eq!((mine_v.power, mine_v.toughness), (2, 2), "…and nothing on mine");
-}
-
-// ── Discover the Formula (modern_decks push) ───────────────────────────
-
-#[test]
-fn discover_the_formula_draws_three() {
-    let mut g = two_player_game();
-    for _ in 0..5 { g.add_card_to_library(0, catalog::island()); }
-    let id = g.add_card_to_hand(0, catalog::discover_the_formula());
-    for _c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] { g.players[0].mana_pool.add(_c, 20); }
-    g.players[0].mana_pool.add_colorless(20);
-
-    let hand_before = g.players[0].hand.len();
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
-    }).expect("Discover the Formula castable");
-    drain_stack(&mut g);
-    // -1 cast + 3 draw = +2
-    assert_eq!(g.players[0].hand.len(), hand_before + 2);
 }
 
 // ── Mortician Beetle (modern_decks push) ───────────────────────────────

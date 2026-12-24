@@ -728,10 +728,10 @@ pub fn polukranos_reborn() -> CardDefinition {
         color_indicator: vec![Color::Green, Color::White],
         keywords: vec![Keyword::Reach, Keyword::Lifelink],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: R::HasCreatureType(CreatureType::Hydra).and(R::NotToken),
-            }),
+            }])),
             effect: Effect::Seq(vec![mint(Keyword::Reach), mint(Keyword::Lifelink)]),
         }],
         ..creature("Polukranos, Engine of Ruin", ManaCost::default(), vec![CreatureType::Phyrexian, CreatureType::Hydra], 6, 6)

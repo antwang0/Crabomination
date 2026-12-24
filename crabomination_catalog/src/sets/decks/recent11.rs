@@ -39,7 +39,7 @@ pub fn dai_li_indoctrination() -> CardDefinition {
             Effect::DiscardChosen {
                 from: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::OpponentPlayer),
                 count: Value::ONE,
-                filter: SelectionRequirement::Nonland,
+                filter: SelectionRequirement::Nonland.and(SelectionRequirement::PermanentCard),
             },
             Effect::Earthbend { n: Value::Const(2) },
         ]),

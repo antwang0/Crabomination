@@ -42,6 +42,7 @@ REVIEWED = [
     ("effects/voyage.rs", "Voyage, 1"),                # the voyaging card, in exile
     ("effects/mod.rs", "add_counters(*kind, base)"),   # `AddCounter` on a card in exile
     ("effects/mod.rs", "exile it with a page"),        # `AddCounter` on the card it just exiled
+    ("effects/mod.rs", "graveyard[i]"),                # `AddCounterToBuriedSource`, a card in a graveyard
 ]
 
 

@@ -136,9 +136,9 @@ pub fn invasion_of_kaladesh() -> CardDefinition {
 /// to its other colors and types" (CR 707.9b).
 pub fn invasion_of_amonkhet() -> CardDefinition {
     let convert = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black],
         name: "Lazotep Convert",
         card_types: vec![CardType::Creature],
-        color_indicator: vec![Color::Black],
         enters_as_copy: Some(EntersAsCopy {
             filter: SelectionRequirement::Creature,
             from_graveyards: true,

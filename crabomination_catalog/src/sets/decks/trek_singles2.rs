@@ -1288,6 +1288,7 @@ pub fn tricorder() -> CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
         equipped_bonus: Some(crate::card::EquipBonus {
+            triggers_on_equipment: true,
             power: 1,
             toughness: 1,
             triggered_abilities: vec![on_attack(Effect::Surveil { who: PlayerRef::You, amount: Value::ONE })],

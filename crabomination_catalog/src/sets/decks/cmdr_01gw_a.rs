@@ -142,8 +142,7 @@ pub fn vazi_keen_negotiator() -> CardDefinition {
 
 /// Draugr Necromancer — {3}{B} 4/4 snow Zombie Cleric. An opponent's nontoken
 /// creature that would die is exiled with an ice counter instead; you may cast
-/// spells from among those cards (CR 614). Snow mana spent as any color for
-/// them is not modelled — they cost their printed colors.
+/// spells from among those cards (CR 614), snow mana paying any of their pips.
 pub fn draugr_necromancer() -> CardDefinition {
     CardDefinition {
         name: "Draugr Necromancer",

@@ -1917,12 +1917,21 @@ pub fn caged_sun() -> CardDefinition {
     }
 }
 
-/// Cathedral Membrane — a wall that takes its blockers with it.
+/// Cathedral Membrane — a wall that, dying in combat, takes what it blocked with it.
 pub fn cathedral_membrane() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Defender],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
+                crate::effect::shortcut::cast_in_steps(&[
+                    crate::game::types::TurnStep::BeginCombat,
+                    crate::game::types::TurnStep::DeclareAttackers,
+                    crate::game::types::TurnStep::DeclareBlockers,
+                    crate::game::types::TurnStep::FirstStrikeDamage,
+                    crate::game::types::TurnStep::CombatDamage,
+                    crate::game::types::TurnStep::EndCombat,
+                ]),
+            ),
             effect: Effect::DealDamage {
                 to: Selector::CreaturesBlockedBySourceThisTurn,
                 amount: Value::Const(6),
@@ -2094,12 +2103,12 @@ pub fn praetors_grasp() -> CardDefinition {
         cost(&[generic(1), b(), b()]),
         Effect::Seq(vec![
             // CR 701.23a — you search their library; the pick is yours.
-            crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
+            crate::effect::shortcut::on_target_opponent(Effect::ExileFaceDown { body: Box::new(Effect::SearchPickedBy {
                 who: PlayerRef::Target(0),
                 picker: PlayerRef::You,
                 filter: R::Any,
                 to: ZoneDest::ExileWithSourceStamp,
-            }),
+            }) }),
             Effect::GrantMayPlay {
                 what: Selector::CardExiledWithSource,
                 duration: crate::card::MayPlayDuration::WhileExiled,
@@ -2310,8 +2319,9 @@ pub fn arm_with_aether() -> CardDefinition {
     sorcery(
         "Arm with Aether",
         cost(&[generic(2), u()]),
-        Effect::GrantTriggeredAbilityThisTurnToMatching {
-            filter: R::Creature.and(R::ControlledByYou),
+        Effect::GrantTriggeredAbility {
+            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            duration: Duration::EndOfTurn,
             trigger: Box::new(TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
                     crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },

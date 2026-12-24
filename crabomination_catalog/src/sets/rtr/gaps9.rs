@@ -139,7 +139,7 @@ pub fn fireminds_foresight() -> CardDefinition {
         name: "Firemind's Foresight",
         cost: cost(&[generic(5), u(), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![fetch(3), fetch(2), fetch(1)]),
+        effect: crate::effect::shortcut::one_search(Effect::Seq(vec![fetch(3), fetch(2), fetch(1)])),
         ..Default::default()
     }
 }

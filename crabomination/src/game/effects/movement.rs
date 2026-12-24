@@ -715,7 +715,13 @@ impl GameState {
     /// the damage is prevented. CR 615.12 — unpreventable damage from `source`
     /// is dealt and the counter still goes (SNC ruling). Shared by the
     /// noncombat funnel and every combat damage leg.
-    pub(crate) fn consume_shield_counter(&mut self, cid: CardId, source: Option<CardId>, combat: bool) -> bool {
+    pub(crate) fn consume_shield_counter(
+        &mut self,
+        cid: CardId,
+        source: Option<CardId>,
+        combat: bool,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
         // Read first: a `_mut` find can unshare the card's data (CoW).
         if self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
             return false;
@@ -726,6 +732,7 @@ impl GameState {
         if c.counter_count(CounterType::Shield) == 0 {
             c.counters.remove(&CounterType::Shield);
         }
+        events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Shield, count: 1 });
         !self.damage_is_unpreventable_now_for(source, combat)
     }
 
@@ -1503,6 +1510,8 @@ impl GameState {
             && source
                 .and_then(|id| self.resolving_spell_def(id).or_else(|| self.find_card_anywhere(id).map(|c| &**c.definition)))
                 .is_some_and(|d| d.is_instant() || d.is_sorcery());
+        let src_grounded = self.turn.prevention_shields.iter().any(|s| s.from_ground_attackers)
+            && source.is_some_and(|s| self.is_or_was_attacking(s) && !self.permanent_has_keyword(s, &crate::card::Keyword::Flying));
         let src_flying = self.turn.prevention_shields.iter().any(|s| s.from_flying)
             && source.is_some_and(|id| self.source_is_flying_creature(id));
         // Judgment of Alexander asks whether the soaked damage came from a creature still here to be answered.
@@ -1539,6 +1548,7 @@ impl GameState {
                     && (!s.from_creatures || src_creature)
                     && (!s.from_spells || src_spell)
                     && (!s.from_flying || src_flying)
+                    && (!s.from_ground_attackers || src_grounded)
                     && (!src_known || s.source_color.is_none_or(|c| src_colors.contains(&c)))
                     && s.not_from_controller.is_none_or(|p| src_ctrl.is_some_and(|c| c != p))
                     && (combat || !s.combat_only)
@@ -2500,7 +2510,7 @@ impl GameState {
                 // CR 122.1c — Shield counters: if damage would be dealt
                 // to this permanent, prevent that damage and remove a
                 // shield counter from it.
-                if self.consume_shield_counter(cid, source, combat) {
+                if self.consume_shield_counter(cid, source, combat, events) {
                     return;
                 }
                 // CR 120.3c — damage to a planeswalker removes that many loyalty
@@ -3387,6 +3397,7 @@ impl GameState {
                 events.push(GameEvent::CardLeftGraveyard { player: p, card_id: cid });
                 // CR 400.7 — "put into exile from a graveyard" (Ketramose).
                 if matches!(resolved_dest, ZoneDest::Exile | ZoneDest::ExilePlotted) {
+                    self.turn.exiled_from_graveyard_this_turn.push((p as u8, cid));
                     events.push(GameEvent::CardExiledFrom {
                         card_id: cid,
                         player: p,
@@ -3560,6 +3571,11 @@ impl GameState {
             let next = (**next).clone();
             return self.place_card_in_dest(card, default_player, &next, events);
         }
+        if let ZoneDest::Library { who, pos: LibraryPosition::WithinTop(n) } = dest {
+            let at = rand::RngExt::random_range(&mut self.rng.draw(), 0..(*n).max(1));
+            let next = ZoneDest::Library { who: who.clone(), pos: LibraryPosition::FromTop(at) };
+            return self.place_card_in_dest(card, default_player, &next, events);
+        }
         // Attached placement is `Effect::Move`'s (it needs the host and the
         // CR 303.4i check); a bare placement just enters.
         if let ZoneDest::BattlefieldAttached { .. } = dest {
@@ -3702,7 +3718,8 @@ impl GameState {
                 match pos {
                     // Unflattened only when no effect context reached it: no
                     // X, so the top.
-                    LibraryPosition::Top | LibraryPosition::BeneathTopX => {
+                    // `WithinTop` was rolled on the way in.
+                    LibraryPosition::Top | LibraryPosition::BeneathTopX | LibraryPosition::WithinTop(_) => {
                         self.players[p].library.insert(0, card)
                     }
                     LibraryPosition::Bottom => self.players[p].library.push(card),
@@ -4074,7 +4091,7 @@ impl GameState {
     /// to `id` rewriting its next trip off the battlefield to exile.
     /// [`on_left_battlefield`](Self::on_left_battlefield) drops it, since
     /// the object that comes back is a new one (CR 400.7).
-    pub(crate) fn exile_if_leaves_battlefield(&mut self, id: CardId) {
+    pub(crate) fn exile_if_leaves_battlefield(&mut self, id: CardId, until_eot: bool) {
         use crate::card::Zone;
         use crate::replacement::{ReplacementEffect, ReplacementId, ReplacementSource};
         if self.battlefield_find(id).is_none() {
@@ -4087,6 +4104,7 @@ impl GameState {
             to_zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
             redirect_to: Zone::Exile,
             optional: false,
+            until_eot,
         });
     }
 

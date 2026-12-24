@@ -161,11 +161,6 @@ ALLOW: dict[str, str] = {
         "\"a permanent other than **a basic land**\" excludes a card TYPE, not "
         "the source"
     ),
-    "Boggart Shenanigans": (
-        "\"another **Goblin** you control\" — the Shenanigans is an "
-        "Enchantment and never a Goblin, so the event cannot reach its own "
-        "source whatever the scope says"
-    ),
     "City in a Bottle": (
         "\"other nontoken permanents with a name originally printed in Arabian "
         "Nights\" — the Bottle is one such card, but the clause is a "

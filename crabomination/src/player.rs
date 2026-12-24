@@ -66,6 +66,10 @@ pub struct Emblem {
     /// creating card, a real emblem (CR 114) has none (`CardId(0)`).
     #[serde(default)]
     pub source: Option<crate::card::CardId>,
+    /// Arena's boons: `(id, uses left)` of one that goes away once it has
+    /// triggered that often (`Effect::GetBoon`).
+    #[serde(default)]
+    pub boon: Option<(u32, u32)>,
 }
 
 /// CR 702.50 — a resolved Epic spell, snapshotted for the per-upkeep copy.
@@ -158,6 +162,10 @@ pub struct LoyaltyCopyGrant {
 /// theirs on `is_empty()`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlayerCold {
+    /// Spells cast this game from outside the starting deck: conjured, or
+    /// another player's (`Value::SpellsCastFromOutsideDeck`).
+    #[serde(default)]
+    pub spells_cast_from_outside_deck: u32,
     // ── Rare-format card zones ────────────────────────────────────────────
     // Ante, Archenemy, Planechase, Attractions: empty in every simulated
     // format, so kept off `PlayerData`'s unshare (PERF `(-152)`).
@@ -465,6 +473,16 @@ pub struct PlayerCold {
     /// ability this turn. Written once a turn; reset at the turn boundary.
     #[serde(default)]
     pub artifact_ability_activated_this_turn: bool,
+    /// A permanent this player controlled explored this turn.
+    #[serde(default)]
+    pub explored_this_turn: bool,
+    /// Highway Reaver — this player has activated an unearth ability this turn.
+    #[serde(default)]
+    pub unearthed_this_turn: bool,
+    /// Head of the Class — this player has cast a spell targeting a creature
+    /// this turn.
+    #[serde(default)]
+    pub aimed_at_a_creature_this_turn: bool,
     /// Professor Hojo — this player has activated an ability targeting a
     /// creature they control during their turn. Reset at the turn boundary.
     #[serde(default)]
@@ -584,6 +602,26 @@ pub struct PlayerData {
     /// it (`game/effects/next_spell_discount.rs`).
     #[serde(default)]
     pub next_matching_spell_discounts: crate::oftenempty::OftenEmpty<(crate::card::SelectionRequirement, u32)>,
+    /// "The next [filter] spell you cast costs {N} less" (negative: more),
+    /// waiting past the turn; the matching cast spends it.
+    #[serde(default)]
+    pub next_spell_costs: crate::oftenempty::OftenEmpty<(crate::card::SelectionRequirement, i32)>,
+    /// Combats of this player's own turns so far (`Effect::ChooseModeNotLastCombat`).
+    #[serde(default)]
+    pub combats_begun: u32,
+    /// Life gained this game (Flourishing Forces).
+    #[serde(default)]
+    pub life_gained_this_game: u32,
+    /// Noncreature spells cast this game, and that count as each of this
+    /// player's last two turns began (Concert Kaboomist).
+    #[serde(default)]
+    pub noncreature_spells_cast_this_game: u32,
+    #[serde(default)]
+    pub noncreature_spells_at_turns: [u32; 2],
+    /// Names of the permanents that dealt this player damage last turn
+    /// (Herald of Vengeance).
+    #[serde(with = "crate::static_str_serde::vec", default)]
+    pub last_turns_damager_names: Vec<crate::static_str_serde::StaticStr>,
     /// "The next spell you cast this turn has affinity for artifacts" (Saheeli,
     /// the Gifted): `spells_cast_this_turn` at grant. The discount is counted
     /// as the spell is cast, not as it's granted.
@@ -2098,6 +2136,12 @@ impl Player {
             pending_is_discounts: Default::default(),
             pending_spell_discounts: Default::default(),
             next_matching_spell_discounts: Default::default(),
+            next_spell_costs: Default::default(),
+            combats_begun: 0,
+            life_gained_this_game: 0,
+            noncreature_spells_cast_this_game: 0,
+            noncreature_spells_at_turns: [0; 2],
+            last_turns_damager_names: Vec::new(),
             pending_affinity_next_spell: Default::default(),
             free_next_spells: Default::default(),
             pending_affinity_next_noncreature: Default::default(),

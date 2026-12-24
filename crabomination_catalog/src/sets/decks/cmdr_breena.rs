@@ -52,8 +52,6 @@ fn opponent_attacked() -> EventSpec {
     EventSpec::new(EventKind::Attacks, EventScope::OpponentOfYoursAttacked)
 }
 
-/// A goad renewed at each beginning of combat on the attached creature —
-/// the "equipped / enchanted creature is goaded" static, approximated.
 fn your_end_step() -> EventSpec {
     EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::ActivePlayer)
 }
@@ -170,7 +168,7 @@ pub fn boreas_charger() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(gap.clone(), Value::ONE),
-                then: Box::new(Effect::Seq(vec![
+                then: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![
                     // To hand first: the gap is re-read per step, and the
                     // Plains onto the battlefield would close it by one.
                     Effect::SearchUpToN {
@@ -184,7 +182,7 @@ pub fn boreas_charger() -> CardDefinition {
                         filter: plains,
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
-                ])),
+                ]))),
                 else_: Box::new(Effect::Noop),
             },
         }],
@@ -259,9 +257,13 @@ pub fn deathbringer_liege() -> CardDefinition {
                 Color::Black,
                 Effect::MayDo {
                     description: "Destroy target creature if it's tapped?".into(),
-                    // A tapped creature as the target: the untapped one the
-                    // printed text could also target would do nothing.
-                    body: Box::new(Effect::Destroy { what: target_filtered(R::Creature.and(R::Tapped)) }),
+                    // "If it's tapped" is read as this resolves: the white
+                    // trigger may have tapped it since.
+                    body: Box::new(Effect::If {
+                        cond: Predicate::EntityMatches { what: target_filtered(R::Creature), filter: R::Tapped },
+                        then: Box::new(Effect::Destroy { what: target_filtered(R::Creature) }),
+                        else_: Box::new(Effect::Noop),
+                    }),
                 },
             ),
         ],

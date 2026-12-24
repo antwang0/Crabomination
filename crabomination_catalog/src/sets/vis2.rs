@@ -9,7 +9,7 @@ use crate::card::{
 use crate::game::TurnStep;
 use crate::effect::shortcut::{etb, target_any, target_filtered};
 use crate::effect::{
-    CounteredSpellZone, DelayedTriggerKind, Duration, Effect, ManaPayload, PlayerRef, Selector,
+    CounteredSpellZone, DelayedTriggerKind, Duration, Effect, ManaPayload, PlayerRef, Predicate, Selector,
     StaticEffect, Value, ZoneDest,
 };
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
@@ -235,7 +235,7 @@ pub fn tithe() -> CardDefinition {
     instant(
         "Tithe",
         cost(&[w()]),
-        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasLandType(LandType::Plains),
@@ -265,7 +265,7 @@ pub fn tithe() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        ])),
+        ]))),
     )
 }
 
@@ -500,7 +500,9 @@ pub fn juju_bubble() -> CardDefinition {
         triggered_abilities: vec![
             pop(),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    // 0: put onto the battlefield, not played (CR 305.4).
+                    .with_filter(Predicate::ValueAtLeast(Value::TriggerEventAmount, Value::ONE)),
                 effect: Effect::Sacrifice {
                     who: Selector::You,
                     count: Value::Const(1),

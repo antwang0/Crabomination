@@ -934,7 +934,14 @@ pub fn chimeric_sphere() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(2)]),
-                effect: body(3, 2, vec![]),
+                effect: Effect::Seq(vec![
+                    body(3, 2, vec![]),
+                    Effect::LoseKeyword {
+                        what: Selector::This,
+                        keyword: Keyword::Flying,
+                        duration: Duration::EndOfTurn,
+                    },
+                ]),
                 ..Default::default()
             },
         ],

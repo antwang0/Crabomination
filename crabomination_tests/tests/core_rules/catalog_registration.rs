@@ -1301,7 +1301,7 @@ fn a_land_type_setting_aura_takes_the_lands_abilities() {
 #[test]
 fn a_card_that_prints_losing_all_abilities_strips_them() {
     /// Everything that reaches `Modification::RemoveAllAbilities`.
-    const STRIPPERS: [&str; 11] = [
+    const STRIPPERS: [&str; 13] = [
         "remove_abilities: true",
         "RemoveAllAbilities",
         "LoseAllAbilities",
@@ -1319,6 +1319,10 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
         "LandsLoseNonManaAbilities",
         // Yixlid Jailer: cards in graveyards.
         "GraveyardCardsLoseAbilities",
+        // Arena's "perpetually loses all abilities" (`Perpetual`).
+        "loses_abilities: true",
+        // Town-Razer Tyrant: one land, mana abilities spared.
+        "LoseNonManaAbilities",
     ];
     let cache_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/.scryfall_cache.json");
@@ -2560,7 +2564,8 @@ fn every_creature_carries_its_printed_subtypes() {
     // CR 205.3m — "Time Lord" is the one creature type printed as two words,
     // so the whitespace split below would read it as two types it has never
     // heard of. Glue it back into the enum's spelling first.
-    const MULTI_WORD: &[(&str, &str)] = &[("Time Lord", "TimeLord")];
+    // Elvish Impersonators prints the plural.
+    const MULTI_WORD: &[(&str, &str)] = &[("Time Lord", "TimeLord"), ("Elves", "Elf")];
     let normalize = |w: &str| w.replace(['-', '\'', '\u{2019}'], "");
 
     let mut checked = 0usize;
@@ -2845,10 +2850,13 @@ fn every_card_carries_its_printed_type_line() {
         .filter(|(_, v)| v.is_object())
         .map(|(k, v)| (k.to_lowercase(), v))
         .collect();
-    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief"];
+    // Swarm of Locus prints a land type on a creature, which the family check reads as invented.
+    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief", "Swarm of Locus"];
     let normalize = |w: &str| match w.replace(['-', '\'', '\u{2019}'], "").as_str() {
         // `{:?}` spellings the printed words do not match letter for letter.
         "Urzas" => "Urza".to_string(),
+        // The old "Summon — Dinosaur" of Old Fogey.
+        "Summon" => "Creature".to_string(),
         other => other.to_string(),
     };
     // "Is this printed word a type we model" is asked of the enum, not of a
@@ -3072,15 +3080,17 @@ fn every_land_taps_for_the_mana_it_prints() {
             continue;
         };
         // Scryfall counts mana an ability *grants elsewhere* toward
-        // `produced_mana`. Three shapes do that and none is readable from
+        // `produced_mana`. Four shapes do that and none is readable from
         // this land's own effect tree:
         //   * a static that gives lands a basic type, so they tap for its
         //     colour (Urborg, Yavimaya) — including this land itself;
         //   * a static that grants a mana ability to other permanents or
         //     from another zone (Forgotten Monument, Riftstone Portal);
-        //   * a saga chapter that grants one (Urza's Saga).
+        //   * a saga chapter that grants one (Urza's Saga);
+        //   * a choice made as it enters that does (Desert Cenote).
         let statics = format!("{:?}", def.static_abilities);
         if !def.saga_chapters.is_empty()
+            || matches!(def.as_enters_effect, Some(crabomination::effect::Effect::ChooseHandColorsForSource { .. }))
             || statics.contains("LandType")
             || statics.contains("Grant")
         {
@@ -3860,6 +3870,10 @@ const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
     ("Chittering Host", "colorless meld result, no color of its own"),
     // A printed face the catalog has not implemented at all.
     // No primitive for "pay {W}{U}{B}{R}{G} rather than the mana cost".
+    // Scryfall's playtest rows leave out symbols the text prints (CR 903.4 counts them).
+    ("Char-Dog", "\"{G}, {T}, Sacrifice this creature\" is a green symbol"),
+    ("Kibo's Bananamobile", "the Banana's quoted {R} or {G}"),
+    ("Peel Out", "the Banana's quoted {R} or {G}"),
 ];
 
 /// CR 701.27a — any double-faced card can transform, a modal one included: a

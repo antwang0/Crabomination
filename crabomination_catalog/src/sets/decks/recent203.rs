@@ -37,11 +37,7 @@ pub fn valkyries_call() -> CardDefinition {
                         tapped: false,
                     },
                 },
-                Effect::AddKeywordCounter {
-                    what: Selector::LastMoved,
-                    keyword: Keyword::Flying,
-                    amount: Value::ONE,
-                },
+                Effect::GrantKeyword { what: Selector::LastMoved, keyword: Keyword::Flying, duration: Duration::Permanent },
                 Effect::AddCreatureTypes {
                     what: Selector::LastMoved,
                     creature_types: vec![CreatureType::Angel],

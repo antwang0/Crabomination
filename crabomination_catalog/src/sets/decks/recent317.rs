@@ -686,13 +686,16 @@ pub fn ogre_leadfoot() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::BlockingCreatures,
+                Predicate::SelectorExists(Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::BlockingCreatures),
                     filter: R::Artifact,
-                },
+                }),
             ),
             effect: Effect::Destroy {
-                what: Selector::BlockingCreatures,
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::BlockingCreatures),
+                    filter: R::Artifact,
+                },
             },
         }],
         ..creature(

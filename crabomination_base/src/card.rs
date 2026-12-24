@@ -423,6 +423,10 @@ pub enum CreatureType {
     Tribble,
     // Star Trek (Dathon, D'Vana Tendi, Hemmer).
     Tamarian,
+    // The un-sets' own.
+    Brainiac,
+    Cow,
+    Chicken,
     Orion,
     Aenar,
     Excalbian,
@@ -567,7 +571,7 @@ pub enum EnchantmentSubtype {
 /// Spell subtypes (for instants/sorceries).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpellSubtype {
-    Adventure, Lesson, Trap, Arcane,
+    Adventure, Lesson, Trap, Arcane, Chorus,
 }
 
 /// Battle subtypes (CR 310.4). Siege is the only printed one.
@@ -752,6 +756,7 @@ impl CounterType {
             CounterType::Paralyzation => "Paralyzation",
             CounterType::Reprieve => "Reprieve",
             CounterType::Sleight => "Sleight",
+            CounterType::Wreck => "Wreck",
             CounterType::Velocity => "Velocity",
             CounterType::Vitality => "Vitality",
             CounterType::Vortex => "Vortex",
@@ -1522,6 +1527,8 @@ pub enum CounterType {
     Wage,
     /// Chromatic Armor.
     Sleight,
+    /// Spectacle of Destruction.
+    Wreck,
 }
 
 /// Every zone a card can occupy.
@@ -1775,6 +1782,8 @@ pub enum MayPlayDuration {
     /// live on the granting turn, dormant between turns, re-armed as `holder`
     /// declares an attacker of `creature_type` (CR 508.1).
     TurnsHolderAttacksWithType { holder: usize, creature_type: CreatureType },
+    /// [`Self::TurnsHolderAttacksWithType`] for either type (Rahilda).
+    TurnsHolderAttacksWithEither { holder: usize, types: [CreatureType; 2] },
     /// "You may play cards exiled with this as long as you attacked this
     /// turn" (Pick Up the Pace): dormant between turns, re-armed as `holder`
     /// declares any attacker, ended as `source` leaves (CR 611.3a). Printed
@@ -1895,6 +1904,9 @@ impl MayPlayDuration {
             }
             Self::TurnsHolderAttacksWithType { creature_type, .. } => {
                 Self::TurnsHolderAttacksWithType { holder: seat, creature_type }
+            }
+            Self::TurnsHolderAttacksWithEither { types, .. } => {
+                Self::TurnsHolderAttacksWithEither { holder: seat, types }
             }
             Self::TurnsHolderAttacks { source, .. } => Self::TurnsHolderAttacks { holder: seat, source },
             Self::TurnsSourceAttacks { source, .. } => Self::TurnsSourceAttacks { holder: seat, source },
@@ -2437,10 +2449,10 @@ pub enum Keyword {
     /// includes *none* of the listed colors. `HexproofExceptColors(vec![Green])`
     /// = hexproof from nongreen opponents.
     HexproofExceptColors(Vec<Color>),
-    /// CR 702.11d — "hexproof from artifacts, creatures, and enchantments"
-    /// (Nevinyrral, Urborg Tyrant): an opponent's artifact, creature or
-    /// enchantment spell, or an ability whose source is one, can't target it.
-    HexproofFromArtifactsCreaturesEnchantments,
+    /// CR 702.11f — "hexproof from [card types]": can't be the target of an
+    /// opponent's spell or ability whose source has one of them (Nevinyrral,
+    /// Urborg Tyrant; Eradicator Valkyrie; Jaheira).
+    HexproofFromCardTypes(Vec<CardType>),
     /// CR 702.11d — "hexproof from [quality]" specialized to abilities: can't
     /// be the target of activated or triggered abilities opponents control
     /// (still targetable by spells). Volatile Stormdrake.
@@ -2448,10 +2460,6 @@ pub enum Keyword {
     /// CR 702.11d — "hexproof from instants" (Elenda, Saint of Dusk): an
     /// opponent's instant spell can't target it.
     HexproofFromInstants,
-    /// CR 702.11d — "hexproof from planeswalkers" (Eradicator Valkyrie): an
-    /// opponent's planeswalker spell, or an ability whose source is a
-    /// planeswalker (a loyalty ability), can't target it.
-    HexproofFromPlaneswalkers,
     Shroud,
     CantBeCountered,
     /// CR 117.x — "If X is N or more, this spell can't be countered."
@@ -2543,6 +2551,9 @@ pub enum Keyword {
     /// this spell's generic cost (`game/assist.rs`; headless assisters pay
     /// for a teammate, or {1} for an opponent's reward).
     Assist,
+    /// Arena's prismatic: you may spend mana as though it were mana of any
+    /// color to cast this spell (`CardDefinition::spell_kind`).
+    Prismatic,
     Convoke,
     /// CR 702.126 — Improvise: artifacts you control can help cast this
     /// spell (each tapped artifact pays {1}). Rides the Convoke cast path
@@ -3272,6 +3283,8 @@ pub enum Keyword {
     /// "…and can attack as though it didn't have defender" (The Pride of Hull
     /// Clade). Granted, never printed.
     AttacksAsThoughNoDefender,
+    /// "Can attack as though it had haste" (Instill Energy): no {T} abilities.
+    AttacksAsThoughHaste,
     /// "This creature can't be blocked if you've cast N or more spells this
     /// turn" (Illvoi Infiltrator — N=2). Game-state-dependent, so it's enforced
     /// in the stateful block-declaration path (`declare_blockers`) rather than
@@ -3405,6 +3418,35 @@ pub enum Keyword {
 }
 
 impl Keyword {
+    /// Two instances do more than one: each triggers or applies on its own
+    /// (CR 113.2c; 702.180b toxic, 702.21c ward, 702.108b prowess, 702.25c
+    /// flanking, 702.45b bushido, 702.23c rampage, 702.86b annihilator,
+    /// 702.121b melee, 702.68b frenzy, 702.64c absorb, 702.24b cumulative
+    /// upkeep, 702.136b riot, 702.189b firebending).
+    pub fn instances_add(&self) -> bool {
+        use Keyword as K;
+        matches!(
+            self,
+            K::Toxic(_)
+                | K::Poisonous(_)
+                | K::Ward(_)
+                | K::Riot
+                | K::Prowess
+                | K::Flanking
+                | K::Bushido(_)
+                | K::Rampage(_)
+                | K::Annihilator(_)
+                | K::Melee
+                | K::Frenzy(_)
+                | K::Absorb(_)
+                | K::CumulativeUpkeep(_)
+                | K::Firebending(_)
+                | K::FirebendingPower
+                | K::FirebendingCreaturesYouControl
+                | K::FirebendingExperience
+        )
+    }
+
     /// "As long as [a card] has [keyword], this has [keyword]": does `self`
     /// on a donor card answer a listed `wanted`? The same variant, or any
     /// member of the protection (CR 702.16), landwalk (CR 702.14a) or
@@ -3741,6 +3783,21 @@ pub enum SelectionRequirement {
     /// The card has unearth (CR 702.84) — Meticulous Excavation's "if it has
     /// unearth". Read off the printed `shortcut::unearth` ability.
     HasUnearth,
+    /// "Is damaged": has damage marked on it now (Case of the Market Melee).
+    HasMarkedDamage,
+    /// Has hybrid mana in its mana cost (CR 107.4e — Providence of Night).
+    HasHybridManaInCost,
+    /// CR 702.177 — has an exhaust ability (Sala, Deck Boss).
+    HasExhaustAbility,
+    /// A card its owner drew this turn, while a card watches (`game/hand_watch.rs`).
+    DrawnThisTurn,
+    /// A card put into a hand this turn, while a card watches.
+    PutIntoHandThisTurn,
+    /// Shares a name with a permanent that dealt damage to you last turn
+    /// (Herald of Vengeance).
+    NamedLikeLastTurnsDamagerOfYou,
+    /// A card exiled from your graveyard this turn (Soovril).
+    ExiledFromYourGraveyardThisTurn,
     /// The card has flashback (CR 702.34) in any of its cost shapes
     /// (Flashback / FlashbackTap). Tombfire's graveyard sweep.
     HasFlashback,
@@ -3983,6 +4040,12 @@ pub enum SelectionRequirement {
     SameNameAsANontokenPermanent,
     /// Shares a name with a card in any graveyard (Bazaar of Wonders).
     SameNameAsAGraveyardCard,
+    /// Shares a name with a card in the evaluating player's graveyard (Frostpyre Arcanist's search).
+    SameNameAsACardInYourGraveyard,
+    /// Another card in its owner's hand has its name (Hint of Insanity).
+    SharesNameWithAnotherHandCard,
+    /// Was sacrificed this turn (Urza's Miter's "if it wasn't sacrificed").
+    SacrificedThisTurn,
     /// The candidate shares a name with the effect's first target (Pack Hunt).
     SameNameAsTarget,
     /// Shares a colour with the card exiled with the ability's source
@@ -4125,6 +4188,8 @@ pub enum SelectionRequirement {
     /// A player who attacked this turn (Fire and Brimstone). Only meaningful
     /// against a player target.
     PlayerAttackedThisTurn,
+    /// A player who lost life this turn (Rix Maadi Guildmage's target).
+    PlayerLostLifeThisTurn,
     /// A player who attacked the source's controller during that player's most
     /// recent turn (O-Kagachi, Vengeful Kami). Reads
     /// `Player::attacked_players_this_turn`, cleared as their next turn begins.
@@ -4347,6 +4412,8 @@ pub enum SelectionRequirement {
     /// Any permanent attached to it matches the filter (Marooned's "can't be
     /// beamed up").
     AttachedByMatching(std::sync::Arc<SelectionRequirement>),
+    /// It is attached to a permanent matching the filter (Remove Enchantments).
+    AttachedToMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 701.60 — true while the candidate creature is suspected (has the
     /// `suspected` flag). Powers "Sacrifice a suspected creature" costs
     /// (Rune-Brand Juggler) and suspected-creature payoffs.
@@ -6233,6 +6300,22 @@ pub struct CardDefinition {
     /// [`CardDefinition::copiable`].
     #[serde(skip)]
     pub unstickered: Option<(Arc<CardDefinition>, u8)>,
+    /// Set on a card an effect changed "perpetually": the definition the first
+    /// change went on over. The changes aren't copiable values either.
+    #[serde(default, with = "crate::def_wire::opt")]
+    pub unmodified: Option<Arc<CardDefinition>>,
+    /// The perpetual changes in it, their values fixed: what a card that
+    /// specializes carries over.
+    #[serde(default)]
+    pub perpetual_changes: Vec<crate::effect::Perpetual>,
+    /// A face a card specializes into (`Effect::Specialize`), never a card in
+    /// a deck.
+    #[serde(default)]
+    pub specialized: bool,
+    /// Arena's intensity: the printed starting intensity, then what it has
+    /// intensified to ("intensify" is a perpetual change).
+    #[serde(default)]
+    pub intensity: u32,
     pub cost: ManaCost,
     pub supertypes: Vec<Supertype>,
     pub card_types: Vec<CardType>,
@@ -7371,6 +7454,9 @@ pub struct EntersChoiceMode {
     pub toughness: i32,
     #[serde(default)]
     pub keywords: Vec<Keyword>,
+    /// Creature types gained in addition to its own (Primal Clay's Wall).
+    #[serde(default)]
+    pub creature_types: Vec<CreatureType>,
 }
 
 /// CR 614 — one arm of a `CardDefinition.enter_modes` persistent mode choice.
@@ -8767,7 +8853,8 @@ impl CardDefinition {
     /// CR 123.1 / 707.2 — this definition's copiable values: itself, or, on a
     /// stickered definition, the one under the stickers.
     pub fn copiable(self: &Arc<Self>) -> Arc<Self> {
-        Arc::clone(self.unstickered.as_ref().map_or(self, |(d, _)| d))
+        let base = self.unstickered.as_ref().map_or(self, |(d, _)| d);
+        Arc::clone(base.unmodified.as_ref().unwrap_or(base))
     }
 
     /// `Arc::new(self.clone())` in its own frame: a `CardDefinition` is
@@ -8974,7 +9061,7 @@ impl CardDefinition {
             }
         }
         for sa in &self.static_abilities {
-            match sa.effect {
+            match sa.effect.ungated() {
                 StaticEffect::AllNonlandPermanentsAreLegendary | StaticEffect::AttachedHasSupertype(_) => {
                     m |= b::SUPERTYPE_GRANT
                 }
@@ -9447,6 +9534,7 @@ impl CardDefinition {
         let kindred = self.card_types.contains(&CardType::Kindred);
         crate::mana::SpellKind {
             card: None,
+            not_from_starting_deck: false,
             flashback: self.keywords.iter().any(|k| matches!(k, Keyword::Flashback(_) | Keyword::FlashbackTap { .. }))
                 || !self.flashback_additional_cost.is_empty(),
             disturb: false,
@@ -9472,7 +9560,7 @@ impl CardDefinition {
             class_level: false,
             power_up: false,
             from_hand: false,
-            any_color: false,
+            any_color: self.keywords.has_kw(&Keyword::Prismatic),
             lesson: self.subtypes.spell_subtypes.contains(&crate::card::SpellSubtype::Lesson),
             kicked: false,
             shrine: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Shrine),
@@ -9482,6 +9570,7 @@ impl CardDefinition {
             equipment: self.is_equipment(),
             vehicle: self.is_vehicle(),
             aura: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura),
+            case: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Case),
             saga: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Saga),
             colorless: colors.is_empty(),
             mana_value: self.cost.cmc(),
@@ -9718,13 +9807,7 @@ impl CardDefinition {
 
     /// CR 702.84 — does this card print unearth (`shortcut::unearth`'s shape)?
     pub fn has_unearth(&self) -> bool {
-        self.activated_abilities.iter().any(|a| {
-            a.from_graveyard
-                && matches!(&a.effect, crate::effect::Effect::Seq(v)
-                    if v.iter().any(|e| matches!(e, crate::effect::Effect::ExileIfLeavesBattlefield {
-                        what: crate::effect::Selector::This
-                    })))
-        })
+        self.activated_abilities.iter().any(|a| a.is_unearth())
     }
 
     /// CR 702.146 — does this card print Disturb?
@@ -10261,6 +10344,13 @@ pub enum GoadHold {
 /// in `CardData`.
 #[derive(Debug, Clone, Default)]
 pub struct CardCold {
+    /// How many times it has attacked since it entered, counted only for a
+    /// card that reads it (Rampaging Ursaguana).
+    pub times_attacked_this_game: u16,
+    /// "This permanent costs {N} less to turn face up" (Harrowing Swarm).
+    pub turn_up_discount: u8,
+    /// Its owner's `turns_begun` as it was foretold (Lupine Harbingers).
+    pub foretold_at: u32,
     /// Activated abilities granted to this specific permanent by resolved
     /// effects (`Effect::GainActivatedAbility` — Urza's Saga chapters I/II).
     /// Cleared when the permanent leaves the battlefield (a new object,
@@ -12098,6 +12188,28 @@ impl CardData {
         self.definition_make_mut()
     }
 
+    /// Take `face` as the definition under the abilities the permanent gained
+    /// (CR 708.8, Arena's specialize): effects on the object, so they stay as
+    /// its face changes.
+    pub fn set_face_under_grants(&mut self, face: Arc<CardDefinition>) {
+        let Some(under) = self.pre_grant_definition.take() else {
+            self.set_definition(face);
+            return;
+        };
+        fn gained<T: Clone>(now: &[T], under: &[T]) -> Vec<T> {
+            now.get(under.len()..).unwrap_or_default().to_vec()
+        }
+        let had = self.definition.arc();
+        let triggered = gained(&had.triggered_abilities, &under.triggered_abilities);
+        let activated = gained(&had.activated_abilities, &under.activated_abilities);
+        let statics = gained(&had.static_abilities, &under.static_abilities);
+        self.set_definition(face);
+        let def = self.bake_grant();
+        def.triggered_abilities.extend(triggered);
+        def.activated_abilities.extend(activated);
+        def.static_abilities.extend(statics);
+    }
+
     /// CR 613.1f — a card in a graveyard loses its abilities: what it can do
     /// from there, and what it would do on its way out of it. The spell a
     /// nonpermanent card makes (`effect`) stays: it is not one it has here.
@@ -12753,7 +12865,7 @@ impl CardInstance {
         // CR 123.1 — a new object has no stickers: one built from a stickered
         // definition (a token copy of a stickered permanent) gets its
         // copiable values.
-        let definition = if definition.unstickered.is_some() {
+        let definition = if definition.unstickered.is_some() || definition.unmodified.is_some() {
             definition.copiable()
         } else {
             definition
@@ -13293,8 +13405,11 @@ impl CardInstance {
                 .keywords
                 .iter()
                 .any(|k| matches!(k, Keyword::Disguise(_)));
-        self.face_up_def = Some(self.definition.arc());
-        self.set_definition(Arc::new(if warded {
+        if self.turn_up_discount != 0 {
+            self.turn_up_discount = 0;
+        }
+        self.face_up_def = Some(self.pre_grant_definition.clone().unwrap_or_else(|| self.definition.arc()));
+        self.set_face_under_grants(Arc::new(if warded {
             facedown_disguise_definition()
         } else {
             facedown_creature_definition()
@@ -13528,7 +13643,7 @@ impl CardInstance {
         let real = self.face_up_def.take()?;
         let name = real.name;
         let counters = real.turned_face_up_counters;
-        self.set_definition(real);
+        self.set_face_under_grants(real);
         self.face_down = false;
         self.cloaked = false;
         self.turn_up_by_morph_only = false;

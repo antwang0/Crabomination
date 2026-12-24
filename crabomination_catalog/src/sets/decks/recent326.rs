@@ -153,7 +153,10 @@ pub fn oviya_automech_artisan() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Each creature that's attacking one of your opponents has trample.",
-            effect: StaticEffect::GrantKeywordToAttackers { keyword: Keyword::Trample },
+            effect: StaticEffect::GrantKeyword {
+                applies_to: Selector::EachPermanent(R::Creature.and(R::IsAttackingOpponentPlayer)),
+                keyword: Keyword::Trample,
+            },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),

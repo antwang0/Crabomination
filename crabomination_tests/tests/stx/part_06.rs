@@ -592,6 +592,9 @@ fn heroic_defiance_and_mob_mentality_are_auras() {
         let name = def.name;
         let mut g = two_player_game();
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        // White is the most common colour, so Heroic Defiance lifts the Bears.
+        g.add_card_to_battlefield(0, catalog::savannah_lions());
+        g.add_card_to_battlefield(0, catalog::savannah_lions());
         let id = g.add_card_to_hand(0, def);
         g.players[0].mana_pool.add(Color::White, 2);
         g.players[0].mana_pool.add(Color::Red, 2);

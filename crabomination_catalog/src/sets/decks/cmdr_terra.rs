@@ -734,8 +734,7 @@ pub fn snort() -> CardDefinition {
             cost(&[generic(3), r()]),
             CardType::Sorcery,
             // Ruling: an empty hand may be "discarded" and still takes the 5.
-            // The damage rides each yes, after that seat draws; a sorcery's
-            // caster is the active player, so the others are its opponents.
+            // The damage rides each yes, after that seat draws.
             Effect::EachPlayerDoes {
                 who: PlayerRef::EachPlayer,
                 body: Box::new(Effect::MayDo {
@@ -744,7 +743,10 @@ pub fn snort() -> CardDefinition {
                         Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
                         draw(Value::Const(5)),
                         Effect::If {
-                            cond: Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You))),
+                            cond: Predicate::Not(Box::new(Predicate::SamePlayer(
+                                PlayerRef::You,
+                                PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
+                            ))),
                             then: Box::new(Effect::DealDamage {
                                 to: Selector::Player(PlayerRef::You),
                                 amount: Value::Const(5),

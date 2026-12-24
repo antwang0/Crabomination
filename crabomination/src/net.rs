@@ -3559,6 +3559,8 @@ pub enum GameEventWire {
     Enlisted { card_id: CardId, controller: usize },
     /// Wire mirror of `GameEvent::BecameRenowned` (CR 702.112b).
     BecameRenowned { card_id: CardId, controller: usize },
+    /// Wire mirror of `GameEvent::Specialized`.
+    Specialized { card_id: CardId, controller: usize, from_graveyard: bool },
     /// Wire mirror of `GameEvent::DieResult` (CR 706.2).
     DieResult { player: usize, result: u8 },
     /// Wire mirror of `GameEvent::EvidenceCollected` (CR 701.59).
@@ -3661,6 +3663,8 @@ pub enum GameEventWire {
     CommanderPutIntoCommandZone { card_id: CardId },
     CaseSolved { case: CardId },
     PoisonAdded { player: usize, amount: u32 },
+    /// Wire mirror of `GameEvent::PlayerCountersAdded` (CR 122.1).
+    PlayerCountersAdded { player: usize, kind: crate::game::types::PlayerCounter, amount: u32 },
     MonarchChanged { player: usize },
     /// Wire mirror of `GameEvent::InitiativeTaken` (CR 727).
     InitiativeTaken { player: usize },
@@ -3722,6 +3726,13 @@ pub enum GameEventWire {
     AttractionVisited { card_id: CardId },
     /// Wire mirror of `GameEvent::AttractionOpened` (CR 701.51c).
     AttractionOpened { card_id: CardId, player: usize },
+    /// Wire mirror of `GameEvent::Conjured`.
+    Conjured { player: usize, count: u32, card_id: CardId },
+    /// Wire mirror of `GameEvent::Acted` (engine-internal, filtered out: it
+    /// names a card that went to a hidden hand).
+    Acted { act: crate::effect::KeywordAct, player: usize, card_id: CardId },
+    /// Wire mirror of `GameEvent::Sought`.
+    Sought { player: usize, count: u32 },
     /// Wire mirror of `GameEvent::PrizeClaimed` (CR 702.159b).
     PrizeClaimed { card_id: CardId, player: usize },
     /// Wire mirror of `GameEvent::DeathStepEnded` (CR 608.2c).
@@ -3745,7 +3756,7 @@ pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
     let mut wire: Vec<GameEventWire> = events
         .iter()
         .filter(|e| {
-            !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::Clashed { .. } | GameEvent::FacedDilemma { .. })
+            !matches!(e, GameEvent::DeathStepEnded | GameEvent::Acted { .. } | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::Clashed { .. } | GameEvent::FacedDilemma { .. })
                 // The crew / saddle payment: the client hears the resolution.
                 && !matches!(e, GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. })
         })
@@ -3785,6 +3796,13 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::AttractionOpened { card_id, player } => {
                 GameEventWire::AttractionOpened { card_id: *card_id, player: *player }
             }
+            GameEvent::Conjured { player, count, card_id } => {
+                GameEventWire::Conjured { player: *player, count: *count, card_id: *card_id }
+            }
+            GameEvent::Acted { act, player, card_id } => {
+                GameEventWire::Acted { act: *act, player: *player, card_id: *card_id }
+            }
+            GameEvent::Sought { player, count } => GameEventWire::Sought { player: *player, count: *count },
             GameEvent::PrizeClaimed { card_id, player } => {
                 GameEventWire::PrizeClaimed { card_id: *card_id, player: *player }
             }
@@ -3872,7 +3890,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::EchoPaid { card_id, controller } => {
                 GameEventWire::EchoPaid { card_id: *card_id, controller: *controller }
             }
-            GameEvent::CumulativeUpkeepPaid { card_id, controller } => {
+            GameEvent::CumulativeUpkeepPaid { card_id, controller, .. } => {
                 GameEventWire::CumulativeUpkeepPaid { card_id: *card_id, controller: *controller }
             }
             GameEvent::StickerPlaced { card_id, player, .. } => {
@@ -3910,6 +3928,11 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::Enlisted { card_id, controller } => {
                 GameEventWire::Enlisted { card_id: *card_id, controller: *controller }
             }
+            GameEvent::Specialized { card_id, controller, from_graveyard } => GameEventWire::Specialized {
+                card_id: *card_id,
+                controller: *controller,
+                from_graveyard: *from_graveyard,
+            },
             GameEvent::BecameRenowned { card_id, controller } => {
                 GameEventWire::BecameRenowned { card_id: *card_id, controller: *controller }
             }
@@ -4140,6 +4163,9 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::MountSaddled { mount, .. } => {
                 GameEventWire::MountSaddled { mount: *mount }
             }
+            GameEvent::PlayerCountersAdded { player, kind, amount, .. } => {
+                GameEventWire::PlayerCountersAdded { player: *player, kind: *kind, amount: *amount }
+            }
             GameEvent::PoisonAdded { player, amount, .. } => GameEventWire::PoisonAdded {
                 player: *player,
                 amount: *amount,
@@ -4283,9 +4309,15 @@ impl GameEventWire {
             }
             E::AttractionVisited { card_id } => format!("{} was visited", name(*card_id)),
             E::AttractionOpened { card_id, player } => format!("{} opened {}", pn(*player), name(*card_id)),
+            E::Conjured { player, count, .. } => {
+                format!("{} conjured {count} card{}", pn(*player), if *count == 1 { "" } else { "s" })
+            }
+            E::Sought { player, count } => {
+                format!("{} sought {count} card{}", pn(*player), if *count == 1 { "" } else { "s" })
+            }
             E::PrizeClaimed { card_id, player } => format!("{} claimed the prize of {}", pn(*player), name(*card_id)),
             // Engine-internal; the server never sends it.
-            E::DeathStepEnded | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::Clashed { .. } | E::FacedDilemma { .. } => String::new(),
+            E::DeathStepEnded | E::Acted { .. } | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::Clashed { .. } | E::FacedDilemma { .. } => String::new(),
             E::TurnStarted { player, turn } => format!("Turn {turn} — {}", pn(*player)),
             E::CardDrawn { player, card_id } => format!("{} drew {}", pn(*player), name(*card_id)),
             E::CardDiscarded { player, card_id } => {
@@ -4342,6 +4374,7 @@ impl GameEventWire {
             E::CreatureFought { card_id, .. } => format!("{} fought", name(*card_id)),
             E::Exploited { card_id, .. } => format!("{} exploited", name(*card_id)),
             E::Enlisted { card_id, .. } => format!("{} enlisted", name(*card_id)),
+            E::Specialized { card_id, .. } => format!("{} specialized", name(*card_id)),
             E::BecameRenowned { card_id, .. } => format!("{} became renowned", name(*card_id)),
             E::DieResult { player, result } => format!("{} rolled a {result}", pn(*player)),
             E::PaidLife { player, amount } => format!("{} pays {amount} life", pn(*player)),
@@ -4519,6 +4552,9 @@ impl GameEventWire {
             E::CommanderPutIntoCommandZone { card_id } => format!("{} returned to the command zone", name(*card_id)),
             E::CaseSolved { case } => format!("{} solved", name(*case)),
             E::PoisonAdded { player, amount, .. } => format!("{} +{amount} poison", pn(*player)),
+            E::PlayerCountersAdded { player, kind, amount } => {
+                format!("{} +{amount} {}", pn(*player), format!("{kind:?}").to_lowercase())
+            }
             E::MonarchChanged { player } => format!("{} becomes the monarch", pn(*player)),
             E::InitiativeTaken { player } => format!("{} takes the initiative", pn(*player)),
             E::CityBlessingGained { player } => format!("{} gets the city's blessing", pn(*player)),

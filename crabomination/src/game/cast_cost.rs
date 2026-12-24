@@ -75,7 +75,7 @@ impl GameState {
         if less > 0 {
             cost.reduce_generic(less);
         }
-        super::actions::apply_colored_cost_statics(self, p, probe, cost);
+        super::actions::apply_colored_cost_statics(self, p, probe, target, cost);
     }
 }
 
@@ -199,6 +199,16 @@ impl GameState {
 }
 
 impl GameState {
+    /// CR 611.2b — a creature spell was cast: `UntilCreatureSpellCast` ends.
+    pub(crate) fn end_effects_until_creature_spell(&mut self) {
+        let over = |e: &crate::game::layers::ContinuousEffect| {
+            e.duration == crate::game::layers::EffectDuration::UntilCreatureSpellCast
+        };
+        if self.continuous_effects.iter().any(over) {
+            self.continuous_effects.retain(|e| !over(e));
+        }
+    }
+
     /// CR 611.2b — `source` was cast from exile: each `Duration::UntilSourceCast`
     /// grant it made ends (Emrakul, the Exigent Doom's "until this card is cast
     /// from exile"). `finalize_cast` asks only for a cast from exile.

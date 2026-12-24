@@ -289,17 +289,22 @@ pub fn nut_collector() -> CardDefinition {
 }
 
 /// Spellbane Centaur — {2}{G} 3/2. Your creatures can't be targeted by blue spells
-/// or abilities from blue sources (hexproof from blue: its own controller's blue
-/// spells, which the printed text also stops, still target).
+/// or abilities from blue sources, yours included.
 pub fn spellbane_centaur() -> CardDefinition {
     CardDefinition {
-        static_abilities: vec![StaticAbility {
-            description: "Creatures you control can't be the targets of blue spells or abilities.",
-            effect: StaticEffect::GrantKeyword {
-                applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::HexproofFromColor(Color::Blue),
-            },
-        }],
+        static_abilities: {
+            let blue = || std::sync::Arc::new(R::HasColor(Color::Blue));
+            [Keyword::CantBeTargetedBySpellsMatching(blue()), Keyword::CantBeTargetedByAbilitiesFromMatching(blue())]
+                .into_iter()
+                .map(|keyword| StaticAbility {
+                    description: "Creatures you control can't be the targets of blue spells or abilities from blue sources.",
+                    effect: StaticEffect::GrantKeyword {
+                        applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                        keyword,
+                    },
+                })
+                .collect()
+        },
         ..creature("Spellbane Centaur", cost(&[generic(2), g()]), vec![CreatureType::Centaur], 3, 2)
     }
 }
@@ -363,14 +368,12 @@ pub fn new_frontiers() -> CardDefinition {
         // Ruin carries the same note.
         Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::Repeat {
-                count: Value::XFromCost,
-                body: Box::new(Effect::Search {
+            body: Box::new(Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: R::IsBasicLand,
                     to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: true },
-                }),
-            }),
+count: Value::XFromCost,
+}),
         },
     )
 }
@@ -384,7 +387,7 @@ pub fn hint_of_insanity() -> CardDefinition {
             Effect::RevealHand { who: PlayerRef::Target(0) },
             Effect::RevealHandDiscardAllMatching {
                 who: PlayerRef::Target(0),
-                filter: R::Nonland.and(R::SharesNameWithAnotherPermanent),
+                filter: R::Nonland.and(R::SharesNameWithAnotherHandCard),
             },
         ]),
     )

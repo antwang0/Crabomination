@@ -100,8 +100,13 @@ pub fn abhorrent_overlord() -> CardDefinition {
 pub fn akroan_horse() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
-        enters_under_opponent_control: true,
-        triggered_abilities: vec![upkeep(Effect::CreateToken {
+        triggered_abilities: vec![etb(Effect::ChooseOpponentThen {
+            then: Box::new(Effect::GainControl {
+                what: Selector::This,
+                to: Some(PlayerRef::ChosenPlayerOfSource),
+                duration: Duration::Permanent,
+            }),
+        }), upkeep(Effect::CreateToken {
             who: PlayerRef::EachOpponent,
             count: Value::ONE,
             definition: std::sync::Arc::new(TokenDefinition {

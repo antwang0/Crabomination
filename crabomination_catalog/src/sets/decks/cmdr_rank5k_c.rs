@@ -668,7 +668,7 @@ pub fn castle_doom() -> CardDefinition {
 pub fn doctor_doom() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![make(doombot()), make(doombot())])),
+            etb(crate::effect::shortcut::create_n(2, make(doombot()))),
             your_step(
                 TurnStep::End,
                 Effect::Seq(vec![draw(1), Effect::LoseLife { who: Selector::You, amount: Value::ONE }]),

@@ -279,14 +279,14 @@ pub fn cryoclasm() -> CardDefinition {
         "Cryoclasm",
         cost(&[generic(2), r()]),
         Effect::Seq(vec![
-            Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
-                amount: Value::Const(3),
-            },
             Effect::Destroy {
                 what: target_filtered(
                     R::HasLandType(LandType::Plains).or(R::HasLandType(LandType::Island)),
                 ),
+            },
+            Effect::DealDamage {
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::Const(3),
             },
         ]),
     )
@@ -663,6 +663,18 @@ pub fn kjeldoran_war_cry() -> CardDefinition {
 pub fn balduvian_fallen() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CumulativeUpkeep(CumulativeUpkeepCost::Mana(cost(&[generic(1)])))],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(
+                EventKind::Performed(crate::effect::KeywordAct::CumulativeUpkeepPaid),
+                EventScope::SelfSource,
+            ),
+            effect: Effect::PumpPT {
+                what: Selector::This,
+                power: Value::TriggerEventAmount,
+                toughness: Value::ZERO,
+                duration: Duration::EndOfTurn,
+            },
+        }],
         ..creature("Balduvian Fallen", cost(&[generic(3), b()]), vec![CreatureType::Zombie], 3, 5)
     }
 }

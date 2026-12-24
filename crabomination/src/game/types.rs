@@ -1319,7 +1319,7 @@ pub enum DelayedKind {
     /// planeswalker you control, [body]" (Tamiyo, Seasoned Scholar's +2).
     /// Fires per qualifying attacker (the attacker is the trigger source);
     /// expires when the controller's next turn begins.
-    CreatureAttacksYouUntilYourNextTurn,
+    CreatureAttacksYouUntilYourNextTurn(crate::effect::AttackedScope),
     /// As `CreatureAttacksYouUntilYourNextTurn`, but any attacker an opponent
     /// controls, whoever it attacks (Jace, Architect of Thought's +1).
     OpponentCreatureAttacksUntilYourNextTurn,
@@ -1441,6 +1441,16 @@ impl PendingDecision {
         }
     }
 
+    /// What the paused resolution applies the answer to.
+    pub(crate) fn in_progress_mut(&mut self) -> Option<&mut PendingEffectState> {
+        match &mut self.resume {
+            ResumeContext::Spell { in_progress, .. }
+            | ResumeContext::Trigger { in_progress, .. }
+            | ResumeContext::Ability { in_progress, .. } => Some(in_progress),
+            _ => None,
+        }
+    }
+
     /// CR 800.4a — whether the resolving spell or ability belongs to seat `p`
     /// (cast, owned or controlled by it), so it ceases to exist if `p` leaves.
     pub fn resolves_for(&self, p: usize) -> bool {
@@ -1553,7 +1563,7 @@ impl PendingEffectState {
     /// returns `None` (answered by the resume's owner).
     pub(crate) fn answering_player(&self) -> Option<usize> {
         match self {
-            PendingEffectState::SacrificePending { player } => Some(*player),
+            PendingEffectState::SacrificePending { player, .. } => Some(*player),
             PendingEffectState::SeatBoolAnswerPending { player } => Some(*player),
             PendingEffectState::MayDoSeatAnswerPending { player } => Some(*player),
             PendingEffectState::Seated { player, .. } => Some(*player),
@@ -1636,10 +1646,11 @@ pub struct TriggerCandidate {
     /// Crusher's doubler).
     #[serde(default)]
     pub lifegain_player: Option<usize>,
-    /// Controller of the creature whose being dealt damage fired this trigger
-    /// (Wayta, Trainer Prodigy's doubler).
+    /// Controller of the creature whose being dealt damage (Wayta, Trainer
+    /// Prodigy's doubler), or with `true` becoming a target (Valiant
+    /// Emberkin's), fired this trigger.
     #[serde(default)]
-    pub damaged_creature_controller: Option<usize>,
+    pub damaged_creature_controller: Option<(usize, bool)>,
     /// CR 605.1b — fired from a mana ability (a permanent tapped for mana).
     #[serde(default)]
     pub from_mana_ability: bool,
@@ -2495,7 +2506,12 @@ pub enum PendingEffectState {
     /// CR 701.16 — suspended on a `ChooseTarget` for a forced single
     /// sacrifice (Edicts, Annihilator 1). `player` sacrifices and chooses.
     /// Multi-sacrifice keeps the auto-pick.
-    SacrificePending { player: usize },
+    SacrificePending {
+        player: usize,
+        /// Everything offered has left since (CR 800.4a): nothing is owed.
+        #[serde(default)]
+        none_left: bool,
+    },
     /// Suspended on an `ExileChosenUntilSourceLeaves` decision (Brain
     /// Maggot, Tidehollow Sculler, Kitesail Freebooter). The caster picks
     /// cards from `target_player`'s hand; the apply step exiles them linked
@@ -2810,6 +2826,9 @@ pub struct PreventionShield {
     /// Soaks only damage dealt by creatures with flying (Scarecrow).
     #[serde(default)]
     pub from_flying: bool,
+    /// Only from attacking creatures without flying (Al-abara's Carpet).
+    #[serde(default)]
+    pub from_ground_attackers: bool,
     /// Judgment of Alexander — for each creature whose damage this shield soaks, the seat's commander creatures each
     /// deal damage equal to their power to it: a trigger of this card.
     #[serde(default)]
@@ -2920,6 +2939,15 @@ pub enum DayNight {
     Night,
 }
 
+/// A kind of counter a player can have, poison aside (CR 122.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayerCounter {
+    Energy,
+    Experience,
+    Rad,
+    Ticket,
+}
+
 #[derive(Debug, Clone)]
 pub enum GameEvent {
     StepChanged(TurnStep),
@@ -2997,6 +3025,13 @@ pub enum GameEvent {
     /// CR 701.51c — `player` opened an Attraction: `card_id` entered from
     /// their Attraction deck.
     AttractionOpened { card_id: CardId, player: usize },
+    /// `player` conjured `count` cards at once, `card_id` the first.
+    Conjured { player: usize, count: u32, card_id: CardId },
+    /// `player` performed `act` on `card_id`, one event per card
+    /// (`KeywordAct::PutIntoHandFromLibrary`, `SoughtCard`).
+    Acted { act: crate::effect::KeywordAct, player: usize, card_id: CardId },
+    /// `player` sought `count` cards at once (CR 701.52).
+    Sought { player: usize, count: u32 },
     /// CR 702.159b — `player` claimed the prize of the Attraction `card_id`.
     PrizeClaimed { card_id: CardId, player: usize },
     /// `KeywordAct::DidAtRandom` — `player` did something at random (Chira).
@@ -3040,7 +3075,8 @@ pub enum GameEvent {
     /// CR 702.30a — `controller` paid `card_id`'s echo cost.
     EchoPaid { card_id: CardId, controller: usize },
     /// CR 702.24a — `controller` paid `card_id`'s cumulative upkeep.
-    CumulativeUpkeepPaid { card_id: CardId, controller: usize },
+    /// `black_or_red`: how much {B} or {R} went into it (Balduvian Fallen).
+    CumulativeUpkeepPaid { card_id: CardId, controller: usize, black_or_red: u32 },
     /// CR 123.3 — `player` put a sticker of `kind` on `card_id`.
     StickerPlaced { card_id: CardId, player: usize, kind: crate::sticker::StickerKinds },
     /// `count` cards were put into libraries from other zones since the last
@@ -3088,6 +3124,8 @@ pub enum GameEvent {
     Enlisted { card_id: CardId, controller: usize },
     /// CR 702.112b — `card_id` became renowned (it wasn't before).
     BecameRenowned { card_id: CardId, controller: usize },
+    /// `card_id` became one of the faces it specializes into.
+    Specialized { card_id: CardId, controller: usize, from_graveyard: bool },
     /// CR 706.2 — one die of a roll came up `result` (after modifiers); one
     /// per die, beside the roll's single `DiceRolled`.
     DieResult { player: usize, result: u8 },
@@ -3309,6 +3347,9 @@ pub enum GameEvent {
     /// a damage source's controller, the proliferator or a cost's payer;
     /// `None` when no one can be named. Read by `EventScope::YouPutCounters`.
     PoisonAdded { player: usize, amount: u32, placer: Option<usize> },
+    /// `player` got `amount` experience, rad or ticket counters from `placer`
+    /// (energy is `EnergyGained`). The rest of All Will Be One's "or player".
+    PlayerCountersAdded { player: usize, kind: PlayerCounter, amount: u32, placer: Option<usize> },
     /// CR 726 — `player` became the monarch.
     MonarchChanged { player: usize },
     /// CR 727 — `player` took the initiative.
