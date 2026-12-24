@@ -764,7 +764,7 @@ pub fn diregraf_scavenger() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(crate::effect::shortcut::up_to_one(Effect::Seq(vec![
             Effect::Exile {
                 what: Selector::TargetFiltered {
                     slot: 0,
@@ -788,7 +788,7 @@ pub fn diregraf_scavenger() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        ]))],
+        ])))],
         ..Default::default()
     }
 }
@@ -2288,6 +2288,7 @@ pub fn olivia_crimson_bride() -> CardDefinition {
 pub fn covetous_castaway() -> CardDefinition {
     use crate::effect::shortcut::on_dies;
     let castigator = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Ghostly Castigator",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -2589,6 +2590,7 @@ pub fn reckless_stormseeker() -> CardDefinition {
         }
     };
     let slasher = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Storm-Charged Slasher",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -2643,6 +2645,7 @@ pub fn tovolars_huntmaster() -> CardDefinition {
         definition: std::sync::Arc::new(wolf()),
     };
     let packleader = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Tovolar's Packleader",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -5116,8 +5119,7 @@ pub fn hopeful_vigil() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
-            sac_cost: true,
-            effect: Effect::Noop,
+            effect: Effect::SacrificeSource,
             ..Default::default()
         }],
         ..Default::default()
@@ -5157,8 +5159,7 @@ pub fn hopeless_nightmare() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
-            sac_cost: true,
-            effect: Effect::Noop,
+            effect: Effect::SacrificeSource,
             ..Default::default()
         }],
         ..Default::default()

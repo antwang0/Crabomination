@@ -3383,7 +3383,8 @@ pub enum EventKind {
     /// `GameState.resolution_causer`), keyed on the discarder — `YourControl` =
     /// Spiritual Focus. Emitted with `CardDiscarded`.
     OpponentCausedYouToDiscard,
-    /// A land was played.
+    /// A land entered: landfall's event, played or put. "Plays a land" reads
+    /// the amount too (`shortcut::land_was_played`; CR 305.4).
     LandPlayed,
     /// A spell was cast.
     SpellCast,
@@ -3506,10 +3507,11 @@ pub enum EventKind {
     /// gifting player is the event actor. "Whenever you give a gift" (Jolly
     /// Gerbils).
     GiftGiven,
-    /// A player got one or more poison counters (`GameEvent::PoisonAdded`) —
-    /// the player half of All Will Be One's "counters on a permanent or
-    /// player". Event amount = counters added.
-    PoisonAdded,
+    /// A player got poison, experience, rad or ticket counters
+    /// (`GameEvent::PoisonAdded` / `PlayerCountersAdded`; energy is
+    /// `EnergyGained`) — the player half of All Will Be One's "counters on a
+    /// permanent or player". Event amount = counters added.
+    PlayerCountersAdded,
     /// CR 701.54 — the Ring tempted a player; the chosen bearer is the subject
     /// (Call of the Ring).
     RingTempted,

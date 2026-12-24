@@ -4018,8 +4018,9 @@ pub fn sandworm() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            // Search first so `Target(0)` (the land) is still live for the
-            // controller lookup; the net board state matches the printed order.
+            Effect::Destroy {
+                what: target_filtered(SelectionRequirement::Land),
+            },
             Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
@@ -4028,9 +4029,6 @@ pub fn sandworm() -> CardDefinition {
                     tapped: true,
                 },
                 count: Value::ONE,
-            },
-            Effect::Destroy {
-                what: target_filtered(SelectionRequirement::Land),
             },
         ]))],
         ..Default::default()
@@ -8644,11 +8642,11 @@ pub fn galufs_final_act() -> CardDefinition {
                 what: Selector::Target(0),
                 trigger: Box::new(TriggeredAbility {
                     event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-                    effect: Effect::AddCounter {
+                    effect: crate::effect::shortcut::up_to_one(Effect::AddCounter {
                         what: target_filtered(SelectionRequirement::Creature),
                         kind: CounterType::PlusOnePlusOne,
                         amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                    },
+                    }),
                 }),
                 duration: Duration::EndOfTurn,
             },
@@ -8755,6 +8753,7 @@ pub fn kefka_court_mage() -> CardDefinition {
         ])
     };
     let ruler = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black, crate::mana::Color::Red],
         name: "Kefka, Ruler of Ruin",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],
@@ -9965,6 +9964,7 @@ pub fn memories_returning() -> CardDefinition {
 /// transformed into Chaos, the Endless, a 5/5 flier that bottoms itself on death.
 pub fn garland_knight_of_cornelia() -> CardDefinition {
     let chaos = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black, crate::mana::Color::Red],
         name: "Chaos, the Endless",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],

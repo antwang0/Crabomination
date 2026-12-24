@@ -181,29 +181,27 @@ fn block_reject(line: u32, e: GameError) -> GameError {
     e
 }
 
-/// CR 702.189a — which Firebending keyword an attacker carries, without the
-/// amount: the trigger's `Effect::Firebend` reads the amount as it resolves
-/// (after a Melee pump, CR 702.121). See [`AttackerDeclFacts`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum FirebendKind {
-    /// `Firebending(n)`.
-    N(u32),
-    /// Firebending X = this creature's computed power, clamped at 0.
-    Power,
-    /// Firebending = creatures you control.
-    CreaturesYouControl,
-    /// Firebending = your experience counters.
-    Experience,
+/// CR 702.189a — the amount a firebending keyword's trigger adds, read as it
+/// resolves (after a Melee pump, CR 702.121).
+fn firebending_amount(k: &Keyword) -> Option<Value> {
+    use crate::card::SelectionRequirement as R;
+    Some(match k {
+        Keyword::Firebending(n) => Value::Const(*n as i32),
+        Keyword::FirebendingPower => Value::PowerOf(std::sync::Arc::new(Selector::This)),
+        Keyword::FirebendingCreaturesYouControl => {
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))))
+        }
+        Keyword::FirebendingExperience => Value::ControllerExperience,
+        _ => return None,
+    })
 }
 
 /// What [`GameState::declare_attackers_banded`]'s commit loop asks of one
 /// attacker's computed keyword set, in one pass (each field was its own
 /// `computed_kw(id)` lookup). PERF `(-338)`.
 ///
-/// ⚠ The payload fields keep `find_map`'s first-match rule, not a max: with
-/// two Annihilator keywords the first in the computed set is the one that
-/// fired. (`AttackerBlockReqs` takes a max because its question is "any
-/// bound unmet".)
+/// Annihilator, firebending and melee instances each trigger (CR 702.86b,
+/// 702.189b, 702.121b): the first two are re-read one by one when `per_instance`.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 struct AttackerDeclFacts {
     /// CR 702.147 — Decayed.
@@ -214,12 +212,10 @@ struct AttackerDeclFacts {
     exert: bool,
     /// Exert only if not exerted this turn (`Keyword::ExertOncePerTurn`).
     exert_once: bool,
-    /// CR 702.121 — Melee.
-    melee: bool,
-    /// CR 702.85a — the first `Annihilator(n)`.
-    annihilator: Option<u32>,
-    /// CR 702.189a — the first Firebending arm.
-    firebending: Option<FirebendKind>,
+    /// CR 702.121b — how many melee instances.
+    melee: i32,
+    /// CR 702.86a / 702.189a — it has annihilator or firebending.
+    per_instance: bool,
 }
 
 /// [`AttackerDeclFacts`] for one computed keyword set.
@@ -235,20 +231,12 @@ fn attacker_decl_facts(kws: &[Keyword]) -> AttackerDeclFacts {
                 f.exert = true;
                 f.exert_once = true;
             }
-            Keyword::Melee => f.melee = true,
-            Keyword::Annihilator(n) if f.annihilator.is_none() => f.annihilator = Some(*n),
-            Keyword::Firebending(n) if f.firebending.is_none() => {
-                f.firebending = Some(FirebendKind::N(*n))
-            }
-            Keyword::FirebendingPower if f.firebending.is_none() => {
-                f.firebending = Some(FirebendKind::Power)
-            }
-            Keyword::FirebendingCreaturesYouControl if f.firebending.is_none() => {
-                f.firebending = Some(FirebendKind::CreaturesYouControl)
-            }
-            Keyword::FirebendingExperience if f.firebending.is_none() => {
-                f.firebending = Some(FirebendKind::Experience)
-            }
+            Keyword::Melee => f.melee += 1,
+            Keyword::Annihilator(_)
+            | Keyword::Firebending(_)
+            | Keyword::FirebendingPower
+            | Keyword::FirebendingCreaturesYouControl
+            | Keyword::FirebendingExperience => f.per_instance = true,
             _ => {}
         }
     }
@@ -2227,12 +2215,7 @@ impl GameState {
                     && dfacts.exert
                         == (computed_kw(id).has_kw(&Keyword::Exert)
                             || computed_kw(id).has_kw(&Keyword::ExertOncePerTurn))
-                    && dfacts.melee == computed_kw(id).has_kw(&Keyword::Melee)
-                    && dfacts.annihilator
-                        == computed_kw(id).iter().find_map(|kw| match kw {
-                            Keyword::Annihilator(n) => Some(*n),
-                            _ => None,
-                        }),
+                    && (dfacts.melee > 0) == computed_kw(id).has_kw(&Keyword::Melee),
                 "attacker_decl_facts disagrees with the per-keyword asks it replaced",
             );
             let decayed = dfacts.decayed;
@@ -2311,8 +2294,9 @@ impl GameState {
                 exerted.push(id);
             }
             // CR 702.121 — Melee: +1/+1 until end of turn per opponent attacked.
-            if melee_opponents > 0 && dfacts.melee {
-                card.pump(melee_opponents, melee_opponents);
+            // Each instance triggers (CR 702.121b).
+            if melee_opponents > 0 && dfacts.melee > 0 {
+                card.pump(melee_opponents * dfacts.melee, melee_opponents * dfacts.melee);
             }
             // "Three different creatures": one attacking again in a later combat
             // isn't another (Windbrisk Heights, 2007-10-01).
@@ -2402,35 +2386,26 @@ impl GameState {
                     crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat,
                 ));
             }
-            // CR 702.86a — Annihilator N as an Attacks trigger:
-            // `Effect::Sacrifice { who: defender, count: N, filter: Any }`. For
-            // a planeswalker attack the defender is its controller (CR 506.4a).
-            let annihilator_n = dfacts.annihilator;
-            if let Some(n) = annihilator_n
-                && let Some(defender) = self.defender_for(atk.target)
-            {
-                let sac_effect = Effect::Sacrifice {
-                    who: Selector::Player(crate::effect::PlayerRef::Seat(defender)),
-                    count: Value::Const(n as i32),
-                    filter: crate::card::SelectionRequirement::Permanent,
-                };
-                triggers.push((id, sac_effect, p, None, None, None));
-            }
+            // CR 702.86a — Annihilator N as an Attacks trigger, one an instance
+            // (702.86b). For a planeswalker attack the defender is its
+            // controller (CR 506.4a).
+            //
             // CR 702.189a — Firebending N: "whenever this creature attacks, add
-            // N {R}", a stack trigger (CR 605.1b, 2025 ruling). The amount is
-            // read on resolution; the mana lasts until end of combat
-            // (`firebending_kept_red`).
-            if let Some(k) = dfacts.firebending {
-                let amount = match k {
-                    FirebendKind::N(n) => Value::Const(n as i32),
-                    FirebendKind::Power => Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                    FirebendKind::CreaturesYouControl => Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                        crate::card::SelectionRequirement::Creature
-                            .and(crate::card::SelectionRequirement::ControlledByYou),
-                    ))),
-                    FirebendKind::Experience => Value::ControllerExperience,
-                };
-                triggers.push((id, Effect::Firebend { amount }, p, None, None, None));
+            // N {R}", a stack trigger (CR 605.1b, 2025 ruling); the mana lasts
+            // until end of combat (`firebending_kept_red`).
+            for k in computed_kw(id).iter().filter(|_| dfacts.per_instance) {
+                if let Keyword::Annihilator(n) = k
+                    && let Some(defender) = self.defender_for(atk.target)
+                {
+                    let sac_effect = Effect::Sacrifice {
+                        who: Selector::Player(crate::effect::PlayerRef::Seat(defender)),
+                        count: Value::Const(*n as i32),
+                        filter: crate::card::SelectionRequirement::Permanent,
+                    };
+                    triggers.push((id, sac_effect, p, None, None, None));
+                } else if let Some(amount) = firebending_amount(k) {
+                    triggers.push((id, Effect::Firebend { amount }, p, None, None, None));
+                }
             }
             // ControllerAttackedByOpponent (CR 508.1g listeners): the defender's
             // "when a creature an opponent controls attacks me" permanents
@@ -6248,9 +6223,8 @@ impl GameState {
             c.remove_counters(counter, removed);
             events.push(GameEvent::CounterRemoved { card_id: recipient, counter_type: counter, count: removed });
             for p in 0..self.players.len() {
-                if !self.players[p].eliminated && !self.player_counters_locked(p) {
-                    self.players[p].rad_counters = self.players[p].rad_counters.saturating_add(removed);
-                }
+                let placer = self.battlefield_find(recipient).map(|c| c.controller);
+                self.give_player_counters(p, crate::game::types::PlayerCounter::Rad, removed, placer, events);
             }
             return true;
         }

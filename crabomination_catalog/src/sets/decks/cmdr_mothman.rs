@@ -285,6 +285,7 @@ pub fn hancock_ghoulish_mayor() -> CardDefinition {
 pub fn harold_and_bob_first_numens() -> CardDefinition {
     let forest = || R::HasLandType(LandType::Forest).and(R::ControlledByYou);
     let aura = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Harold and Bob, First Numens",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Enchantment],

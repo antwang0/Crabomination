@@ -1855,12 +1855,12 @@ pub fn pheres_band_brawler() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Fight {
+        triggered_abilities: vec![etb(crate::effect::shortcut::up_to_one(Effect::Fight {
             attacker: Selector::This,
             defender: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -7374,6 +7374,7 @@ pub fn bronzehide_lion() -> CardDefinition {
         ..Default::default()
     };
     let aura_back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green, crate::mana::Color::White],
         name: "Bronzehide Lion",
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes {

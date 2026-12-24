@@ -1524,13 +1524,11 @@ pub fn buried_alive() -> CardDefinition {
         name: "Buried Alive",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Repeat {
+        effect: Effect::SearchUpToN {
+            who: PlayerRef::You,
+            filter: SelectionRequirement::Creature,
+            to: ZoneDest::Graveyard,
             count: Value::Const(3),
-            body: Box::new(Effect::Search {
-                who: PlayerRef::You,
-                filter: SelectionRequirement::Creature,
-                to: ZoneDest::Graveyard,
-            }),
         },
         ..Default::default()
     }
@@ -37699,7 +37697,7 @@ pub fn squadron_hawk() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::Seq(
+        triggered_abilities: vec![etb(crate::effect::shortcut::one_search(Effect::Seq(
             std::iter::repeat_with(|| Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasName("Squadron Hawk".into()),
@@ -37707,7 +37705,7 @@ pub fn squadron_hawk() -> CardDefinition {
             })
             .take(3)
             .collect(),
-        ))],
+        )))],
         ..Default::default()
     }
 }
@@ -53464,6 +53462,7 @@ pub fn brutal_cathar() -> CardDefinition {
 pub fn wedding_announcement() -> CardDefinition {
     use crate::game::types::TurnStep;
     let festivity = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Wedding Festivity",
         card_types: vec![CardType::Enchantment],
         static_abilities: vec![StaticAbility {
@@ -62141,6 +62140,9 @@ pub fn sawtusk_demolisher() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         mutate: Some(cost(&[generic(3), g()])),
         triggered_abilities: vec![on_mutate(Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(SelectionRequirement::Noncreature),
+            },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
@@ -62156,9 +62158,6 @@ pub fn sawtusk_demolisher() -> CardDefinition {
                     },
                     ..Default::default()
                 }),
-            },
-            Effect::Destroy {
-                what: target_filtered(SelectionRequirement::Noncreature),
             },
         ]))],
         ..Default::default()

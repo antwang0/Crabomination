@@ -170,7 +170,7 @@ pub fn boreas_charger() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(gap.clone(), Value::ONE),
-                then: Box::new(Effect::Seq(vec![
+                then: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![
                     // To hand first: the gap is re-read per step, and the
                     // Plains onto the battlefield would close it by one.
                     Effect::SearchUpToN {
@@ -184,7 +184,7 @@ pub fn boreas_charger() -> CardDefinition {
                         filter: plains,
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
-                ])),
+                ]))),
                 else_: Box::new(Effect::Noop),
             },
         }],

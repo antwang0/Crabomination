@@ -90,6 +90,7 @@ fn disturb_aura_dfc(
 ) -> CardDefinition {
     let aura = CardDefinition {
         name: back_name,
+        color_indicator: front.printed_colors(),
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura],
@@ -314,6 +315,7 @@ pub fn wolfkin_outcast() -> CardDefinition {
 /// into a 2/2 flying Hippogriff Spirit.
 pub fn galedrifter() -> CardDefinition {
     let waildrifter = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Waildrifter",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1398,6 +1400,7 @@ pub fn dormant_grove() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     use crate::game::types::TurnStep;
     let grovestrider = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Gnarled Grovestrider",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1480,6 +1483,7 @@ pub fn bloodsworn_squire() -> CardDefinition {
         ..Default::default()
     };
     let knight = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Bloodsworn Knight",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1526,6 +1530,7 @@ pub fn catapult_fodder() -> CardDefinition {
     use crate::card::ActivatedAbility;
     use crate::game::types::TurnStep;
     let captain = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Catapult Captain",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1593,6 +1598,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
         definition: std::sync::Arc::new(crabomination_base::tokens::blood_token()),
     };
     let summoner = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Bloodbat Summoner",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1677,6 +1683,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
 pub fn daring_sleuth() -> CardDefinition {
     use crate::effect::shortcut::investigate;
     let bearer = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Bearer of Overwhelming Truths",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1738,6 +1745,7 @@ pub fn restless_bloodseeker() -> CardDefinition {
         },
     };
     let reveler = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Bloodsoaked Reveler",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -2905,12 +2913,12 @@ pub fn fateful_absence() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(1)),
             Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
                 ),
             },
+            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(1)),
         ]),
         ..Default::default()
     }
@@ -3112,6 +3120,7 @@ pub fn weary_prisoner() -> CardDefinition {
 pub fn lambholt_pacifist() -> CardDefinition {
     use crate::effect::shortcut::{werewolf_day_transform, werewolf_night_transform};
     let butcher = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Lambholt Butcher",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {

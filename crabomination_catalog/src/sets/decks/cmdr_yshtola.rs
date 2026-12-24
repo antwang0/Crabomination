@@ -162,7 +162,7 @@ pub fn blue_mages_cane() -> CardDefinition {
             add_creature_types: vec![CreatureType::Wizard],
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                effect: Effect::Seq(vec![
+                effect: crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                     Effect::Exile {
                         what: target_filtered(instant_or_sorcery().and(R::InGraveyard).and(R::OwnedByDefendingPlayer)),
                     },
@@ -171,7 +171,7 @@ pub fn blue_mages_cane() -> CardDefinition {
                         source_zone: Zone::Exile,
                         cost: cost(&[generic(3)]),
                     },
-                ]),
+                ])),
             }],
             ..Default::default()
         },

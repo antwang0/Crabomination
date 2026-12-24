@@ -533,16 +533,11 @@ pub fn ordeal_of_nylea() -> CardDefinition {
     ordeal(
         "Ordeal of Nylea",
         cost(&[generic(1), g()]),
-        Effect::Repeat {
+        Effect::SearchUpToN {
+            who: PlayerRef::You,
+            filter: R::IsBasicLand,
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
             count: Value::Const(2),
-            body: Box::new(Effect::Search {
-                who: PlayerRef::You,
-                filter: R::IsBasicLand,
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::You,
-                    tapped: true,
-                },
-            }),
         },
     )
 }

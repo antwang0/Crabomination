@@ -212,7 +212,7 @@ pub fn grow_from_the_ashes() -> CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2)]))],
         effect: Effect::If {
             cond: Predicate::SpellWasKicked,
-            then: Box::new(Effect::Seq(vec![fetch(), fetch()])),
+            then: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![fetch(), fetch()]))),
             else_: Box::new(fetch()),
         },
         ..Default::default()

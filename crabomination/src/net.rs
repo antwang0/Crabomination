@@ -3584,6 +3584,8 @@ pub enum GameEventWire {
     CommanderPutIntoCommandZone { card_id: CardId },
     CaseSolved { case: CardId },
     PoisonAdded { player: usize, amount: u32 },
+    /// Wire mirror of `GameEvent::PlayerCountersAdded` (CR 122.1).
+    PlayerCountersAdded { player: usize, kind: crate::game::types::PlayerCounter, amount: u32 },
     MonarchChanged { player: usize },
     /// Wire mirror of `GameEvent::InitiativeTaken` (CR 727).
     InitiativeTaken { player: usize },
@@ -4073,6 +4075,9 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::MountSaddled { mount, .. } => {
                 GameEventWire::MountSaddled { mount: *mount }
             }
+            GameEvent::PlayerCountersAdded { player, kind, amount, .. } => {
+                GameEventWire::PlayerCountersAdded { player: *player, kind: *kind, amount: *amount }
+            }
             GameEvent::PoisonAdded { player, amount, .. } => GameEventWire::PoisonAdded {
                 player: *player,
                 amount: *amount,
@@ -4447,6 +4452,9 @@ impl GameEventWire {
             E::CommanderPutIntoCommandZone { card_id } => format!("{} returned to the command zone", name(*card_id)),
             E::CaseSolved { case } => format!("{} solved", name(*case)),
             E::PoisonAdded { player, amount, .. } => format!("{} +{amount} poison", pn(*player)),
+            E::PlayerCountersAdded { player, kind, amount } => {
+                format!("{} +{amount} {}", pn(*player), format!("{kind:?}").to_lowercase())
+            }
             E::MonarchChanged { player } => format!("{} becomes the monarch", pn(*player)),
             E::InitiativeTaken { player } => format!("{} takes the initiative", pn(*player)),
             E::CityBlessingGained { player } => format!("{} gets the city's blessing", pn(*player)),

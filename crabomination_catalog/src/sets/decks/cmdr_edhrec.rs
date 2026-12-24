@@ -727,7 +727,7 @@ pub fn conflux() -> CardDefinition {
         name: "Conflux",
         cost: cost(&[generic(3), w(), u(), b(), r(), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(
+        effect: crate::effect::shortcut::one_search(Effect::Seq(
             [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]
                 .into_iter()
                 .map(|c| Effect::Search {
@@ -736,7 +736,7 @@ pub fn conflux() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                 })
                 .collect(),
-        ),
+        )),
         ..Default::default()
     }
 }
@@ -2989,6 +2989,7 @@ pub fn rona_herald_of_invasion() -> CardDefinition {
     let may = |description: &str, body: Effect| Effect::MayDo { description: description.into(), body: Box::new(body) };
     let damager = PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This));
     let back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black],
         name: "Rona, Tolarian Obliterator",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],
@@ -7541,16 +7542,15 @@ pub fn vesuvan_duplimancy() -> CardDefinition {
 /// or triggered ability, and its controller draws a card; or destroy another
 /// target creature or planeswalker, and its controller draws a card.
 pub fn ertai_resurrected() -> CardDefinition {
-    // The draw reads the target's controller before the counter or the
-    // destruction moves it; a declined target is the "none" mode.
+    // A declined target is the "none" mode.
     let then_its_controller_draws = |body: Effect| Effect::OptionalTargets {
         min: 0,
         body: Box::new(Effect::Seq(vec![
+            body,
             Effect::Draw {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
             },
-            body,
         ])),
     };
     CardDefinition {

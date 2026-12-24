@@ -37,6 +37,7 @@ pub fn radiant_grace() -> CardDefinition {
             },
         )],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White],
             static_abilities: vec![stat(
                 "Creatures enchanted player controls enter tapped.",
                 StaticEffect::EntersTapped {

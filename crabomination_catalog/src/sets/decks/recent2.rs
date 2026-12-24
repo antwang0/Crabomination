@@ -1014,14 +1014,14 @@ pub fn lord_skitter_sewer_king() -> CardDefinition {
                         filter: SelectionRequirement::HasCreatureType(CreatureType::Rat)
                             .and(SelectionRequirement::OtherThanSource),
                     }),
-                effect: Effect::Move {
+                effect: crate::effect::shortcut::up_to_one(Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 0,
                         filter: SelectionRequirement::InGraveyard
                             .and(SelectionRequirement::ControlledByOpponent),
                     },
                     to: ZoneDest::Exile,
-                },
+                }),
             },
             TriggeredAbility {
                 event: EventSpec::new(
@@ -1403,7 +1403,7 @@ pub fn splashy_spellcaster() -> CardDefinition {
         },
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![magecraft(Effect::CreateTokenAttachedTo {
+        triggered_abilities: vec![magecraft(crate::effect::shortcut::up_to_one(Effect::CreateTokenAttachedTo {
             target: Selector::TargetFiltered {
                 slot: 0,
                 filter: SelectionRequirement::Creature
@@ -1411,7 +1411,7 @@ pub fn splashy_spellcaster() -> CardDefinition {
                     .and(SelectionRequirement::OtherThanSource),
             },
             definition: std::sync::Arc::new(sorcerer_role),
-        })],
+        }))],
         ..Default::default()
     }
 }

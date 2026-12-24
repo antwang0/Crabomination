@@ -159,17 +159,15 @@ pub fn disorienting_choice() -> CardDefinition {
                     }),
                 }),
             },
-            Effect::Repeat {
-                count: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
-                    inner: std::sync::Arc::new(Selector::AllTargets),
-                    filter: R::Permanent,
-                })),
-                body: Box::new(Effect::Search {
+            Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: R::Land,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                }),
-            },
+count: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AllTargets),
+                    filter: R::Permanent,
+                })),
+},
         ]),
         ..Default::default()
     }

@@ -372,7 +372,7 @@ pub fn axgard_armory() -> CardDefinition {
                 tap_cost: true,
                 sac_cost: true,
                 mana_cost: cost(&[generic(1), r(), r(), w()]),
-                effect: Effect::Seq(vec![to_hand(aura_card()), to_hand(equipment_card())]),
+                effect: crate::effect::shortcut::one_search(Effect::Seq(vec![to_hand(aura_card()), to_hand(equipment_card())])),
                 ..Default::default()
             },
         ],

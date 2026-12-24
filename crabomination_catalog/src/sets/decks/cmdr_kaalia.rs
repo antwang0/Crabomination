@@ -112,7 +112,7 @@ pub fn armillary_sphere() -> CardDefinition {
             tap_cost: true,
             sac_cost: true,
             mana_cost: cost(&[generic(2)]),
-            effect: Effect::Seq(vec![fetch(), fetch()]),
+            effect: crate::effect::shortcut::one_search(Effect::Seq(vec![fetch(), fetch()])),
             ..Default::default()
         }],
         ..Default::default()

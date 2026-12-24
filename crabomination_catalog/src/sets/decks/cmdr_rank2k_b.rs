@@ -546,6 +546,7 @@ pub fn tales_of_master_seshiro() -> CardDefinition {
         ])
     };
     let legacy = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Vigilance, Keyword::Haste],
         ..creature(

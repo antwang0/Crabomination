@@ -280,6 +280,7 @@ pub fn life_of_toshiro_umezawa() -> CardDefinition {
         Effect::ChooseMode(vec![pump(2), pump(-1), Effect::GainLife { who: Selector::You, amount: Value::Const(2) }])
     };
     let memory = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Memory of Toshiro",
         card_types: vec![CardType::Enchantment, CardType::Creature],
         subtypes: Subtypes { creature_types: vec![CreatureType::Human, CreatureType::Samurai], ..Default::default() },

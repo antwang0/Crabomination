@@ -108,6 +108,7 @@ pub fn energy_storm() -> CardDefinition {
 /// only with three creatures of different powers. Back: 3/3 lifelink Knight.
 pub fn ambitious_farmhand() -> CardDefinition {
     let cathar = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         keywords: vec![Keyword::Lifelink],
         ..creature("Seasoned Cathar", ManaCost::default(), vec![CreatureType::Human, CreatureType::Knight], 3, 3)
     };

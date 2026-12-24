@@ -845,6 +845,11 @@ pub fn bovine_intervention() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(
+                    SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
+                ),
+            },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
@@ -860,11 +865,6 @@ pub fn bovine_intervention() -> CardDefinition {
                     },
                     ..Default::default()
                 }),
-            },
-            Effect::Destroy {
-                what: target_filtered(
-                    SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
-                ),
             },
         ]),
         ..Default::default()

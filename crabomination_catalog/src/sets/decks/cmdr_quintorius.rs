@@ -407,7 +407,7 @@ pub fn excava_the_risen_past() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Flying, Keyword::Haste],
         // "Up to one": with no card the trigger has no target and is removed.
-        triggered_abilities: vec![on_attack(Effect::Seq(vec![
+        triggered_abilities: vec![on_attack(crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(
                         R::Artifact
@@ -427,7 +427,7 @@ pub fn excava_the_risen_past() -> CardDefinition {
                     keywords: vec![Keyword::Flying],
                     duration: Duration::Permanent,
                 },
-            ]))],
+            ])))],
         ..creature("Excava, the Risen Past", cost(&[generic(2), r(), w()]), vec![CreatureType::Spirit, CreatureType::Horse], 3, 3)
     }
 }

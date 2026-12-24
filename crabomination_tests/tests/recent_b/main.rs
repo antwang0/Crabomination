@@ -450,6 +450,7 @@ mod alchemy_j;
 mod alchemy_k;
 mod alchemy_l;
 mod alchemy_m;
+mod card_reads;
 mod cmdr_dec23_l;
 mod printed_targets;
 mod cmdr_dec24_a;

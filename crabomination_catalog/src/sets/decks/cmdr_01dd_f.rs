@@ -30,6 +30,7 @@ fn you_have_hexproof() -> StaticAbility {
 /// doubles your life total when it attacks.
 pub fn enduring_angel() -> CardDefinition {
     let back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         keywords: vec![Keyword::Flying],
         static_abilities: vec![you_have_hexproof()],
         dynamic_pt: Some(DynamicPt::ControllerLife),

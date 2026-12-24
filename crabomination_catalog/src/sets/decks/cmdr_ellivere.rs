@@ -191,10 +191,10 @@ pub fn giant_inheritance() -> CardDefinition {
             EquipBonus {
                 power: 5,
                 toughness: 5,
-                triggered_abilities: vec![on_attack(Effect::CreateTokenAttachedTo {
+                triggered_abilities: vec![on_attack(crate::effect::shortcut::up_to_one(Effect::CreateTokenAttachedTo {
                     target: target_filtered(R::Creature.and(R::IsAttacking)),
                     definition: Arc::new(monster_role()),
-                })],
+                }))],
                 ..Default::default()
             },
         )

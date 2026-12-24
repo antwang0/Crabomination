@@ -2936,6 +2936,15 @@ pub enum DayNight {
     Night,
 }
 
+/// A kind of counter a player can have, poison aside (CR 122.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayerCounter {
+    Energy,
+    Experience,
+    Rad,
+    Ticket,
+}
+
 #[derive(Debug, Clone)]
 pub enum GameEvent {
     StepChanged(TurnStep),
@@ -3327,6 +3336,9 @@ pub enum GameEvent {
     /// a damage source's controller, the proliferator or a cost's payer;
     /// `None` when no one can be named. Read by `EventScope::YouPutCounters`.
     PoisonAdded { player: usize, amount: u32, placer: Option<usize> },
+    /// `player` got `amount` experience, rad or ticket counters from `placer`
+    /// (energy is `EnergyGained`). The rest of All Will Be One's "or player".
+    PlayerCountersAdded { player: usize, kind: PlayerCounter, amount: u32, placer: Option<usize> },
     /// CR 726 — `player` became the monarch.
     MonarchChanged { player: usize },
     /// CR 727 — `player` took the initiative.

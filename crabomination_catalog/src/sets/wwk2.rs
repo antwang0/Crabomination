@@ -563,9 +563,7 @@ pub fn tomb_hex() -> crate::card::CardDefinition {
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::If {
-            cond: Predicate::SelectorExists(Selector::EachPermanent(
-                R::Land.and(R::ControlledByYou).and(R::EnteredThisTurn),
-            )),
+            cond: Predicate::LandsEnteredThisTurnAtLeast { who: PlayerRef::You, at_least: 1 },
             then: Box::new(Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Const(-4),

@@ -1545,7 +1545,7 @@ pub fn invert_invent() -> CardDefinition {
             right: SplitHalf {
                 cost: cost(&[generic(4), u(), r()]),
                 card_types: vec![CardType::Instant],
-                effect: Effect::Seq(vec![tutor(R::HasCardType(CardType::Instant)), tutor(R::HasCardType(CardType::Sorcery))]),
+                effect: crate::effect::shortcut::one_search(Effect::Seq(vec![tutor(R::HasCardType(CardType::Instant)), tutor(R::HasCardType(CardType::Sorcery))])),
             },
             fuse: false,
             aftermath: false,

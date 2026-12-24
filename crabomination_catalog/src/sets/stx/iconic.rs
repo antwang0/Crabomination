@@ -657,7 +657,7 @@ pub fn strixhaven_field_trip() -> CardDefinition {
         name: "Strixhaven Field Trip",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand,
@@ -674,7 +674,7 @@ pub fn strixhaven_field_trip() -> CardDefinition {
                     tapped: true,
                 },
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }
