@@ -43,7 +43,6 @@ residual; bodies are otherwise verbatim.
 ## Open, seen while fixing batch 25's client items (2026-12-23)
 
 - `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
-- A debug state that fails to load silently becomes a bot game.
 - The UI font draws Q almost like O: "Hint (Q)" reads as "Hint (O)", which is the game log's key.
 - Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
@@ -227,17 +226,15 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Deck picker rows.** Seen: text only, "(GU)" where the client has mana
   pips, long names wrap and clip ("Zndrsplt/Okaun"). Pips, sort by power /
   colour filter, and a side pane: commander art, Oracle text, curve, the 99.
-- **Drop a decklist on the window.** The import is a typed path field (C
-  above: no space, ':' or '~'). Bevy's `FileDragAndDrop`; no hits today.
-- **Continue.** Leaving a local game loses it. The state export / load the
-  dev row has ("Load Latest Debug State") as an autosave + "Continue".
+- ✅ **Drop a decklist on the window** (2026-12-24, "Dropped decklists").
+- ✅ **Continue** (2026-12-24, "Continue a game").
 - ✅ **The menu shows no cards.** Three of the format's cards are fanned beside
   the menu, where the window is wide enough (2026-12-22).
 
 **D. Learning and review**
-- **Puzzles keep score.** Read: nothing is stored; seen: the banner is the
-  benchmark's id ("vanilla 0/4 vs a 2/2"). Solved ticks, Next / Retry,
-  written titles, groups by theme (lethal, hold the answer, blocks).
+- **Puzzles keep score.** ✅ Solved marks, Next / Try Again and written titles
+  (2026-12-24, "Puzzles"). Open: groups by theme (lethal, hold the answer,
+  blocks).
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
 - **Spectate controls.** A bots-only match follows the Settings speed slider
@@ -1015,6 +1012,42 @@ it says solved, or which checks the right play needed. Judged from the
 match's events (casts and their targets, attackers, blockers, activations)
 and the final board, so a rejected submission never counts. Harness:
 `--puzzle N`.
+
+Since 2026-12-24 each has a title (`systems/puzzles/titles.rs`, by the
+benchmark's id; a new item without one fails a test), a solved puzzle keeps
+its mark (`puzzles_solved` in the storage, by id), and the verdict offers
+"Next Puzzle" (the next one not solved yet) or "Try Again", and "All
+Puzzles". The Game Over screen stays away from a puzzle.
+
+## Continue a game (2026-12-24) — shipped
+
+A game against bots that is closed or left before its end is offered on the
+main menu ("Continue" / "Dismiss"), one at a time: the last one played.
+`crate::unfinished` keeps the menu's choices, the decks, the best of three
+(`SavedSeries`) and the name of the game's record; the position is not saved
+again, it comes from replaying the record (`game_record::pick_up`), which goes
+on in a copy, so that History and the replays have the game once. Between two
+games of a match it goes to the sideboard. Puzzles, lessons, watched games,
+cards on test and loaded states are not kept, and don't replace the one that
+is.
+
+A game that is over, whose record is gone, or that this version can't read is
+dropped with a message. So is one that failed to come back twice: an optimized
+build aborts on a panic, and then nothing could say so. A record that plays
+differently in this version goes on from before the difference, and the log
+says that.
+
+Open: the browser build has no records, so it only offers a match between two
+games. After a "Continue" between two games of decks without sideboards the
+player isn't asked whether to go first when the choice is theirs: they do.
+
+## Dropped decklists (2026-12-24) — shipped
+
+`deck_drop`: a decklist dropped on the menu opens in the deck builder, in the
+deck builder it takes the place of the deck there, at a table it is the deck to
+play; in a match a drop does nothing. winit 0.30 reports no drops on Wayland,
+so `deck_drop/wayland.rs` listens for them on winit's own connection. It can go
+once winit does.
 
 ## Opponent strength (2026-12-23) — shipped
 
