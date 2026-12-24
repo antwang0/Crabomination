@@ -1855,11 +1855,14 @@ pub fn pheres_band_brawler() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Fight {
-            attacker: Selector::This,
-            defender: target_filtered(
-                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-            ),
+        triggered_abilities: vec![etb(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::Fight {
+                attacker: Selector::This,
+                defender: target_filtered(
+                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                ),
+            }),
         })],
         ..Default::default()
     }
@@ -5811,9 +5814,9 @@ pub fn thassas_intervention() -> CardDefinition {
     }
 }
 
-/// Relentless Pursuit — {2}{G} Sorcery. Reveal the top four cards; put a
-/// creature and/or land from among them into your hand, the rest into your
-/// graveyard. (Modeled as "take up to two creature/land cards".)
+/// Relentless Pursuit — {2}{G} Sorcery. Reveal the top four cards; you may put a
+/// creature card and/or a land card from among them into your hand, the rest
+/// into your graveyard.
 pub fn relentless_pursuit() -> CardDefinition {
     CardDefinition {
         name: "Relentless Pursuit",
@@ -5825,6 +5828,8 @@ pub fn relentless_pursuit() -> CardDefinition {
             rest_to_graveyard: true,
             pick_filter: Some(SelectionRequirement::Creature.or(SelectionRequirement::Land)),
             take: Some(Value::Const(2)),
+            one_each: vec![SelectionRequirement::Creature, SelectionRequirement::Land],
+            optional: true,
     ..Default::default()
 })),
         ..Default::default()

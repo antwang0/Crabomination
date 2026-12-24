@@ -3244,6 +3244,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::PreventNextDamageFromChosenSource { .. }
         | Effect::PreventNextDamageFromSourceThisTurn { .. }
         | Effect::PreventNextEventFromChosenSourceAnywhere { .. }
+        | Effect::PreventNextFromChosenSourceTo { .. }
         | Effect::PreventNextFromChosenSourceToTeam { .. } => "Prevent damage from a source",
         Effect::PreventAllDamageFromChosenSourceThisTurn { .. }
         | Effect::PreventAllDamageFromChosenColorThisTurn { .. }

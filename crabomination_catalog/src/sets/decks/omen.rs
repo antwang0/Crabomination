@@ -527,16 +527,15 @@ pub fn stonehide_ancient() -> CardDefinition {
             name: "Warning Tremor",
             cost: cost(&[generic(2), r()]),
             card_types: vec![CardType::Sorcery],
-            // "The next Dragon spell you cast costs {2} less" is approximated as
-            // a turn-scoped discount on Dragon spells.
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: crate::effect::shortcut::target_any(),
                     amount: Value::Const(2),
                 },
-                Effect::SpellsCostLessThisTurn {
+                Effect::GrantNextMatchingSpellDiscountThisTurn {
                     filter: SelectionRequirement::HasCreatureType(CreatureType::Dragon),
                     amount: 2,
+                    lasting: true,
                 },
             ]),
         })),

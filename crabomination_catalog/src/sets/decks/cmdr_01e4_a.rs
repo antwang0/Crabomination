@@ -4884,9 +4884,17 @@ pub fn solitary_camel() -> CardDefinition {
 
 /// Black Hole — {3}{B} sorcery. Destroy target creature and up to X other
 /// target creatures, where X is the number of Attractions you've visited
-/// this turn. The engine has no Attractions, so X is always 0.
+/// this turn (CR 718.5).
 pub fn black_hole() -> CardDefinition {
-    spell("Black Hole", cost(&[generic(3), b()]), CardType::Sorcery, Effect::Destroy { what: target_filtered(R::Creature) })
+    spell("Black Hole", cost(&[generic(3), b()]), CardType::Sorcery, Effect::CapTargetsAt {
+        amount: Value::Sum(vec![Value::ONE, Value::AttractionsVisitedThisTurn(PlayerRef::You)]),
+        body: Box::new(Effect::ApplyToTargets {
+            max_targets: 20,
+            min_targets: 1,
+            filter: R::Creature,
+            effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+        }),
+    })
 }
 
 /// Harvesttide Infiltrator // Harvesttide Assailant — {2}{R} 3/2 trampling
@@ -9809,7 +9817,7 @@ pub fn nephalia_seakite() -> CardDefinition {
 /// becomes a 3/3, a 2/2 with flying, or a 1/6 with defender.
 pub fn primal_plasma() -> CardDefinition {
     use crate::card::EntersChoiceMode;
-    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords };
+    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, creature_types: vec![] };
     CardDefinition {
         enters_as_choice: Some(vec![
             mode(3, 3, vec![]),
@@ -10171,7 +10179,7 @@ pub fn snowblind() -> CardDefinition {
     let host = || Selector::attached_to(Selector::This);
     let snow_of = |who: PlayerRef| Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who, filter: snow_land() }));
     let x = || Value::IfAtLeast {
-        value: std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::AttachedToSource.and(R::IsAttacking))))),
+        value: std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::IsHostOfSource.and(R::IsAttacking))))),
         threshold: 1,
         then: std::sync::Arc::new(snow_of(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(host())))),
         else_: std::sync::Arc::new(snow_of(PlayerRef::ControllerOf(std::sync::Arc::new(host())))),

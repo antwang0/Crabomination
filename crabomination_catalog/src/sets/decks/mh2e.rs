@@ -387,8 +387,8 @@ pub fn tizerus_charger() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Escape(cost(&[generic(4), b()]), 5)],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::CastFromGraveyard,
+        as_enters_effect: Some(Effect::If {
+            cond: Predicate::SourceCastFromEscape,
             then: Box::new(Effect::ChooseMode(vec![
                 Effect::AddCounter {
                     what: Selector::This,
@@ -402,7 +402,7 @@ pub fn tizerus_charger() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

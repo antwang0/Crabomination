@@ -3985,6 +3985,12 @@ pub enum SelectionRequirement {
     SameNameAsANontokenPermanent,
     /// Shares a name with a card in any graveyard (Bazaar of Wonders).
     SameNameAsAGraveyardCard,
+    /// Shares a name with a card in the evaluating player's graveyard (Frostpyre Arcanist's search).
+    SameNameAsACardInYourGraveyard,
+    /// Another card in its owner's hand has its name (Hint of Insanity).
+    SharesNameWithAnotherHandCard,
+    /// Was sacrificed this turn (Urza's Miter's "if it wasn't sacrificed").
+    SacrificedThisTurn,
     /// The candidate shares a name with the effect's first target (Pack Hunt).
     SameNameAsTarget,
     /// Shares a colour with the card exiled with the ability's source
@@ -4127,6 +4133,8 @@ pub enum SelectionRequirement {
     /// A player who attacked this turn (Fire and Brimstone). Only meaningful
     /// against a player target.
     PlayerAttackedThisTurn,
+    /// A player who lost life this turn (Rix Maadi Guildmage's target).
+    PlayerLostLifeThisTurn,
     /// A player who attacked the source's controller during that player's most
     /// recent turn (O-Kagachi, Vengeful Kami). Reads
     /// `Player::attacked_players_this_turn`, cleared as their next turn begins.
@@ -4349,6 +4357,8 @@ pub enum SelectionRequirement {
     /// Any permanent attached to it matches the filter (Marooned's "can't be
     /// beamed up").
     AttachedByMatching(std::sync::Arc<SelectionRequirement>),
+    /// It is attached to a permanent matching the filter (Remove Enchantments).
+    AttachedToMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 701.60 — true while the candidate creature is suspected (has the
     /// `suspected` flag). Powers "Sacrifice a suspected creature" costs
     /// (Rune-Brand Juggler) and suspected-creature payoffs.
@@ -7389,6 +7399,9 @@ pub struct EntersChoiceMode {
     pub toughness: i32,
     #[serde(default)]
     pub keywords: Vec<Keyword>,
+    /// Creature types gained in addition to its own (Primal Clay's Wall).
+    #[serde(default)]
+    pub creature_types: Vec<CreatureType>,
 }
 
 /// CR 614 — one arm of a `CardDefinition.enter_modes` persistent mode choice.
@@ -9501,6 +9514,7 @@ impl CardDefinition {
             equipment: self.is_equipment(),
             vehicle: self.is_vehicle(),
             aura: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura),
+            case: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Case),
             saga: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Saga),
             colorless: colors.is_empty(),
             mana_value: self.cost.cmc(),

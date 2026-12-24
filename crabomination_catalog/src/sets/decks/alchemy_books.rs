@@ -287,3 +287,8 @@ pub(super) const DARIGAAZ: &[&str] = &[
     "Moonveil Regent", "Red Dragon", "Shivan Dragon", "Skarrgan Hellkite", "Skyship Stalker", "Terror of the Peaks",
     "Thunderbreak Regent",
 ];
+
+pub(super) const TOME_OF_THE_INFINITE: &[&str] = &[
+    "Assault Strobe", "Dark Ritual", "Duress", "Fog", "Force Spike", "Giant Growth", "Lightning Bolt", "Light of Hope",
+    "Ponder", "Swords to Plowshares",
+];

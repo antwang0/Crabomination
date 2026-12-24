@@ -1214,7 +1214,7 @@ pub fn warden_of_the_inner_sky() -> CardDefinition {
 
 /// Gathering Throng — {2}{W} 3/1 Human Citizen. When it enters, you may search
 /// your library for any number of cards named Gathering Throng, reveal them,
-/// put them into your hand, then shuffle. (Modeled as "up to three".)
+/// put them into your hand, then shuffle.
 pub fn gathering_throng() -> CardDefinition {
     CardDefinition {
         name: "Gathering Throng",
@@ -1230,7 +1230,11 @@ pub fn gathering_throng() -> CardDefinition {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasName("Gathering Throng".into()),
             to: ZoneDest::Hand(PlayerRef::You),
-            count: Value::Const(3),
+            count: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
+                who: PlayerRef::You,
+                zone: crate::card::Zone::Library,
+                filter: SelectionRequirement::HasName("Gathering Throng".into()),
+            })),
         })],
         ..Default::default()
     }

@@ -315,6 +315,7 @@ pub fn case_of_the_gateway_express() -> CardDefinition {
 /// Case File Auditor — {2}{W} Creature — Human Detective 1/4. On ETB and
 /// whenever you solve a Case, look at the top six cards; you may reveal an
 /// enchantment card and put it into your hand, rest to the bottom at random.
+/// Case spells take mana of any color.
 pub fn case_file_auditor() -> CardDefinition {
     let look_six = || Effect::LookPickToHand(Box::new(LookPick {
         who: PlayerRef::You,
@@ -334,6 +335,10 @@ pub fn case_file_auditor() -> CardDefinition {
         },
         power: 1,
         toughness: 4,
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "You may spend mana as though it were mana of any color to cast Case spells.",
+            effect: crate::effect::StaticEffect::MaySpendManaAsAnyColorForCaseSpells,
+        }],
         triggered_abilities: vec![
             etb(look_six()),
             TriggeredAbility {

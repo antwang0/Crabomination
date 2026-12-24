@@ -1105,11 +1105,10 @@ pub fn healing_grace() -> CardDefinition {
         cost(&[w()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::PreventNextFromChosenSourceToTeam {
-                amount: Value::Const(3),
-                to: target_any(),
-                one_event: false,
-                gain_life_colors: vec![],
+            Effect::PreventNextFromChosenSourceTo {
+                what: target_any(),
+                amount: Some(Value::Const(3)),
+                reflect_color: None,
             },
             gain(3),
         ]),

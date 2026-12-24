@@ -1620,6 +1620,8 @@ pub enum StaticEffect {
     /// "You may spend mana as though it were mana of any type to cast
     /// creature spells" (Vizier of the Menagerie) — read as any color.
     MaySpendManaAsAnyColorForCreatureSpells,
+    /// The same for Case spells (Case File Auditor).
+    MaySpendManaAsAnyColorForCaseSpells,
     /// The planeswalker-spell half of the same (Oath of Nissa).
     MaySpendManaAsAnyColorForPlaneswalkerSpells,
     /// "As long as this is on the stack, spells that target it cost {N} more
@@ -5088,6 +5090,11 @@ pub struct ActivatedAbility {
     /// `exiled_with` so its effects can read them back (CR 607.2a — Ludevic).
     #[serde(default)]
     pub exile_other_linked: bool,
+    /// `exile_other_filter`'s cards go to the bottom of the library instead of
+    /// exile ("Put three cards from your graveyard on the bottom of your
+    /// library:" — Battlefield Scrounger).
+    #[serde(default)]
+    pub exile_other_to_library_bottom: bool,
     /// "Exile any number of [filter] cards from your graveyard with total mana
     /// value N or greater" (The Capitoline Triad): `exile_other_filter`'s
     /// count is ignored and the pick is the fewest matching cards, highest
@@ -5358,6 +5365,10 @@ pub struct ActivatedAbility {
     /// the state for `Value::CountersRemovedAsCost` to read at resolution.
     #[serde(default)]
     pub remove_all_counters_cost: Option<crate::card::CounterType>,
+    /// `remove_all_counters_cost` comes off the attachment that grants the
+    /// ability to its host, not the host (Hankyu's aim counters).
+    #[serde(default)]
+    pub counters_from_attachment: bool,
     /// Optional cost: tap `count` untapped permanents matching the filter
     /// (Lullmage Mentor's "Tap seven untapped Merfolk you control:"). The
     /// source itself is eligible when it matches. Rejected before any other

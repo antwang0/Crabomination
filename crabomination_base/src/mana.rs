@@ -1525,6 +1525,8 @@ pub struct SpellKind {
     /// Casting a planeswalker spell (Interplanar Beacon's "spend this mana only
     /// to cast planeswalker spells").
     pub planeswalker: bool,
+    /// Casting a Case spell (Case File Auditor).
+    pub case: bool,
     /// Casting a legendary spell (Untaidake, the Cloud Keeper).
     pub legendary: bool,
     /// A creature spell whose printed card has no abilities (Jasmine Boreal

@@ -633,13 +633,14 @@ pub fn horn_of_plenty() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
-            effect: Effect::MayPay {
+            effect: Effect::MayPayBy {
+                who: PlayerRef::Triggerer,
                 description: "Pay {1} to draw a card at the beginning of the next end step?".into(),
                 mana_cost: cost(&[generic(1)]),
                 body: Box::new(Effect::DelayUntil {
                     kind: crate::effect::DelayedTriggerKind::NextEndStep,
                     body: Box::new(Effect::Draw {
-                        who: Selector::Player(PlayerRef::Triggerer),
+                        who: Selector::You,
                         amount: Value::ONE,
                     }),
                 }),
@@ -753,7 +754,7 @@ pub fn unnatural_hunger() -> CardDefinition {
             effect: Effect::UnlessPlayerPays {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
                 cost: crate::card::WardCost::SacrificeMatching(std::sync::Arc::new(
-                    R::Creature.and(R::OtherThanSource),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::IsHostOfSource))),
                 )),
                 then: Box::new(Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),

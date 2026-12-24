@@ -171,9 +171,8 @@ pub fn tunnel_vision() -> CardDefinition {
 }
 
 /// Concerted Effort — {2}{W}{W} Enchantment. At each upkeep, your creatures
-/// share flying, fear, first/double strike, trample and vigilance if any one of
-/// them has it. (Landwalk and protection are keyed to a specific land type /
-/// colour, so they aren't in the shared set.)
+/// share flying, fear, first/double strike, landwalk, protection, trample and
+/// vigilance if any one of them has it.
 pub fn concerted_effort() -> CardDefinition {
     CardDefinition {
         name: "Concerted Effort",
@@ -190,6 +189,8 @@ pub fn concerted_effort() -> CardDefinition {
                     Keyword::Fear,
                     Keyword::FirstStrike,
                     Keyword::DoubleStrike,
+                    Keyword::Landwalk(crate::card::LandType::Island),
+                    Keyword::ProtectionFromEverything,
                     Keyword::Trample,
                     Keyword::Vigilance,
                 ],

@@ -2825,6 +2825,9 @@ pub struct PreventionShield {
     /// Soaks only damage dealt by creatures with flying (Scarecrow).
     #[serde(default)]
     pub from_flying: bool,
+    /// Only from attacking creatures without flying (Al-abara's Carpet).
+    #[serde(default)]
+    pub from_ground_attackers: bool,
     /// Judgment of Alexander — for each creature whose damage this shield soaks, the seat's commander creatures each
     /// deal damage equal to their power to it: a trigger of this card.
     #[serde(default)]
@@ -3059,7 +3062,8 @@ pub enum GameEvent {
     /// CR 702.30a — `controller` paid `card_id`'s echo cost.
     EchoPaid { card_id: CardId, controller: usize },
     /// CR 702.24a — `controller` paid `card_id`'s cumulative upkeep.
-    CumulativeUpkeepPaid { card_id: CardId, controller: usize },
+    /// `black_or_red`: how much {B} or {R} went into it (Balduvian Fallen).
+    CumulativeUpkeepPaid { card_id: CardId, controller: usize, black_or_red: u32 },
     /// CR 123.3 — `player` put a sticker of `kind` on `card_id`.
     StickerPlaced { card_id: CardId, player: usize, kind: crate::sticker::StickerKinds },
     /// `count` cards were put into libraries from other zones since the last

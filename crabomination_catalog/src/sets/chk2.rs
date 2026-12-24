@@ -955,26 +955,12 @@ pub fn hankyu() -> CardDefinition {
                 },
                 ActivatedAbility {
                     tap_cost: true,
-                    // The removal is modeled as the first half of the
-                    // resolution, so the damage still reads the counters
-                    // removed this way.
-                    effect: Effect::Seq(vec![
-                        Effect::DealDamage {
-                            to: Selector::Target(0),
-                            amount: Value::CountersOn {
-                                what: std::sync::Arc::new(Selector::AttachmentGranting),
-                                kind: CounterType::Aim,
-                            },
-                        },
-                        Effect::RemoveCounter {
-                            what: Selector::AttachmentGranting,
-                            kind: CounterType::Aim,
-                            amount: Value::CountersOn {
-                                what: std::sync::Arc::new(Selector::AttachmentGranting),
-                                kind: CounterType::Aim,
-                            },
-                        },
-                    ]),
+                    remove_all_counters_cost: Some(CounterType::Aim),
+                    counters_from_attachment: true,
+                    effect: Effect::DealDamage {
+                        to: target_filtered(R::any_target()),
+                        amount: Value::CountersRemovedAsCost,
+                    },
                     ..Default::default()
                 },
             ],

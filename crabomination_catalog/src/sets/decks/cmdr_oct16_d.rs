@@ -3447,7 +3447,7 @@ fn amass_orcs(n: Value) -> Effect {
 /// to it).
 pub fn shagrat_loot_bearer() -> CardDefinition {
     let attached = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToSource),
+        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToThisSource),
     )));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],

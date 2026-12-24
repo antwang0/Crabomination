@@ -659,21 +659,9 @@ pub fn phyrexian_scuta() -> CardDefinition {
 /// Mogg Jailer — {1}{R} 2/2 that small untapped blockers keep at home.
 pub fn mogg_jailer() -> CardDefinition {
     CardDefinition {
-        static_abilities: vec![StaticAbility {
-            description: "Mogg Jailer can't attack if defending player controls an untapped \
-                          creature with power 2 or less.",
-            effect: StaticEffect::PumpSelfIf {
-                condition: Predicate::SelectorExists(Selector::EachPermanent(
-                    R::Creature
-                        .and(R::ControlledByOpponent)
-                        .and(R::Untapped)
-                        .and(R::PowerAtMost(2)),
-                )),
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::CantAttack],
-            },
-        }],
+        keywords: vec![Keyword::CantAttackIfDefenderControls(std::sync::Arc::new(
+            R::Creature.and(R::Untapped).and(R::PowerAtMost(2)),
+        ))],
         ..creature("Mogg Jailer", cost(&[generic(1), r()]), vec![CreatureType::Goblin], 2, 2)
     }
 }
@@ -1744,7 +1732,7 @@ pub fn keldon_twilight() -> CardDefinition {
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::ActivePlayer),
                 count: Value::ONE,
-                filter: R::Creature,
+                filter: R::Creature.and(R::ControlledSinceYourTurnBegan),
             },
         }],
         ..enchantment("Keldon Twilight", cost(&[generic(1), b(), r()]))

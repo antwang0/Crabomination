@@ -592,6 +592,9 @@ pub struct PlayerData {
     /// it (`game/effects/next_spell_discount.rs`).
     #[serde(default)]
     pub next_matching_spell_discounts: crate::oftenempty::OftenEmpty<(crate::card::SelectionRequirement, u32)>,
+    /// `next_matching_spell_discounts` with no "this turn" (Stonehide Ancient).
+    #[serde(default)]
+    pub lasting_spell_discounts: crate::oftenempty::OftenEmpty<(crate::card::SelectionRequirement, u32)>,
     /// "The next spell you cast this turn has affinity for artifacts" (Saheeli,
     /// the Gifted): `spells_cast_this_turn` at grant. The discount is counted
     /// as the spell is cast, not as it's granted.
@@ -2106,6 +2109,7 @@ impl Player {
             pending_is_discounts: Default::default(),
             pending_spell_discounts: Default::default(),
             next_matching_spell_discounts: Default::default(),
+            lasting_spell_discounts: Default::default(),
             pending_affinity_next_spell: Default::default(),
             free_next_spells: Default::default(),
             pending_affinity_next_noncreature: Default::default(),

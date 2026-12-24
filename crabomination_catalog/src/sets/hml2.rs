@@ -147,11 +147,9 @@ pub fn sea_troll() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
             effect: Effect::Regenerate { what: Selector::This },
-            condition: Some(Predicate::SelectorCountAtLeast {
-                sel: Selector::EachPermanent(
-                    R::BlockingOrBlockedBySource.and(R::HasColor(Color::Blue)),
-                ),
-                n: Value::ONE,
+            condition: Some(Predicate::EntityMatches {
+                what: Selector::This,
+                filter: R::BlockedOrWasBlockedByThisTurn(std::sync::Arc::new(R::HasColor(Color::Blue))),
             }),
             ..Default::default()
         }],

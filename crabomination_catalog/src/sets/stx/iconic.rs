@@ -158,14 +158,14 @@ pub fn mage_hunters_onslaught() -> CardDefinition {
 
 // ── Heroic Defiance (batch 20+) ────────────────────────────────────────────
 
-/// Heroic Defiance — {1}{W} Aura. Enchanted creature gets +3/+3.
+/// Heroic Defiance — {1}{W} Aura. Enchanted creature gets +3/+3 unless it
+/// shares a color with the most common color among all permanents or a color
+/// tied for most common.
 ///
 /// It shipped as a synthesised "{1}{W} Instant: +1/+1 and hexproof and
 /// indestructible until end of turn" under a name Scryfall already owns —
 /// a synthesised card is supposed to carry a name the oracle does not
-/// (2026-08-30). The printed "unless it shares a color with the most common
-/// color among all permanents" gate wants a board-wide colour census and is
-/// the residual; the Aura is unconditional here.
+/// (2026-08-30).
 pub fn heroic_defiance() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     CardDefinition {
@@ -181,8 +181,12 @@ pub fn heroic_defiance() -> CardDefinition {
             to: target_filtered(SelectionRequirement::Creature),
         },
         equipped_bonus: Some(EquipBonus {
-            power: 3,
-            toughness: 3,
+            conditional: vec![crate::card::ConditionalEquipBonus {
+                host_filter: SelectionRequirement::SharesMostCommonColor.negate(),
+                power: 3,
+                toughness: 3,
+                ..Default::default()
+            }],
             ..Default::default()
         }),
         ..Default::default()

@@ -855,6 +855,7 @@ pub fn keeper_of_the_beasts() -> CardDefinition {
             count: Value::ONE,
             definition: std::sync::Arc::new(TokenDefinition {
                 name: "Beast".to_string(),
+                card_types: vec![CardType::Creature],
                 power: 2,
                 toughness: 2,
                 colors: vec![Color::Green],

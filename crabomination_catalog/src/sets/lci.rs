@@ -5384,7 +5384,7 @@ pub fn malicious_eclipse() -> CardDefinition {
 
 /// Sinuous Benthisaur — {5}{U} 4/4 Dinosaur. ETB: look at the top X cards, where
 /// X is Caves you control plus Cave cards in your graveyard; put two into your
-/// hand and the rest into your graveyard.
+/// hand and the rest on the bottom in a random order.
 pub fn sinuous_benthisaur() -> CardDefinition {
     CardDefinition {
         name: "Sinuous Benthisaur",
@@ -5412,7 +5412,6 @@ pub fn sinuous_benthisaur() -> CardDefinition {
                     filter: SelectionRequirement::HasLandType(LandType::Cave),
                 },
             ]),
-            rest_to_graveyard: true,
             take: Some(Value::Const(2)),
     ..Default::default()
 })))],

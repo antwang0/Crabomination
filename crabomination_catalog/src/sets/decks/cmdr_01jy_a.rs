@@ -1917,7 +1917,7 @@ pub fn invasion_of_the_giants() -> CardDefinition {
                     },
                 ]),
             ),
-            (3, Effect::GrantNextMatchingSpellDiscountThisTurn { filter: giant(), amount: 2 }),
+            (3, Effect::GrantNextMatchingSpellDiscountThisTurn { filter: giant(), amount: 2, lasting: false }),
         ],
     )
 }

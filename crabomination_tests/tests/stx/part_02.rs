@@ -2530,7 +2530,7 @@ fn inscription_of_ruin_unkicked_runs_only_its_mode() {
 /// Tome of the Infinite resolves onto the battlefield and fires no trigger.
 /// An ETB scry 1 used to sit on it; the printed card has one activated
 /// ability and nothing else. Found by `scripts/audit_invented_trigger.py`.
-/// 🟡 Conjure has no primitive, so the activation's draw is the stand-in.
+/// Its activation conjures a page of its spellbook.
 #[test]
 fn tome_of_the_infinite_has_no_enters_trigger() {
     let mut g = two_player_game();
@@ -2555,7 +2555,7 @@ fn tome_of_the_infinite_has_no_enters_trigger() {
     })
     .expect("{U}, {T}");
     drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), hand_before + 1, "the activation draws");
+    assert_eq!(g.players[0].hand.len(), hand_before + 1, "the activation conjures");
 }
 
 // ── Drannith Stinger ────────────────────────────────────────────────────────

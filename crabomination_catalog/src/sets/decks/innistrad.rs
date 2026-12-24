@@ -547,7 +547,8 @@ pub fn shipwreck_sifters() -> CardDefinition {
 }
 
 /// Gryffwing Cavalry — {3}{W} 2/2 flying Knight with Training. When it attacks,
-/// you may pay {1}{W}; if you do, target creature can't block this turn.
+/// you may pay {1}{W}; if you do, target attacking creature without flying gains
+/// flying.
 pub fn gryffwing_cavalry() -> CardDefinition {
     CardDefinition {
         name: "Gryffwing Cavalry",
@@ -563,11 +564,15 @@ pub fn gryffwing_cavalry() -> CardDefinition {
         triggered_abilities: vec![
             crate::effect::shortcut::training(),
             on_attack(Effect::MayPay {
-                description: "Pay {1}{W}: target creature can't block this turn".into(),
+                description: "Pay {1}{W}: target attacking creature gains flying".into(),
                 mana_cost: cost(&[generic(1), w()]),
                 body: Box::new(Effect::GrantKeyword {
-                    what: target_filtered(SelectionRequirement::Creature),
-                    keyword: Keyword::CantBlock,
+                    what: target_filtered(
+                        SelectionRequirement::Creature
+                            .and(SelectionRequirement::IsAttacking)
+                            .and(SelectionRequirement::HasKeyword(Keyword::Flying).negate()),
+                    ),
+                    keyword: Keyword::Flying,
                     duration: Duration::EndOfTurn,
                 }),
                 else_: None,

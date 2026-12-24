@@ -9566,6 +9566,14 @@ impl GameState {
         }
     }
 
+    /// The Equipment or Aura lending `host` an activated ability.
+    fn granting_attachment(&self, host: CardId) -> Option<CardId> {
+        let lends = |c: &CardInstance| {
+            c.definition.equipped_bonus.as_ref().is_some_and(|b| !b.activated_abilities.is_empty())
+        };
+        self.battlefield.iter().find(|c| c.attached_to == Some(host) && lends(c)).map(|c| c.id)
+    }
+
     /// [`turn_face_up_action`] paying `x_value` into an `{X}` in the morph cost
     /// (CR 702.36b — Warbreak Trumpeter). The paid X is stamped on the
     /// permanent so the turn-up trigger can read it via `Value::XFromCost`.
@@ -24436,7 +24444,7 @@ impl GameState {
             && ability.effect.prefers_graveyard_target()
             && let Some(filter) = ability
                 .effect
-                .target_filter_for_slot(0)
+                .target_filter_for_slot_in_mode(0, chosen_mode)
                 .filter(|f| ability.effect.offboard_target_scope(f))
                 .map(|f| f.resolve_x(x_value.unwrap_or(0)))
         {
@@ -24929,7 +24937,14 @@ impl GameState {
                     }));
                     return Ok(());
                 } else {
-                    self.auto_pick_lowest_power(&candidates, *count as usize)
+                    let n = *count as usize;
+                    let auto = self.auto_pick_lowest_power(&candidates, n);
+                    if n > 1 {
+                        self.person_picks(p, Some(card_id), format!("Exile {n} permanents (cost)"), &candidates, (n, n), PickValue::Cost)
+                            .unwrap_or(auto)
+                    } else {
+                        auto
+                    }
                 }
             }
         } else {
@@ -25821,8 +25836,9 @@ impl GameState {
 
         // Pre-flight remove-ALL-counters gate: "Remove all [kind] counters
         // from this:" needs at least one to pay with (Essence Bottle).
+        let counter_bank = if ability.counters_from_attachment { self.granting_attachment(card_id) } else { Some(card_id) };
         if let Some(kind) = ability.remove_all_counters_cost.as_ref()
-            && self.battlefield_find(card_id).map(|c| c.counter_count(*kind)).unwrap_or(0) == 0
+            && counter_bank.and_then(|b| self.battlefield_find(b)).map(|c| c.counter_count(*kind)).unwrap_or(0) == 0
         {
             return Err(GameError::SelectionRequirementViolated);
         }
@@ -26765,18 +26781,7 @@ impl GameState {
         // creature paying, which is not what the card says (Deconstruction
         // Hammer, Blazing Torch).
         if ability.sac_attachment_cost {
-            let granter = self
-                .battlefield
-                .iter()
-                .find(|c| {
-                    c.attached_to == Some(card_id)
-                        && c.definition
-                            .equipped_bonus
-                            .as_ref()
-                            .is_some_and(|b| !b.activated_abilities.is_empty())
-                })
-                .map(|c| c.id)
-                .ok_or(GameError::SelectionRequirementViolated)?;
+            let granter = self.granting_attachment(card_id).ok_or(GameError::SelectionRequirementViolated)?;
             let controller = self
                 .battlefield
                 .find_by_id(granter)
@@ -27014,6 +27019,7 @@ impl GameState {
         if self.exiled_for_cost_card.is_some() {
             self.exiled_for_cost_card = None;
         }
+        let linked = exile_permanent_picks.len() > 1;
         for cid in exile_permanent_picks {
             let mv = self.battlefield_find(cid).map(|c| c.definition.cost.cmc() as i32);
             self.move_card_to(
@@ -27022,6 +27028,10 @@ impl GameState {
                 &crate::game::effects::EffectContext::for_ability(card_id, p, None),
                 events,
             );
+            // CR 607.2a — "all cards exiled with this" reads a cost's pile (Mechtitan Core).
+            if linked && let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                c.exiled_with = Some(card_id);
+            }
             if mv.is_some() {
                 self.exiled_for_cost_mana_value = mv;
                 self.exiled_for_cost_card = Some(cid);
@@ -27148,6 +27158,7 @@ impl GameState {
         // body's `Value::CountersRemovedAsCost` can scale off it.
         self.counters_removed_as_cost = 0;
         if let Some(kind) = ability.remove_all_counters_cost
+            && let Some(card_id) = counter_bank
             && let Some(c) = self.battlefield.find_by_id_mut(card_id)
         {
             let had = c.counter_count(kind);
@@ -27568,11 +27579,15 @@ impl GameState {
                 if ability.exile_other_linked {
                     card.exiled_with = Some(card_id);
                 }
-                self.exile.push(card);
-                self.cost_exiled_cards.push(other_cid);
-                self.players[p].cards_exiled_this_turn = self.players[p]
-                    .cards_exiled_this_turn
-                    .saturating_add(1);
+                if ability.exile_other_to_library_bottom {
+                    self.players[owner].library.push(card);
+                } else {
+                    self.exile.push(card);
+                    self.cost_exiled_cards.push(other_cid);
+                    self.players[p].cards_exiled_this_turn = self.players[p]
+                        .cards_exiled_this_turn
+                        .saturating_add(1);
+                }
                 events.push(GameEvent::CardLeftGraveyard {
                     player: owner,
                     card_id: other_cid,

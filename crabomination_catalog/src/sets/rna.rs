@@ -12,7 +12,7 @@ use crate::effect::shortcut::{
     spectacle, target_any, target_filtered,
 };
 use crate::effect::{LookPick, 
-    Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, RevealMissDest, Selector,
+    Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, Selector,
     StaticEffect, ZoneDest, ZoneRef,
 };
 use crate::mana::{Color, b, cost, g, generic, hybrid, r, u, w, x};
@@ -1999,16 +1999,11 @@ pub fn tenth_district_veteran() -> CardDefinition {
 /// library. Put the rest on the bottom in a random order.
 pub fn silhana_wayfinder() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::RevealUntilFind {
+        triggered_abilities: vec![etb(Effect::LookTopKeepMatchingOnTop {
             who: PlayerRef::You,
-            find: R::Creature.or(R::Land),
-            to: ZoneDest::Library {
-                who: PlayerRef::You,
-                pos: LibraryPosition::Top,
-            },
-            cap: Value::Const(4),
-            life_per_revealed: 0,
-            miss_dest: RevealMissDest::BottomRandom,
+            count: Value::Const(4),
+            take: Value::ONE,
+            filter: R::Creature.or(R::Land),
         })],
         ..body(
             "Silhana Wayfinder",
@@ -3494,7 +3489,7 @@ pub fn clan_guildmage() -> CardDefinition {
                     what: target_filtered(R::Land.and(R::ControlledByYou)),
                     power: Value::Const(4),
                     toughness: Value::Const(4),
-                    creature_types: vec![CreatureType::Human, CreatureType::Shaman],
+                    creature_types: vec![CreatureType::Elemental],
                     keywords: vec![Keyword::Haste],
                     duration: Duration::EndOfTurn,
                 },
@@ -3677,7 +3672,6 @@ pub fn bedeck_bedazzle() -> CardDefinition {
                         what: Selector::TargetFiltered {
                             slot: 0,
                             filter: R::Land
-                                .and(R::NotToken)
                                 .and(R::Not(std::sync::Arc::new(R::IsBasicLand))),
                         },
                     },

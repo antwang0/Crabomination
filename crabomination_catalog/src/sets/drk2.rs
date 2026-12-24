@@ -254,7 +254,7 @@ pub fn goblin_wizard() -> CardDefinition {
     }
 }
 
-/// Orc General — eats a lesser green-skin to pump the rest of the warband.
+/// Orc General — eats a lesser green-skin to pump every other Orc, anyone's.
 pub fn orc_general() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -265,10 +265,9 @@ pub fn orc_general() -> CardDefinition {
                 1,
             )),
             effect: Effect::PumpPT {
-                what: Selector::ControlledBy {
-                    who: PlayerRef::You,
-                    filter: R::HasCreatureType(CreatureType::Orc).and(R::OtherThanSource),
-                },
+                what: Selector::EachPermanent(
+                    R::Creature.and(R::HasCreatureType(CreatureType::Orc)).and(R::OtherThanSource),
+                ),
                 power: Value::ONE,
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
@@ -477,10 +476,10 @@ pub fn necropolis() -> CardDefinition {
 pub fn war_barge() -> CardDefinition {
     CardDefinition {
         // "When this artifact leaves the battlefield this turn, destroy that
-        // creature. It can't be regenerated." The remembered creature is not
-        // forgotten at end of turn, so a later departure also calls it in.
+        // creature. It can't be regenerated." The latest creature is remembered.
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource)
+                .with_filter(Predicate::SourceMarkedThisTurn),
             effect: Effect::DestroyNoRegen { what: Selector::ChosenPermanentOfSource },
         }],
         ..artifact(
@@ -495,6 +494,7 @@ pub fn war_barge() -> CardDefinition {
                         duration: Duration::EndOfTurn,
                     },
                     Effect::RememberPermanentOnSource { what: Selector::Target(0) },
+                    Effect::MarkSourceThisTurn,
                 ]),
                 ..Default::default()
             }],
@@ -573,7 +573,7 @@ pub fn eternal_flame() -> CardDefinition {
         cost(&[generic(2), r(), r()]),
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: target_filtered(R::Player.or(R::Planeswalker)),
+                to: target_filtered(R::OpponentPlayer.or(R::Planeswalker)),
                 amount: mountains(),
             },
             Effect::DealDamage {

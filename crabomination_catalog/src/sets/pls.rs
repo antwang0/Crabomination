@@ -656,7 +656,7 @@ pub fn gerrards_command() -> CardDefinition {
     )
 }
 
-/// Hobble — {2}{W} Aura. Pins a creature down and cantrips.
+/// Hobble — {2}{W} Aura. Draws a card; the creature can't attack, nor block if it's black.
 pub fn hobble() -> CardDefinition {
     CardDefinition {
         subtypes: Subtypes {
@@ -667,6 +667,11 @@ pub fn hobble() -> CardDefinition {
         triggered_abilities: vec![etb(draw(1))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::CantAttack],
+            conditional: vec![crate::card::ConditionalEquipBonus {
+                host_filter: R::HasColor(crate::mana::Color::Black),
+                keywords: vec![Keyword::CantBlock],
+                ..Default::default()
+            }],
             ..Default::default()
         }),
         ..enchantment("Hobble", cost(&[generic(2), w()]))

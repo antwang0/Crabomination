@@ -179,8 +179,8 @@ pub fn mnemonic_nexus() -> CardDefinition {
 // ── Red ──────────────────────────────────────────────────────────────────────
 
 /// Flash Conscription — {5}{R} Instant. Untap target creature and gain control
-/// of it until end of turn; it gains haste. If {W} was spent, it also gains
-/// lifelink until end of turn.
+/// of it until end of turn; it gains haste. If {W} was spent, until end of
+/// turn you gain what it deals in combat (a trigger, not lifelink).
 pub fn flash_conscription() -> CardDefinition {
     CardDefinition {
         name: "Flash Conscription",
@@ -206,9 +206,12 @@ pub fn flash_conscription() -> CardDefinition {
                     color: Color::White,
                     at_least: 1,
                 },
-                then: Box::new(Effect::GrantKeyword {
+                then: Box::new(Effect::GrantTriggeredAbility {
                     what: Selector::Target(0),
-                    keyword: Keyword::Lifelink,
+                    trigger: Box::new(TriggeredAbility {
+                        event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
+                        effect: Effect::GainLife { who: Selector::You, amount: Value::TriggerEventAmount },
+                    }),
                     duration: Duration::EndOfTurn,
                 }),
                 else_: Box::new(Effect::Noop),

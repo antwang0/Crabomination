@@ -3975,14 +3975,13 @@ pub fn mobilized_district() -> CardDefinition {
 }
 
 /// Rescuer Sphinx — {2}{U}{U} 3/2 flying Sphinx. As it enters, you may return a
-/// nonland permanent you control to its owner's hand; if you do, it gets a
-/// +1/+1 counter. (Modeled as a reflexive ETB rather than an as-enters
-/// replacement, so the counter lands just after it enters.)
+/// nonland permanent you control to its owner's hand; if you do, it enters with
+/// a +1/+1 counter (CR 614.12: no trigger to answer).
 pub fn rescuer_sphinx() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         // Untargeted, and offered only with something to return ("if you do").
-        triggered_abilities: vec![etb({
+        as_enters_effect: Some({
             let returnable = || Selector::EachPermanent(R::Nonland.and(R::ControlledByYou).and(R::OtherThanSource));
             Effect::MayDo {
                 description: "Return a nonland permanent you control to its owner's hand?".into(),
@@ -4006,7 +4005,7 @@ pub fn rescuer_sphinx() -> CardDefinition {
                     else_: Box::new(Effect::Noop),
                 }),
             }
-        })],
+        }),
         ..vanilla(
             "Rescuer Sphinx",
             cost(&[generic(2), u(), u()]),

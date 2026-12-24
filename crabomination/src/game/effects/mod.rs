@@ -3272,6 +3272,11 @@ impl GameState {
                     def.keywords.push(kw.clone());
                 }
             }
+            for ty in &mode.creature_types {
+                if !def.subtypes.creature_types.contains(ty) {
+                    def.subtypes.creature_types.push(*ty);
+                }
+            }
             // The choice is a replacement, not a pump — the printed base is
             // now the chosen P/T, so clear any leftover mode marker.
             def.enters_as_choice = None;
@@ -11293,6 +11298,8 @@ impl GameState {
                     picks = ids;
                 }
                 self.clear_answer_log();
+                let mark = events.len();
+                let pool = self.black_and_red_in_pool(p);
                 let paid = pay
                     && match cost {
                         CumulativeUpkeepCost::GraveyardCardsToBottom(_) => {
@@ -11310,7 +11317,8 @@ impl GameState {
                         _ => self.pay_cumulative_upkeep(id, p, cost, n, &picks, events),
                     };
                 if paid {
-                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: p });
+                    let black_or_red = self.black_and_red_spent(p, pool, &events[mark..]);
+                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: p, black_or_red });
                 } else {
                     self.cumulative_upkeep_unpaid(id, p, events, true);
                 }
@@ -11862,11 +11870,20 @@ impl GameState {
                         use rand::RngExt;
                         let had = self.players[p].hand.len();
                         for _ in 0..n {
-                            let len = self.players[p].hand.len();
+                            // Hanabi Blast — a spell already sent back to hand is one of the cards.
+                            let back = self.return_resolving_spell_to_hand && p == ctx.controller;
+                            let len = self.players[p].hand.len() + usize::from(back);
                             if len == 0 {
                                 break;
                             }
                             let idx = self.rng.draw().random_range(0..len);
+                            if idx == self.players[p].hand.len() {
+                                self.return_resolving_spell_to_hand = false;
+                                if let Some(card_id) = ctx.source {
+                                    events.push(GameEvent::CardDiscarded { player: p, card_id });
+                                }
+                                continue;
+                            }
                             let cid = self.players[p].hand[idx].id;
                             self.discard_card(p, cid, events);
                         }
@@ -12667,16 +12684,21 @@ impl GameState {
                     .collect();
                 // Snapshot first, so a keyword granted in this pass doesn't
                 // widen the shared set mid-sweep.
-                let shared: Vec<crate::card::Keyword> = keywords
-                    .iter()
-                    .filter(|kw| {
-                        mine.iter().any(|id| {
-                            self.computed_permanent(*id)
-                                .is_some_and(|cp| cp.keywords().contains(kw))
+                let mut shared: Vec<crate::card::Keyword> = Vec::new();
+                for id in &mine {
+                    let Some(cp) = self.computed_permanent(*id) else { continue };
+                    // "Landwalk" and "protection" name a family; every other entry is itself.
+                    shared.extend(cp.keywords().iter().filter(|k| {
+                        keywords.iter().any(|w| match w {
+                            crate::card::Keyword::Landwalk(_) | crate::card::Keyword::ProtectionFromEverything => {
+                                k.answers_listed(w)
+                            }
+                            _ => k == &w,
                         })
-                    })
-                    .cloned()
-                    .collect();
+                    }).cloned());
+                }
+                shared.sort_by_key(|k| keywords.iter().position(|w| k.answers_listed(w)));
+                shared.dedup();
                 for id in mine {
                     for kw in &shared {
                         self.grant_keyword_eot(id, kw.clone());
@@ -20516,6 +20538,26 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::SpellBecomesCreature { what, colors, creature_types, keywords, power, toughness } => {
+                for ent in self.resolve_selector(what, ctx) {
+                    let Some(cid) = ent.as_card_id() else { continue };
+                    for it in self.stack.iter_mut() {
+                        if let StackItem::Spell { card, .. } = it
+                            && card.id == cid
+                        {
+                            let mut hues = card.definition.printed_colors();
+                            hues.extend(colors.iter().copied());
+                            let def = card.definition_make_mut();
+                            def.color_indicator = hues;
+                            def.subtypes.creature_types.extend(creature_types.iter().copied());
+                            def.keywords.extend(keywords.iter().cloned());
+                            (def.power, def.toughness) = (*power, *toughness);
+                        }
+                    }
+                }
+                Ok(())
+            }
+
             Effect::SpellReturnsToHandOnResolve { what } => {
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_card_id() else { continue };
@@ -25933,13 +25975,13 @@ impl GameState {
                 self.register_played_this_way(what, body, ctx);
                 Ok(())
             }
-            Effect::GrantNextMatchingSpellDiscountThisTurn { filter, amount } => {
-                self.grant_next_matching_spell_discount(ctx.controller, filter, *amount);
+            Effect::GrantNextMatchingSpellDiscountThisTurn { filter, amount, lasting } => {
+                self.grant_next_matching_spell_discount(ctx.controller, filter, *amount, *lasting);
                 Ok(())
             }
             Effect::GrantNextMatchingSpellUndauntedThisTurn { filter } => {
                 let opponents = self.evaluate_value(&crate::effect::Value::OpponentCount, ctx).max(0) as u32;
-                self.grant_next_matching_spell_discount(ctx.controller, filter, opponents);
+                self.grant_next_matching_spell_discount(ctx.controller, filter, opponents, false);
                 Ok(())
             }
             Effect::SpellsCostMoreThisTurn { who, amount } => {
@@ -35676,7 +35718,16 @@ impl GameState {
             Effect::ShieldTeamDealing { amount, to } => self.shield_team_dealing(amount, to, ctx),
             Effect::BearYourCreaturesDamage { what } => self.bear_your_creatures_damage(what, ctx),
             Effect::NoteCountersBefore { kind } => self.note_counters_before(*kind),
-            Effect::RemoveNewCountersAtNextCleanup { kind } => self.remove_new_counters_at_next_cleanup(*kind, ctx),
+            Effect::RemoveNewCountersAtNextCleanup { kind } => {
+                self.remove_new_counters_at(crate::game::types::DelayedKind::NextCleanupStep, *kind, ctx)
+            }
+            Effect::RemoveNewCountersAtNextEndStep { kind } => {
+                self.remove_new_counters_at(crate::game::types::DelayedKind::NextEndStep, *kind, ctx)
+            }
+            Effect::ShieldYouFromGroundAttackersThisTurn => self.shield_you_from_ground_attackers(ctx),
+            Effect::PreventNextFromChosenSourceTo { what, amount, reflect_color } => {
+                self.prevent_next_from_chosen_source_to(what, amount.as_ref(), *reflect_color, ctx, effect)
+            }
             Effect::EachPlayerExilesPermanentsOrHand { count } => {
                 self.each_player_exiles_permanents_or_hand(count, ctx, events, effect)
             }

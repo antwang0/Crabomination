@@ -1632,6 +1632,9 @@ pub struct TurnRegistries {
     /// turn"). Cleared at the turn boundary.
     #[serde(default)]
     pub(crate) damage_by_source_this_turn: Vec<(CardId, u32)>,
+    /// Permanents sacrificed this turn (`R::SacrificedThisTurn`).
+    #[serde(default)]
+    pub(crate) sacrificed_this_turn: Vec<CardId>,
     /// `(seat, damage)` dealt to each player by artifact sources this turn
     /// (Reverse Polarity). Cleared at cleanup.
     #[serde(default)]
@@ -7323,6 +7326,13 @@ impl GameState {
         self.battlefield.iter().any(|c| c.attached_to == Some(id) && self.evaluate_requirement_on_card(filter, c, viewer))
     }
 
+    /// `c` is attached to a permanent matching `filter` (`R::AttachedToMatching`).
+    pub(crate) fn attached_to_matching(&self, c: &crate::card::CardInstance, filter: &crate::card::SelectionRequirement, viewer: usize) -> bool {
+        c.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| {
+            self.evaluate_requirement_static(filter, &Target::Permanent(h.id), viewer, None)
+        })
+    }
+
     /// Number of Equipment currently attached to permanent `id` (CR 301.5).
     /// The single source of truth for equipped-state checks — `IsEquipped`,
     /// `EquippedByAtLeast`, `SourceIsEquipped`, and the per-Equipment CDA all
@@ -12544,6 +12554,7 @@ impl GameState {
                         kind.creature && c.chosen_number == Some(kind.mana_value)
                     }
                     StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => kind.creature,
+                    StaticEffect::MaySpendManaAsAnyColorForCaseSpells => kind.case,
                     StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => kind.planeswalker,
                     _ => false,
                 })
@@ -12566,6 +12577,7 @@ impl GameState {
                     mine && kind.creature && c.chosen_number == Some(kind.mana_value)
                 }
                 StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => mine && kind.creature,
+                StaticEffect::MaySpendManaAsAnyColorForCaseSpells => mine && kind.case,
                 StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => mine && kind.planeswalker,
                 _ => false,
             })
@@ -12614,7 +12626,8 @@ impl GameState {
             | StaticEffect::MaySpendManaAsAnyColorForNamedSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
-            | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => mine,
+            | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells
+            | StaticEffect::MaySpendManaAsAnyColorForCaseSpells => mine,
             _ => false,
         })
     }
@@ -26192,6 +26205,7 @@ impl GameState {
                         )
                     });
                     if let Some(pl) = self.players.get_mut(*who) {
+                        self.turn.sacrificed_this_turn.push(*card_id);
                         pl.permanents_sacrificed_this_turn =
                             pl.permanents_sacrificed_this_turn.saturating_add(1);
                         if was_artifact {
@@ -33667,6 +33681,7 @@ impl GameState {
     /// snapshot cache (tokens are already gone from every zone).
     pub(crate) fn event_amount_for(&self, ev: &GameEvent) -> u32 {
         match ev {
+            GameEvent::CumulativeUpkeepPaid { black_or_red, .. } => *black_or_red,
             // `printed_cmc`, not `cost.cmc()`: a hot arm, and the answer depends only
             // on the definition (PERF `(-348)`).
             // A sacrifice reads the same: "with lesser mana value" than the
@@ -36071,6 +36086,7 @@ fn static_effect_to_effects(
             | StaticEffect::MaySpendManaAsAnyColorForNamedSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells
+            | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::SpellsTargetingThisCostMore { .. }
             | StaticEffect::OpponentsCantTurnFaceUpOnYourTurn
@@ -37342,7 +37358,7 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
     use SelectionRequirement as R;
     match req {
         R::IsModified => 1,
-        R::IsEquipped | R::EquippedByAtLeast(_) | R::EquippedByMatching(_) | R::AttachedByMatching(_) => 2,
+        R::IsEquipped | R::EquippedByAtLeast(_) | R::EquippedByMatching(_) | R::AttachedByMatching(_) | R::AttachedToMatching(_) => 2,
         R::IsAttacking | R::IsAttackingYou | R::IsAttackingYouOrYourPlaneswalker | R::IsAttackingAnOpponent | R::IsAttackingOpponentPlayer | R::IsAttackingBattle | R::IsAttackingChosenPlayerOfSource | R::IsAttackingTriggerPlayer => 4,
         // Leaves that read other live state or the source (a blocker, an enchanted
         // creature, the commander designation, the source's choice). None is

@@ -52,8 +52,6 @@ fn opponent_attacked() -> EventSpec {
     EventSpec::new(EventKind::Attacks, EventScope::OpponentOfYoursAttacked)
 }
 
-/// A goad renewed at each beginning of combat on the attached creature —
-/// the "equipped / enchanted creature is goaded" static, approximated.
 fn your_end_step() -> EventSpec {
     EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::ActivePlayer)
 }
