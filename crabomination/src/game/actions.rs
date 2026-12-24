@@ -20920,6 +20920,20 @@ impl GameState {
     }
 
 
+    /// Narrow `s` to its abilities without a mana cost, `false` with none. A filter
+    /// source paying for a filter source stops there: each retried the whole rest of
+    /// the board, factorial in its Signets.
+    fn taps_for_free(&self, s: &mut ManaSourceInfo) -> bool {
+        let Some(c) = self.source_card(s) else { return false };
+        let free = |i: usize| c.definition.activated_abilities.get(i).is_some_and(|a| a.mana_cost.symbols.is_empty());
+        let mut colors = crate::mana::ColorSet::empty();
+        for col in s.colors.iter().filter(|col| free(s.color_idx[color_index(*col)])) {
+            colors.insert(col);
+        }
+        s.colors = colors;
+        free(s.first_idx) && self.mana_source_tax(s.id) == 0
+    }
+
     /// `activate_ability_into` for a mana source the auto-tapper picked. A
     /// source whose ability costs mana (or is granted, so unread here) is
     /// marked as paying (`mana_sources_paying`) so its own cost's auto-tap
@@ -20955,7 +20969,8 @@ impl GameState {
         let costly = self
             .battlefield_find(id)
             .and_then(|c| c.definition.activated_abilities.get(idx))
-            .is_none_or(|a| !a.mana_cost.symbols.is_empty());
+            .is_none_or(|a| !a.mana_cost.symbols.is_empty())
+            || self.mana_source_tax(id) > 0;
         if !costly {
             return self.activate_ability_into(id, idx, None, Vec::new(), x_value, None, events);
         }
@@ -21220,6 +21235,9 @@ impl GameState {
         }
         if !self.mana_sources_paying.is_empty() {
             sources.0.retain(|s| !self.mana_sources_paying.contains(&s.id));
+            if weighs && self.mana_sources_paying.len() >= 2 {
+                sources.0.retain_mut(|s| self.taps_for_free(s));
+            }
         }
 
         // Converge (`diverse`): colors already certain to be spent — the
@@ -21294,7 +21312,8 @@ impl GameState {
                     let costly = self
                         .source_card(s)
                         .and_then(|c| c.definition.activated_abilities.get(idx))
-                        .is_some_and(|a| !a.mana_cost.symbols.is_empty());
+                        .is_some_and(|a| !a.mana_cost.symbols.is_empty())
+                        || weighs && self.mana_source_tax(s.id) > 0;
                     // What it makes past what is owed, and never a dry one (a
                     // Cradle with no creatures).
                     let waste = if weighs {
@@ -25983,20 +26002,8 @@ impl GameState {
         // Skyseer's Chariot — abilities of sources with the named card name
         // cost {N} more. A non-mana ability reads it in `nonmana_activation_tax`
         // below; a mana ability here, behind the mana-static lane.
-        if ability_is_mana
-            && self.board_has_mana_static()
-            && let Some(name) = self.battlefield_find(card_id).map(|c| c.battlefield_name())
-        {
-            let tax: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::NamedSourcesActivationTax { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
+        if ability_is_mana {
+            let tax = self.mana_source_tax(card_id);
             if tax > 0 {
                 effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
             }
