@@ -734,6 +734,7 @@ fn project_player(
         poison_loss_threshold: state.poison_loss_threshold(player_seat),
         energy: player.energy,
         experience: player.experience,
+        tickets: player.tickets,
         speed: player.speed,
         at_max_speed: player.speed >= 4,
         noncombat_damage_bonus: state.noncombat_damage_bonus_of_seat(player_seat),
@@ -1586,6 +1587,19 @@ fn project_permanent(
         base_power: card.definition.base_power(),
         base_toughness: card.definition.base_toughness(),
         pt_shares: Vec::new(),
+        stickers: card
+            .stickers
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(card.borrowed_stickers.iter().copied())
+            .map(crate::sticker::sticker_label)
+            .collect(),
+        unstickered_name: card
+            .definition
+            .unstickered
+            .as_ref()
+            .filter(|(under, _)| under.name != card.definition.name)
+            .map(|(under, _)| under.name.to_string()),
         keywords: cp
             .map(|c| c.keywords().to_vec())
             .unwrap_or_else(|| card.definition.keywords.clone()),

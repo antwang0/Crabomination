@@ -4708,6 +4708,14 @@ pub enum StaticEffect {
     /// (Abandoned Sarcophagus; Haakon's Knights): a graveyard-cast grant for
     /// `filter`, on any turn, with no budget. Read by `graveyard_cast_type_available`.
     CastFromGraveyardMatching { filter: SelectionRequirement },
+    /// CR 123.7 — has the abilities of ability stickers elsewhere:
+    /// `equipped` gives its host those on this Equipment (Pin Collection),
+    /// else this has those on other permanents its controller owns and on
+    /// cards in their graveyard (Clandestine Chameleon). `game/stickers.rs`.
+    BorrowsAbilityStickers { equipped: bool },
+    /// Creature spells you cast have sticker kicker {`generic`} (CR 702.33h):
+    /// paid, you get {TK} and may put a sticker on the spell (Wicker Picker).
+    CreatureSpellsHaveStickerKicker { generic: u32 },
     /// "You may cast this card from your graveyard" (Hogaak, Arisen
     /// Necropolis): the card's own permission, read off the graveyard card by
     /// `graveyard_cast_type_available` — any turn, no budget, no rider.

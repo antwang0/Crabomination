@@ -99,9 +99,11 @@ impl GameState {
     }
 
     /// CR 706.6 — Monitor Monitor's paid reroll of a low die `player` rolled,
-    /// once each turn per Monitor (headless: a face in the bottom third).
+    /// once each turn per Monitor. A person is asked die by die; any other seat
+    /// rerolls a face in the bottom third.
     pub(crate) fn paid_die_reroll(&mut self, player: usize, sides: u8, face: u8) -> u8 {
-        if u32::from(face) * 3 > u32::from(sides) {
+        let low = u32::from(face) * 3 <= u32::from(sides);
+        if !low && !self.poses_to_person(player) {
             return face;
         }
         let slot = crate::game::DONE_THIS_TURN_SLOT;
@@ -116,6 +118,10 @@ impl GameState {
                 .flatten()
         });
         let Some((id, generic)) = monitor else { return face };
+        let prompt = format!("You rolled a {face} on a d{sides}: pay {{{generic}}} to reroll it?");
+        if !self.person_says(player, Some(id), prompt, crate::decision::OptionalKind::default()).unwrap_or(low) {
+            return face;
+        }
         if !self.pay_generic(player, generic) {
             return face;
         }

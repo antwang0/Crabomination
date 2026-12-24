@@ -988,6 +988,9 @@ impl GameState {
                 if self.granted_offspring_beside_own(caster, &c.definition).is_some() {
                     opts.push(crate::card::GRANTED_OFFSPRING_OPTION);
                 }
+                if self.granted_sticker_kicker(caster, &c.definition).is_some() {
+                    opts.push(crate::card::GRANTED_STICKER_KICKER_OPTION);
+                }
                 (!opts.is_empty()).then(|| {
                     (c.id, opts, c.definition.effect.requires_target(), c.definition.effect.clone())
                 })

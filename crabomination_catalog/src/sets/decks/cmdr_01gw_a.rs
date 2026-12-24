@@ -50,9 +50,11 @@ pub fn the_ruinous_wrecking_crew() -> CardDefinition {
 }
 
 /// Wee Champion — {R} 0/1 Minotaur Child Guest. Whenever you place a sticker,
-/// it gets +1/+1 until end of turn (an art sticker's counter never comes up:
-/// only name stickers exist, CR 123.6).
+/// it gets +1/+1 until end of turn; for an art sticker, a +1/+1 counter instead.
 pub fn wee_champion() -> CardDefinition {
+    use crate::sticker::StickerKinds;
+    let placed =
+        |kinds| EventSpec::new(EventKind::Performed(KeywordAct::StickerPlaced(kinds)), EventScope::YourControl);
     CardDefinition {
         name: "Wee Champion",
         cost: cost(&[r()]),
@@ -64,12 +66,19 @@ pub fn wee_champion() -> CardDefinition {
         power: 0,
         toughness: 1,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Performed(KeywordAct::StickerPlaced), EventScope::YourControl),
+            event: placed(StickerKinds::NAME.or(StickerKinds::ABILITY).or(StickerKinds::PT)),
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::ONE,
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
+            },
+        }, TriggeredAbility {
+            event: placed(StickerKinds::ART),
+            effect: Effect::AddCounter {
+                what: Selector::This,
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
             },
         }],
         ..Default::default()

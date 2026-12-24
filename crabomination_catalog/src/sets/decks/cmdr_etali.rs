@@ -1580,7 +1580,7 @@ pub fn hexing_squelcher() -> CardDefinition {
 /// enters, you may put a name sticker on it. Add {R} for each unique vowel on
 /// that sticker. (The vowels are A, E, I, O, U, and Y.)
 ///
-/// `Effect::PutNameSticker` (CR 123.3/123.6): the ballot is the controller's
+/// `Effect::PutSticker` (CR 123.3/123.6): the ballot is the controller's
 /// unused name stickers off their three Unfinity sheets, richest first, plus
 /// "No sticker"; then where the word goes (the blank first, "Guacamole
 /// Goblin"). The sticker stays taken while the card is in a public zone. The
@@ -1588,7 +1588,11 @@ pub fn hexing_squelcher() -> CardDefinition {
 pub fn blank_goblin() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::PutNameSticker { what: Selector::This, optional: true },
+            Effect::PutSticker(Box::new(crate::effect::StickerPut {
+                on: Selector::This,
+                kinds: crate::sticker::StickerKinds::NAME,
+                ..Default::default()
+            })),
             Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::OfColor(Color::Red, Value::NameStickerUniqueVowels),

@@ -40,6 +40,7 @@ REVIEWED = {
     "has_entry_cost": CARD,
     "off_battlefield_pt": CARD,
     "card_off_battlefield_gains_land_type": LAYER4,
+    "on_left_battlefield": LAYER4,  # Titania's Song
     "off_battlefield_card_type_adds": LAYER4,
     "off_battlefield_type_grants": LAYER4,
     "sync_enchanted_control": LAYER4,

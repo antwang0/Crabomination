@@ -12,6 +12,7 @@ use crate::effect::{
     Duration, Effect, PlayerRef, Selector, Value, ZoneDest,
     shortcut::{draw, etb, target_filtered},
 };
+use crabomination_base::tokens::clown_robot_token;
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
 /// An Attraction: an artifact with no mana cost that only ever enters from the
@@ -49,21 +50,6 @@ fn balloon_token() -> TokenDefinition {
     }
 }
 
-fn clown_robot_token() -> TokenDefinition {
-    TokenDefinition {
-        name: "Clown Robot".into(),
-        power: 1,
-        toughness: 1,
-        colors: vec![Color::White],
-        card_types: vec![CardType::Artifact, CardType::Creature],
-        subtypes: Subtypes {
-            creature_types: vec![CreatureType::Clown, CreatureType::Robot],
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
 // ── Attractions ─────────────────────────────────────────────────────────────
 
 /// Balloon Stand — Visit: make a flying Balloon, or sacrifice one to grant
@@ -91,6 +77,12 @@ pub fn balloon_stand() -> CardDefinition {
             },
         ]),
     )
+}
+
+/// Costume Shop — Visit: you may put a sticker on a nonland permanent you own
+/// (CR 123.3).
+pub fn costume_shop() -> CardDefinition {
+    attraction("Costume Shop", &[2, 3, 6], Effect::PutSticker(Box::default()))
 }
 
 /// Pick-a-Beeble — Visit: roll a d6, put that many luck counters on it and

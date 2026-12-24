@@ -2002,6 +2002,7 @@ impl GameState {
         // Serpents need two.
         {
             let mut spent: Vec<CardId> = Vec::new();
+            let mut costs: Vec<(CardId, crate::card::SelectionRequirement, u32)> = Vec::new();
             for atk in &attacks {
                 // The `collect` only ends the keyword borrow before `&mut
                 // self`; almost no attacker has the keyword and an empty
@@ -2023,22 +2024,10 @@ impl GameState {
                         })
                         .collect()
                 };
-                for f in filters {
-                    let pick = self.battlefield.iter().find(|c| {
-                        c.controller == p
-                            && !spent.contains(&c.id)
-                            && self.evaluate_requirement_static(
-                                &f,
-                                &crate::game::types::Target::Permanent(c.id),
-                                p,
-                                Some(atk.attacker),
-                            )
-                    });
-                    match pick {
-                        Some(c) => spent.push(c.id),
-                        None => return Err(GameError::CannotAttack(atk.attacker)),
-                    }
-                }
+                costs.extend(filters.into_iter().map(|f| (atk.attacker, f, 1)));
+            }
+            for (attacker, f, n) in costs {
+                self.pick_attack_cost(p, attacker, &f, n, "Return which permanent to attack?", &mut spent)?;
             }
             let mut events = Vec::new();
             let ctx = crate::game::effects::EffectContext::for_ability(CardId(0), p, None);
@@ -2058,6 +2047,7 @@ impl GameState {
         // Islands.
         {
             let mut spent: Vec<CardId> = Vec::new();
+            let mut owed: Vec<(CardId, crate::card::SelectionRequirement, u32)> = Vec::new();
             for atk in &attacks {
                 let costs: Vec<(crate::card::SelectionRequirement, u32)> = if !computed_kw(
                     atk.attacker,
@@ -2075,24 +2065,10 @@ impl GameState {
                         })
                         .collect()
                 };
-                for (f, n) in costs {
-                    for _ in 0..n {
-                        let pick = self.battlefield.iter().find(|c| {
-                            c.controller == p
-                                && !spent.contains(&c.id)
-                                && self.evaluate_requirement_static(
-                                    &f,
-                                    &crate::game::types::Target::Permanent(c.id),
-                                    p,
-                                    Some(atk.attacker),
-                                )
-                        });
-                        match pick {
-                            Some(c) => spent.push(c.id),
-                            None => return Err(GameError::CannotAttack(atk.attacker)),
-                        }
-                    }
-                }
+                owed.extend(costs.into_iter().map(|(f, n)| (atk.attacker, f, n)));
+            }
+            for (attacker, f, n) in owed {
+                self.pick_attack_cost(p, attacker, &f, n, "Sacrifice which permanents to attack?", &mut spent)?;
             }
             let mut events = Vec::new();
             self.sacrifice_group(spent, p, &mut events);

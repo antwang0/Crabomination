@@ -1156,6 +1156,11 @@ impl PaymentWalk<'_> {
     }
 }
 
+/// Does activating `a` tap other permanents?
+fn taps_helpers(a: &crate::effect::ActivatedAbility) -> bool {
+    a.tap_permanents_cost.is_some() || a.tap_others_cost.is_some() || a.tap_other_filter.is_some() || a.tap_n_filter.is_some()
+}
+
 /// What `pool` still lacks to pay `cost`: per-colour pips (WUBRG) and
 /// generic mana. Hybrid pips count against their first colour, Phyrexian
 /// ones are left to life, `{C}` short of colorless is counted as generic.
@@ -10234,6 +10239,14 @@ impl GameState {
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, true, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
+        // CR 601.2b / 601.2h — the aftermath half's own additional cost
+        // (Finish's sacrifice), kept in the card's graveyard-cast slot.
+        let mut extra = flashback_additional_costs(&self.players[p].graveyard[pos].definition, x_value.unwrap_or(0));
+        let named = target.iter().count() + additional_targets.len();
+        self.settle_additional_costs(p, &mut extra, x_value, named);
+        if !self.additional_costs_payable(p, &extra) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         let forced_only = self.players[p].manual_mana;
         // The aftermath half is an instant or sorcery cast from the graveyard.
         let kind = crate::mana::SpellKind {
@@ -10257,6 +10270,9 @@ impl GameState {
         card.cast_from_hand = false;
         card.split_cast = Some(1);
         let mut events = receipt.auto_events;
+        if !extra.is_empty() {
+            self.pay_cast_costs(p, &mut card, &extra, (None, None), &mut events);
+        }
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
         self.note_left_graveyard(p, card_id, &mut events);
         self.finalize_cast(
@@ -11315,11 +11331,13 @@ impl GameState {
             Vec::new()
         } else {
             let beside = self.granted_offspring_beside_own(p, &card.definition).is_some();
+            let sticker = self.granted_sticker_kicker(p, &card.definition).is_some();
             std::mem::take(&mut self.cast_kicker_options)
                 .into_iter()
                 .filter(|i| {
                     (*i as usize) < card.definition.kicker_options.len()
                         || (beside && *i == crate::card::GRANTED_OFFSPRING_OPTION)
+                        || (sticker && *i == crate::card::GRANTED_STICKER_KICKER_OPTION)
                 })
                 .collect()
         };
@@ -11972,6 +11990,11 @@ impl GameState {
             && let Some(off) = self.granted_offspring_beside_own(p, &card.definition)
         {
             cost.symbols.extend(off.symbols);
+        }
+        if card.kicked_options.contains(&crate::card::GRANTED_STICKER_KICKER_OPTION)
+            && let Some(k) = self.granted_sticker_kicker(p, &card.definition)
+        {
+            cost.symbols.extend(k.symbols);
         }
         // …and each chosen "and/or" kicker option (the Volver cycle).
         for i in &card.kicked_options {
@@ -12829,15 +12852,19 @@ impl GameState {
             .map(|c| (c.id, c.definition.cost.cmc()))
             .collect();
         gy.sort_by_key(|&(_, mv)| mv);
-        let mut acc = 0u32;
-        let mut to_exile = Vec::new();
-        for (id, mv) in gy {
-            if acc >= amount {
-                break;
-            }
-            acc += mv;
-            to_exile.push(id);
-        }
+        let ids: Vec<CardId> = gy.iter().map(|&(id, _)| id).collect();
+        let prompt = format!("Exile cards with total mana value {amount} or more");
+        let picked = self.person_picks(p, None, prompt, &ids, (0, ids.len()), PickValue::Cost);
+        let total = |ids: &[CardId]| gy.iter().filter(|(id, _)| ids.contains(id)).map(|(_, mv)| mv).sum::<u32>();
+        let to_exile = picked.filter(|ids| total(ids) >= amount).unwrap_or_else(|| {
+            let mut acc = 0u32;
+            let short = |&&(_, mv): &&(CardId, u32)| {
+                let more = acc < amount;
+                acc += mv;
+                more
+            };
+            gy.iter().take_while(short).map(|&(id, _)| id).collect()
+        });
         for id in to_exile {
             if let Some(card) = Self::take_card(&mut self.players[p].graveyard, id) {
                 self.exile.push(card);
@@ -12940,6 +12967,10 @@ impl GameState {
                     // (tokens first, then lowest mana value, then lowest power)
                     // for any remainder. The first sacrifice's power becomes
                     // the spell's X.
+                    if chosen_override.is_none() {
+                        let ids = self.permanents_for_cost(p, filter, true);
+                        chosen_override = self.person_pays_with(p, "Sacrifice which to pay the cost?", &ids, *count);
+                    }
                     let chosen: Vec<SacrificeSnapshot> = {
                         let mut picked: Vec<&crate::card::CardInstance> = Vec::new();
                         if let Some(ids) = chosen_override.take() {
@@ -13065,6 +13096,11 @@ impl GameState {
                         filter.as_ref().is_none_or(|f| g.evaluate_requirement_on_card(f, c, p))
                     };
                     let mut chosen_ids: Vec<CardId> = Vec::new();
+                    if discard_override.is_none() {
+                        let ids: Vec<CardId> =
+                            self.players[p].hand.iter().filter(|c| matches(self, c)).map(|c| c.id).collect();
+                        discard_override = self.person_pays_with(p, "Discard which to pay the cost?", &ids, *count);
+                    }
                     if let Some(ids) = discard_override.take() {
                         for id in ids {
                             if chosen_ids.len() >= *count as usize {
@@ -13105,8 +13141,11 @@ impl GameState {
                         })
                         .collect();
                     cands.sort_by_key(|c| (!c.tapped, c.definition.cost.cmc()));
-                    let ids: Vec<CardId> =
-                        cands.iter().take(*count as usize).map(|c| c.id).collect();
+                    let mut ids: Vec<CardId> = cands.iter().map(|c| c.id).collect();
+                    if let Some(picked) = self.person_pays_with(p, "Return which to pay the cost?", &ids, *count) {
+                        ids = picked;
+                    }
+                    ids.truncate(*count as usize);
                     for id in ids {
                         let ctx = EffectContext::for_spell(p, None, 0, 0);
                         self.move_card_to(
@@ -13143,6 +13182,10 @@ impl GameState {
                         .map(|c| (c.id, c.definition.cost.cmc()))
                         .collect();
                     picks.sort_by_key(|(_, mv)| *mv);
+                    let ids: Vec<CardId> = picks.iter().map(|(id, _)| *id).collect();
+                    if let Some(picked) = self.person_pays_with(p, "Exile which to pay the cost?", &ids, *count) {
+                        picks.sort_by_key(|(id, _)| picked.iter().position(|x| x == id).unwrap_or(usize::MAX));
+                    }
                     for (i, (id, mv)) in picks.into_iter().take(*count as usize).enumerate() {
                         if let Some(card) = Self::take_card(&mut self.players[p].graveyard, id) {
                             self.exile.push(card);
@@ -13216,12 +13259,16 @@ impl GameState {
                 A::ProcessExile => {
                     // Auto-pick the lowest-MV opponent-owned exile card and
                     // process it into its owner's graveyard.
-                    let pick = self
+                    let mut theirs: Vec<(u32, CardId)> = self
                         .exile
                         .iter()
                         .filter(|c| !self.same_team(c.owner, p))
-                        .min_by_key(|c| c.definition.cost.cmc())
-                        .map(|c| c.id);
+                        .map(|c| (c.definition.cost.cmc(), c.id))
+                        .collect();
+                    theirs.sort_by_key(|(mv, _)| *mv);
+                    let ids: Vec<CardId> = theirs.into_iter().map(|(_, id)| id).collect();
+                    let asked = self.person_pays_with(p, "Process which exiled card?", &ids, 1);
+                    let pick = asked.unwrap_or(ids).first().copied();
                     if let Some(id) = pick
                         && let Some(card) = self.take_from_exile(id)
                     {
@@ -13281,6 +13328,10 @@ impl GameState {
                     // Honor the caster's explicit pick(s) when present; auto-pick
                     // the cheapest matches (tokens first, then lowest MV).
                     let mut picked: Vec<CardId> = Vec::new();
+                    if chosen_override.is_none() {
+                        let ids = self.permanents_for_cost(p, filter, false);
+                        chosen_override = self.person_pays_with(p, "Exile which to pay the cost?", &ids, *count);
+                    }
                     if let Some(ids) = chosen_override.take() {
                         for id in ids {
                             if picked.len() >= *count as usize {
@@ -13323,19 +13374,20 @@ impl GameState {
                     }
                 }
                 A::BeholdAndExile { filter } => {
-                    let from_hand = self.players[p]
+                    let mut hand: Vec<&crate::card::CardInstance> = self.players[p]
                         .hand
                         .iter()
                         .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
-                        .min_by_key(|c| c.definition.cost.cmc())
-                        .map(|c| c.id);
-                    let pick = from_hand.or_else(|| {
-                        self.battlefield
-                            .iter()
-                            .filter(|c| c.controller == p && self.evaluate_requirement_static_on(filter, c, p, None))
-                            .min_by_key(|c| (!c.is_token, c.definition.cost.cmc()))
-                            .map(|c| c.id)
-                    });
+                        .collect();
+                    hand.sort_by_key(|c| c.definition.cost.cmc());
+                    let mut board: Vec<&crate::card::CardInstance> = self
+                        .battlefield
+                        .iter()
+                        .filter(|c| c.controller == p && self.evaluate_requirement_static_on(filter, c, p, None))
+                        .collect();
+                    board.sort_by_key(|c| (!c.is_token, c.definition.cost.cmc()));
+                    let ids = hand.into_iter().chain(board).map(|c| c.id).collect();
+                    let pick = self.pays_with(p, "Behold and exile which?", ids, 1).first().copied();
                     if let Some(id) = pick {
                         let ctx = EffectContext::for_spell(p, None, 0, 0);
                         self.move_card_to(id, &crate::effect::ZoneDest::Exile, &ctx, &mut events);
@@ -13501,7 +13553,8 @@ impl GameState {
                         .filter(|c| c.controller == p && self.computed_is_creature(c))
                         .collect();
                     cands.sort_by_key(|c| (c.toughness() <= *n as i32, c.definition.cost.cmc()));
-                    if let Some(id) = cands.first().map(|c| c.id) {
+                    let ids = cands.iter().map(|c| c.id).collect();
+                    if let Some(id) = self.pays_with(p, "Blight which creature?", ids, 1).first().copied() {
                         let ctx = crate::game::effects::EffectContext::for_spell(p, None, 0, 0);
                         if let Ok(mut evs) = self.resolve_effect(
                             &Effect::AddCounter {
@@ -13519,21 +13572,22 @@ impl GameState {
                     self.drain_creature_counters(p, *count, &mut events);
                 }
                 A::BlightX => {
-                    // X is the greatest toughness among your creatures; the
-                    // counters go on the cheapest creature (a token first).
-                    let mine: Vec<&crate::card::CardInstance> = self
+                    // X is the greatest toughness among your creatures, or the
+                    // lower number a person names; the counters go on the
+                    // cheapest creature (a token first), or the person's pick.
+                    let mut mine: Vec<&crate::card::CardInstance> = self
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == p && self.computed_is_creature(c))
                         .collect();
-                    let x = mine.iter().map(|c| self.effective_toughness_on(c).max(0) as u32).max().unwrap_or(0);
-                    let victim = mine
-                        .iter()
-                        .min_by_key(|c| (!c.is_token, c.definition.cost.cmc(), c.id))
-                        .map(|c| c.id);
-                    if let Some(id) = victim
-                        && x > 0
-                    {
+                    let most = mine.iter().map(|c| self.effective_toughness_on(c).max(0) as u32).max().unwrap_or(0);
+                    mine.sort_by_key(|c| (!c.is_token, c.definition.cost.cmc(), c.id));
+                    let ids: Vec<CardId> = mine.iter().map(|c| c.id).collect();
+                    let x = self
+                        .person_picks_amount(p, None, "Blight X: how many -1/-1 counters?", most, crate::decision::AmountKind::Upside)
+                        .unwrap_or(most);
+                    let victim = if x > 0 { self.pays_with(p, "Blight which creature?", ids, 1).first().copied() } else { None };
+                    if let Some(id) = victim {
                         let ctx = crate::game::effects::EffectContext::for_spell(p, None, 0, 0);
                         if let Ok(mut evs) = self.resolve_effect(
                             &Effect::AddCounter {
@@ -14951,13 +15005,16 @@ impl GameState {
         // picks one via `ChooseAmount` (suspend + clean replay — nothing
         // has been paid yet). Mirrors the cast_spell X prompt, including its
         // [`manual_mana`] gate and the reason for it.
+        // A bot spends the loyalty it can spare (`planeswalker_costs.rs`).
         let loyalty_x =
             card.definition.flashback_additional_cost.contains(&crate::card::AdditionalCastCost::RemoveLoyaltyXFromCost);
-        // A bot spends what it can spare (`planeswalker_costs.rs`).
         let x_value = x_value.or_else(|| (loyalty_x && !self.players[p].manual_mana).then(|| self.spare_loyalty(p)));
-        if (flashback_cost.has_x() || loyalty_x) && x_value.is_none() && self.players[p].manual_mana {
-            let guess =
-                if loyalty_x { self.loyalty_controlled(p) } else { self.max_prompt_x(p, &flashback_cost, None) };
+        let cost_x = self.flashback_cost_x(p, &card);
+        if (flashback_cost.has_x() || cost_x.is_some()) && x_value.is_none() && self.players[p].manual_mana {
+            let guess = match cost_x {
+                Some((most, _)) if !flashback_cost.has_x() => most,
+                _ => self.max_prompt_x(p, &flashback_cost, None),
+            };
             let max = self
                 .payable_x(p, guess, |g, x| {
                     g.cast_flashback(card_id, target.clone(), additional_targets.clone(), mode, Some(x))
@@ -15163,8 +15220,8 @@ impl GameState {
         let mut cost_events = Vec::new();
         let mut sac_x = None;
         if !flashback_additional.is_empty() {
-            // Flashback sac costs (Lava Dart, Dread Return) keep the auto-pick
-            // — no interactive choice is wired through the flashback path.
+            // A person picks what a sacrifice, discard .. is paid with
+            // (`person_pays_with`); any other seat pays the cheapest.
             // Lift the flashback card out of the graveyard around the payment
             // so a gy-exile rider (Resurgent Belief) can't pick the spell
             // itself; `finalize_flashback_cast` re-locates it by id.
@@ -16574,7 +16631,12 @@ impl GameState {
             if picks.len() < n {
                 return Err(GameError::SelectionRequirementViolated);
             }
-            picks.into_iter().take(n).map(|(cid, _)| cid).collect()
+            let ids: Vec<CardId> = picks.into_iter().map(|(cid, _)| cid).collect();
+            if alt.exile_from_graveyard_top {
+                ids[..n].to_vec()
+            } else {
+                self.pays_with(p, "Exile which to pay the cost?", ids, n)
+            }
         } else {
             Vec::new()
         };
@@ -16603,7 +16665,8 @@ impl GameState {
             if matches.len() < n {
                 return Err(GameError::SelectionRequirementViolated);
             }
-            matches.into_iter().take(n).map(|(cid, _)| cid).collect()
+            let ids = matches.into_iter().map(|(cid, _)| cid).collect();
+            self.pays_with(p, "Return which to pay the cost?", ids, n)
         } else {
             Vec::new()
         };
@@ -16630,7 +16693,7 @@ impl GameState {
             if matches.len() < n {
                 return Err(GameError::SelectionRequirementViolated);
             }
-            matches.into_iter().take(n).collect()
+            self.pays_with(p, "Sacrifice which to pay the cost?", matches, n)
         } else {
             Vec::new()
         };
@@ -16659,7 +16722,8 @@ impl GameState {
             if matches.len() < n {
                 return Err(GameError::SelectionRequirementViolated);
             }
-            matches.into_iter().take(n).map(|(cid, _)| cid).collect()
+            let ids = matches.into_iter().map(|(cid, _)| cid).collect();
+            self.pays_with(p, "Tap which to pay the cost?", ids, n)
         } else {
             Vec::new()
         };
@@ -16780,7 +16844,7 @@ impl GameState {
         let mut discard_picks: Vec<CardId> = Vec::new();
         for (filter, n) in &alt.discard_filters {
             for _ in 0..*n {
-                let pick = self.players[p]
+                let mut hand: Vec<&crate::card::CardInstance> = self.players[p]
                     .hand
                     .iter()
                     .filter(|c| {
@@ -16788,9 +16852,10 @@ impl GameState {
                             && !discard_picks.contains(&c.id)
                             && self.evaluate_requirement_on_card(filter, c, p)
                     })
-                    .min_by_key(|c| c.definition.cost.cmc())
-                    .map(|c| c.id);
-                match pick {
+                    .collect();
+                hand.sort_by_key(|c| c.definition.cost.cmc());
+                let ids = hand.iter().map(|c| c.id).collect();
+                match self.pays_with(p, "Discard which to pay the cost?", ids, 1).first().copied() {
                     Some(id) => discard_picks.push(id),
                     None => return Err(GameError::SelectionRequirementViolated),
                 }
@@ -20568,10 +20633,20 @@ impl GameState {
     /// self-consuming sources (painlands, Lotus Petal, Chromatic Star) are
     /// held back so a generic pip never eats a one-shot artifact or a
     /// chunk of life while an ordinary land sits untapped.
+    ///
+    /// "Sacrifice a creature: Add one mana" is held back with the one-shots:
+    /// ranked with the lands, an altar played before them ate the board to pay
+    /// {2}. Tapping a helper (Jaspera Sentinel) waits like a point of life.
     fn mana_source_cost_rank(a: &crate::effect::ActivatedAbility) -> u8 {
-        if a.sac_cost || a.exile_self_cost || a.discard_cost.is_some() {
+        if a.sac_cost
+            || a.exile_self_cost
+            || a.discard_cost.is_some()
+            || a.sac_other_filter.is_some()
+            || a.exile_permanent_cost.is_some()
+            || a.return_permanent_cost.is_some()
+        {
             2
-        } else if a.life_cost > 0 || a.energy_cost > 0 {
+        } else if a.life_cost > 0 || a.energy_cost > 0 || taps_helpers(a) {
             1
         } else {
             0
@@ -24304,13 +24379,11 @@ impl GameState {
         // validated here the same way.
         let exile_from_hand_pick: Option<CardId> =
             if let Some(filter) = ability.exile_from_hand_cost.as_ref() {
-                let pick = self.players[p]
-                    .hand
-                    .iter()
-                    .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
-                    .min_by_key(|c| c.definition.cost.cmc())
-                    .map(|c| c.id);
-                match pick {
+                let mut hand: Vec<&crate::card::CardInstance> =
+                    self.players[p].hand.iter().filter(|c| self.evaluate_requirement_on_card(filter, c, p)).collect();
+                hand.sort_by_key(|c| c.definition.cost.cmc());
+                let ids = hand.iter().map(|c| c.id).collect();
+                match self.pays_with(p, "Exile which to pay the cost?", ids, 1).first().copied() {
                     None => return Err(GameError::SelectionRequirementViolated),
                     some => some,
                 }
@@ -24517,13 +24590,29 @@ impl GameState {
         let craft_exile_picks: Vec<(CardId, bool)> = if let Some((filter, count)) =
             ability.craft_exile_cost.as_ref()
         {
-            self.craft_cost_picks(p, card_id, filter, *count, ability.craft_or_more)
-                .ok_or(GameError::SelectionRequirementViolated)?
+            let auto = self
+                .craft_cost_picks(p, card_id, filter, *count, ability.craft_or_more)
+                .ok_or(GameError::SelectionRequirementViolated)?;
+            let more = *count == 0 || ability.craft_or_more;
+            self.person_crafts(p, card_id, auto, (*count as usize).max(1), more, |g, c| {
+                g.evaluate_requirement_on_card(filter, c, p)
+            })
         } else if !ability.craft_exile_each.is_empty() {
-            self.craft_each_picks(p, card_id, &ability.craft_exile_each)
-                .ok_or(GameError::SelectionRequirementViolated)?
+            let auto = self
+                .craft_each_picks(p, card_id, &ability.craft_exile_each)
+                .ok_or(GameError::SelectionRequirementViolated)?;
+            let each = &ability.craft_exile_each;
+            let picked = self.person_crafts(p, card_id, auto.clone(), each.len(), false, |g, c| {
+                each.iter().any(|f| g.evaluate_requirement_on_card(f, c, p))
+            });
+            // One for each requirement, in some order (CR 702.167a).
+            let ids: Vec<CardId> = picked.iter().map(|(id, _)| *id).collect();
+            if self.each_met_by(p, each, &ids) { picked } else { auto }
         } else if let Some(n) = ability.craft_exile_sharing_type {
-            self.craft_sharing_type_picks(p, card_id, n).ok_or(GameError::SelectionRequirementViolated)?
+            let auto = self.craft_sharing_type_picks(p, card_id, n).ok_or(GameError::SelectionRequirementViolated)?;
+            let picked = self.person_crafts(p, card_id, auto.clone(), n as usize, false, |_, _| true);
+            let ids: Vec<CardId> = picked.iter().map(|(id, _)| *id).collect();
+            if self.share_a_card_type(&ids) { picked } else { auto }
         } else {
             Vec::new()
         };
@@ -24601,8 +24690,17 @@ impl GameState {
                         .ok_or(GameError::SelectionRequirementViolated)?,
                     _ => return Err(GameError::SelectionRequirementViolated),
                 };
-                self.cheapest_mana_value_cover(&candidates, need)
-                    .ok_or(GameError::SelectionRequirementViolated)?
+                let cover = self
+                    .cheapest_mana_value_cover(&candidates, need)
+                    .ok_or(GameError::SelectionRequirementViolated)?;
+                let prompt = format!("Exile which? (total mana value {need} or more)");
+                // A pick that falls short of the target is no payment.
+                self.person_picks(p, Some(card_id), prompt, &candidates, (1, candidates.len()), PickValue::Cost)
+                    .filter(|ids| {
+                        let mv = |id: &CardId| self.battlefield_find(*id).map_or(0, |c| c.definition.cost.cmc());
+                        ids.iter().map(mv).sum::<u32>() >= need
+                    })
+                    .unwrap_or(cover)
             } else {
                 if candidates.len() < *count as usize {
                     return Err(GameError::SelectionRequirementViolated);
@@ -24853,7 +24951,10 @@ impl GameState {
             if candidates.len() < count {
                 return Err(GameError::SelectionRequirementViolated);
             }
-            let picks = self.auto_pick_lowest_power(&candidates, count);
+            let picks = match self.person_pays_with(p, "Sacrifice which to pay the cost?", &candidates, count as u32) {
+                Some(picked) => picked,
+                None => self.auto_pick_lowest_power(&candidates, count),
+            };
             sac_other_picks.extend(picks);
         }
 
@@ -25181,8 +25282,12 @@ impl GameState {
                 }
                 // Sort the source last so it's tapped only if needed.
                 candidates.sort_by_key(|id| (*id == card_id, *id));
-                candidates.truncate(count);
-                candidates
+                if ability.tap_n_share_creature_type {
+                    candidates.truncate(count);
+                    candidates
+                } else {
+                    self.pays_with(p, "Tap which to pay the cost?", candidates, count)
+                }
             }
         } else {
             Vec::new()
@@ -25225,6 +25330,10 @@ impl GameState {
                     crate::game::types::AbilityCostChoice::BounceOther,
                 );
                 return Ok(());
+            } else if let Some(picked) =
+                self.person_pays_with(p, "Return which to pay the cost?", &candidates, count as u32)
+            {
+                picked
             } else {
                 self.auto_pick_lowest_power(&candidates, count)
             }
@@ -25235,14 +25344,13 @@ impl GameState {
         // Pre-flight "put a card from your hand on top of your library" gate
         // (CR 602.5b — Hidden Retreat). Lowest mana value, like discard costs.
         let library_top_pick: Option<CardId> = if ability.put_hand_on_library_cost {
-            match self.players[p]
-                .hand
-                .iter()
-                .filter(|c| c.id != card_id)
-                .min_by_key(|c| c.definition.cost.cmc())
-            {
-                Some(c) => Some(c.id),
+            let mut hand: Vec<&crate::card::CardInstance> =
+                self.players[p].hand.iter().filter(|c| c.id != card_id).collect();
+            hand.sort_by_key(|c| c.definition.cost.cmc());
+            let ids = hand.iter().map(|c| c.id).collect();
+            match self.pays_with(p, "Put which card on top of your library?", ids, 1).first().copied() {
                 None => return Err(GameError::SelectionRequirementViolated),
+                some => some,
             }
         } else {
             None
@@ -25362,6 +25470,7 @@ impl GameState {
                 } else {
                     picks.sort_by_key(|(_, cmc)| *cmc);
                 }
+                let all: Vec<CardId> = picks.iter().map(|(cid, _)| *cid).collect();
                 if ability.discard_cost_distinct_names {
                     // "Discard N cards with different names" (Ormos): the
                     // cheapest card of each name, cheapest names first.
@@ -25377,6 +25486,16 @@ impl GameState {
                     });
                     if picks.len() < count {
                         return Err(GameError::SelectionRequirementViolated);
+                    }
+                    let prompt = format!("Discard {count} cards with different names");
+                    let named = |g: &Self, id: &CardId| g.find_card_anywhere(*id).map_or("", |c| c.definition.name);
+                    if let Some(picked) = self.person_pays_with(p, &prompt, &all, count as u32) {
+                        let mut names: Vec<&str> = picked.iter().map(|id| named(self, id)).collect();
+                        names.sort_unstable();
+                        names.dedup();
+                        if names.len() == count {
+                            picks = picked.into_iter().map(|id| (id, 0)).collect();
+                        }
                     }
                 }
                 picks.into_iter().take(count).map(|(cid, _)| cid).collect()
@@ -25536,7 +25655,8 @@ impl GameState {
                     return Err(GameError::SelectionRequirementViolated);
                 }
                 cands.sort_by_key(|c| (c.definition.is_land(), c.definition.cost.cmc()));
-                cands.iter().take(*count as usize).map(|c| c.id).collect()
+                let ids: Vec<CardId> = cands.iter().map(|c| c.id).collect();
+                self.pays_with(p, "Tap which to pay the cost?", ids, *count as usize)
             }
             None => Vec::new(),
         };
@@ -26495,7 +26615,8 @@ impl GameState {
             }
             pool.sort_by_key(|(_, cmc)| *cmc);
             let ctx = crate::game::effects::EffectContext::for_ability(card_id, p, None);
-            for (id, _) in pool.into_iter().take(*n as usize) {
+            let ids = pool.into_iter().map(|(id, _)| id).collect();
+            for id in self.pays_with(p, "Return which to pay the cost?", ids, *n as usize) {
                 self.move_card_to(
                     id,
                     &crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOfMoved),
@@ -26530,7 +26651,8 @@ impl GameState {
                 return Err(GameError::SelectionRequirementViolated);
             }
             pool.sort_by_key(|(_, pow)| *pow);
-            for (id, _) in pool.into_iter().take(*n as usize) {
+            let ids = pool.into_iter().map(|(id, _)| id).collect();
+            for id in self.pays_with(p, "Tap which to pay the cost?", ids, *n as usize) {
                 if let Some(c) = self.battlefield_find_mut(id) {
                     c.tapped = true;
                 }
@@ -26571,7 +26693,8 @@ impl GameState {
                 return Err(GameError::SelectionRequirementViolated);
             }
             pool.sort_by_key(|&(id, pow)| (std::cmp::Reverse(pow), id));
-            for (id, _) in pool.into_iter().take(*n as usize) {
+            let ids = pool.into_iter().map(|(id, _)| id).collect();
+            for id in self.pays_with(p, "Untap which to pay the cost?", ids, *n as usize) {
                 if let Some(c) = self.battlefield_find_mut(id) {
                     c.tapped = false;
                 }

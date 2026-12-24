@@ -8274,22 +8274,22 @@ pub fn harsh_sustenance() -> CardDefinition {
 
 /// Start // Finish — {2}{W} instant: create two 1/1 white Warriors. Aftermath
 /// {2}{B} sorcery: as an additional cost, sacrifice a creature; destroy target
-/// creature. (Finish sacrifices on resolution, not as a cost —
-/// INCOMPLETE_CARDS.)
+/// creature.
 pub fn start_finish() -> CardDefinition {
     CardDefinition {
         split: Some(Box::new(crate::card::SplitCard {
             right: crate::card::SplitHalf {
                 cost: cost(&[generic(2), b()]),
                 card_types: vec![CardType::Sorcery],
-                effect: Effect::Seq(vec![
-                    Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Creature },
-                    Effect::Destroy { what: target_filtered(R::Creature) },
-                ]),
+                effect: Effect::Destroy { what: target_filtered(R::Creature) },
             },
             fuse: false,
             aftermath: true,
         })),
+        flashback_additional_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
+            filter: R::Creature.and(R::ControlledByYou),
+            count: 1,
+        }],
         ..spell(
             "Start // Finish",
             cost(&[generic(2), w()]),

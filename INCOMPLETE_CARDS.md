@@ -3511,7 +3511,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Soundwave, Sonic Spy | the instant or sorcery card is chosen as the trigger resolves (`MoveChosen` from the damaged player's graveyard), not targeted as it triggers | `MoveChosen` + `CastWithoutPayingImmediate { copy }` + `CastImmediatelyThisResolution` |
 | 🟡 Draugr Necromancer | only the Draugr that exiled a card grants its cast (another seat's Draugr can't cast it); snow mana as any type is modelled since 2026-12-05 (`snow_pays_unreachable_pips`: an unreachable colored pip becomes {S}) | `MayPlayPermission.player` is one seat |
 | 🟡 Grub, Notorious Auntie | the copy's "at the beginning of the end step, sacrifice this token" is a delayed sacrifice, not an ability the token has (a copy of the token lacks it) | `BlightThen` + `SacrificeAtNextEndStep` |
-| 🟡 Wee Champion | the art-sticker counter never comes up — only name stickers exist (CR 123.6) | `KeywordAct::StickerPlaced` |
+| ~~Wee Champion~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
 | ~~Werewolf Ransacker~~ ✅ | stale row (2026-12-13): the 3 damage reads the artifact's last controller (`ControllerOf(Target(0))`, CR 608.2h) — `werewolf_ransacker_burns_the_stolen_artifacts_controller` | — |
 | 🟡 Noctis, Heir Apparent | warp-strike's return is a delayed trigger read off its activator's next declaration, not its owner's when they differ | `DelayedKind::PlayersNextDeclareAttackers` |
 | 🟡 Magical Hack | the basic-land-type text change can target a permanent only, not a spell on the stack | `Effect::ReplaceBasicLandType` |
@@ -3525,9 +3525,9 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Critical Hit~~ ✅ | fixed 2026-10-24: triggers on `RolledNaturalMax` gated on a natural face of 20 (`LastRollFaceCount(20)`), so a modified 20 doesn't return it | — |
 | 🟡 Resolute Veggiesaur | when one roll of several dice spans your third die, every die of that roll reads the turn's count after the roll, so it can trigger more than once | `Value::DiceRolledThisTurn` |
 | 🟡 Selective Snare | "the creature type of your choice" is read off the targets: each must share a creature type with the first, not one type common to all | `SharesCreatureTypeWithTargetSlot(0)` |
-| 🟡 Illusory Gains | "you control enchanted creature" is an ETB/re-attach trigger holding the steal while attached (Control Magic's shape), not a layer-2 static | `GainControlWhileSourceAttached` |
+| ~~Illusory Gains~~ ✅ | fixed 2026-12-23: "you control enchanted creature" is the layer-2 static (`control_enchanted`) | — |
 | ~~Enduring Angel~~ ✅ | fixed 2026-10-27: the funnel's `Transformed` event waits in `pending_cost_events` and dispatches with the action (Neglected Heirloom follows it) | — |
-| 🟡 Sol'Kanar the Tainted | the donation's opponent is the engine's ranked hostile opponent, not asked | `GainControl { to: HostileOpponent }` |
+| ~~Sol'Kanar the Tainted~~ ✅ | fixed 2026-12-23: a person names the opponent (`name_the_opponent`, CR 608.2d) | — |
 | 🟡 Realm Razer | the two printed triggers are one "until it leaves" exile: a Razer gone before its ETB resolves exiles nothing, where the printed wording exiles the lands for good | `ExileUntilSourceLeaves` |
 | ~~Consecrate Land~~ ✅ | fixed 2026-10-27: `EquipBonus.no_other_auras` sheds every other Aura on the land (CR 704.5m; Anti-Magic Aura shares it) | — |
 | ~~The End~~ ✅ | fixed 2026-12-13: `exile_all_copies_of` searches a permanent's (or a just-exiled target's) controller, and that player draws (Crumble to Dust and Deicide share it; Deicide now searches only for a God card) — `the_end_searches_a_stolen_creatures_controller` | — |
@@ -3541,15 +3541,15 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Vedalken Squirrel-Whacker | "you may exchange **one** result": when several d6s are rolled at once a person is asked about each | `roll_one_die` does not know its batch |
 | ~~Braided Net~~ ✅ | stale 2026-10-28: `Keyword::CantActivateAbilities` locks mana abilities too (`mana_abilities_lock`, CR 605.1a) | — |
 | 🟡 Kor Dirge | Kor Dirge's "source of your choice" is the headless first hostile source (`choose_damage_prevention_source`) | a ranked source pick |
-| 🟡 Start // Finish | Finish sacrifices its creature on resolution, not as an additional cost (`SplitHalf` carries no additional cost) | an additional-cost field on `SplitHalf` |
+| ~~Start // Finish~~ ✅ | fixed 2026-12-23: Finish's creature is sacrificed as an additional cost (`flashback_additional_cost`, read by `cast_aftermath`) | — |
 | 🟡 Moonlace | only permanents are offered as targets (not spells) | a spell-color layer |
 | ~~Bound by Moonsilver~~ ✅ | fixed 2026-10-27: `StaticEffect::CantTransform { IsHostOfSource }` | — |
-| 🟡 Farmstead | the upkeep "pay {W}{W}: gain 1" trigger rides the Aura (the Aura controller's upkeep), not the enchanted land | a granted-trigger static on `AttachedTo(This)` |
+| ~~Farmstead~~ ✅ | fixed 2026-12-23: the land has the ability (`EquipBonus::triggered_abilities`), so it is the land's controller's upkeep | — |
 | 🟡 Jester's Scepter | the exiled card paid as the cost is always one that names the target spell (paying with a non-matching card — legal, pointless — isn't offered); the controller can't look at the face-down cards in the client | a free pick of the exiled card as a cost |
 | 🟡 Guardian Angel | the "until end of turn, you may pay {1} any time you could cast an instant: prevent the next 1 damage to that permanent or player" rider is missing — only the prevent-X shield resolves | a player-hosted activated ability (an emblem with `activated`, offered by the action enumerator and the bot) |
-| 🟡 Monitor Monitor | the {1} reroll is never asked: every seat takes the headless rule (a die in the bottom third, one die per turn) inside `roll_one_die` | a seat-routed ask outside an effect |
-| 🟡 Command Performance | {TK}{TK} is state only (no ticket costs exist); the sticker mode puts a name sticker (ability / P-T stickers aren't modelled) | ticket-cost stickers |
-| 🟡 Done for the Day | {TK} is state only, and the all-three sticker is a name sticker (as Command Performance) | ticket-cost stickers |
+| 🟡 Monitor Monitor | a person is asked die by die since 2026-12-23, so several dice of one roll can't be rerolled together | `roll_one_die` does not know its batch |
+| ~~Command Performance~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
+| ~~Done for the Day~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
 | ~~Snowblind~~ ✅ | fixed 2026-12-13: Y reads `ToughnessOf` the host through the gather's CR 613.8 partial set (every effect but the phase-two pumps, its own -Y among them) — `snowblind_caps_y_at_the_pumped_toughness` | — |
 
 ## Seated commanders with a printed gap (`01KabMxS` audit, 2026-10-22)

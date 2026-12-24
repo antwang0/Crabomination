@@ -367,7 +367,17 @@ fn toxic_and_modular_see_grants_and_keyword_counters() {
     assert!(!c.has_toxic(), "a permanent removal did not strip a granted Toxic");
 }
 
-/// CR 123 — the name-sticker primitive (`Effect::PutNameSticker`):
+/// "Put a name sticker on it."
+fn name_sticker() -> crabomination::effect::Effect {
+    crabomination::effect::Effect::PutSticker(Box::new(crabomination::effect::StickerPut {
+        on: crabomination::effect::Selector::This,
+        kinds: crabomination::sticker::StickerKinds::NAME,
+        optional: false,
+        ..Default::default()
+    }))
+}
+
+/// CR 123 — the name-sticker primitive (`Effect::PutSticker`):
 /// - 123.6b: the word joins the name (no blank here, so at the end), and the
 ///   ballot hands a first-option decider the most-unique-vowel sticker;
 /// - 123.3: a sticker on an object you own is not available again;
@@ -376,9 +386,10 @@ fn toxic_and_modular_see_grants_and_keyword_counters() {
 ///   but comes off in a hidden zone, freeing it.
 #[test]
 fn cr_123_name_sticker_renames_is_exclusive_and_comes_off_in_a_hidden_zone() {
-    use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
+    use crabomination::effect::{PlayerRef, ZoneDest};
     use crabomination::game::effects::EffectContext;
     use crabomination::game::*;
+    use crabomination::sticker::StickerKinds;
 
     let mut g = two_player_game();
     // Sheets 0-2: Eldrazi Guacamole Tightrope / Trendy Circus Pirate /
@@ -389,19 +400,19 @@ fn cr_123_name_sticker_renames_is_exclusive_and_comes_off_in_a_hidden_zone() {
     let sticker = |g: &mut GameState, on: CardId| {
         let mut ctx = EffectContext::for_spell(0, None, 0, 0);
         ctx.source = Some(on);
-        g.resolve_effect(&Effect::PutNameSticker { what: Selector::This, optional: false }, &ctx)
+        g.resolve_effect(&name_sticker(), &ctx)
             .expect("sticker");
     };
     let name = |g: &GameState, id: CardId| g.find_card_anywhere(id).unwrap().definition.name;
 
     sticker(&mut g, bear);
     assert_eq!(name(&g, bear), "Grizzly Bears Guacamole");
-    assert!(!g.available_name_stickers(0).contains(&1), "a used sticker is taken");
-    assert_eq!(g.available_name_stickers(0).len(), 8);
+    assert!(!g.available_stickers(0, StickerKinds::NAME).contains(&1), "a used sticker is taken");
+    assert_eq!(g.available_stickers(0, StickerKinds::NAME).len(), 8);
 
     sticker(&mut g, theirs);
     assert_eq!(name(&g, theirs), "Grizzly Bears", "CR 123.3b: not an object you own");
-    assert_eq!(g.available_name_stickers(0).len(), 8);
+    assert_eq!(g.available_stickers(0, StickerKinds::NAME).len(), 8);
 
     // Public zone: the sticker stays, and a snapshot keeps it.
     let ctx = EffectContext::for_spell(0, None, 0, 0);
@@ -412,12 +423,12 @@ fn cr_123_name_sticker_renames_is_exclusive_and_comes_off_in_a_hidden_zone() {
     let back: CardInstance =
         serde_json::from_str(&serde_json::to_string(&card).unwrap()).expect("round trip");
     assert_eq!(back.definition.name, "Grizzly Bears Guacamole");
-    assert_eq!(back.name_stickers, card.name_stickers);
+    assert_eq!(back.stickers, card.stickers);
 
     // Hidden zone: the sticker comes off and is free again.
     g.move_card_to(bear, &ZoneDest::Hand(PlayerRef::You), &ctx, &mut events);
     assert_eq!(name(&g, bear), "Grizzly Bears");
-    assert!(g.available_name_stickers(0).contains(&1), "the sticker is free again");
+    assert!(g.available_stickers(0, StickerKinds::NAME).contains(&1), "the sticker is free again");
 }
 
 /// CR 123.1 / 123.6c — changes from stickers aren't copiable values:
@@ -438,7 +449,7 @@ fn cr_123_1_name_stickers_are_not_copiable_values() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let mut ctx = EffectContext::for_spell(0, None, 0, 0);
     ctx.source = Some(bear);
-    g.resolve_effect(&Effect::PutNameSticker { what: Selector::This, optional: false }, &ctx)
+    g.resolve_effect(&name_sticker(), &ctx)
         .expect("sticker");
     let name = |g: &GameState, id: CardId| g.find_card_anywhere(id).unwrap().definition.name;
     assert_eq!(name(&g, bear), "Grizzly Bears Guacamole");

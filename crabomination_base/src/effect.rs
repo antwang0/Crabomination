@@ -1727,9 +1727,18 @@ pub enum Value {
     /// source's death LKI too, so a leave trigger still sees it.
     RememberedAmountOfSource,
     /// CR 123.6e — the unique vowels on the name sticker the most recent
-    /// `Effect::PutNameSticker` in this resolution put on something; 0 when
+    /// `Effect::PutSticker` in this resolution put on something; 0 when
     /// it put none ("Add {R} for each unique vowel on that sticker").
     NameStickerUniqueVowels,
+    /// CR 123.6d / 123.8a — a measure of the stickers on `0`, summed
+    /// (Rocketship's name stickers, Blorpityblorpboop's total power).
+    StickersOn(std::sync::Arc<Selector>, StickerMeasure),
+    /// The generic mana in the mana cost of `0` (Misunderstood Trapeze Elf's
+    /// ability sticker). X is 0 off the stack, the chosen X on it.
+    GenericManaIn(std::sync::Arc<Selector>),
+    /// How many supertypes, card types and subtypes `0` has (Unique Charmed
+    /// Pants' ability sticker).
+    TypeLineWords(std::sync::Arc<Selector>),
     /// [`Value::GreatestCommanderManaValue`] counting only commanders on the
     /// battlefield or in the command zone (Imposing Grandeur).
     GreatestCommanderManaValueInPlayOrCommandZone(PlayerRef),
@@ -3754,9 +3763,9 @@ pub enum KeywordAct {
     /// while scrying; the scryer is the actor, the count bottomed the event
     /// amount (The Temporal Anchor).
     ScryBottomed,
-    /// CR 123.3 — a player put a sticker on an object; the player is the actor,
-    /// the object the subject (Wee Champion).
-    StickerPlaced,
+    /// CR 123.3 — a player put a sticker of one of these kinds on an object; the
+    /// player is the actor, the object the subject (Wee Champion).
+    StickerPlaced(crate::sticker::StickerKinds),
     /// Cards were put into a library from another zone (not a scry or reorder):
     /// one event per batch, amount the count, actor the first library's owner
     /// (Wan Shi Tong).
@@ -3781,6 +3790,56 @@ pub enum KeywordAct {
     /// "Whenever you clash" (CR 701.30): the actor took part in a clash, won or
     /// not, after it ends; the amount is 1 for the winner, else 0.
     Clashed,
+}
+
+/// What `Effect::PutSticker` puts, and where. The putter is the controller and
+/// must own the object (CR 123.3b).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StickerPut {
+    /// The objects it may go on; more than one is a choice as it is put.
+    pub on: Selector,
+    pub kinds: crate::sticker::StickerKinds,
+    /// How many ("distribute up to two art stickers among one or two").
+    pub count: u8,
+    /// "You may": each sticker may be declined.
+    pub optional: bool,
+    /// "with ticket cost X or less … without paying" (Pin Collection).
+    pub free_up_to: Option<Value>,
+    /// What the card wants of a name sticker: the headless pick's order.
+    pub names_by: StickerMeasure,
+}
+
+impl Default for StickerPut {
+    /// "You may put a sticker on a nonland permanent you own."
+    fn default() -> Self {
+        StickerPut {
+            on: Selector::EachPermanent(SelectionRequirement::Nonland.and(SelectionRequirement::OwnedByYou)),
+            kinds: crate::sticker::StickerKinds::ANY,
+            count: 1,
+            optional: true,
+            free_up_to: None,
+            names_by: StickerMeasure::UniqueVowels,
+        }
+    }
+}
+
+/// What [`Value::StickersOn`] counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StickerMeasure {
+    /// Name stickers.
+    Names,
+    /// Name stickers with at least this many letters.
+    NamesLongerThan(u8),
+    /// Name stickers with at most this many letters.
+    NamesUpTo(u8),
+    /// Occurrences of one letter in the name stickers (CR 123.6d).
+    Letter(char),
+    /// Different vowels in the name stickers (CR 123.6e).
+    UniqueVowels,
+    /// The power on the P/T stickers (CR 123.8a).
+    Power,
+    /// The toughness on the P/T stickers.
+    Toughness,
 }
 
 /// The four bending actions [`KeywordAct::Bent`] tells apart.
@@ -5739,6 +5798,9 @@ pub enum Effect {
     /// Aura with enchant creature (via `temporary_copies`, reverting as it
     /// leaves).
     ManifestTopAttachSource,
+    /// "It becomes an Aura with enchant creature" (Last Voyage of the _____),
+    /// as [`Self::ManifestTopAttachSource`] does it; attach it next.
+    SourceBecomesAura,
     /// Jeskai Infiltrator — "exile it and the top card of your library in a
     /// face-down pile, shuffle that pile, then manifest those cards."
     ExileSourceAndTopThenManifest,
@@ -8474,7 +8536,7 @@ pub enum Effect {
     /// turn is free.
     NextSpellOfSourceChosenTypeFreeThisTurn,
     /// CR 123.2 — "You get {TK}{TK}": `amount` ticket counters on `who`
-    /// (Command Performance). `Player.tickets`; nothing spends them yet (name
+    /// (Command Performance). `Player.tickets`, spent on stickers (CR 123.3c; name
     /// stickers are free).
     GainTickets { who: PlayerRef, amount: u32 },
     /// Lonis's steal: target opponent reveals the top `count`; you may put a
@@ -10303,12 +10365,11 @@ pub enum Effect {
     /// it this turn. No-op if `from` lacks it.
     MoveChosenKeyword { options: Vec<Keyword>, from: Selector, to: Selector },
 
-    /// CR 123.3 / 123.6 — "(you may) put a name sticker on `what`": one of the
-    /// controller's unused stickers, ballot ordered most unique vowels first (so
-    /// a first-option bot takes the richest); `optional` adds "no sticker". Not
-    /// on an object they don't own (CR 123.3b). Recorded for
-    /// [`Value::NameStickerUniqueVowels`] (0 when none).
-    PutNameSticker { what: Selector, optional: bool },
+    /// CR 123.3 — "(you may) put a sticker on `on`" (see [`StickerPut`]).
+    PutSticker(Box<StickerPut>),
+    /// "Choose a letter. `what` gets +1/+1 until end of turn for each name
+    /// sticker on it that begins with the chosen letter" (Rocketship).
+    PumpPerStickerLetter { what: Selector },
 
     /// Scroll Rack — "Exile any number of cards from your hand face down. Put
     /// that many cards from the top of your library into your hand. Then look

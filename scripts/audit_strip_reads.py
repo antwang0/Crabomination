@@ -46,7 +46,8 @@ def sites():
 # from hand (a card-shape predicate; no permanent, nothing to strip).
 # 119: `game/enchanted_control.rs` (CR 613.6 — Control Magic applied in layer 2
 # before layer 6 strips it) and `bot.rs::is_beneficial_aura` (a card shape).
-FLOOR = 119
+# 120: `on_left_battlefield` (Titania's Song starts in layer 4: CR 613.6).
+FLOOR = 120
 
 
 def main():

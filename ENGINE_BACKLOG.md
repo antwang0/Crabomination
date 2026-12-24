@@ -935,9 +935,48 @@ Claimed: pod seeds 33160-33199.
 
 Claimed: pod seeds 33640-33679; the two-hundred-eighth / ninth's OPEN card rows (Veteran Bodyguard, Titania's Song, North Star, Light Up the Night, Close Encounter; the frozen rows out of `commander_text`); every card whose own comment admits a dropped or approximated clause (Imprison, Soul-Scar Mage, Cytoshape, Addle, Street Savvy, the Crabomination .. some 40, plus the `cmdr_*` files' "Residuals" headers).
 
-## IN PROGRESS 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123)
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123); a person picks what a cost is paid with
 
-Claimed: pod seeds 33600-33639; `sticker.rs` (ability, P/T and art stickers, tickets as a cost) and Unfinity's 46 sticker cards, file `decks::cmdr_dec23_k`.
+Pod seeds 33600-33639; card file `decks::cmdr_dec23_k`.
+
+- ✅ **CR 123, all of it that a card asks for.** `Effect::PutSticker(StickerPut)` puts any kind on any object its controller owns: the object, the sticker, a name's position, all asked before anything is paid
+  (`game/stickers.rs`). Tickets pay (123.3c). The 48 printed sheets carry their two ability and two P/T stickers; the 96 abilities are `crabomination_base::sticker_abilities`, one arm each.
+  - **⚠ `CardInstance::set_definition` re-applies the stickers** over whatever the object becomes (a copy, a back face, face down) and `CardDefinition::unstickered` holds what is under them;
+    `set_copiable_definition` is gone. A definition cloned from the current one and written to (`become_aura`) is told apart by the sticker count beside `unstickered`.
+  - A P/T sticker put on a permanent is a layer-7b effect with its own timestamp (613.7k); in every zone the definition carries its numbers too.
+  - `StaticEffect::BorrowsAbilityStickers` (Pin Collection, Clandestine Chameleon): `borrowed_stickers`, synced in the state-based sweep once a sheet is drawn.
+  - CR 702.33h sticker kicker (Wicker Picker) is one more `kicked_options` entry, `GRANTED_STICKER_KICKER_OPTION`, offered to bots and people where a granted offspring is.
+  - `R::HasSticker`, `Value::StickersOn`, `KeywordAct::StickerPlaced(kinds)`, `DynamicPt::Stickered`; also `R::CreatureTypesAtLeast`, `R::PowerOrToughnessOfSource`, `Value::GenericManaIn`, `Value::TypeLineWords`.
+- ✅ **42 cards:** every sticker card of Unfinity Scryfall calls Commander-legal, Costume Shop in the pods' Attraction deck. Wee Champion, Command Performance and Done for the Day are exact now.
+- ✅ **Client:** a ticket chip, the stickers in the inspector, and a stickered permanent's art is looked up by the name under its stickers.
+- ✅ **Prompt, CR 601.2b / 601.2h / 602.2b — a person picks what pays a cost** (`person_pays_with`, `pays_with`, over `rehearsal.rs`): sacrifices, discards, returned permanents and exiled graveyard cards of an additional
+  cost outside the plain hand cast (flashback, jump-start, aftermath ..) or for more than one permanent, an alternative cost's (Fireblast, Gush, Orim's Cure, Foil), blight, behold, evidence, processed cards, and an activation's tapped,
+  untapped, returned, exiled and second sacrificed objects, and what a craft exiles. The engine took the cheapest without a word. **⚠ A new cost that picks objects ends in `pays_with`.**
+  - 💡 **`meta_sweep paid`** (new relation, 1 minute over the catalog): a person casts or activates every card over a full board; what they gave up, with a twin of it left, must have been offered. 50 cards on its first run, 0 now
+    (what it still prints is mana: strive past the floating mana, Imperiosaur; and "at random" costs).
+  - It found Kaervek's Spite: "discard your hand" was seven cards, so it couldn't be cast with fewer (`AdditionalCastCost::DiscardHand`).
+- ✅ **Prompt, CR 608.2d — a person picks what a resolution takes** (`person_takes` in `run_effect_batched`: a `Move` / `Untap` / `Destroy` of a `Selector::Take` over their own graveyard, exile or the board; Overlord of the
+  Balemurk): the first in line went. Also a soulbond pair, or none (702.95a), what an attack cost returns or sacrifices (508.1g), what a ward-shaped cost does (Soldevi Excavations, Lake of the Dead), Soul Immolation's X and
+  creature, a mana ability's tapped helper, Fabrication Foundry's exiled artifacts, Monitor Monitor's reroll.
+  - 💡 **`meta_sweep singled`** (new relation, ~70 s): everyone is a person with two of everything; whatever befell one twin and not the other was a target or was offered. ~60 rows on its first run; what is left is shuffles,
+    reads of a zone's order, and casts the harness makes outside an action.
+  - `person_picks` topped a short answer up to its maximum, not its minimum ("one or more" took them all).
+- ✅ **CR 605.3a — a payment spends lands before creatures.** The auto-tapper ranked "Sacrifice a creature: Add one mana" with the lands: a bot's Ashnod's Altar played before its Forests ate the board for {2}. Such a
+  source is a last resort now (`mana_source_cost_rank`), and tapping a helper (Jaspera Sentinel) comes after the lands. **OPEN:** when nothing else can pay, a person's payment still activates one and takes the
+  cheapest creature unasked (Thermopod's {S}; `cr_601_2g_an_auto_tap_leaves_no_question_open` pins the no-question half).
+- ✅ **Prompt, CR 608.2d — "an opponent gains control of it"** and its like (`PlayerRef::HostileOpponent` in a gain of control, fateseal, a hand looked at ..) asks a person which, once a resolution (`name_the_opponent`).
+- ✅ **CR 107.3a — a flashback whose X only an additional cost pays** (Conflagrate, Firecat Blitz) asks a person for X and a pod's bot names one (`flashback_cost_x`); both cast it for X = 0.
+- ✅ Start // Finish (the sacrifice is a cost). The five OPEN cards of the runs before (North Star, Veteran Bodyguard, Titania's Song, Light Up the Night, Close Encounter) and Farmstead were also done by the two-hundred-eleventh,
+  whose forms the merge kept.
+- **OPEN (stickers):** a loses-all-abilities effect strips an ability sticker put on after it (the ability is in the definition; CR 613.7k would keep it). A melded or merged permanent keeps the stickers of the card it is
+  built on only (123.5a-c). Borrowed stickers that shrink rebuild the definition, dropping a permanent grant baked beside them. The sticker kicker's ticket and sticker come as a trigger over the spell, not as the cost is
+  paid. One sticker kicker however many Wicker Pickers.
+
+### The Commander NEXT's lines 3κ′, 3ι′ and 5ι′ as `01WRuXc5VV` (two-hundred-tenth) found them (moved verbatim, 2026-12-23)
+
+3κ′. **Two-hundred-ninth (`01WRuXc4M8`): every Commander-legal card outside Unfinity's 46 sticker cards is in.** The last fourteen (Word of Command, Illusionary Mask, Camouflage, Ice Cauldron, Ghostly Flame ..) each have a file or a verb of their own (ENGINE_BACKLOG two-hundred-ninth). **⚠ Ask a color of a damage *source* through `as_damage_source`.** **Best next moves:** the stickers as one subsystem (CR 123: tickets, ability, P/T and art stickers over `sticker.rs`), the OPEN rows of the two-hundred-eighth / ninth, then `meta_sweep` relations and pods with persons.
+3ι′. **Two-hundred-eighth (`01WRuXc3N6`): 24 of the last missing cards, and a repeated cost is one payment** — multikicker, squad, replicate and splice mana joins the spell's total cost (CR 601.2f, `cast_with_extra_mana`; "mana spent" missed it in every format). **⚠ A new optional mana cost goes through it, never a second `try_pay_with_auto_tap_queued` beside the cast.** Also: a trigger granted to a spell hears its own entry (CR 400.7a), an untap lock behind a condition locks, a target "chosen at random" is drawn as the ability goes on the stack (`R::TargetChosenAtRandom`), eleven more `commander_text` rows (Damping Sphere made every dual land colorless). **⚠ Take the missing list from Scryfall's bulk legality, not the oracle cache (only Unfinity's stickers are left). ⚠ A person pod prints its `REJECT` lines only under `CRAB_POD_TRACE=1`.** 💡 `meta_sweep nextslot`: a later slot's prompt against what the cast takes. 💡 **Write the odd card's own test on amounts paid and gained:** Primitive Justice's life total found the payment bug, Merseine's untap step the lock. **OPEN:** ENGINE_BACKLOG two-hundred-eighth. 💡 **Read the pod summary's `slow game` line:** a thousand copied tokens beside one Aura that strips abilities took minutes (`game/ability_strip.rs`).
+5ι′. **Gates (two-hundred-eighth, `01WRuXc3N6`, with the ninth's cards in):** suite, client aside, 32,628 / 0 / 16 strict without the precon long pole; goldens hold; clippy the two stack-size estimates. `--bench` 194,086, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146; callgrind +0.43 % fixed, +0.52 % cube over both runs. 13,580 pod games, 2-8 seats: **0 panics, 0 stalls**, three draws, no `REJECT`. Next seed: claim past 33599 (33540-33559 released).
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-ninth, `01WRuXc4M8` routine) — the last fourteen Commander-legal cards outside the stickers
 

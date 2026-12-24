@@ -152,6 +152,9 @@ fn body(out: &mut Vec<NowLine>, pv: &PermanentView) {
         };
         out.push(line(text, Tone::Plain));
     }
+    for sticker in &pv.stickers {
+        out.push(line(format!("Sticker: {sticker}"), Tone::Plain));
+    }
     if !pv.is_creature() {
         return;
     }

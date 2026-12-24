@@ -3635,7 +3635,7 @@ impl GameState {
         // CR 123.5 — stickers are not retained into a hidden zone (and the
         // sticker is free again, CR 123.3). Guarded inside.
         if matches!(intended, crate::card::Zone::Hand | crate::card::Zone::Library) {
-            card.strip_name_stickers();
+            card.strip_stickers();
         }
         match dest {
             // CR 400.3 — a card bound for a hand or library other than its

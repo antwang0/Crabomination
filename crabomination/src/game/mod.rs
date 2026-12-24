@@ -304,7 +304,9 @@ mod library_top_alt;
 mod live_pt;
 mod pt_sources;
 pub use pt_sources::PtShare;
+mod odd_costs;
 mod offspring;
+mod stickers;
 // "As this becomes attached, choose …" (Sanctuary Blade).
 mod as_attached;
 // CR 613 layer 6 — "[filter] have '[static]'" (a Background's grant).
@@ -2584,7 +2586,7 @@ pub struct ColdState {
     #[serde(default)]
     pub(crate) sticker_sheets: Vec<(usize, [u8; crate::sticker::SHEETS_PER_PLAYER])>,
     /// CR 123.6e — the unique vowels on the name sticker the most recent
-    /// `Effect::PutNameSticker` put on something (0 when it put none), read
+    /// `Effect::PutSticker` put on something (0 when it put none), read
     /// by `Value::NameStickerUniqueVowels`. Here rather than on `GameState`
     /// (`game_state_stays_small`); only a sticker resolution writes it, and
     /// only when the value changes.
@@ -3107,6 +3109,10 @@ pub struct ResolutionScratch {
     /// The action under way at a person's table (`rehearsal.rs`).
     #[serde(skip)]
     pub(crate) rehearsal: Option<Box<rehearsal::Rehearsal>>,
+    /// `(controller, seat)`: the opponent a person named for this resolution's
+    /// `PlayerRef::HostileOpponent` (`name_the_opponent`). Never snapshots.
+    #[serde(skip)]
+    pub(crate) named_opponent: Option<(usize, usize)>,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.
@@ -7858,66 +7864,6 @@ impl GameState {
                     .push(crate::card::CardInstance::new(id, def, seat));
                 id
             })
-            .collect()
-    }
-
-    /// CR 123.2a/c — the three sticker sheets `seat` has this game, chosen at
-    /// random from `sticker::DEFAULT_STICKER_SHEETS`. Drawn lazily on first need,
-    /// not at game start, so a game without sticker cards stores nothing and
-    /// spends no RNG draw (same distribution; only the reveal moves).
-    pub fn sticker_sheets_of(&mut self, seat: usize) -> [u8; crate::sticker::SHEETS_PER_PLAYER] {
-        if let Some((_, sheets)) = self.sticker_sheets.iter().find(|(s, _)| *s == seat) {
-            return *sheets;
-        }
-        use rand::seq::SliceRandom;
-        let mut all: Vec<u8> = (0..crate::sticker::DEFAULT_STICKER_SHEETS.len() as u8).collect();
-        all.shuffle(&mut self.rng.draw());
-        let mut sheets = [0u8; crate::sticker::SHEETS_PER_PLAYER];
-        sheets.copy_from_slice(&all[..crate::sticker::SHEETS_PER_PLAYER]);
-        self.sticker_sheets.push((seat, sheets));
-        sheets
-    }
-
-    /// Fix `seat`'s sticker sheets (CR 123.2b's limited-play choice; tests
-    /// and scripted setups). Replaces any earlier draw.
-    pub fn set_sticker_sheets(
-        &mut self,
-        seat: usize,
-        sheets: [u8; crate::sticker::SHEETS_PER_PLAYER],
-    ) {
-        self.sticker_sheets.retain(|(s, _)| *s != seat);
-        self.sticker_sheets.push((seat, sheets));
-    }
-
-    /// CR 123.3 — the name stickers `seat` could put on an object now: those
-    /// on their sheets that aren't currently on any object they own. Only
-    /// public zones can hold a stickered object (CR 123.5 strips stickers
-    /// on the way into a hidden one), so those are the zones scanned.
-    pub fn available_name_stickers(&mut self, seat: usize) -> Vec<crate::sticker::NameStickerId> {
-        let sheets = self.sticker_sheets_of(seat);
-        let mut in_use: Vec<crate::sticker::NameStickerId> = Vec::new();
-        {
-            let mut note = |c: &CardInstance| {
-                if c.owner == seat {
-                    in_use.extend(c.name_stickers.iter().map(|(id, _)| *id));
-                }
-            };
-            self.battlefield.iter().for_each(&mut note);
-            self.exile.iter().for_each(&mut note);
-            for si in &self.stack {
-                if let crate::game::types::StackItem::Spell { card, .. } = si {
-                    note(card);
-                }
-            }
-            for p in &self.players {
-                p.graveyard.iter().for_each(&mut note);
-                p.command.iter().for_each(&mut note);
-            }
-        }
-        sheets
-            .iter()
-            .flat_map(|&s| crate::sticker::name_stickers_on_sheet(s))
-            .filter(|id| !in_use.contains(id))
             .collect()
     }
 
@@ -19788,7 +19734,7 @@ impl GameState {
         // The oldest entry holds the original printed definition.
         if let Some(pos) = self.temporary_copies.iter().position(|tc| tc.card == card.id) {
             if let Some(def) = self.temporary_copies[pos].original_def() {
-                card.set_copiable_definition(def);
+                card.set_definition(def);
             }
             retain_cold!(self.temporary_copies, |tc| tc.card != card.id);
         }
@@ -19845,7 +19791,7 @@ impl GameState {
                 if let Some(def) = tc.original_def()
                     && let Some(c) = self.battlefield.find_by_id_mut(tc.card)
                 {
-                    c.set_copiable_definition(def);
+                    c.set_definition(def);
                 }
             } else {
                 kept.push(tc);
@@ -25070,7 +25016,7 @@ impl GameState {
         if !self.computed_is_creature(card) {
             return;
         }
-        let partner = self
+        let mut partners: Vec<CardId> = self
             .battlefield
             .iter()
             .filter(|c| {
@@ -25082,7 +25028,18 @@ impl GameState {
                         || c.definition.keywords.has_kw(&Keyword::Soulbond))
             })
             .map(|c| c.id)
-            .min_by_key(|id| id.0);
+            .collect();
+        partners.sort_unstable_by_key(|id| id.0);
+        // CR 702.95a — "you may pair": a person's pick, or nobody.
+        let asked = self.person_picks(
+            controller,
+            Some(entered),
+            "Soulbond: pair it with which creature?",
+            &partners,
+            (0, 1),
+            crate::decision::PickValue::Gain,
+        );
+        let partner = asked.as_ref().unwrap_or(&partners).first().copied();
         let Some(p) = partner else { return };
         if let Some(c) = self.battlefield.find_by_id_mut(entered) {
             c.soulbond_partner = Some(p);
@@ -25917,6 +25874,7 @@ impl GameState {
         self.fire_cast_watch_delayed(events);
         self.stamp_absorbed_spells(events);
         self.fire_offspring_triggers(events);
+        self.fire_sticker_kickers(events);
         self.apply_as_attached_choices(events);
         // The kinds this batch can reach at all, ORed once (PERF `(-195)`). Most
         // (permanent, trigger) pairs match no event in the batch, so the per-pair
@@ -36087,6 +36045,8 @@ fn static_effect_to_effects(
             | StaticEffect::CyclingFreeWhileHandAtLeast(_)
             | StaticEffect::CastFromGraveyardMatching { .. }
             | StaticEffect::CastSelfFromGraveyard
+            | StaticEffect::BorrowsAbilityStickers { .. }
+            | StaticEffect::CreatureSpellsHaveStickerKicker { .. }
             | StaticEffect::CastSelfFromGraveyardWithCost(_)
             | StaticEffect::CastSelfFromGraveyardForMore { .. }
             | StaticEffect::ExileOwnCyclingCardsUnlessCycled

@@ -2745,6 +2745,9 @@ impl GameState {
         // `submit_decision`, not through here) and a spell can never read a
         // trigger's leftover. Guarded: the flag is false on essentially every
         // resolution, and an unguarded store unshares the whole scratch group.
+        if self.scratch.named_opponent.is_some() {
+            self.scratch.named_opponent = None;
+        }
         if self.scratch.resolving_source_transformed {
             self.scratch.resolving_source_transformed = false;
         }
@@ -7821,6 +7824,11 @@ impl GameState {
             self.sync_graveyard_mute();
         }
 
+        // CR 613.1f — Pin Collection's host, Clandestine Chameleon.
+        if !self.sticker_sheets.is_empty() {
+            self.sync_borrowed_stickers();
+        }
+
         // CR 613.1b — "You control enchanted creature" (Control Magic).
         if scan.static_grant || self.temporary_control.iter().any(|tc| tc.by_static) {
             self.sync_enchanted_control();
@@ -10220,7 +10228,7 @@ impl GameState {
         // CR 123.5 — stickers are not retained into a hidden zone.
         let shuffles_instead = own_live && card.definition.shuffles_into_library_instead;
         if matches!(zone, Zone::Hand | Zone::Library) || (zone == Zone::Graveyard && shuffles_instead) {
-            card.strip_name_stickers();
+            card.strip_stickers();
         }
         match zone {
             // CR 614.6 — "shuffle into its owner's library instead"
