@@ -4344,6 +4344,10 @@ pub enum StaticEffect {
     /// same site. Necromancer's Magemark ("If a creature you control that's
     /// enchanted would die, return it to its owner's hand instead").
     DiesToOwnersHandInstead { filter: crate::card::SelectionRequirement },
+    /// CR 614.1a — this permanent's own: "If this would die, return it to its owner's
+    /// hand instead. Until that player's next turn, that player … can't play it."
+    /// (Firestorm Phoenix; `Player::hand_cards_locked`).
+    SelfDiesToHandLocked,
     /// CR 614 — "If a [matching permanent] you control would die, exile it
     /// instead" (Lorcan, Warlock Collector's Warlocks). Read against the
     /// battlefield (layered) permanent just before it leaves, so a type an

@@ -159,6 +159,7 @@ mod filter_reads;
 mod same_defender;
 mod source_scoped_effects;
 mod spoken_for;
+mod surplus_discard;
 mod leave_registries;
 mod blight_cost;
 mod object_locks;
@@ -36779,6 +36780,7 @@ fn static_effect_to_effects(
             // `remove_from_battlefield_to_graveyard_raw`; no layer effect.
             | StaticEffect::DiesToLibraryTopInstead { .. }
             | StaticEffect::DiesToOwnersHandInstead { .. }
+            | StaticEffect::SelfDiesToHandLocked
             | StaticEffect::DiesToExileInstead { .. }
             | StaticEffect::SelfDiesToExileWithCounters { .. }
             // OpponentsCantCastChosenColor (Iona) — gated at the cast

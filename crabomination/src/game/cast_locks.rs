@@ -15,13 +15,24 @@ impl GameState {
     pub(crate) fn hand_play_lock_rejection(&self, action: &crate::game::GameAction) -> Option<GameError> {
         use crate::game::GameAction;
         let p = self.priority.player_with_priority;
-        self.players.get(p)?.hand_locked_until_turn_of?;
+        let pl = self.players.get(p)?;
+        if pl.hand_locked_until_turn_of.is_none() && pl.hand_cards_locked.is_empty() {
+            return None;
+        }
         let card = match action {
             GameAction::PlayLand(id) | GameAction::PlayLandBack(id) => Some(*id),
             _ if action.is_cast() => action.cast_card_id(),
             _ => None,
         }?;
-        self.players[p].hand.iter().any(|c| c.id == card).then_some(GameError::SpellNameLocked)
+        self.hand_card_locked(p, card).then_some(GameError::SpellNameLocked)
+    }
+
+    /// Is `card` in `p`'s hand under a "can't play" lock (Memory Vessel's on the
+    /// whole hand, Firestorm Phoenix's on itself)?
+    fn hand_card_locked(&self, p: usize, card: CardId) -> bool {
+        let pl = &self.players[p];
+        (pl.hand_locked_until_turn_of.is_some() || pl.hand_cards_locked.contains(&card))
+            && pl.hand.iter().any(|c| c.id == card)
     }
 
     /// The spell-name locks (Meddling Mage, Ashiok's Erasure, Circu, Academic
@@ -191,7 +202,7 @@ impl GameState {
         let pl = &self.players[p];
         if pl.silenced_this_turn
             || !pl.epic_spells.is_empty()
-            || (pl.hand_locked_until_turn_of.is_some() && pl.hand.iter().any(|c| c.id == card.id))
+            || self.hand_card_locked(p, card.id)
         {
             return true;
         }

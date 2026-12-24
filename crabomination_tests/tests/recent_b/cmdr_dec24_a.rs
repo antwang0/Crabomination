@@ -306,3 +306,25 @@ fn two_triggers_at_once_take_two_targets() {
     cast(&mut g, catalog::lightning_bolt(), &[Target::Player(1)]);
     assert_eq!(cards(&g, 0), 2, "both Bears back");
 }
+
+/// "Discard any number of cards, then draw that many": a pod bot parts with the
+/// lands it no longer needs, and only those.
+#[test]
+fn a_pod_bot_discards_its_spare_lands_to_a_rummage() {
+    for (out, held, gone) in [(8, 3, 2), (3, 3, 0)] {
+        let mut g = edh(3);
+        for _ in 0..out {
+            ready(&mut g, 0, catalog::mountain());
+        }
+        for _ in 0..held {
+            hand(&mut g, 0, catalog::mountain());
+        }
+        hand(&mut g, 0, catalog::grizzly_bears());
+        for _ in 0..5 {
+            on_top(&mut g, 0, catalog::craw_wurm());
+        }
+        enters(&mut g, 0, catalog::cavalier_of_flame());
+        drain_stack(&mut g);
+        assert_eq!((g.players[0].graveyard.len(), cards(&g, 0)), (gone, held + 1), "{out} lands out");
+    }
+}

@@ -9917,8 +9917,8 @@ pub fn firion_wild_rose_warrior() -> CardDefinition {
 }
 
 /// Stolen Uniform — {U} Instant. Gain control of target Equipment until end
-/// of turn and attach it to target creature you control; it unattaches at the
-/// next end step (approximating the printed lose-control unattach rider).
+/// of turn and attach it to target creature you control; as you lose control
+/// of it, it comes off a creature of yours.
 pub fn stolen_uniform() -> CardDefinition {
     CardDefinition {
         name: "Stolen Uniform",
@@ -9941,11 +9941,7 @@ pub fn stolen_uniform() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByYou),
                 },
             },
-            Effect::AtNextEndStep {
-                body: Box::new(Effect::Unattach {
-                    what: Selector::Target(1),
-                }),
-            },
+            crate::effect::shortcut::unattach_as_control_is_lost(1),
         ]),
         ..Default::default()
     }

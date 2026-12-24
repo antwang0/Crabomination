@@ -7520,6 +7520,9 @@ pub enum Effect {
     /// Aura Graft: gain control of the Aura and move it to another permanent it
     /// can enchant (auto: your cheapest legal one, else any).
     GainControlAndReattachAura { what: Selector },
+    /// Simic Guildmage: attach the Aura to another permanent it can enchant with the
+    /// same controller as the one it is on; you choose it (CR 608.2d).
+    ReattachAuraSameController { what: Selector },
     /// "Mill a card. For each coloured mana symbol in the milled card's mana
     /// cost, add one mana of that colour." Charmed Pendant.
     MillAddManaForColoredSymbols { who: PlayerRef },

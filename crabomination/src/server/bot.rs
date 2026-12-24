@@ -12958,7 +12958,10 @@ fn cast_candidates_all<'a>(
         }
         let n = opts.len() as u32;
         let mut best: Option<GameAction> = None;
-        for mask in (1u32..(1 << n)).rev() {
+        // Most options first; within a count the higher indices first.
+        let mut masks: Vec<u32> = (1u32..(1 << n)).rev().collect();
+        masks.sort_by_key(|m| std::cmp::Reverse(m.count_ones()));
+        for mask in masks {
             let kickers: Vec<u8> =
                 opts.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, &o)| o).collect();
             let action = GameAction::CastSpellKickers {
@@ -35301,6 +35304,8 @@ mod tests {
         // shape under test.
         g.step = TurnStep::PostCombatMain;
         g.players[0].hand.clear();
+        // Restorative Burst returns "up to two target cards": give it one.
+        g.add_card_to_graveyard(0, catalog::grizzly_bears());
         let pc = g.add_card_to_graveyard(0, catalog::pestilent_cauldron());
         g.players[0]
             .graveyard
