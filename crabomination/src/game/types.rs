@@ -1441,6 +1441,16 @@ impl PendingDecision {
         }
     }
 
+    /// What the paused resolution applies the answer to.
+    pub(crate) fn in_progress_mut(&mut self) -> Option<&mut PendingEffectState> {
+        match &mut self.resume {
+            ResumeContext::Spell { in_progress, .. }
+            | ResumeContext::Trigger { in_progress, .. }
+            | ResumeContext::Ability { in_progress, .. } => Some(in_progress),
+            _ => None,
+        }
+    }
+
     /// CR 800.4a — whether the resolving spell or ability belongs to seat `p`
     /// (cast, owned or controlled by it), so it ceases to exist if `p` leaves.
     pub fn resolves_for(&self, p: usize) -> bool {
@@ -1553,7 +1563,7 @@ impl PendingEffectState {
     /// returns `None` (answered by the resume's owner).
     pub(crate) fn answering_player(&self) -> Option<usize> {
         match self {
-            PendingEffectState::SacrificePending { player } => Some(*player),
+            PendingEffectState::SacrificePending { player, .. } => Some(*player),
             PendingEffectState::SeatBoolAnswerPending { player } => Some(*player),
             PendingEffectState::MayDoSeatAnswerPending { player } => Some(*player),
             PendingEffectState::Seated { player, .. } => Some(*player),
@@ -2495,7 +2505,12 @@ pub enum PendingEffectState {
     /// CR 701.16 — suspended on a `ChooseTarget` for a forced single
     /// sacrifice (Edicts, Annihilator 1). `player` sacrifices and chooses.
     /// Multi-sacrifice keeps the auto-pick.
-    SacrificePending { player: usize },
+    SacrificePending {
+        player: usize,
+        /// Everything offered has left since (CR 800.4a): nothing is owed.
+        #[serde(default)]
+        none_left: bool,
+    },
     /// Suspended on an `ExileChosenUntilSourceLeaves` decision (Brain
     /// Maggot, Tidehollow Sculler, Kitesail Freebooter). The caster picks
     /// cards from `target_player`'s hand; the apply step exiles them linked

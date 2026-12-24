@@ -466,3 +466,38 @@ fn a_doubled_cast_trigger_takes_two_targets() {
     cast(&mut g, catalog::dark_ritual(), &[]);
     assert!(foes.iter().all(|&f| in_graveyard(&g, 1, f)));
 }
+
+/// CR 800.4a — a player leaves while another is choosing what to sacrifice: what they own is no longer offered,
+/// and with nothing left the resolution goes on. (Every answer naming one was refused, for ever.)
+#[test]
+fn cr_800_4a_an_open_sacrifice_stops_offering_what_left() {
+    for own in [2, 0] {
+        let mut g = pod(3);
+        let lent: Vec<CardId> = (0..3).map(|_| ready(&mut g, 2, catalog::grizzly_bears())).collect();
+        for &c in &lent {
+            g.battlefield_find_mut(c).unwrap().controller = 1;
+        }
+        let mine: Vec<CardId> = (0..own).map(|_| ready(&mut g, 1, catalog::hill_giant())).collect();
+        g.players[1].wants_ui = true;
+        let ballad = hand(&mut g, 0, catalog::mycelic_ballad());
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastSpell {
+            card_id: ballad,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .unwrap();
+        while g.pending_decision.is_none() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        g.concede(2);
+        if own > 0 {
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(mine.clone()))).unwrap();
+        }
+        assert!(g.pending_decision.is_none());
+        assert!(mine.iter().all(|&c| in_graveyard(&g, 1, c)));
+        assert_eq!(life(&g, 0), 22, "the rest of the spell resolved");
+    }
+}
