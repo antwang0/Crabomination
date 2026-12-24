@@ -1147,7 +1147,9 @@ fn event_matches_spec_rest(
             event,
             GameEvent::PermanentPhasedIn { card_id }
             | GameEvent::PermanentPhasedOut { card_id }
-            | GameEvent::CumulativeUpkeepUnpaid { card_id, .. } if *card_id == source.id
+            | GameEvent::CumulativeUpkeepUnpaid { card_id, .. }
+            | GameEvent::CumulativeUpkeepPaid { card_id, .. }
+            | GameEvent::EchoPaid { card_id, .. } if *card_id == source.id
         ) || matches!(
             // CR 701.44 — "Whenever this creature explores." Source must
             // equal the exploring permanent.
@@ -2285,7 +2287,7 @@ mod tests {
             E::LifeGained { player: 0, amount: 1 },
             E::SpellCausedLifeGain { player: 0, spell: c, amount: 1 },
             E::EchoPaid { card_id: c, controller: 0 },
-            E::CumulativeUpkeepPaid { card_id: c, controller: 0 },
+            E::CumulativeUpkeepPaid { card_id: c, controller: 0, black_or_red: 0 },
             E::StickerPlaced { card_id: c, player: 0, kind: crate::sticker::StickerKinds::ART },
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },

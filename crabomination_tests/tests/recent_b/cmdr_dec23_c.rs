@@ -48,8 +48,9 @@ fn hidetsugu_consumes_then_becomes_a_vessel() {
     }
     let vessel = g.battlefield.iter().find(|c| c.definition.name == "Vessel of the All-Consuming").unwrap().id;
     g.clear_sickness(vessel);
-    g.battlefield_find_mut(vessel).unwrap().add_counters(P1, 8);
-    for (life_left, over) in [(9, false), (0, true)] {
+    g.battlefield_find_mut(vessel).unwrap().add_counters(P1, 3);
+    // 6, then 7 this turn: thirteen from this creature.
+    for (life_left, over) in [(14, false), (0, true)] {
         g.battlefield_find_mut(vessel).unwrap().tapped = false;
         assert!(attack(&mut g, vessel, 1));
         combat_or_over(&mut g);

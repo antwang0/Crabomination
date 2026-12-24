@@ -180,7 +180,8 @@ pub fn mercurial_chemister() -> CardDefinition {
 }
 
 /// Rix Maadi Guildmage — {B}{R} 2/2 Human Shaman. {B}{R}: target blocking
-/// creature gets -1/-1 until end of turn. {B}{R}: target player loses 1 life.
+/// creature gets -1/-1 until end of turn. {B}{R}: target player who lost
+/// life this turn loses 1 life.
 pub fn rix_maadi_guildmage() -> CardDefinition {
     CardDefinition {
         name: "Rix Maadi Guildmage",
@@ -203,12 +204,10 @@ pub fn rix_maadi_guildmage() -> CardDefinition {
                 },
                 ..Default::default()
             },
-            // "target player who lost life this turn loses 1 life" — the
-            // "lost life this turn" restriction isn't a targeting filter yet.
             ActivatedAbility {
                 mana_cost: cost(&[b(), r()]),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::Target(0)),
+                    who: target_filtered(R::Player.and(R::PlayerLostLifeThisTurn)),
                     amount: Value::ONE,
                 },
                 ..Default::default()

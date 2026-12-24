@@ -4264,11 +4264,8 @@ pub fn hemosymbic_mite() -> CardDefinition {
 }
 
 /// Genemorph Imago — {G}{U} Creature — Insect Druid 1/3, flying. Landfall —
-/// whenever a land you control enters, target creature has base power and
-/// toughness 3/3 until end of turn. (The 6+-lands 5/5 upgrade is approximated to
-/// the 3/3 set.)
-/// 5 if you control six or more lands, else 3 — Genemorph Imago's landfall
-/// base-P/T set.
+/// target creature has base power and toughness 3/3 until end of turn, or 6/6 if
+/// you control six or more lands.
 fn six_lands_6_else_3() -> Value {
     Value::IfPred {
         pred: Box::new(Predicate::SelectorCountAtLeast {
@@ -5303,10 +5300,8 @@ pub fn vaultguard_trooper() -> CardDefinition {
                             amount: Value::HandSizeOf(PlayerRef::You),
                             random: false,
                         },
-                        crate::effect::shortcut::if_discarded(Effect::Draw {
-                            who: Selector::You,
-                            amount: Value::Const(2),
-                        }),
+                        // An empty hand is discarded too (CR 118.12a doesn't ask how many).
+                        Effect::Draw { who: Selector::You, amount: Value::Const(2) },
                     ])),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -6787,7 +6782,6 @@ pub fn pinnacle_starcage() -> CardDefinition {
 /// Temporal Intervention — {2}{B} Sorcery. Void — costs {2} less if a nonland
 /// permanent left the battlefield or a spell was warped this turn. Target
 /// opponent reveals their hand; you choose a nonland card and they discard it.
-/// (Modeled against each opponent — the single-target restriction is dropped.)
 pub fn temporal_intervention() -> CardDefinition {
     CardDefinition {
         name: "Temporal Intervention",
@@ -7886,9 +7880,8 @@ pub fn alpharael_stonechosen() -> CardDefinition {
 
 /// Roving Actuator — {3}{R} 3/4 Robot. Void — when it enters, if a nonland
 /// permanent left the battlefield this turn or a spell was warped this turn,
-/// recast an instant or sorcery with mana value 2 or less from your graveyard
-/// without paying its cost (exiled after). (Modeled as a direct gy recast
-/// rather than exile-then-copy.)
+/// exile up to one instant or sorcery card with mana value 2 or less from your
+/// graveyard, copy it, and you may cast the copy free.
 pub fn roving_actuator() -> CardDefinition {
     CardDefinition {
         name: "Roving Actuator",
@@ -7901,21 +7894,23 @@ pub fn roving_actuator() -> CardDefinition {
         power: 3,
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::CastWithoutPayingImmediate {
-                reduce_generic: 0,
-                                pay_own_cost: false,
-                what: target_filtered(
-                    SelectionRequirement::InYourGraveyard
-                        .and(SelectionRequirement::ManaValueAtMost(2))
-                        .and(
-                            SelectionRequirement::HasCardType(CardType::Instant)
-                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
+                .with_filter(Predicate::VoidActive { who: PlayerRef::You }),
+            effect: Effect::OptionalTargets {
+                min: 0,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::ExileWithSource {
+                        what: target_filtered(
+                            SelectionRequirement::InYourGraveyard
+                                .and(SelectionRequirement::ManaValueAtMost(2))
+                                .and(
+                                    SelectionRequirement::HasCardType(CardType::Instant)
+                                        .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                                ),
                         ),
-                ),
-                source_zone: crate::card::Zone::Graveyard,
-                exile_after: true,
-                copy: false,
+                    },
+                    Effect::CopyCardAndCastFree { what: Selector::Target(0) },
+                ])),
             },
         }],
         ..Default::default()

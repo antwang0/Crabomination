@@ -2006,10 +2006,10 @@ fn isperia_names_and_tutors_flyer() {
     assert!(g.players[0].hand.iter().any(|c| c.id == flyer), "tutored the flying creature to hand");
 }
 
-/// Simic Basilisk enters as a 3/3 via Graft, then grants deathtouch to a
-/// counter-bearing creature.
+/// Simic Basilisk enters as a 3/3 via Graft, then grants a counter-bearing
+/// creature "destroy what it damages at end of combat", which isn't deathtouch.
 #[test]
-fn simic_basilisk_graft_and_grant_deathtouch() {
+fn simic_basilisk_graft_and_grant() {
     use crabomination::game::types::{GameAction, Target};
     let mut g = two_player_game();
     let basilisk = g.move_card_to_battlefield_for_test(0, catalog::simic_basilisk());
@@ -2027,8 +2027,8 @@ fn simic_basilisk_graft_and_grant_deathtouch() {
         additional_targets: vec![], x_value: None, mode: None,
     }).expect("activate grant");
     drain_stack(&mut g);
-    assert!(g.computed_permanent(basilisk).unwrap().keywords().contains(&Keyword::Deathtouch),
-        "gained deathtouch");
+    assert!(!g.computed_permanent(basilisk).unwrap().keywords().contains(&Keyword::Deathtouch));
+    assert_eq!(g.granted_triggers_timed[&basilisk].len(), 1);
 }
 
 /// Evolution Vat taps a creature, adds a +1/+1 counter, and grants a

@@ -1028,17 +1028,17 @@ pub fn corrupted_shapeshifter() -> CardDefinition {
             EntersChoiceMode {
                 power: 3,
                 toughness: 3,
-                keywords: vec![Keyword::Flying],
+                keywords: vec![Keyword::Flying], creature_types: vec![],
             },
             EntersChoiceMode {
                 power: 2,
                 toughness: 5,
-                keywords: vec![Keyword::Vigilance],
+                keywords: vec![Keyword::Vigilance], creature_types: vec![],
             },
             EntersChoiceMode {
                 power: 0,
                 toughness: 12,
-                keywords: vec![Keyword::Defender],
+                keywords: vec![Keyword::Defender], creature_types: vec![],
             },
         ]),
         ..Default::default()
@@ -1329,7 +1329,8 @@ pub fn molten_gatekeeper() -> CardDefinition {
 }
 
 /// Kami of Jealous Thirst — {2}{B} 1/3 Spirit. Deathtouch. {4}{B}: each
-/// opponent loses 2 life and you gain 2 life. Activate only once each turn.
+/// opponent loses 2 life and you gain 2 life. It costs {4}{B} less if
+/// you've drawn three or more cards this turn. Activate only once each turn.
 pub fn kami_of_jealous_thirst() -> CardDefinition {
     CardDefinition {
         name: "Kami of Jealous Thirst",
@@ -1345,6 +1346,13 @@ pub fn kami_of_jealous_thirst() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4), b()]),
             once_per_turn: true,
+            cost_reduction_if_mana: Some((
+                crate::effect::Predicate::ValueAtLeast(
+                    Value::CardsDrawnThisTurn(PlayerRef::You),
+                    Value::Const(3),
+                ),
+                cost(&[generic(4), b()]),
+            )),
             effect: drain(2),
             ..Default::default()
         }],

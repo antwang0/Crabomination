@@ -310,9 +310,8 @@ pub fn envelop() -> CardDefinition {
 pub fn flash_of_insight() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(1), u()]))],
-        flashback_additional_cost: vec![AdditionalCastCost::ExileFromGraveyard {
+        flashback_additional_cost: vec![AdditionalCastCost::ExileFromGraveyardXFromCost {
             filter: R::HasColor(Color::Blue),
-            count: 1,
         }],
         ..instant(
             "Flash of Insight",
@@ -611,6 +610,8 @@ pub fn battlefield_scrounger() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             once_per_turn: true,
+            exile_other_filter: Some((R::Any, 3)),
+            exile_other_to_library_bottom: true,
             condition: Some(threshold()),
             effect: Effect::PumpPT {
                 what: Selector::This,
@@ -1310,10 +1311,7 @@ pub fn mirror_wall() -> CardDefinition {
         keywords: vec![Keyword::Defender],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
-            effect: Effect::LoseKeyword { duration: Duration::EndOfTurn,
-                what: Selector::This,
-                keyword: Keyword::Defender,
-            },
+            effect: Effect::AttackDespiteDefenderThisTurn { what: Selector::This },
             ..Default::default()
         }],
         ..creature("Mirror Wall", cost(&[generic(3), u()]), vec![CreatureType::Wall], 3, 4)

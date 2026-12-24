@@ -163,9 +163,12 @@ pub fn agathas_champion() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::SpellWasBargained),
-            effect: Effect::Fight {
-                attacker: Selector::This,
-                defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+            effect: Effect::OptionalTargets {
+                min: 0,
+                body: Box::new(Effect::Fight {
+                    attacker: Selector::This,
+                    defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                }),
             },
         }],
         ..Default::default()
@@ -206,17 +209,22 @@ pub fn become_brutes() -> CardDefinition {
         name: "Become Brutes",
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::GrantKeyword {
-                what: target_filtered(R::Creature),
-                keyword: Keyword::Haste,
-                duration: Duration::EndOfTurn,
-            },
-            Effect::CreateTokenAttachedTo {
-                target: Selector::Target(0),
-                definition: std::sync::Arc::new(monster_role()),
-            },
-        ]),
+        effect: Effect::ApplyToTargets {
+            max_targets: 2,
+            min_targets: 1,
+            filter: R::Creature,
+            effect: Box::new(Effect::Seq(vec![
+                Effect::GrantKeyword {
+                    what: Selector::Target(0),
+                    keyword: Keyword::Haste,
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::CreateTokenAttachedTo {
+                    target: Selector::Target(0),
+                    definition: std::sync::Arc::new(monster_role()),
+                },
+            ])),
+        },
         ..Default::default()
     }
 }
@@ -281,7 +289,7 @@ pub fn ego_drain() -> CardDefinition {
 }
 
 /// Charging Hooligan — {3}{R} 3/3 Human Peasant. Whenever it attacks, it gets
-/// +1/+0 for each attacking creature until end of turn.
+/// +1/+0 for each attacking creature, and trample if a Rat is attacking.
 pub fn charging_hooligan() -> CardDefinition {
     CardDefinition {
         name: "Charging Hooligan",
@@ -295,7 +303,7 @@ pub fn charging_hooligan() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::PumpPT {
+            effect: Effect::Seq(vec![Effect::PumpPT {
                 what: Selector::This,
                 power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::IsAttacking),
@@ -303,6 +311,17 @@ pub fn charging_hooligan() -> CardDefinition {
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
+            Effect::If {
+                cond: Predicate::SelectorExists(Selector::EachPermanent(
+                    R::HasCreatureType(CreatureType::Rat).and(R::IsAttacking),
+                )),
+                then: Box::new(Effect::GrantKeyword {
+                    what: Selector::This,
+                    keyword: Keyword::Trample,
+                    duration: Duration::EndOfTurn,
+                }),
+                else_: Box::new(Effect::Noop),
+            }]),
         }],
         ..Default::default()
     }

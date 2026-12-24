@@ -202,11 +202,19 @@ pub fn akroan_mastiff() -> CardDefinition {
 /// Akroan Line Breaker — {2}{R} 2/1. Heroic: +2/+0 and intimidate.
 pub fn akroan_line_breaker() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![heroic(crate::effect::shortcut::pump_and_grant_keyword(
-            2,
-            0,
-            Keyword::Intimidate,
-        ))],
+        triggered_abilities: vec![heroic(Effect::Seq(vec![
+            Effect::PumpPT {
+                what: Selector::This,
+                power: Value::Const(2),
+                toughness: Value::ZERO,
+                duration: crate::effect::Duration::EndOfTurn,
+            },
+            Effect::GrantKeyword {
+                what: Selector::This,
+                keyword: Keyword::Intimidate,
+                duration: crate::effect::Duration::EndOfTurn,
+            },
+        ]))],
         ..creature(
             "Akroan Line Breaker",
             cost(&[generic(2), r()]),

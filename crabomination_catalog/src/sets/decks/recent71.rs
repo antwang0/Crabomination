@@ -6,7 +6,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, DynamicPt, Keyword, LandType,
     Subtypes, TokenDefinition,
 };
-use crate::effect::shortcut::{dies_mint_token, target_any};
+use crate::effect::shortcut::target_any;
 use crate::effect::{Duration, Effect, Selector, Value};
 use crate::mana::{Color, b, cost, g, generic, r, u};
 
@@ -31,7 +31,8 @@ pub fn nightmare() -> CardDefinition {
     }
 }
 
-/// Rukh Egg — {3}{R} 0/3 Bird. When it dies, create a 4/4 red Bird with flying.
+/// Rukh Egg — {3}{R} 0/3 Bird. When it dies, a 4/4 red flying Bird hatches at the
+/// beginning of the next end step.
 pub fn rukh_egg() -> CardDefinition {
     let rukh = TokenDefinition {
         name: "Bird".into(),
@@ -56,7 +57,14 @@ pub fn rukh_egg() -> CardDefinition {
         },
         power: 0,
         toughness: 3,
-        triggered_abilities: vec![dies_mint_token(rukh, 1)],
+        triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::DelayUntil {
+            kind: crate::effect::DelayedTriggerKind::NextEndStep,
+            body: Box::new(Effect::CreateToken {
+                who: crate::effect::PlayerRef::You,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(rukh),
+            }),
+        })],
         ..Default::default()
     }
 }

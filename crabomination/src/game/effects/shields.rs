@@ -38,6 +38,58 @@ impl GameState {
         Ok(())
     }
 
+    /// `Effect::ShieldYouFromGroundAttackersThisTurn`.
+    pub(super) fn shield_you_from_ground_attackers(&mut self, ctx: &EffectContext) -> Result<(), GameError> {
+        self.turn.prevention_shields.push(PreventionShield {
+            target: PreventionTarget::Player(ctx.controller),
+            from_ground_attackers: true,
+            ..Default::default()
+        });
+        Ok(())
+    }
+
+    /// `Effect::PreventNextFromChosenSourceTo`.
+    pub(super) fn prevent_next_from_chosen_source_to(
+        &mut self,
+        what: &Selector,
+        amount: Option<&Value>,
+        reflect_color: Option<crate::mana::Color>,
+        ctx: &EffectContext,
+        effect: &Effect,
+    ) -> Result<(), GameError> {
+        let Some(source) = self.choose_damage_prevention_source(&R::Any, ctx, effect) else { return Ok(()) };
+        let remaining = amount.map(|n| self.evaluate_value(n, ctx).max(0) as u32);
+        if remaining == Some(0) {
+            return Ok(());
+        }
+        let hue = R::HasColor(reflect_color.unwrap_or(crate::mana::Color::Red));
+        let reflect = reflect_color.is_some()
+            && self.evaluate_requirement_static(&hue, &Target::Permanent(source), ctx.controller, None);
+        let source_controller = self.battlefield_find(source).map(|c| c.controller).or_else(|| {
+            self.stack.iter().find_map(|si| match si {
+                crate::game::StackItem::Spell { card, caster, .. } if card.id == source => Some(*caster),
+                _ => None,
+            })
+        });
+        for ent in self.resolve_selector(what, ctx) {
+            let target = match ent {
+                super::EntityRef::Player(p) => PreventionTarget::Player(p),
+                super::EntityRef::Permanent(id) => PreventionTarget::Permanent(id),
+                super::EntityRef::Card(_) => continue,
+            };
+            self.turn.prevention_shields.push(PreventionShield {
+                target,
+                remaining,
+                one_event: remaining.is_none(),
+                source: Some(source),
+                reflect,
+                source_controller,
+                ..Default::default()
+            });
+        }
+        Ok(())
+    }
+
     /// Judgment of Alexander's trigger for damage from `source`, when that is a
     /// creature on the battlefield (else there is nothing to deal damage to).
     pub(super) fn queue_commanders_answer(&mut self, seat: usize, by: CardId, source: Option<CardId>) {
@@ -96,8 +148,9 @@ impl GameState {
 
     /// `Effect::RemoveNewCountersAtNextCleanup`: one delayed trigger per
     /// creature, for as long as it is the same object.
-    pub(super) fn remove_new_counters_at_next_cleanup(
+    pub(super) fn remove_new_counters_at(
         &mut self,
+        when: DelayedKind,
         kind: CounterType,
         ctx: &EffectContext,
     ) -> Result<(), GameError> {
@@ -114,7 +167,7 @@ impl GameState {
             self.delayed_triggers.push(DelayedTrigger {
                 controller: ctx.controller,
                 source: ctx.source.unwrap_or(CardId(0)),
-                kind: DelayedKind::NextCleanupStep,
+                kind: when.clone(),
                 effect: self.only_while_captured_object(id, effect),
                 target: Some(Target::Permanent(id)),
                 bound_token: None,

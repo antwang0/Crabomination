@@ -523,18 +523,12 @@ pub fn gigantiform() -> CardDefinition {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::MayDo {
                 description: "Search your library for a card named Gigantiform".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Search {
-                        who: PlayerRef::You,
-                        filter: R::HasName("Gigantiform".into()),
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    },
-                    // The fetched Aura enters attached; it joins this one's host.
-                    Effect::Attach {
-                        what: Selector::LastMoved,
-                        to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    },
-                ])),
+                // CR 303.4f — it enters attached to a creature its controller chooses.
+                body: Box::new(Effect::Search {
+                    who: PlayerRef::You,
+                    filter: R::HasName("Gigantiform".into()),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                }),
             }),
             else_: Box::new(Effect::Noop),
         }))],

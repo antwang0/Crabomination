@@ -7,7 +7,7 @@ use crate::card::{
 };
 use crate::effect::{
     Duration, Effect, PlayerRef, Selector,
-    shortcut::{draw, target_any, target_filtered},
+    shortcut::{draw, target_filtered},
 };
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w, x};
 
@@ -344,7 +344,11 @@ pub fn embolden() -> CardDefinition {
         ..instant(
             "Embolden",
             cost(&[generic(2), w()]),
-            Effect::PreventNextDamage { target: target_any(), amount: Value::Const(4) },
+            Effect::PreventNextDamageDivided {
+                total: Value::Const(4),
+                filter: R::any_target(),
+                max_targets: 4,
+            },
         )
     }
 }

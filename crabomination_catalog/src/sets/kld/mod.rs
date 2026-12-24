@@ -294,20 +294,19 @@ pub fn dynavolt_tower() -> CardDefinition {
 
 /// Aether Swooper — {1}{U} 1/2 Vedalken Artificer with Flying. When it
 /// enters, you get {E}{E}. Whenever it attacks, you may pay {E}{E}; if you
-/// do, create a 1/1 colorless Thopter artifact creature token with flying.
+/// do, create a 1/1 colorless Servo artifact creature token.
 pub fn aether_swooper() -> CardDefinition {
     use crate::card::TokenDefinition;
     use crate::effect::shortcut::{etb, on_attack};
-    let thopter = TokenDefinition {
-        name: "Thopter".into(),
+    let servo = TokenDefinition {
+        name: "Servo".into(),
         power: 1,
         toughness: 1,
-        keywords: vec![Keyword::Flying],
         card_types: vec![CardType::Artifact, CardType::Creature],
         colors: vec![],
         supertypes: vec![],
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Thopter],
+            creature_types: vec![CreatureType::Servo],
             ..Default::default()
         },
         activated_abilities: vec![],
@@ -334,7 +333,7 @@ pub fn aether_swooper() -> CardDefinition {
                 then: Box::new(Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::Const(1),
-                    definition: std::sync::Arc::new(thopter),
+                    definition: std::sync::Arc::new(servo),
                 }),
             }),
         ],

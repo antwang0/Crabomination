@@ -1031,7 +1031,11 @@ pub fn cunning() -> CardDefinition {
             .into_iter()
             .map(|kind| TriggeredAbility {
                 event: EventSpec::new(kind, EventScope::EnchantedBySource),
-                effect: Effect::SacrificeAtNextEndStep { what: Selector::This },
+                // The cleanup step, so the bonus outlasts the end step.
+                effect: Effect::DelayUntil {
+                    kind: crate::effect::DelayedTriggerKind::NextCleanupStep,
+                    body: Box::new(Effect::SacrificeSource),
+                },
             })
             .collect(),
         ..aura(

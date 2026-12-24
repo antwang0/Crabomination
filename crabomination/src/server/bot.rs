@@ -24790,6 +24790,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
                 StaticEffect::MaySpendManaAsAnyColorForNamedSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
+                | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => {
                     mine && !p.face_down
                 }
@@ -25146,6 +25147,7 @@ fn no_cost_reduction_possible(
         && p.pending_is_discounts.is_empty()
         && p.pending_spell_discounts.is_empty()
         && p.next_matching_spell_discounts.is_empty()
+        && p.next_spell_costs.is_empty()
         && p.turn_spell_discounts.is_empty()
         && state.extra_cast_reduction == 0
         // Saheeli's next-spell affinity and a "spells that player casts cost
@@ -37569,6 +37571,7 @@ mod tests {
                 "Induce Despair",
                 "Irradiate",
                 "Leeching Bite",
+                "Martial Glory",
                 "Nightmarish End",
                 "Rookie Mistake",
                 "Schismotivate",

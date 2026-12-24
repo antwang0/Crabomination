@@ -1256,14 +1256,13 @@ pub fn scouting_trek() -> CardDefinition {
     sorcery(
         "Scouting Trek",
         cost(&[generic(1), g()]),
-        Effect::SearchUpToN {
+        Effect::SearchAnyNumber {
             who: PlayerRef::You,
             filter: R::IsBasicLand,
             to: ZoneDest::Library {
                 who: PlayerRef::You,
                 pos: crate::effect::LibraryPosition::Top,
             },
-            count: Value::Const(5),
         },
     )
 }

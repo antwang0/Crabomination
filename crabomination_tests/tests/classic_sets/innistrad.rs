@@ -1196,21 +1196,21 @@ fn cobbled_lancer_additional_cost() {
     assert!(g.exile.iter().any(|c| c.id == corpse), "exiled the graveyard creature as a cost");
 }
 
-/// Gryffwing Cavalry: paying {1}{W} when it attacks stops a creature blocking.
+/// Gryffwing Cavalry: paying {1}{W} when it attacks lifts a grounded attacker.
 #[test]
-fn gryffwing_cavalry_attack_pay_cant_block() {
+fn gryffwing_cavalry_attack_pay_flying() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
-    let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let friend = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add(Color::White, 1);
     g.players[0].mana_pool.add_colorless(1);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)])); // pay {1}{W}
     let cav = catalog::gryffwing_cavalry();
     let mut ctx = ctx0(&g);
-    ctx.targets = vec![Target::Permanent(foe)];
+    ctx.targets = vec![Target::Permanent(friend)];
     // Ability 0 is Training; ability 1 is the attack "may pay" rider.
     g.resolve_effect(&cav.triggered_abilities[1].effect, &ctx).unwrap();
-    assert!(g.computed_permanent(foe).unwrap().keywords().contains(&Keyword::CantBlock));
+    assert!(g.computed_permanent(friend).unwrap().keywords().contains(&Keyword::Flying));
 }
 
 /// Ground Pounder's die-roll ability pumps itself by the rolled amount.

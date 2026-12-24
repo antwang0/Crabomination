@@ -1212,21 +1212,20 @@ pub fn withering_boon() -> CardDefinition {
     }
 }
 
-/// Superior Numbers — {G}{G} sorcery: damage by the creature-count gap.
+/// Superior Numbers — {G}{G} sorcery: damage by how far your creatures outnumber
+/// target opponent's.
 pub fn superior_numbers() -> CardDefinition {
+    let arc = std::sync::Arc::new;
+    let count = |who| arc(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who, filter: R::Creature })));
     sorcery(
         "Superior Numbers",
         cost(&[g(), g()]),
-        Effect::DealDamage {
-            to: target_filtered(R::Creature),
-            amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
-                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                    R::Creature.and(R::ControlledByYou),
-                )))),
-                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                    R::Creature.and(R::ControlledByOpponent),
-                )))),
-            ))),
+        Effect::TargetPlayerThen {
+            filter: R::OpponentPlayer,
+            then: Box::new(Effect::DealDamage {
+                to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                amount: Value::NonNeg(arc(Value::Diff(count(PlayerRef::You), count(PlayerRef::Target(0))))),
+            }),
         },
     )
 }

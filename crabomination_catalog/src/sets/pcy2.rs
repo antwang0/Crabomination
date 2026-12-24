@@ -547,16 +547,30 @@ pub fn quicksilver_wall() -> CardDefinition {
     }
 }
 
-/// Jeweled Spirit — {3}{W}{W} 3/3 flier. Two lands buys it a colour.
+/// Jeweled Spirit — {3}{W}{W} 3/3 flier. Two lands buy it protection from artifacts or a
+/// color.
 pub fn jeweled_spirit() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 2)),
-            effect: Effect::GrantProtectionFromChosenColor {
-                what: Selector::This,
-                duration: Duration::EndOfTurn,
+            effect: Effect::PlayerChoosesOne {
+                who: PlayerRef::You,
+                options: vec![
+                    crate::effect::VoteOption::new(
+                        "A color",
+                        Effect::GrantProtectionFromChosenColor { what: Selector::This, duration: Duration::EndOfTurn },
+                    ),
+                    crate::effect::VoteOption::new(
+                        "Artifacts",
+                        Effect::GrantKeyword {
+                            what: Selector::This,
+                            keyword: Keyword::ProtectionFromCardType(CardType::Artifact),
+                            duration: Duration::EndOfTurn,
+                        },
+                    ),
+                ],
             },
             ..Default::default()
         }],
@@ -587,15 +601,9 @@ pub fn latullas_orders() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::MayDo {
-                    description: "Destroy an artifact that player controls?".to_string(),
+                    description: "Destroy target artifact that player controls?".to_string(),
                     body: Box::new(Effect::Destroy {
-                        what: Selector::take(
-                            Selector::ControlledBy {
-                                who: PlayerRef::TriggerEventPlayer,
-                                filter: R::Artifact,
-                            },
-                            Value::ONE,
-                        ),
+                        what: target_filtered(R::Artifact.and(R::ControlledByTriggerPlayer)),
                     }),
                 },
             }],

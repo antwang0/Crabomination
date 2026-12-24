@@ -2714,6 +2714,7 @@ impl GameState {
                     c.definition
                         .triggered_abilities
                         .iter()
+                        .chain(self.granted_triggers(c.id))
                         .filter(|t| {
                             t.event.kind == EventKind::Attacks
                                 && t.event.scope == crate::effect::EventScope::YouAttackedPlayer
@@ -2732,7 +2733,11 @@ impl GameState {
                         if let Some(f) = filter {
                             let mut ctx = crate::game::effects::EffectContext::for_trigger(*src, p, None, 0);
                             ctx.trigger_source = subject;
-                            if !self.evaluate_predicate(f, &ctx) {
+                            // "Attack a player": the filter's `IsAttackingTriggerPlayer` means this one.
+                            let was = self.trigger_event_player_scratch.replace(a_def);
+                            let passes = self.evaluate_predicate(f, &ctx);
+                            self.trigger_event_player_scratch = was;
+                            if !passes {
                                 continue;
                             }
                         }

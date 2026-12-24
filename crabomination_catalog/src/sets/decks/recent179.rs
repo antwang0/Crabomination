@@ -359,7 +359,7 @@ pub fn electroduplicate() -> CardDefinition {
 
 /// Fear of Falling — {3}{U}{U} 4/4 Nightmare Enchantment Creature with flying.
 /// Whenever it attacks, target creature the defending player controls gets -2/-0
-/// and loses flying until your next turn. (Duration modeled until end of turn.)
+/// and loses flying until your next turn.
 pub fn fear_of_falling() -> CardDefinition {
     CardDefinition {
         name: "Fear of Falling",
@@ -381,7 +381,7 @@ pub fn fear_of_falling() -> CardDefinition {
                     toughness: Value::Const(0),
                     duration: Duration::UntilNextTurn,
                 },
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+                Effect::LoseKeyword { duration: Duration::UntilNextTurn,
                     what: Selector::Target(0),
                     keyword: Keyword::Flying,
                 },

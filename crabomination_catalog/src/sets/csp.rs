@@ -663,6 +663,18 @@ pub fn kjeldoran_war_cry() -> CardDefinition {
 pub fn balduvian_fallen() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CumulativeUpkeep(CumulativeUpkeepCost::Mana(cost(&[generic(1)])))],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(
+                EventKind::Performed(crate::effect::KeywordAct::CumulativeUpkeepPaid),
+                EventScope::SelfSource,
+            ),
+            effect: Effect::PumpPT {
+                what: Selector::This,
+                power: Value::TriggerEventAmount,
+                toughness: Value::ZERO,
+                duration: Duration::EndOfTurn,
+            },
+        }],
         ..creature("Balduvian Fallen", cost(&[generic(3), b()]), vec![CreatureType::Zombie], 3, 5)
     }
 }

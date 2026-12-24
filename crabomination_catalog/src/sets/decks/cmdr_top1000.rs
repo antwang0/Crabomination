@@ -247,11 +247,8 @@ pub fn jaheira_friend_of_the_forest() -> CardDefinition {
 /// loses 3 life unless that player sacrifices a nonland permanent or
 /// discards a card.
 ///
-/// The victim's choice is heuristic (`Effect::Punisher` takes the first
-/// affordable option): pay the 3 life while it leaves them above zero, then
-/// discard, then sacrifice, and only then take the loss that kills them.
-/// Paying life first is listed as an option because it *is* the default;
-/// running it as the chooser keeps "that player" correct in a pod.
+/// A headless victim takes the first option it can afford: the 3 life while
+/// that leaves it alive, then a discard, then a sacrifice.
 pub fn torment_of_hailfire() -> CardDefinition {
     let three = || Effect::LoseLife { who: Selector::You, amount: Value::Const(3) };
     CardDefinition {

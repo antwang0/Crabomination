@@ -159,6 +159,13 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 duration: Duration::EndOfTurn,
             }));
         }),
+        ("Bottomless Pool // Locker Room", |d| {
+            // "Whenever one or more creatures … deal combat damage": each combat, not once a turn.
+            if let Some(room) = &mut d.room {
+                let hit = &mut room.right.triggered_abilities[0].event;
+                (hit.once_per_turn, hit.once_per_batch) = (false, true);
+            }
+        }),
         ("Brightglass Gearhulk", |d| {
             let small = R::ManaValueAtMost(1).and(R::Artifact.or(R::Creature).or(R::Enchantment));
             d.triggered_abilities[0].effect = Effect::SearchUpToN {
@@ -242,6 +249,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     Effect::MayCastExiledWithSource { filter: R::Nonland },
                 ])),
             };
+        }),
+        ("Crowd-Control Warden", |d| {
+            // CR 614.1e — "as … is turned face up" replaces; nothing to respond to.
+            d.triggered_abilities.clear();
+            d.as_turned_face_up = d.as_enters_effect.clone();
         }),
         ("Cursed Totem", |d| d.static_abilities[0].effect = StaticEffect::CreatureActivatedAbilitiesLockedInclMana),
         ("Damping Sphere", |d| {
@@ -422,6 +434,21 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Metamorphosis Fanatic", |d| {
             let effect = std::mem::replace(&mut d.triggered_abilities[0].effect, Effect::Noop);
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
+        }),
+        ("Myr Battlesphere", |d| {
+            // "Tap X untapped Myr": any number, not all of them.
+            d.triggered_abilities[1].effect = Effect::TapAnyNumberThen {
+                filter: R::HasCreatureType(CreatureType::Myr),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::PumpPT {
+                        what: Selector::This,
+                        power: Value::XFromCost,
+                        toughness: Value::ZERO,
+                        duration: Duration::EndOfTurn,
+                    },
+                    dmg(Selector::AttackedBySource, Value::XFromCost),
+                ])),
+            };
         }),
         ("Myr Enforcer", own_affinity),
         ("Nervous Gardener", |d| {

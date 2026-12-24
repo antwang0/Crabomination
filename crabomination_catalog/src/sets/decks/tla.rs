@@ -1625,7 +1625,7 @@ pub fn hog_monkey() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::WithAnyCounter),
+                        .and(SelectionRequirement::WithCounter(crate::card::CounterType::PlusOnePlusOne)),
                 ),
                 keyword: Keyword::Menace,
                 duration: Duration::EndOfTurn,

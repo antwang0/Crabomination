@@ -1917,12 +1917,21 @@ pub fn caged_sun() -> CardDefinition {
     }
 }
 
-/// Cathedral Membrane — a wall that takes its blockers with it.
+/// Cathedral Membrane — a wall that, dying in combat, takes what it blocked with it.
 pub fn cathedral_membrane() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Defender],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
+                crate::effect::shortcut::cast_in_steps(&[
+                    crate::game::types::TurnStep::BeginCombat,
+                    crate::game::types::TurnStep::DeclareAttackers,
+                    crate::game::types::TurnStep::DeclareBlockers,
+                    crate::game::types::TurnStep::FirstStrikeDamage,
+                    crate::game::types::TurnStep::CombatDamage,
+                    crate::game::types::TurnStep::EndCombat,
+                ]),
+            ),
             effect: Effect::DealDamage {
                 to: Selector::CreaturesBlockedBySourceThisTurn,
                 amount: Value::Const(6),

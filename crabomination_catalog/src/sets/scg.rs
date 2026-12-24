@@ -285,7 +285,15 @@ pub fn reward_the_faithful() -> CardDefinition {
     instant(
         "Reward the Faithful",
         cost(&[w()]),
-        Effect::GainLife { who: Selector::Player(PlayerRef::Target(0)), amount: greatest_mv() },
+        Effect::ApplyToTargets {
+            max_targets: 20,
+            min_targets: 0,
+            filter: R::Player,
+            effect: Box::new(Effect::GainLife {
+                who: Selector::Player(PlayerRef::Target(0)),
+                amount: greatest_mv(),
+            }),
+        },
     )
 }
 
@@ -674,20 +682,19 @@ pub fn cabal_interrogator() -> CardDefinition {
     }
 }
 
-/// Chill Haunting — exile X from your graveyard for a -X/-X.
+/// Chill Haunting — exile X creature cards from your graveyard for a -X/-X.
 pub fn chill_haunting() -> CardDefinition {
     CardDefinition {
-        additional_cast_cost: vec![AdditionalCastCost::ExileFromGraveyard {
+        additional_cast_cost: vec![AdditionalCastCost::ExileFromGraveyardXFromCost {
             filter: R::Creature,
-            count: 2,
         }],
         ..instant(
             "Chill Haunting",
             cost(&[generic(1), b()]),
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Const(-2),
-                toughness: Value::Const(-2),
+                power: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
         )

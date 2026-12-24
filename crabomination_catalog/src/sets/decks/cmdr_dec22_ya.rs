@@ -302,7 +302,11 @@ pub fn null_champion() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![
             level_up(cost(&[generic(3)])),
-            act(cost(&[b()]), Effect::Regenerate { what: Selector::This }),
+            // Printed inside the LEVEL 4+ band (CR 711.2).
+            ActivatedAbility {
+                condition: Some(Predicate::SourceHasCountersAtLeast { counter: CounterType::Level, n: 4 }),
+                ..act(cost(&[b()]), Effect::Regenerate { what: Selector::This })
+            },
         ],
         level_bands: vec![band(1, Some(3), 4, 2, vec![]), band(4, None, 7, 3, vec![])],
         ..creature(

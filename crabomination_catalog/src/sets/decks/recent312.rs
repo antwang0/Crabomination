@@ -510,14 +510,8 @@ pub fn heartseeker() -> CardDefinition {
         }),
         activated_abilities: vec![ActivatedAbility {
             tap_other_filter: Some(R::IsHostOfSource),
-            effect: Effect::Seq(vec![
-                Effect::Destroy {
-                    what: target_filtered(R::Creature),
-                },
-                Effect::Unattach {
-                    what: Selector::This,
-                },
-            ]),
+            unattach_cost: true,
+            effect: Effect::Destroy { what: target_filtered(R::Creature) },
             ..Default::default()
         }],
         ..equipment("Heartseeker", cost(&[generic(4)]), cost(&[generic(5)]))
@@ -785,9 +779,10 @@ pub fn pulse_of_the_forge() -> CardDefinition {
                 to: target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::Const(4),
             },
-            pulse_rebuy(Predicate::PlayerHasLessLifeThanOpponent {
-                who: PlayerRef::You,
-            }),
+            pulse_rebuy(Predicate::Not(Box::new(Predicate::ValueAtMost(
+                Value::LifeOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                Value::LifeOf(PlayerRef::You),
+            )))),
         ]),
     )
 }

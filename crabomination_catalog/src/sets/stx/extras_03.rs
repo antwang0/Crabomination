@@ -662,7 +662,6 @@ pub fn sage_of_the_beyond() -> CardDefinition {
 
 // ── Frostpyre Arcanist (STX-flavor Prismari uncommon creature) ──────────────
 
-/// Frostpyre Arcanist — {4}{U}, 2/5 Elemental Wizard.
 /// Frostpyre Arcanist — {4}{U} 2/5 Giant Wizard. Costs {1} less if you
 /// control a Giant or a Wizard; when it enters, tutor an instant or sorcery
 /// sharing a name with a card in your graveyard to hand.
@@ -685,19 +684,13 @@ pub fn frostpyre_arcanist() -> CardDefinition {
         )],
         // "When this creature enters, search your library for an instant or
         // sorcery card with the same name as a card in your graveyard, reveal
-        // it, put it into your hand, then shuffle." The graveyard card whose
-        // name is copied is the controller's pick, which is what the printed
-        // "a card in your graveyard" leaves open.
-        triggered_abilities: vec![etb(Effect::SearchSameNameAs {
+        // it, put it into your hand, then shuffle."
+        triggered_abilities: vec![etb(Effect::Search {
             who: PlayerRef::You,
-            subject: Selector::one_of(Selector::CardsInZone {
-                who: PlayerRef::You,
-                zone: crate::card::Zone::Graveyard,
-                filter: SelectionRequirement::HasCardType(CardType::Instant)
-                    .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-            }),
+            filter: SelectionRequirement::HasCardType(CardType::Instant)
+                .or(SelectionRequirement::HasCardType(CardType::Sorcery))
+                .and(SelectionRequirement::SameNameAsACardInYourGraveyard),
             to: ZoneDest::Hand(PlayerRef::You),
-            count: None,
         })],
         ..Default::default()
     }
@@ -910,31 +903,27 @@ pub fn waker_of_waves() -> CardDefinition {
 
 // ── Discover the Formula (STX Quandrix uncommon) ───────────────────────────
 
-/// Discover the Formula — {4}{U}{U} Sorcery (STX 2021, Quandrix
-/// uncommon). "Draw three cards. Magecraft — Whenever you cast or
-/// copy an instant or sorcery spell, scry 1."
-///
-/// Push (modern_decks, NEW, `stx::extras`): The "Magecraft" rider on
-/// a Sorcery doesn't really make sense (the spell goes to graveyard
-/// after resolution), so it's effectively a 5-mana Draw 3 with the
-/// note that the Magecraft would resolve as the spell itself was
-/// cast. We approximate as `Seq(Scry 1, Draw 3)` so the controller
-/// gets the Magecraft-style scry on the first cast.
-/// Tests: `discover_the_formula_draws_three`,
-/// `discover_the_formula_is_a_five_mana_blue_sorcery`.
+/// Discover the Formula — {4}{U}{U} Instant. Seek three nonland cards, then
+/// nonland cards in your hand perpetually cost {1} less to cast.
 pub fn discover_the_formula() -> CardDefinition {
     CardDefinition {
         name: "Discover the Formula",
         cost: cost(&[generic(4), u(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::Scry {
+            Effect::Seek {
                 who: PlayerRef::You,
-                amount: Value::Const(1),
+                filter: SelectionRequirement::Nonland,
+                count: Value::Const(3),
+                to: ZoneDest::Hand(PlayerRef::You),
             },
-            Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(3),
+            Effect::Perpetually {
+                what: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Hand,
+                    filter: SelectionRequirement::Nonland,
+                },
+                change: Box::new(crate::effect::Perpetual { cost_less: Some(Value::ONE), ..Default::default() }),
             },
         ]),
         ..Default::default()
@@ -1073,6 +1062,7 @@ pub fn wandering_mind() -> CardDefinition {
         // order." (it shipped as a magecraft scry).
         triggered_abilities: vec![crate::effect::shortcut::etb(Effect::LookPickToHand(Box::new(LookPick {
             rest_bottom_random: true,
+            optional: true,
             who: PlayerRef::You,
             count: Value::Const(6),
             pick_filter: Some(

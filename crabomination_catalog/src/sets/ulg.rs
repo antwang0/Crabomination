@@ -852,17 +852,8 @@ pub fn molten_hydra() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::Seq(vec![
-                    Effect::DealDamage {
-                        to: target_any(),
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-                    },
-                    Effect::RemoveCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-                    },
-                ]),
+                remove_all_counters_cost: Some(CounterType::PlusOnePlusOne),
+                effect: Effect::DealDamage { to: target_any(), amount: Value::CountersRemovedAsCost },
                 ..Default::default()
             },
         ],

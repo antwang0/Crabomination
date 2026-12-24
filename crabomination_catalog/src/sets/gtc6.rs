@@ -104,11 +104,11 @@ pub fn leyline_phantom() -> CardDefinition {
     }
 }
 
-/// Martial Glory — {R}{W} Instant. Choose one — target creature gets +3/+0; or
-/// target creature gets +0/+3.
+/// Martial Glory — {R}{W} Instant. Target creature gets +3/+0; target creature
+/// (the same one, if you like) gets +0/+3.
 pub fn martial_glory() -> CardDefinition {
-    let pump = |p, t| Effect::PumpPT {
-        what: target_filtered(R::Creature),
+    let pump = |slot, p, t| Effect::PumpPT {
+        what: Selector::TargetFiltered { slot, filter: R::Creature },
         power: Value::Const(p),
         toughness: Value::Const(t),
         duration: Duration::EndOfTurn,
@@ -117,7 +117,7 @@ pub fn martial_glory() -> CardDefinition {
         name: "Martial Glory",
         cost: cost(&[r(), w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ChooseMode(vec![pump(3, 0), pump(0, 3)]),
+        effect: Effect::Seq(vec![pump(0, 3, 0), pump(1, 0, 3)]),
         ..Default::default()
     }
 }

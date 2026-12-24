@@ -755,37 +755,17 @@ pub fn test_of_patience() -> CardDefinition {
     }
 }
 
-/// Reduce to Ashes — {4}{R} Sorcery. NOT a Lesson (same tag, same fix as
-/// Brilliant Plan): the printed card carries no subtype.
-/// "Deals 5 damage to target creature. If that creature would die this
-/// turn, exile it instead." The exile-on-death rider rides the Lava-Coil
-/// pattern: a creature with toughness ≤ 5 (lethal) is exiled instead of
-/// damaged; anything else takes the 5 damage.
+/// Reduce to Ashes — {4}{R} Sorcery (no Lesson subtype). 5 damage to target
+/// creature; if it would die this turn, exile it instead.
 pub fn reduce_to_ashes() -> CardDefinition {
-    use crate::card::Predicate;
     CardDefinition {
         name: "Reduce to Ashes",
         cost: cost(&[generic(4), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::If {
-            cond: Predicate::All(vec![
-                Predicate::EntityMatches {
-                    what: Selector::Target(0),
-                    filter: SelectionRequirement::Creature,
-                },
-                Predicate::ValueAtMost(
-                    Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
-                    Value::Const(5),
-                ),
-            ]),
-            then: Box::new(Effect::Exile {
-                what: target_filtered(SelectionRequirement::Creature),
-            }),
-            else_: Box::new(Effect::DealDamage {
-                to: target_filtered(SelectionRequirement::Creature),
-                amount: Value::Const(5),
-            }),
-        },
+        effect: Effect::Seq(vec![
+            Effect::ExileIfWouldDieThisTurn { what: target_filtered(SelectionRequirement::Creature) },
+            Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(5) },
+        ]),
         ..Default::default()
     }
 }

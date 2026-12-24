@@ -210,7 +210,7 @@ fn dynavolt_tower_gains_energy_on_instant_cast() {
 }
 
 #[test]
-fn aether_swooper_attack_pays_energy_for_thopter() {
+fn aether_swooper_attack_pays_energy_for_servo() {
     let mut g = two_player_game();
     let id = g.add_card_to_hand(0, catalog::aether_swooper());
     g.players[0].mana_pool.add(Color::Blue, 1);
@@ -226,8 +226,8 @@ fn aether_swooper_attack_pays_energy_for_thopter() {
     }])).expect("attack");
     drain_stack(&mut g);
     assert_eq!(g.players[0].energy, 0, "paid {{E}}{{E}} on attack");
-    assert!(g.battlefield.iter().any(|c| c.definition.name == "Thopter"),
-        "minted a Thopter");
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Servo"),
+        "minted a Servo");
 }
 
 #[test]

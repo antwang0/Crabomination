@@ -2446,7 +2446,7 @@ pub fn veiled_serpent() -> CardDefinition {
             4,
             4,
             vec![CreatureType::Serpent],
-            vec![Keyword::CantAttackUnlessLandTypeOnBattlefield(LandType::Island)],
+            vec![Keyword::CantAttackUnlessDefenderControlsLandType(LandType::Island)],
         )],
         ..enchantment("Veiled Serpent", cost(&[generic(2), u()]))
     }

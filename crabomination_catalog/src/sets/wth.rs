@@ -230,14 +230,12 @@ pub fn dwarven_thaumaturgist() -> CardDefinition {
 
 /// Fallow Wurm — {2}{G} 4/4 that costs a land card out of your hand.
 pub fn fallow_wurm() -> CardDefinition {
-    etb_sacrifice_unless(
-        "Fallow Wurm",
-        cost(&[generic(2), g()]),
-        vec![CreatureType::Wurm],
-        4,
-        4,
-        Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-    )
+    CardDefinition {
+        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::SacrificeSourceUnlessCost {
+            cost: crate::card::WardCost::DiscardMatching(std::sync::Arc::new(R::Land), 1),
+        })],
+        ..creature("Fallow Wurm", cost(&[generic(2), g()]), vec![CreatureType::Wurm], 4, 4)
+    }
 }
 
 /// Fledgling Djinn — {1}{B} 2/2 flier that bites you each upkeep.
@@ -356,7 +354,7 @@ pub fn coils_of_the_medusa() -> CardDefinition {
             effect: Effect::Destroy {
                 what: Selector::EachPermanent(
                     R::Creature
-                        .and(R::IsBlocking)
+                        .and(R::BlockingHostOfSource)
                         .and(R::HasCreatureType(CreatureType::Wall).negate()),
                 ),
             },

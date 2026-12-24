@@ -866,7 +866,6 @@ fn no_shipped_card_nests_two_answer_log_arms() {
         "Reckless Detective: MaySacrifice > MayDiscard",
         "Rottenmouth Viper: MaySacrifice > MayDiscard",
         "Sail into the West: Vote > MayDoBy",
-        "Skirk Drill Sergeant: MayPay > RevealTopMayPutOntoBattlefield",
         // Lim-Dûl's Hex's shape: the damage tax clears the log before its
         // `if_paid`, whose only act is the discard offer.
         "Tibalt, Wicked Tormentor: UnlessPlayerPays > MayDiscard",

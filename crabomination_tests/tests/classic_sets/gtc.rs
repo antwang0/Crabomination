@@ -788,9 +788,9 @@ fn gtc6_bloodrush_pumps_attacker() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == charger), "charger discarded as cost");
 }
 
-/// Martial Glory's second mode grants +0/+3.
+/// Martial Glory is two targets, not two modes; one creature may be both (CR 115.3).
 #[test]
-fn gtc6_martial_glory_modal() {
+fn gtc6_martial_glory_two_targets() {
     use crabomination::mana::Color;
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::gutter_skulk()); // 2/2
@@ -798,10 +798,10 @@ fn gtc6_martial_glory_modal() {
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add(Color::White, 1);
     g.perform_action(GameAction::CastSpell {
-        card_id: spell, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: Some(1), x_value: None,
-    }).expect("mode 1 = +0/+3");
+        card_id: spell, target: Some(Target::Permanent(bear)), additional_targets: vec![Target::Permanent(bear)], mode: None, x_value: None,
+    }).expect("+3/+0 and +0/+3");
     drain_stack(&mut g);
-    assert_eq!((g.computed_permanent(bear).unwrap().power, g.computed_permanent(bear).unwrap().toughness), (2, 5));
+    assert_eq!((g.computed_permanent(bear).unwrap().power, g.computed_permanent(bear).unwrap().toughness), (5, 5));
 }
 
 /// Alpha Authority grants hexproof and "can't be blocked by more than one".

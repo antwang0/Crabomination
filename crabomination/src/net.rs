@@ -3809,7 +3809,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::EchoPaid { card_id, controller } => {
                 GameEventWire::EchoPaid { card_id: *card_id, controller: *controller }
             }
-            GameEvent::CumulativeUpkeepPaid { card_id, controller } => {
+            GameEvent::CumulativeUpkeepPaid { card_id, controller, .. } => {
                 GameEventWire::CumulativeUpkeepPaid { card_id: *card_id, controller: *controller }
             }
             GameEvent::StickerPlaced { card_id, player, .. } => {

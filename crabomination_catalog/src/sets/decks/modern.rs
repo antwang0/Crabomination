@@ -1345,7 +1345,7 @@ pub fn candy_grapple() -> CardDefinition {
 }
 
 /// Archon's Glory — {W} Instant with Bargain. Target creature gets +2/+2 until
-/// end of turn; if bargained it also gains flying and first strike.
+/// end of turn; if bargained it also gains flying and lifelink.
 pub fn archons_glory() -> CardDefinition {
     CardDefinition {
         name: "Archon's Glory",
@@ -1369,7 +1369,7 @@ pub fn archons_glory() -> CardDefinition {
                     },
                     Effect::GrantKeyword {
                         what: Selector::Target(0),
-                        keyword: Keyword::FirstStrike,
+                        keyword: Keyword::Lifelink,
                         duration: Duration::EndOfTurn,
                     },
                 ])),
@@ -2561,10 +2561,6 @@ pub fn pyroclasm() -> CardDefinition {
 }
 
 /// Day of Judgment — {2}{W}{W} Sorcery. Destroy all creatures.
-///
-/// `ForEach(EachPermanent(Creature))` followed by `Destroy(Self)` — the
-/// "can't be regenerated" clause is implicit (the engine has no
-/// regeneration primitive to bypass).
 pub fn day_of_judgment() -> CardDefinition {
     CardDefinition {
         name: "Day of Judgment",
@@ -2579,11 +2575,6 @@ pub fn day_of_judgment() -> CardDefinition {
 
 /// Mystical Tutor — {U} Instant. Search your library for an instant or
 /// sorcery card, reveal it, put it on top of your library, then shuffle.
-///
-/// `Search(IsInstantOrSorcery → Library{Top})` — uses the existing
-/// `LibraryPosition::Top` destination already wired by Vampiric Tutor. The
-/// reveal half is collapsed (the engine's `do_search` answers a single
-/// chosen card; the shuffle-then-place is implicit).
 pub fn mystical_tutor() -> CardDefinition {
     use crate::card::CardType as CT;
     use crate::effect::LibraryPosition;
@@ -4182,13 +4173,8 @@ pub fn languish() -> CardDefinition {
     }
 }
 
-/// Lay Down Arms — {W} Instant. Exile target creature with power 4 or less.
-///
-/// One-mana white removal — uses cast-time `PowerAtMost(4)` to lock the
-/// target. Cheap interaction for the early game; falls off against big
-/// finishers. The "control X plains" mana-value gate (Oracle: costs an
-/// additional {1}{W} unless you control X Plains) is collapsed to the
-/// reduced cost since the engine has no count-based-cost-rebate primitive.
+/// Lay Down Arms — {W} Sorcery. Exile target creature with mana value at most
+/// your Plains; its controller gains 3 life.
 pub fn lay_down_arms() -> CardDefinition {
     CardDefinition {
         name: "Lay Down Arms",
@@ -6490,9 +6476,8 @@ pub fn carrion_feeder() -> CardDefinition {
     }
 }
 
-/// Zulaport Cutthroat — {1}{B} 1/1 Human Rogue. Whenever another creature
-/// you control dies, each opponent loses 1 life and you gain 1. (Its own
-/// death isn't caught — no "this-or-another-you-control" death scope yet.)
+/// Zulaport Cutthroat — {1}{B} 1/1 Human Rogue Ally. Whenever it or another
+/// creature you control dies, each opponent loses 1 life and you gain 1.
 pub fn zulaport_cutthroat() -> CardDefinition {
     CardDefinition {
         name: "Zulaport Cutthroat",
@@ -16522,8 +16507,7 @@ pub fn carbonize() -> CardDefinition {
 }
 
 /// Rolling Thunder — {X}{R}{R} Sorcery. "Deals X damage divided as you choose
-/// among any number of targets." (`max_targets` capped at 6 — the divided
-/// decision can't enumerate truly unbounded targets.)
+/// among any number of targets."
 pub fn rolling_thunder() -> CardDefinition {
     CardDefinition {
         name: "Rolling Thunder",
@@ -17800,8 +17784,7 @@ pub fn reprobation() -> CardDefinition {
 }
 
 /// Bound in Gold — {2}{W} Aura. Enchant permanent. Enchanted permanent can't
-/// attack or block, and its activated abilities can't be activated. (The
-/// "unless mana ability" carve-out is approximated as a full activation lock.)
+/// attack, block or crew, and only its mana abilities can be activated.
 pub fn bound_in_gold() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     use crate::effect::shortcut::target_filtered;
@@ -17821,6 +17804,7 @@ pub fn bound_in_gold() -> CardDefinition {
             keywords: vec![
                 Keyword::CantAttack,
                 Keyword::CantBlock,
+                Keyword::CantCrew,
                 Keyword::CantActivateNonManaAbilities,
             ],
             ..Default::default()
@@ -41056,7 +41040,7 @@ pub fn sneak_attack() -> CardDefinition {
 
 /// Through the Breach — {4}{R} Instant. "You may put a creature card from
 /// your hand onto the battlefield. That creature gains haste. Sacrifice it at
-/// the beginning of the next end step." (Splice onto Arcane dropped.)
+/// the beginning of the next end step." Splice onto Arcane {2}{R}{R}.
 pub fn through_the_breach() -> CardDefinition {
     CardDefinition {
         name: "Through the Breach",
@@ -57062,8 +57046,7 @@ pub fn liu_bei_lord_of_shu() -> CardDefinition {
 }
 
 /// Porphyry Nodes — {W} Enchantment. Your upkeep: destroy the least-power
-/// creature (no regen); if there are no creatures, sacrifice this instead
-/// (the printed state trigger folded into the same upkeep check).
+/// creature (no regen). No creatures on the battlefield: sacrifice it (CR 603.8).
 pub fn porphyry_nodes() -> CardDefinition {
     use crate::game::types::TurnStep;
     CardDefinition {
@@ -63082,7 +63065,7 @@ pub fn mysteries_of_the_deep() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::If {
             cond: Predicate::ValueAtLeast(
-                Value::LandsPlayedThisTurn(PlayerRef::You),
+                Value::LandsEnteredThisTurn(PlayerRef::You),
                 Value::Const(1),
             ),
             then: Box::new(Effect::Draw {
@@ -66081,7 +66064,7 @@ pub fn mind_spike() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::If {
                 cond: Predicate::SelectorExists(Selector::CardsInZone {
-                    who: PlayerRef::EachOpponent,
+                    who: PlayerRef::Target(0),
                     zone: crate::card::Zone::Hand,
                     filter: noncreature_nonland.clone(),
                 }),

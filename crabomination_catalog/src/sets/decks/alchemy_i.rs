@@ -625,6 +625,17 @@ pub fn thought_string_analyst() -> CardDefinition {
     }
 }
 
+/// Tome of the Infinite — {2}{U} legendary Book. {U}, {T}: a random card from its spellbook, any colour's mana to cast it.
+pub fn tome_of_the_infinite() -> CardDefinition {
+    let read = conjures(Conjured::RandomFrom(book(books::TOME_OF_THE_INFINITE)), n(1), to_your_hand());
+    CardDefinition {
+        supertypes: vec![crate::card::Supertype::Legendary],
+        subtypes: Subtypes { artifact_subtypes: vec![crate::card::ArtifactSubtype::Book], ..Default::default() },
+        activated_abilities: vec![tap_act(cost(&[u()]), seq(vec![read, prismatic(Selector::LastMoved)]))],
+        ..card("Tome of the Infinite", cost(&[generic(2), u()]), CardType::Artifact, Effect::Noop)
+    }
+}
+
 /// Tome of Gadwick — {U} Equipment, equip {1}. +1/+0 and ward {1}; the wearer attacks: a random cantrip from its spellbook.
 pub fn tome_of_gadwick() -> CardDefinition {
     let read = conjures(Conjured::RandomFrom(book(books::TOME_OF_GADWICK)), n(1), to_your_hand());

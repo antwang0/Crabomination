@@ -48,7 +48,6 @@ REVIEWED = {
     ("Enter the Eternities", "draw"): "a drafted loyalty ability",
     ("Enter the Eternities", "gain"): "a drafted loyalty ability",
     ("Candles' Glow", "gain"): "life equal to the 3 damage prevented",
-    ("Forget", "draw"): "'draws as many cards as they discarded' — two",
     ("Tibalt's Trickery", "mill"): "'choose 1, 2, or 3 at random' — the three outcomes",
     ("Kamigawa Charm", "gain"): "the amount is in the mode's parenthetical",
     ("Tarkir Charm", "damage"): "the amount is in the mode's parenthetical",
@@ -56,7 +55,6 @@ REVIEWED = {
     ("Wing Storm", "damage"): "'twice the number of' — the multiplier",
     ("Crabomination", "mill"): "documented approximation of the exile-three ETB (its doc)",
     ("The Millennium Calendar", "lose"): "'1,000 life' — the comma splits the number",
-    ("Discover the Formula", "draw"): "documented approximation of seek three (its doc)",
 }
 
 

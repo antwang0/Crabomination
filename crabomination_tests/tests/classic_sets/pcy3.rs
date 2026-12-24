@@ -75,8 +75,6 @@ fn pcy3_keyword_bodies_carry_their_printed_keywords() {
         (catalog::spitting_spider, &[Keyword::Reach]),
         (catalog::spiketail_drake, &[Keyword::Flying]),
         (catalog::ribbon_snake, &[Keyword::Flying]),
-        (catalog::mercenary_informer, &[Keyword::HexproofFromColor(Color::Black)]),
-        (catalog::rebel_informer, &[Keyword::HexproofFromColor(Color::White)]),
     ];
     for (factory, expected) in cases {
         let def = factory();

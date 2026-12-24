@@ -2515,7 +2515,8 @@ pub fn instant_ramen() -> CardDefinition {
 }
 
 /// Sahagin — {1}{U} 1/3 Merfolk Warrior. Whenever you cast a noncreature spell,
-/// if at least four mana was spent to cast it, put a +1/+1 counter on it.
+/// if at least four mana was spent to cast it, put a +1/+1 counter on it
+/// and it can't be blocked this turn.
 pub fn sahagin() -> CardDefinition {
     CardDefinition {
         name: "Sahagin",
@@ -2531,14 +2532,21 @@ pub fn sahagin() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::All(vec![
                     Predicate::CastSpellMatches(SelectionRequirement::Noncreature),
-                    Predicate::CastSpellMatches(SelectionRequirement::ManaValueAtLeast(4)),
+                    Predicate::CastSpellManaSpentAtLeast(4),
                 ]),
             ),
-            effect: Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            },
+            effect: Effect::Seq(vec![
+                Effect::AddCounter {
+                    what: Selector::This,
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::ONE,
+                },
+                Effect::GrantKeyword {
+                    what: Selector::This,
+                    keyword: Keyword::Unblockable,
+                    duration: Duration::EndOfTurn,
+                },
+            ]),
         }],
         ..Default::default()
     }
@@ -6693,18 +6701,12 @@ pub fn ether() -> CardDefinition {
             exile_self_cost: true,
             effect: Effect::Seq(vec![
                 crate::effect::shortcut::add_mana(vec![Color::Blue]),
-                Effect::OnYourNextSpellCastThisTurn {
-                    body: Box::new(Effect::If {
-                        cond: Predicate::EntityMatches {
-                            what: Selector::TriggerSource,
-                            filter: SelectionRequirement::HasCardType(CardType::Instant)
-                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-                        },
-                        then: Box::new(Effect::CopySpellMayChooseTargets {
-                            what: Selector::TriggerSource,
-                            count: Value::ONE,
-                        }),
-                        else_: Box::new(Effect::Noop),
+                Effect::OnYourNextSpellMatchingThisTurn {
+                    filter: SelectionRequirement::HasCardType(CardType::Instant)
+                        .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                    body: Box::new(Effect::CopySpellMayChooseTargets {
+                        what: Selector::TriggerSource,
+                        count: Value::ONE,
                     }),
                 },
             ]),
@@ -8644,10 +8646,13 @@ pub fn galufs_final_act() -> CardDefinition {
                 what: Selector::Target(0),
                 trigger: Box::new(TriggeredAbility {
                     event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-                    effect: Effect::AddCounter {
-                        what: target_filtered(SelectionRequirement::Creature),
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    effect: Effect::OptionalTargets {
+                        min: 0,
+                        body: Box::new(Effect::AddCounter {
+                            what: target_filtered(SelectionRequirement::Creature),
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                        }),
                     },
                 }),
                 duration: Duration::EndOfTurn,

@@ -702,10 +702,7 @@ pub fn safeguard() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
-            effect: Effect::PreventAllCombatDamageInvolving {
-                target: target_filtered(R::Creature),
-                this_combat: false,
-            },
+            effect: Effect::PreventCombatDamageByTargetThisTurn { target: target_filtered(R::Creature) },
             ..Default::default()
         }],
         ..enchantment("Safeguard", cost(&[generic(3), w(), w()]), vec![])
