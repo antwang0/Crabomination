@@ -12623,3 +12623,13 @@ One pod game in about 20,000 blows up into a board of tokens so big that each
 decision of the bot takes seconds (`lost_all_abilities` asked per permanent,
 each a walk over the board once it is past the 64 the dispatch lane holds).
 Kill the run then: the finished games are written.
+
+## x74b: this branch's leftover fixes on the app's bot, one match; REGISTERED (2026-12-24)
+
+No training. It takes the place of x68b, whose base was the client before the merge and which was never played. `.ladder/x74b/run.sh` holds the
+rule, written before any game and before any piece was priced on today's client: the app's pilot plus the pieces against the app's pilot, FRA
+sealed, 1,440 paired games on a pinned search stream, played after x73b. Stop and fail after six cells under 47.0; PROPOSE at 49.5 or better
+with no group of three cells under 46.0. As with x66b the question is "no loss": what the pieces add is under what 1,440 games can see (+-2).
+
+A piece joins if its mean gain a changed answer at the recorded decisions, asked of today's client, is not below 0 (under 10 changed
+answers: joins as it is). Candidates: `-rw5` (replies), `-rx` (tricks in the playouts), `-cr2` (the six rules of x67b), `-cr3` (dig for a land).
