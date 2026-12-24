@@ -341,9 +341,11 @@ impl GameState {
             // uncastable).
             if let (Err(crate::game::GameError::ManualTapRequired { .. }), Some(action)) = (&result, retry) {
                 probe = template.clone();
-                probe.players[acting].manual_mana = false;
+                let smart_tap = probe.players[acting].smart_tap;
+                probe.players[acting].let_the_engine_pay();
                 result = probe.perform_action_inner(action);
                 probe.players[acting].manual_mana = true;
+                probe.players[acting].smart_tap = smart_tap;
             }
             let mut ok = result.is_ok();
             // An "up to N targets" cast suspends for its next optional slot;
@@ -375,7 +377,7 @@ impl GameState {
                 && let Some(action) = auto_retry
             {
                 let mut auto = template.clone();
-                auto.players[acting].manual_mana = false;
+                auto.players[acting].let_the_engine_pay();
                 if auto.perform_action_inner(action).is_err() || auto.settle_target_asks().is_err() {
                     return Probe::Rejected;
                 }

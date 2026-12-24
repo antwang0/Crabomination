@@ -553,6 +553,33 @@ fn castable_hand_cards_reflects_mana_timing_and_lands() {
     );
 }
 
+/// CR 601.2g — a player's payment keeps a two-color land for the color little
+/// else makes, whatever order the lands came down in: {B}{G}{G} off an
+/// Overgrown Tomb, a Swamp and a Forest was refused with the Tomb first. With
+/// a second Swamp there is a choice of lands, and the card is still castable.
+#[test]
+fn a_hand_paying_seat_pays_whatever_the_order_of_its_lands() {
+    use crabomination::mana::{b, cost, g as green};
+    let lands = [catalog::overgrown_tomb, catalog::swamp, catalog::forest];
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].manual_mana = true;
+        let mut spell = catalog::grizzly_bears();
+        spell.cost = cost(&[b(), green(), green()]);
+        let spell = g.add_card_to_hand(0, spell);
+        for i in order {
+            g.add_card_to_battlefield(0, lands[i]());
+        }
+        let mut choice = g.clone();
+        choice.add_card_to_battlefield(0, catalog::swamp());
+        assert!(choice.castable_hand_cards(0).contains(&spell), "{order:?} and a Swamp");
+        assert!(g.castable_hand_cards(0).contains(&spell), "{order:?}");
+        cast(&mut g, spell);
+        assert!(g.battlefield_find(spell).is_some(), "{order:?}");
+    }
+}
+
 /// CR 601.2g — a hand-paying seat (`manual_mana`, every human at the
 /// client) whose cost has more than one set of sources to pay it gets
 /// `ManualTapRequired` back from the cast: pick what taps. That is a cast
