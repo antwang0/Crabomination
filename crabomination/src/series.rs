@@ -125,7 +125,10 @@ impl Series {
     /// `sides`, is the first game of.
     pub fn new(first: &GameState, sides: [Cards; 2], constructed: bool) -> Self {
         let main = [0, 1].map(|seat: usize| -> Cards {
-            first.players[seat].library.iter().map(|c| Arc::clone(&c.definition)).collect()
+            let mut cards: Cards = first.players[seat].library.iter().map(|c| Arc::clone(&c.definition)).collect();
+            // The library is shuffled already; a deck is read by name.
+            cards.sort_by_key(|c| c.name);
+            cards
         });
         let [a, b] = sides;
         let mut seats = first.clone();
