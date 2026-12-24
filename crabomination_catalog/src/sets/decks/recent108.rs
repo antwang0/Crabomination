@@ -6,7 +6,7 @@ use crate::card::{
     Value,
 };
 use crate::effect::shortcut::etb;
-use crate::effect::{Effect, ManaPayload, PlayerRef, Predicate, RevealMissDest, ZoneDest};
+use crate::effect::{Effect, ManaPayload, PlayerRef, RevealMissDest, ZoneDest};
 use crate::mana::{cost, g, generic, u};
 
 /// Urza's Cave — Land. {T}: {C}; {3},{T},sac: fetch a land tapped.
