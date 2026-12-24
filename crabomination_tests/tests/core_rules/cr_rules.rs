@@ -13753,6 +13753,51 @@ fn cr_601_2c_required_target_with_no_legal_candidate_rejects_the_cast() {
     }));
 }
 
+/// CR 601.2c — a target on the stack is required like any other. Counterspell
+/// over an empty stack was cast at nothing, and the client lit it up to cast.
+#[test]
+fn cr_601_2c_a_spell_that_targets_the_stack_needs_something_on_it() {
+    let cast = |id, target| GameAction::CastSpell {
+        card_id: id, target, additional_targets: vec![], mode: None, x_value: None,
+    };
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    for _ in 0..4 {
+        g.add_card_to_battlefield(0, catalog::island());
+    }
+    let answers = [
+        catalog::counterspell(),
+        catalog::negate(),
+        catalog::remand(),
+        catalog::stifle(),
+        catalog::twincast(),
+    ]
+    .map(|def| (def.name, g.add_card_to_hand(0, def)));
+    let archmage = g.add_card_to_battlefield(0, catalog::glen_elendra_archmage());
+    for (name, id) in answers {
+        assert!(!g.castable_hand_cards(0).contains(&id), "{name} is offered over an empty stack");
+        assert!(g.perform_action(cast(id, None)).is_err(), "{name} is cast at nothing");
+        assert!(g.players[0].has_in_hand(id), "{name} stays in hand");
+    }
+    assert!(!g.activatable_permanents(0).contains(&archmage));
+    // "Target spell or creature" still has the creature.
+    let either = g.add_card_to_hand(0, catalog::unsubstantiate());
+    assert!(g.castable_hand_cards(0).contains(&either));
+
+    // Their Bolt gives each spell that counters or copies one a target; Stifle wants an ability.
+    g.add_card_to_battlefield(1, catalog::mountain());
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.priority.player_with_priority = 1;
+    g.perform_action(cast(bolt, Some(Target::Player(0)))).expect("bolt");
+    g.priority.player_with_priority = 0;
+    let castable = g.castable_hand_cards(0);
+    for (name, id) in answers {
+        assert_eq!(castable.contains(&id), name != "Stifle", "{name}");
+    }
+    assert!(g.activatable_permanents(0).contains(&archmage));
+}
+
 /// CR 601.2c — the same rule on a flashback cast (CR 702.34a: flashback is a
 /// cast): Deep Analysis with no target player announced is rejected before
 /// its life is paid, and one naming a player draws that player two.

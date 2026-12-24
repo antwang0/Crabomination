@@ -1966,11 +1966,11 @@ fn minor_misstep_mv_gate() {
     g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
     g.priority.player_with_priority = 0;
     let hand_before = g.players[1].hand.len();
-    g.perform_action(GameAction::CastSpell {
-        card_id: mm, target: None, additional_targets: vec![], mode: None, x_value: None,
-    }).unwrap();
+    assert!(g.perform_action(GameAction::CastSpell {
+        card_id: mm, target: Some(Target::Permanent(div)), additional_targets: vec![], mode: None, x_value: None,
+    }).is_err());
     drain_stack(&mut g);
-    // The MV filter fails — Divination is not countered; it resolves and draws 2.
+    // Not countered: it resolves and draws 2.
     assert_eq!(g.players[1].hand.len(), hand_before + 2, "MV 3 spell survived and resolved");
 }
 

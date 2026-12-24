@@ -1798,14 +1798,29 @@ fn pass_until_game_over_or(g: &mut GameState, max: usize) {
     }
 }
 
+/// A spell of the opponent's on the stack, for a counterspell to target (CR
+/// 601.2c), with priority back at seat 0.
+fn their_spell(g: &mut GameState) -> Target {
+    let spell = g.add_card_to_hand(1, catalog::high_tide());
+    g.players[1].mana_pool.add(Color::Blue, 1);
+    let priority = std::mem::replace(&mut g.priority.player_with_priority, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("their spell");
+    g.priority.player_with_priority = priority;
+    Target::Permanent(spell)
+}
+
 #[test]
 fn pact_of_negation_eliminates_caster_if_unpaid_on_next_upkeep() {
     // Resolve a Pact, pass to next upkeep with no mana — engine should
     // auto-fail the pay-or-lose and eliminate the caster.
     let mut g = two_player_game();
     let pact = g.add_card_to_hand(0, catalog::pact_of_negation());
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpell {
-        card_id: pact, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: pact, target, additional_targets: vec![], mode: None, x_value: None,
     })
     .unwrap();
     drain_stack(&mut g);
@@ -1824,8 +1839,9 @@ fn pact_of_negation_eliminates_caster_if_unpaid_on_next_upkeep() {
 fn pact_of_negation_lets_caster_live_when_they_can_pay() {
     let mut g = two_player_game();
     let pact = g.add_card_to_hand(0, catalog::pact_of_negation());
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpell {
-        card_id: pact, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: pact, target, additional_targets: vec![], mode: None, x_value: None,
     })
     .unwrap();
     drain_stack(&mut g);
@@ -1906,10 +1922,11 @@ fn force_of_will_pitches_a_blue_card_to_counter_a_spell() {
     let pitch = g.add_card_to_hand(0, catalog::counterspell()); // blue card to exile
     let life_before = g.players[0].life;
 
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpellAlternative {
         card_id: fow,
         pitch_card: Some(pitch),
-        target: None,
+        target,
         additional_targets: vec![],
         mode: None,
         x_value: None,
@@ -1991,10 +2008,11 @@ fn force_of_will_alt_cost_accepted_at_one_life_per_cr_119_4() {
     let fow = g.add_card_to_hand(0, catalog::force_of_will());
     let pitch = g.add_card_to_hand(0, catalog::brainstorm());
 
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpellAlternative {
         card_id: fow,
         pitch_card: Some(pitch),
-        target: None,
+        target,
         additional_targets: vec![],
         mode: None,
         x_value: None,

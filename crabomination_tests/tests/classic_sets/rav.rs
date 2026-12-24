@@ -2857,7 +2857,7 @@ fn circu_locks_the_names_it_exiles() {
     // A blue cast strips the top card of the targeted library.
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Player(1))]));
-    let spell = g.add_card_to_hand(0, catalog::counterspell());
+    let spell = g.add_card_to_hand(0, catalog::high_tide());
     g.players[0].mana_pool.add(Color::Blue, 2);
     g.perform_action(GameAction::CastSpell {
         card_id: spell, target: None, additional_targets: vec![],
