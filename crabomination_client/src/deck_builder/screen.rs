@@ -264,7 +264,8 @@ fn filters(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
     p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
         let field = TextField {
             text: String::new(),
-            hint: "Search names, types and rules text, or t:goblin pow>2",
+            // Whole in a 1024 px window; "Tips" says what it looks in.
+            hint: "Search, or t:goblin pow>2",
             max: 120,
             accepts: |c| !c.is_control(),
         };

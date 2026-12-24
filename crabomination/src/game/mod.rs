@@ -212,6 +212,7 @@ mod cast_locks;
 mod spell_target_gate;
 mod own_creature_target;
 // CR 601.2c — a required target nothing could fill makes the cast illegal.
+mod refusals;
 mod required_target;
 mod unattach;
 mod empty_draw;

@@ -29,6 +29,7 @@
 //! mana AGE seconds before the shot ([`fire_impacts_for_screenshot`]);
 //! `--life-change` swings every seat's life total a
 //! moment before the screenshot, catching the life feedback in flight;
+//! `--recap` shows the recap of a made-up round of the others' turns;
 //! `--game-over` ends the fixture game, client-side, with a win-chance
 //! series behind it;
 //! `--hand N` gives the viewer N cards in hand; `--decision scry|search|
@@ -44,7 +45,7 @@
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-use crabomination::card::CounterType;
+use crabomination::card::{CardId, CounterType};
 use crabomination::game::{GameState, TurnStep};
 
 /// Command-line options for the harness, parsed once in `main`.
@@ -57,7 +58,7 @@ pub struct HarnessArgs {
     /// Forced window size (logical px); skips `maximize_window`.
     pub window: Option<(u32, u32)>,
     /// `--settings-open`: open the Esc menu once the view is up, so a
-    /// screenshot can show it.
+    /// screenshot can show it; with `--menu`, the menu's Settings.
     pub settings_open: bool,
     /// `--shortcut-help`: open the F1 shortcut overlay once the view is up.
     pub shortcut_help: bool,
@@ -136,6 +137,9 @@ pub struct HarnessArgs {
     /// `--life-change`: every seat's life total swings, client-side, a
     /// moment before the screenshot.
     pub life_change: bool,
+    /// `--recap`: the others have each had a turn, and the recap says what
+    /// they did ([`recap_for_screenshot`]).
+    pub recap: bool,
     /// `--game-over`: the game is over, lost, after a made-up win-chance
     /// series ([`end_game_for_screenshot`]).
     pub game_over: bool,
@@ -240,6 +244,7 @@ impl HarnessArgs {
             combat: value("--combat").and_then(|v| CombatScene::parse(&v)),
             tokens: args.iter().any(|a| a == "--tokens"),
             life_change: args.iter().any(|a| a == "--life-change"),
+            recap: args.iter().any(|a| a == "--recap"),
             game_over: args.iter().any(|a| a == "--game-over"),
             impacts: value("--impacts").and_then(|v| v.parse().ok()),
             partners: args.iter().any(|a| a == "--partners"),
@@ -605,9 +610,9 @@ pub fn open_keymap_for_screenshot(
     mut keymap: ResMut<crate::systems::keymap_panel::KeymapPanel>,
     mut done: Local<bool>,
 ) {
-    if args.keymap && !*done {
+    if (args.keymap || args.menu && args.settings_open) && !*done {
         settings.0 = true;
-        keymap.open = true;
+        keymap.open = args.keymap;
         *done = true;
     }
 }
@@ -960,6 +965,38 @@ pub fn swing_life_for_screenshot(
             p.life += swing;
         }
     }
+}
+
+/// `--recap`: every other seat has had a turn, by the events the recap reads.
+/// Runs after `poll_net`.
+pub fn recap_for_screenshot(
+    args: Res<HarnessArgs>,
+    view: Res<crate::net_plugin::CurrentView>,
+    mut events: ResMut<crate::net_plugin::LatestServerEvents>,
+    mut frames: Local<u32>,
+) {
+    use crabomination::net::GameEventWire as E;
+    let Some(cv) = view.0.as_ref().filter(|_| args.recap) else { return };
+    // Once the table before those turns has been seen.
+    *frames += 1;
+    if *frames != 10 {
+        return;
+    }
+    let round = &mut events.0;
+    for p in cv.players.iter().filter(|p| p.seat != cv.your_seat) {
+        round.push(E::TurnStarted { player: p.seat, turn: cv.turn });
+        let theirs: Vec<_> = cv.battlefield.iter().filter(|c| c.controller == p.seat).collect();
+        let creatures = theirs.iter().filter(|c| c.power > 0);
+        let cards = p.graveyard.iter().take(2);
+        round.extend(cards.map(|c| E::SpellCast { player: p.seat, card_id: c.id, face: Default::default() }));
+        round.push(E::StepChanged(TurnStep::DeclareAttackers));
+        round.extend(creatures.clone().map(|c| E::AttackerDeclared(c.id)));
+        round.push(E::StepChanged(TurnStep::CombatDamage));
+        let hit = creatures.map(|c| c.power as u32).sum();
+        round.push(E::DamageDealt { amount: hit, to_player: Some(cv.your_seat), to_card: None });
+        round.push(E::CombatResolved);
+    }
+    round.push(E::TurnStarted { player: cv.your_seat, turn: cv.turn });
 }
 
 /// `--game-over`: the view says seat 1 won, and the review has a series to
@@ -1362,10 +1399,12 @@ pub fn stage_decision_for_screenshot(
     let source_name = cv.players[player].graveyard.first().map(|c| c.name.clone());
     let decision = match kind {
         HarnessDecision::Scry => DecisionWire::Scry { player, cards: cards.into_iter().take(3).collect(), mode: Default::default() },
+        // The table's cards stand in for a library, every third one of them
+        // to be had.
         HarnessDecision::Search => DecisionWire::SearchLibrary {
             player,
-            eligible: Some(cards.iter().step_by(2).map(|(id, _)| *id).collect()),
-            candidates: cards,
+            eligible: Some((0..cv.battlefield.len() as u32).step_by(3).map(|i| CardId(900_000 + i)).collect()),
+            candidates: (900_000..).map(CardId).zip(cv.battlefield.iter().map(|c| c.name.clone())).collect(),
             library_of: Some(player),
             from_top: false,
         },
@@ -1376,7 +1415,11 @@ pub fn stage_decision_for_screenshot(
             let legal = vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];
             DecisionWire::ChooseColor { source: cards[0].0, legal }
         }
-        HarnessDecision::Triggers => DecisionWire::OrderTriggers { player, triggers: cards.into_iter().take(3).collect() },
+        HarnessDecision::Triggers => DecisionWire::OrderTriggers {
+            player,
+            triggers: cards.into_iter().take(3).collect(),
+            kinds: vec![1, 2, 3],
+        },
         // Exile two from your graveyard, a land not among the choices.
         HarnessDecision::Choose => {
             let graveyard: Vec<_> = cv.players[player].graveyard.iter().map(|c| (c.id, c.name.clone())).collect();

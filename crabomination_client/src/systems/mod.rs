@@ -60,6 +60,7 @@ pub mod settings_menu;
 pub mod stand_in;
 pub mod takeback;
 pub mod thinking;
+pub mod turn_recap;
 pub mod ui;
 pub mod ui_card_hover;
 pub mod watching;

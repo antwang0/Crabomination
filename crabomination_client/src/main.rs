@@ -120,7 +120,7 @@ use systems::ui::{
     toggle_shortcut_help, update_castable_highlights, update_dying_highlights,
     update_activatable_highlights, peek_popup, pile_tooltip, reveal_popup, RevealPopupState,
 };
-use systems::decision_ui::{spawn_decision_ui, handle_scry_toggles, handle_order_moves, handle_damage_assign_buttons, handle_card_pick_tiles, handle_card_pick_hand_click, update_card_pick_readout, update_card_pick_highlights, handle_decision_choices, handle_color_keys, handle_confirm, handle_decision_cancel, handle_mulligan_buttons, spawn_mode_pick_ui, handle_mode_pick_buttons, handle_optional_always, handle_choose_modes_toggle, handle_amount_buttons, handle_divide_damage_buttons, handle_creature_type_buttons, handle_randomizer_buttons, DecisionUiState};
+use systems::decision_ui::{spawn_decision_ui, handle_scry_toggles, handle_order_moves, handle_damage_assign_buttons, handle_card_pick_tiles, handle_card_pick_hand_click, search_card_pick, update_card_pick_readout, update_card_pick_highlights, handle_decision_choices, handle_color_keys, handle_confirm, handle_decision_cancel, handle_mulligan_buttons, spawn_mode_pick_ui, handle_mode_pick_buttons, handle_optional_always, handle_choose_modes_toggle, handle_amount_buttons, handle_divide_damage_buttons, handle_creature_type_buttons, handle_randomizer_buttons, DecisionUiState};
 
 /// Marks the decorative ground plane so quality changes can update its mesh.
 #[derive(Component)]
@@ -405,6 +405,7 @@ fn main() {
         .insert_resource(audit::load_audited_cards())
         .insert_resource(DecisionUiState::default())
         .init_resource::<systems::decision_ui::AutoOptionalAnswers>()
+        .init_resource::<systems::decision_ui::TriggerOrders>()
         .init_resource::<systems::commander_ui::CommanderDamageFlash>()
         .insert_resource(systems::debug_console::DebugConsoleState::default())
         .init_resource::<game::AbilityMenuState>()
@@ -462,6 +463,7 @@ fn main() {
                 layout_harness::stage_combat_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_decision_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::swing_life_for_screenshot.run_if(in_state(AppState::InGame)),
+                layout_harness::recap_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::end_game_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::fire_impacts_for_screenshot.run_if(in_state(AppState::InGame)),
             )
@@ -750,6 +752,7 @@ fn main() {
                 (
                     position_log_below_opponents,
                     position_left_column_below_hud,
+                    crate::systems::game_ui::fit_left_column_height,
                     crate::systems::game_ui::toggle_game_log,
                 ),
                 fit_player_hud_width,
@@ -1054,6 +1057,19 @@ fn main() {
         .init_resource::<systems::game_over::AutoRematchState>()
         .init_resource::<systems::eliminated::OutPanelState>()
         .init_resource::<systems::match_stats::MatchStats>()
+        .init_resource::<systems::turn_recap::TurnRecap>()
+        .add_systems(
+            Update,
+            (
+                systems::turn_recap::track_turn_recap,
+                systems::turn_recap::toggle_turn_recap,
+                systems::turn_recap::sync_turn_recap,
+            )
+                .chain()
+                // The cards' names are learned there.
+                .after(handle_game_input)
+                .run_if(in_state(AppState::InGame)),
+        )
         .insert_resource(keybinds)
         .init_resource::<systems::animate::ReducedMotion>()
         .add_systems(PreUpdate, systems::animate::sync_reduced_motion)
@@ -1186,6 +1202,7 @@ fn main() {
                 // cards): grid tiles, 3-D hand clicks, the readout, the rings.
                 handle_card_pick_tiles,
                 handle_card_pick_hand_click,
+                search_card_pick.after(ui_kit::TypingSet),
                 update_card_pick_readout,
                 update_card_pick_highlights,
                 (handle_confirm, handle_decision_cancel).chain(),
@@ -1285,7 +1302,7 @@ fn main() {
         // UI size button beside the quality row.
         .add_systems(
             Update,
-            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button, systems::quality::handle_color_toggles)
+            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button, systems::quality::handle_ask_again, systems::quality::handle_color_toggles)
                 .run_if(in_state(AppState::InGame)),
         )
         // Animation-speed slider: drag to set, label/fill mirror state.

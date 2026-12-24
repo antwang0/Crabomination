@@ -12,6 +12,9 @@
 //!   branch — "🖰 Pay kicker" — while the card is hovered or picked by the
 //!   keyboard cursor, and is the glyph alone otherwise. A hovered permanent
 //!   of yours whose right-click opens its ability menu gets "🖰 Abilities".
+//! - **Why not**, over the hovered hand card there is no way to play right
+//!   now: "Needs {2} more", "Only in your main phase". The server's words
+//!   (`ClientView::hand_refusals`); a card it isn't sure about says nothing.
 //!
 //! The top-left corner is the part of a hand card the fan never covers.
 //! Mechanism mirrors `agenda_badge`: a screen-space node reprojected from
@@ -49,6 +52,8 @@ struct Chips {
     /// The right-click hint: `Some("")` is the glyph alone, `Some(what)` the
     /// glyph and what the click does.
     right_click: Option<String>,
+    /// Why it can't be played, on the hovered card only.
+    why_not: Option<String>,
 }
 
 /// The row of chips over one card.
@@ -76,8 +81,15 @@ fn right_click_plays(cv: &ClientView, targeting: &TargetingState, blocking: &Blo
         && !picking_attacks
 }
 
-/// Each hand card's chips, `hovered` naming the one to spell out.
-fn hand_chips(cv: &ClientView, plays: bool, hovered: Option<CardId>, flipped: &FlippedHandCards) -> HashMap<CardId, Chips> {
+/// Each hand card's chips, `hovered` naming the one to spell out. `picking`:
+/// the cards are being chosen from or aimed, not played.
+fn hand_chips(
+    cv: &ClientView,
+    plays: bool,
+    picking: bool,
+    hovered: Option<CardId>,
+    flipped: &FlippedHandCards,
+) -> HashMap<CardId, Chips> {
     let Some(me) = cv.players.get(cv.your_seat) else { return HashMap::new() };
     me.hand
         .iter()
@@ -90,7 +102,10 @@ fn hand_chips(cv: &ClientView, plays: bool, hovered: Option<CardId>, flipped: &F
                 .then(|| hand_menu::right_click(cv, k).hint(cv, k, flipped.flipped.contains(&k.id)))
                 .flatten()
                 .map(|what| if hovered == Some(k.id) { what } else { String::new() });
-            let chips = Chips { free: cv.free_castable_hand.contains(&k.id), right_click };
+            let why_not = (!picking && hovered == Some(k.id))
+                .then(|| cv.hand_refusals.iter().find(|(id, _)| *id == k.id).map(|(_, why)| why.clone()))
+                .flatten();
+            let chips = Chips { free: cv.free_castable_hand.contains(&k.id), right_click, why_not };
             (chips != Chips::default()).then_some((k.id, chips))
         })
         .collect()
@@ -122,7 +137,8 @@ pub fn sync_hand_chips(
 
     let plays = right_click_plays(cv, &targeting, &blocking);
     let hovered = hand.iter().find(|(_, _, h)| *h).map(|(id, ..)| id.0);
-    let mut desired = hand_chips(cv, plays, hovered, &flipped);
+    let picking = targeting.active || cv.pending_decision.is_some() || cv.read_only;
+    let mut desired = hand_chips(cv, plays, picking, hovered, &flipped);
     let corner_local = Vec3::new(-CARD_WIDTH / 2.0, CARD_HEIGHT / 2.0, 0.0);
     let mut corner: HashMap<CardId, Vec3> = hand
         .iter()
@@ -135,7 +151,7 @@ pub fn sync_hand_chips(
         let menu = controller.0 == cv.your_seat
             && cv.battlefield.iter().find(|p| p.id == id.0).is_some_and(super::game_ui::has_ability_menu_entry);
         if menu {
-            desired.insert(id.0, Chips { free: false, right_click: Some("Abilities".into()) });
+            desired.insert(id.0, Chips { right_click: Some("Abilities".into()), ..default() });
             corner.insert(id.0, gtf.transform_point(corner_local));
         }
     }
@@ -201,6 +217,11 @@ fn spawn_row(commands: &mut Commands, ui_fonts: &UiFonts, card: CardId, chips: C
                     c.spawn((Text::new("FREE"), ui_fonts.tf(13.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
                 });
             }
+            if let Some(why) = &chips.why_not {
+                row.spawn(chip()).with_children(|c| {
+                    crate::mana_text::spawn_text(c, ui_fonts, why, 13.0, theme::text_body()).insert(Pickable::IGNORE);
+                });
+            }
             if let Some(what) = &chips.right_click {
                 row.spawn(chip()).with_children(|c| {
                     let text = if what.is_empty() { MOUSE.to_string() } else { format!("{MOUSE} {what}") };
@@ -232,22 +253,41 @@ mod tests {
         cv.free_castable_hand = vec![free];
         let flipped = FlippedHandCards::default();
 
-        let chips = hand_chips(&cv, true, Some(kicker), &flipped);
+        let chips = hand_chips(&cv, true, false, Some(kicker), &flipped);
         assert_eq!(chips[&kicker].right_click.as_deref(), Some("Pay kicker"));
         assert_eq!(chips[&mdfc].right_click.as_deref(), Some(""), "glyph only off hover");
         assert!(!chips.contains_key(&plain), "a menu of just Cast is no hint");
-        assert_eq!(chips[&free], Chips { free: true, right_click: Some(String::new()) });
+        assert_eq!(chips[&free], Chips { free: true, right_click: Some(String::new()), why_not: None });
 
-        let chips = hand_chips(&cv, true, Some(mdfc), &flipped);
+        let chips = hand_chips(&cv, true, false, Some(mdfc), &flipped);
         assert_eq!(chips[&mdfc].right_click.as_deref(), Some("Flip to Shatterskull, the Hammer Pass"));
         let flipped = FlippedHandCards { flipped: [mdfc].into() };
-        let chips = hand_chips(&cv, true, Some(mdfc), &flipped);
+        let chips = hand_chips(&cv, true, false, Some(mdfc), &flipped);
         assert_eq!(chips[&mdfc].right_click.as_deref(), Some("Flip to Shatterskull Smashing"));
 
         // While right-click belongs to something else, only FREE shows.
-        let chips = hand_chips(&cv, false, Some(kicker), &flipped);
+        let chips = hand_chips(&cv, false, true, Some(kicker), &flipped);
         assert_eq!(chips.keys().copied().collect::<Vec<_>>(), [free]);
         assert_eq!(chips[&free].right_click, None);
+    }
+
+    /// Only the hovered card says why it can't be played, and not while a
+    /// target or a choice is being picked.
+    #[test]
+    fn the_hovered_card_says_why_it_cannot_be_played() {
+        let mut g = crabomination::game::two_player_game();
+        let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        let mut cv = crabomination::server::view::project(&g, 0);
+        cv.hand_refusals = vec![(bear, "Needs {G} more".into())];
+        let flipped = FlippedHandCards::default();
+        let why = |picking, hovered| {
+            let chips = hand_chips(&cv, true, picking, hovered, &flipped);
+            chips.get(&bear).and_then(|c| c.why_not.clone())
+        };
+        assert_eq!(why(false, Some(bear)).as_deref(), Some("Needs {G} more"));
+        assert_eq!(why(false, Some(bolt)), None);
+        assert_eq!(why(true, Some(bear)), None);
     }
 
     /// Targeting and holding no priority each leave right-click with

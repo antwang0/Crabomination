@@ -13,6 +13,79 @@
 //! rather than "Graveyard".
 
 use super::*;
+use std::collections::HashMap;
+
+/// One of a set of triggers: its source's name, and which ability it is.
+type TriggerKind = (String, u64);
+
+/// The orders the viewer has put their simultaneous triggers in this game. A
+/// set that comes up again — the same abilities of sources of the same names —
+/// starts in its last order, or goes in it unasked once the viewer said so.
+/// Emptied for each match (`fresh_match`).
+#[derive(Resource, Default)]
+pub struct TriggerOrders(HashMap<Vec<TriggerKind>, KeptOrder>);
+
+struct KeptOrder {
+    order: Vec<TriggerKind>,
+    always: bool,
+}
+
+impl TriggerOrders {
+    /// What `triggers` are, or `None` when the server doesn't say.
+    fn kinds(triggers: &[(CardId, String)], kinds: &[u64]) -> Option<Vec<TriggerKind>> {
+        (triggers.len() == kinds.len()).then(|| triggers.iter().zip(kinds).map(|((_, name), kind)| (name.clone(), *kind)).collect())
+    }
+
+    /// These triggers in the order they last went in, and whether the viewer
+    /// wants it without being asked.
+    pub(super) fn recall(&self, triggers: &[(CardId, String)], kinds: &[u64]) -> Option<(Vec<CardId>, bool)> {
+        let these = Self::kinds(triggers, kinds)?;
+        let mut set = these.clone();
+        set.sort_unstable();
+        let kept = self.0.get(&set)?;
+        let mut left: Vec<Option<&TriggerKind>> = these.iter().map(Some).collect();
+        let order = kept.order.iter().map(|kind| {
+            let at = left.iter().position(|l| *l == Some(kind))?;
+            left[at] = None;
+            Some(triggers[at].0)
+        });
+        Some((order.collect::<Option<_>>()?, kept.always))
+    }
+
+    /// The viewer put these triggers in `order`.
+    pub(super) fn keep(&mut self, triggers: &[(CardId, String)], kinds: &[u64], order: &[CardId], always: bool) {
+        let Some(these) = Self::kinds(triggers, kinds) else { return };
+        // Two triggers of one source go in the order they came, as the engine
+        // reads the answer.
+        let mut left: Vec<Option<&TriggerKind>> = these.iter().map(Some).collect();
+        let order: Option<Vec<TriggerKind>> = order
+            .iter()
+            .map(|id| {
+                let at = triggers.iter().zip(&left).position(|((t, _), l)| t == id && l.is_some())?;
+                left[at].take().cloned()
+            })
+            .collect();
+        let Some(order) = order.filter(|o| o.len() == these.len()) else { return };
+        let mut set = these.clone();
+        set.sort_unstable();
+        self.0.insert(set, KeptOrder { order, always });
+    }
+
+    /// How many sets go in their order unasked.
+    pub fn always(&self) -> usize {
+        self.0.values().filter(|kept| kept.always).count()
+    }
+
+    /// Ask about every set again. The last orders stay, as a start.
+    pub fn ask_again(&mut self) {
+        self.0.values_mut().for_each(|kept| kept.always = false);
+    }
+}
+
+/// On a second Confirm: these triggers go in this order for the rest of the
+/// game.
+#[derive(Component)]
+pub struct AlwaysThisOrder;
 
 /// The working order a decision keeps in `DecisionUiState`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +119,7 @@ pub struct OrderTile {
 }
 
 /// The ordered modal: `prompt`, then the tiles in order, each with ← / →,
-/// then Confirm.
+/// then Confirm, and under it "Always use this order" when it can be kept.
 pub(super) fn spawn_order_modal(
     commands: &mut Commands,
     asset_server: &AssetServer,
@@ -54,6 +127,7 @@ pub(super) fn spawn_order_modal(
     prompt: &str,
     list: OrderList,
     tiles: &[OrderTile],
+    may_keep: bool,
 ) {
     let root = commands
         .spawn((
@@ -150,6 +224,14 @@ pub(super) fn spawn_order_modal(
             }
         });
         spawn_confirm_button(panel, ui_fonts);
+        if may_keep {
+            choice::spawn_always_button(panel, ui_fonts, "Always use this order", (DecisionConfirmButton, AlwaysThisOrder));
+            panel.spawn((
+                Text::new("Always = these triggers go in this order for the rest of the game (undo it in the Esc menu)"),
+                ui_fonts.tf(12.0),
+                TextColor(theme::text_muted()),
+            ));
+        }
     });
 }
 
@@ -314,6 +396,37 @@ mod tests {
             [11, 12, 13, 21, 22, 104].map(ordinal),
             ["11th", "12th", "13th", "21st", "22nd", "104th"].map(String::from)
         );
+    }
+
+    /// A set of triggers is known again by its sources' names and abilities,
+    /// whatever its cards are, and only a set just like it is.
+    #[test]
+    fn a_trigger_order_is_kept_for_the_same_set() {
+        let set = |triggers: &[(u32, &str)]| triggers.iter().map(|(id, name)| (CardId(*id), name.to_string())).collect::<Vec<_>>();
+        let (artist, cutthroat) = ("Blood Artist", "Zulaport Cutthroat");
+        let mut orders = TriggerOrders::default();
+        let first = set(&[(1, artist), (2, cutthroat), (3, artist)]);
+        assert_eq!(orders.recall(&first, &[7, 8, 7]), None);
+        orders.keep(&first, &[7, 8, 7], &[CardId(2), CardId(1), CardId(3)], false);
+        // Other cards of those names, asked about in another order.
+        let again = set(&[(11, artist), (13, artist), (12, cutthroat)]);
+        let was = Some((vec![CardId(12), CardId(11), CardId(13)], false));
+        assert_eq!(orders.recall(&again, &[7, 7, 8]), was);
+        assert_eq!(orders.recall(&again, &[7, 9, 8]), None, "another ability");
+        assert_eq!(orders.recall(&again[1..], &[7, 8]), None, "fewer of them");
+        assert_eq!(orders.recall(&again, &[]), None, "a server that doesn't say which abilities");
+        orders.keep(&again, &[], &[CardId(12), CardId(11), CardId(13)], true);
+        assert_eq!(orders.always(), 0);
+
+        orders.keep(&again, &[7, 7, 8], &[CardId(11), CardId(12), CardId(13)], true);
+        assert_eq!(orders.recall(&first, &[7, 8, 7]), Some((vec![CardId(1), CardId(2), CardId(3)], true)));
+        assert_eq!(orders.always(), 1);
+        orders.ask_again();
+        assert_eq!(orders.recall(&first, &[7, 8, 7]).map(|(_, always)| always), Some(false));
+        // Two abilities of one card: told apart, and its order kept.
+        let one = set(&[(5, "Titania"), (5, "Titania"), (6, artist)]);
+        orders.keep(&one, &[1, 2, 7], &[CardId(6), CardId(5), CardId(5)], false);
+        assert_eq!(orders.recall(&one, &[1, 2, 7]).map(|(order, _)| order), Some(vec![CardId(6), CardId(5), CardId(5)]));
     }
 
     /// A move swaps neighbours and stops at the ends.

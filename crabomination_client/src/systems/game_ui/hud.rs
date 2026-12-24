@@ -105,6 +105,10 @@ pub struct AttackButtonLabel;
 #[derive(Component)]
 pub struct ViewerHudPanel;
 
+/// The phase chart, one row a step.
+#[derive(Component)]
+pub struct PhaseChart;
+
 /// The left control column: phase chart, action buttons, prompt line.
 #[derive(Component)]
 pub struct LeftControlColumn;
@@ -379,6 +383,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     ..default()
                 },
                 BackgroundColor(theme::hud_bg()),
+                PhaseChart,
             ))
             .with_children(|p| {
                 for (step, _) in PHASE_CHART_STEPS {
@@ -463,7 +468,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 top: Val::Px(120.0),
                 right: Val::Px(10.0),
                 width: Val::Px(280.0),
-                max_height: Val::Px(420.0),
+                max_height: Val::Px(super::log::LOG_MOST_HEIGHT),
                 padding: UiRect::all(Val::Px(8.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(6.0),
@@ -935,6 +940,42 @@ pub fn position_left_column_below_hud(
     }
 }
 
+/// A window this low (UI px) has the left control column closer set.
+const LOW_WINDOW: f32 = 700.0;
+
+/// Set the phase chart's rows and the action buttons closer in a low window:
+/// the prompt line under them ran out of a 1024x640 one after its first line.
+pub fn fit_left_column_height(
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Res<UiScale>,
+    chart_q: Query<(Entity, &Children), With<PhaseChart>>,
+    buttons_q: Query<&Children, With<ActionColumn>>,
+    new_q: Query<(), Added<ActionColumn>>,
+    mut nodes: Query<&mut Node>,
+    mut was: Local<Option<bool>>,
+) {
+    let Ok(window) = windows.single() else { return };
+    let low = window.height() / ui_scale.0 < LOW_WINDOW;
+    if *was == Some(low) && new_q.is_empty() {
+        return;
+    }
+    *was = Some(low);
+    let pad = |nodes: &mut Query<&mut Node>, entity: Entity, y: f32| {
+        if let Ok(mut node) = nodes.get_mut(entity) {
+            (node.padding.top, node.padding.bottom) = (Val::Px(y), Val::Px(y));
+        }
+    };
+    for button in buttons_q.iter().flat_map(|children| children.iter()) {
+        pad(&mut nodes, button, if low { 4.0 } else { 8.0 });
+    }
+    for (chart, rows) in &chart_q {
+        rows.iter().for_each(|row| pad(&mut nodes, row, if low { 0.0 } else { 1.0 }));
+        if let Ok(mut node) = nodes.get_mut(chart) {
+            node.row_gap = Val::Px(if low { 0.0 } else { 2.0 });
+        }
+    }
+}
+
 /// Wrap the viewer's HUD chips at the width the camera fit reserves for the
 /// panel (`framing::player_panel_width`), or sooner when a pod's opponent
 /// panel is wider than the fit assumes, so they never run under the
@@ -982,5 +1023,30 @@ pub fn fit_player_hud_width(
     }
     if rows.flex_wrap != wrap {
         rows.flex_wrap = wrap;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A low window sets the left column closer, and a taller one gives its
+    /// air back.
+    #[test]
+    fn the_left_column_is_closer_set_in_a_low_window() {
+        let mut app = App::new();
+        app.insert_resource(UiScale(1.0)).add_systems(Update, fit_left_column_height);
+        let window = app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow)).id();
+        let row = app.world_mut().spawn(Node::default()).id();
+        app.world_mut().spawn((Node::default(), PhaseChart)).add_child(row);
+        let button = app.world_mut().spawn(Node { padding: UiRect::all(Val::Px(8.0)), ..default() }).id();
+        app.world_mut().spawn((Node::default(), ActionColumn)).add_child(button);
+        let mut top_at = |height: f32| {
+            app.world_mut().get_mut::<Window>(window).unwrap().resolution.set(1024.0, height);
+            app.update();
+            [row, button].map(|e| app.world().get::<Node>(e).unwrap().padding.top)
+        };
+        assert_eq!(top_at(640.0), [Val::Px(0.0), Val::Px(4.0)]);
+        assert_eq!(top_at(720.0), [Val::Px(1.0), Val::Px(8.0)]);
     }
 }

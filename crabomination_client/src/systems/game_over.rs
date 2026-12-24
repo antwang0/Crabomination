@@ -157,6 +157,13 @@ pub fn sync_game_over_modal(
         .filter(|_| cv.players.len() > 2 && winner != Some(cv.your_seat));
     let tf = |size: f32| ui_fonts.tf(size);
     let show_auto_rematch = matches!(*kind, ActiveMatchKind::SpectateBotVsBot);
+    // Lines that belong together.
+    let lines = || Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: Val::Px(6.0),
+        ..default()
+    };
 
     commands
         .spawn((
@@ -178,10 +185,11 @@ pub fn sync_game_over_modal(
             root.spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(40.0)),
+                    padding: UiRect::axes(Val::Px(40.0), Val::Px(24.0)),
                     row_gap: Val::Px(20.0),
                     align_items: AlignItems::Center,
                     min_width: Val::Px(440.0),
+                    max_height: Val::Percent(100.0),
                     border: UiRect::all(Val::Px(3.0)),
                     border_radius: BorderRadius::all(RADIUS_PANEL),
                     ..default()
@@ -190,88 +198,95 @@ pub fn sync_game_over_modal(
                 BorderColor::all(border_color),
             ))
             .with_children(|p| {
-                let heading = match &standing {
-                    None => "Game Over".to_string(),
-                    Some(standing) if standing.winner().is_some() => "Match Over".to_string(),
-                    Some(standing) => format!("Game {} Over", standing.played),
-                };
-                p.spawn((Text::new(heading), ui_fonts.title(36.0), TextColor(theme::ACCENT_GOLD)));
+                // In a window too low for all of it the review scrolls, and the
+                // buttons stay in sight.
                 p.spawn((
-                    Text::new(title),
-                    tf(22.0),
-                    TextColor(subtitle_color),
-                ));
-                if let Some(standing) = &standing {
-                    let names: Vec<_> = cv.players.iter().map(|p| p.name.as_str()).collect();
-                    let score = crate::series::score(standing, cv.your_seat, &names);
-                    p.spawn((Text::new(format!("{score}.")), tf(18.0), TextColor(theme::TEXT_PRIMARY)));
-                }
-                if let Some(line) = placing {
-                    p.spawn((Text::new(line), tf(16.0), TextColor(theme::text_body())));
-                }
-                // Life summary line under the title — softer color so
-                // it doesn't compete with the result. A pod gets the
-                // standings instead, one seat a line.
-                match &standings {
-                    None => {
-                        p.spawn((
-                            Text::new(life_summary),
-                            tf(14.0),
-                            TextColor(theme::text_body()),
-                        ));
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(14.0),
+                        align_items: AlignItems::Center,
+                        min_height: Val::Px(0.0),
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                    bevy::ui_widgets::ScrollArea,
+                ))
+                .with_children(|p| {
+                    let heading = match &standing {
+                        None => "Game Over".to_string(),
+                        Some(standing) if standing.winner().is_some() => "Match Over".to_string(),
+                        Some(standing) => format!("Game {} Over", standing.played),
+                    };
+                    p.spawn((Text::new(heading), ui_fonts.title(36.0), TextColor(theme::ACCENT_GOLD)));
+                    p.spawn((
+                        Text::new(title),
+                        tf(22.0),
+                        TextColor(subtitle_color),
+                    ));
+                    if let Some(standing) = &standing {
+                        let names: Vec<_> = cv.players.iter().map(|p| p.name.as_str()).collect();
+                        let score = crate::series::score(standing, cv.your_seat, &names);
+                        p.spawn((Text::new(format!("{score}.")), tf(18.0), TextColor(theme::TEXT_PRIMARY)));
                     }
-                    Some(lines) => {
-                        p.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::FlexStart,
-                            row_gap: Val::Px(3.0),
-                            ..default()
-                        })
-                        .with_children(|col| {
-                            for (line, you) in lines {
-                                let color = if *you { theme::ACCENT_GOLD } else { theme::text_body() };
-                                col.spawn((Text::new(line.clone()), tf(14.0), TextColor(color)));
+                    if let Some(line) = placing {
+                        p.spawn((Text::new(line), tf(16.0), TextColor(theme::text_body())));
+                    }
+                    // Life summary line under the title — softer color so
+                    // it doesn't compete with the result. A pod gets the
+                    // standings instead, one seat a line.
+                    match &standings {
+                        None => {
+                            p.spawn((
+                                Text::new(life_summary),
+                                tf(14.0),
+                                TextColor(theme::text_body()),
+                            ));
+                        }
+                        Some(ranks) => {
+                            p.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::FlexStart,
+                                row_gap: Val::Px(3.0),
+                                ..default()
+                            })
+                            .with_children(|col| {
+                                for (line, you) in ranks {
+                                    let color = if *you { theme::ACCENT_GOLD } else { theme::text_body() };
+                                    col.spawn((Text::new(line.clone()), tf(14.0), TextColor(color)));
+                                }
+                            });
+                        }
+                    }
+                    if lesson.is_on() {
+                        crate::lesson::panel::afterword(p, &ui_fonts, &binds, winner == Some(cv.your_seat));
+                    } else {
+                        // Match stats block: turn count + one line per seat.
+                        p.spawn(lines()).with_children(|p| {
+                            let line = |text: String| (Text::new(text), tf(13.0), TextColor(theme::text_muted()));
+                            p.spawn(line(format!("Turn {}", stats.turns.max(1))));
+                            for pl in &cv.players {
+                                let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
+                                p.spawn(line(stats.seat_line(pl.seat, label)));
                             }
                         });
                     }
-                }
-                if lesson.is_on() {
-                    crate::lesson::panel::afterword(p, &ui_fonts, &binds, winner == Some(cv.your_seat));
-                } else {
-                    // Match stats block: turn count + one line per seat.
-                    p.spawn((
-                        Text::new(format!("Turn {}", stats.turns.max(1))),
-                        tf(13.0),
-                        TextColor(theme::text_muted()),
-                    ));
-                    for pl in &cv.players {
-                        let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
-                        p.spawn((
-                            Text::new(stats.seat_line(pl.seat, label)),
-                            tf(13.0),
-                            TextColor(theme::text_muted()),
-                        ));
-                    }
-                }
 
-                // Post-game review: the win chance over the game, and where it
-                // fell furthest (`win_swings`; a duel with the value net
-                // loaded).
-                if !lesson.is_on() {
-                    crate::systems::win_swings::spawn_win_graph(p, &ui_fonts, &swings);
-                }
-                let review = swings.review_lines();
-                if !review.is_empty() && !lesson.is_on() {
-                    p.spawn((
-                        Text::new("Turning points"),
-                        tf(14.0),
-                        TextColor(theme::ACCENT_BLUE),
-                        Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
-                    ));
-                    for line in review {
-                        p.spawn((Text::new(line), tf(13.0), TextColor(theme::text_body())));
+                    // Post-game review: the win chance over the game, and where it
+                    // fell furthest (`win_swings`; a duel with the value net
+                    // loaded).
+                    if !lesson.is_on() {
+                        crate::systems::win_swings::spawn_win_graph(p, &ui_fonts, &swings);
                     }
-                }
+                    let review = swings.review_lines();
+                    if !review.is_empty() && !lesson.is_on() {
+                        p.spawn(lines()).with_children(|p| {
+                            p.spawn((Text::new("Turning points"), tf(14.0), TextColor(theme::ACCENT_BLUE)));
+                            for line in review {
+                                p.spawn((Text::new(line), tf(13.0), TextColor(theme::text_body())));
+                            }
+                        });
+                    }
+                });
 
                 let watching = cv.your_seat == crabomination::net::SPECTATOR_SEAT;
                 let goes_on = !watching && standing.is_some_and(|standing| standing.winner().is_none());
