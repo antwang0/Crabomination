@@ -17,3 +17,5 @@ mimalloc = { version = "0.1.52", default-features = false, optional = true }
 [features]
 default = ["mimalloc"]
 mimalloc = ["dep:mimalloc"]
+# A server to be downloaded: the bots' nets are in it.
+download = ["crabomination/built-in-nets"]

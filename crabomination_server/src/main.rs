@@ -82,6 +82,10 @@ use slots::{SlotGuard, SlotManager};
 use stats::{format_duration, format_match_stats, match_stats};
 
 fn main() {
+    if env::args().skip(1).any(|a| a == "--version") {
+        println!("crabomination_server {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let bind = env::var("CRAB_BIND").unwrap_or_else(|_| "0.0.0.0:7777".to_string());
     let bot_mode = env::var("CRAB_BOT").ok().as_deref() == Some("1");
     // Lobby mode is the default non-bot path (clients create/join lobbies and
@@ -95,8 +99,8 @@ fn main() {
     // net leaf. `CRAB_NET` overrides the path. A missing file means heuristic
     // bots; a *bad* file is a boot error rather than a silent strength drop.
     let net_path =
-        env::var("CRAB_NET").unwrap_or_else(|_| "nets/champion.safetensors".to_string());
-    if std::path::Path::new(&net_path).exists() {
+        env::var("CRAB_NET").unwrap_or_else(|_| net_eval::CHAMPION_NET.to_string());
+    if net_eval::net_exists(&net_path) {
         net_eval::load_slot(net_eval::SLOT_BEST, std::path::Path::new(&net_path))
             .unwrap_or_else(|e| panic!("value net {net_path}: {e}"));
         println!("value net loaded from {net_path}; lobby bots use MCTS-net");
@@ -104,15 +108,15 @@ fn main() {
     // The policy net, same rule: lobby duels, but for Commander's, search every
     // legal move on its priors (`lobby::default_bot`).
     let policy_path =
-        env::var("CRAB_POLICY_NET").unwrap_or_else(|_| "nets/policy-champion.safetensors".to_string());
-    if std::path::Path::new(&policy_path).exists() {
+        env::var("CRAB_POLICY_NET").unwrap_or_else(|_| net_eval::POLICY_NET.to_string());
+    if net_eval::net_exists(&policy_path) {
         net_eval::load_slot(net_eval::SLOT_CANDIDATE, std::path::Path::new(&policy_path))
             .unwrap_or_else(|e| panic!("policy net {policy_path}: {e}"));
         println!("policy net loaded from {policy_path}; two-seat lobby bots search every legal move");
     }
     // The Reality Fracture nets, same rule: a Sealed table can open its packs.
     let fra_path = env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
-    if fra_path.split(',').all(|p| p.starts_with("kappa=") || std::path::Path::new(p).exists()) {
+    if net_eval::net_exists(&fra_path) {
         net_eval::load_slot(net_eval::SLOT_FRA, std::path::Path::new(&fra_path))
             .unwrap_or_else(|e| panic!("Reality Fracture net {fra_path}: {e}"));
         println!("Reality Fracture net loaded from {fra_path}; bots play that set on it");

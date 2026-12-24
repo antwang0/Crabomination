@@ -10,6 +10,7 @@ use bevy::ui::UiTransform;
 use super::*;
 use crate::dealing::{DeckChoice, DeckKind, own_deck};
 use crate::theme::{self, UiFonts};
+use crate::updates::NewVersion;
 use crabomination::stock_decks::STOCK_DECKS;
 use crate::ui_kit::{
     self as ui, FieldEntered, Look, Pick, TextField, TypingSet, body, button, column, note, row, set_text,
@@ -38,6 +39,8 @@ impl Plugin for MenuPlugin {
             .init_resource::<crate::saved_decks::SavedDecksPanel>()
             .init_resource::<Hosting>()
             .init_resource::<LanGames>()
+            .init_resource::<NewVersion>()
+            .add_systems(Startup, crate::updates::look)
             .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search))
             .add_systems(
                 OnExit(AppState::Menu),
@@ -70,6 +73,7 @@ impl Plugin for MenuPlugin {
                     refresh_lan_games,
                     refresh_status,
                     refresh_download_progress,
+                    offer_update,
                     (fit_cards, deal_cards),
                     apply_cli_boot_hint,
                     start_picked_puzzle,
@@ -140,6 +144,10 @@ enum MenuAction {
     StopHosting,
     Join,
     Rejoin,
+    /// Open the page of a newer version ([`NewVersion`]).
+    GetUpdate,
+    /// Stop offering that one.
+    SkipUpdate,
     /// Stop offering to rejoin.
     ForgetMatch,
     AuditCards,
@@ -222,6 +230,9 @@ struct RejoinBanner;
 /// The offer of a guided game.
 #[derive(Component)]
 struct LearnBanner;
+/// A newer version is out ([`NewVersion`]). Always there, empty until then.
+#[derive(Component)]
+struct UpdateBanner;
 /// Feedback on the last action: [`MenuStatus`].
 #[derive(Component)]
 struct StatusText;
@@ -267,6 +278,7 @@ fn spawn_menu(
             })
             .with_children(|p| {
                 header(p, f);
+                p.spawn((Node { display: Display::None, ..banner() }, BackgroundColor(theme::BUTTON_INFO_BG), UpdateBanner));
                 if let Some(seat) = SavedSeat::load() {
                     rejoin_banner(p, f, &seat);
                 }
@@ -344,15 +356,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
 /// Offered when the last match on a server didn't end, or a draft at a table
 /// there: the game crashed, or gave up on the connection.
 fn rejoin_banner(p: &mut ChildSpawnerCommands, f: &UiFonts, seat: &SavedSeat) {
-    p.spawn((
-        Node {
-            padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-            border_radius: BorderRadius::all(theme::RADIUS_PANEL),
-            ..row(10.0)
-        },
-        BackgroundColor(theme::BUTTON_WARN_BG),
-        RejoinBanner,
-    ))
+    p.spawn((banner(), BackgroundColor(theme::BUTTON_WARN_BG), RejoinBanner))
     .with_children(|b| {
         let place = if crate::online::is_here(&seat.addr) { "this computer" } else { &seat.addr };
         let (what, way_back) = if seat.at_table {
@@ -366,17 +370,40 @@ fn rejoin_banner(p: &mut ChildSpawnerCommands, f: &UiFonts, seat: &SavedSeat) {
     });
 }
 
+fn banner() -> Node {
+    Node {
+        padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+        border_radius: BorderRadius::all(theme::RADIUS_PANEL),
+        ..row(10.0)
+    }
+}
+
+/// Shows the update banner once there is a new version to offer, which can be
+/// a while after the menu is up.
+fn offer_update(
+    mut commands: Commands,
+    fonts: Res<UiFonts>,
+    found: Res<NewVersion>,
+    store: Res<crate::config::ConfigStore>,
+    mut banners: Query<(Entity, &mut Node, Option<&Children>), With<UpdateBanner>>,
+) {
+    let offer = found.to_offer(&store.0.gameplay.skipped_version);
+    for (banner, mut node, children) in &mut banners {
+        show(&mut node, offer.is_some());
+        let (Some(version), None) = (offer, children) else { continue };
+        let f = &*fonts;
+        commands.entity(banner).with_children(|b| {
+            let what = format!("Version {version} is out. You have {}.", crate::install::VERSION);
+            b.spawn((body(f, what), Node { flex_grow: 1.0, ..default() }));
+            button(b, f, "Get It", Look::Primary, MenuAction::GetUpdate);
+            button(b, f, "Not Now", Look::Quiet, MenuAction::SkipUpdate);
+        });
+    }
+}
+
 /// Offered to someone who hasn't played a game here.
 fn learn_banner(p: &mut ChildSpawnerCommands, f: &UiFonts) {
-    p.spawn((
-        Node {
-            padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-            border_radius: BorderRadius::all(theme::RADIUS_PANEL),
-            ..row(10.0)
-        },
-        BackgroundColor(theme::BUTTON_INFO_BG),
-        LearnBanner,
-    ))
+    p.spawn((banner(), BackgroundColor(theme::BUTTON_INFO_BG), LearnBanner))
     .with_children(|b| {
         let what = "New here? A short guided game explains the rules and the controls as you play.";
         b.spawn((body(f, what), Node { flex_grow: 1.0, ..default() }));
@@ -592,7 +619,9 @@ pub(super) fn accepts_in_address(ch: char) -> bool {
 fn footer(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     p.spawn(Node { min_height: Val::Px(32.0), ..row(6.0) }).with_children(|r| {
         r.spawn((note(f, ""), Node { flex_grow: 1.0, flex_shrink: 1.0, ..default() }, DownloadText));
-        if NATIVE {
+        if crate::install::DOWNLOADED {
+            r.spawn(note(f, format!("Version {}", crate::install::VERSION)));
+        } else if NATIVE {
             r.spawn(note(f, "Developer tools:"));
             button(r, f, "Audit Cards", Look::Faint, MenuAction::AuditCards);
             button(r, f, "Load Latest Debug State", Look::Faint, MenuAction::LoadDebugState);
@@ -1169,6 +1198,7 @@ fn menu_actions(
     banners: Query<Entity, With<RejoinBanner>>,
     offers: Query<Entity, With<LearnBanner>>,
     mut store: ResMut<crate::config::ConfigStore>,
+    found: Res<NewVersion>,
     mut exit: MessageWriter<AppExit>,
     mut warned: Local<bool>,
 ) {
@@ -1188,6 +1218,20 @@ fn menu_actions(
             for offer in &offers {
                 commands.entity(offer).despawn();
             }
+            return;
+        }
+        MenuAction::GetUpdate => {
+            let page = crate::updates::page();
+            online.status.0 = if crate::install::open_page(&page) {
+                "The download page is open in your browser. Close the game before you replace it.".into()
+            } else {
+                format!("Couldn't open your browser. The new version is at {page}")
+            };
+            return;
+        }
+        MenuAction::SkipUpdate => {
+            let skipped = found.to_offer("").unwrap_or_default().to_string();
+            crate::config::update_store(&mut store, |config| config.gameplay.skipped_version = skipped);
             return;
         }
         MenuAction::Draft => {

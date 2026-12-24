@@ -411,8 +411,11 @@ pub(crate) fn resolve_deck_path(given: std::path::PathBuf) -> std::path::PathBuf
 
 /// The workspace root, found by walking up from this crate until a
 /// `Cargo.lock` appears. `None` if the binary was moved somewhere with
-/// no workspace above it.
+/// no workspace above it, or downloaded.
 fn repo_root() -> Option<std::path::PathBuf> {
+    if crate::install::DOWNLOADED {
+        return None;
+    }
     let mut dir: &std::path::Path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     loop {
         if dir.join("Cargo.lock").exists() {

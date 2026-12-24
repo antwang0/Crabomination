@@ -53,8 +53,10 @@ jobs:
         run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
       - name: Test
         run: >
-          cargo nextest run -p crabomination_tests --test core_rules
-          -E "$PRECONS"
+          cargo nextest run -p crabomination --lib -E "$PRECONS"
+        env:
+          # The same test with the same assertions, but the games go faster.
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
 
   client:
     name: Game client

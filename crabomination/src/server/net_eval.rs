@@ -27,6 +27,10 @@ pub const SLOT_CANDIDATE: u8 = 2;
 /// (`fra_mode::is_fra_game`), since the champion is the SOS net and reads
 /// FRA's cards off its vocabulary (round 82: +3.75 as the search leaf).
 pub const SLOT_FRA: u8 = 3;
+/// The files of [`SLOT_BEST`] and of the policy net that a game's own bots
+/// play with, unless `CRAB_NET` and `CRAB_POLICY_NET` name others.
+pub const CHAMPION_NET: &str = "nets/champion.safetensors";
+pub const POLICY_NET: &str = "nets/policy-champion.safetensors";
 /// Its files ([`load_slot`]: a comma list is an ensemble), four nets of one
 /// recipe on encoder v9 (`menu::bots::local_bot`). The leaf before them, the
 /// four hard-row nets `fra-hard-s*.safetensors` (encoder v8), is in git at
@@ -63,6 +67,40 @@ pub fn set_slot(slot: u8, net: Option<Arc<dyn NetEvaluator>>) {
     assert!((slot as usize) < NUM_SLOTS && slot != 0, "slot {slot} out of range");
     SLOTS.write().unwrap()[slot as usize] = net;
     GENERATION.fetch_add(1, Ordering::Release);
+}
+
+/// The net file at `path` as the program itself carries it: the ones above,
+/// in a build with the `built-in-nets` feature.
+#[cfg(feature = "built-in-nets")]
+fn built_in(path: &str) -> Option<&'static [u8]> {
+    macro_rules! nets {
+        ($($file:literal),* $(,)?) => {
+            match path {
+                $(concat!("nets/", $file) => Some(include_bytes!(concat!("../../../nets/", $file)).as_slice()),)*
+                _ => None,
+            }
+        };
+    }
+    nets!(
+        "champion.safetensors",
+        "policy-champion.safetensors",
+        "fra-v9-s43.safetensors",
+        "fra-v9-s97.safetensors",
+        "fra-v9-s151.safetensors",
+        "fra-v9-s199.safetensors",
+    )
+}
+
+#[cfg(not(feature = "built-in-nets"))]
+fn built_in(_path: &str) -> Option<&'static [u8]> {
+    None
+}
+
+/// Whether [`load_slot`] would find every net of `path`, which may be a list.
+pub fn net_exists(path: &str) -> bool {
+    path.split(',')
+        .filter(|p| !p.is_empty() && !p.starts_with("kappa="))
+        .all(|p| built_in(p).is_some() || std::path::Path::new(p).exists())
 }
 
 /// Read a safetensors weights file into a slot, checking it against the
@@ -206,8 +244,10 @@ impl NetEvaluator for Ensemble {
 }
 
 fn load_play_net(path: &std::path::Path) -> Result<PlayNet, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut net = PlayNet::load(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut net = match path.to_str().and_then(built_in) {
+        Some(bytes) => PlayNet::load(bytes),
+        None => PlayNet::load(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?),
+    }.map_err(|e| format!("{}: {e}", path.display()))?;
     // A net trained against a shorter, post-freeze vocabulary is loadable:
     // card names own a frozen embedding index (`server::vocab_snapshot`),
     // so the table only grows at the end and a card this net never saw

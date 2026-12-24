@@ -234,10 +234,20 @@ const BOT_TICK_BUDGET: usize = 10_000;
 /// watchdog fire with a state dump + panic.
 const BOT_DEADLOCK_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Where the deadlock watchdog dumps the live `GameSnapshot` JSON. Resolved
-/// relative to CWD; the local client launches matches from the repo root,
-/// matching the `<repo>/debug/` convention used by the in-game export.
-const DEADLOCK_DUMP_DIR: &str = "debug";
+/// Where the deadlock watchdog dumps the live `GameSnapshot` JSON: `debug/`
+/// in the current folder, which for a match run from the repository is where
+/// the client's own exports go too, unless [`set_dump_dir`] said otherwise.
+fn dump_dir() -> &'static std::path::Path {
+    DUMP_DIR.get().map_or(std::path::Path::new("debug"), |dir| dir)
+}
+
+static DUMP_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Have the deadlock watchdog write there: a downloaded game's current folder
+/// can be anywhere, or not writable. The first call counts.
+pub fn set_dump_dir(dir: std::path::PathBuf) {
+    let _ = DUMP_DIR.set(dir);
+}
 
 /// How long a reconnectable match survives with every human seat
 /// disconnected before ending; also how long one dropped seat has to return
@@ -1697,17 +1707,16 @@ fn drive_bots(
 }
 
 /// Dump the live `GameSnapshot` (plus diagnostic metadata) to
-/// `<cwd>/{DEADLOCK_DUMP_DIR}/deadlock-t<turn>-<unix>.json`. Returns
+/// `deadlock-t<turn>-<unix>.json` in [`dump_dir`]. Returns
 /// the file path on success, `None` if dir-create / serialize / write
 /// failed. Pure I/O — no panic, no logging — so tests can invoke it
 /// directly to verify the output schema.
 pub fn dump_deadlock_state(state: &GameState, elapsed: Duration) -> Option<std::path::PathBuf> {
     use std::fs;
-    use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    let dir = PathBuf::from(DEADLOCK_DUMP_DIR);
-    fs::create_dir_all(&dir).ok()?;
+    let dir = dump_dir();
+    fs::create_dir_all(dir).ok()?;
     let unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -1762,11 +1771,12 @@ fn report_deadlock(state: &GameState, elapsed: Duration) -> ! {
     if let Some(p) = written.as_ref() {
         eprintln!("  state dumped → {}", p.display());
     } else {
-        eprintln!("  (state dump failed; check {DEADLOCK_DUMP_DIR}/ permissions)");
+        eprintln!("  (state dump failed; check the permissions of {})", dump_dir().display());
     }
     panic!(
-        "bot deadlock — no accepted action for {:?}; see {DEADLOCK_DUMP_DIR}/deadlock-*.json",
+        "bot deadlock — no accepted action for {:?}; see {}/deadlock-*.json",
         elapsed,
+        dump_dir().display(),
     );
 }
 

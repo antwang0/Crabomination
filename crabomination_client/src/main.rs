@@ -1,4 +1,6 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
+// No terminal window behind a downloaded game.
+#![cfg_attr(all(windows, feature = "download"), windows_subsystem = "windows")]
 
 // The bot seat runs the engine's search (`MctsBot`, 256 iterations), so this
 // program allocates like the simulator binaries do and takes their allocator
@@ -33,6 +35,7 @@ mod deck_builder;
 mod deck_import;
 mod deck_picker;
 mod game;
+mod install;
 mod keybinds;
 mod layout_harness;
 mod lesson;
@@ -53,6 +56,7 @@ mod text;
 mod theme;
 mod ui_button;
 mod ui_kit;
+mod updates;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
 use net_plugin::SinglePlayerPlugin;
@@ -127,6 +131,12 @@ struct GroundPlane;
 pub struct MainCamera;
 
 fn main() {
+    if std::env::args().skip(1).any(|a| a == "--version") {
+        println!("Crabomination {}", install::VERSION);
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    install::set_up();
     let cfg = config::load();
 
     // CLI: `--load-state <path>` boots straight into inspection mode on
