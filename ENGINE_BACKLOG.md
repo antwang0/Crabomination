@@ -953,6 +953,7 @@ Pod seeds 33640-33679; tests `recent_b::cmdr_dec23_l`, `recent_b::unexercised`, 
   ability) on five rich boards beside a twin with a blank effect; what comes out equal did nothing. 8,105 + 8,357 cards, 522 rows, nearly all the board's fault. **Next:** the same over triggered abilities and ETBs.
 - 50 cards sampled at random and read against their oracle text: no bug.
 - **OPEN:** INCOMPLETE_CARDS "Admitted approximations still open".
+- **Gates:** TODO's line 5μ′. callgrind Ir, `--games 6 --threads 1`: fixed 1,240,554,547 -> 1,244,851,907, cube 3,588,564,747 -> 3,621,001,506.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123); a person picks what a cost is paid with
 
