@@ -43,7 +43,7 @@ Only here, off, and next in line for a gate on top of the app's bot: four of the
 | 4 | The bot that plays the search's rollouts must not aim removal at its own creatures | Holding removal with no enemy target, the client kept a castable card on 11 of 32 turns, against 0 of 57 when there was a target (01.1) | **On since 2026-12-23** (`-rg`) | Nothing. Passed x66b in one bundle (50.97 +- 1.98, no loss) |
 | 5 | Clean the search's move list (group A) | Junk copies take the eight places searched. 85 of 86 Garruk activations were the +2, and in 7 of 14 re-asked another move read 0.06+ better (07.1) | **On since 2026-12-23** (`-cf`, `-do`; A7 and A8 are in the second round) | Nothing. Passed x66b in one bundle (50.97 +- 1.98, no loss) |
 | 6 | Play the one-ply search against the client | The one-ply pilot won 72 % on a five-list field where the evidence-scored bot won 59 % (`FRA_SEARCH.md`). The two searches were never compared | Both built | Registered as x70b (`.ladder/x70/run.sh`): 400 games each against the same field, after x63b. They share a net slot, so not head to head |
-| 7 | Finish the deck-value gate x63b | Deck values fitted to the client's own games. The current ones come from the scored bot's games | Playing, a third of 600 pools at 2026-12-23 20:00 UTC | Read at 600 pools |
+| 7 | ~~Finish the deck-value gate x63b~~ | Deck values fitted to the client's own games. The current ones come from the scored bot's games | **Failed 2026-12-24**: 47.25 % (44.9 to 49.6) over 600 pools, against a forecast of +2.9 points. The current values stay | None |
 | 8 | Let a better bot play the search's rollouts (`-rh`) | They are played by a bot that picks its spells at random. The scored bot there was never gated with today's search and FRA nets | Built, off; 2.8 times the CPU | Registered as an x69b screen at equal rollouts: 52.0 or it is dropped |
 
 ## A. Bugs and wrong rules (small, no debate about whether they are wrong)
@@ -150,7 +150,8 @@ Rules the bot falls back on:
 
 ## E. Decks
 
-42. If x63b passes, refit card values on a second, larger set of client games (each side of each matchup once).
+42. ~~If x63b passes, refit card values on a second, larger set of client games (each side of each matchup once).~~ It failed (row 7).
+    Values fitted to games on 200 decks don't say what to change in a deck.
 43. Colours: the client's edge over the scored bot is not even. Black decks won 42.8 % with the client and 52.2 % with the scored bot;
     blue 55.6 % and 48.4 %. Each field played itself, so this is a lead, not proof. Test: client against scored bot, by colour.
 44. Search a few final deck choices by playing them, at the client's level, rather than by the deck score alone. **Built, off**

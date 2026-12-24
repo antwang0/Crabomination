@@ -12210,7 +12210,7 @@ plays `modern_decks`'s bundle (`-pf-wl-anm5-ar`), which gained more; the `b` run
 merged build: seven games to the end and four more until the check was stopped, no action different, and all 759 searches with the same
 estimates. `--bench` counts 499,324 (fixed) and 752,298 (cube) decisions in both, and 24 four-player pods end alike.
 
-## x63b: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot, gate RUNNING (2026-12-23)
+## x63b: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot FAILED (2026-12-24)
 
 Both come out of the 2026-12-22 corpus (`corpora/fra-sealed-2026-12-22`, 600 games by the client's pilot).
 
@@ -12251,10 +12251,15 @@ spells +0.021. The client wins less with black and green creature decks than the
 under `fra-fixes` (117 pools x 4 games), whose value they give up. Half of them change about 7 cards for a quarter of that loss
 in value, with the client's predicted gain +2.9 points (bootstrap sd 1.2) against +4.5 (sd 2.7) at full strength. Half it is.
 
-*Gate, pre-registered (`.ladder/x63/run.sh`), running:* production builder with the new value against itself with the compiled
+*Gate, pre-registered (`.ladder/x63/run.sh`):* production builder with the new value against itself with the compiled
 one, the client's pilot in both seats, 2 games a pool, seed 7211. Look at 600 pools: under 50.5 stops it. Pass at 1,250 pools:
 pool-level 95 % lower bound above 50. `nets/deck-value-fra.json` is unchanged until then, and a swap is the user's call: it moves
 every FRA sealed opponent and is expected to cost the scored pilot.
+
+**FAILED at the first look: 47.25 % over every pool, 95 % 44.94-49.56** (600 pools, 87 built alike; 46.78 % on the 513 others: 84 won
+twice, 117 lost twice, 312 split). The whole interval is under 50, so the refitted decks are worse, some 3 points, where the fit forecast
++2.9. The lower held-out log-loss described the 200 decks as they were built and played; it did not tell the builder what to change. The
+compiled value stays. Both seats played the client's pilot of before the merge (no `-xs-pf-wl-anm5-ar`), so today's pilot was not asked.
 
 *Tools:* `fra_card_eval --pilot mcts-net67-menu-...+evid`, `--ab --skip-same --rows FILE --decks FILE`, `--deck-rr`;
 `bot_puzzles` takes `+evid`.
