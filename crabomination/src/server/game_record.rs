@@ -24,7 +24,8 @@
 //! A networked match's record is also what survives a server restart: the
 //! lobby server keeps one per running match ([`Journal`]), with who sits where
 //! ([`TableRecord`]), and on its next start replays each and seats the match
-//! again ([`restore`]).
+//! again ([`restore`]). A local match's record does the same for a player who
+//! left it ([`pick_up`]).
 //!
 //! File shape (`<dir>/game-<unix-ts>-<pid>-<seq>.jsonl`):
 //! - `{"start": {version, players, human_seats, rng, state}}`, with a
@@ -219,6 +220,9 @@ enum JournalStart {
     /// Picked up from the file, whose first `lines` lines after the start
     /// line still stand.
     Continue { lines: usize },
+    /// The same, of the match's one record ([`pick_up`]): the record directory
+    /// gets no other.
+    Record { lines: usize },
 }
 
 impl Journal {
@@ -249,7 +253,8 @@ impl GameRecord {
         let mut files = Vec::new();
         let mut written = 0;
         let mut path = None;
-        if let Some((dir, keep, _)) = in_dir
+        let has_record = matches!(&journal, Some(Journal { start: JournalStart::Record { .. }, .. }));
+        if let Some((dir, keep, _)) = in_dir.filter(|_| !has_record)
             && let Some((file, at)) = start_line(None).and_then(|line| create_in(&dir, keep, &line))
         {
             files.push(file);
@@ -264,13 +269,16 @@ impl GameRecord {
                         Ok(f)
                     },
                 ),
-                JournalStart::Continue { lines } => {
+                JournalStart::Continue { lines } | JournalStart::Record { lines } => {
                     written = lines;
                     keep_lines(&at, 1 + lines).map_err(|e| e.to_string())
                 }
             };
             match file {
-                Ok(f) => files.push(BufWriter::new(f)),
+                Ok(f) => {
+                    files.push(BufWriter::new(f));
+                    path = path.or(has_record.then_some(at));
+                }
                 Err(e) => eprintln!("match journal {}: {e}; this match won't survive a server restart", at.display()),
             }
         }
@@ -693,20 +701,45 @@ pub fn restore(path: &Path) -> Result<Restored, String> {
         writeln!(f, "{}", serde_json::json!({ "restored": {} })).map_err(|e| e.to_string())
     };
     note(rec.lines.len())?;
+    let Stands { state, mut lines, resumed, drifted } = as_it_stands(&rec);
+    if state.is_game_over() {
+        return Err("the game is over".into());
+    }
+    // The record goes on from where the match stands.
+    note(lines)?;
+    lines += 1;
+    Ok(Restored {
+        state,
+        table,
+        players: rec.players,
+        resumed,
+        journal: Journal { path: path.to_owned(), start: JournalStart::Continue { lines } },
+        drifted,
+    })
+}
+
+/// A match as far as its record replays.
+struct Stands {
+    state: GameState,
+    /// How many of its lines that is.
+    lines: usize,
+    resumed: Resumed,
+    /// As in [`Restored`].
+    drifted: Option<String>,
+}
+
+fn as_it_stands(rec: &Recording) -> Stands {
     let mut state = rec.start.clone();
     let mut drifted = None;
     let mut lines = 0;
     for (i, line) in rec.lines.iter().enumerate() {
         let before = state.clone();
-        if let Err(e) = apply_line(&rec, i, line, &mut state) {
+        if let Err(e) = apply_line(rec, i, line, &mut state) {
             state = before;
             drifted = Some(e);
             break;
         }
         lines = i + 1;
-    }
-    if state.is_game_over() {
-        return Err("the game is over".into());
     }
     let clock_left = rec.lines[..lines]
         .iter()
@@ -718,18 +751,58 @@ pub fn restore(path: &Path) -> Result<Restored, String> {
             _ => None,
         })
         .unwrap_or_default();
-    // The record goes on from where the match stands.
-    note(lines)?;
-    lines += 1;
-    Ok(Restored {
-        state,
-        table,
-        players: rec.players,
-        // An undo point's id is at most the number of actions written.
-        resumed: Resumed { clock_left, undo_base: rec.lines.len() as u64, note: String::new() },
-        journal: Journal { path: path.to_owned(), start: JournalStart::Continue { lines } },
-        drifted,
-    })
+    // An undo point's id is at most the number of actions written.
+    let resumed = Resumed { clock_left, undo_base: rec.lines.len() as u64, note: String::new() };
+    Stands { state, lines, resumed, drifted }
+}
+
+// ── After its player left ───────────────────────────────────────────────
+
+/// A local match read back from its record, ready to run again.
+pub struct PickedUp {
+    pub state: GameState,
+    /// For `MatchOptions::resumed`.
+    pub resumed: Resumed,
+    /// Goes on writing the record.
+    pub journal: Journal,
+    /// As in [`Restored`].
+    pub drifted: Option<String>,
+}
+
+/// Replay the record at `path`, of a match against bots that its player left:
+/// it goes on from its last action. `None` if it is over.
+///
+/// It goes on in a copy of the file, beside it. The match that was left may
+/// still be writing the old one, if a bot was thinking, and nothing says when
+/// it stops.
+pub fn pick_up(path: &Path) -> Result<Option<PickedUp>, String> {
+    let rec = load(path)?;
+    let Stands { state, lines, resumed, drifted } = as_it_stands(&rec);
+    let out = |seat: &usize| state.players.get(*seat).is_none_or(|p| p.eliminated);
+    if state.is_game_over() || (!rec.human_seats.is_empty() && rec.human_seats.iter().all(out)) {
+        return Ok(None);
+    }
+    let copy = path.with_file_name(new_name("game-", ".jsonl"));
+    copy_lines(path, &copy, 1 + lines).map_err(|e| format!("{}: {e}", copy.display()))?;
+    let journal = Journal { path: copy, start: JournalStart::Record { lines } };
+    Ok(Some(PickedUp { state, resumed, journal, drifted }))
+}
+
+/// The first `lines` lines of `from`, in a new file.
+fn copy_lines(from: &Path, to: &Path, lines: usize) -> std::io::Result<()> {
+    let mut from = BufReader::new(File::open(from)?);
+    let mut to = BufWriter::new(File::create(to)?);
+    let mut line = Vec::new();
+    for _ in 0..lines {
+        line.clear();
+        from.read_until(b'\n', &mut line)?;
+        // The last one there is may lack its end.
+        if line.last() != Some(&b'\n') {
+            line.push(b'\n');
+        }
+        to.write_all(&line)?;
+    }
+    to.flush()
 }
 
 #[cfg(test)]
@@ -807,6 +880,65 @@ pub(crate) mod tests {
                 .unwrap_or_else(|e| panic!("taken back from {m} to {k}: {e}"));
             assert_eq!(Fingerprint::of(&end2), Fingerprint::of(&end), "taken back from {m} to {k}");
         }
+    }
+
+    /// A match its player left goes on from its last action, in one record
+    /// that has the whole of it; one that is over doesn't go on.
+    #[test]
+    fn a_match_that_was_left_is_picked_up_from_its_record() {
+        use crate::server::{MatchOptions, run_match_with};
+        let dir = std::env::temp_dir().join(format!("crab-pick-up-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let on_match_thread = |body: Box<dyn FnOnce() + Send>| {
+            std::thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(body).unwrap().join().unwrap();
+        };
+        let bots = || (0..2).map(|_| SeatOccupant::Bot(Box::new(HeuristicBot::new()))).collect::<Vec<_>>();
+        let d2 = dir.clone();
+        on_match_thread(Box::new(move || {
+            record_this_thread_in(d2);
+            crate::server::bot::set_jitter_seed(Some(7));
+            run_match(crate::cube::build_cube_state_seeded(3), bots());
+        }));
+        let whole = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+        let text = std::fs::read_to_string(&whole).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(pick_up(&whole).unwrap().is_none(), "it is over");
+
+        // Closed halfway, in the middle of writing a line.
+        let half = lines.len() / 2;
+        let left = dir.join("game-1-1-1.jsonl");
+        std::fs::write(&left, format!("{}\n{}", lines[..half].join("\n"), &lines[half][..20])).unwrap();
+        let rec = load(&left).unwrap();
+        let there = Fingerprint::of(&replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap());
+        let picked = pick_up(&left).unwrap().expect("it goes on");
+        assert_eq!(Fingerprint::of(&picked.state), there);
+        assert!(picked.drifted.is_none());
+        let goes_on_in = picked.journal.path.clone();
+        assert!(goes_on_in != left && goes_on_in.parent() == Some(&*dir));
+
+        let before = std::fs::read_dir(&dir).unwrap().count();
+        let d2 = dir.clone();
+        let sink = crate::server::SnapshotSink::default();
+        let told = sink.clone();
+        on_match_thread(Box::new(move || {
+            record_this_thread_in(d2);
+            let options = MatchOptions {
+                snapshot_sink: Some(told),
+                journal: Some(picked.journal),
+                resumed: Some(picked.resumed),
+                ..MatchOptions::default()
+            };
+            run_match_with(picked.state, bots(), vec![], options);
+        }));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), before, "no second record");
+        assert_eq!(sink.lock().unwrap().record.as_deref(), Some(&*goes_on_in));
+        let rec = load(&goes_on_in).unwrap();
+        assert!(rec.lines.len() > half + 10, "it went on");
+        let end = replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap();
+        assert!(end.is_game_over(), "one record of all of it");
+        assert_eq!(std::fs::read_to_string(&left).unwrap().lines().count(), half + 1, "the old one is as it was");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Records are pruned to the newest `keep`, oldest names first.

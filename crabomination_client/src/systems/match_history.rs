@@ -57,7 +57,7 @@ pub struct MatchRecord {
 }
 
 /// The deck the player brought to the match being played.
-#[derive(Resource, Debug, Default, Clone, PartialEq)]
+#[derive(Resource, Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayedDeck {
     pub name: String,
     /// Its chance to win a game, in thousandths.
@@ -178,7 +178,13 @@ impl MatchHistory {
         }
     }
 
+    /// Add a game that is over. One that is over again, its end having been
+    /// taken back, is still one game.
     pub fn push(&mut self, record: MatchRecord) {
+        if let Some(same) = self.0.iter_mut().rev().find(|m| m.replay.is_some() && m.replay == record.replay) {
+            *same = record;
+            return;
+        }
         self.0.push(record);
         let over = self.0.len().saturating_sub(KEEP);
         self.0.drain(..over);
@@ -188,10 +194,12 @@ impl MatchHistory {
     pub fn matches(&self) -> Vec<Played<'_>> {
         let mut out: Vec<Played<'_>> = Vec::new();
         for m in &self.0 {
-            match out.last_mut() {
-                Some(played) if m.series.is_some() && played.last().series == m.series => played.0.push(m),
-                _ => out.push(Played(vec![m])),
-            }
+            // One that was left and gone on with later may have others in
+            // between. It goes where it ended.
+            let begun = m.series.and_then(|id| out.iter().rposition(|played| played.last().series == Some(id)));
+            let mut played = begun.map_or(Played(Vec::new()), |at| out.remove(at));
+            played.0.push(m);
+            out.push(played);
         }
         out
     }
@@ -282,7 +290,7 @@ pub fn record_finished_match(
     mut shelf: ResMut<Shelf>,
     mut history: ResMut<MatchHistory>,
     played: Option<Res<PlayedDeck>>,
-    series: (Option<Res<crate::series::Series>>, Option<Res<crate::net_plugin::ServerLink>>),
+    mut series: (Option<ResMut<crate::series::Series>>, Option<Res<crate::net_plugin::ServerLink>>),
     mut recorded: Local<bool>,
 ) {
     if !view.is_changed() {
@@ -310,12 +318,16 @@ pub fn record_finished_match(
     if let Some(played) = played {
         (record.deck, record.odds) = (played.name.clone(), played.odds);
     }
-    let standing = match &series {
-        (Some(against_bot), _) => Some(against_bot.before()),
-        (None, Some(link)) => link.series,
+    record.series = match &mut series {
+        (Some(against_bot), _) => {
+            let known = against_bot.in_history;
+            let id = known.unwrap_or_else(|| history.series_of(against_bot.before().played as usize));
+            against_bot.in_history = Some(id);
+            Some(id)
+        }
+        (None, Some(link)) => link.series.map(|s| history.series_of(s.played as usize)),
         (None, None) => None,
     };
-    record.series = standing.map(|s| history.series_of(s.played as usize));
     history.push(record);
     history.save();
 }
@@ -667,6 +679,24 @@ mod tests {
         // Not much of a favorite in a game is more of one in a match.
         let best = MatchRecord { odds: Some(700), series: Some(9), ..rec("Modern", Some(true)) };
         assert!((Played(vec![&best]).odds().unwrap() - 0.784).abs() < 1e-3);
+    }
+
+    /// A match that was gone on with after others is still one, where it
+    /// ended; and a game that ended twice, its end taken back, is one game.
+    #[test]
+    fn a_match_left_for_another_is_one_match() {
+        let mut h = MatchHistory::default();
+        let game = |name: &str, series, won| MatchRecord {
+            series,
+            replay: Some(name.into()),
+            ..rec("Modern", Some(won))
+        };
+        h.push(game("a", Some(1), true));
+        h.push(game("b", None, false));
+        h.push(game("c", Some(1), false));
+        h.push(game("c", Some(1), true));
+        let results: Vec<_> = h.matches().iter().map(result).collect();
+        assert_eq!(results, ["Lost", "Won 2–0"]);
     }
 
     /// Records from before decks were kept have none, and still load.

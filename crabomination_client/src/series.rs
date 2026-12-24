@@ -6,7 +6,8 @@
 use bevy::prelude::*;
 use crabomination::game::GameState;
 use crabomination::net::ClientView;
-use crabomination::series::{Cards, Standing};
+use crabomination::series::{Cards, SavedSeries, Standing};
+use serde::{Deserialize, Serialize};
 
 use crate::deck_builder::ToBuild;
 use crate::menu::{AppState, MatchFormat, NetMode, PendingNetMode};
@@ -62,6 +63,29 @@ pub(crate) struct Series {
     shown: Cards,
     /// What the player does with the choice, when it is theirs.
     goes_first: bool,
+    /// What History has its games under, once it has one
+    /// (`match_history::MatchRecord::series`).
+    pub(crate) in_history: Option<u32>,
+}
+
+/// A [`Series`] as it is written down (`crate::unfinished`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct SavedMatch {
+    table: SavedSeries,
+    /// Whether this game is over, and who won it.
+    over: bool,
+    winner: Option<usize>,
+    shown: Vec<String>,
+    in_history: Option<u32>,
+}
+
+impl SavedMatch {
+    /// As [`Series::coming`], which is the game being played while it isn't
+    /// over.
+    pub(crate) fn coming(&self) -> String {
+        let before = self.table.standing();
+        game_line(&if self.over { before.after(self.winner) } else { before }, 0, &[])
+    }
 }
 
 impl Series {
@@ -70,7 +94,35 @@ impl Series {
     pub(crate) fn new(format: MatchFormat, first: &GameState, sides: &[Cards]) -> Series {
         let side = |seat: usize| sides.get(seat).cloned().unwrap_or_default();
         let table = crabomination::series::Series::new(first, [side(0), side(1)], format.is_constructed());
-        Series { format, table, result: None, shown: Cards::new(), goes_first: true }
+        Series { format, table, result: None, shown: Cards::new(), goes_first: true, in_history: None }
+    }
+
+    /// Whether there is another game of it after this one, which is over.
+    pub(crate) fn goes_on(&self) -> bool {
+        self.result.is_some() && self.now().winner().is_none()
+    }
+
+    pub(crate) fn save(&self) -> SavedMatch {
+        SavedMatch {
+            table: self.table.save(),
+            over: self.result.is_some(),
+            winner: self.result.flatten(),
+            shown: self.shown.iter().map(|card| card.name.into()).collect(),
+            in_history: self.in_history,
+        }
+    }
+
+    /// The match as it was `saved`. `None` if this version of the game doesn't
+    /// have all of its cards.
+    pub(crate) fn restore(saved: &SavedMatch, format: MatchFormat) -> Option<Series> {
+        Some(Series {
+            table: crabomination::series::Series::restore(&saved.table)?,
+            result: saved.over.then_some(saved.winner),
+            shown: saved.shown.iter().filter_map(|name| crabomination::catalog::lookup_arc_by_name(name)).collect(),
+            in_history: saved.in_history,
+            format,
+            goes_first: true,
+        })
     }
 
     /// How it stood before this game.

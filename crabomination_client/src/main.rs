@@ -58,6 +58,7 @@ mod text;
 mod theme;
 mod ui_button;
 mod ui_kit;
+mod unfinished;
 mod updates;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
@@ -361,7 +362,7 @@ fn main() {
             systems::scroll::ScrollPlugin,
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
-            series::SeriesPlugin,
+            (series::SeriesPlugin, unfinished::UnfinishedPlugin),
             cubes::CubesPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,

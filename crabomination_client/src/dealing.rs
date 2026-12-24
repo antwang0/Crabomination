@@ -213,7 +213,7 @@ fn middle_tier_deck(rng: &mut impl rand::Rng) -> DeckChoice {
 }
 
 /// Who leads a side in Archenemy or Emperor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Lead {
     #[default]
     You,
