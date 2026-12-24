@@ -884,6 +884,7 @@ fn card_has_land_play_static(c: &CardInstance) -> bool {
                 | S::MostPermanentsCantPlay
                 | S::OpponentsWithMoreCantPlayThatType
                 | S::ExtraLandPerTurn
+                | S::AnyNumberOfLandPlays
                 | S::ExtraLandPerTurnEachPlayer
         )
     })
@@ -1155,6 +1156,7 @@ fn card_has_draw_static(c: &CardInstance) -> bool {
                 | S::DrawsRevealedTaxed { .. }
                 | S::DrawsRevealedOthersMayPayLifeToBin { .. }
                 | S::OpponentExtraDrawsRedirected
+                | S::OpponentExtraDrawsBecomeTreasures
                 | S::ControllerDrawsFromBottom
         )
     })

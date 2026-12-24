@@ -262,6 +262,8 @@ pub enum DeckError {
     AnteCardOutsideAnteGame { card_name: &'static str },
     /// One of Arena's own cards in a paper format.
     DigitalOnlyCard { card_name: &'static str },
+    /// A playtest or un-set card, legal in no format.
+    PlaytestCard { card_name: &'static str },
     /// A face only specializing reaches (`CardDefinition::specialized`).
     SpecializedFace { card_name: &'static str },
     /// Sovereign's Realm — "your starting deck can't have basic land cards".
@@ -285,6 +287,9 @@ impl std::fmt::Display for DeckError {
             }
             DeckError::DigitalOnlyCard { card_name } => {
                 write!(f, "{card_name} exists only on MTG Arena")
+            }
+            DeckError::PlaytestCard { card_name } => {
+                write!(f, "{card_name} is a playtest or un-set card, legal in no format")
             }
             DeckError::BannedCard { card_name } => {
                 write!(f, "{card_name} is banned in this format")
@@ -405,6 +410,9 @@ pub fn validate_deck_refs(deck: &[&CardDefinition], format: Format) -> Result<()
         for name in copy_counts.keys() {
             if crate::catalog::sets::all_factories::is_digital_only(name) {
                 errors.push(DeckError::DigitalOnlyCard { card_name: name });
+            }
+            if crate::catalog::sets::all_factories::is_playtest(name) {
+                errors.push(DeckError::PlaytestCard { card_name: name });
             }
         }
     }
@@ -852,6 +860,11 @@ fn rulebreaker_allows(cards: &crate::effect::RulebreakerCards, card: &CardDefini
         }
         RC::Auras => card.is_aura(),
         RC::Lands => card.is_land(),
+        RC::CreaturesWithPowerAtLeast(n) => creature && card.power >= *n,
+        RC::InstantsAndSorceries => {
+            [crate::card::CardType::Instant, crate::card::CardType::Sorcery].iter().any(|t| card.card_types.contains(t))
+        }
+        RC::LegendaryPermanents => card.supertypes.contains(&crate::card::Supertype::Legendary) && card.is_permanent(),
     }
 }
 

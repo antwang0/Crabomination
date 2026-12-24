@@ -676,6 +676,8 @@ pub enum StaticEffect {
     LethalDamageByPower { applies_to: Selector },
     /// Controller may play one additional land per turn.
     ExtraLandPerTurn,
+    /// "You may play any number of lands on each of your turns" (Fastbond).
+    AnyNumberOfLandPlays,
     /// "Each player may play an additional land during each of their turns"
     /// (Storm Cauldron): `ExtraLandPerTurn` for every player, whoever
     /// controls the source.
@@ -1345,6 +1347,9 @@ pub enum StaticEffect {
     /// that player skips the draw and the source's controller draws instead.
     /// Consulted in `draw_one`, exempting the turn-based draw-step draw.
     OpponentExtraDrawsRedirected,
+    /// Hullbreacher — `OpponentExtraDrawsRedirected`'s reach, but the source's
+    /// controller creates a Treasure instead of drawing.
+    OpponentExtraDrawsBecomeTreasures,
     /// CR 121.2a / 614 — "If you would draw a card while you have no cards in
     /// hand, instead draw `extra` additional card(s) and lose `life_loss` life"
     /// (Blood Scrivener). Consulted in `draw_one` only when the source's
@@ -4863,6 +4868,9 @@ pub enum StaticEffect {
     /// turns are unaffected. Read where `extra_turns` is consumed (`stack.rs`'s
     /// turn advance), off printed statics.
     OpponentsSkipExtraTurns,
+    /// CR 614.10 — "if you would begin your turn while this is tapped, you may
+    /// skip that turn instead. If you do, untap this" (Time Vault).
+    MaySkipTurnToUntap,
     /// The symmetric form — "if a player would begin an extra turn, that
     /// player skips that turn instead" (Gerrard's Hourglass Pendant): binds
     /// its controller too.
@@ -5704,6 +5712,12 @@ pub enum RulebreakerCards {
     /// Creature cards with mana value `n` or greater (Maular, the Next
     /// Evolution).
     CreaturesWithManaValueAtLeast(u32),
+    /// Creature cards with power `n` or greater (Hadran, Naya Sunseeder).
+    CreaturesWithPowerAtLeast(i32),
+    /// Instant and sorcery cards (Daxiver, Izzet Electromancer).
+    InstantsAndSorceries,
+    /// Legendary permanent cards (Arvad of the Weatherlight).
+    LegendaryPermanents,
     /// Cards of this creature type, changelings included (Seluma's Angels).
     OfCreatureType(crate::card::CreatureType),
     /// Artifact creature and Equipment cards (The Everforger).

@@ -41,7 +41,9 @@ fn deck_cards() -> &'static [CardFactory] {
                             | T::Land
                     )
                 });
-                playable && !d.ante_only && !d.specialized && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty())
+                playable
+                    && !crate::catalog::sets::all_factories::is_playtest(d.name)
+                    && !d.ante_only && !d.specialized && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty())
             })
             .collect()
     })

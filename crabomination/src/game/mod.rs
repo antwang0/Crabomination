@@ -23283,8 +23283,13 @@ impl GameState {
         if draw_statics
             && !self.in_turn_based_draw
             && !self.in_draw_redirect
-            && let Some(thief) = self.notion_thief_for_draw(p)
+            && let Some((thief, to_treasure)) = self.notion_thief_for_draw(p)
         {
+            if to_treasure {
+                let treasure = crabomination_base::tokens::token_card_arc(&crabomination_base::tokens::treasure_token());
+                self.mint_tokens_scaled(treasure, thief, 1, false, events);
+                return DrawOutcome::Skipped;
+            }
             self.in_draw_redirect = true;
             let out = self.draw_one_outcome(thief, events);
             self.in_draw_redirect = false;
@@ -23783,21 +23788,20 @@ impl GameState {
     }
 
     /// CR 614 — the controller of an opponent-of-`p` Notion Thief whose draw
-    /// redirect (`OpponentExtraDrawsRedirected`) applies to `p`'s draw. Returns
-    /// the first such controller (multiple redirects are a choice; approximated
-    /// as first-found).
-    fn notion_thief_for_draw(&self, p: usize) -> Option<usize> {
-        use crate::effect::StaticEffect;
+    /// redirect (`OpponentExtraDrawsRedirected`) applies to `p`'s draw, and
+    /// whether it makes a Treasure instead (Hullbreacher). Returns the first
+    /// such controller (multiple redirects are a choice; approximated as
+    /// first-found).
+    fn notion_thief_for_draw(&self, p: usize) -> Option<(usize, bool)> {
+        use crate::effect::StaticEffect as S;
         let opps = self.opponents_of(p);
-        self.battlefield
-            .iter()
-            .find(|c| {
-                opps.contains(&c.controller)
-                    && self.live_statics(c).iter().any(|sa| {
-                        matches!(sa.effect, StaticEffect::OpponentExtraDrawsRedirected)
-                    })
+        self.battlefield.iter().filter(|c| opps.contains(&c.controller)).find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
+                S::OpponentExtraDrawsRedirected => Some((c.controller, false)),
+                S::OpponentExtraDrawsBecomeTreasures => Some((c.controller, true)),
+                _ => None,
             })
-            .map(|c| c.controller)
+        })
     }
 
     /// CR 702.94 — Miracle. If `card_id` was `p`'s first draw this turn and has
@@ -36139,6 +36143,7 @@ fn static_effect_to_effects(
             | StaticEffect::GrantConspireToSpells { .. }
             | StaticEffect::LethalDamageByPower { .. }
             | StaticEffect::ExtraLandPerTurn
+            | StaticEffect::AnyNumberOfLandPlays
             | StaticEffect::ExtraLandPerTurnEachPlayer
             | StaticEffect::CostReduction { .. }
             | StaticEffect::AllPlayersSpellsCostLess { .. }
@@ -36346,6 +36351,7 @@ fn static_effect_to_effects(
             | StaticEffect::EchoCostsZero
             // Consulted directly at the turn advance, not a layer effect.
             | StaticEffect::OpponentsSkipExtraTurns
+            | StaticEffect::MaySkipTurnToUntap
             | StaticEffect::PlayersSkipExtraTurns
             | StaticEffect::LoyaltyAbilitiesTwiceEachTurn
             // Read by the damage funnels (`scale_damage_to`), not a layer effect.
@@ -37271,6 +37277,7 @@ fn static_effect_to_effects(
             | StaticEffect::DrawsPlusOneWithHandAtMost { .. }
             // Notion Thief — consulted in `draw_one` via `notion_thief_for_draw`.
             | StaticEffect::OpponentExtraDrawsRedirected
+            | StaticEffect::OpponentExtraDrawsBecomeTreasures
             // Varolz — surfaced as granted graveyard abilities, not a layer.
             | StaticEffect::GraveyardCreaturesHaveScavenge
             | StaticEffect::GraveyardCreaturesMayBecomeTokens

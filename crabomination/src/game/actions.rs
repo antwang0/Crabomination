@@ -4440,7 +4440,8 @@ impl crate::game::GameState {
 
     /// CR 305.2 — additional lands `player` may play this turn beyond one:
     /// one per permanent they control with `StaticEffect::ExtraLandPerTurn`
-    /// (Exploration, Azusa), so two Explorations make three.
+    /// (Exploration, Azusa), so two Explorations make three; Fastbond's "any
+    /// number" is a thousand.
     pub fn extra_land_plays_per_turn(&self, player: usize) -> u32 {
         use crate::effect::StaticEffect;
         if !self.battlefield.has_land_play_static() {
@@ -4454,12 +4455,23 @@ impl crate::game::GameState {
                 c.definition
                     .static_abilities
                     .iter()
-                    .filter(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::ExtraLandPerTurn | StaticEffect::ExtraLandPerTurnEachPlayer)) {
-                        Some(StaticEffect::ExtraLandPerTurn) => c.controller == player,
-                        Some(StaticEffect::ExtraLandPerTurnEachPlayer) => true,
-                        _ => false,
+                    .map(|sa| {
+                        match self.active_static_where(&sa.effect, c, |e| {
+                            matches!(
+                                e,
+                                StaticEffect::ExtraLandPerTurn
+                                    | StaticEffect::ExtraLandPerTurnEachPlayer
+                                    | StaticEffect::AnyNumberOfLandPlays
+                            )
+                        }) {
+                            Some(StaticEffect::ExtraLandPerTurn) if c.controller == player => 1,
+                            Some(StaticEffect::ExtraLandPerTurnEachPlayer) => 1,
+                            // More than any hand, short of overflowing the sum.
+                            Some(StaticEffect::AnyNumberOfLandPlays) if c.controller == player => 1_000,
+                            _ => 0,
+                        }
                     })
-                    .count() as u32
+                    .sum::<u32>()
             })
             .sum()
     }
