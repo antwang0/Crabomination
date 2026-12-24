@@ -5420,6 +5420,7 @@ impl HeuristicBot {
                         .or_else(|| super::counter_sink::pick_monstrosity(state, seat))
                         .or_else(|| super::modal_wipe::pick_modal_wipe(state, seat))
                         .or_else(|| super::channel::pick_channel(state, seat, &self.weights))
+                        .or_else(|| super::channel::pick_transmute(state, seat))
                         .or_else(|| super::goad_attach::pick_goad_attach(state, seat))
                         .or_else(|| super::graveyard_hate::pick_sorcery_graveyard_hate(state, seat))
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
@@ -6711,7 +6712,8 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
         .iter()
         .filter(|c| {
             c.definition.card_types.contains(&crate::card::CardType::Instant)
-                && effect_retargets_spell(&c.definition.effect)
+                && (effect_retargets_spell(&c.definition.effect)
+                    || super::spell_response::spree_answer(state, c, spell_id, effect_retargets_spell).is_some())
         })
         .collect();
     if deflectors.is_empty() {
@@ -6721,6 +6723,9 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
     for c in deflectors {
         let target = Some(Target::Permanent(spell_id));
         let mut tries = Vec::with_capacity(2);
+        let spree = super::spell_response::spree_answer(state, c, spell_id, effect_retargets_spell);
+        let is_spree = spree.is_some();
+        tries.extend(spree);
         if c.definition.alternative_cost.is_some() {
             tries.push(GameAction::CastSpellAlternative {
                 card_id: c.id,
@@ -6731,7 +6736,7 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
                 x_value: None,
             });
         }
-        if can_afford_in_state_with(state, seat, c, w, &sweep) {
+        if !is_spree && can_afford_in_state_with(state, seat, c, w, &sweep) {
             tries.push(GameAction::CastSpell {
                 card_id: c.id,
                 target,
@@ -7507,6 +7512,11 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
             x_value: None,
         })
         .find(|a| state.would_accept(a.clone()))
+        .or_else(|| {
+            let hand = state.players[seat].hand.iter().filter(|c| c.id != spell_id && c.definition.is_instant());
+            hand.filter_map(|c| super::spell_response::spree_answer(state, c, spell_id, super::spell_response::copies_if_a_spell))
+                .find(|a| state.would_accept(a.clone()))
+        })
         .or_else(|| super::spell_response::graveyard_copy_casts(state, seat, spell_id, effect_copies_target_spell))
         .or_else(|| super::spell_response::ability_copy_activations(state, seat, spell_id, effect_copies_target_spell))
 }
@@ -7998,11 +8008,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         // (hybrid pips by either half), then — when some land does that —
         // entering untapped, and when none does, entering tapped (the
         // tapland's free turn). Hand order used to break every tie.
-        let untapped_now = state
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-            .count();
+        let untapped_now = ready_mana(state, seat, false) as usize;
         let enables = |out: ColorSet, tapped: bool| -> bool {
             let mana = untapped_now + usize::from(!tapped);
             let colors = if tapped { have } else { have.union(out) };
@@ -8082,11 +8088,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
     // not of the turn: an untapped source adds mana and a color now, a
     // tapped one adds neither until next turn. So the question is asked
     // per candidate rather than once.
-    let untapped_now = state
-        .battlefield
-        .iter()
-        .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-        .count();
+    let untapped_now = ready_mana(state, seat, false) as usize;
     let enables_a_cast = |out: ColorSet, tapped: bool| -> bool {
         let mana = untapped_now + usize::from(!tapped);
         let colors = if tapped { have } else { have.union(out) };
@@ -14904,12 +14906,7 @@ fn cast_candidates_all<'a>(
     // auto-aimed targets, lazily validated like the main block, capped
     // at the two cheapest: this fn runs inside the attack simulations.
     if w.ability_arms {
-        let available = state.players[seat].mana_pool.total()
-            + state
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-                .count() as u32;
+        let available = ready_mana(state, seat, true);
         let mut ability_cands: Vec<(u32, GameAction)> = Vec::new();
         for c in state.battlefield.iter().filter(|c| c.controller == seat) {
             for (i, ab) in c.definition.activated_abilities.iter().enumerate() {
@@ -17511,12 +17508,7 @@ fn pick_battlefield_reanimate(state: &GameState, seat: usize, rating_fixes: u64)
             // mana value X" — Shelob): the largest X the lands cover, walked
             // down to the first that has a target.
             let (target, x_value) = if ab.mana_cost.has_x() {
-                let available = state.players[seat].mana_pool.total()
-                    + state
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-                        .count() as u32;
+                let available = ready_mana(state, seat, true);
                 let top = available.saturating_sub(ab.mana_cost.cmc());
                 match (1..=top).rev().take(16).find_map(|x| {
                     state
@@ -24667,6 +24659,17 @@ fn def_carries_mana_ability(p: &crate::card::CardInstance) -> bool {
 /// [`available_mana`]'s total — an upper bound on the mana `seat` can make.
 pub(crate) fn mana_upper_bound(state: &GameState, seat: usize) -> u32 {
     available_mana(state, seat).total
+}
+
+/// What `seat` could spend now, for a picker's cheap filter: every source in a
+/// Commander game, untapped lands (with the pool, if `floating`) in a duel, as its
+/// nets were trained. The land pick counted a deck's rocks as nothing.
+fn ready_mana(state: &GameState, seat: usize, floating: bool) -> u32 {
+    if state.commander_game() {
+        return available_mana(state, seat).total;
+    }
+    let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped).count() as u32;
+    lands + if floating { state.players[seat].mana_pool.total() } else { 0 }
 }
 
 fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
@@ -41144,6 +41147,25 @@ mod stack_response_tests {
         }
     }
 
+    /// A pod seat's rocks count: with a Sol Ring out, an untapped Plains is a
+    /// three-drop this turn, and the tapland is not.
+    #[test]
+    fn a_pod_seats_land_pick_counts_its_sol_ring() {
+        let w = EvalWeights::land_sequencing();
+        let mut g = two_player_game();
+        g.priority.player_with_priority = 0;
+        let ring = g.add_card_to_battlefield(0, catalog::sol_ring());
+        g.clear_sickness(ring);
+        let tapland = g.add_card_to_hand(0, catalog::forum_of_amity());
+        let plains = g.add_card_to_hand(0, catalog::plains());
+        g.add_card_to_hand(0, catalog::attended_knight()); // {2}{W}
+        g.add_card_to_hand(0, catalog::doom_blade());
+        assert_eq!(pick_land_to_play(&g, 0, &w), Some(tapland), "a duel keeps its nets' count");
+        let isamaru = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(isamaru);
+        assert_eq!(pick_land_to_play(&g, 0, &w), Some(plains));
+    }
+
     /// A creature-only `{X}: deal X damage to target creature` spell caps X at
     /// the toughest opposing creature — the bot doesn't overkill a 2/2.
     #[test]
@@ -42778,6 +42800,47 @@ mod stack_response_tests {
             "got {action:?}"
         );
         assert!(pick_copy_response(&g, 1, &EvalWeights::default()).is_none(), "not the opponent's spell");
+    }
+
+    /// CR 702.172 — a pod's bot answers with one spree mode: Return the Favor copies
+    /// its own Divination, and turns a Bolt aimed at it on someone else.
+    #[test]
+    fn cr_702_172_a_pod_bot_answers_with_a_spree_mode() {
+        use crate::mana::Color;
+        let w = EvalWeights::default();
+        for own in [true, false] {
+            let mut g = crate::game::multi_player_game(3);
+            let cmd = g.add_card_to_battlefield(0, catalog::isamaru_hound_of_konda());
+            g.players[0].commanders.push(cmd);
+            let favor = g.add_card_to_hand(0, catalog::return_the_favor());
+            let caster = usize::from(!own);
+            let spell = g.add_card_to_hand(caster, if own { catalog::divination() } else { catalog::lightning_bolt() });
+            for seat in [0, 1] {
+                for c in [Color::Blue, Color::Red] {
+                    g.players[seat].mana_pool.add(c, 4);
+                }
+            }
+            g.active_player_idx = caster;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = caster;
+            let target = (!own).then_some(Target::Player(0));
+            g.perform_action(GameAction::CastSpell { card_id: spell, target, additional_targets: vec![], mode: None, x_value: None })
+                .expect("cast");
+            g.priority.player_with_priority = 0;
+            let act = if own {
+                pick_copy_response(&g, 0, &w)
+            } else {
+                pick_retarget_shield(&g, 0, &w).map(|p| match p {
+                    Picked::Probed(a, _) => a,
+                    _ => unreachable!("probed"),
+                })
+            };
+            let mode = if own { 0 } else { 1 };
+            assert!(
+                matches!(&act, Some(GameAction::CastSpellSpree { card_id, spree_modes, .. }) if *card_id == favor && spree_modes[..] == [mode]),
+                "own {own}: {act:?}"
+            );
+        }
     }
 
     /// A token-making spell isn't copied on a board at the cap gate: Army of

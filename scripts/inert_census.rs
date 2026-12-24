@@ -15,11 +15,18 @@
 //! `SUM=1`: triggers that hear one event befall two opponents at once as other than each of them
 //! apart. "One or more" and "once each turn" differ rightly (CR 603.2c / 603.2h).
 //! `PAIR=1`: triggers of which a second copy of the card adds nothing.
+//! `TWICE=1`: a trigger a doubler repeats against the same trigger printed twice (CR 603.2d);
+//! `!` marks an event the doubler did nothing for.
+//! `STAT=1`: static abilities of which a second copy adds nothing.
+//! `ORDER=1`: permanents that do something else when they came before the rest of the board.
+//! `REV=1`: instants and sorceries that do something else on a board laid out the other way round.
+//! `MANA=1`: anything that charges as it resolves (ward, "unless", "you may pay"), off a full pool
+//! and off untapped sources, in a Commander game: the two should end alike.
 //! 2026-12-23: 8,105 spells -> 198 rows, 8,357 cards with abilities -> 324; six were bugs.
 use crabomination::card::*;
 use crabomination::catalog;
 use crabomination::decision::*;
-use crabomination::effect::{Effect, EventKind, EventScope, PlayerRef, Selector, Value, ZoneDest};
+use crabomination::effect::{Effect, StaticAbility, StaticEffect, EventKind, EventScope, PlayerRef, Selector, Value, ZoneDest};
 use crabomination::game::types::*;
 use crabomination::game::*;
 use crabomination::mana::Color;
@@ -46,12 +53,22 @@ impl Decider for YesMan {
 }
 
 fn board(kind: usize) -> GameState {
+    board_after(kind, None).0
+}
+
+/// [`board`], with `first` on seat 0's battlefield before everything else.
+fn board_after(kind: usize, first: Option<&CardDefinition>) -> (GameState, Option<CardId>) {
+    laid_out(kind, first, false)
+}
+
+fn laid_out(kind: usize, first: Option<&CardDefinition>, reversed: bool) -> (GameState, Option<CardId>) {
     let mut g = multi_player_game(3);
+    let first = first.map(|d| g.add_card_to_battlefield(0, d.clone()));
     g.active_player_idx = if kind == 3 { 1 } else { 0 };
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.turn_number = 7;
-    let bodies: Vec<fn() -> CardDefinition> = vec![
+    let mut bodies: Vec<fn() -> CardDefinition> = vec![
         catalog::grizzly_bears, catalog::hill_giant, catalog::serra_angel, catalog::llanowar_elves,
         catalog::ornithopter, catalog::isamaru_hound_of_konda, catalog::air_elemental,
         catalog::sol_ring, catalog::pacifism, catalog::glorious_anthem, catalog::bonesplitter,
@@ -63,11 +80,13 @@ fn board(kind: usize) -> GameState {
             g.add_card_to_library(seat, f());
         }
         let mut ids = vec![];
+        if reversed && seat == 0 { bodies.reverse(); }
         for f in &bodies {
             let id = g.add_card_to_battlefield(seat, f());
             g.clear_sickness(id);
             ids.push(id);
         }
+        if reversed { ids.reverse(); }
         let aura_host = ids[1];
         g.battlefield_find_mut(ids[8]).unwrap().attached_to = Some(aura_host);
         g.battlefield_find_mut(ids[10]).unwrap().attached_to = Some(ids[0]);
@@ -120,8 +139,8 @@ fn board(kind: usize) -> GameState {
     }
     flood(&mut g, 0);
     g.priority.player_with_priority = 0;
-    eprintln!("board {kind}: stack {} attacking {}", g.stack.len(), g.attacking().len());
-    g
+    if first.is_none() { eprintln!("board {kind}: stack {} attacking {}", g.stack.len(), g.attacking().len()); }
+    (g, first)
 }
 
 fn settle(g: &mut GameState) {
@@ -197,13 +216,17 @@ fn main() {
     let only = args.get(1).cloned();
     if std::env::var("LOUD").is_err() { std::panic::set_hook(Box::new(|_| {})); }
     let boards: Vec<GameState> = (0..5).map(board).collect();
-    let kill = ["KILL", "AIM", "SUM", "PAIR"].iter().any(|k| std::env::var(k).is_ok());
+    let kill = ["KILL", "AIM", "SUM", "PAIR", "TWICE"].iter().any(|k| std::env::var(k).is_ok());
     let trig = kill || std::env::var("TRIG").is_ok();
-    let boards = Arc::new(if trig { vec![trigger_board(&boards[0])] } else { boards });
+    let mana = std::env::var("MANA").is_ok();
+    let stat = std::env::var("STAT").is_ok();
+    let order = std::env::var("ORDER").is_ok();
+    let rev = std::env::var("REV").is_ok();
+    let boards = Arc::new(if trig || mana || stat || order { vec![trigger_board(&boards[0])] } else { boards });
     let mut defs: Vec<CardDefinition> = crabomination_catalog::sets::all_factories::all_catalog_card_factories().map(|f| f()).collect();
     let shard: usize = std::env::var("SHARD").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
     let abil = std::env::var("ABIL").is_ok();
-    defs.retain(|d| (if trig { !d.triggered_abilities.is_empty() } else if abil { !d.activated_abilities.is_empty() } else { d.is_instant() || d.is_sorcery() }) && only.as_ref().is_none_or(|n| d.name == n));
+    defs.retain(|d| (if mana { true } else if order { !d.is_instant() && !d.is_sorcery() && (!d.triggered_abilities.is_empty() || !d.static_abilities.is_empty()) } else if stat { !d.static_abilities.is_empty() } else if trig { !d.triggered_abilities.is_empty() } else if abil { !d.activated_abilities.is_empty() } else { d.is_instant() || d.is_sorcery() }) && only.as_ref().is_none_or(|n| d.name == n));
     if std::env::var("NOOP").is_ok() { defs.iter_mut().for_each(|d| d.effect = Effect::MayDo { description: "x".into(), body: Box::new(Effect::Noop) }); }
     defs.sort_by_key(|d| d.name);
     defs.dedup_by_key(|d| d.name);
@@ -221,7 +244,7 @@ fn main() {
             std::thread::Builder::new().stack_size(256 << 20).spawn(move || loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(d) = defs.get(i) else { return };
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if std::env::var("PAIR").is_ok() { probe_pair(d, &boards[0], verbose) } else if std::env::var("SUM").is_ok() { probe_sum(d, &boards[0], verbose) } else if std::env::var("AIM").is_ok() { probe_aim(d, &boards[0], verbose) } else if kill { probe_kill(d, &boards[0], verbose) } else if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if rev { probe_reversed(d, verbose) } else if order { probe_order(d, &boards[0], verbose) } else if stat { probe_static(d, &boards[0], verbose) } else if mana { probe_mana(d, &boards[0], verbose) } else if std::env::var("TWICE").is_ok() { probe_twice(d, &boards[0], verbose) } else if std::env::var("PAIR").is_ok() { probe_pair(d, &boards[0], verbose) } else if std::env::var("SUM").is_ok() { probe_sum(d, &boards[0], verbose) } else if std::env::var("AIM").is_ok() { probe_aim(d, &boards[0], verbose) } else if kill { probe_kill(d, &boards[0], verbose) } else if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
                 match r {
                     Ok(None) => {}
                     Ok(Some(why)) => println!("{} | {}", d.name, why),
@@ -413,12 +436,15 @@ fn named(g: &GameState, s: usize, n: &str) -> Option<CardId> {
 /// Settles the stack by passing, noting whether `src`'s blanked trigger was on it.
 fn run_down(g: &mut GameState, src: CardId, fired: &mut bool) {
     // Nobody across the table can pay a tax.
-    for s in 1..g.players.len() {
-        g.players[s].mana_pool.empty();
+    if MINE.get() == 0 {
+        for s in 1..g.players.len() {
+            g.players[s].mana_pool.empty();
+        }
     }
     let theirs: Vec<CardId> = g.battlefield.iter().filter(|c| c.controller != 0 && !c.definition.is_creature()).map(|c| c.id).collect();
-    theirs.into_iter().for_each(|x| g.battlefield_find_mut(x).unwrap().tapped = true);
+    if MINE.get() == 0 { theirs.into_iter().for_each(|x| g.battlefield_find_mut(x).unwrap().tapped = true); }
     for _ in 0..240 {
+        purse(g);
         *fired |= g.stack.iter().any(|s| matches!(s, StackItem::Trigger { source, effect, activated: false, .. } if *source == src && is_mark(effect)));
         if g.stack.is_empty() || g.pending_decision.is_some() || g.perform_action(GameAction::PassPriority).is_err() {
             return;
@@ -1411,6 +1437,284 @@ fn probe_pair(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<Str
                 bad.push(format!("{i}:{:?}/{:?} {name} {one:?}", d.triggered_abilities[i].event.kind, d.triggered_abilities[i].event.scope));
             }
         }
+    }
+    (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+// ── What a resolution charges, off a pool and off lands ─────────────────────
+
+// How `run_down` leaves every seat's mana before each step: 0 as it is, 1 a full pool, 2 none.
+thread_local!(static MINE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) });
+
+fn purse(g: &mut GameState) {
+    match MINE.get() {
+        1 => (0..g.players.len()).for_each(|s| { g.players[s].mana_pool.empty(); flood(g, s) }),
+        2 => (0..g.players.len()).for_each(|s| g.players[s].mana_pool.empty()),
+        _ => {}
+    }
+}
+
+/// `MANA=1`: triggers (each blanked in turn is not needed: the two boards differ in nothing else) and
+/// spells that charge as they resolve, once off a full pool with every source tapped and once off the
+/// sources with an empty pool.
+fn probe_mana(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let text = format!("{d:?}");
+    if !["Pay", "Unless", "JoinForces", "Tax", "WardCost", "Echo", "Cumulative", "Recover"].iter().any(|k| text.contains(k)) { return None; }
+    let mut bad = vec![];
+    let rich = |tapped: bool| {
+        let mut g = base.clone();
+        let c = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(c);
+        for s in 0..3 {
+            for n in ["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes", "Sol Ring", "Bloom Tender"] {
+                for _ in 0..3 {
+                    let x = g.add_card_to_battlefield(s, by_name(n));
+                    g.clear_sickness(x);
+                    if tapped { g.battlefield_find_mut(x).unwrap().tapped = true; }
+                }
+            }
+            g.players[s].life = 40;
+        }
+        g
+    };
+    let put = |tapped: bool| {
+        let mut g = rich(tapped);
+        let id = g.add_card_to_battlefield(0, d.clone());
+        g.clear_sickness(id);
+        if d.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+        if !d.is_creature() && (d.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || d.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment)) {
+            let host = named(&g, 0, "Air Elemental");
+            g.battlefield_find_mut(id).unwrap().attached_to = host;
+        }
+        (g, id)
+    };
+    // Tapped is what the payment is: left out.
+    let seen = |g: &GameState| -> Vec<i64> { (0..3).flat_map(|p| { let mut h = holds(g, p); h[6] = 0; h }).collect() };
+    let permanent = !d.is_instant() && !d.is_sorcery();
+    let mut check = |name: &str, run: &dyn Fn(bool) -> Vec<i64>| {
+        let (pool, lands) = (run(false), run(true));
+        if verbose { println!("{name}: pool {pool:?}\n{} lands {lands:?}", " ".repeat(name.len())); }
+        if pool != lands { bad.push(format!("{name} {:?}", pool.iter().zip(&lands).enumerate().filter(|(_, (a, b))| a != b).map(|(i, (a, b))| format!("p{}.{}:{a}/{b}", i / 11, i % 11)).collect::<Vec<_>>())); }
+    };
+    if permanent {
+        for (name, step) in EVENTS_OF {
+            check(name, &|lands| {
+                let (mut g, id) = put(!lands);
+                g.decider = Box::new(YesMan);
+                MINE.set(if lands { 2 } else { 1 });
+                step(&mut g, if *name == "upkeep" || *name == "end-step" { 0 } else { 1 }, id, &mut false);
+                MINE.set(0);
+                seen(&g)
+            });
+        }
+    }
+    // Cast it, by us and by the seat across the table.
+    for seat in [0usize, 1] {
+        check(&format!("cast-by-{seat}"), &|lands| {
+            let mut g = rich(!lands);
+            g.decider = Box::new(YesMan);
+            g.stack.clear();
+            turn_of(&mut g, seat);
+            if d.is_instant() || d.is_sorcery() {
+                // Something of the other seat's to answer.
+                let foe = 1 - seat;
+                let w = g.add_card_to_hand(foe, by_name("Lightning Bolt"));
+                act(&mut g, foe, GameAction::CastSpell { card_id: w, target: Some(Target::Player(seat)), additional_targets: vec![], mode: None, x_value: None });
+            }
+            let id = g.add_card_to_hand(seat, d.clone());
+            let slots = g.auto_targets_for_effect_all_slots_kicked(&d.effect, seat, None, false, Some(id));
+            act(&mut g, seat, GameAction::CastSpell { card_id: id, target: slots.0, additional_targets: slots.1, mode: None, x_value: d.cost.has_x().then_some(2) });
+            MINE.set(if lands { 2 } else { 1 });
+            run_down(&mut g, id, &mut false);
+            MINE.set(0);
+            seen(&g)
+        });
+    }
+    (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+// ── A trigger doubled, and the card twice ────────────────────────────────────
+
+/// `holds` of every seat, with power, toughness, mana left, extra turns.
+fn tally(g: &GameState) -> Vec<i64> {
+        let mut v: Vec<i64> = (0..3).flat_map(|p| holds(g, p)).collect();
+        for p in 0..3 {
+            let (mut a, mut b) = (0, 0);
+            for c in g.battlefield.iter().filter(|c| c.controller == p) {
+                if let Some(cp) = g.computed_permanent(c.id) { a += cp.power as i64; b += cp.toughness as i64 - c.damage as i64; }
+            }
+            v.extend([a, b, g.players[p].mana_pool.total() as i64, g.players[p].extra_turns as i64]);
+        }
+        v
+}
+
+/// `TWICE=1`: a trigger that "triggers an additional time" (Delney's static, CR 603.2d) against the
+/// same card with that ability printed twice: the two should end alike. The card has no other
+/// trigger here, so nothing else is doubled. A spell's own cast trigger isn't a permanent's: skipped.
+fn probe_twice(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let mut bad = vec![];
+    for i in 0..d.triggered_abilities.len() {
+        let t = d.triggered_abilities[i].clone();
+        if t.event.kind == EventKind::SpellCast && t.event.scope == EventScope::SelfSource { continue; }
+        let mut only = d.clone();
+        only.triggered_abilities.clear();
+        only.triggered_abilities.push(t.clone());
+        let mut two = only.clone();
+        two.triggered_abilities.push(t.clone());
+        let mut differ = vec![];
+        for (zone, steps) in [(0, OFF_BOARD), (1, BATTERY), (2, IN_YARD)] {
+            // Off the battlefield the ability isn't a permanent's.
+            if zone == 2 { continue; }
+            for (name, step) in steps {
+                let run = |def: &CardDefinition, realm: bool| {
+                    let mut g = base.clone();
+                    let mut realm_def = CardDefinition { static_abilities: vec![], ..by_name("Glorious Anthem") };
+                    // Only this card's, not every arrival's.
+                    if realm { realm_def.static_abilities = vec![StaticAbility { description: "", effect: StaticEffect::DoubleControllerTriggersMatching { filter: SelectionRequirement::HasName(def.name.into()), include_spells: false } }]; }
+                    g.add_card_to_battlefield(0, realm_def);
+                    let id = if zone == 0 { g.add_card_to_hand(0, def.clone()) } else { g.add_card_to_battlefield(0, def.clone()) };
+                    if zone == 1 {
+                        g.clear_sickness(id);
+                        if def.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+                        if !def.is_creature() && (def.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || def.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment)) {
+                            let host = named(&g, 0, "Air Elemental");
+                            g.battlefield_find_mut(id).unwrap().attached_to = host;
+                        }
+                    }
+                    for s in 0..3 { g.players[s].life = 60; }
+                    g.decider = Box::new(YesMan);
+                    step(&mut g, id, &mut false);
+                    tally(&g)
+                };
+                let (realm, twice) = (run(&only, true), run(&two, false));
+                if realm != twice {
+                    if verbose { println!("trigger {i} {zone}/{name}: once {:?}\n realm {realm:?}\n twice {twice:?}", run(&only, false)); }
+                    let once = run(&only, false);
+                    differ.push(format!("{name}{}", if realm == once { "!" } else { "" }));
+                }
+            }
+        }
+        if !differ.is_empty() {
+            bad.push(format!("{i}:{:?}/{:?} {differ:?}", t.event.kind, t.event.scope));
+        }
+    }
+    (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+/// `STAT=1`: static abilities of which a second copy adds nothing, though the first did something
+/// (CR 613.7, 614.5): anthems, taxes, discounts, doublers and extra draws add up; a keyword, a type
+/// or "can't" does not.
+fn probe_static(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let mut d = d.clone();
+    d.supertypes.clear();
+    d.triggered_abilities.clear();
+    let (mut same, mut more) = (vec![], false);
+    let aura = !d.is_creature() && (d.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || d.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment));
+    let run = |n: usize, step: &dyn Fn(&mut GameState, CardId)| -> Vec<i64> {
+        let mut g = base.clone();
+        let c = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(c);
+        let mut first = CardId(u32::MAX);
+        for k in 0..2 {
+            // The same number of permanents every time.
+            let mut def = d.clone();
+            if k >= n { def.static_abilities.clear(); }
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            if d.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+            if aura { let host = named(&g, 0, "Air Elemental"); g.battlefield_find_mut(id).unwrap().attached_to = host; }
+            if k == 0 { first = id; }
+        }
+        for s in 0..3 { g.players[s].life = 60; }
+        g.decider = Box::new(YesMan);
+        step(&mut g, first);
+        tally(&g)
+    };
+    let mut check = |name: String, step: &dyn Fn(&mut GameState, CardId)| {
+        let (z, one, two) = (run(0, step), run(1, step), run(2, step));
+        let (a, b): (Vec<i64>, Vec<i64>) = (one.iter().zip(&z).map(|(x, y)| x - y).collect(), two.iter().zip(&one).map(|(x, y)| x - y).collect());
+        if verbose { println!("{name}: first {a:?}\n{} second {b:?}", " ".repeat(name.len())); }
+        if a.iter().all(|x| *x == 0) { return; }
+        if b.iter().all(|x| *x == 0) { same.push(name); } else { more = true; }
+    };
+    for (name, step) in EVENTS_OF {
+        for t in [0, 1] {
+            if t == 0 && matches!(*name, "hit" | "host-hit" | "hit-by" | "blocked-by") { continue; }
+            check(format!("{name}-{t}"), &|g, id| step(g, t, id, &mut false));
+        }
+    }
+    check("turns".into(), &|g, id| pass_turns(g, 3, id, &mut false));
+    (!same.is_empty() && !more).then(|| format!("{:?} {same:?}", d.static_abilities.iter().map(|s| s.description).collect::<Vec<_>>()))
+}
+
+/// `ORDER=1`: does a permanent do the same whether it came before everything else on the board or
+/// after it? A free pick among equals differs rightly; a doubler, a tax or a "whenever" may not.
+fn probe_order(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let aura = !d.is_creature() && (d.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || d.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment));
+    let mut boards = vec![];
+    for early in [true, false] {
+        let (mut g, id) = if early {
+            let (g, id) = board_after(0, Some(d));
+            (trigger_board(&g), id.unwrap())
+        } else {
+            let mut g = base.clone();
+            let id = g.add_card_to_battlefield(0, d.clone());
+            (g, id)
+        };
+        g.clear_sickness(id);
+        if d.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+        if aura { let host = named(&g, 0, "Air Elemental"); g.battlefield_find_mut(id).unwrap().attached_to = host; }
+        for s in 0..3 { g.players[s].life = 60; }
+        boards.push((g, id));
+    }
+    let mut bad = vec![];
+    let mut check = |name: String, step: &dyn Fn(&mut GameState, CardId)| {
+        let v: Vec<Vec<i64>> = boards.iter().map(|(g, id)| { let mut g = g.clone(); g.decider = Box::new(YesMan); step(&mut g, *id); tally(&g) }).collect();
+        if verbose { println!("{name}: first {:?}\n{}   last {:?}", v[0], " ".repeat(name.len()), v[1]); }
+        if v[0] != v[1] { bad.push(name); }
+    };
+    for (name, step) in EVENTS_OF {
+        for t in [0, 1] {
+            if t == 0 && matches!(*name, "hit" | "host-hit" | "hit-by" | "blocked-by") { continue; }
+            check(format!("{name}-{t}"), &|g, id| step(g, t, id, &mut false));
+        }
+    }
+    for n in ["Day of Judgment", "Living Death", "Earthquake", "Upheaval"] {
+        if has(n) { check(n.into(), &|g, id| cast(g, 0, n, None, id, &mut false)); }
+    }
+    check("turns".into(), &|g, id| pass_turns(g, 3, id, &mut false));
+    (!bad.is_empty()).then(|| format!("{bad:?}"))
+}
+
+/// `REV=1`: does an instant or sorcery do the same on a board laid out the other way round? What
+/// it does to each of many may not depend on who came first; a free pick among equals may.
+fn probe_reversed(d: &CardDefinition, verbose: bool) -> Option<String> {
+    thread_local!(static TWO: [GameState; 2] = [false, true].map(|r| {
+        let mut g = laid_out(0, None, r).0;
+        let c = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(c);
+        for s in 0..3 { g.players[s].life = 60; }
+        g
+    }));
+    let run = |r: usize, seat: usize| -> Vec<i64> {
+        TWO.with(|two| {
+            let mut g = two[r].clone();
+            g.decider = Box::new(YesMan);
+            turn_of(&mut g, seat);
+            let id = g.add_card_to_hand(seat, d.clone());
+            let slots = g.auto_targets_for_effect_all_slots_kicked(&d.effect, seat, None, false, Some(id));
+            act(&mut g, seat, GameAction::CastSpell { card_id: id, target: slots.0, additional_targets: slots.1, mode: None, x_value: d.cost.has_x().then_some(2) });
+            MINE.set(1);
+            run_down(&mut g, id, &mut false);
+            MINE.set(0);
+            tally(&g)
+        })
+    };
+    let mut bad = vec![];
+    for seat in [0, 1] {
+        let (a, b) = (run(0, seat), run(1, seat));
+        if verbose { println!("seat {seat}: {a:?}\n     rev {b:?}"); }
+        if a != b { bad.push(format!("by {seat}: {}", a.iter().zip(&b).enumerate().filter(|(_, (x, y))| x != y).map(|(i, (x, y))| format!("{i}:{x}/{y}")).collect::<Vec<_>>().join(" "))); }
     }
     (!bad.is_empty()).then(|| bad.join(" ; "))
 }

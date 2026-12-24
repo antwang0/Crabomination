@@ -3758,10 +3758,9 @@ fn static_trigger_extra_fires(
     }) {
         return 0;
     }
-    // A source off the battlefield counts against the
-    // `DoubleControllerTriggersMatching` filters only: a permanent that has
-    // just left, by last known information (CR 603.10a), and a spell its
-    // controller cast where the doubler says "spell" (Echoes of Eternity).
+    // A source off the battlefield: a permanent that has just left, by last
+    // known information (CR 603.10a), or a spell its controller cast where the
+    // doubler says "spell" (Echoes of Eternity).
     if state.battlefield_find(source).is_none() {
         let cast_by_controller = state.stack.iter().any(|si| {
             matches!(si, crate::game::types::StackItem::Spell { card, caster, .. }
@@ -3781,21 +3780,14 @@ fn static_trigger_extra_fires(
             .flat_map(|c| {
                 c.definition.static_abilities.iter().filter_map(move |sa| state.active_static(&sa.effect, c).map(|e| (c.id, e)))
             })
-            .filter(|(id, effect)| match effect {
-                StaticEffect::DoubleControllerTriggersMatching { filter, include_spells } => match lki {
-                    Some(snapshot) if !cast_by_controller => {
-                        state.evaluate_requirement_on_card(filter, snapshot, controller)
-                    }
-                    _ => {
-                        *include_spells
-                            && state.evaluate_requirement_static(
-                                filter,
-                                &Target::Permanent(source),
-                                controller,
-                                Some(*id),
-                            )
-                    }
-                },
+            .filter(|(id, effect)| match (effect, lki) {
+                (_, Some(snapshot)) if !cast_by_controller => {
+                    state.doubles_triggers_of_card(effect, *id, snapshot, controller)
+                }
+                (StaticEffect::DoubleControllerTriggersMatching { filter, include_spells }, _) => {
+                    *include_spells
+                        && state.evaluate_requirement_static(filter, &Target::Permanent(source), controller, Some(*id))
+                }
                 _ => false,
             })
             .count();
@@ -9215,7 +9207,7 @@ impl GameState {
                     .collect()
             })
             .unwrap_or_default();
-        for effect in unlock_triggers {
+        for effect in self.repeat_fires(unlock_triggers, |_| (controller, card_id)) {
             // CR 603.3d — a prompting controller names the targets.
             if self.trigger_asks_targets(controller, &effect) {
                 let mode = self.pick_trigger_mode(&effect, card_id, controller);
@@ -14251,7 +14243,7 @@ impl GameState {
                 _ => continue,
             };
 
-            for ward_cost in ward_costs {
+            for ward_cost in self.repeat_fires(ward_costs, |_| (ward_controller, perm_id)) {
                 let effect = Effect::CounterUnless {
                     what: Selector::Target(0),
                     cost: ward_cost,
@@ -14286,7 +14278,7 @@ impl GameState {
                 }
             }
         }
-        for (source, cost) in wards {
+        for (source, cost) in self.repeat_fires(wards, |w| (pl, w.0)) {
             self.push_stack(
                 TriggerPush::new(source, pl, Effect::CounterUnless { what: Selector::Target(0), cost })
                     .target(Some(Target::Permanent(target_for_trigger)))
@@ -18977,7 +18969,7 @@ impl GameState {
             } else {
                 0
             };
-            let fires = 1 + ally_trigger_extra_fires(self, listener_controller, source) + veyran;
+            let fires = self.trigger_fires(listener_controller, source) + veyran;
             // "Whenever you cast a spell with {X} …" reads that spell's X
             // (Zaxara, Geometer's Arthropod) — it's still on the stack.
             let spell_x = self

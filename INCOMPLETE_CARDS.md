@@ -3497,7 +3497,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Tetsuo, Imperial Champion~~ ✅ | fixed 2026-10-30: N is the greatest mana value among attached *Equipment* (`MatchingAmong` over `AttachedToMe`), so an Aura no longer counts | — |
 | ~~Boiling Rock Rioter~~ ✅ | fixed seventieth: the seat picks the exiled Ally (`choose_one_then`) | — |
 | 🟡 Nathan Drake, Treasure Hunter | "spend mana as though any color" covers only the spell his attack casts (and that one only when you do not own it), not other unowned spells or abilities of permanents you control but do not own; the cast takes the first eligible exiled card, an unowned one first | `CastImmediateAnyManaType` / `CastWithoutPayingImmediate` |
-| 🟡 Soundwave, Sonic Spy | the instant or sorcery card is chosen as the trigger resolves (`MoveChosen` from the damaged player's graveyard), not targeted as it triggers | `MoveChosen` + `CastWithoutPayingImmediate { copy }` + `CastImmediatelyThisResolution` |
+| 🟡 Soundwave, Sonic Spy | the instant or sorcery card is chosen as the trigger resolves (`MoveChosen` from the damaged player's graveyard), not targeted as it triggers | `MoveChosen` + `CastWithoutPayingImmediate { copy }` + `CastImmediatelyThisResolution`; a summing batch trigger goes on the stack at its first dealer, before the total its target is measured by |
 | 🟡 Draugr Necromancer | only the Draugr that exiled a card grants its cast (another seat's Draugr can't cast it); snow mana as any type is modelled since 2026-12-05 (`snow_pays_unreachable_pips`: an unreachable colored pip becomes {S}) | `MayPlayPermission.player` is one seat |
 | 🟡 Grub, Notorious Auntie | the copy's "at the beginning of the end step, sacrifice this token" is a delayed sacrifice, not an ability the token has (a copy of the token lacks it) | `BlightThen` + `SacrificeAtNextEndStep` |
 | ~~Wee Champion~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
@@ -3520,7 +3520,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Phyrexian Portal | the opponent's two piles are face down, but the headless exile pick reads their names | the same hidden-pile option |
 | 🟡 Immortal Coil | its state trigger, like every `state_trigger`, re-arms only once the graveyard has been non-empty (ruling 2008-10-01: it re-triggers at once under Platinum Angel) | `state_trigger` |
 | ~~Moonlit Lamenter / Burdened Stoneback~~ ✅ | stale row (2026-12-13): `remove_counter_among_filter: (None, ..)` takes any kind — `moonlit_lamenter_pays_with_any_kind_of_counter` | — |
-| 🟡 Graceful Takedown | every enchanted creature you control deals its damage untargeted (the printed "any number of target enchanted creatures" is all of them); the other creature is targeted | an any-number target slot |
 | ~~Turtle Tracks~~ ✅ | fixed 2026-12-03: any number of target players each search (`ApplyToTargets` over players); the bot names only friendly seats | — |
 | 🟡 Vedalken Squirrel-Whacker | "you may exchange **one** result": when several d6s are rolled at once a person is asked about each | `roll_one_die` does not know its batch |
 | ~~Braided Net~~ ✅ | stale 2026-10-28: `Keyword::CantActivateAbilities` locks mana abilities too (`mana_abilities_lock`, CR 605.1a) | — |

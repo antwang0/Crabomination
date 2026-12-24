@@ -2523,21 +2523,24 @@ impl GameState {
                     if effect.requires_target()
                         && effect.target_filter_for_slot(0).is_some_and(|f| !f.can_match_player())
                     {
-                        own_target_fires.push((src, defender, effect, id));
+                        let fires = self.attack_caused_fires(defender, src);
+                        own_target_fires.extend(std::iter::repeat_n((src, defender, effect, id), fires));
                         continue;
                     }
-                    self.push_stack(
-                        TriggerPush::new(src, defender, effect)
-                            // The attacking player, bound (Coveted Jewel's
-                            // "that creature's controller"), not targeted.
-                            .target(Some(Target::Player(p)))
-                            .target_bound(true)
-                            // Bind the attacking creature as the trigger source so
-                            // "those creatures get -1/-0" (Sabotage Strategist) can
-                            // address it via `Selector::TriggerSource`.
-                            .trigger_source(Some(crate::game::effects::EntityRef::Permanent(id)))
-                            .build(),
-                    );
+                    for effect in std::iter::repeat_n(effect, self.attack_caused_fires(defender, src)) {
+                        self.push_stack(
+                            TriggerPush::new(src, defender, effect)
+                                // The attacking player, bound (Coveted Jewel's
+                                // "that creature's controller"), not targeted.
+                                .target(Some(Target::Player(p)))
+                                .target_bound(true)
+                                // Bind the attacking creature as the trigger source so
+                                // "those creatures get -1/-0" (Sabotage Strategist) can
+                                // address it via `Selector::TriggerSource`.
+                                .trigger_source(Some(crate::game::effects::EntityRef::Permanent(id)))
+                                .build(),
+                        );
+                    }
                 }
             }
         }
@@ -2638,13 +2641,15 @@ impl GameState {
                     if *once {
                         batch_fired.push(i);
                     }
-                    self.push_stack(
-                        TriggerPush::new(*src, *ctrl, effect.clone())
-                            .target(Some(Target::Player(p)))
-                            .target_bound(true)
-                            .trigger_source(Some(crate::game::effects::EntityRef::Player(d)))
-                            .build(),
-                    );
+                    for _ in 0..self.attack_caused_fires(*ctrl, *src) {
+                        self.push_stack(
+                            TriggerPush::new(*src, *ctrl, effect.clone())
+                                .target(Some(Target::Player(p)))
+                                .target_bound(true)
+                                .trigger_source(Some(crate::game::effects::EntityRef::Player(d)))
+                                .build(),
+                        );
+                    }
                 }
             }
             // CR 508.1 — "whenever a player attacks" (Mirkwood Trapper): once
@@ -2677,13 +2682,15 @@ impl GameState {
                 if filter.as_ref().is_some_and(|f| !self.evaluate_predicate(f, &ctx)) {
                     continue;
                 }
-                self.push_stack(
-                    TriggerPush::new(src, ctrl, effect)
-                        .target(Some(Target::Player(p)))
-                        .target_bound(true)
-                        .trigger_source(subject)
-                        .build(),
-                );
+                for effect in std::iter::repeat_n(effect, self.attack_caused_fires(ctrl, src)) {
+                    self.push_stack(
+                        TriggerPush::new(src, ctrl, effect)
+                            .target(Some(Target::Player(p)))
+                            .target_bound(true)
+                            .trigger_source(subject)
+                            .build(),
+                    );
+                }
             }
             // CR 508.1 — "whenever you attack a player" (Karazikar, Firkraag):
             // once per player the attacking player attacks, that player bound
@@ -2719,7 +2726,7 @@ impl GameState {
                                 continue;
                             }
                         }
-                        queue.push(crate::game::types::PendingTriggerPush {
+                        let push = crate::game::types::PendingTriggerPush {
                             source: *src,
                             controller: p,
                             effect: effect.clone(),
@@ -2734,7 +2741,8 @@ impl GameState {
                             x_value: 0,
                             converged_value: 0,
                             mana_spent: 0,
-                        });
+                        };
+                        queue.extend(std::iter::repeat_n(push, self.attack_caused_fires(p, *src)));
                     }
                 }
                 self.drain_trigger_queue(queue);
@@ -2841,10 +2849,7 @@ impl GameState {
             }
             // Isshin / Windcrag Siege (Mardu): a self-source attack trigger of a
             // permanent you control fires an additional time per doubler.
-            let fires = 1
-                + self.attack_trigger_extra_fires(controller)
-                + crate::game::actions::ally_trigger_extra_fires(self, controller, source)
-                + self.source_trigger_extra_fires(source);
+            let fires = self.attack_caused_fires(controller, source);
             // CR 603.3d — a prompting attacker names the targets, each fire
             // on its own.
             if self.trigger_asks_targets(controller, &effect) {
@@ -2868,23 +2873,19 @@ impl GameState {
                 }
                 continue;
             }
-            let (mode, auto_target) =
-                self.trigger_mode_and_target(&effect, controller, Some(source));
-            // CR 115.1c — fill any additional "up to N target" slots (Lagorin's
-            // "put a +1/+1 counter on each of up to two target Mounts and/or
-            // Vehicles"), same as the self-source ETB path.
-            let additional = self.auto_extra_targets_for(
-                effect.targeting_view(mode),
-                source,
-                controller,
-                auto_target.clone(),
-            );
-            // `repeat_n` clones `fires - 1` times and yields the original
-            // last, so the ordinary board — no doubler, `fires == 1` — pays
-            // no clone at all (PERF `(-361)`).
-            for (effect, auto_target, additional) in
-                std::iter::repeat_n((effect, auto_target, additional), fires)
-            {
+            // Each fire is an ability of its own, with its own mode and targets.
+            for effect in std::iter::repeat_n(effect, fires) {
+                let (mode, auto_target) =
+                    self.trigger_mode_and_target(&effect, controller, Some(source));
+                // CR 115.1c — fill any additional "up to N target" slots (Lagorin's
+                // "put a +1/+1 counter on each of up to two target Mounts and/or
+                // Vehicles"), same as the self-source ETB path.
+                let additional = self.auto_extra_targets_for(
+                    effect.targeting_view(mode),
+                    source,
+                    controller,
+                    auto_target.clone(),
+                );
                 self.push_trigger_announced(
                     TriggerPush::new(source, controller, effect)
                         .target(auto_target)
@@ -3010,10 +3011,7 @@ impl GameState {
                 }
                 // Isshin / Fractured Realm: an attack-caused trigger of a
                 // permanent you control fires an additional time per doubler.
-                let fires = 1
-                    + self.attack_trigger_extra_fires(ctrl)
-                    + crate::game::actions::ally_trigger_extra_fires(self, ctrl, src)
-                    + self.source_trigger_extra_fires(src);
+                let fires = self.attack_caused_fires(ctrl, src);
                 // CR 603.3d — a prompting controller names the targets.
                 if self.trigger_asks_targets(ctrl, &effect) {
                     let mode = self.pick_trigger_mode(&effect, src, ctrl);
@@ -3035,14 +3033,12 @@ impl GameState {
                     }
                     continue;
                 }
-                let (mode, auto_target) = self.trigger_mode_and_target(&effect, ctrl, Some(src));
-                // CR 115.1c — "up to N target" slots past the first (Master's
-                // Guidance's "each of up to two target attacking creatures").
-                let additional =
-                    self.auto_extra_targets_for(effect.targeting_view(mode), src, ctrl, auto_target.clone());
-                for (effect, auto_target, additional) in
-                    std::iter::repeat_n((effect, auto_target, additional), fires)
-                {
+                for effect in std::iter::repeat_n(effect, fires) {
+                    let (mode, auto_target) = self.trigger_mode_and_target(&effect, ctrl, Some(src));
+                    // CR 115.1c — "up to N target" slots past the first (Master's
+                    // Guidance's "each of up to two target attacking creatures").
+                    let additional =
+                        self.auto_extra_targets_for(effect.targeting_view(mode), src, ctrl, auto_target.clone());
                     self.push_trigger_announced(
                         TriggerPush::new(src, ctrl, effect)
                             .target(auto_target)
@@ -7849,38 +7845,40 @@ impl GameState {
                 }
                 self.combat_trigger_fired_this_step.push(key);
             }
-            // CR 603.3d — a prompting damaged player names the target.
-            if self.trigger_asks_targets(controller, &effect) {
-                let mode = self.pick_trigger_mode(&effect, listener, controller);
-                self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
-                    source: listener,
-                    controller,
-                    effect,
-                    subject: dealer,
-                    event_amount: damage_amount,
-                    mode,
-                    intervening_if: None,
-                    actor: None,
-                    from_mana_ability: false,
-                    x_value: 0,
-                    converged_value: 0,
-                    mana_spent: 0,
-                });
-                continue;
+            for effect in std::iter::repeat_n(effect, self.trigger_fires(controller, listener)) {
+                // CR 603.3d — a prompting damaged player names the target.
+                if self.trigger_asks_targets(controller, &effect) {
+                    let mode = self.pick_trigger_mode(&effect, listener, controller);
+                    self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
+                        source: listener,
+                        controller,
+                        effect,
+                        subject: dealer,
+                        event_amount: damage_amount,
+                        mode,
+                        intervening_if: None,
+                        actor: None,
+                        from_mana_ability: false,
+                        x_value: 0,
+                        converged_value: 0,
+                        mana_spent: 0,
+                    });
+                    continue;
+                }
+                let (mode, auto_target) =
+                    self.trigger_mode_and_target(&effect, controller, Some(listener));
+                // Bind the creature that dealt the damage as `Selector::TriggerSource`
+                // so "whenever a creature deals combat damage to you, destroy it"
+                // clauses can reference the dealer (Teysa, Envoy of Ghosts).
+                self.push_trigger_announced(
+                    TriggerPush::new(listener, controller, effect)
+                        .target(auto_target)
+                        .mode(mode)
+                        .trigger_source(Some(crate::game::effects::EntityRef::Permanent(source)))
+                        .event_amount(damage_amount)
+                        .build(),
+                );
             }
-            let (mode, auto_target) =
-                self.trigger_mode_and_target(&effect, controller, Some(listener));
-            // Bind the creature that dealt the damage as `Selector::TriggerSource`
-            // so "whenever a creature deals combat damage to you, destroy it"
-            // clauses can reference the dealer (Teysa, Envoy of Ghosts).
-            self.push_trigger_announced(
-                TriggerPush::new(listener, controller, effect)
-                    .target(auto_target)
-                    .mode(mode)
-                    .trigger_source(Some(crate::game::effects::EntityRef::Permanent(source)))
-                    .event_amount(damage_amount)
-                    .build(),
-            );
         }
     }
 
@@ -8605,6 +8603,16 @@ impl GameState {
                     continue;
                 }
             }
+            // CR 603.2d — "triggers an additional time": by what caused it (a
+            // creature its controller's hitting a player, Felix Five-Boots) and
+            // by whose trigger it is (Roaming Throne, Delney). A later dealer
+            // or recipient merges into every one of the fires.
+            let felix = combat_batch
+                && matches!(default_target, Target::Player(_))
+                && attacker_controller == Some(controller)
+                && self.battlefield_find(trig_source).is_some();
+            let fires = self.trigger_fires(controller, trig_source)
+                + if felix { self.combat_damage_to_player_extra_fires(controller) } else { 0 };
             // CR 603.3d / 603.2c — one fire a turn or per damage batch,
             // checked after the filter; the batch slot lives on the
             // per-sub-step set since this hook runs per dealer. Hordewing
@@ -8616,13 +8624,13 @@ impl GameState {
             if let Some(key) = noncombat_key
                 && self.combat_trigger_fired_this_step.contains(&key)
             {
-                self.add_to_dealer_fire(trig_source, source, damage_amount);
+                self.add_to_dealer_fire(trig_source, source, damage_amount, fires);
                 continue;
             }
             if agnostic {
                 let key = (trig_source, once.map_or(usize::MAX - 1, |(i, _)| i), BatchSubject::Dealer(source));
                 if self.combat_trigger_fired_this_step.contains(&key) {
-                    self.add_to_dealer_fire(trig_source, source, damage_amount);
+                    self.add_to_dealer_fire(trig_source, source, damage_amount, fires);
                     continue;
                 }
                 self.combat_trigger_fired_this_step.push(key);
@@ -8664,9 +8672,9 @@ impl GameState {
                     }
                     let key = (trig_source, i, subject);
                     if self.combat_trigger_fired_this_step.contains(&key) {
-                        self.add_to_batched_damage(trig_source, i, &default_target, damage_amount);
+                        self.add_to_batched_damage(trig_source, i, &default_target, damage_amount, fires);
                         if matches!(effect, Effect::OverTriggerBatch { .. } | Effect::WithTriggerBatch { .. }) {
-                            self.add_dealer_to_trigger_batch(trig_source, &default_target, source);
+                            self.add_dealer_to_trigger_batch(trig_source, &default_target, source, fires);
                         }
                         continue;
                     }
@@ -8692,146 +8700,110 @@ impl GameState {
                 Effect::WithTriggerBatch { body, .. } => Effect::WithTriggerBatch { body, ids: vec![source] },
                 e => e,
             };
-            // Most combat-damage triggers target the damaged player, but some
-            // target a graveyard card (Efreet Flamepainter) or a permanent
-            // (Sword of Sinew and Steel); a slot-0 filter that can't match a
-            // player is the tell, and those auto-pick instead.
-            // CR 700.2a — a modal trigger's mode first; the slot is its mode's.
-            let mode = self.pick_trigger_mode(&effect, trig_source, controller);
-            let view = effect.targeting_view(mode);
-            let slot0_filter = view.target_filter_for_slot_in_mode_kicked(0, None, false);
-            let slot0_rejects_player = slot0_filter.is_some_and(|f| !f.can_match_player());
-            // A slot 0 that accepts a player is the damaged player (Lord of
-            // the Void), even if a later clause moves a card.
-            let slot0_accepts_player = slot0_filter.is_some_and(|f| f.can_match_player());
-            // CR 115.1 / 608.2b — a default the slot can't take (a damaged
-            // *creature* on a "target player mills" trigger — Towering-Wave
-            // Mystic) would only fizzle: pick a legal target instead.
-            let default_misfits = slot0_filter.is_some_and(|f| {
-                !self.evaluate_requirement_static(f, &default_target, controller, Some(trig_source))
-            });
-            // CR 115.4 / 603.3d — a printed "any target" (a player *or* a
-            // permanent: Sword of Fire and Ice) is the controller's choice,
-            // not "that player"; only a bare or player-only slot is bound.
-            let slot0_is_choice = slot0_filter.is_some_and(|f| {
-                f.can_match_player()
-                    && !f.is_player_only()
-                    && !matches!(f, crate::card::SelectionRequirement::Any | crate::card::SelectionRequirement::Not(_))
-            });
-            let picked = default_misfits
-                || slot0_is_choice
-                || (!slot0_accepts_player && (view.prefers_graveyard_target() || slot0_rejects_player));
-            let target = if picked {
-                // Concretize any X-from-cost gate against the damage dealt
-                // (Venerable Warsinger's "mana value X or less, where X is
-                // the damage this creature dealt to that player").
-                // CR 702.16b — a pick protected from the source is passed over.
-                self.auto_target_for_trigger_xc(view, controller, &[trig_source], damage_amount, 0, trig_source)
-                    .or(Some(default_target.clone()))
-            } else {
-                Some(default_target.clone())
-            };
-            // The trigger's subject: the dealer under `bind_dealer` (Phase 1.5
-            // "whenever a creature deals combat damage to you" — "it" is the
-            // dealer), otherwise the damaged player ("that player"). This
-            // must match `damage_event_subject` in the event dispatcher; it
-            // once bound `None`, so `PlayerRef::Triggerer` bodies did nothing
-            // (Phage the Untouchable).
-            let dealer = if bind_dealer || agnostic {
-                Some(crate::game::effects::EntityRef::Permanent(source))
-            } else {
-                match default_target {
-                    Target::Player(p) => Some(crate::game::effects::EntityRef::Player(p)),
-                    _ => None,
-                }
-            };
-            // Felix Five-Boots — a trigger of a permanent you control caused
-            // by a creature you control hitting a player fires once more per
-            // such static.
-            let extra = if combat_batch
-                && matches!(default_target, Target::Player(_))
-                && attacker_controller == Some(controller)
-                && self.battlefield_find(trig_source).is_some()
-            {
-                self.battlefield
-                    .iter()
-                    .filter(|c| c.controller == controller)
-                    .flat_map(|c| self.live_statics(c))
-                    .filter(|sa| {
-                        matches!(
-                            sa.effect,
-                            crate::effect::StaticEffect::DoubleControllerCombatDamageToPlayerTriggers
-                        )
-                    })
-                    .count()
-            } else {
-                0
-            } + self.source_trigger_extra_fires(trig_source);
-            // CR 603.3d — a slot the engine picks (not the bound damaged
-            // player) is a prompting controller's to name: Sword of Sinew and
-            // Steel, Efreet Flamepainter. A batched or merged fire stays
-            // direct, since later dealers find it on the stack.
-            if picked && !agnostic && once.is_none() && extra == 0 && self.trigger_asks_targets(controller, view) {
-                self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
-                    source: trig_source,
-                    controller,
-                    effect,
-                    subject: dealer,
-                    event_amount: if counts_players { 1 } else { damage_amount },
-                    mode,
-                    intervening_if: None,
-                    actor: match default_target {
-                        Target::Player(p) => Some(p),
-                        _ => None,
-                    },
-                    from_mana_ability: false,
-                    x_value: damage_amount,
-                    converged_value: 0,
-                    mana_spent: 0,
+            // Each fire is an ability of its own, with its own mode and targets.
+            for effect in std::iter::repeat_n(effect, fires) {
+                // Most combat-damage triggers target the damaged player, but some
+                // target a graveyard card (Efreet Flamepainter) or a permanent
+                // (Sword of Sinew and Steel); a slot-0 filter that can't match a
+                // player is the tell, and those auto-pick instead.
+                // CR 700.2a — a modal trigger's mode first; the slot is its mode's.
+                let mode = self.pick_trigger_mode(&effect, trig_source, controller);
+                let view = effect.targeting_view(mode);
+                let slot0_filter = view.target_filter_for_slot_in_mode_kicked(0, None, false);
+                let slot0_rejects_player = slot0_filter.is_some_and(|f| !f.can_match_player());
+                // A slot 0 that accepts a player is the damaged player (Lord of
+                // the Void), even if a later clause moves a card.
+                let slot0_accepts_player = slot0_filter.is_some_and(|f| f.can_match_player());
+                // CR 115.1 / 608.2b — a default the slot can't take (a damaged
+                // *creature* on a "target player mills" trigger — Towering-Wave
+                // Mystic) would only fizzle: pick a legal target instead.
+                let default_misfits = slot0_filter.is_some_and(|f| {
+                    !self.evaluate_requirement_static(f, &default_target, controller, Some(trig_source))
                 });
-                continue;
-            }
-            // CR 115.1c — slots past the first ("… and target player draws X
-            // cards", Niv-Mizzet, Guildpact), as the death funnels fill them.
-            let additional = self.auto_extra_targets_for(&effect, trig_source, controller, target.clone());
-            for _ in 0..extra {
+                // CR 115.4 / 603.3d — a printed "any target" (a player *or* a
+                // permanent: Sword of Fire and Ice) is the controller's choice,
+                // not "that player"; only a bare or player-only slot is bound.
+                let slot0_is_choice = slot0_filter.is_some_and(|f| {
+                    f.can_match_player()
+                        && !f.is_player_only()
+                        && !matches!(f, crate::card::SelectionRequirement::Any | crate::card::SelectionRequirement::Not(_))
+                });
+                let picked = default_misfits
+                    || slot0_is_choice
+                    || (!slot0_accepts_player && (view.prefers_graveyard_target() || slot0_rejects_player));
+                let target = if picked {
+                    // Concretize any X-from-cost gate against the damage dealt
+                    // (Venerable Warsinger's "mana value X or less, where X is
+                    // the damage this creature dealt to that player").
+                    // CR 702.16b — a pick protected from the source is passed over.
+                    self.auto_target_for_trigger_xc(view, controller, &[trig_source], damage_amount, 0, trig_source)
+                        .or(Some(default_target.clone()))
+                } else {
+                    Some(default_target.clone())
+                };
+                // The trigger's subject: the dealer under `bind_dealer` (Phase 1.5
+                // "whenever a creature deals combat damage to you" — "it" is the
+                // dealer), otherwise the damaged player ("that player"). This
+                // must match `damage_event_subject` in the event dispatcher; it
+                // once bound `None`, so `PlayerRef::Triggerer` bodies did nothing
+                // (Phage the Untouchable).
+                let dealer = if bind_dealer || agnostic {
+                    Some(crate::game::effects::EntityRef::Permanent(source))
+                } else {
+                    match default_target {
+                        Target::Player(p) => Some(crate::game::effects::EntityRef::Player(p)),
+                        _ => None,
+                    }
+                };
+                // CR 603.3d — a slot the engine picks (not the bound damaged
+                // player) is a prompting controller's to name: Sword of Sinew and
+                // Steel, Efreet Flamepainter. A batched or merged fire stays
+                // direct, since later dealers find it on the stack.
+                if picked && !agnostic && once.is_none() && self.trigger_asks_targets(controller, view) {
+                    self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
+                        source: trig_source,
+                        controller,
+                        effect,
+                        subject: dealer,
+                        event_amount: if counts_players { 1 } else { damage_amount },
+                        mode,
+                        intervening_if: None,
+                        actor: match default_target {
+                            Target::Player(p) => Some(p),
+                            _ => None,
+                        },
+                        from_mana_ability: false,
+                        x_value: damage_amount,
+                        converged_value: 0,
+                        mana_spent: 0,
+                    });
+                    continue;
+                }
+                // CR 115.1c — slots past the first ("… and target player draws X
+                // cards", Niv-Mizzet, Guildpact), as the death funnels fill them.
+                let additional = self.auto_extra_targets_for(&effect, trig_source, controller, target.clone());
                 self.push_trigger_announced(
-                    TriggerPush::new(trig_source, controller, effect.clone())
-                        .target(target.clone())
+                    TriggerPush::new(trig_source, controller, effect)
+                        .target(target)
+                        // Unpicked, slot 0 is the damaged player or permanent
+                        // ("that player"), bound rather than targeted.
                         .target_bound(!picked)
-                        .additional_targets(additional.clone())
+                        .additional_targets(additional)
                         .mode(mode)
                         .trigger_source(dealer)
                         .trigger_player(match default_target {
                             Target::Player(p) => Some(p),
                             _ => None,
                         })
+                        // The damage dealt doubles as the trigger's X so
+                        // `…XFromCost` filters read the hit at resolution too.
                         .x_value(damage_amount)
-                        .event_amount(damage_amount)
+                        // CR 119.3 — the damage dealt, so Value::TriggerEventAmount
+                        // riders scale by the hit (Visions of Brutality).
+                        .event_amount(if counts_players { 1 } else { damage_amount })
                         .build(),
                 );
             }
-            self.push_trigger_announced(
-                TriggerPush::new(trig_source, controller, effect)
-                    .target(target)
-                    // Unpicked, slot 0 is the damaged player or permanent
-                    // ("that player"), bound rather than targeted.
-                    .target_bound(!picked)
-                    .additional_targets(additional)
-                    .mode(mode)
-                    .trigger_source(dealer)
-                    .trigger_player(match default_target {
-                        Target::Player(p) => Some(p),
-                        _ => None,
-                    })
-                    // The damage dealt doubles as the trigger's X so
-                    // `…XFromCost` filters read the hit at resolution too.
-                    .x_value(damage_amount)
-                    // CR 119.3 — the damage dealt, so Value::TriggerEventAmount
-                    // riders scale by the hit (Visions of Brutality).
-                    .event_amount(if counts_players { 1 } else { damage_amount })
-                    .build(),
-            );
         }
     }
 }
@@ -8840,35 +8812,52 @@ impl GameState {
     /// A recipient-agnostic damage fire already on the stack for `dealer`
     /// (CR 510.2 combat, CR 603.2c noncombat) takes a later recipient's
     /// damage instead of firing again.
-    pub(crate) fn add_to_dealer_fire(&mut self, trig_source: CardId, dealer: CardId, amount: u32) {
+    fn add_to_dealer_fire(&mut self, trig_source: CardId, dealer: CardId, amount: u32, fires: usize) {
         let dealer = Some(crate::game::effects::EntityRef::Permanent(dealer));
-        if let Some(StackItem::Trigger { event_amount, x_value, .. }) = self.stack.iter_mut().rev().find(|si| {
-            matches!(si, StackItem::Trigger { source: s, trigger_source, .. }
-                if *s == trig_source && *trigger_source == dealer)
-        }) {
-            *event_amount += amount;
-            *x_value += amount;
+        for si in self.latest_fires(fires, |source, by, _| source == trig_source && by == dealer) {
+            if let StackItem::Trigger { event_amount, x_value, .. } = si {
+                *event_amount += amount;
+                *x_value += amount;
+            }
         }
+    }
+
+    /// The latest `fires` triggers on the stack whose source, subject and "that
+    /// player" `is` accepts: one damage trigger and its additional times.
+    fn latest_fires(
+        &mut self,
+        fires: usize,
+        is: impl Fn(CardId, Option<crate::game::effects::EntityRef>, Option<usize>) -> bool,
+    ) -> impl Iterator<Item = &mut StackItem> {
+        self.stack
+            .iter_mut()
+            .rev()
+            .filter(move |si| {
+                matches!(si, StackItem::Trigger { source, trigger_source, trigger_player, .. }
+                    if is(*source, *trigger_source, *trigger_player))
+            })
+            .take(fires)
     }
 
     /// A later dealer of a damage batch whose trigger is already on the stack
     /// joins its `Effect::OverTriggerBatch` / `WithTriggerBatch` ("each of
     /// those creatures", "one of those Dragons").
-    fn add_dealer_to_trigger_batch(&mut self, src: CardId, to: &Target, dealer: CardId) {
+    fn add_dealer_to_trigger_batch(&mut self, src: CardId, to: &Target, dealer: CardId, fires: usize) {
         let Target::Player(p) = *to else { return };
-        if let Some(StackItem::Trigger { effect, .. }) = self.stack.iter_mut().rev().find(|si| {
-            matches!(si, StackItem::Trigger { source, trigger_player, .. } if *source == src && *trigger_player == Some(p))
-        }) && let Effect::OverTriggerBatch { ids, .. } | Effect::WithTriggerBatch { ids, .. } = effect.as_mut()
-            && !ids.contains(&dealer)
-        {
-            ids.push(dealer);
+        for si in self.latest_fires(fires, |source, _, player| source == src && player == Some(p)) {
+            if let StackItem::Trigger { effect, .. } = si
+                && let Effect::OverTriggerBatch { ids, .. } | Effect::WithTriggerBatch { ids, .. } = effect.as_mut()
+                && !ids.contains(&dealer)
+            {
+                ids.push(dealer);
+            }
         }
     }
 
     /// `EventSpec::batch_sums_damage` — a later dealer in an already-fired
     /// batch adds its damage to the fire on the stack, so the one trigger
     /// reads the batch's total. A no-op for every other batched trigger.
-    fn add_to_batched_damage(&mut self, src: CardId, idx: usize, to: &Target, amount: u32) {
+    fn add_to_batched_damage(&mut self, src: CardId, idx: usize, to: &Target, amount: u32, fires: usize) {
         let Some(event) = self
             .battlefield_find(src)
             .and_then(|c| c.definition.triggered_abilities.get(idx).map(|t| (t.event.batch_sums_damage, t.event.batch_counts_subjects && t.event.batch_across_players)))
@@ -8882,13 +8871,10 @@ impl GameState {
             let seen = (src, idx, BatchSubject::Player(p));
             if !self.combat_trigger_fired_this_step.contains(&seen) {
                 self.combat_trigger_fired_this_step.push(seen);
-                if let Some(StackItem::Trigger { event_amount, .. }) = self
-                    .stack
-                    .iter_mut()
-                    .rev()
-                    .find(|si| matches!(si, StackItem::Trigger { source, .. } if *source == src))
-                {
-                    *event_amount += 1;
+                for si in self.latest_fires(fires, |source, _, _| source == src) {
+                    if let StackItem::Trigger { event_amount, .. } = si {
+                        *event_amount += 1;
+                    }
                 }
             }
             return;
@@ -8896,14 +8882,11 @@ impl GameState {
         if !sums {
             return;
         }
-        if let Some(StackItem::Trigger { event_amount, x_value, .. }) =
-            self.stack.iter_mut().rev().find(|si| {
-                matches!(si, StackItem::Trigger { source, trigger_player, .. }
-                    if *source == src && *trigger_player == Some(p))
-            })
-        {
-            *event_amount += amount;
-            *x_value += amount;
+        for si in self.latest_fires(fires, |source, _, player| source == src && player == Some(p)) {
+            if let StackItem::Trigger { event_amount, x_value, .. } = si {
+                *event_amount += amount;
+                *x_value += amount;
+            }
         }
     }
 }
