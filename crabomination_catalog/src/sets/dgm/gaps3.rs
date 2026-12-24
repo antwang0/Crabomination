@@ -187,8 +187,7 @@ pub fn breaking_entering() -> CardDefinition {
 
 /// Beck // Call — {G}{U} // {4}{W}{U} Sorcery // Sorcery, Fuse. Beck: whenever a
 /// creature enters this turn, you may draw a card. Call: create four 1/1 white
-/// Bird tokens with flying. (Beck's watcher is scoped to your creatures — a
-/// documented approximation of "a creature".)
+/// Bird tokens with flying.
 pub fn beck_call() -> CardDefinition {
     let bird = TokenDefinition {
         name: "Bird".into(),

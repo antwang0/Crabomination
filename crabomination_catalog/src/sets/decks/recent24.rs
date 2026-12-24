@@ -802,14 +802,8 @@ pub fn unwilling_vessel() -> CardDefinition {
             },
             keywords: vec![Keyword::Flying],
             dynamic_pt: Some((
-                Value::CountersOn {
-                    what: std::sync::Arc::new(Selector::This),
-                    kind: CounterType::Possession,
-                },
-                Value::CountersOn {
-                    what: std::sync::Arc::new(Selector::This),
-                    kind: CounterType::Possession,
-                },
+                Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
+                Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
             )),
             ..Default::default()
         }),

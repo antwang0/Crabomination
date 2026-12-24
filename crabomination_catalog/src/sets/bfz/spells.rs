@@ -892,13 +892,17 @@ pub fn quarantine_field() -> CardDefinition {
         cost: cost(&[x(), x(), w(), w()]),
         card_types: vec![CardType::Enchantment],
         enters_with_counters: Some((CounterType::Charge, Value::XFromCost)),
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::ApplyToTargets {
-            max_targets: 4,
-            min_targets: 0,
-            filter: R::Nonland.and(R::Permanent).and(R::ControlledByOpponent),
-            effect: Box::new(Effect::ExileUntilSourceLeaves {
-                what: Selector::Target(0),
-                return_to: crate::card::ExileReturnZone::Battlefield,
+        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::CapTargetsAt {
+            // "For each isolation counter on it", however they got there.
+            amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::Nonland.and(R::Permanent).and(R::ControlledByOpponent),
+                effect: Box::new(Effect::ExileUntilSourceLeaves {
+                    what: Selector::Target(0),
+                    return_to: crate::card::ExileReturnZone::Battlefield,
+                }),
             }),
         })],
         ..Default::default()

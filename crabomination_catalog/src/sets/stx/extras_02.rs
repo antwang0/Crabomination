@@ -1714,57 +1714,6 @@ pub fn inscription_of_ruin() -> CardDefinition {
     }
 }
 
-// ── Tome of the Infinite (STX-flavor utility artifact) ──────────────────────
-
-/// Tome of the Infinite — {2}{U} Legendary Artifact (STX-flavor).
-///
-/// Printed (Alchemy): "{U}, {T}: Conjure a random card from its spellbook into
-/// your hand." Conjure has no primitive, so the draw stands in — at the
-/// printed {U}, {T} (it shipped at {2}, {T} until 2026-09-07).
-///
-/// Push (modern_decks, NEW, `stx::extras`): A cheap card-velocity rock
-/// in the Hall of Oracles / Letter of Acceptance line. Both abilities
-/// are vanilla engine primitives. The Legendary supertype enforces
-/// singleton via the existing legend-rule SBA path.
-pub fn tome_of_the_infinite() -> CardDefinition {
-    CardDefinition {
-        name: "Tome of the Infinite",
-        cost: cost(&[generic(2), u()]),
-        supertypes: vec![crate::card::Supertype::Legendary],
-        card_types: vec![CardType::Artifact],
-        subtypes: crate::card::Subtypes {
-            artifact_subtypes: vec![crate::card::ArtifactSubtype::Book],
-            ..Default::default()
-        },
-        activated_abilities: vec![ActivatedAbility {
-            energy_cost: 0,
-            discard_cost: None,
-            tap_cost: true,
-            mana_cost: cost(&[u()]),
-            effect: Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(1),
-            },
-            once_per_turn: false,
-            sorcery_speed: false,
-            sac_cost: false,
-            condition: None,
-            life_cost: 0,
-            from_graveyard: false,
-            exile_self_cost: false,
-            exile_other_filter: None,
-            self_counter_cost_reduction: None,
-            sac_other_filter: None,
-            tap_other_filter: None,
-            from_hand: false,
-            ..Default::default()
-        }],
-        // ⚠ An ETB scry 1 used to sit here; the printed card has no trigger at
-        // all. Found by `scripts/audit_invented_trigger.py`.
-        ..Default::default()
-    }
-}
-
 // ── Drannith Stinger ─────────────────────────────────────────────────────────
 
 /// Drannith Stinger — {1}{R} 2/2 Human Wizard. Pings each opponent when you

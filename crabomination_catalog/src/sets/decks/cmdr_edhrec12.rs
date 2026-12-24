@@ -286,7 +286,7 @@ pub fn zethi_arcane_blademaster() -> CardDefinition {
                     zone: ZoneRef::Exile,
                     filter: R::HasCardType(CardType::Instant).and(R::OwnedByYou).and(R::WithCounter(CounterType::Kick)),
                 },
-                body: Box::new(Effect::CopyCardAndCastFree { what: Selector::TriggerSource }),
+                body: Box::new(Effect::CopyCardMayCast { what: Selector::TriggerSource }),
             }),
         ],
         ..legend(

@@ -3009,7 +3009,7 @@ pub fn captain_america_first_avenger() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             unattach_equipment_cost: true,
-            condition: Some(Predicate::SelectorExists(Selector::EachPermanent(equipment().and(R::AttachedToSource)))),
+            condition: Some(Predicate::SelectorExists(Selector::EachPermanent(equipment().and(R::AttachedToThisSource)))),
             effect: Effect::DealDamageDivided {
                 total: Value::ExiledForCostManaValue,
                 filter: R::Creature.or(R::Planeswalker).or(R::Player),

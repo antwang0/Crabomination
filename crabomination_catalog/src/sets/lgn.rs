@@ -2401,7 +2401,7 @@ pub fn magma_sliver() -> CardDefinition {
 pub fn skirk_drill_sergeant() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::HasCreatureType(CreatureType::Goblin),
@@ -2410,11 +2410,12 @@ pub fn skirk_drill_sergeant() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {2}{R} to dig for a Goblin?".into(),
                 mana_cost: cost(&[generic(2), r()]),
-                body: Box::new(Effect::RevealTopMayPutOntoBattlefield {
-                    who: PlayerRef::You,
+                body: Box::new(Effect::RevealTopDeployIfMatch {
                     filter: R::PermanentCard.and(R::HasCreatureType(CreatureType::Goblin)),
-                    counter: None,
-                    extra_types: vec![],
+                    haste: false,
+                    sacrifice_at_next_end_step: false,
+                    miss_to_graveyard: true,
+                    tapped: false,
                 }),
                 else_: None,
             },

@@ -177,7 +177,6 @@ pub fn quirion_elves() -> CardDefinition {
 }
 
 /// Skyshroud Elf — {1}{G} 1/1 Elf Druid. {T}: Add {G}. {1}: Add {R} or {W}.
-/// (The single "add {R} or {W}" mode is modeled as two {1} mana abilities.)
 pub fn skyshroud_elf() -> CardDefinition {
     CardDefinition {
         name: "Skyshroud Elf",
@@ -202,15 +201,7 @@ pub fn skyshroud_elf() -> CardDefinition {
                 mana_cost: cost(&[generic(1)]),
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
-                    pool: ManaPayload::OfColor(Color::Red, Value::ONE),
-                },
-                ..Default::default()
-            },
-            ActivatedAbility {
-                mana_cost: cost(&[generic(1)]),
-                effect: Effect::AddMana {
-                    who: PlayerRef::You,
-                    pool: ManaPayload::OfColor(Color::White, Value::ONE),
+                    pool: ManaPayload::OfColors(vec![Color::Red, Color::White], Value::ONE),
                 },
                 ..Default::default()
             },

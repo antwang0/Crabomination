@@ -1839,7 +1839,7 @@ pub fn contested_war_zone() -> CardDefinition {
         card_types: vec![CardType::Land],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer)
-                .with_filter(Predicate::PlayerDamagedThisTurn { who: PlayerRef::You }),
+                .with_filter(Predicate::SamePlayer(PlayerRef::Target(0), PlayerRef::You)),
             effect: Effect::GainControl {
                 what: Selector::This,
                 to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),

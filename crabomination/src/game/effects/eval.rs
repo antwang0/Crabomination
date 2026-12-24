@@ -2430,6 +2430,10 @@ impl GameState {
                 .into_iter()
                 .filter(|&o| self.players[o].hand.len() <= *n as usize)
                 .count() as i32,
+            Value::SourceResolutionsThisTurn => ctx
+                .source
+                .and_then(|id| self.ability_resolutions_this_turn.get(&id))
+                .map_or(0, |n| *n as i32),
             Value::SourceActivationsThisTurn => ctx
                 .source
                 .and_then(|s| self.battlefield_find(s))
@@ -2884,6 +2888,18 @@ impl GameState {
                 .map(|c| c.power())
                 .max()
                 .unwrap_or(0),
+            Value::DamageToPlayerBySourceThisTurn(p) => {
+                let (Some(src), Some(p)) = (ctx.source, self.resolve_player(p, ctx)) else { return 0 };
+                self.players[p]
+                    .damage_by_source_this_turn
+                    .iter()
+                    .find(|(s, _)| *s == src)
+                    .map_or(0, |&(_, n)| n as i32)
+            }
+            Value::InstantsCastThisTurn(p) => self.resolve_player(p, ctx).map_or(0, |p| {
+                let pl = &self.players[p];
+                pl.instants_or_sorceries_cast_this_turn.saturating_sub(pl.sorceries_cast_this_turn) as i32
+            }),
             Value::DamageDealtBySourceThisTurn => {
                 let Some(src) = ctx.source else { return 0 };
                 self.turn
@@ -7733,6 +7749,7 @@ impl GameState {
             | R::SourceEnchantedPlayer
             | R::TriggerPlayer
             | R::PlayerAttackedThisTurn
+            | R::PlayerLostLifeThisTurn
             | R::PlayerAttackedYouLastTurn => Some(false),
             _ => None,
         }
@@ -7878,6 +7895,9 @@ impl GameState {
             // Fire and Brimstone — "target player who attacked this turn".
             R::PlayerAttackedThisTurn => {
                 matches!(target, Target::Player(p) if self.players[*p].attacked_this_turn)
+            }
+            R::PlayerLostLifeThisTurn => {
+                matches!(target, Target::Player(p) if self.players[*p].lost_life_this_turn)
             }
             R::PlayerAttackedYouLastTurn => {
                 matches!(target, Target::Player(p) if self.players[*p].attacked_players_this_turn.contains(&controller))
@@ -8809,6 +8829,11 @@ impl GameState {
                     R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller, source),
             R::SameNameAsANontokenPermanent => self.same_name_as_a_nontoken_permanent(card),
                     R::SameNameAsAGraveyardCard => self.same_name_as_a_graveyard_card(card),
+                    R::SameNameAsACardInYourGraveyard => {
+                        self.players[controller].graveyard.iter().any(|c| c.definition.name == card.definition.name)
+                    }
+                    R::SharesNameWithAnotherHandCard => self.shares_name_with_another_hand_card(card),
+                    R::SacrificedThisTurn => self.turn.sacrificed_this_turn.contains(&card.id),
                     R::IsBasicLand => card.definition.is_land() && self.is_basic_card(card),
                     R::HasAwaken => card.definition.alternative_cost.as_ref().is_some_and(|a| a.awaken),
                     R::IsNonbasicLand => card.definition.is_land() && !self.is_basic_card(card),
@@ -8915,6 +8940,7 @@ impl GameState {
                     R::IsEquipped => self.attached_equipment_count(*cid) > 0,
                     R::EquippedByMatching(filter) => self.equipped_by_matching(*cid, filter, controller),
                     R::AttachedByMatching(filter) => self.attached_by_matching(*cid, filter, controller),
+                    R::AttachedToMatching(filter) => self.attached_to_matching(card, filter, controller),
                     // CR 701.60 — suspected.
                     R::IsSuspected => card.suspected,
                     R::IsRenowned => card.renowned,
@@ -9929,6 +9955,7 @@ impl GameState {
             | R::TriggerPlayer
             | R::OpponentTallyDiffers { .. }
             | R::PlayerAttackedThisTurn
+            | R::PlayerLostLifeThisTurn
             | R::PlayerAttackedYouLastTurn => false,
             // Combinators recurse into the inner walk: the public entry has
             // already decided this card is not a battlefield permanent, and
@@ -10146,6 +10173,11 @@ impl GameState {
             R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller, None),
             R::SameNameAsANontokenPermanent => self.same_name_as_a_nontoken_permanent(card),
             R::SameNameAsAGraveyardCard => self.same_name_as_a_graveyard_card(card),
+            R::SameNameAsACardInYourGraveyard => {
+                self.players[controller].graveyard.iter().any(|c| c.definition.name == card.definition.name)
+            }
+            R::SharesNameWithAnotherHandCard => self.shares_name_with_another_hand_card(card),
+            R::SacrificedThisTurn => self.turn.sacrificed_this_turn.contains(&card.id),
             R::HasPhyrexianManaInCost => card.definition.cost.has_phyrexian(),
             R::IsBasicLand => card.definition.is_land() && self.is_basic_card(card),
             R::IsNonbasicLand => card.definition.is_land() && !self.is_basic_card(card),
@@ -10697,6 +10729,7 @@ impl GameState {
             R::IsEquipped => self.attached_equipment_count(card.id) > 0,
             R::EquippedByMatching(filter) => self.equipped_by_matching(card.id, filter, controller),
             R::AttachedByMatching(filter) => self.attached_by_matching(card.id, filter, controller),
+            R::AttachedToMatching(filter) => self.attached_to_matching(card, filter, controller),
             // Counters live on the instance, so they read in any zone (a
             // library/graveyard card simply has none) — Eluge's flood-counter
             // land scope resolves through this path.
@@ -10817,6 +10850,14 @@ impl GameState {
     }
 
     /// A card in any graveyard shares `card`'s name (Bazaar of Wonders).
+    /// Another card in the hand holding `card` has its name.
+    fn shares_name_with_another_hand_card(&self, card: &CardInstance) -> bool {
+        self.players.iter().any(|pl| {
+            pl.hand.iter().any(|c| c.id == card.id)
+                && pl.hand.iter().any(|c| c.id != card.id && c.definition.name == card.definition.name)
+        })
+    }
+
     fn same_name_as_a_graveyard_card(&self, card: &CardInstance) -> bool {
         self.players.iter().any(|pl| pl.graveyard.iter().any(|c| c.definition.name == card.definition.name))
     }

@@ -200,9 +200,8 @@ pub fn timmerian_fiends() -> CardDefinition {
     }
 }
 
-/// Bronze Tablet — {6}. Ten life, or they keep the Tablet and you keep their
-/// permanent. (The printed self-exile is folded into the sacrifice: the Tablet
-/// leaves the battlefield either way.)
+/// Bronze Tablet — {6}. It and an opponent's permanent are exiled: ten life
+/// bins the Tablet, or the two cards change owners in exile.
 pub fn bronze_tablet() -> CardDefinition {
     CardDefinition {
         name: "Bronze Tablet",
@@ -215,17 +214,20 @@ pub fn bronze_tablet() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            sac_cost: true,
             mana_cost: cost(&[generic(4)]),
-            effect: Effect::PlayerMayPayLifeElse {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                life: Value::Const(10),
-                else_: Box::new(Effect::ExchangeOwnership {
-                    a: target_filtered(R::Permanent.and(R::NotToken).and(R::ControlledByOpponent)),
+            effect: Effect::UnlessPlayerPays {
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
+                cost: crate::card::WardCost::Life(10),
+                then: Box::new(Effect::ExchangeOwnership {
+                    a: target_filtered(R::Permanent.and(R::NotToken).and(R::OwnedByYou.negate())),
                     b: Selector::This,
-                    a_to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    b_to: ZoneDest::Graveyard,
+                    a_to: ZoneDest::Exile,
+                    b_to: ZoneDest::Exile,
                 }),
+                if_paid: Some(Box::new(Effect::Seq(vec![
+                    Effect::Exile { what: Selector::Target(0) },
+                    Effect::Move { what: Selector::This, to: ZoneDest::Graveyard },
+                ]))),
             },
             ..Default::default()
         }],

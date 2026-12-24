@@ -6,7 +6,7 @@ use crate::card::{
     Value,
 };
 use crate::effect::shortcut::etb;
-use crate::effect::{Effect, ManaPayload, PlayerRef, Predicate, RevealMissDest, ZoneDest};
+use crate::effect::{Effect, ManaPayload, PlayerRef, RevealMissDest, ZoneDest};
 use crate::mana::{cost, g, generic, u};
 
 /// Urza's Cave — Land. {T}: {C}; {3},{T},sac: fetch a land tapped.
@@ -149,7 +149,7 @@ pub fn manabond() -> CardDefinition {
 }
 
 /// Nissa, Resurgent Animist — {2}{G} 3/3. Landfall: add any color; the
-/// second land each turn also digs up an Elf or Elemental.
+/// second time it resolves each turn also digs up an Elf or Elemental.
 pub fn nissa_resurgent_animist() -> CardDefinition {
     CardDefinition {
         name: "Nissa, Resurgent Animist",
@@ -162,35 +162,26 @@ pub fn nissa_resurgent_animist() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
-                effect: Effect::AddMana {
-                    who: PlayerRef::You,
-                    pool: ManaPayload::AnyOneColor(Value::ONE),
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+            effect: Effect::Seq(vec![
+                Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyOneColor(Value::ONE) },
+                Effect::NthResolutionThisTurn {
+                    branches: vec![
+                        Effect::Noop,
+                        Effect::RevealUntilFind {
+                            who: PlayerRef::You,
+                            find: SelectionRequirement::HasCreatureType(CreatureType::Elf)
+                                .or(SelectionRequirement::HasCreatureType(CreatureType::Elemental)),
+                            to: ZoneDest::Hand(PlayerRef::You),
+                            cap: Value::Const(999),
+                            life_per_revealed: 0,
+                            miss_dest: RevealMissDest::BottomRandom,
+                        },
+                    ],
                 },
-            },
-            // "The second time this resolves each turn" ≈ the second land
-            // drop this turn.
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
-                    .with_filter(Predicate::ValueAtLeast(
-                        Value::LandsPlayedThisTurn(PlayerRef::You),
-                        Value::Const(2),
-                    ))
-                    .once_per_turn(),
-                effect: Effect::RevealUntilFind {
-                    who: PlayerRef::You,
-                    find: SelectionRequirement::HasCreatureType(CreatureType::Elf).or(
-                        SelectionRequirement::HasCreatureType(CreatureType::Elemental),
-                    ),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                    cap: Value::Const(999),
-                    life_per_revealed: 0,
-                    miss_dest: RevealMissDest::BottomRandom,
-                },
-            },
-        ],
+            ]),
+        }],
         ..Default::default()
     }
 }

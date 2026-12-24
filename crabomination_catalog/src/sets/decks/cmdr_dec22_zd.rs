@@ -1779,7 +1779,10 @@ pub fn aleshas_vanguard() -> CardDefinition {
 pub fn arashin_war_beast() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource).once_per_batch(),
+            event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource).once_per_batch().with_filter(
+                // "Blocking creatures": only while it is the attacker.
+                Predicate::EntityMatches { what: Selector::This, filter: R::IsAttacking },
+            ),
             effect: Effect::Manifest {
                 who: PlayerRef::You,
                 amount: Value::ONE,

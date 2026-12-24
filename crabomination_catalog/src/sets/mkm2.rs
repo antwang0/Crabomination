@@ -903,11 +903,7 @@ pub fn tenth_district_hero() -> CardDefinition {
 /// total mana value, then destroy one each of artifact, creature, enchantment,
 /// and planeswalker.
 pub fn urgent_necropsy() -> CardDefinition {
-    // One `ApplyToTargets` per mode rebound the target list to a single
-    // element, so `Target(1..3)` resolved to nothing and only the artifact
-    // mode ever fired. `OptionalTargets` declares four declinable slots
-    // instead and each `Destroy` reads its own; `min: 0` approximates
-    // "choose one or more" (the engine has no at-least-one modal target rule).
+    // Four "up to one target" slots, each `Destroy` reading its own.
     let slot = |n: u8, f: R| Effect::Destroy {
         what: Selector::TargetFiltered { slot: n, filter: f },
     };
@@ -1011,7 +1007,7 @@ pub fn hedge_whisperer() -> CardDefinition {
             tap_cost: true,
             collect_evidence_cost: Some(4),
             sorcery_speed: true,
-            effect: Effect::BecomeCreature {
+            effect: Effect::Seq(vec![Effect::BecomeCreature {
                 what: target_filtered(R::Land.and(R::ControlledByYou)),
                 power: Value::Const(5),
                 toughness: Value::Const(5),
@@ -1019,6 +1015,12 @@ pub fn hedge_whisperer() -> CardDefinition {
                 keywords: vec![Keyword::Haste],
                 duration: Duration::WhileSourceTapped,
             },
+            Effect::BecomeColor {
+                what: Selector::Target(0),
+                colors: vec![crate::mana::Color::Green],
+                duration: Duration::WhileSourceTapped,
+                additive: false,
+            }]),
             ..Default::default()
         }],
         ..creature(
@@ -1121,14 +1123,25 @@ pub fn kyloxs_voltstrider() -> CardDefinition {
             },
             ..Default::default()
         }],
-        triggered_abilities: vec![on_attack(Effect::CastAnyOrderWithoutPaying {
-            what: Selector::CardExiledWithSource,
-            source_zone: crate::card::Zone::Exile,
-            filter: Some(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
-            cap: Some(Value::ONE),
-            total_mana_value: None,
-            exile_after: false,
-        })],
+        triggered_abilities: vec![on_attack(crate::effect::shortcut::choose_one_then(
+            Selector::MatchingAmong {
+                inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+            },
+            PlayerRef::You,
+            Effect::Seq(vec![
+                Effect::BottomInsteadAfterGrantedCast { what: crate::effect::shortcut::chosen_one() },
+                // Its own cost is paid: the printed line has no "without paying".
+                Effect::CastWithoutPayingImmediate {
+                    what: crate::effect::shortcut::chosen_one(),
+                    source_zone: crate::card::Zone::Exile,
+                    exile_after: false,
+                    copy: false,
+                    reduce_generic: 0,
+                    pay_own_cost: true,
+                },
+            ]),
+        ))],
         ..Default::default()
     }
 }

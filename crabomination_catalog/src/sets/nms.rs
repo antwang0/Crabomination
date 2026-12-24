@@ -732,12 +732,12 @@ pub fn murderous_betrayal() -> CardDefinition {
     }
 }
 
-/// Phyrexian Driver — {2}{B}. A one-shot Mercenary anthem.
+/// Phyrexian Driver — {2}{B}. A one-shot anthem for every other Mercenary.
 pub fn phyrexian_driver() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::PumpPT {
             what: Selector::EachPermanent(
-                R::HasCreatureType(CreatureType::Mercenary).and(R::ControlledByYou),
+                R::Creature.and(R::HasCreatureType(CreatureType::Mercenary)).and(R::OtherThanSource),
             ),
             power: Value::ONE,
             toughness: Value::ONE,

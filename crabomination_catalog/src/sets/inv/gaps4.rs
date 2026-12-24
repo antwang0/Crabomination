@@ -232,7 +232,7 @@ pub fn probe() -> CardDefinition {
     }
 }
 
-/// Vigorous Charge — {G}. Trample, plus lifelink for the turn when kicked.
+/// Vigorous Charge — {G}. Trample, and when kicked life for its combat damage.
 pub fn vigorous_charge() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[w()]))],
@@ -247,9 +247,12 @@ pub fn vigorous_charge() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::SpellWasKicked,
-                    then: Box::new(Effect::GrantKeyword {
+                    then: Box::new(Effect::GrantTriggeredAbility {
                         what: Selector::Target(0),
-                        keyword: Keyword::Lifelink,
+                        trigger: Box::new(TriggeredAbility {
+                            event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
+                            effect: Effect::GainLife { who: Selector::You, amount: Value::TriggerEventAmount },
+                        }),
                         duration: Duration::EndOfTurn,
                     }),
                     else_: Box::new(Effect::Noop),

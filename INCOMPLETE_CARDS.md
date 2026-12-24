@@ -3703,3 +3703,16 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Rhystic Cave: its mana ability uses the stack (a payment can't stop to ask the table, and its errata bars it from one).
 - 🟡 Compost, The Council of Four: miss a trigger when the opponent it watches dies to the same event, or to its own spell.
 - 🟡 Last Rites, Sacred Rites, Rites of Refusal and the other "discard any number" payoffs: a pod bot discards only spare lands, whatever the payoff is worth.
+
+## Read against the oracle, still open (2026-12-24, `modern_decks` two-hundred-nineteenth, `01WRuXc44v`)
+
+- 🟡 Blaze of Glory: must block one attacker if able, not each of them.
+- 🟡 Impulsive Maneuvers: the won flip doubles all the attacker's damage for the turn, the lost one stops its next damage of any kind; printed: its next combat damage.
+- 🟡 Torrent of Lava: no "{T}: prevent the next 1 damage" while it is on the stack.
+- 🟡 Soul Sculptor: the enchantment stays one after a player casts a creature spell.
+- 🟡 Guardian Beast: other players can still gain control of the artifacts.
+- 🟡 Elemental Expressionist: only a creature that would die is exiled instead, not one that would leave another way.
+- 🟡 Liquid Fire: the number is chosen as it resolves, not as it is cast.
+- 🟡 Takklemaggot: with no creature left it stays in the graveyard instead of returning as a pinging non-Aura.
+- 🟡 Spawnsire of Ulamog: no {20} (cards from outside the game; Commander has none, CR 903.11).
+- 🟡 Suppression Field (frozen): loyalty abilities aren't taxed.

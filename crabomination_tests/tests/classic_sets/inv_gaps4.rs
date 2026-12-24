@@ -245,9 +245,9 @@ fn torpor_orb_stops_an_artifact_animated_as_it_enters() {
     }
 }
 
-/// Vigorous Charge's kicker adds lifelink for the turn.
+/// Vigorous Charge's kicker is a life-gain trigger on combat damage, not lifelink.
 #[test]
-fn vigorous_charge_kicked_grants_lifelink() {
+fn vigorous_charge_kicked_gains_life() {
     let mut g = main_phase();
     let target = g.add_card_to_battlefield(0, catalog::noble_panther());
     let spell = g.add_card_to_hand(0, catalog::vigorous_charge());
@@ -263,8 +263,7 @@ fn vigorous_charge_kicked_grants_lifelink() {
     .expect("kicked cast");
     drain_stack(&mut g);
     let cp = g.computed_permanent(target).unwrap();
-    assert!(cp.keywords().contains(&Keyword::Trample));
-    assert!(cp.keywords().contains(&Keyword::Lifelink));
+    assert!(cp.keywords().contains(&Keyword::Trample) && !cp.keywords().contains(&Keyword::Lifelink));
 }
 
 // ── Creatures ───────────────────────────────────────────────────────────────

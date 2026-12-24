@@ -263,8 +263,8 @@ pub fn isperia_the_inscrutable() -> CardDefinition {
 }
 
 /// Simic Basilisk — {4}{G}{G} 0/0 Basilisk Mutant. Graft 3; {1}{G}: until end
-/// of turn, target creature with a +1/+1 counter gains deathtouch (modeling
-/// "destroy the creature it damages at end of combat").
+/// of turn, target creature with a +1/+1 counter gains "Whenever this
+/// deals combat damage to a creature, destroy that creature at end of combat."
 pub fn simic_basilisk() -> CardDefinition {
     use crate::card::{ActivatedAbility, CounterType};
     use crate::effect::Duration;
@@ -283,9 +283,17 @@ pub fn simic_basilisk() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::graft()],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
-            effect: Effect::GrantKeyword {
+            effect: Effect::GrantTriggeredAbility {
                 what: target_filtered(R::Creature.and(R::WithCounter(CounterType::PlusOnePlusOne))),
-                keyword: Keyword::Deathtouch,
+                trigger: Box::new(crate::card::TriggeredAbility {
+                    event: crate::card::EventSpec::new(
+                        crate::card::EventKind::DealsCombatDamageToCreature,
+                        crate::card::EventScope::SelfSource,
+                    ),
+                    effect: Effect::AtEndOfCombat {
+                        body: Box::new(Effect::Destroy { what: crate::effect::Selector::Target(0) }),
+                    },
+                }),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

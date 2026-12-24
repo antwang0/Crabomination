@@ -101,7 +101,7 @@ pub fn hidetsugu_consumes_all() -> CardDefinition {
                     EventKind::DealsDamageToPlayer,
                     when(
                         Predicate::ValueAtLeast(
-                            counters_on(Selector::This, CounterType::PlusOnePlusOne),
+                            Value::DamageToPlayerBySourceThisTurn(PlayerRef::TriggerEventPlayer),
                             n(10),
                         ),
                         Effect::LoseGame {

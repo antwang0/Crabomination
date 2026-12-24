@@ -148,6 +148,18 @@ fn fractured_realm_doubles_your_permanent_triggers() {
     );
 }
 
+/// Dollmaker's Shop: a Toy for each player attacked, none for a player only Toys attack.
+#[test]
+fn dollmakers_shop_mints_one_per_player_attacked() {
+    use super::cmdr_kit::{attack_all, pod, ready};
+    let mut g = pod(4);
+    let shop = ready(&mut g, 0, catalog::dollmakers_shop_porcelain_gallery());
+    unlock(&mut g, shop, false);
+    let bears: Vec<_> = (0..3).map(|_| ready(&mut g, 0, catalog::grizzly_bears())).collect();
+    assert!(attack_all(&mut g, &[(bears[0], 1), (bears[1], 1), (bears[2], 2)]));
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Toy").count(), 2);
+}
+
 /// Misty Salon's Spirit is sized by the open doors you control.
 #[test]
 fn misty_salon_spirit_counts_open_doors() {

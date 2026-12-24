@@ -1000,6 +1000,7 @@ pub fn commune_with_the_gods() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Const(5),
             rest_to_graveyard: true,
+            optional: true,
             pick_filter: Some(SelectionRequirement::Creature.or(SelectionRequirement::Enchantment)),
     ..Default::default()
 })),

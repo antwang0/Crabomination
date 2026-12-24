@@ -289,6 +289,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::OpponentsWithHandSizeAtMost(_)
         | V::OpponentsBelowHalfStartingLife
         | V::SourceActivationsThisTurn
+        | V::SourceResolutionsThisTurn
         | V::OpponentsWithHandSizeAtLeast(_)
         | V::OpponentsWithCardsInLibrary
         | V::PlayersWithGreaterTally(_)
@@ -539,6 +540,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::OtherSpellsCastThisTurn(w0)
         | V::SpellsOfColorCastThisTurn(w0, _)
         | V::InstantsOrSorceriesCastThisTurn(w0)
+        | V::InstantsCastThisTurn(w0)
+        | V::DamageToPlayerBySourceThisTurn(w0)
         | V::TotalManaValueOfOtherSpellsCastThisTurn(w0)
         | V::GreatestInstantOrSorceryManaValueCastThisTurn(w0)
         | V::CreaturesAttackedWithThisTurn(w0)
@@ -1395,8 +1398,10 @@ impl Effect {
             | Effect::LoyaltyAbilitiesTwiceThisTurn
             | Effect::ReorderGraveyard
             | Effect::ShieldYouThisTurn { .. }
+            | Effect::ShieldYouFromGroundAttackersThisTurn
             | Effect::NoteCountersBefore { .. }
             | Effect::RemoveNewCountersAtNextCleanup { .. }
+            | Effect::RemoveNewCountersAtNextEndStep { .. }
             | Effect::PutHandFaceDownAsConstructs
             | Effect::NoteTypeForNextSpell
             | Effect::EachPlayerExilesPermanentsOrHand { .. }
@@ -2171,6 +2176,7 @@ impl Effect {
             Effect::GrantKeywordsToSpell { what, .. }
             | Effect::SpellEntersWithCounters { what, .. }
             | Effect::SpellGainsKeyword { what, .. }
+            | Effect::SpellBecomesCreature { what, .. }
             | Effect::SpellReturnsToHandOnResolve { what }
             | Effect::SpellGainsTrigger { what, .. } => sel_has_target(what),
             Effect::CastFromHandWithoutPaying { .. }
@@ -2768,6 +2774,9 @@ impl Effect {
             Effect::MustAttackPlayerThisTurn { attacker, defender }
             | Effect::MustAttackPlayerFor { attacker, defender, .. } => {
                 sel_has_target(attacker) || sel_has_target(defender)
+            }
+            Effect::PreventNextFromChosenSourceTo { what, amount, .. } => {
+                sel_has_target(what) || amount.as_ref().is_some_and(value_has_target)
             }
             Effect::PreventNextFromChosenSourceToTeam { amount, to, .. } | Effect::ShieldTeamDealing { amount, to } => {
                 value_has_target(amount) || sel_has_target(to)
@@ -3587,7 +3596,9 @@ impl Effect {
             Effect::RedirectNextDamage { target, to, .. } => {
                 sel_filter(target).or_else(|| sel_filter(to))
             }
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_filter(to),
+            Effect::PreventNextFromChosenSourceTo { what: to, .. }
+            | Effect::PreventNextFromChosenSourceToTeam { to, .. }
+            | Effect::ShieldTeamDealing { to, .. } => sel_filter(to),
             Effect::ExchangeControlChoosing { with, .. } => sel_filter(with),
             // "Target player creates a … token" (Emeritus of Truce): the
             // only slot is a player, so the UI target picker must offer
@@ -5619,7 +5630,9 @@ impl Effect {
             | Effect::DealDamageDividedEvenly { filter, .. } => filter.can_match_player(),
             Effect::ApplyToTargets { filter, .. } => filter.can_match_player(),
             // Refraction Trap's redirect slot is "any target".
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => {
+            Effect::PreventNextFromChosenSourceTo { what: to, .. }
+            | Effect::PreventNextFromChosenSourceToTeam { to, .. }
+            | Effect::ShieldTeamDealing { to, .. } => {
                 matches!(to, Selector::TargetFiltered { filter, .. } if filter.can_match_player())
             }
             Effect::DeliverUntoEvil { filter, .. } | Effect::ReanimateTargetsForLife { filter, .. } => {
@@ -6446,7 +6459,9 @@ impl Effect {
                 Effect::RedirectNextDamage { target, to, .. } => {
                     sel_find(target, slot).or_else(|| sel_find(to, slot))
                 }
-                Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_find(to, slot),
+                Effect::PreventNextFromChosenSourceTo { what: to, .. }
+                | Effect::PreventNextFromChosenSourceToTeam { to, .. }
+                | Effect::ShieldTeamDealing { to, .. } => sel_find(to, slot),
                 Effect::ExchangeControlChoosing { with, .. } => sel_find(with, slot),
                 // `amount` may read a target's power (Soul's Grace gains life
                 // equal to target creature's power).

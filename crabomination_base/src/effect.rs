@@ -747,6 +747,9 @@ pub enum Value {
     /// turn — the ability must record its uses (`max_activations_per_turn`;
     /// Dragon Whelp's uncapped `Some(u32::MAX)`).
     SourceActivationsThisTurn,
+    /// "The number of times this ability has resolved this turn", tallied by an
+    /// `Effect::NthResolutionThisTurn` earlier in the body (Bronze Cudgels).
+    SourceResolutionsThisTurn,
     /// Opponents of the controller holding at least N cards (Wolfcaller's
     /// Howl).
     OpponentsWithHandSizeAtLeast(u32),
@@ -985,6 +988,8 @@ pub enum Value {
     /// Instant and sorcery spells `who` has cast this turn, summed over seats
     /// (`Player.instants_or_sorceries_cast_this_turn`). Rionya, Fire Dancer.
     InstantsOrSorceriesCastThisTurn(PlayerRef),
+    /// Instant spells the player has cast this turn (Ichneumon Druid).
+    InstantsCastThisTurn(PlayerRef),
     /// Total mana value of `who`'s spells cast this turn other than the source,
     /// summed over seats. A spell that has left the stack reads its printed mana
     /// value (X = 0). Call Forth the Tempest.
@@ -1694,6 +1699,8 @@ pub enum Value {
     /// Damage the resolving source has dealt this turn (Chandra, Fire of
     /// Kaladesh's "if Chandra has dealt 3 or more damage this turn").
     DamageDealtBySourceThisTurn,
+    /// Damage the resolving source has dealt to that player this turn (Vessel of the All-Consuming).
+    DamageToPlayerBySourceThisTurn(PlayerRef),
     /// "The greatest power among creatures sacrificed this way" — the largest
     /// power among the permanents sacrificed during this resolution, read off
     /// their death snapshots (Shadowgrange Archfiend).
@@ -6431,7 +6438,8 @@ pub enum Effect {
     /// Fugitive).
     TurnFaceUpFree { what: Selector, if_cant: Option<Box<Effect>> },
     /// Concerted Effort: each of `keywords` one of your creatures has (computed,
-    /// read once) goes to all your creatures until end of turn.
+    /// read once) goes to all your creatures until end of turn. A `Landwalk` or
+    /// `ProtectionFromEverything` entry stands for its whole family.
     ShareKeywordsAmongYourCreatures { keywords: Vec<Keyword> },
     /// Tunnel Vision: name a card; target player reveals until it; if found the
     /// rest are binned and it goes back on top, else they shuffle.
@@ -9185,7 +9193,8 @@ pub enum Effect {
     GrantNextSpellDiscountThisTurn { amount: Value },
     /// "The next [filter] spell you cast this turn costs {amount} less"
     /// (Invasion of the Giants): waits on `Player.next_matching_spell_discounts`
-    /// for the first matching cast; others pass it by. Cleared at end of turn.
+    /// for the first matching cast; others pass it by. Cleared at end of turn
+    /// (`NextSpellCosts` isn't).
     GrantNextMatchingSpellDiscountThisTurn { filter: crate::card::SelectionRequirement, amount: u32 },
     /// "The next [filter] spell you cast this turn has undaunted" (Võx, Child
     /// of the Collective; CR 702.125): the discount grant above at {1} per
@@ -9968,6 +9977,7 @@ pub enum Effect {
     LockSpellsAfterGrantedCast { what: Selector },
     /// After `GrantMayPlay`: a spell cast through it goes to the library bottom
     /// instead of the graveyard (Quintorius, Loremaster).
+    /// With no grant it marks the card itself, for a cast that follows at once.
     BottomInsteadAfterGrantedCast { what: Selector },
     /// After `GrantMayPlay`: what is played through it enters tapped (Kaldring,
     /// the Rimestaff; CR 614.1c).
@@ -12253,6 +12263,16 @@ pub enum Effect {
     /// "whenever damage from a creature is prevented this way, each commander creature you control deals damage equal
     /// to its power to that creature."
     ShieldYouThisTurn { from_flying: bool, from_opponents: bool, commanders_answer: bool },
+    /// CR 615 — "Prevent all damage that would be dealt to you this turn by attacking creatures without flying"
+    /// (Al-abara's Carpet), read as the damage is dealt.
+    ShieldYouFromGroundAttackersThisTurn,
+    /// CR 615.7 — "prevent the next `amount` damage [or, with `None`, the next damage event] a source of your
+    /// choice would deal to `what` this turn". `reflect_color`: a source of that color's controller is dealt what
+    /// was prevented (Honorable Passage).
+    PreventNextFromChosenSourceTo { what: Selector, amount: Option<Value>, reflect_color: Option<crate::mana::Color> },
+    /// "It becomes a [colors] [types] in addition to its other colors and types, has [keywords], and has base power
+    /// and toughness p/t", of a spell on the stack and the permanent it becomes (Wickerwing Effigy).
+    SpellBecomesCreature { what: Selector, colors: Vec<crate::mana::Color>, creature_types: Vec<crate::card::CreatureType>, keywords: Vec<crate::card::Keyword>, power: i32, toughness: i32 },
     /// CR 615.7 — "Prevent the next `amount` damage that would be dealt to you and/or permanents you control this
     /// turn. If damage is prevented this way, [this] deals that much damage to `to`" (Divine Deflection).
     ShieldTeamDealing { amount: Value, to: Selector },
@@ -12265,6 +12285,8 @@ pub enum Effect {
     /// The second half: "… remove a `kind` counter from that creature at the beginning of the next cleanup step", for
     /// each one more than [`NoteCountersBefore`](Self::NoteCountersBefore) saw.
     RemoveNewCountersAtNextCleanup { kind: crate::card::CounterType },
+    /// The same at the beginning of the next end step (Shambling Swarm).
+    RemoveNewCountersAtNextEndStep { kind: crate::card::CounterType },
     /// CR 615 — "Until your next turn, prevent all damage that would be dealt
     /// to you" (Morningtide's Light): the player-scoped shield cleared as
     /// that player's next turn begins (`Player.all_damage_prevented_until_next_turn`).

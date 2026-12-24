@@ -482,19 +482,9 @@ pub fn tanglewalker() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Creatures you control can't be blocked if defending player controls an artifact land.",
-            effect: StaticEffect::AnthemForFilterIf {
-                filter: R::Creature.and(R::ControlledByYou),
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::Unblockable],
-                condition: Predicate::SelectorCountAtLeast {
-                    sel: Selector::ControlledBy {
-                        who: PlayerRef::EachOpponent,
-                        filter: R::Artifact.and(R::Land),
-                    },
-                    n: Value::ONE,
-                },
-                all_players: false,
+            effect: StaticEffect::GrantKeyword {
+                applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                keyword: Keyword::CantBeBlockedIfDefenderControls(std::sync::Arc::new(R::Artifact.and(R::Land))),
             },
         }],
         ..creature(

@@ -884,63 +884,39 @@ pub fn burst_lightning() -> CardDefinition {
 
 // ── Postmortem Lunge (STA reprint — Worldwake) ──────────────────────────────
 
-/// Postmortem Lunge — {X}{B/P} Sorcery (Strixhaven Mystical Archive). "Pay
-/// X life. Return target creature card with mana value X from your
-/// graveyard to the battlefield. It gains haste. Exile it at the
-/// beginning of the next end step."
-///
-/// Wired via a `Seq` of `LoseLife(X)`, `Move(target -> BF tapped=false)`,
-/// `GrantKeyword(Haste, EOT)`, and `DelayUntil(NextEndStep, Move -> Exile)`.
-/// The resolution-time `If` gate uses `Predicate::ValueEquals` to compare
-/// `Value::ManaValueOf(Target(0))` against `Value::XFromCost`. The
-/// pre-flight life-cost gate is engine-wide todo for alt-cost-with-life
-/// (life is debited at resolution time). Tracked alongside Vicious Rivalry
-/// and Fix What's Broken in TODO.md.
+/// Postmortem Lunge — {X}{B/P} Sorcery. Return target creature card with mana
+/// value X from your graveyard to the battlefield. It gains haste. Exile it at
+/// the beginning of the next end step.
 pub fn postmortem_lunge() -> CardDefinition {
-    use crate::card::{Keyword, Predicate};
+    use crate::card::Keyword;
     CardDefinition {
         name: "Postmortem Lunge",
         cost: cost(&[x(), phyrexian(Color::Black)]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::You,
-                amount: Value::XFromCost,
-            },
-            Effect::If {
-                cond: Predicate::ValueEquals(
-                    Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-                    Value::XFromCost,
+            Effect::Move {
+                what: target_filtered(
+                    SelectionRequirement::Creature
+                        .and(SelectionRequirement::ManaValueExactlyXFromCost)
+                        .from_your_graveyard(),
                 ),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: target_filtered(
-                            SelectionRequirement::Creature
-                                .from_your_graveyard(),
-                        ),
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        },
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            },
+            Effect::GrantKeyword {
+                what: Selector::Target(0),
+                keyword: Keyword::Haste,
+                duration: Duration::Permanent,
+            },
+            Effect::DelayUntil {
+                kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                body: Box::new(Effect::Move {
+                    // CR 400.7 — one that left the battlefield is a new object: it stays.
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::Target(0)),
+                        filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
-                    Effect::GrantKeyword {
-                        what: Selector::Target(0),
-                        keyword: Keyword::Haste,
-                        duration: Duration::EndOfTurn,
-                    },
-                    Effect::DelayUntil {
-                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
-                        body: Box::new(Effect::Move {
-                            // CR 400.7 — one that left the battlefield is a new object: it stays.
-                            what: Selector::MatchingAmong {
-                                inner: std::sync::Arc::new(Selector::Target(0)),
-                                filter: crate::card::SelectionRequirement::OnBattlefield,
-                            },
-                            to: ZoneDest::Exile,
-                        }),
-                    },
-                ])),
-                else_: Box::new(Effect::Noop),
+                    to: ZoneDest::Exile,
+                }),
             },
         ]),
         ..Default::default()

@@ -792,17 +792,21 @@ pub fn zombie_trailblazer() -> CardDefinition {
 }
 
 /// Shambling Swarm — {1}{B}{B}{B} 3/3 whose death spreads three -1/-1
-/// counters that wear off at end of turn.
+/// counters that wear off at the next end step.
 pub fn shambling_swarm() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: Effect::DistributeCounters {
+            effect: Effect::Seq(vec![
+                Effect::NoteCountersBefore { kind: CounterType::MinusOneMinusOne },
+                Effect::DistributeCounters {
                 total: Value::Const(3),
                 counter: CounterType::MinusOneMinusOne,
                 filter: R::Creature,
                 max_targets: 3,
-            },
+                },
+                Effect::RemoveNewCountersAtNextEndStep { kind: CounterType::MinusOneMinusOne },
+            ]),
         }],
         ..creature("Shambling Swarm", cost(&[generic(1), b(), b(), b()]), vec![CreatureType::Horror], 3, 3)
     }
@@ -1090,7 +1094,7 @@ pub fn false_memories() -> CardDefinition {
                     },
                     filter: None,
                     count: Value::Const(7),
-                    up_to: true,
+                    up_to: false,
                     to: ZoneDest::Exile,
                 }),
             },

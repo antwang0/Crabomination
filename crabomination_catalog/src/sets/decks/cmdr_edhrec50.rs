@@ -108,8 +108,7 @@ pub fn fblthp_impossibly_lost() -> CardDefinition {
 }
 
 /// Fblthp, Knows the Way — {X}{G}{G} legendary */2 Homunculus Scout; domain
-/// power. Enters: up to X basic land cards to hand (the "different names"
-/// rider isn't enforced — `SearchUpToN`).
+/// power. Enters: up to X basic land cards with different names to hand.
 pub fn fblthp_knows_the_way() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {

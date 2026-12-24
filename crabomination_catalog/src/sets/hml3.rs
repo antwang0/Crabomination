@@ -413,7 +413,7 @@ pub fn rysorian_badger() -> CardDefinition {
                 Effect::ApplyToTargets {
                     max_targets: 2,
                     min_targets: 0,
-                    filter: R::Creature.and(R::InOpponentGraveyard),
+                    filter: R::Creature.and(R::InGraveyard).and(R::OwnedByDefendingPlayer),
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Exile,

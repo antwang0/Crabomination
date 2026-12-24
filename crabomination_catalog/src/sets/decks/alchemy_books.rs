@@ -288,6 +288,11 @@ pub(super) const DARIGAAZ: &[&str] = &[
     "Thunderbreak Regent",
 ];
 
+pub(super) const TOME_OF_THE_INFINITE: &[&str] = &[
+    "Assault Strobe", "Dark Ritual", "Duress", "Fog", "Force Spike", "Giant Growth", "Lightning Bolt", "Light of Hope",
+    "Ponder", "Swords to Plowshares",
+];
+
 pub(super) const LOOSE_IN_THE_PARK: &[&str] = &[
     "Bristling Boar", "Enraged Ceratok", "Exuberant Wolfbear", "Gaea's Protector", "Master Symmetrist",
     "Ornery Dilophosaur", "Overgrown Armasaur", "Predatory Wurm", "Prized Unicorn", "Sabertooth Mauler",

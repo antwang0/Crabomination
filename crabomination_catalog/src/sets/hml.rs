@@ -713,7 +713,7 @@ pub fn evaporate() -> CardDefinition {
     )
 }
 
-/// Forget — two off the top of their hand, two back.
+/// Forget — two off the top of their hand, and as many back.
 pub fn forget() -> CardDefinition {
     sorcery(
         "Forget",
@@ -726,7 +726,7 @@ pub fn forget() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::Const(2),
+                amount: Value::CardsDiscardedThisEffect,
             },
         ]),
     )

@@ -172,7 +172,7 @@ pub fn aragorn_king_of_gondor() -> CardDefinition {
                 Effect::ApplyToTargets {
                     max_targets: 1,
                     min_targets: 0,
-                    filter: R::Creature.and(R::ControlledByOpponent),
+                    filter: R::Creature,
                     effect: Box::new(Effect::GrantKeyword {
                         what: Selector::Target(0),
                         keyword: Keyword::CantBlock,

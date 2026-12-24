@@ -3334,8 +3334,7 @@ pub fn welcome_to() -> CardDefinition {
 /// artifact creatures and/or Vehicles you control: create Mechtitan, a
 /// legendary all-colors 10/10 Construct with flying, vigilance, trample,
 /// lifelink and haste; when it leaves, the others return tapped under their
-/// owners' control (the Core stays exiled). The four are exiled as the ability
-/// resolves, gated on four being there (INCOMPLETE_CARDS).
+/// owners' control (the Core stays exiled).
 pub fn mechtitan_core() -> CardDefinition {
     use crate::card::ArtifactSubtype;
     let fuel = || R::Artifact.and(R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)))
@@ -3363,24 +3362,8 @@ pub fn mechtitan_core() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(5)]),
             exile_self_cost: true,
-            condition: Some(Predicate::ValueAtLeast(
-                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(fuel()))),
-                Value::Const(4),
-            )),
+            exile_permanent_cost: Some((fuel(), 4)),
             effect: Effect::Seq(vec![
-                // The four are the activator's pick (chosen on resolution; the
-                // printed cost is approximated by the `condition`).
-                crate::effect::shortcut::choose_some_then(
-                    Selector::EachPermanent(
-                        R::Artifact
-                            .and(R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)))
-                            .and(R::ControlledByYou),
-                    ),
-                    PlayerRef::You,
-                    Value::Const(4),
-                    false,
-                    Effect::ExileLinked { what: crate::effect::shortcut::chosen_one() },
-                ),
                 Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(mechtitan) },
                 Effect::WhenLastCreatedTokenLeaves {
                     body: Box::new(Effect::Move {

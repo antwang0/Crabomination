@@ -1265,7 +1265,10 @@ pub fn kitsune_palliator() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::PreventNextDamage {
-                target: Selector::EachPermanent(R::Creature),
+                target: Selector::Both(
+                    std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
+                    std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)),
+                ),
                 amount: Value::ONE,
             },
             ..Default::default()

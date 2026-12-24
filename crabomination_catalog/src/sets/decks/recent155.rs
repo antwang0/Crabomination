@@ -6,7 +6,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R,
     Selector, Subtypes, Value,
 };
-use crate::effect::shortcut::{etb, investigate, on_you_attack, target_filtered};
+use crate::effect::shortcut::{etb, investigate, target_filtered};
 use crate::effect::{Duration, Effect, PlayerRef, Predicate, ZoneDest};
 use crate::mana::{b, cost, generic, u, w};
 
@@ -53,7 +53,7 @@ pub fn benthic_criminologists() -> CardDefinition {
         },
         power: 4,
         toughness: 5,
-        triggered_abilities: vec![etb(may_sac_draw()), on_you_attack(may_sac_draw())],
+        triggered_abilities: vec![etb(may_sac_draw()), crate::effect::shortcut::on_attack(may_sac_draw())],
         ..Default::default()
     }
 }

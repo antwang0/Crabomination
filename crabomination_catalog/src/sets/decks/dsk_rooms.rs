@@ -163,7 +163,7 @@ fn toy_token() -> TokenDefinition {
 }
 
 /// Dollmaker's Shop // Porcelain Gallery — {1}{W} // {4}{W}{W}. The Shop mints
-/// a Toy on each non-Toy attack; the Gallery rewrites your team's base P/T.
+/// a Toy for each player non-Toys attack; the Gallery rewrites your team's base P/T.
 pub fn dollmakers_shop_porcelain_gallery() -> CardDefinition {
     room(
         "Dollmaker's Shop // Porcelain Gallery",
@@ -172,11 +172,13 @@ pub fn dollmakers_shop_porcelain_gallery() -> CardDefinition {
             name: "Dollmaker's Shop".into(),
             cost: cost(&[generic(1), w()]),
             triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
-                    Predicate::AttackedWithCreatureMatching {
-                        who: PlayerRef::You,
-                        filter: R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Toy))),
-                    },
+                event: EventSpec::new(EventKind::Attacks, EventScope::YouAttackedPlayer).with_filter(
+                    Predicate::SelectorExists(Selector::EachPermanent(
+                        R::Creature
+                            .and(R::ControlledByYou)
+                            .and(R::IsAttackingTriggerPlayer)
+                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Toy)))),
+                    )),
                 ),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,

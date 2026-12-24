@@ -490,7 +490,7 @@ pub fn feed_the_clan() -> CardDefinition {
 }
 
 /// Silverflame Ritual — {3}{W} Sorcery. Put a +1/+1 counter on each creature
-/// you control. (Printed Adamant vigilance rider omitted.)
+/// you control. Adamant: they gain vigilance until end of turn.
 pub fn silverflame_ritual() -> CardDefinition {
     CardDefinition {
         name: "Silverflame Ritual",
@@ -502,9 +502,6 @@ pub fn silverflame_ritual() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(1),
             },
-            // CR 702.137 — Adamant. Slaying Fire and Searing Barrage already
-            // read the per-colour payment this way; this card's half was the
-            // one missing.
             Effect::If {
                 cond: crate::card::Predicate::ManaSpentOfColorAtLeast {
                     color: crate::mana::Color::White,

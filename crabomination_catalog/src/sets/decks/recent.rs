@@ -6735,8 +6735,8 @@ pub fn stormcatch_mentor() -> CardDefinition {
 }
 
 /// Gurmag Drowner — {3}{U} 2/4 Snake Wizard. Exploit; when it exploits a
-/// creature, look at the top four cards, put one into your hand, the rest on
-/// the bottom.
+/// creature, look at the top four cards, put one into your hand, the rest into
+/// your graveyard.
 pub fn gurmag_drowner() -> CardDefinition {
     CardDefinition {
         name: "Gurmag Drowner",
@@ -6751,6 +6751,7 @@ pub fn gurmag_drowner() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::exploit(Effect::LookPickToHand(Box::new(LookPick {
             who: PlayerRef::You,
             count: Value::Const(4),
+            rest_to_graveyard: true,
     ..Default::default()
 })))],
         ..Default::default()
@@ -12004,8 +12005,7 @@ pub fn geralf_visionary_stitcher() -> CardDefinition {
 
 /// Wickerwing Effigy — {3} 1/4 Artifact Creature — Scarecrow. Defender. You
 /// may look at the top card of your library any time; you may cast creature spells
-/// from the top of your library. (The "cast creature becomes a 1/1 flying Bird"
-/// rider is omitted.)
+/// from the top of your library, and each is a black 1/1 flying Bird besides.
 pub fn wickerwing_effigy() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     CardDefinition {
@@ -12019,6 +12019,20 @@ pub fn wickerwing_effigy() -> CardDefinition {
         power: 1,
         toughness: 4,
         keywords: vec![Keyword::Defender],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
+                Predicate::CastSpellMatches(SelectionRequirement::Creature),
+                Predicate::CastSpellFromLibrary,
+            ])),
+            effect: Effect::SpellBecomesCreature {
+                what: Selector::TriggerSource,
+                colors: vec![crate::mana::Color::Black],
+                creature_types: vec![CreatureType::Bird],
+                keywords: vec![Keyword::Flying],
+                power: 1,
+                toughness: 1,
+            },
+        }],
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",

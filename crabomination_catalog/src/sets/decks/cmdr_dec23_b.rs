@@ -5503,13 +5503,13 @@ pub fn specters_shriek() -> CardDefinition {
         cost(&[b()]),
         CardType::Sorcery,
         on_target_opponent(seq(vec![
-            Effect::ExileChosenFromHand {
+            Effect::MayPickFromHand { body: Box::new(Effect::ExileChosenFromHand {
                 from: player(PlayerRef::Target(0)),
                 count: n(1),
                 filter: R::Nonland,
                 link_to_source: false,
                 face_down: false,
-            },
+            }) },
             when(
                 Predicate::SelectorExists(Selector::ExiledThisResolution {
                     filter: color(Color::Black).negate(),
