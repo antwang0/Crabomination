@@ -305,6 +305,8 @@ mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
 mod library_top_alt;
 mod live_mana;
+/// What a seat could really pay toward an amount asked as something resolves.
+mod most_payable;
 mod live_pt;
 mod pt_sources;
 pub use pt_sources::PtShare;
@@ -11120,10 +11122,19 @@ impl GameState {
         if tax == 0 {
             return true;
         }
-        if self.players[seat].mana_pool.total() < tax {
+        // A special action, taken any time the player has priority (its ruling):
+        // a pod seat's search is the player saying they paid in time.
+        let paid = if self.commander_game() {
+            self.try_pay_with_auto_tap_queued(seat, &crate::mana::cost(&[crate::mana::generic(tax)])).is_ok()
+        } else {
+            self.players[seat].mana_pool.total() >= tax && {
+                self.players[seat].mana_pool.spend_generic(tax);
+                true
+            }
+        };
+        if !paid {
             return false;
         }
-        self.players[seat].mana_pool.spend_generic(tax);
         self.search_tax_paid_this_turn.push(seat);
         true
     }
