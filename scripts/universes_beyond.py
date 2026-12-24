@@ -58,6 +58,15 @@ def is_renamed(printing: dict) -> bool:
     return printing["set"] == "om1" and any(face.get("printed_name") for face in faces)
 
 
+def only_beyond(cards) -> set[str]:
+    """The sets, of (set, is marked) pairs, with nothing else. A few cards in
+    them aren't marked."""
+    marked = collections.defaultdict(list)
+    for code, beyond in cards:
+        marked[code].append(beyond)
+    return {code for code, all_of in marked.items() if sum(all_of) > 0.9 * len(all_of)}
+
+
 def names(cards: set[str], split: set[str]) -> list[str]:
     """What the game may call them: by the front face, `split` ones also by
     both, and some without their accents."""
@@ -78,11 +87,7 @@ def main() -> None:
                 if not {card["layout"], card["set_type"]} & NOT_CARDS and not is_renamed(card)
             ]
     split = {name for name, layout, _, _ in printings if layout == "split"}
-    # A few in the sets with nothing else aren't marked.
-    marked = collections.defaultdict(list)
-    for *_, code, beyond in printings:
-        marked[code].append(beyond)
-    all_beyond = {code for code, cards in marked.items() if sum(cards) > 0.9 * len(cards)}
+    all_beyond = only_beyond((code, beyond) for *_, code, beyond in printings)
     print("nothing else in", *sorted(all_beyond))
     # By name: in Magic's own world, and in another.
     cards = {False: set(), True: set()}

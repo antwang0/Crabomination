@@ -62,6 +62,8 @@ pub mod choose;
 pub mod choose;
 #[cfg(not(target_arch = "wasm32"))]
 mod embedded_assets;
+#[cfg(not(target_arch = "wasm32"))]
+mod full_art;
 mod synthesized_cards;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -177,33 +179,45 @@ fn load_unavailable(cards_dir: &Path) -> std::collections::HashSet<String> {
 #[cfg(not(target_arch = "wasm32"))]
 const OWN_ART_MARKER: &str = ".without_universes_beyond";
 
+/// Marks when it began to show full art ([`full_art`]).
+#[cfg(not(target_arch = "wasm32"))]
+const FULL_ART_MARKER: &str = ".full_art";
+
 /// The pictures an asset dir has.
 #[cfg(not(target_arch = "wasm32"))]
 struct Stored<'a> {
     cards_dir: &'a Path,
     /// Those before then may be a card's Universes Beyond printing although it
     /// has others.
-    since: Option<std::time::SystemTime>,
+    own_since: Option<std::time::SystemTime>,
+    /// Those before then don't show a card's full art printing.
+    full_since: Option<std::time::SystemTime>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl<'a> Stored<'a> {
     /// Of `cards_dir`, which is marked the first time.
     fn open(cards_dir: &'a Path) -> Self {
-        let marker = cards_dir.join(OWN_ART_MARKER);
-        if !marker.exists() {
-            let _ = fs::write(&marker, "Older pictures are fetched again if the card has Universes Beyond printings.\n");
+        let since = |marker: &str, about: &str| {
+            let marker = cards_dir.join(marker);
+            if !marker.exists() {
+                let _ = fs::write(&marker, about);
+            }
+            marker.metadata().and_then(|m| m.modified()).ok()
+        };
+        Self {
+            cards_dir,
+            own_since: since(OWN_ART_MARKER, "Older pictures are fetched again if the card has Universes Beyond printings.\n"),
+            full_since: since(FULL_ART_MARKER, "Older pictures are fetched again if the card has a full art printing.\n"),
         }
-        let since = marker.metadata().and_then(|m| m.modified()).ok();
-        Self { cards_dir, since }
     }
 
     /// Whether there is one of `spec` that will do. One that won't stays
     /// until there is another.
     fn has(&self, spec: &CardImage) -> bool {
         let Ok(file) = self.cards_dir.join(spec.filename()).metadata() else { return false };
-        let old = || self.since.is_some_and(|since| file.modified().is_ok_and(|at| at < since));
-        !(spec.has_crossover() && old())
+        let before = |then: Option<std::time::SystemTime>| then.is_some_and(|then| file.modified().is_ok_and(|at| at < then));
+        !(before(self.own_since) && spec.has_crossover() || before(self.full_since) && full_art::url(spec).is_some())
     }
 }
 
@@ -461,7 +475,7 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
                 let file = next_request();
                 let Some(spec) = needed(&file) else { continue };
                 if !bulk_started.load(Ordering::Relaxed)
-                    && queued_requests().iter().filter(|f| needed(f).is_some()).count() + 1 >= BULK_THRESHOLD
+                    && queued_requests().iter().filter_map(&needed).filter(|spec| looked_up(spec)).count() >= BULK_THRESHOLD
                     && !bulk_started.swap(true, Ordering::Relaxed)
                 {
                     // Loaded beside the workers, which carry on by lookup.
@@ -610,9 +624,10 @@ pub fn ensure_card_images_with_progress(
 
     // A large fill resolves image URLs from the bulk file; without it every
     // card takes the per-card lookup, which is slow but within the limits.
-    let bulk = (pending.len() >= BULK_THRESHOLD)
+    let lookups = pending.iter().filter(|spec| looked_up(spec)).count();
+    let bulk = (lookups >= BULK_THRESHOLD)
         .then(|| {
-            println!("Resolving {} card images from Scryfall's bulk card file...", pending.len());
+            println!("Resolving {lookups} card images from Scryfall's bulk card file...");
             BulkIndex::download()
                 .inspect_err(|e| eprintln!("  bulk card file unavailable ({e}); looking cards up one at a time"))
                 .ok()
@@ -1029,6 +1044,12 @@ impl BulkIndex {
     }
 }
 
+/// Whether the bulk file helps to find it: a card whose address isn't known.
+#[cfg(not(target_arch = "wasm32"))]
+fn looked_up(spec: &CardImage) -> bool {
+    !matches!(spec, CardImage::Token { .. }) && full_art::url(spec).is_none()
+}
+
 /// The image's bytes, and for a token the [`TokenArtFace`] of the printing
 /// they show (saved beside it, [`token_face_path`]).
 #[cfg(not(target_arch = "wasm32"))]
@@ -1037,6 +1058,14 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
         CardImage::Token { name } => return download_token_image(name).map(|(bytes, face)| (bytes, Some(face))),
         CardImage::Front(name) | CardImage::MdfcBack { front: name, .. } => scryfall_lookup_name(name),
     };
+    if let Some(url) = full_art::url(spec) {
+        match scryfall_get_bytes(&url) {
+            Ok(bytes) => return Ok((as_jpeg(bytes).map_err(LookupError::Other)?, None)),
+            // The list is of another day: as if it weren't in it.
+            Err(LookupError::NotFound | LookupError::Unavailable) => {}
+            Err(e) => return Err(e),
+        }
+    }
     let mut images = match bulk.and_then(|b| b.images(spec)).filter(|images| images.url(spec).is_some()) {
         Some(images) => images.clone(),
         None => match try_lookup("exact", name) {
@@ -1726,24 +1755,35 @@ mod tests {
     }
 
     /// The pictures from before are fetched again where they may be another
-    /// world's, and kept until there is a new one.
+    /// world's or aren't the full art ones, and kept until there is a new one.
     #[test]
-    fn art_from_before_is_replaced_where_it_may_be_beyond() {
-        let cards = std::env::temp_dir().join(format!("crab-scryfall-beyond-{}", std::process::id()));
+    fn art_from_before_is_replaced_where_there_is_better() {
+        let cards = std::env::temp_dir().join(format!("crab-art-before-{}", std::process::id()));
         let _ = fs::remove_dir_all(&cards);
         fs::create_dir_all(&cards).unwrap();
-        let [shock, ring, bird] = [CardImage::Front("Shock (Modern)"), CardImage::Front("The One Ring"), CardImage::Token { name: "Bird" }];
-        let save = |spec: &CardImage, age: u64| {
-            let file = fs::File::create(cards.join(spec.filename())).unwrap();
+        // One in another world as well, one that has full art, one with
+        // neither.
+        let all = ["Access Tunnel", "The One Ring", "Balduvian Bears"].map(CardImage::Front);
+        let [tunnel, ring, _] = &all;
+        let bird = CardImage::Token { name: "Bird" };
+        let save = |file: &str, age: u64| {
+            let file = fs::File::create(cards.join(file)).unwrap();
             file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
         };
-        for spec in [&shock, &ring, &bird] {
-            save(spec, 60);
+        for spec in all.iter().chain([&bird]) {
+            save(&spec.filename(), 60);
         }
-        let has = |spec| Stored::open(&cards).has(spec);
-        assert_eq!([&shock, &ring, &bird].map(has), [false, true, false]);
-        save(&shock, 0);
-        assert_eq!([&shock, &bird].map(has), [true, false], "also the next time");
+        let has = |spec: &CardImage| Stored::open(&cards).has(spec);
+        // Without Universes Beyond since longer ago.
+        save(OWN_ART_MARKER, 90);
+        assert_eq!(all.each_ref().map(has), [true, false, true]);
+        assert!(has(&bird));
+        fs::remove_file(cards.join(OWN_ART_MARKER)).unwrap();
+        assert_eq!(all.each_ref().map(has), [false, false, true]);
+        assert!(!has(&bird));
+        save(&tunnel.filename(), 0);
+        save(&ring.filename(), 0);
+        assert_eq!(all.each_ref().map(has), [true; 3], "also the next time");
         assert!(!has(&CardImage::Front("Forest")), "there is none");
         let _ = fs::remove_dir_all(&cards);
     }

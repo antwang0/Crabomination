@@ -11,6 +11,7 @@
 use bevy::prelude::*;
 use std::sync::{Arc, OnceLock};
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::install::{DOWNLOADED, VERSION};
 
 /// Whoever opens this gets the newest version there is.
