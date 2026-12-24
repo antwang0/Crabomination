@@ -3758,10 +3758,9 @@ fn static_trigger_extra_fires(
     }) {
         return 0;
     }
-    // A source off the battlefield counts against the
-    // `DoubleControllerTriggersMatching` filters only: a permanent that has
-    // just left, by last known information (CR 603.10a), and a spell its
-    // controller cast where the doubler says "spell" (Echoes of Eternity).
+    // A source off the battlefield: a permanent that has just left, by last
+    // known information (CR 603.10a), or a spell its controller cast where the
+    // doubler says "spell" (Echoes of Eternity).
     if state.battlefield_find(source).is_none() {
         let cast_by_controller = state.stack.iter().any(|si| {
             matches!(si, crate::game::types::StackItem::Spell { card, caster, .. }
@@ -3781,21 +3780,14 @@ fn static_trigger_extra_fires(
             .flat_map(|c| {
                 c.definition.static_abilities.iter().filter_map(move |sa| state.active_static(&sa.effect, c).map(|e| (c.id, e)))
             })
-            .filter(|(id, effect)| match effect {
-                StaticEffect::DoubleControllerTriggersMatching { filter, include_spells } => match lki {
-                    Some(snapshot) if !cast_by_controller => {
-                        state.evaluate_requirement_on_card(filter, snapshot, controller)
-                    }
-                    _ => {
-                        *include_spells
-                            && state.evaluate_requirement_static(
-                                filter,
-                                &Target::Permanent(source),
-                                controller,
-                                Some(*id),
-                            )
-                    }
-                },
+            .filter(|(id, effect)| match (effect, lki) {
+                (_, Some(snapshot)) if !cast_by_controller => {
+                    state.doubles_triggers_of_card(effect, *id, snapshot, controller)
+                }
+                (StaticEffect::DoubleControllerTriggersMatching { filter, include_spells }, _) => {
+                    *include_spells
+                        && state.evaluate_requirement_static(filter, &Target::Permanent(source), controller, Some(*id))
+                }
                 _ => false,
             })
             .count();

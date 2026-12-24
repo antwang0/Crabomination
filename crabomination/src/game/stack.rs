@@ -8689,6 +8689,8 @@ impl GameState {
             dead.retain(|&id| lethal_toughness(self, id) || !self.shed_counters_instead_of_destroyed(id));
         }
         self.death_governors_last(&mut dead, |&id| Some(id));
+        // This sweep is an event of its own (CR 704.3).
+        clear_scratch!(self.departed_doublers);
         for id in dead {
             // CR 701.15 — regeneration shields replace destruction by
             // *damage* (lethal damage / deathtouch), but never destruction
@@ -8921,7 +8923,7 @@ impl GameState {
                 }
                 // Drivnod / Echoes of Eternity: the same extra fires the
                 // destroy funnel pays (CR 603.2d).
-                let fires = self.self_death_trigger_fires(controller, source, true);
+                let fires = self.self_death_trigger_fires(controller, source, id, true);
                 for effect in std::iter::repeat_n(effect, fires) {
                     // CR 603.3d — a prompting seat names its own targets: outside
                     // a resolution the trigger goes through the queue that asks
@@ -9637,6 +9639,7 @@ impl GameState {
         // Chosen) are abilities too, on a card that may have no statics.
         let own_flags_live = !self.lost_all_abilities(id);
         self.note_target_lki(id);
+        self.note_departing_doubler(id);
         self.forget_host_if_stripped(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
@@ -10599,7 +10602,7 @@ impl GameState {
             // so it fires an additional time per Drivnod its controller runs.
             // Echoes of Eternity — a colorless permanent's trigger, read by
             // its death snapshot (CR 603.10a), fires an additional time too.
-            let fires = self.self_death_trigger_fires(controller, source, dying_creature_controller.is_some());
+            let fires = self.self_death_trigger_fires(controller, source, id, dying_creature_controller.is_some());
             // `repeat_n` yields the original last, so the ordinary board — no
             // Drivnod, `fires == 1` — pays no clone at all (PERF `(-361)`).
             // The target is still picked per fire: the stack grows between

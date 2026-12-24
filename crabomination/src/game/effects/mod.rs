@@ -6439,7 +6439,7 @@ impl GameState {
                     let before = events.len();
                     self.run_effect(step, ctx, events)?;
                     if idx + 1 < steps.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // A child effect signalled suspension — append the rest of
                     // this Seq after whatever remaining effects it already
@@ -8316,7 +8316,7 @@ impl GameState {
                         self.run_effect(m, ctx, events)?;
                     }
                     if k + 1 < run.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -8390,7 +8390,7 @@ impl GameState {
                     let before = events.len();
                     self.run_effect(m, ctx, events)?;
                     if k + 1 < run.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -8504,7 +8504,7 @@ impl GameState {
                         self.run_effect(m, ctx, events)?;
                     }
                     if k + 1 < run.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — a mode that asks (a discard, a sacrifice, a
                     // search) suspends, and the modes after it were dropped.
@@ -8555,7 +8555,7 @@ impl GameState {
                         self.run_effect(&m.effect, ctx, events)?;
                     }
                     if k + 1 < chosen.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -8616,7 +8616,7 @@ impl GameState {
                         self.run_effect(m, ctx, events)?;
                     }
                     if k + 1 < chosen.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {

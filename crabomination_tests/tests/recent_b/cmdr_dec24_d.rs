@@ -97,3 +97,121 @@ fn a_pod_seat_pays_leonin_arbiter_off_its_lands() {
     assert!(lands.iter().all(|&l| tapped(&g, l)), "the {{2}} is paid");
     assert_eq!(named(&g, "Forest"), 1);
 }
+
+/// CR 603.2d / 603.10a — "a triggered ability of a [Shaman / Ally / legendary
+/// creature / permanent] you control triggers an additional time" looks back at a
+/// permanent that died, so its own dies trigger is doubled too.
+#[test]
+fn cr_603_10a_a_doubler_reads_a_permanent_that_just_died() {
+    use crabomination::card::{CreatureType, StaticAbility, Supertype};
+    use crabomination::effect::StaticEffect;
+    let realm = || crabomination::card::CardDefinition {
+        static_abilities: vec![StaticAbility { description: "", effect: StaticEffect::DoubleControllerPermanentTriggers }],
+        ..catalog::sol_ring()
+    };
+    for (doubler, twice) in [
+        (catalog::harmonic_prodigy(), true),
+        (catalog::katara_the_fearless(), true),
+        (catalog::annie_joins_up(), true),
+        (realm(), true),
+        (catalog::sol_ring(), false),
+    ] {
+        let name = doubler.name;
+        let mut g = edh(2);
+        ready(&mut g, 0, doubler);
+        let mut traveler = catalog::doomed_traveler();
+        traveler.subtypes.creature_types = vec![CreatureType::Shaman, CreatureType::Ally];
+        traveler.supertypes = vec![Supertype::Legendary];
+        let id = ready(&mut g, 0, traveler);
+        destroy(&mut g, id);
+        assert_eq!(tokens(&g, 0).len(), 1 + usize::from(twice), "{name}");
+    }
+}
+
+/// Teysa Karlov's and Drivnod's rulings (2019-01-25, 2023-02-04), CR 603.10a: a
+/// creature dying at the same time as the doubler has its own dies trigger
+/// doubled, whichever of them the engine moves first.
+#[test]
+fn cr_603_10a_a_doubler_that_dies_with_a_creature_doubles_its_trigger() {
+    use crabomination::card::{CreatureType, Supertype};
+    for doubler in [catalog::teysa_karlov, catalog::drivnod_carnage_dominus, catalog::harmonic_prodigy, catalog::katara_the_fearless, catalog::gandalf_the_white] {
+        for doubler_first in [true, false] {
+            let name = doubler().name;
+            let mut g = edh(2);
+            let mut traveler = catalog::doomed_traveler();
+            traveler.subtypes.creature_types = vec![CreatureType::Shaman, CreatureType::Ally];
+            traveler.supertypes = vec![Supertype::Legendary];
+            if doubler_first {
+                ready(&mut g, 0, doubler());
+                ready(&mut g, 0, traveler);
+            } else {
+                ready(&mut g, 0, traveler);
+                ready(&mut g, 0, doubler());
+            }
+            cast(&mut g, catalog::day_of_judgment(), &[]);
+            assert_eq!(tokens(&g, 0).len(), 2, "{name}, first: {doubler_first}");
+        }
+    }
+}
+
+/// "Including Teysa itself dying": Skullclamp on a dying Teysa draws four, and a
+/// creature that dies later, in the next step, has no Teysa.
+#[test]
+fn cr_603_10a_a_doubler_doubles_the_trigger_of_its_own_death_and_no_later_one() {
+    let mut g = edh(2);
+    let teysa = ready(&mut g, 0, catalog::teysa_karlov());
+    let clamp = ready(&mut g, 0, catalog::skullclamp());
+    g.battlefield_find_mut(clamp).unwrap().attached_to = Some(teysa);
+    let traveler = ready(&mut g, 0, catalog::doomed_traveler());
+    let before = g.players[0].hand.len();
+    destroy(&mut g, teysa);
+    assert_eq!(g.players[0].hand.len(), before + 4);
+    destroy(&mut g, traveler);
+    assert_eq!(tokens(&g, 0).len(), 1);
+}
+
+/// CR 603.2d / 614.12 — what doubles or stops enters triggers and enters at the
+/// same time as a permanent governs that permanent's trigger, whichever the engine
+/// puts down first (Yarok 2019-07-12, Panharmonicon 2021-03-19, Hushwing Gryff
+/// 2014-07-18, Torpor Orb 2024-04-12, Elesh Norn 2023-02-04).
+#[test]
+fn cr_603_2d_an_entry_governor_that_enters_with_a_permanent_counts() {
+    // (governor, its owner, draws).
+    for (governor, seat, draws) in [
+        (catalog::yarok_the_desecrated(), 0, 2),
+        (catalog::elesh_norn_mother_of_machines(), 0, 2),
+        (catalog::elesh_norn_mother_of_machines(), 1, 0),
+        (catalog::hushbringer(), 1, 0),
+        (catalog::hushwing_gryff(), 0, 0),
+        (catalog::grizzly_bears(), 0, 1),
+    ] {
+        for first in [true, false] {
+            let name = governor.name;
+            let mut g = edh(2);
+            if first {
+                bury(&mut g, seat, governor.clone());
+                bury(&mut g, 0, catalog::elvish_visionary());
+            } else {
+                bury(&mut g, 0, catalog::elvish_visionary());
+                bury(&mut g, seat, governor.clone());
+            }
+            cast(&mut g, catalog::living_death(), &[]);
+            assert_eq!(cards(&g, 0), draws, "{name} of seat {seat}, first: {first}");
+        }
+    }
+    for (governor, draws) in [(catalog::panharmonicon(), 2), (catalog::torpor_orb(), 1)] {
+        for first in [true, false] {
+            let name = governor.name;
+            let mut g = edh(2);
+            let mut both = [governor.clone(), catalog::ichor_wellspring()];
+            if !first {
+                both.reverse();
+            }
+            for card in both {
+                bury(&mut g, 0, card);
+            }
+            cast(&mut g, catalog::open_the_vaults(), &[]);
+            assert_eq!(cards(&g, 0), draws, "{name}, first: {first}");
+        }
+    }
+}

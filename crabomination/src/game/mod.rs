@@ -2677,6 +2677,11 @@ pub struct ResolutionScratch {
     /// written only inside one.
     #[serde(skip)]
     pub(crate) exile_batch: Option<Vec<CardInstance>>,
+    /// CR 603.10a — "triggers an additional time" permanents that died in this
+    /// step (snapshots): they still count for what died with them
+    /// (`simultaneous_deaths.rs`). Written only as one dies.
+    #[serde(skip)]
+    pub(crate) departed_doublers: Vec<CardInstance>,
     /// Cards surveils left on top within the current resolution
     /// (`Value::SurveilKeptOnTopThisEffect`). Here rather than on
     /// `GameState`, whose size is capped (`cow::tests::game_state_stays_small`);
@@ -27737,10 +27742,13 @@ impl GameState {
     /// How many times a dying permanent's own collected death trigger fires —
     /// `1` plus Katara-style ally doublers, plus Drivnod-style death doublers
     /// for a creature's death. Both death funnels read this one sum.
-    pub(crate) fn self_death_trigger_fires(&self, controller: usize, source: CardId, creature: bool) -> usize {
+    /// `source` is the dead `died`, or the Equipment whose "equipped creature
+    /// dies" it is.
+    pub(crate) fn self_death_trigger_fires(&self, controller: usize, source: CardId, died: CardId, creature: bool) -> usize {
         1 + crate::game::actions::ally_trigger_extra_fires(self, controller, source)
             + if creature { self.death_trigger_extra_fires(controller, source) } else { 0 }
-            + self.leave_trigger_extra_fires(controller, source)
+            + self.leave_trigger_extra_fires(controller, died)
+            + self.departed_doubler_extra_fires(source, died, creature)
     }
 
     /// Gandalf the White — extra fires for a trigger of `controller`'s that
@@ -28160,6 +28168,7 @@ impl GameState {
             && !self.died_card_snapshots.is_empty()
         {
             self.died_card_snapshots.clear();
+            clear_scratch!(self.departed_doublers);
         }
     }
 
