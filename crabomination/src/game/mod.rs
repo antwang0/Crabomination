@@ -21945,6 +21945,7 @@ impl GameState {
         let mut events = vec![GameEvent::PlayerConceded { player: seat }];
         // CR 800.4a — the conceding player's objects leave with them. SBAs
         // skip already-eliminated seats, so this won't fire for them there.
+        let leaving = self.offered_cards_of(seat);
         self.stamp_departures(&[seat]);
         self.objects_leave_with_player(seat, &mut events);
         // CR 104.2a — the last opponent leaving wins the game for the player
@@ -21953,6 +21954,7 @@ impl GameState {
         self.settle_game_over_if_decided(&mut events);
         if self.game_over.is_none() {
             self.check_state_based_actions_into(&mut events);
+            self.withdraw_departed_options(&leaving, &mut events);
         }
         // The leave (and anything the sweep did) triggers like any other
         // event — the server hands these straight to the wire.
@@ -31796,7 +31798,7 @@ impl GameState {
                 }
                 Ok(events)
             }
-            PendingEffectState::SacrificePending { player } => {
+            PendingEffectState::SacrificePending { player, none_left } => {
                 // CR 701.16 — the player chose which permanent(s) to sacrifice.
                 // A single sacrifice comes back as a `Target` (in-scene cursor);
                 // a multi-sacrifice as `Cards` (the ChooseCards modal).
@@ -31808,7 +31810,7 @@ impl GameState {
                 // Trust the option list that was posed (built from the legal
                 // candidates), but guard against stale/hostile ids: each must
                 // still be a permanent the sacrificing player controls.
-                if ids.is_empty()
+                if ids.is_empty() && !none_left
                     || !ids.iter().all(|id| {
                         self.battlefield_find(*id).is_some_and(|c| c.controller == player)
                     })

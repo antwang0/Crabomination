@@ -187,7 +187,7 @@ fn the_grazer_scars() {
     }
 }
 
-// ── `decks::alchemy_k` ─────────────────────────────────────
+// ── `decks::alchemy_o` ─────────────────────────────────────
 
 fn size(g: &GameState, id: crabomination::card::CardId) -> (i32, i32) {
     let d = &g.find_card_anywhere(id).unwrap().definition;

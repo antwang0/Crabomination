@@ -27220,7 +27220,7 @@ impl GameState {
                         self.sacrifice_together(doomed, ctx, events);
                         self.suspend_signal = Some(Box::new((
                             decision,
-                            PendingEffectState::SacrificePending { player: p },
+                            PendingEffectState::SacrificePending { player: p, none_left: false },
                             rest,
                         )));
                         return Ok(());
@@ -27747,7 +27747,7 @@ impl GameState {
                     };
                     self.suspend_signal = Some(Box::new((
                         decision,
-                        PendingEffectState::SacrificePending { player: p },
+                        PendingEffectState::SacrificePending { player: p, none_left: false },
                         Effect::Noop,
                     )));
                     return Ok(());
