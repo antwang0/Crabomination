@@ -587,6 +587,27 @@ and a Modern match whose host closed the game in game one and again before game 
   the other half.
 - ⏳ The odds know neither who plays nor who goes first.
 
+## Full art by default (2026-12-24) — shipped, with residuals
+
+`crabomination_art/src/full_art.rs` and `full_art.txt`, `scripts/full_art.py`. Seen
+under Xvfb on a new install (69 pictures, none refused) and on an old one, whose
+pictures were replaced once.
+
+- ✅ **6,316 cards look like their full art printing**: borderless and full art, a
+  set's own frames, Secret Lair's borderless ones, or art to the left and right
+  edges, in that order. The other 29,000 have none. Contact sheets of about 100
+  settled what is left out, since the first rule took jokes and posters nobody can
+  read: Secret Lair's joke set and full art ones, film posters, newspaper and
+  "wanted" frames, numbered copies, cards without their text.
+- ✅ The list has each printing's id, and Scryfall's image host files pictures by it,
+  so these need no lookup. Only cards that aren't in it count toward the bulk file.
+- ✅ Older pictures of these cards are fetched again when a match needs them, chosen
+  ones as they were chosen. **Usual Art** in the deck builder is the full art.
+- ⏳ Tokens look as before: another printing can be another token.
+- ⏳ New sets need the script run again. Until then their cards look as usual.
+- ⏳ There is no switch back to the usual frame for all cards, only the choice for
+  each one.
+
 ## Without Universes Beyond (2026-12-24) — shipped, with residuals
 
 `crabomination_base::universes_beyond`, `server/lobby.rs`,
@@ -606,9 +627,9 @@ through the bulk file. Not checked live: a Cube or Commander table with the ban
   a Cube draft. The others are told by a line in the rules and in the list of
   games. Turning it on takes back the decks that have such cards, and says which
   cards those are. Strixhaven and Sealed packs have none, so there is no switch.
-- ✅ **A card's picture** is of Magic's own world if it has been printed there:
-  the newest printing that looks like most, before promos, showcases and
-  Arena's. Older pictures of the cards that have both, and of all tokens, are
+- ✅ **A card's picture** is of Magic's own world if it has been printed there: a
+  full art one (above), or else the newest printing that looks like most, before
+  promos, showcases and Arena's. Older pictures of the cards that have both, and of all tokens, are
   fetched again the first time a match needs them.
 - ⏳ New sets need the script run again. Until then their cards aren't banned.
 

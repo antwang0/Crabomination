@@ -278,5 +278,6 @@ Crabomination is unofficial Fan Content permitted under the
 [Wizards of the Coast Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
 It is not approved or endorsed by Wizards. Portions of the materials used are
 property of Wizards of the Coast. ©Wizards of the Coast LLC. Card images are
-fetched from Scryfall at runtime. A card that has been printed in Magic's own world
-is shown that way, not as its Universes Beyond printing.
+fetched from Scryfall at runtime. A card is shown in full art if it has been printed
+that way, and not as its Universes Beyond printing if it has been printed in Magic's
+own world.
