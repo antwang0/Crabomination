@@ -950,8 +950,8 @@ Pod seeds 33680-33719; tests `recent_b::cmdr_dec24_a`.
 - ✅ **CR 107.3a — the X a person is offered** was about 1,023 when the activation also asks for a sacrifice (Fiend Artisan): that ask came before the mana, and the probe read it as paid (`x_prompt.rs`).
 - ✅ Pod bots: "tap target creature" on an attack aims at the attacked player's untapped blockers (`game/attack_clear.rs`); a trigger passes over a target the seat's own stack already takes away (`game/spoken_for.rs`).
 - 💡 **`scripts/inert_census.rs` has five relations over the whole catalog, 30-100 s each** (copy it to `crabomination_tests/examples/`, build release-fast, delete it after): `TRIG=1` (never fires / changes nothing), `KILL=1` (works
-  only if the opponent survives), `AIM=1` (same event from another opponent), `SUM=1` (two opponents at once against apart), `PAIR=1` (a second copy adds nothing). `TRIG` and `KILL` paid. `PAIR` was read for a fifteenth of the
-  catalog only: **the next census to run.**
+  only if the opponent survives), `AIM=1` (same event from another opponent), `SUM=1` (two opponents at once against apart), `PAIR=1` (a second copy adds nothing). `TRIG` and `KILL` paid; `AIM`, `SUM`
+  and `PAIR` read out (181 `PAIR` rows, one bug: Charismatic Conqueror, whose second copy makes its Vampire off a permanent the first got tapped).
 - **Released, not built:** Guardian Angel's rider (a player-hosted ability), Lightning Storm (an ability of a stack item), Glamerdye / Sleight of Mind / Magical Hack on a spell, Kor Dirge's bot pick.
 - **OPEN:** INCOMPLETE_CARDS' last list.
 

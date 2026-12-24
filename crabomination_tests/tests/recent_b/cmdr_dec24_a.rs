@@ -375,3 +375,16 @@ fn a_bot_choosing_blocks_meets_must_be_blocked() {
     assert!(matches!(&act, GameAction::DeclareBlockers(b) if b[..] == [(bear, hunted)]), "{act:?}");
     g.perform_action(act).unwrap();
 }
+
+/// Charismatic Conqueror, 2023-11-10 ruling: a permanent already tapped as the
+/// ability resolves can't be tapped, so the second of two makes its Vampire.
+#[test]
+fn a_second_charismatic_conqueror_makes_the_vampire() {
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::charismatic_conqueror());
+    ready(&mut g, 0, catalog::charismatic_conqueror());
+    script(&mut g, [yes(), yes()]);
+    let bear = enters(&mut g, 1, catalog::grizzly_bears());
+    assert!(tapped(&g, bear));
+    assert_eq!(tokens(&g, 0).len(), 1);
+}

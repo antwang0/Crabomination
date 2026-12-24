@@ -427,6 +427,8 @@ pub fn elenda_the_dusk_rose() -> CardDefinition {
 /// The controller of the entering permanent answers the yes/no (a {0}
 /// `MayPayBy`); the token's recipient is the Conqueror's controller.
 pub fn charismatic_conqueror() -> CardDefinition {
+    let vampire =
+        || mint(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)), Value::ONE, white_lifelinker());
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl)
@@ -434,19 +436,20 @@ pub fn charismatic_conqueror() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::Artifact.or(R::Creature).and(R::Untapped),
                 }),
-            effect: Effect::MayPayBy {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                description: "Tap that permanent? (If you don't, its opponent creates a 1/1 Vampire.)"
-                    .into(),
-                mana_cost: ManaCost::default(),
-                body: Box::new(Effect::Tap {
-                    what: Selector::TriggerSource,
+            effect: Effect::If {
+                // 2023-11-10 ruling: tapped or gone by now, it can't be tapped.
+                cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Permanent.and(R::Untapped) },
+                then: Box::new(Effect::MayPayBy {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    description: "Tap that permanent? (If you don't, its opponent creates a 1/1 Vampire.)"
+                        .into(),
+                    mana_cost: ManaCost::default(),
+                    body: Box::new(Effect::Tap {
+                        what: Selector::TriggerSource,
+                    }),
+                    else_: Some(Box::new(vampire())),
                 }),
-                else_: Some(Box::new(mint(
-                    PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
-                    Value::ONE,
-                    white_lifelinker(),
-                ))),
+                else_: Box::new(vampire()),
             },
         }],
         ..creature(
