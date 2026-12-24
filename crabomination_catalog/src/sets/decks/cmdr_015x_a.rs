@@ -373,7 +373,15 @@ pub fn nick_fury_agent_of_shield() -> CardDefinition {
                     filter: R::HasCreatureType(CreatureType::Hero)
                         .or(R::HasArtifactSubtype(ArtifactSubtype::Equipment))
                         .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
-                    then: None,
+                    // "If it's a double-faced card, you may transform it."
+                    then: Some(Box::new(Effect::If {
+                        cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::HasBackFace },
+                        then: Box::new(Effect::MayDo {
+                            description: "Transform it?".into(),
+                            body: Box::new(Effect::Transform { what: Selector::LastMoved }),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    })),
                     max: Some(1),
                     tapped: false,
                     exile_rest: false,

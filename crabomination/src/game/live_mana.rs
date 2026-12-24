@@ -158,6 +158,25 @@ impl GameState {
         })
     }
 
+    /// What `p` makes once by sacrificing itself and nothing dearer (a Treasure, a
+    /// Lotus Petal), and the colours; not a creature that could fight.
+    pub(crate) fn one_shot_mana(&self, p: &CardInstance, granted: &[&ActivatedAbility]) -> Option<(u32, ColorSet)> {
+        if p.definition.is_creature() && (p.power() > 0 || p.summoning_sick) {
+            return None;
+        }
+        p.definition
+            .activated_abilities
+            .iter()
+            .chain(granted.iter().copied())
+            .filter(|a| a.sac_cost && super::mana_shape::countable_but_for_its_sacrifice(a))
+            .map(|a| {
+                let colors = self.live_palette(p, &a.effect).unwrap_or_else(|| mana_ability_output(&a.effect).1);
+                (self.live_amount(p, &a.effect).unwrap_or_else(|| mana_ability_output(&a.effect).0), colors)
+            })
+            .max_by_key(|&(n, colors)| (n, colors.len()))
+            .filter(|&(n, _)| n > 0)
+    }
+
     /// What `p` adds to a seat's total past its best free tap `free`, for an ability
     /// that costs mana (a Signet, Cabal Coffers, Nykthos): the cost to open it, and
     /// what it nets.
@@ -451,6 +470,16 @@ mod tests {
         ready(&mut g, catalog::sol_ring);
         assert_eq!(pays(&g, cost(&[pip(2)])), Some((vec!["Sol Ring"], 0)));
         assert_eq!(pays(&g, cost(&[generic(4), pip(1)])).map(|p| p.1), Some(0));
+
+        // {C/G}{C/U}: the Wastes for the blue one, a Forest for the green.
+        let or = crate::mana::ManaSymbol::ColorlessHybrid;
+        let mut g = pod();
+        for f in [catalog::forest, catalog::forest, catalog::wastes] {
+            ready(&mut g, f);
+        }
+        let either = cost(&[or(crate::mana::Color::Blue), or(crate::mana::Color::Green)]);
+        assert_eq!(pays(&g, either).map(|p| (p.0.len(), p.1)), Some((2, 0)));
+        assert!(pays(&g, cost(&[or(crate::mana::Color::Blue), or(crate::mana::Color::Blue)])).is_none());
     }
 
     /// Sources that cost mana to use: what they net counts, and only once opened.

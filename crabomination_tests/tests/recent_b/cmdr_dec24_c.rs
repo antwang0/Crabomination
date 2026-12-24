@@ -344,3 +344,16 @@ fn the_muckslinger_gang_grows_cards_off_the_battlefield() {
     assert_eq!(grown(false), (2, 2));
     assert_eq!(grown(true), (5, 2));
 }
+
+/// Nick Fury — "if it's a double-faced card, you may transform it."
+#[test]
+fn nick_fury_may_transform_the_hero_he_finds() {
+    for (say, name) in [(true, "Amazing Spider-Man"), (false, "Peter Parker")] {
+        let mut g = pod(2);
+        let fury = ready(&mut g, 0, catalog::nick_fury_agent_of_shield());
+        let hero = on_top(&mut g, 0, catalog::peter_parker());
+        script(&mut g, [DecisionAnswer::Cards(vec![hero]), DecisionAnswer::Bool(say)]);
+        assert!(activate(&mut g, fury, 0, &[]));
+        assert_eq!(g.battlefield_find(hero).unwrap().definition.name, name);
+    }
+}

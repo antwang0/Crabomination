@@ -23733,6 +23733,31 @@ struct AvailableMana {
     by_color: [u32; 5],
     /// Whether true colorless ({C}) is producible.
     colorless: bool,
+    /// Commander: what Treasures and their like add once, and in which colours.
+    /// Not in `total`: a spell may spend them ([`AvailableMana::for_spell`]), a
+    /// repeatable sink may not.
+    one_shot: u32,
+    one_shot_colors: crate::mana::ColorSet,
+}
+
+impl AvailableMana {
+    /// What `card` could be paid with: the one-shot sources too, and nothing for a
+    /// Phyrexian pip, which the payer always pays with life (CR 107.4f). A pod
+    /// seat with three lands and five Treasures never weighed a seven-drop.
+    fn for_spell(self, state: &GameState, seat: usize, card: &crate::card::CardInstance) -> Self {
+        use crate::mana::ManaSymbol as S;
+        if !state.commander_game() {
+            return self;
+        }
+        let symbols = &card.definition.cost.symbols;
+        let pips = symbols.iter().filter(|s| matches!(s, S::Phyrexian(_) | S::PhyrexianHybrid(_, _))).count() as u32;
+        let life = if state.players[seat].life > 2 * pips as i32 + 4 { pips } else { 0 };
+        Self {
+            total: self.total + self.one_shot + life,
+            colors: self.colors.union(self.one_shot_colors),
+            ..self
+        }
+    }
 }
 
 /// One permanent's contribution to [`available_mana`]: `(best single
@@ -23871,6 +23896,8 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
         colors: ColorSet::empty(),
         by_color: [0; 5],
         colorless: pool.colorless_amount() + rider_colorless > 0,
+        one_shot: 0,
+        one_shot_colors: ColorSet::empty(),
     };
     for c in Color::ALL {
         let have = pool.amount(c) + pool.rider_amount(c);
@@ -24059,6 +24086,14 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             && let Some(n) = state.live_source_amount(p, &granted, no_tap)
         {
             best = n;
+        }
+        if state.commander_game()
+            && !p.tapped
+            && !p.definition.is_land()
+            && let Some((n, colors)) = state.one_shot_mana(p, &granted)
+        {
+            out.one_shot += n;
+            out.one_shot_colors = out.one_shot_colors.union(colors);
         }
         if state.commander_game()
             && !no_tap
@@ -24270,7 +24305,7 @@ fn can_afford_in_state_with(
         std::borrow::Cow::Owned(relaxed) => relaxed.cmc(),
     };
     if !w.legacy_pretap
-        && relaxed_mv(card) > have.get().total
+        && relaxed_mv(card) > have.get().for_spell(state, seat, card).total
         && no_cost_reduction_possible(state, seat, card, have)
     {
         debug_assert!(
@@ -24397,7 +24432,7 @@ fn can_afford_in_state_with_full(
     // What is left — the right colours and not quite enough mana — is the only
     // shape that has ever needed the number, and it is the narrow band. The
     // derivation this skips is the largest callee of the affordability read.
-    let have = have.get();
+    let have = &have.get().for_spell(state, seat, card);
     if !colors_afford(&cost, have) {
         return false;
     }
@@ -31431,6 +31466,35 @@ mod tests {
         // Should not activate Lotus Petal's sac-cost ability.
         if let GameAction::ActivateAbility { card_id, .. } = action {
             assert_ne!(card_id, petal, "bot must NOT auto-tap a sac-cost mana source");
+        }
+    }
+
+    /// A pod seat casts a spell its Treasures make up the difference for, and one
+    /// whose Phyrexian pips its life pays; a duel's seat counts neither.
+    #[test]
+    fn a_pod_seat_spends_treasures_and_life_on_spells() {
+        for (commander, spell) in [
+            (true, catalog::craw_wurm as fn() -> crate::card::CardDefinition),
+            (true, catalog::phyrexian_metamorph),
+            (false, catalog::craw_wurm),
+        ] {
+            let mut g = crate::game::multi_player_game(3);
+            if commander {
+                let id = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+                g.players[0].commanders.push(id);
+            }
+            for _ in 0..3 {
+                let id = g.add_card_to_battlefield(0, catalog::forest());
+                g.clear_sickness(id);
+            }
+            if spell().name == "Craw Wurm" {
+                for _ in 0..3 {
+                    g.add_token_to_battlefield(0, &crate::game::effects::treasure_token());
+                }
+            }
+            let id = g.add_card_to_hand(0, spell());
+            let card = g.players[0].hand.iter().find(|c| c.id == id).unwrap();
+            assert_eq!(can_afford_in_state(&g, 0, card, &EvalWeights::default()), commander, "{}", spell().name);
         }
     }
 

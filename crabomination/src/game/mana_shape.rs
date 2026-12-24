@@ -100,9 +100,14 @@ pub(crate) fn accumulate_payload_colors(pool: &ManaPayload, set: &mut crate::man
 /// don't, so the bot never commits to lines that spend what it would keep.
 #[inline]
 pub(crate) fn is_countable_mana_ability(a: &ActivatedAbility) -> bool {
+    !a.sac_cost && countable_but_for_its_sacrifice(a)
+}
+
+/// [`is_countable_mana_ability`], a Treasure's "Sacrifice this" allowed.
+#[inline]
+pub(crate) fn countable_but_for_its_sacrifice(a: &ActivatedAbility) -> bool {
     a.tap_cost
         && a.mana_cost.symbols.is_empty()
-        && !a.sac_cost
         && a.sac_other_filter.is_none()
         && a.sac_other_second.is_none()
         && a.sac_other_each.is_empty()

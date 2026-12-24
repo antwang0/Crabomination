@@ -1501,7 +1501,8 @@ fn available_mana_bits(def: &crate::card::CardDefinition) -> u64 {
     let mut best = 0u32;
     for a in &def.activated_abilities {
         if !is_countable_mana_ability(a) {
-            if !effect_produced_colors(&a.effect).is_empty() || crate::game::mana_shape::is_x_sized_mana_ability(a) {
+            // Coloured, or one a pod's walk weighs (a Signet, a Treasure, a Spawn).
+            if is_mana_ability(&a.effect) || !effect_produced_colors(&a.effect).is_empty() {
                 return 0;
             }
             continue;
@@ -21042,6 +21043,10 @@ impl GameState {
         // falls short.
         let mut snow_pips: u32 = 0;
         let mut colorless_short: u32 = 0;
+        // {C/W} pips the pool doesn't cover.
+        let mut colorless_or: SmallVec<[ManaColor; 5]> = SmallVec::new();
+        // A duel's bots can't pay a {C} pip until their nets retrain.
+        let weighs = self.weighs_mana_sources(player);
 
         for sym in &cost.symbols {
             match sym {
@@ -21078,7 +21083,13 @@ impl GameState {
                         avail_colorless -= 1;
                     } else {
                         let have = &mut avail[color_index(*c)];
-                        if *have > 0 { *have -= 1; } else { generic += 1; }
+                        if *have > 0 {
+                            *have -= 1;
+                        } else if weighs {
+                            colorless_or.push(*c);
+                        } else {
+                            generic += 1;
+                        }
                     }
                 }
                 ManaSymbol::Generic(n) => generic += n,
@@ -21152,12 +21163,10 @@ impl GameState {
         // Nothing to tap: the loops below are no-ops, so return before
         // building the source table (a layer pass per untapped permanent,
         // which callers whose pool covers the cost were paying for).
-        // A duel's bots can't pay a {C} pip until their nets retrain.
-        let weighs = self.weighs_mana_sources(player);
         if !weighs {
             colorless_short = 0;
         }
-        if still_need_colors.is_empty() && generic_to_tap == 0 && colorless_short == 0 {
+        if still_need_colors.is_empty() && generic_to_tap == 0 && colorless_short == 0 && colorless_or.is_empty() {
             crate::game::pay_census::record_tap(1, 1);
             return events;
         }
@@ -21211,6 +21220,19 @@ impl GameState {
         // `Decider` for its colour, so swap in a `OneColorDecider` answering
         // `color` (the default `AutoDecider` would always pick White).
         let start = if weighs { self.spendable_mana(player) } else { Default::default() };
+        // CR 107.4e — a {C/W} pip takes colorless while some is to spare, else its colour.
+        if !colorless_or.is_empty() {
+            let spare: u32 = sources
+                .iter()
+                .filter_map(|s| self.source_card(s))
+                .filter_map(|c| self.colorless_tap(c).map(|i| self.tap_yield(c, i, None)))
+                .sum();
+            // Colorless goes to the colours fewest sources make.
+            colorless_or.sort_by_cached_key(|c| std::cmp::Reverse(self.untapped_producers_of(player, *c)));
+            let by_color = colorless_or.len().saturating_sub(spare.saturating_sub(colorless_short) as usize);
+            still_need_colors.extend(colorless_or.drain(..by_color));
+            colorless_short += colorless_or.len() as u32;
+        }
         // CR 107.4c — {C} pips first: fewest sources make them.
         if colorless_short > 0 {
             self.tap_for_colorless(player, colorless_short, &sources, &mut events);
