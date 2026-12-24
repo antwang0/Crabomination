@@ -12683,7 +12683,6 @@ impl GameState {
                     >= *count as usize
             }
             A::DiscardRandom { count } => self.players[p].hand.len() >= *count as usize,
-            A::DiscardHand => true,
             A::ReturnToHand { filter, count, .. } => {
                 let matching = self.battlefield.iter().filter(|c| {
                     c.controller == p
@@ -12962,12 +12961,6 @@ impl GameState {
                 | A::PayLifePerTarget { .. }
                 | A::ExileFromGraveyardXFromCost { .. }
                 | A::SacrificeXFromCost { .. } => {}
-                A::DiscardHand => {
-                    let hand: Vec<CardId> = self.players[p].hand.iter().map(|c| c.id).collect();
-                    for id in hand {
-                        self.discard_card_not_effect(p, id, &mut events);
-                    }
-                }
                 A::SacrificePermanent { filter, count } => {
                     // Honor the player's explicit pick(s) when present and
                     // valid; auto-pick the `count` cheapest matching permanents

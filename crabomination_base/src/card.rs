@@ -7474,8 +7474,6 @@ pub enum AdditionalCastCost {
     /// caster controls no creature and reveals none. Auto-picks the highest
     /// power (battlefield first, then hand).
     ChooseOrRevealCreature,
-    /// "Discard your hand" (Kaervek's Spite), however many cards that is.
-    DiscardHand,
     /// "…, choose a creature you control or a warped creature card you own in
     /// exile" (Close Encounter); its power becomes the spell's X as above.
     ChooseCreatureOrWarped,

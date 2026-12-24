@@ -71,8 +71,9 @@ impl GameState {
 
 /// A seat's answer names cards it was offered: the resumes take the ids as they come.
 impl GameState {
-    /// `Discard`: a card not offered, one named twice, too many, or (from a
-    /// person) too few is refused and the question stands. `ChooseCards` drops
+    /// `Discard`: a card not offered, one named twice, or (from a person) too
+    /// few is refused and the question stands; past the count owed, the first
+    /// ones are taken (CR 514.1). `ChooseCards` drops
     /// what wasn't offered and what is past its maximum, as documented on it.
     pub(crate) fn checked_card_pick(
         &self,
@@ -81,14 +82,15 @@ impl GameState {
         use crate::decision::{Decision, DecisionAnswer};
         let Some(pending) = &self.pending_decision else { return Ok(answer) };
         match (&pending.decision, answer) {
-            (Decision::Discard { player, count, hand }, DecisionAnswer::Discard(ids)) => {
+            (Decision::Discard { player, count, hand }, DecisionAnswer::Discard(mut ids)) => {
                 let offered = |id: &CardId| hand.iter().any(|(h, _)| h == id);
                 let twice = ids.iter().enumerate().any(|(i, id)| ids[..i].contains(id));
                 let owed = (*count as usize).min(hand.len());
                 let short = ids.len() < owed && self.poses_to_person(*player);
-                if twice || short || ids.len() > *count as usize || !ids.iter().all(offered) {
+                if twice || short || !ids.iter().all(offered) {
                     return Err(crate::game::GameError::DecisionAnswerMismatch);
                 }
+                ids.truncate(*count as usize);
                 Ok(DecisionAnswer::Discard(ids))
             }
             (Decision::ChooseCards { candidates, max, eligible, .. }, DecisionAnswer::Cards(mut ids)) => {

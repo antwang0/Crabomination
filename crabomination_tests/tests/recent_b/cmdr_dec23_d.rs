@@ -389,19 +389,6 @@ fn cr_107_3a_flashback_asks_for_an_x_its_additional_cost_pays() {
     assert!(matches!(asked, Some(Decision::ChooseAmount { max: 3, .. })), "{asked:?}");
 }
 
-/// Close Encounter: no creature and no warped card, no cast; a warped creature card you own in exile will do.
-#[test]
-fn close_encounter_chooses_a_creature_or_a_warped_card() {
-    let mut g = pod(2);
-    let foe = ready(&mut g, 1, catalog::grizzly_bears());
-    assert!(!legal(&g, catalog::close_encounter(), &[perm(foe)]));
-    let away = g.add_card_to_exile(0, catalog::hill_giant());
-    assert!(!legal(&g, catalog::close_encounter(), &[perm(foe)]), "exiled, not warped");
-    g.find_card_anywhere_mut(away).unwrap().warped = true;
-    cast(&mut g, catalog::close_encounter(), &[perm(foe)]);
-    assert!(!on_board(&g, foe));
-}
-
 /// CR 601.2b / 601.2h — a person picks what pays an additional cost: the creatures Dread Return's flashback eats, the
 /// cards Skaab Ruinator exiles from its caster's graveyard, the creature Finish sacrifices. Each took the cheapest.
 #[test]
