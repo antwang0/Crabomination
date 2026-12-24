@@ -238,7 +238,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         seeds.extend(super::bot::main_phase_sink_action(g, seat, w));
     }
     if acts {
-        seeds.extend(other_moves(g, seat));
+        seeds.extend(other_moves(g, seat, w));
         // The search's own arms in the window it runs (its alternative
         // targetings and X sizes are built there, not in the generators).
         // Behind `CRAB_MENU_SEARCH_ARMS` while their price is measured.
@@ -353,12 +353,13 @@ fn base_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
 /// MDFC's land back), lands from the graveyard, the library's top and exile,
 /// equip on each creature, turning a face-down permanent up. Each kept only
 /// if the engine accepts it.
-fn other_moves(g: &GameState, seat: usize) -> Vec<GameAction> {
+fn other_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
     let p = &g.players[seat];
     let mut cands: Vec<GameAction> = Vec::new();
     for c in p.hand.iter() {
-        let id = c.id;
-        cands.extend(hand_actions(id).into_iter().filter(|a| may_offer(g, seat, c, a)));
+        let kept = w.fixes(play_fixes::KEEP_CYCLER) && super::cycling::landcycles_a_castable_card(g, seat, c);
+        let offered = |a: &GameAction| !(kept && matches!(a, GameAction::Landcycle { .. })) && may_offer(g, seat, c, a);
+        cands.extend(hand_actions(c.id).into_iter().filter(offered));
     }
     for c in p.graveyard.iter().filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLandFromGraveyard(c.id));

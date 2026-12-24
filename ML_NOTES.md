@@ -12493,3 +12493,15 @@ from 0.2 to 0.8, where games are decided, cutting it would change it by a fifth 
 `fra_a_body_and_the_trick` traced: the client casts the Keeper and blocks one attacker, and nothing asks about Icy Reception after blocks.
 Not worth a rule: over the 600 recorded games a seat was dead to the unblocked attackers after blocks 561 times (`corpus_regret --dying`),
 434 of them with no move but to pass, and in the other 127 no move raised the 64 playouts by more than 0.03.
+
+## x73b: no landcycling away a card the lands pay for, `play_fixes::KEEP_CYCLER`; built, off, gate REGISTERED (2026-12-24)
+
+No training. `docs/AI_IMPROVEMENTS.md` row 52: in 600 recorded games the client landcycled a card it could cast that turn, or the next with
+the land already in its hand, 32 times (Vinelasher Adept 16 of them), and what it could have done instead won +10 +- 6 points more. The rule
+bot never does this. `KEEP_CYCLER` (`+pf:cycler`, or `-pf524287` with the adopted set) takes that `Landcycle` off the search's list. It
+stays on the list when the card or another spell in hand is stuck on a colour, and when the card is a land short with none in hand: those 122
+landcycles were right (the alternatives -2.0 +- 1.9).
+
+Rule, set before any game (`.ladder/x73b/run.sh`): the client's pilot with the switch against the client's pilot, FRA sealed, 720 paired games on
+a pinned search stream. PROPOSE at 50 less 0.5 or better and no cell under 47. The match asks for "no loss"; a gain of a few tenths of a
+point is beyond it, so the reason to switch it on is the played-out spots.

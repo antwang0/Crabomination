@@ -65,6 +65,11 @@ pub const BOOST_DRAWBACK: u32 = 1 << 16;
 /// counter (20 casts). It keeps for the next fight: the counter casts read
 /// -3.2 +- 2.2 against holding (x67b, 116 played out).
 pub const RIDER_WAITS: u32 = 1 << 17;
+/// `docs/AI_IMPROVEMENTS.md` row 52: the search's menu doesn't landcycle a
+/// card the lands pay for, now or with the land in hand, unless a colour is
+/// missing. In 600 games it did 32 times, and the alternatives won +10 +- 6
+/// points more. Off until its gate.
+pub const KEEP_CYCLER: u32 = 1 << 18;
 
 pub const NAMES: &[(&str, u32)] = &[
     ("loyalty", LOYALTY_X),
@@ -85,8 +90,9 @@ pub const NAMES: &[(&str, u32)] = &[
     ("late", LATE_REMOVAL),
     ("drawback", BOOST_DRAWBACK),
     ("rider", RIDER_WAITS),
+    ("cycler", KEEP_CYCLER),
 ];
-pub const ALL: u32 = (1 << 18) - 1;
+pub const ALL: u32 = (1 << 19) - 1;
 /// What the client and the lobby play (ladder `-pf`): the first sixteen by
 /// ML_NOTES "x63 gate", the two boost leaks by "x67".
 pub const ADOPTED: u32 = (1 << 18) - 1;
@@ -547,6 +553,35 @@ mod tests {
         };
         assert!(copies(&with(0)) > 3);
         assert_eq!(copies(&with(LOYALTY_X)), 0);
+    }
+
+    /// `KEEP_CYCLER`: Vinelasher Adept ({4}{G}{G}, basic landcycling {2}) is
+    /// no land once six lands pay for it, or five and the one in hand. It is
+    /// still one while it can't be cast, or where a basic brings a colour.
+    #[test]
+    fn a_card_the_lands_pay_for_is_not_landcycled() {
+        let offers = |mask: u32, lands: &[fn() -> crate::card::CardDefinition], hand: &[fn() -> crate::card::CardDefinition]| {
+            let (mut g, _, _) = board(TurnStep::PreCombatMain, &[], &[]);
+            g.players[0].color_fixing = true;
+            for l in lands {
+                g.add_card_to_battlefield(0, l());
+            }
+            for c in hand {
+                g.add_card_to_hand(0, c());
+            }
+            g.add_card_to_hand(0, catalog::vinelasher_adept());
+            g.add_card_to_library(0, catalog::island());
+            let m = super::super::super::decision_menu::menu(&g, 0, &with(mask)).unwrap();
+            m.moves.iter().any(|a| matches!(a, GameAction::Landcycle { .. }))
+        };
+        let forests = |n: usize| vec![catalog::forest as fn() -> _; n];
+        assert!(offers(ADOPTED, &forests(6), &[]), "off until its gate");
+        let on = |lands: &[fn() -> crate::card::CardDefinition], hand: &[fn() -> crate::card::CardDefinition]| offers(KEEP_CYCLER, lands, hand);
+        assert!(!on(&forests(6), &[]) && !on(&forests(5), &[catalog::forest]), "castable now, or next turn");
+        assert!(on(&forests(5), &[]) && on(&forests(4), &[catalog::forest]), "short of lands");
+        assert!(on(&vec![catalog::plains as fn() -> _; 6], &[]), "no green for the Adept itself");
+        assert!(on(&forests(6), &[catalog::divination]), "an Island casts the Divination");
+        assert!(!on(&forests(6), &[catalog::grizzly_bears]), "no colour missing");
     }
 
     #[test]

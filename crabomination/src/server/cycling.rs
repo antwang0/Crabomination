@@ -50,6 +50,45 @@ pub(super) fn pick_cycle(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
         .find(|a| state.would_accept(a.clone()))
 }
 
+/// A card's landcycling cost and the land it finds (`None`: any basic).
+fn landcycling(d: &crate::card::CardDefinition) -> Option<(crate::mana::ManaCost, Option<crate::card::LandType>)> {
+    use crate::card::Keyword;
+    d.keywords.iter().find_map(|k| match k {
+        Keyword::Landcycling(mc, lt) => Some((mc.clone(), Some(*lt))),
+        Keyword::Typecycling(spec) => Some((spec.0.clone(), None)),
+        _ => None,
+    })
+}
+
+/// Whether landcycling for `lt` finds a land that makes a colour in `missing`.
+fn finds_a_color(state: &GameState, seat: usize, lt: Option<crate::card::LandType>, missing: crate::mana::ColorSet) -> bool {
+    match lt {
+        Some(lt) => super::bot::land_type_color(lt).is_some_and(|col| missing.contains(col)),
+        None => state.players[seat]
+            .library
+            .iter()
+            .any(|l| l.definition.is_basic() && super::bot::land_covers(&l.definition, missing)),
+    }
+}
+
+/// `play_fixes::KEEP_CYCLER`: landcycling `c` throws away a card the seat's
+/// lands pay for, now or with the land in its hand. Not when `c` is stuck on
+/// a colour, or finds one another spell in hand is stuck on. A cycler one
+/// land short with none in hand is for the search to weigh: those read
+/// -2.0 +- 1.9 against the alternatives (122 played out, 2026-12-24).
+pub(super) fn landcycles_a_castable_card(state: &GameState, seat: usize, c: &crate::card::CardInstance) -> bool {
+    let d = &c.definition;
+    let Some((_, lt)) = landcycling(d) else { return false };
+    let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count()
+        + usize::from(state.players[seat].hand.iter().any(|h| h.definition.is_land()));
+    if d.cost.cmc() as usize > lands {
+        return false;
+    }
+    let supply = super::bot::seat_color_supply(state, seat);
+    let stuck = d.cost.symbols.iter().any(|s| matches!(s, crate::mana::ManaSymbol::Colored(col) if !supply.contains(*col)));
+    !stuck && !finds_a_color(state, seat, lt, super::bot::missing_colors(state, seat, Some(c.id)))
+}
+
 /// CR 702.29e — a landcycle (`Landcycling` / `Typecycling`, FRA's "basic
 /// landcycling {2}" on its six-drops) when `seat` holds no land, has fewer
 /// than `ENOUGH_LANDS` out, and can't cast the card next turn: in its own
@@ -62,7 +101,6 @@ pub(super) fn pick_cycle(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
 /// spell in hand, castable with one more land, is stranded on — if the
 /// cycler itself could not be cast next turn.
 pub(super) fn pick_landcycle(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
-    use crate::card::Keyword;
     use crate::game::types::TurnStep;
     if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() {
         return None;
@@ -84,11 +122,7 @@ pub(super) fn pick_landcycle(state: &GameState, seat: usize, w: &EvalWeights) ->
         .iter()
         .filter_map(|c| {
             let (cost, fixes) = {
-                let (mc, lt) = c.definition.keywords.iter().find_map(|k| match k {
-                    Keyword::Landcycling(mc, lt) => Some((mc.clone(), Some(*lt))),
-                    Keyword::Typecycling(spec) => Some((spec.0.clone(), None)),
-                    _ => None,
-                })?;
+                let (mc, lt) = landcycling(&c.definition)?;
                 // `color_fixing`: the land this finds makes a colour another
                 // spell in hand is stranded on — cycle for it with lands
                 // enough, or a land of the wrong colour, in hand.
@@ -125,13 +159,7 @@ pub(super) fn pick_landcycle(state: &GameState, seat: usize, w: &EvalWeights) ->
                     // over four seeds, 2026-11-18) — a main colour's land
                     // arrives anyway, and the cycled card was a spell.
                     let fixes = !missing.is_empty() && stranded_soon && cycler_stuck && splash()
-                        && match lt {
-                            Some(lt) => super::bot::land_type_color(lt).is_some_and(|col| missing.contains(col)),
-                            None => p
-                                .library
-                                .iter()
-                                .any(|l| l.definition.is_basic() && super::bot::land_covers(&l.definition, missing)),
-                        };
+                        && finds_a_color(state, seat, lt, missing);
                     (mc, fixes)
                 }
             };
