@@ -1535,14 +1535,18 @@ pub fn cityscape_leveler() -> CardDefinition {
         max_targets: 1,
         min_targets: 0,
         filter: R::Nonland,
-        effect: Box::new(Effect::DestroyThenVictimControllersMakeToken {
-            what: Selector::Target(0),
-            definition: Arc::new(crate::card::TokenDefinition {
-                tapped: true,
-                ..crabomination_base::tokens::powerstone_token()
-            }),
-            no_regen: false,
-        }),
+        // The Powerstone comes whether or not it was destroyed.
+        effect: Box::new(Effect::Seq(vec![
+            Effect::Destroy { what: Selector::Target(0) },
+            Effect::CreateToken {
+                who: PlayerRef::ControllerOf(Arc::new(Selector::Target(0))),
+                count: Value::ONE,
+                definition: Arc::new(crate::card::TokenDefinition {
+                    tapped: true,
+                    ..crabomination_base::tokens::powerstone_token()
+                }),
+            },
+        ])),
     };
     CardDefinition {
         name: "Cityscape Leveler",

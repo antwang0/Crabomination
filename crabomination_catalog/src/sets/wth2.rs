@@ -1024,7 +1024,7 @@ pub fn well_of_knowledge() -> CardDefinition {
         vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             any_player: true,
-            condition: Some(Predicate::CurrentStepIs(TurnStep::Draw)),
+            condition: Some(Predicate::All(vec![Predicate::CurrentStepIs(TurnStep::Draw), Predicate::IsTurnOf(PlayerRef::You)])),
             effect: draw(1),
             ..Default::default()
         }],

@@ -532,10 +532,10 @@ pub fn soul_search() -> CardDefinition {
                 link_to_source: false,
             },
             Effect::If {
-                cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
-                    Value::ONE,
-                ),
+                cond: Predicate::EntityMatchesAny {
+                    what: Selector::LastMoved,
+                    filter: SelectionRequirement::ManaValueAtMost(1),
+                },
                 then: Box::new(Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
@@ -1016,11 +1016,11 @@ pub fn intrude_on_the_mind() -> CardDefinition {
         name: "Intrude on the Mind",
         cost: cost(&[generic(3), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
+        effect: Effect::ChooseOpponentLedBy { lead: PlayerRef::HostileOpponent, then: Box::new(Effect::Seq(vec![
             Effect::SeparateIntoPiles {
                 what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(5) },
                 splitter: PlayerRef::You,
-                chooser: PlayerRef::Target(0),
+                chooser: PlayerRef::ChosenPlayerOfSource,
                 chosen: Box::new(Effect::Move {
                     what: Selector::SeparatedPile { chosen: true },
                     to: crate::effect::ZoneDest::Hand(PlayerRef::You),
@@ -1048,7 +1048,7 @@ pub fn intrude_on_the_mind() -> CardDefinition {
                     filter: SelectionRequirement::Any,
                 })),
             },
-        ]),
+        ])) },
         ..Default::default()
     }
 }

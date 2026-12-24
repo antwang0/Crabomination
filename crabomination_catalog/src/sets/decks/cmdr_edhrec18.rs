@@ -407,7 +407,7 @@ pub fn imodane_the_pyrohammer() -> CardDefinition {
 pub fn chandra_hopes_beacon() -> CardDefinition {
     let exiled_spells = || Selector::ExiledThisResolution { filter: instant_or_sorcery() };
     let x_damage = |slot| Effect::DealDamage {
-        to: Selector::TargetFiltered { slot, filter: R::any_target() },
+        to: Selector::TargetFiltered { slot, filter: R::any_target().unlike_slots(0..slot) },
         amount: Value::XFromCost,
     };
     CardDefinition {
@@ -1285,15 +1285,15 @@ pub fn saruman_the_white() -> CardDefinition {
 pub fn press_the_enemy() -> CardDefinition {
     let free = || Effect::MayCastFromHandFreeMatching {
         filter: instant_or_sorcery(),
-        max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+        max_mv: Value::XFromCost,
         else_: Box::new(Effect::Noop),
     };
     spell(
         "Press the Enemy",
         cost(&[generic(2), u(), u()]),
         CardType::Instant,
-        // One slot holds either kind: `Move` lifts a spell off the stack.
-        Effect::Seq(vec![
+        // One slot holds either kind: `Move` lifts a spell off the stack, its mana value read there (CR 202.3e).
+        Effect::WithX { x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), body: Box::new(Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(
                     R::Permanent.and(R::Nonland).or(R::IsSpellOnStack).and(R::ControlledByOpponent),
@@ -1301,7 +1301,7 @@ pub fn press_the_enemy() -> CardDefinition {
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
             free(),
-        ]),
+        ])) },
     )
 }
 

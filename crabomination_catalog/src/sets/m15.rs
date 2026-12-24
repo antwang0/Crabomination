@@ -2104,7 +2104,7 @@ pub fn feast_on_the_fallen() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::PlayerLostLifeThisTurn {
+            .with_filter(Predicate::PlayerLostLifeLastTurn {
                 who: PlayerRef::EachOpponent,
             }),
             effect: Effect::AddCounter {

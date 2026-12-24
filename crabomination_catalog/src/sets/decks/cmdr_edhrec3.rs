@@ -586,7 +586,7 @@ pub fn the_eagles_are_coming() -> CardDefinition {
 pub fn imoti_celebrant_of_bounty() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Cascade],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::cascade(5), TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::ValueAtLeast(
                 Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 Value::Const(6),
@@ -2716,17 +2716,12 @@ pub fn lilianas_talent() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
-            effect: Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
-                    filter: R::Creature,
-                },
-                then: Box::new(Effect::Destroy {
-                    what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
+            // Heard from the dealer: each attacker that hits it, whether or not it survives.
+            event: EventSpec::new(EventKind::DealsDamage, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
+                Predicate::EntityMatches { what: Selector::Target(0), filter: R::IsHostOfSource },
+            ])),
+            effect: Effect::Destroy { what: Selector::TriggerSource },
         }],
         ..Default::default()
     }

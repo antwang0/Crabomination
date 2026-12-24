@@ -4081,7 +4081,7 @@ pub fn crossroads_village() -> CardDefinition {
                 applies_to: Selector::This,
             },
         }],
-        triggered_abilities: vec![etb(Effect::ChooseColorForSelf)],
+        as_enters_effect: Some(Effect::ChooseColorForSelf),
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::AddMana {
@@ -8941,10 +8941,9 @@ pub fn torgal_a_fine_hound() -> CardDefinition {
                     )),
                 )
             },
-            // The rider lands on the very spell that triggered it: the trigger
-            // resolves above the still-on-the-stack Human creature, so the
-            // counter count (Dogs/Wolves out now) applies as that creature ETBs.
-            effect: Effect::GrantNextCreatureSpellCounters {
+            // "That creature": the spell that triggered it, whatever else resolves first.
+            effect: Effect::SpellEntersWithCounters {
+                what: Selector::TriggerSource,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::count(Selector::EachPermanent(
                     SelectionRequirement::HasCreatureType(CreatureType::Dog)

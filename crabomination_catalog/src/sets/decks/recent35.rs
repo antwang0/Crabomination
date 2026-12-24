@@ -278,6 +278,7 @@ pub fn stonehorn_dignitary() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: crate::effect::shortcut::on_target_opponent(Effect::SkipNextCombatPhase {
                 who: PlayerRef::Target(0),
+                this_turn: false,
             }),
         }],
         ..Default::default()

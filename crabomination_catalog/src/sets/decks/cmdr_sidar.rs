@@ -432,13 +432,11 @@ pub fn sigiled_sword_of_valeron() -> CardDefinition {
             add_creature_types: vec![CreatureType::Knight],
             // The Equipment's own trigger (CR 603.3a): "you" is its controller.
             triggers_on_equipment: true,
-            triggered_abilities: vec![on_attack(Effect::CreateTokenAttacking {
+            triggered_abilities: vec![on_attack(Effect::Seq(vec![Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,
                 definition: knight_token(false),
-                cleanup: Default::default(),
-                defender: None,
-            })],
+            }, Effect::JoinCombatAttackingUntapped { what: Selector::LastCreatedTokens, cleanup: crate::effect::AttackingTokenCleanup::None }]))],
             ..Default::default()
         }),
         ..Default::default()

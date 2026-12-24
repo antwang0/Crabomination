@@ -156,11 +156,13 @@ pub fn lozhan_dragons_legacy() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::HasSpellSubtype(SpellSubtype::Adventure)
-                        .or(R::HasCreatureType(CreatureType::Dragon)),
-                },
+                Predicate::Any(vec![
+                    Predicate::CastSpellIsAdventure,
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::HasCreatureType(CreatureType::Dragon),
+                    },
+                ]),
             ),
             effect: Effect::DealDamage {
                 to: target_filtered(R::any_target().and(R::Not(std::sync::Arc::new(R::IsCommander)))),

@@ -355,6 +355,7 @@ pub fn mirror_strike() -> CardDefinition {
         effect: Effect::RedirectAllDamageBetweenThisTurn {
             from: target_filtered(R::Creature.and(R::IsUnblocked)),
             to: Selector::Player(PlayerRef::You),
+            combat_only: true,
             redirect_to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()

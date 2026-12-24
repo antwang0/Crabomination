@@ -28643,7 +28643,7 @@ impl GameState {
                 self.push_pending_trigger(pending, drawn);
                 continue;
             }
-            let chooser = self.trigger_target_chooser(&pending.effect, pending.controller);
+            let chooser = self.trigger_target_chooser(&pending.effect, pending.controller, pending.subject);
             let wants_ui = !force_auto && self.seat_prompts(chooser);
             if needs && wants_ui {
                 let legal = self.enumerate_legal_targets_xc(
@@ -29662,11 +29662,10 @@ impl GameState {
         } else {
             1
         };
-        // The Chain Veil banks extra activations for the turn; each one spent
-        // buys back a single use past the CR 606.3 cap.
-        // Spent only once the activation commits: a later failed check keeps it.
+        // The Chain Veil's extra uses are this planeswalker's own, on top of
+        // the CR 606.3 cap.
         let chain_veil_spent = self.battlefield[pos].loyalty_uses_this_turn >= allowed;
-        if chain_veil_spent && self.players[p].extra_loyalty_activations == 0 {
+        if self.battlefield[pos].loyalty_uses_this_turn >= allowed + self.battlefield[pos].loyalty_extra_this_turn {
             return Err(GameError::LoyaltyAbilityAlreadyUsed(card_id));
         }
 
@@ -29932,7 +29931,8 @@ impl GameState {
             pos
         };
         if chain_veil_spent {
-            self.players[p].extra_loyalty_activations -= 1;
+            let left = &mut self.players[p].extra_loyalty_activations;
+            *left = left.saturating_sub(1);
         }
         self.battlefield[pos]
             .counters
@@ -36286,6 +36286,7 @@ fn static_effect_to_effects(
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::SpellsTargetingThisCostMore { .. }
             | StaticEffect::OpponentsCantTurnFaceUpOnYourTurn
+            | StaticEffect::HostCantTurnFaceUp
             | StaticEffect::GrantsAllNonlegendaryCreatureNames
             | StaticEffect::StartingHandSizeReduced(_)
             | StaticEffect::StartingDeckCantHaveBasicLands

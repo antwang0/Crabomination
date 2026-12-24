@@ -307,7 +307,7 @@ pub fn ambulatory_reactor() -> CardDefinition {
                         who: PlayerRef::You,
                         pool: ManaPayload::Restricted(
                             Box::new(ManaPayload::Colorless(Value::ONE)),
-                            SpendRestriction::ArtifactSpellsOrAbilities,
+                            SpendRestriction::ArtifactOnly,
                         ),
                     },
                     ..Default::default()

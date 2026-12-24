@@ -26,8 +26,24 @@ impl GameState {
     /// The seat that aims a trigger: its controller, unless the body is "the
     /// active player may … target …" (Curse of Inertia — the attacking
     /// player picks the permanent of their choice).
-    pub(crate) fn trigger_target_chooser(&self, eff: &Effect, controller: usize) -> usize {
+    pub(crate) fn trigger_target_chooser(
+        &self,
+        eff: &Effect,
+        controller: usize,
+        subject: Option<super::EntityRef>,
+    ) -> usize {
         match eff {
+            // "That creature's controller may have target creature of their choice …" (Death Match).
+            Effect::MayDoBy { who: crate::effect::PlayerRef::ControllerOf(s), body, .. }
+                if matches!(**s, crate::effect::Selector::TriggerSource) && body.requires_target() =>
+            {
+                subject
+                    .and_then(|e| e.as_permanent_id())
+                    .and_then(|id| self.battlefield_find(id))
+                    .map(|c| c.controller)
+                    .filter(|&p| self.players[p].is_alive())
+                    .unwrap_or(controller)
+            }
             Effect::MayDoBy { who: crate::effect::PlayerRef::ActivePlayer, body, .. }
                 if body.requires_target() && self.players.get(self.active_player_idx).is_some_and(|p| p.is_alive()) =>
             {

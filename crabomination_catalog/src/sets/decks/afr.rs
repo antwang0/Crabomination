@@ -546,8 +546,10 @@ pub fn shessra_deaths_whisper() -> CardDefinition {
         power: 1,
         toughness: 3,
         triggered_abilities: vec![
-            etb(Effect::MustBlockSource {
-                what: target_filtered(R::Creature),                chooser: None,
+            etb(Effect::GrantKeyword {
+                what: target_filtered(R::Creature),
+                keyword: Keyword::MustBlock,
+                duration: crate::effect::Duration::EndOfTurn,
             }),
             TriggeredAbility {
                 event: EventSpec::new(

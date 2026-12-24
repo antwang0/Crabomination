@@ -267,7 +267,7 @@ pub fn dismissive_denial() -> CardDefinition {
             "Dismissive Denial",
             cost(&[generic(2), u(), u()]),
             CardType::Instant,
-            Effect::CounterSpell { what: Selector::Target(0) },
+            Effect::CounterSpell { what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack) },
         )
     }
 }

@@ -730,6 +730,11 @@ impl GameState {
         if next == TurnStep::BeginCombat && self.step == TurnStep::PreCombatMain {
             if skips_all {
                 next = TurnStep::PostCombatMain;
+            } else if let Some(q) =
+                self.active_member_where(|pl| pl.skip_combat_in_turn != 0 && pl.skip_combat_in_turn == turn)
+            {
+                self.players[q].skip_combat_in_turn = 0;
+                next = TurnStep::PostCombatMain;
             } else if let Some(q) = self.active_member_where(|pl| pl.skip_next_combat > 0) {
                 self.players[q].skip_next_combat -= 1;
                 next = TurnStep::PostCombatMain;
@@ -3223,18 +3228,11 @@ impl GameState {
                         self.apply_etb_keyword_counters(card_id, caster, &mut events);
                     }
                     // CR 603.7e — one-shot "your next creature spell enters
-                    // with N counters / these keywords" riders (FIN "Summon"
-                    // sagas: Fenrir II, Brynhildr Gestalt). Both takes sit
-                    // behind a read: the keyword list is a `PlayerCold` field
-                    // and an unguarded `take` deep-copies the group (PERF `(-284)`).
+                    // with these keywords" riders (FIN "Summon" sagas:
+                    // Brynhildr Gestalt); its counters rode the spell from its
+                    // cast. The take sits behind a read: a `PlayerCold` field,
+                    // and an unguarded one deep-copies the group (PERF `(-284)`).
                     if is_creature_resolve {
-                        if !self.players[caster].pending_creature_etb_counters.is_empty() {
-                            for (kind, n) in std::mem::take(
-                                &mut self.players[caster].pending_creature_etb_counters,
-                            ) {
-                                counter_specs.push((kind, crate::effect::Value::Const(n as i32)));
-                            }
-                        }
                         if !self.players[caster].pending_creature_etb_keywords.is_empty() {
                             let kws = std::mem::take(
                                 &mut self.players[caster].pending_creature_etb_keywords,
@@ -5501,6 +5499,8 @@ impl GameState {
             pl.creatures_that_damaged_me_this_turn.clear();
             pl.creatures_that_combat_damaged_me_this_turn.clear();
             pl.lands_entered_this_turn = 0;
+            // "If you played a land this turn" is asked on every player's turn (River of Tears).
+            pl.lands_played_this_turn = 0;
             pl.creature_spell_countered_by_opponent_this_turn = false;
             pl.noncreature_destroyed_by_opponent_this_turn = false;
             pl.prowl_types_this_turn.clear();
@@ -5675,11 +5675,13 @@ impl GameState {
                 || pl.surveil_batches_this_turn != 0
                 || pl.scry_batches_this_turn != 0
                 || pl.life_loss_batches_this_turn != 0
+                || pl.first_batches_this_turn != [0; 3]
             {
                 pl.token_batches_this_turn = 0;
                 pl.surveil_batches_this_turn = 0;
                 pl.scry_batches_this_turn = 0;
                 pl.life_loss_batches_this_turn = 0;
+                pl.first_batches_this_turn = [0; 3];
             }
             // Cards drawn "this turn" is the same kind of tally: every seat
             // draws on other players' turns (Elenda and Azor's end step,

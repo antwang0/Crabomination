@@ -395,10 +395,9 @@ pub fn crater_elemental() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), r()]),
                 condition: Some(Predicate::FormidableActive { who: PlayerRef::You }),
-                effect: Effect::SetBasePT {
+                effect: Effect::SetBasePower {
                     what: Selector::This,
                     power: Value::Const(8),
-                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                     duration: Duration::EndOfTurn,
                 },
                 ..Default::default()

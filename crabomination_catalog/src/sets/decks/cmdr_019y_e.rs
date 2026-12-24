@@ -195,7 +195,7 @@ pub fn disappearing_act() -> CardDefinition {
             "Disappearing Act",
             cost(&[generic(1), u(), u()]),
             CardType::Instant,
-            Effect::CounterSpell { what: Selector::Target(0) },
+            Effect::CounterSpell { what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack) },
         )
     }
 }

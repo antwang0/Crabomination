@@ -481,17 +481,14 @@ pub fn psychic_spiral() -> CardDefinition {
         name: "Psychic Spiral",
         cost: cost(&[generic(4), u()]),
         card_types: vec![CardType::Instant],
-        // Mill reads the graveyard size before the shuffle empties it; the two
-        // halves touch different zones, so ordering is rules-invisible.
-        effect: Effect::Seq(vec![
-            Effect::Mill {
-                who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::GraveyardSizeOf(PlayerRef::You),
-            },
-            Effect::ShuffleGraveyardIntoLibrary {
-                who: PlayerRef::You,
-            },
-        ]),
+        // Counted before the shuffle; the mill comes after it, so your own cards stay milled.
+        effect: Effect::WithX {
+            x: Value::GraveyardSizeOf(PlayerRef::You),
+            body: Box::new(Effect::Seq(vec![
+                Effect::ShuffleGraveyardIntoLibrary { who: PlayerRef::You },
+                Effect::Mill { who: Selector::Player(PlayerRef::Target(0)), amount: Value::XFromCost },
+            ])),
+        },
         ..Default::default()
     }
 }

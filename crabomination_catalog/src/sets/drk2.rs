@@ -1437,7 +1437,7 @@ pub fn sorrows_path() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature
                             .and(R::IsBlocking)
-                            .and(R::SameControllerAsTargetSlot(0)),
+                            .and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                     },
                 },
                 ..Default::default()

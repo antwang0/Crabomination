@@ -1641,10 +1641,13 @@ pub fn questing_phelddagrif() -> CardDefinition {
                         toughness: Value::ONE,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::CreateToken {
-                        who: PlayerRef::Target(0),
-                        count: Value::ONE,
-                        definition: std::sync::Arc::new(hippo),
+                    Effect::TargetPlayerThen {
+                        filter: R::OpponentPlayer,
+                        then: Box::new(Effect::CreateToken {
+                            who: PlayerRef::Target(0),
+                            count: Value::ONE,
+                            definition: std::sync::Arc::new(hippo),
+                        }),
                     },
                 ]),
                 ..Default::default()
@@ -1677,10 +1680,13 @@ pub fn questing_phelddagrif() -> CardDefinition {
                         keyword: Keyword::Flying,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::MayDoBy {
-                        who: PlayerRef::Target(0),
-                        description: "Draw a card?".into(),
-                        body: Box::new(draw(1)),
+                    Effect::TargetPlayerThen {
+                        filter: R::OpponentPlayer,
+                        then: Box::new(Effect::MayDoBy {
+                            who: PlayerRef::Target(0),
+                            description: "Draw a card?".into(),
+                            body: Box::new(draw(1)),
+                        }),
                     },
                 ]),
                 ..Default::default()

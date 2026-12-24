@@ -74,8 +74,15 @@ pub fn peace_in_our_time() -> CardDefinition {
                     description: "Draw a card? (You can't attack this turn.)".into(),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Draw { who: Selector::Player(PlayerRef::ActivePlayer), amount: Value::ONE },
-                        Effect::CantAttackThisTurn {
-                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByActivePlayer)),
+                        // "They can't attack": a creature that comes later, too.
+                        Effect::StaticsThisTurn {
+                            statics: vec![crate::card::StaticAbility {
+                                description: "Creatures the active player controls can't attack.",
+                                effect: crate::effect::StaticEffect::GrantKeyword {
+                                    applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByActivePlayer)),
+                                    keyword: crate::card::Keyword::CantAttack,
+                                },
+                            }],
                         },
                         Effect::AddCounter { what: Selector::This, kind: CounterType::Peace, amount: Value::ONE },
                     ])),
@@ -139,7 +146,7 @@ pub fn dominion_infiltration() -> CardDefinition {
         cost: cost(&[x(), r(), r(), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::CapTargetsAtX {
+            Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 20,
                     min_targets: 0,

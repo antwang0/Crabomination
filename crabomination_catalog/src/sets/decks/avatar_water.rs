@@ -617,11 +617,14 @@ pub fn aangs_iceberg() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ManaCost::new(vec![ManaSymbol::Generic(3)]),
             waterbend: true,
-            sac_cost: true,
-            effect: Effect::Scry {
-                who: PlayerRef::You,
-                amount: Value::Const(2),
-            },
+            effect: Effect::Seq(vec![
+                Effect::SacrificeSource,
+                Effect::If {
+                    cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }),
+                    else_: Box::new(Effect::Noop),
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

@@ -1020,25 +1020,17 @@ pub fn surestrike_trident() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(4)]))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::FirstStrike],
+            activated_abilities: vec![ActivatedAbility {
+                tap_cost: true,
+                unattach_cost: true,
+                effect: Effect::DealDamage {
+                    to: target_filtered(R::Player.or(R::Planeswalker)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                },
+                ..Default::default()
+            }],
             ..Default::default()
         }),
-        activated_abilities: vec![ActivatedAbility {
-            tap_other_filter: Some(R::IsHostOfSource),
-            effect: Effect::Seq(vec![
-                // "This creature deals damage" — the host is the source.
-                Effect::DealDamageFrom {
-                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    to: target_filtered(R::Player.or(R::Planeswalker)),
-                    amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
-                        Selector::This,
-                    )))),
-                },
-                Effect::Unattach {
-                    what: Selector::This,
-                },
-            ]),
-            ..Default::default()
-        }],
         ..Default::default()
     }
 }

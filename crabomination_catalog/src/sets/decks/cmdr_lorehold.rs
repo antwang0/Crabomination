@@ -227,6 +227,7 @@ pub fn battlemages_bracers() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::Haste],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource),
                 effect: Effect::MayPay {

@@ -59,6 +59,10 @@ pub fn unable_to_scream() -> CardDefinition {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura],
             ..Default::default()
         },
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "As long as enchanted creature is face down, it can't be turned face up.",
+            effect: crate::effect::StaticEffect::HostCantTurnFaceUp,
+        }],
         effect: Effect::Attach {
             what: Selector::This,
             to: target_filtered(R::Creature),

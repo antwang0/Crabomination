@@ -781,20 +781,16 @@ pub fn demonfire() -> CardDefinition {
         keywords: vec![Keyword::CantBeCounteredIfCastCondition],
         as_cast_condition: Some(Predicate::HellbentActive { who: PlayerRef::You }),
         effect: Effect::Seq(vec![
-            Effect::If {
-                cond: Predicate::HellbentActive {
-                    who: PlayerRef::You,
-                },
-                then: Box::new(Effect::DamageCantBePreventedThisTurn),
-                else_: Box::new(Effect::Noop),
-            },
             // Install the exile-instead-of-die redirect before the damage lands.
             Effect::ExileIfWouldDieThisTurn {
                 what: Selector::Target(0),
             },
-            Effect::DealDamage {
-                to: target_any(),
-                amount: Value::XFromCost,
+            Effect::If {
+                cond: Predicate::HellbentActive { who: PlayerRef::You },
+                then: Box::new(Effect::DamageCantBePrevented {
+                    body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
+                }),
+                else_: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
             },
         ]),
         ..Default::default()
@@ -1249,7 +1245,10 @@ pub fn biomantic_mastery() -> CardDefinition {
             who: Selector::You,
             amount: Value::Sum(vec![
                 Value::CreatureCountControlledBy(PlayerRef::Target(0)),
-                Value::CreatureCountControlledBy(PlayerRef::Target(1)),
+                Value::CreatureCountControlledBy(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered {
+                    slot: 1,
+                    filter: R::Player.and(R::OtherThanTargetSlot(0)),
+                }))),
             ]),
         },
         ..Default::default()

@@ -165,6 +165,7 @@ pub fn havengul_lich() -> CardDefinition {
                     pay_own_cost: true,
                     any_color: false,
                 },
+                Effect::RestrictMayPlayToCasting { what: Selector::Target(0) },
                 Effect::DelayUntil {
                     kind: crate::effect::DelayedTriggerKind::WhenYouCastTargetThisTurn,
                     body: Box::new(Effect::GainAllActivatedAbilitiesOf {

@@ -24567,9 +24567,10 @@ pub fn ydwen_efreet() -> CardDefinition {
         triggered_abilities: vec![blocks(Effect::FlipCoin {
             count: Value::Const(1),
             on_heads: Box::new(Effect::Noop),
-            on_tails: Box::new(Effect::RemoveFromCombat {
-                what: Selector::This,
-            }),
+            on_tails: Box::new(Effect::Seq(vec![
+                Effect::RemoveFromCombatUnblocking { what: Selector::This },
+                Effect::GrantKeyword { what: Selector::This, keyword: Keyword::CantBlock, duration: Duration::EndOfTurn },
+            ])),
         })],
         ..Default::default()
     }
@@ -35028,7 +35029,8 @@ pub fn daring_waverider() -> CardDefinition {
             what: target_filtered(
                 SelectionRequirement::HasCardType(CardType::Instant)
                     .or(SelectionRequirement::HasCardType(CardType::Sorcery))
-                    .and(SelectionRequirement::ManaValueAtMost(4)),
+                    .and(SelectionRequirement::ManaValueAtMost(4))
+                    .and(SelectionRequirement::InYourGraveyard),
             ),
             source_zone: Zone::Graveyard,
             exile_after: true,
@@ -37069,6 +37071,9 @@ pub fn anafenza_the_foremost() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If a nontoken creature an opponent owns would die, exile it instead.",
             effect: StaticEffect::ExileDyingOpponentCreatures { when_you_do: None, tokens_too: false },
+        }, StaticAbility {
+            description: "If a creature card not on the battlefield would be put into an opponent's graveyard, exile that card instead.",
+            effect: StaticEffect::ExileCardsBoundForGraveyard { opponents_only: true, own_only: false, colors: None, card_types: Some(vec![CardType::Creature]), void_counter: false, stamp_source: false },
         }],
         ..Default::default()
     }
@@ -46276,7 +46281,8 @@ pub fn frillscare_mentor() -> CardDefinition {
             mana_cost: cost(&[generic(2), r()]),
             effect: Effect::AddCounter {
                 what: Selector::EachPermanent(
-                    SelectionRequirement::HasKeyword(Keyword::Menace)
+                    SelectionRequirement::Creature
+                        .and(SelectionRequirement::HasKeyword(Keyword::Menace))
                         .and(SelectionRequirement::ControlledByYou),
                 ),
                 kind: CounterType::PlusOnePlusOne,
@@ -58846,6 +58852,10 @@ pub fn sedge_sliver() -> CardDefinition {
 /// put it into your hand).
 pub fn homing_sliver() -> CardDefinition {
     CardDefinition {
+        keywords: vec![Keyword::Typecycling(Box::new((
+            cost(&[generic(3)]),
+            SelectionRequirement::HasCreatureType(CreatureType::Sliver),
+        )))],
         static_abilities: vec![StaticAbility {
             description: "Sliver cards in hands have slivercycling {3}.",
             effect: StaticEffect::GrantTypecyclingToHandCards {
@@ -63437,7 +63447,8 @@ pub fn gust_of_wind() -> CardDefinition {
         cost: cost(&[generic(3), u()]),
         card_types: vec![CardType::Sorcery],
         self_cost_reduction_if_control: vec![(
-            SelectionRequirement::Creature.and(SelectionRequirement::HasKeyword(Keyword::Flying)),
+            SelectionRequirement::Creature.and(SelectionRequirement::HasKeyword(Keyword::Flying))
+                .and(SelectionRequirement::ControlledByYou),
             2,
         )],
         effect: Effect::Seq(vec![
@@ -63533,7 +63544,8 @@ pub fn tentative_connection() -> CardDefinition {
         cost: cost(&[generic(3), r()]),
         card_types: vec![CardType::Sorcery],
         self_cost_reduction_if_control: vec![(
-            SelectionRequirement::Creature.and(SelectionRequirement::HasKeyword(Keyword::Menace)),
+            SelectionRequirement::Creature.and(SelectionRequirement::HasKeyword(Keyword::Menace))
+                .and(SelectionRequirement::ControlledByYou),
             3,
         )],
         effect: Effect::Seq(vec![
@@ -67458,7 +67470,7 @@ pub fn rain_of_salt() -> CardDefinition {
             Effect::Destroy {
                 what: Selector::TargetFiltered {
                     slot: 1,
-                    filter: SelectionRequirement::Land,
+                    filter: SelectionRequirement::Land.and(SelectionRequirement::OtherThanTargetSlot(0)),
                 },
             },
         ]),

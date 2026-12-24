@@ -1984,9 +1984,12 @@ pub fn rigo_streetwise_mentor() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((CounterType::Shield, Value::ONE)),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(Predicate::SelectorExists(
-                Selector::EachPermanent(yours(R::IsAttacking.and(R::PowerAtMost(1)))),
-            )),
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                .with_filter(Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::PowerAtMost(1).and(R::IsAttackingBattle.negate()),
+                })
+                .once_per_batch_per_defender(),
             effect: draw(1),
         }],
         ..legend(
@@ -2530,9 +2533,9 @@ pub fn battlefield_improvisation() -> CardDefinition {
             eot_pump(target_filtered(R::Creature), 2, 2),
             Effect::If {
                 cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::IsAttacking },
-                then: Box::new(Effect::ForEach {
-                    selector: Selector::EachPermanent(yours(R::HasArtifactSubtype(ArtifactSubtype::Equipment))),
-                    body: Box::new(Effect::Attach { what: Selector::TriggerSource, to: Selector::Target(0) }),
+                then: Box::new(Effect::AttachAnyNumberTo {
+                    what: Selector::EachPermanent(yours(R::HasArtifactSubtype(ArtifactSubtype::Equipment))),
+                    to: Selector::Target(0),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -2764,7 +2767,7 @@ pub fn mazzy_truesword_paladin() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayer)
                     .with_filter(trigger_is(R::IsEnchanted.and(R::IsAttackingOpponentPlayer))),
                 effect: Effect::Seq(vec![
                     eot_pump(Selector::TriggerSource, 2, 0),

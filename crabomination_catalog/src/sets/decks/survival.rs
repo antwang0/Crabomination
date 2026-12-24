@@ -83,15 +83,11 @@ pub fn acrobatic_cheerleader() -> CardDefinition {
         2,
         2,
         Effect::If {
-            cond: Predicate::Not(Box::new(Predicate::EntityMatches {
-                what: Selector::This,
-                filter: SelectionRequirement::HasKeyword(Keyword::Flying),
-            })),
-            then: Box::new(Effect::AddKeywordCounter {
-                what: Selector::This,
-                keyword: Keyword::Flying,
-                amount: Value::Const(1),
-            }),
+            cond: Predicate::Not(Box::new(Predicate::SourceTriggeredOnce)),
+            then: Box::new(Effect::Seq(vec![
+                Effect::MarkTriggeredOnce,
+                Effect::AddKeywordCounter { what: Selector::This, keyword: Keyword::Flying, amount: Value::Const(1) },
+            ])),
             else_: Box::new(Effect::Noop),
         },
     )

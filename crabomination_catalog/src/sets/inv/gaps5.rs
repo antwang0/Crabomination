@@ -170,7 +170,7 @@ pub fn barrins_spite() -> CardDefinition {
                 std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Creature }),
                 std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::SameControllerAsTargetSlot(0)),
+                    filter: R::Creature.and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ),
             chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),

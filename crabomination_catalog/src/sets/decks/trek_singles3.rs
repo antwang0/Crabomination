@@ -572,7 +572,7 @@ pub fn isolinear_processor() -> CardDefinition {
                     who: PlayerRef::You,
                     pool: ManaPayload::Restricted(
                         Box::new(ManaPayload::Colorless(Value::ONE)),
-                        SpendRestriction::ArtifactSpellsOrAbilities,
+                        SpendRestriction::ArtifactOnly,
                     ),
                 },
                 ..Default::default()

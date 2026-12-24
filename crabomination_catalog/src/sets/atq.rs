@@ -1369,11 +1369,18 @@ pub fn tetravus() -> CardDefinition {
 /// in mana (or watching it hit the graveyard).
 pub fn transmute_artifact() -> CardDefinition {
     CardDefinition {
-        additional_cast_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
-            filter: R::Artifact.and(R::ControlledByYou),
-            count: 1,
-        }],
-        ..sorcery("Transmute Artifact", cost(&[u(), u()]), Effect::TransmuteArtifact)
+        ..sorcery(
+            "Transmute Artifact",
+            cost(&[u(), u()]),
+            Effect::Seq(vec![
+                Effect::SacrificeAndRemember { who: PlayerRef::You, filter: R::Artifact },
+                Effect::If {
+                    cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::TransmuteArtifact),
+                    else_: Box::new(Effect::Noop),
+                },
+            ]),
+        )
     }
 }
 

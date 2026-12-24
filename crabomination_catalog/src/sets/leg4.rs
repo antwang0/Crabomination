@@ -649,6 +649,7 @@ pub fn shimian_night_stalker() -> CardDefinition {
             effect: Effect::RedirectAllDamageBetweenThisTurn {
                 from: target_filtered(R::Creature.and(R::IsAttacking)),
                 to: you(),
+                combat_only: false,
                 redirect_to: Selector::This,
             },
             ..Default::default()
@@ -1284,13 +1285,18 @@ pub fn reincarnation() -> CardDefinition {
         "Reincarnation",
         cost(&[generic(1), g(), g()]),
         Effect::WhenTargetDiesThisTurn {
-            body: Box::new(Effect::Move {
-                what: target_filtered(R::Creature.and(R::InGraveyard)),
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(target())),
-                    tapped: false,
+            body: Box::new(crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone {
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Creature,
                 },
-            }),
+                PlayerRef::You,
+                Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
+                },
+            )),
             slot: 0,
             filter: Some(R::Creature),
         },

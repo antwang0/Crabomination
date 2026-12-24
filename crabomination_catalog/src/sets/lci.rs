@@ -259,6 +259,23 @@ pub fn spring_loaded_sawblades() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Crew(1)],
+        activated_abilities: vec![crate::card::ActivatedAbility {
+            tap_n_filter: Some((
+                SelectionRequirement::Artifact
+                    .and(SelectionRequirement::ControlledByYou)
+                    .and(SelectionRequirement::OtherThanSource),
+                2,
+            )),
+            effect: Effect::BecomeCreature {
+                what: Selector::This,
+                power: Value::Const(5),
+                toughness: Value::Const(5),
+                creature_types: vec![],
+                keywords: vec![],
+                duration: Duration::EndOfTurn,
+            },
+            ..Default::default()
+        }],
         ..Default::default()
     };
     CardDefinition {

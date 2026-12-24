@@ -492,7 +492,7 @@ pub fn fervent_denial() -> CardDefinition {
         ..instant(
             "Fervent Denial",
             cost(&[generic(3), u(), u()]),
-            Effect::CounterSpell { what: Selector::Target(0) },
+            Effect::CounterSpell { what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack) },
         )
     }
 }

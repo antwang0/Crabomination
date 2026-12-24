@@ -148,7 +148,7 @@ pub fn crown_of_doom() -> CardDefinition {
 /// nonattacking creatures until end of turn; untap them; they block this turn
 /// if able. Slot 0 is the player, slots 1-3 the optional creatures.
 pub fn domineering_will() -> CardDefinition {
-    let creature = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsAttacking))) };
+    let creature = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsAttacking))).unlike_slots(1..slot) };
     let each = (1..=3)
         .flat_map(|slot| {
             [

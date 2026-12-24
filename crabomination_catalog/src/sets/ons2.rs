@@ -1056,10 +1056,9 @@ pub fn pinpoint_avalanche() -> CardDefinition {
         name: "Pinpoint Avalanche",
         cost: cost(&[generic(3), r(), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
-            Effect::DamageCantBePreventedThisTurn,
-            Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(4) },
-        ]),
+        effect: Effect::DamageCantBePrevented {
+            body: Box::new(Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(4) }),
+        },
         ..Default::default()
     }
 }
@@ -2753,18 +2752,16 @@ pub fn cruel_revival() -> CardDefinition {
         effect: Effect::OptionalTargets {
             min: 1,
             body: Box::new(Effect::Seq(vec![
-                Effect::Destroy {
+                Effect::DestroyNoRegen {
                     what: Selector::TargetFiltered {
                         slot: 0,
                         filter: R::Creature.and(R::HasCreatureType(CreatureType::Zombie).negate()),
                     },
                 },
-                Effect::CantBeRegeneratedThisTurn { what: Selector::Target(0) },
                 Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature
-                            .and(R::HasCreatureType(CreatureType::Zombie))
+                        filter: R::HasCreatureType(CreatureType::Zombie)
                             .and(R::InYourGraveyard),
                     },
                     to: ZoneDest::Hand(PlayerRef::You),

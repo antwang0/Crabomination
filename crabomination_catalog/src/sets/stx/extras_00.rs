@@ -424,7 +424,7 @@ pub fn snow_day() -> CardDefinition {
                 Effect::Tap {
                     what: Selector::TargetFiltered {
                         slot: 1,
-                        filter: SelectionRequirement::Creature,
+                        filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanTargetSlot(0)),
                     },
                 },
                 Effect::SkipNextUntap {

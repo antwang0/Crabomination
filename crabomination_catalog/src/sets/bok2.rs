@@ -358,14 +358,15 @@ pub fn flames_of_the_blood_hand() -> CardDefinition {
         "Flames of the Blood Hand",
         cost(&[generic(2), r()]),
         Effect::Seq(vec![
-            Effect::DamageCantBePreventedThisTurn,
             // "That player or that planeswalker's controller" gains no life.
             Effect::LifeGainLockThisTurn {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
                     R::Player.or(R::Planeswalker),
                 )))),
             },
-            Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(4) },
+            Effect::DamageCantBePrevented {
+                body: Box::new(Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(4) }),
+            },
         ]),
     )
 }

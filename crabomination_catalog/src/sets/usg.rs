@@ -822,7 +822,7 @@ pub fn rewind() -> CardDefinition {
         "Rewind",
         cost(&[generic(2), u(), u()]),
         Effect::Seq(vec![
-            Effect::CounterSpell { what: Selector::Target(0) },
+            Effect::CounterSpell { what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack) },
             Effect::Untap {
                 what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land },
                 up_to: Some(Value::Const(4)),

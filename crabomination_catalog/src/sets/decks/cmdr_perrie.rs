@@ -96,8 +96,7 @@ pub fn kros_defense_contractor() -> CardDefinition {
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
-                    })
-                    .once_per_batch(),
+                    }),
                 effect: Effect::Seq(vec![
                     Effect::Tap { what: Selector::TriggerSource },
                     Effect::Goad { what: Selector::TriggerSource },

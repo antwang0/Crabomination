@@ -862,11 +862,13 @@ pub fn branching_timeline() -> CardDefinition {
 pub fn zero_incorporeal_sensate() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
-        triggered_abilities: vec![etb(Effect::ExileFromHandTaxed {
-            from: target_filtered(R::OpponentPlayer),
-            count: Value::ONE,
-            filter: R::Nonland,
-            extra_cost: 2,
+        triggered_abilities: vec![etb(Effect::MayPickFromHand {
+            body: Box::new(Effect::ExileFromHandTaxed {
+                from: target_filtered(R::OpponentPlayer),
+                count: Value::ONE,
+                filter: R::Nonland,
+                extra_cost: 2,
+            }),
         })],
         ..artifact_legend(
             "Zero, Incorporeal Sensate",

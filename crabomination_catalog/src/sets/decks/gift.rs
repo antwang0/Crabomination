@@ -322,7 +322,7 @@ pub fn peerless_recycling() -> CardDefinition {
     let ret = |slot| Effect::Move {
         what: Selector::TargetFiltered {
             slot,
-            filter: SelectionRequirement::InYourGraveyard.and(SelectionRequirement::Permanent),
+            filter: SelectionRequirement::InYourGraveyard.and(SelectionRequirement::Permanent).unlike_slots(0..slot),
         },
         to: ZoneDest::Hand(PlayerRef::You),
     };

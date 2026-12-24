@@ -1126,7 +1126,9 @@ fn advocate(
         .map(|slot| Effect::Move {
             what: Selector::TargetFiltered {
                 slot,
-                filter: R::InGraveyard.and(R::OwnedByYou.negate()),
+                filter: (0..slot).fold(R::InGraveyard.and(R::OwnedByYou.negate()), |f, k| {
+                    f.and(R::OtherThanTargetSlot(k)).and(R::SameGraveyardAsTargetSlot(k))
+                }),
             },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         })
@@ -1380,15 +1382,17 @@ pub fn nomad_mythmaker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
             tap_cost: true,
-            effect: Effect::AttachAuraFromGraveyardTo {
-                aura: target_filtered(
-                    R::InGraveyard.and(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
-                ),
-                host: Selector::TargetFiltered {
-                    slot: 1,
-                    filter: R::Creature.and(R::ControlledByYou),
+            // The host is chosen as it resolves, not targeted.
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                PlayerRef::You,
+                Effect::AttachAuraFromGraveyardTo {
+                    aura: target_filtered(
+                        R::InGraveyard.and(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
+                    ),
+                    host: crate::effect::shortcut::chosen_one(),
                 },
-            },
+            ),
             ..Default::default()
         }],
         ..creature(

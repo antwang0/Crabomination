@@ -1045,7 +1045,7 @@ pub fn thelonite_monk() -> CardDefinition {
 /// up to three target creatures.
 pub fn jace_ingenious_mind_mage() -> CardDefinition {
     let steal = |slot| Effect::GainControl {
-        what: Selector::TargetFiltered { slot, filter: R::Creature },
+        what: Selector::TargetFiltered { slot, filter: R::Creature.unlike_slots(0..slot) },
         to: None,
         duration: Duration::Permanent,
     };
@@ -2246,7 +2246,7 @@ pub fn insatiable_appetite() -> CardDefinition {
 /// +2/+1 until end of turn. Create a Food.
 pub fn second_breakfast() -> CardDefinition {
     let pump = |slot| Effect::PumpPT {
-        what: Selector::TargetFiltered { slot, filter: R::Creature },
+        what: Selector::TargetFiltered { slot, filter: R::Creature.unlike_slots(0..slot) },
         power: Value::Const(2),
         toughness: Value::ONE,
         duration: Duration::EndOfTurn,
@@ -3034,7 +3034,7 @@ pub fn amazing_acrobatics() -> CardDefinition {
                     min: 1,
                     body: Box::new(Effect::Seq(vec![
                         Effect::Tap { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                        Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
+                        Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
                     ])),
                 },
             ],

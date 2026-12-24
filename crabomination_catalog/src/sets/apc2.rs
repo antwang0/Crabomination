@@ -673,7 +673,7 @@ pub fn dead_ringers() -> CardDefinition {
                     what: Selector::TargetFiltered { slot: 0, filter: nonblack() },
                 },
                 Effect::DestroyNoRegen {
-                    what: Selector::TargetFiltered { slot: 1, filter: nonblack() },
+                    what: Selector::TargetFiltered { slot: 1, filter: nonblack().and(R::OtherThanTargetSlot(0)) },
                 },
             ])),
             else_: Box::new(Effect::Noop),

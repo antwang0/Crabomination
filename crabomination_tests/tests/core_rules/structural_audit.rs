@@ -608,7 +608,7 @@ fn no_cost_sacrifice_is_spelled_as_the_first_step_of_the_effect() {
     // effect, and the -X/-X reads the sacrificed toughness.
     // Danse Macabre: "Each player sacrifices a nontoken creature" is the
     // effect, the caster's first in APNAP order (CR 101.4).
-    const EFFECT_SACRIFICES: &[&str] = &["Rupture", "Witherbloom Wickering", "Tip the Scales", "Danse Macabre"];
+    const EFFECT_SACRIFICES: &[&str] = &["Rupture", "Witherbloom Wickering", "Tip the Scales", "Danse Macabre", "Transmute Artifact"];
     // Spells whose opening "you sacrifice / discard" is printed as an effect,
     // or (Grab the Prize) whose payoff reads the discard, which a cost-time
     // discard doesn't yet record.

@@ -352,8 +352,7 @@ pub fn rikku_resourceful_guardian() -> CardDefinition {
     legendary(CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::YouPutCounters)
-                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature })
-                .once_per_batch(),
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
             effect: Effect::CantBeBlockedByPlayer {
                 what: Selector::TriggerSource,
                 by: PlayerRef::EachOpponent,

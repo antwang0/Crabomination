@@ -3714,25 +3714,38 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
 
-- 🟡 Thousand-Year Storm: counts what was cast by the time it resolves, a spell in response included.
-- 🟡 The Akroan War: II binds the creatures there as it resolves, not later arrivals.
 - 🟡 Icebreaker Kraken: "don't untap during their next untap step" marks what is there, not what comes later.
-- 🟡 Crawling Sensation, Veronica, Rain of Riches: "the first time each turn" forgets what came before the permanent.
 - 🟡 Altar of the Wretched: protection isn't among the shared keywords.
 - 🟡 Altered Ego: the X counters land even when it copies nothing.
 - 🟡 Forgotten Ancient: moves all or nothing, spread evenly over your own creatures.
-- 🟡 Dihada, Binder of Wills: -3 takes every legendary card; none can be left for a Treasure.
 - 🟡 Dragonkin Berserker: only its own boast is cheaper.
-- 🟡 Fateful Tempest: one damage event per past vote.
 - 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
 - 🟡 Champions of Minas Tirith: an unpaid tax holds all turn, not this combat.
 - 🟡 Summon: Yojimbo: the tax covers your planeswalkers too.
 - 🟡 Mizzix, Replica Rider: the copy goes at the next end step, not yours.
 - 🟡 Quicksilver Fountain, Mogg Assassin: another player's "target of their choice" is the controller's or untargeted.
-- 🟡 Surestrike Trident: unattaches on resolution, not as a cost.
-- 🟡 Unable to Scream: a face-down host can be turned up.
-- 🟡 Tangled Colony: reads marked damage, not damage dealt this turn.
 - 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Tower Winder, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
 - 🟡 Vraska, Swarm's Eminence: noncombat damage to a planeswalker isn't heard (`EventKind` is full).
 - 🟡 Kaito, Bane of Nightmares: on your turn he is a creature and still a planeswalker; the text drops the type. Check the ruling first.
 - 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).
+
+## The rest of the seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-second, `01WRuXc2Qp`)
+
+- 🟡 Telekinesis: two stun counters where the text says "its controller's next two untap steps".
+- 🟡 Bloodfeather Phoenix: its spell damaging a battle isn't heard.
+- 🟡 Blood Beckoning: kicked, it may name one target.
+- 🟡 Enchantment Alteration: the new host may be of the other type (creature or land).
+- 🟡 Historian's Boon: the Angel comes as the final chapter resolves, not as it triggers.
+- 🟡 Mandate of Abaddon: powers are read one by one as the creatures go.
+- 🟡 See the Truth, Twinned Vision, Otterball Antics, Antiquities on the Loose: a *copy* counts as "cast from anywhere other than your hand".
+- 🟡 Captain America's Shield, Mask of the Schemer, Lothlórien Blade, Super State, Ferocity, Greatsword of Tyr, Chorale of the Void: "whenever equipped creature …" is the creature's controller's, not the attachment's.
+- 🟡 Rowan's Talent: the copied ability keeps its targets.
+- 🟡 Danny Pink: "for the first time each turn" forgets what came before him.
+- 🟡 Tyvar, the Bellicose: only {T} mana abilities are heard.
+- 🟡 Audacious Swap: the owner isn't asked, and the engine picks the target.
+- 🟡 Princess Yue: a stolen one comes back under its owner.
+- 🟡 Share the Spoils: cards exiled as an opponent leaves wait for the next upkeep.
+- 🟡 Geralf, the Fleshwright: a Zombie token that came and went isn't counted.
+- 🟡 Orcish Bowmasters (frozen): the draw step's first card is exempt by count, so a doubled first draw triggers twice.
+- 🟡 Reflector Mage (frozen): the name is locked for every opponent, not its owner.
+- 🟡 Muldrotha (frozen): any number of land drops from the graveyard, not one a turn.

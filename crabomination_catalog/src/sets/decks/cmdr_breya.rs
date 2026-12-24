@@ -226,10 +226,8 @@ pub fn faerie_artisans() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl).with_filter(
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::NotToken) },
             ),
-            // "Then exile all other tokens created with this creature" — the
-            // older ones, exiled first so the new copy isn't among them.
+            // The older copies see the new one enter, then go.
             effect: Effect::Seq(vec![
-                Effect::Move { what: Selector::TokensCreatedBySource, to: ZoneDest::Exile },
                 Effect::CreateTokenCopyOf {
                     who: PlayerRef::You,
                     count: Value::ONE,
@@ -245,6 +243,13 @@ pub fn faerie_artisans() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
+                },
+                Effect::Move {
+                    what: Selector::Except(
+                        std::sync::Arc::new(Selector::TokensCreatedBySource),
+                        std::sync::Arc::new(Selector::LastCreatedTokens),
+                    ),
+                    to: ZoneDest::Exile,
                 },
             ]),
         }],

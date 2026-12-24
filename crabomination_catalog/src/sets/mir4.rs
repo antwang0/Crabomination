@@ -439,7 +439,7 @@ pub fn prismatic_boon() -> CardDefinition {
     instant(
         "Prismatic Boon",
         cost(&[x(), w(), u()]),
-        Effect::CapTargetsAtX {
+        Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,

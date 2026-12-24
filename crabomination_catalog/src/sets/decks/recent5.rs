@@ -150,7 +150,7 @@ pub fn misdirection() -> CardDefinition {
         cost: cost(&[generic(3), u(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChangeSpellTarget {
-            what: target_filtered(SelectionRequirement::IsSpellOnStack),
+            what: target_filtered(SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::SpellWithSingleTarget)),
         },
         alternative_cost: Some(AlternativeCost {
             awaken: false,

@@ -2,7 +2,7 @@
 //! `tests/recent_b/cmdr_01fn_a.rs`.
 
 use crate::card::{
-    ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,
+    ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind,
     EventScope, EventSpec, Keyword, LandType, SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes,
     TriggeredAbility,
 };
@@ -249,14 +249,11 @@ pub fn spiral_into_solitude() -> CardDefinition {
 /// creature devoured.
 pub fn skullmulcher() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::SacrificeAnyNumber {
-            who: PlayerRef::You,
-            filter: R::Creature.and(R::OtherThanSource),
-            per_each: Box::new(Effect::Seq(vec![
-                Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-                Effect::Draw { who: Selector::You, amount: Value::ONE },
-            ])),
-        }),
+        keywords: vec![Keyword::Devour(1)],
+        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::Draw {
+            who: Selector::You,
+            amount: Value::DevouredMatching(R::Any),
+        })],
         ..creature("Skullmulcher", cost(&[generic(4), g()]), vec![CreatureType::Elemental], 3, 3)
     }
 }

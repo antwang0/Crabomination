@@ -454,7 +454,7 @@ pub fn fateful_tempest() -> CardDefinition {
                 VoteOption::new(
                     "past",
                     Effect::Seq(vec![
-                        Effect::Mill { who: Selector::You, amount: Value::ONE },
+                        Effect::Mill { who: Selector::You, amount: Value::XFromCost },
                         Effect::DealDamage {
                             to: Selector::Player(PlayerRef::EachOpponent),
                             amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
@@ -465,7 +465,7 @@ pub fn fateful_tempest() -> CardDefinition {
                     "present",
                     Effect::ExileTopAndGrantMayPlay {
                         who: PlayerRef::You,
-                        count: Value::ONE,
+                        count: Value::XFromCost,
                         duration: crate::card::MayPlayDuration::EndOfControllersNextTurn,
                         pay_any_color: false,
                         max_mana_value: None,
@@ -474,7 +474,7 @@ pub fn fateful_tempest() -> CardDefinition {
                     },
                 ),
             ],
-            tally: VoteTally::PerVote,
+            tally: VoteTally::EachOnceForX,
         },
         ..Default::default()
     }

@@ -10,7 +10,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Value, WardCost,
 };
-use crate::effect::shortcut::{etb, target_any, target_filtered};
+use crate::effect::shortcut::{etb, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, SpendRestriction, b, cost, g, generic, r, u, w};
@@ -797,7 +797,7 @@ pub fn amonkhet_raceway() -> CardDefinition {
                     speed: 4,
                 }),
                 effect: Effect::GrantKeyword {
-                    what: target_any(),
+                    what: target_filtered(R::Creature),
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },

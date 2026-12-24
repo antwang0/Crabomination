@@ -24,6 +24,7 @@ impl GameState {
         &mut self,
         what: &Selector,
         cleanup: crate::effect::AttackingTokenCleanup,
+        tap: bool,
         ctx: &EffectContext,
         effect: &Effect,
     ) -> Result<(), GameError> {
@@ -74,9 +75,13 @@ impl GameState {
                     legal,
                     effect,
                 ) else {
-                    super::effects::rewrap_parked(&mut self.suspend_signal, |_| Effect::JoinCombatAttackingChosen {
-                        what: Selector::ExactObjects(ids),
-                        cleanup,
+                    super::effects::rewrap_parked(&mut self.suspend_signal, |_| {
+                        let what = Selector::ExactObjects(ids);
+                        if tap {
+                            Effect::JoinCombatAttackingChosen { what, cleanup }
+                        } else {
+                            Effect::JoinCombatAttackingUntapped { what, cleanup }
+                        }
                     });
                     return Ok(());
                 };
@@ -88,7 +93,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for (id, target) in picks {
-            if let Some(c) = self.battlefield.find_by_id_mut(id) {
+            if tap && let Some(c) = self.battlefield.find_by_id_mut(id) {
                 c.tapped = true;
             }
             if self.put_into_combat_attacking(id, target) && cleanup != crate::effect::AttackingTokenCleanup::None {

@@ -417,7 +417,7 @@ pub fn return_from_extinction() -> CardDefinition {
                 to_hand(target_filtered(R::Creature.and(R::InYourGraveyard))),
                 to_hand(Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::InYourGraveyard).and(R::SharesCreatureTypeWithTargetSlot(0)),
+                    filter: R::Creature.and(R::InYourGraveyard).and(R::SharesCreatureTypeWithTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ]),
         ]),
