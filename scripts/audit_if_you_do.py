@@ -35,6 +35,9 @@ gate = '--gate' in sys.argv
 # Read, gated one level down (an engine arm, an entry/additional cost, a fizzling target, X = 0).
 READ = {
     'Boneyard Aberration', 'Preponderant Pearl',  # gated on where the source still is
+    # Gated on the creature having gone back (`if_moved`).
+    'Alora, Cheerful Assassin', 'Alora, Cheerful Mastermind', 'Alora, Cheerful Scout', 'Alora, Cheerful Thief',
+    'Alora, Cheerful Swashbuckler',
     'Fear of Change',  # gated on another creature being there to exile
     "Flameskull",  # gated on the exile having happened (`ExiledThisResolution`)
     "Emeritus of Ideation",  # MayDo behind "eight cards in your graveyard"

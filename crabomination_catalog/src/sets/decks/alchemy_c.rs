@@ -9,7 +9,7 @@ use super::cmdr_kit::{
 };
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType as C, EquipBonus, EventKind, EventScope,
-    Keyword, Predicate, SelectionRequirement as R, StaticAbility, Subtypes, Supertype, TriggeredAbility, WardCost,
+    Keyword, Predicate, SelectionRequirement as R, StaticAbility, Subtypes, TriggeredAbility, WardCost,
     Zone,
 };
 use crate::effect::shortcut::{
@@ -23,19 +23,6 @@ use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w, x};
 use crate::sets::{enters_tapped, tap_add_any_color};
 
-fn legend(d: CardDefinition) -> CardDefinition {
-    CardDefinition { supertypes: vec![Supertype::Legendary], ..d }
-}
-
-
-fn once_per_batch(mut t: TriggeredAbility) -> TriggeredAbility {
-    t.event.once_per_batch = true;
-    t
-}
-
-fn enters_yours(filter: R, effect: Effect) -> TriggeredAbility {
-    filtered(on(EventKind::EntersBattlefield, EventScope::YourControl, effect), subject(filter))
-}
 
 /// "Survival — At the beginning of your second main phase, if this creature is tapped, …"
 fn survival(effect: Effect) -> TriggeredAbility {
@@ -46,21 +33,12 @@ fn survival(effect: Effect) -> TriggeredAbility {
     )
 }
 
-fn begin_combat(effect: Effect) -> TriggeredAbility {
-    on(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl, effect)
-}
-
 fn both(a: Selector, c: Selector) -> Selector {
     Selector::Both(arc(a), arc(c))
 }
 
 fn costs_more(what: Selector, more: i32) -> Effect {
     perpetual_discount(what, -more)
-}
-
-/// "perpetually gains 'When you cast this spell, …'"
-fn when_cast(what: Selector, effect: Effect) -> Effect {
-    perpetual_trigger(what, crate::effect::shortcut::on_cast(effect))
 }
 
 fn enters_tapped_too() -> Perpetual {

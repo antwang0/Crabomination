@@ -1541,7 +1541,7 @@ pub fn thieves_tools() -> CardDefinition {
 /// opponent sacrifices a creature or planeswalker.
 pub fn eradicator_valkyrie() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Flying, Keyword::Lifelink, Keyword::HexproofFromPlaneswalkers],
+        keywords: vec![Keyword::Flying, Keyword::Lifelink, Keyword::HexproofFromCardTypes(vec![CardType::Planeswalker])],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((yours(), 1)),
             sac_other_may_be_source: true,

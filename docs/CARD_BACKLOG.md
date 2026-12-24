@@ -22,7 +22,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 
 | Set / topic | Status | Lines |
 | --- | --- | --- |
-| [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | open — 372 in, 422 left | 40 |
+| [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | open — 640 in, 154 left | 45 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -158,20 +158,28 @@ draft / choice / random, a random catalog card by filter, a duplicate; `KeywordA
 (`CardDefinition::intensity`, `Value::SourceIntensity`), "the starting player" (`Predicate::WasStartingPlayer`), "triggers
 only once" (`Effect::MarkTriggeredOnce`). `alchemy_kit.rs` has the shorthand.
 
+Specialize (`Effect::Specialize`, one discard-gated ability a color; the faces are cards of their own marked
+`CardDefinition::specialized`, which no deck may hold), heist (`Effect::Heist`), prismatic (`Keyword::Prismatic`),
+incorporate (`Perpetual::incorporate`), actualize (`Predicate::CastSpellNotFromStartingDeck`,
+`Value::SpellsCastFromOutsideDeck`), the most prevalent creature type (`Effect::SeekPrevalentType` / `NotePrevalentTypes`),
+seeking among the top N (`Effect::SeekAmongTop`), a boon with a noted number (`Effect::GetBoonNoting`).
+
 **Left, by what it needs:**
 
-- *specialize* (~66): six faces and a discard to pick one; nothing models a card with five backs.
-- *prismatic* (~25): "you may spend mana as though it were mana of any color to cast this", as a perpetual change.
-- *heist* (9): three random nonlands of an opponent's library looked at, one exiled face down, castable off any mana.
-- *incorporate* (6): a perpetual addition to a mana cost.
-- *"isn't from your starting deck"* (Actualize, ~8): `is_conjured` is the engine half; no filter reads it off a spell.
-- *"seek from among the top ten"* (Trove Mage, Grow Old Together, Chronicler of Worship): `Seek` reads the whole library.
-- *a spell's first targeting discount in colored mana* (Head of the Class), *pay {X} equal to its power* (Tomakul Phoenix),
-  *exchange base power for good* (High Fae Prankster, missing from Thoughtsteal Sprites' book).
+- *counters of any kind removed* (Cloudsculpt Armorer); *a card put into your hand from your library* (Kithkin Brinefarer,
+  Volatile Rift); *the greatest of a batch that left your graveyard* (Diabolic Formula).
+- *a trigger that works in exile too* (Accident-Prone Apprentice, Albiorix, Steady Tortoise, Hex).
+- *"wasn't chosen during your last combat"* (By Elspeth's Command, Yotian Courier); *behold* as an optional cost
+  (Draconic Fealty, Territorial Strike); *damage from cards drawn this turn* (Captain Eberhart, Quicksilver Servitor).
+- *a token that copies a random card from outside the game* (Pool of Vigorous Growth); *a drafted planeswalker* (Enter the Eternities); *offers and conditions* (Davriel).
+- *exchange base power for good* (High Fae Prankster, missing from Thoughtsteal Sprites' book); *pay {X} equal to its power*
+  (Tomakul Phoenix); *equip gained for good* (Kemba's Outfitter).
 - The rest are compositions of what is in.
 
 **Approximations:** Celestial Vault's cards are exiled face up; a "random" card with the greatest mana value (Fuel Tank
-Feaster) is the first of them; two uses of one boon on the stack at once both resolve.
+Feaster) is the first of them; two uses of one boon on the stack at once both resolve;
+Nantuko Slicer's kicked half and Karlach's return are triggers of their own; Quintorius lets planeswalkers act twice for the
+rest of the turn he entered, on the battlefield or not.
 
 ## The COMMANDER top-1000 gap — eight cards, and the two leads that were already shipped
 

@@ -437,6 +437,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::SameNamedInAllGraveyards
         | V::RememberedAmountOfSource
         | V::SourceIntensity
+        | V::SpellsCastFromOutsideDeck(_)
         | V::NameStickerUniqueVowels
         | V::DistinctDungeonsCompleted => {}
         V::Sum(l0) => { p.list = l0.as_slice(); }
@@ -2537,6 +2538,11 @@ impl Effect {
             Effect::SearchPickedBy { who, picker, to, .. } => {
                 player_has_target(who) || player_has_target(picker) || zonedest_has_target(to)
             }
+            Effect::Specialize { .. } | Effect::GetBoonNoting { .. } | Effect::SeekPrevalentType => false,
+            Effect::NotePrevalentTypes { who, .. } => player_has_target(who),
+            Effect::Heist { who } => player_has_target(who),
+            Effect::HeistTake { what } => sel_has_target(what),
+            Effect::SeekAmongTop { count, .. } => value_has_target(count),
             Effect::DoubleTeam | Effect::GetBoon { .. } | Effect::SpendBoon { .. } | Effect::MarkTriggeredOnce => false,
             Effect::SpellEntersWithKeywordCounter { what, .. } => sel_has_target(what),
             Effect::SeekByCardType { with, count, .. } => sel_has_target(with) || value_has_target(count),
@@ -2657,6 +2663,7 @@ impl Effect {
             | Effect::CantBeRegeneratedThisTurn { what }
             | Effect::DamageToStands { what, .. }
             | Effect::ExileIfWouldDieThisTurn { what }
+            | Effect::ExileIfWouldDieThisTurnLinked { what }
             | Effect::ExileIfLeavesBattlefield { what }
             | Effect::ExileLinkedTo { what, .. }
             | Effect::GrantDamageExilesVictimThisTurn { what }
@@ -3586,6 +3593,7 @@ impl Effect {
             | Effect::CantBeRegeneratedThisTurn { what }
             | Effect::DamageToStands { what, .. }
             | Effect::ExileIfWouldDieThisTurn { what }
+            | Effect::ExileIfWouldDieThisTurnLinked { what }
             | Effect::ExileIfLeavesBattlefield { what }
             | Effect::ExileLinkedTo { what, .. }
             | Effect::GrantDamageExilesVictimThisTurn { what }
@@ -5475,6 +5483,12 @@ impl Effect {
                 }
             }
             Effect::Perpetually { change, .. } => change.short_text(),
+            Effect::Specialize { into, quiet: false } => format!("specialize into {into}"),
+            Effect::Specialize { .. } => "unspecialize".into(),
+            Effect::Heist { .. } => "heist a library".into(),
+            Effect::SeekAmongTop { depth, .. } => format!("seek among your top {depth} cards"),
+            Effect::SeekPrevalentType => "seek a creature card of your most common type".into(),
+            Effect::GetBoon { .. } | Effect::GetBoonNoting { .. } => "get a boon".into(),
             Effect::ChooseTwoColorsForSource => "choose two colors".into(),
             Effect::GainLifePerChosenColorOfCast => {
                 "gain 1 life per chosen color the cast spell is".into()
@@ -6504,6 +6518,7 @@ impl Effect {
                 | Effect::SacrificePermanent { what }
                 | Effect::Unattach { what }
                 | Effect::ExileIfWouldDieThisTurn { what }
+            | Effect::ExileIfWouldDieThisTurnLinked { what }
                 | Effect::ExileIfLeavesBattlefield { what }
                 | Effect::ExileLinkedTo { what, .. }
                 | Effect::GrantDamageExilesVictimThisTurn { what }

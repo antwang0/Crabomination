@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use rand::seq::{IndexedRandom, SliceRandom};
 
-use crate::card::{CardData, CardDefinition, CardId, CardInstance, CardType, SelectionRequirement, StaticAbility};
+use crate::card::{CardData, CardDefinition, CardId, CardInstance, CardType, CreatureType, SelectionRequirement, StaticAbility};
 use crate::cube::CardFactory;
 use crate::effect::{
     Conjure, Conjured, Effect, Perpetual, PlayerRef, Predicate, Selector, StaticEffect, Value, ZoneDest,
@@ -41,142 +41,179 @@ fn deck_cards() -> &'static [CardFactory] {
                             | T::Land
                     )
                 });
-                playable && !d.ante_only && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty())
+                playable && !d.ante_only && !d.specialized && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty())
             })
             .collect()
     })
 }
 
-/// What `change` amounts to, its values read.
-struct Change<'a> {
-    of: &'a Perpetual,
-    pump: Option<(i32, i32)>,
-    base_pt: Option<(i32, i32)>,
-    cost_less: i32,
-    intensify: u32,
-    base_power: Option<i32>,
+/// What a value fixed by [`GameState::fixed_change`] is.
+fn fixed(v: &Value) -> i32 {
+    if let Value::Const(n) = v { *n } else { 0 }
 }
 
-impl Change<'_> {
-    fn write(&self, def: &mut CardDefinition) {
-        let of = self.of;
-        if of.loses_abilities {
-            def.keywords.clear();
-            def.static_abilities.clear();
-            def.triggered_abilities.clear();
-            def.activated_abilities.clear();
-            def.loyalty_abilities.clear();
-            def.dynamic_pt = None;
-        }
-        if of.loses_double_team {
-            def.triggered_abilities.retain(|t| t.effect != Effect::DoubleTeam);
-        }
-        if let Some(kind) = &of.loses_trigger
-            && let Some(i) = def
-                .triggered_abilities
-                .iter()
-                .rposition(|t| t.event.kind == *kind && t.event.scope == crate::effect::EventScope::SelfSource)
-        {
-            def.triggered_abilities.remove(i);
-        }
-        if let Some(p) = self.base_power {
-            def.power = p;
-        }
-        if let Some(cost) = &of.castable_for {
-            def.alternative_cost =
-                Some(crate::card::AlternativeCost { mana_cost: cost.clone(), ..Default::default() });
-        }
-        if let Some((p, t)) = self.base_pt {
-            (def.power, def.toughness) = (p, t);
-            def.dynamic_pt = None;
-        }
-        let mut riders: Vec<(&'static str, StaticEffect)> = Vec::new();
-        if let Some((power, toughness)) = self.pump {
-            // A characteristic-defining P/T is set over the definition's.
-            if def.dynamic_pt.is_some() {
-                riders.push((
-                    "Perpetual power and toughness change.",
-                    StaticEffect::PumpSelfIf { condition: Predicate::True, power, toughness, keywords: vec![] },
-                ));
-            } else {
-                def.power += power;
-                def.toughness += toughness;
-            }
-        }
-        if self.cost_less > 0 {
-            riders.push((
-                "This spell costs less to cast.",
-                StaticEffect::SelfCostReducedByValue { amount: Value::Const(self.cost_less) },
-            ));
-        } else if self.cost_less < 0 {
-            riders.push((
-                "This spell costs more to cast.",
-                StaticEffect::SelfCostIncreasedIf {
-                    condition: Predicate::True,
-                    amount: self.cost_less.unsigned_abs(),
-                },
-            ));
-        }
-        def.static_abilities
-            .extend(riders.into_iter().map(|(description, effect)| StaticAbility { description, effect }));
-        def.intensity += self.intensify;
-        for k in &of.keywords {
-            if !def.keywords.contains(k) {
-                def.keywords.push(k.clone());
-            }
-        }
-        for t in &of.creature_types {
-            if !def.subtypes.creature_types.contains(t) {
-                def.subtypes.creature_types.push(*t);
-            }
-        }
-        for t in &of.card_types {
-            if !def.card_types.contains(t) {
-                def.card_types.push(t.clone());
-            }
-        }
-        for t in &of.artifact_subtypes {
-            if !def.subtypes.artifact_subtypes.contains(t) {
-                def.subtypes.artifact_subtypes.push(*t);
-            }
-        }
-        if let Some(colors) = &of.colors {
-            def.color_override = Some(colors.clone());
-        }
-        def.triggered_abilities.extend(of.triggered.iter().cloned());
-        def.activated_abilities.extend(of.activated.iter().cloned());
-        def.static_abilities.extend(of.statics.iter().cloned());
+/// Write `of`, its values fixed, into `def`.
+fn write_change(of: &Perpetual, def: &mut CardDefinition) {
+    if of.loses_abilities {
+        def.keywords.clear();
+        def.static_abilities.clear();
+        def.triggered_abilities.clear();
+        def.activated_abilities.clear();
+        def.loyalty_abilities.clear();
+        def.dynamic_pt = None;
     }
-
-    /// `def` with the change in it, and what it was under the first one.
-    fn over(&self, def: &Arc<CardDefinition>) -> Arc<CardDefinition> {
-        let mut new = (**def).clone();
-        self.write(&mut new);
-        if let Some(back) = new.back_face.as_deref_mut()
-            && back.is_creature()
-        {
-            self.write(back);
-        }
-        if new.unmodified.is_none() {
-            new.unmodified = Some(def.copiable());
-        }
-        Arc::new(new)
+    if of.loses_double_team {
+        def.triggered_abilities.retain(|t| t.effect != Effect::DoubleTeam);
     }
+    if let Some(kind) = &of.loses_trigger
+        && let Some(i) = def
+            .triggered_abilities
+            .iter()
+            .rposition(|t| t.event.kind == *kind && t.event.scope == crate::effect::EventScope::SelfSource)
+    {
+        def.triggered_abilities.remove(i);
+    }
+    if let Some(cost) = &of.mana_cost {
+        def.cost = cost.clone();
+    }
+    if let Some(more) = &of.incorporate {
+        def.cost = def.cost.plus(more);
+    }
+    // Read off the mana cost as it now is.
+    let own_cost = if of.blitz_for_own_cost {
+        Some(crate::effect::shortcut::blitz(def.cost.clone()))
+    } else if of.castable_for_mana_value {
+        let mana_cost = crate::mana::ManaCost::new(vec![crate::mana::generic(def.cost.cmc())]);
+        Some(crate::card::AlternativeCost { mana_cost, ..Default::default() })
+    } else if let Some(cost) = &of.castable_for {
+        Some(crate::card::AlternativeCost { mana_cost: cost.clone(), ..Default::default() })
+    } else {
+        of.evoke_exiling.map(|c| crate::card::AlternativeCost {
+            exile_filter: Some(SelectionRequirement::HasColor(c)),
+            evoke_sacrifice: true,
+            ..Default::default()
+        })
+    };
+    if own_cost.is_some() {
+        def.alternative_cost = own_cost;
+    }
+    if let Some(p) = &of.base_power {
+        def.power = fixed(p);
+    }
+    if let Some((p, t)) = &of.base_pt {
+        (def.power, def.toughness) = (fixed(p), fixed(t));
+        def.dynamic_pt = None;
+    }
+    let mut riders: Vec<(&'static str, StaticEffect)> = Vec::new();
+    if let Some((p, t)) = &of.pump {
+        let (power, toughness) = (fixed(p), fixed(t));
+        // A characteristic-defining P/T is set over the definition's.
+        if def.dynamic_pt.is_some() {
+            riders.push((
+                "Perpetual power and toughness change.",
+                StaticEffect::PumpSelfIf { condition: Predicate::True, power, toughness, keywords: vec![] },
+            ));
+        } else {
+            def.power += power;
+            def.toughness += toughness;
+        }
+    }
+    let cost_less = of.cost_less.as_ref().map_or(0, fixed);
+    if cost_less > 0 {
+        riders.push((
+            "This spell costs less to cast.",
+            StaticEffect::SelfCostReducedByValue { amount: Value::Const(cost_less) },
+        ));
+    } else if cost_less < 0 {
+        riders.push((
+            "This spell costs more to cast.",
+            StaticEffect::SelfCostIncreasedIf { condition: Predicate::True, amount: cost_less.unsigned_abs() },
+        ));
+    }
+    def.static_abilities
+        .extend(riders.into_iter().map(|(description, effect)| StaticAbility { description, effect }));
+    def.intensity += of.intensify.as_ref().map_or(0, |v| fixed(v).max(0) as u32);
+    for a in &mut def.loyalty_abilities {
+        a.loyalty_cost += of.loyalty_shift;
+    }
+    if !of.only_card_types.is_empty() {
+        def.card_types = of.only_card_types.clone();
+        // CR 205.1a — the subtypes of the types it lost go with them.
+        let t = &mut def.subtypes;
+        if !of.only_card_types.contains(&CardType::Creature) {
+            t.creature_types.clear();
+        }
+        if !of.only_card_types.contains(&CardType::Artifact) {
+            t.artifact_subtypes.clear();
+        }
+    }
+    fn add<T: Clone + PartialEq>(to: &mut Vec<T>, new: &[T]) {
+        for x in new {
+            if !to.contains(x) {
+                to.push(x.clone());
+            }
+        }
+    }
+    for k in &of.keywords {
+        if !def.keywords.contains(k) {
+            def.keywords.push(k.clone());
+        }
+    }
+    for t in &of.creature_types {
+        if !def.subtypes.creature_types.contains(t) {
+            def.subtypes.creature_types.push(*t);
+        }
+    }
+    add(&mut def.card_types, &of.card_types);
+    add(&mut def.supertypes, &of.supertypes);
+    add(&mut def.subtypes.artifact_subtypes, &of.artifact_subtypes);
+    for t in &of.land_types {
+        if !def.subtypes.land_types.contains(t) {
+            def.subtypes.land_types.push(*t);
+        }
+    }
+    if let Some(colors) = &of.colors {
+        def.color_override = Some(colors.clone());
+    }
+    if !of.added_colors.is_empty() {
+        let mut colors = def.printed_colors();
+        add(&mut colors, &of.added_colors);
+        def.color_override = Some(colors);
+    }
+    def.triggered_abilities.extend(of.triggered.iter().cloned());
+    def.activated_abilities.extend(of.activated.iter().cloned());
+    def.static_abilities.extend(of.statics.iter().cloned());
+}
 
-    /// Into the card, and into every definition it can turn back into.
-    fn apply(&self, c: &mut CardData) {
-        let under = c.pre_grant_definition.as_ref().map(|d| self.over(d));
-        let def = self.over(&c.definition);
-        c.set_definition(def);
-        if under.is_some() {
-            c.pre_grant_definition = under;
-        }
-        if let Some(d) = c.front_face.as_ref().map(|d| self.over(d)) {
-            c.front_face = Some(d);
-        }
-        if let Some(d) = c.face_up_def.as_ref().map(|d| self.over(d)) {
-            c.face_up_def = Some(d);
-        }
+/// `def` with `of` in it, and what it was under the first change.
+fn changed_over(of: &Perpetual, def: &Arc<CardDefinition>) -> Arc<CardDefinition> {
+    let mut new = (**def).clone();
+    write_change(of, &mut new);
+    if let Some(back) = new.back_face.as_deref_mut()
+        && back.is_creature()
+    {
+        write_change(of, back);
+    }
+    if new.unmodified.is_none() {
+        new.unmodified = Some(def.copiable());
+    }
+    new.perpetual_changes.push(of.clone());
+    Arc::new(new)
+}
+
+/// `of` into the card, and into every definition it can turn back into.
+fn apply_change(of: &Perpetual, c: &mut CardData) {
+    let under = c.pre_grant_definition.as_ref().map(|d| changed_over(of, d));
+    let def = changed_over(of, &c.definition);
+    c.set_definition(def);
+    if under.is_some() {
+        c.pre_grant_definition = under;
+    }
+    if let Some(d) = c.front_face.as_ref().map(|d| changed_over(of, d)) {
+        c.front_face = Some(d);
+    }
+    if let Some(d) = c.face_up_def.as_ref().map(|d| changed_over(of, d)) {
+        c.face_up_def = Some(d);
     }
 }
 
@@ -195,6 +232,15 @@ impl GameState {
         let Some(p) = self.resolve_player(who, ctx) else { return };
         let n = self.evaluate_value(count, ctx).max(0) as usize;
         let filter = filter.resolve_x(ctx.x_value).resolve_converge(ctx.converged_value);
+        // "A card of the chosen type": the source's own choice, which the
+        // off-battlefield filter reads off the resolution.
+        let chosen = match self.chosen_creature_type_scratch {
+            None => ctx.source.and_then(|id| self.battlefield_find(id)).and_then(|c| c.chosen_creature_type),
+            Some(_) => None,
+        };
+        if chosen.is_some() {
+            self.chosen_creature_type_scratch = chosen;
+        }
         let mut sought = 0;
         for _ in 0..n {
             let ids: Vec<CardId> = self.players[p]
@@ -211,6 +257,9 @@ impl GameState {
             self.place_card_in_dest(card, p, to, events);
             self.scratch.last_moved_cards.push(pick);
             sought += 1;
+        }
+        if chosen.is_some() {
+            self.chosen_creature_type_scratch = None;
         }
         if sought > 0 {
             events.push(GameEvent::Sought { player: p, count: sought });
@@ -378,34 +427,35 @@ impl GameState {
 
     /// `Effect::Perpetually`.
     pub(crate) fn change_perpetually(&mut self, what: &Selector, of: &Perpetual, ctx: &EffectContext) {
-        let ids = self.selected_cards(what, ctx);
-        let pair = |g: &Self, v: &Option<(Value, Value)>| {
-            v.as_ref().map(|(p, t)| (g.evaluate_value(p, ctx), g.evaluate_value(t, ctx)))
-        };
-        let change = Change {
-            of,
-            pump: pair(self, &of.pump),
-            base_pt: pair(self, &of.base_pt),
-            cost_less: of.cost_less.as_ref().map_or(0, |v| self.evaluate_value(v, ctx)),
-            base_power: of.base_power.as_ref().map(|v| self.evaluate_value(v, ctx)),
-            intensify: of.intensify.as_ref().map_or(0, |v| self.evaluate_value(v, ctx).max(0) as u32),
-        };
-        for id in ids {
+        let change = self.fixed_change(of, ctx);
+        for id in self.selected_cards(what, ctx) {
             self.perpetuate(id, &change);
         }
     }
 
-    fn perpetuate(&mut self, id: CardId, change: &Change<'_>) {
+    /// `of` with its values as they are now.
+    fn fixed_change(&self, of: &Perpetual, ctx: &EffectContext) -> Perpetual {
+        let mut of = of.clone();
+        let fix = |v: &mut Value| *v = Value::Const(self.evaluate_value(v, ctx));
+        for (p, t) in [&mut of.pump, &mut of.base_pt].into_iter().flatten() {
+            fix(p);
+            fix(t);
+        }
+        [&mut of.cost_less, &mut of.base_power, &mut of.intensify].into_iter().flatten().for_each(fix);
+        of
+    }
+
+    fn perpetuate(&mut self, id: CardId, change: &Perpetual) {
         if let Some(c) = self.find_card_anywhere_mut(id) {
-            change.apply(c);
+            apply_change(change, c);
         } else if let Some((p, i)) = self
             .players
             .iter()
             .enumerate()
             .find_map(|(p, pl)| pl.library.iter().position(|c| c.id == id).map(|i| (p, i)))
         {
-            change.apply(&mut self.players[p].library[i]);
-        } else if let Some(def) = self.resolving_spell(id).map(|s| change.over(&s.definition))
+            apply_change(change, &mut self.players[p].library[i]);
+        } else if let Some(def) = self.resolving_spell(id).map(|s| changed_over(change, &s.definition))
             && let Some(snap) = self.scratch.resolving_spell_snapshot.as_mut()
         {
             // Written onto the card once it has resolved.
@@ -414,11 +464,174 @@ impl GameState {
         // What it is a temporary copy over changes too: the card is what lasts.
         if self.temporary_copies.iter().any(|tc| tc.card == id) {
             for tc in self.temporary_copies.iter_mut().filter(|tc| tc.card == id) {
-                if let Some(d) = tc.original.as_ref().map(|d| change.over(d)) {
+                if let Some(d) = tc.original.as_ref().map(|d| changed_over(change, d)) {
                     tc.original = Some(d);
                 }
             }
         }
+    }
+
+    /// `Effect::Specialize`: the face takes the card's place where it lies,
+    /// under what had changed the card perpetually.
+    pub(crate) fn specialize(&mut self, into: &str, quiet: bool, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        let Some(id) = ctx.source else { return };
+        let Some(mut face) = crate::card_registry::lookup_arc_by_name(into) else { return };
+        let on_battlefield = self.battlefield_find(id).is_some();
+        let from_graveyard = self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == id));
+        if !on_battlefield && !from_graveyard {
+            return;
+        }
+        let Some(c) = self.find_card_anywhere_mut(id) else { return };
+        for change in &c.definition.arc().perpetual_changes {
+            face = changed_over(change, &face);
+        }
+        // An ability it had gained is an effect on the object, and stays.
+        if let Some(under) = c.pre_grant_definition.take() {
+            let had = c.definition.arc();
+            fn gained<T: Clone>(now: &[T], under: &[T]) -> Vec<T> {
+                now.get(under.len()..).unwrap_or_default().to_vec()
+            }
+            let triggered = gained(&had.triggered_abilities, &under.triggered_abilities);
+            let activated = gained(&had.activated_abilities, &under.activated_abilities);
+            let statics = gained(&had.static_abilities, &under.static_abilities);
+            c.set_definition(face);
+            let def = c.bake_grant();
+            def.triggered_abilities.extend(triggered);
+            def.activated_abilities.extend(activated);
+            def.static_abilities.extend(statics);
+        } else {
+            c.set_definition(face);
+        }
+        let controller = if on_battlefield { c.controller } else { c.owner };
+        if !quiet {
+            events.push(GameEvent::Specialized { card_id: id, controller, from_graveyard });
+        }
+    }
+
+    /// `Effect::Heist`: the three are drawn here and the pick asked over them,
+    /// so a parked ask comes back to the same cards.
+    pub(crate) fn heist(
+        &mut self,
+        who: &PlayerRef,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
+        let nonland: Vec<CardId> =
+            self.players[p].library.iter().filter(|c| !c.definition.is_land()).map(|c| c.id).collect();
+        let three: Vec<CardId> = nonland.sample(&mut self.rng.draw(), 3).copied().collect();
+        if three.is_empty() {
+            return Ok(());
+        }
+        let pick = crate::effect::shortcut::choose_one_then(
+            Selector::ExactObjects(three),
+            PlayerRef::You,
+            Effect::HeistTake { what: crate::effect::shortcut::chosen_one() },
+        );
+        self.run_effect(&pick, ctx, events)
+    }
+
+    /// Exile what was picked face down, castable while it stays there.
+    pub(crate) fn heist_take(&mut self, what: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        for id in self.selected_cards(what, ctx) {
+            let Some(lib) = self.players.iter().position(|p| p.library.iter().any(|c| c.id == id)) else { continue };
+            self.exile_face_down_granting(
+                id,
+                lib,
+                ctx.controller,
+                crate::effect::ExiledPlaySpend::AnyType,
+                true,
+                crate::card::MayPlayDuration::WhileExiled,
+                ctx,
+                events,
+            );
+        }
+    }
+
+    /// The creature type the most creature cards in `seat`'s library have; the
+    /// first in the library on a tie.
+    pub(crate) fn most_prevalent_type(&self, seat: usize) -> Option<CreatureType> {
+        let mut tally: Vec<(CreatureType, u32)> = Vec::new();
+        for c in self.players[seat].library.iter().filter(|c| c.definition.is_creature()) {
+            for &t in &c.definition.subtypes.creature_types {
+                match tally.iter_mut().find(|(k, _)| *k == t) {
+                    Some((_, n)) => *n += 1,
+                    None => tally.push((t, 1)),
+                }
+            }
+        }
+        let most = tally.iter().map(|(_, n)| *n).max()?;
+        tally.into_iter().find(|(_, n)| *n == most).map(|(t, _)| t)
+    }
+
+    /// `Effect::NotePrevalentTypes`.
+    pub(crate) fn note_prevalent_types(&mut self, who: &PlayerRef, protect: bool, ctx: &EffectContext) {
+        let types: Vec<CreatureType> =
+            self.resolve_players(who, ctx).into_iter().filter_map(|p| self.most_prevalent_type(p)).collect();
+        let Some(c) = ctx.source.and_then(|id| self.find_card_anywhere_mut(id)) else { return };
+        if let Some(&t) = types.first() {
+            c.chosen_creature_type = Some(t);
+        }
+        if protect {
+            let guards = types.iter().map(|&t| StaticAbility {
+                description: "Protection from a noted creature type.",
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
+                    keyword: crate::card::Keyword::ProtectionFromCreatureType(t),
+                    condition: Predicate::True,
+                },
+            });
+            let guards: Vec<_> = guards.collect();
+            c.bake_grant().static_abilities.extend(guards);
+        }
+    }
+
+    /// `Effect::SeekAmongTop`.
+    pub(crate) fn seek_among_top(
+        &mut self,
+        filter: &SelectionRequirement,
+        count: &Value,
+        depth: usize,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let p = ctx.controller;
+        let n = self.evaluate_value(count, ctx).max(0) as usize;
+        let ids: Vec<CardId> = self.players[p]
+            .library
+            .iter()
+            .take(depth)
+            .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+            .map(|c| c.id)
+            .collect();
+        let picks: Vec<CardId> = ids.sample(&mut self.rng.draw(), n).copied().collect();
+        for &id in &picks {
+            if let Some(card) = Self::take_card(&mut self.players[p].library, id) {
+                self.place_card_in_dest(card, p, &ZoneDest::Hand(PlayerRef::Seat(p)), events);
+                self.scratch.last_moved_cards.push(id);
+            }
+        }
+        if !picks.is_empty() {
+            events.push(GameEvent::Sought { player: p, count: picks.len() as u32 });
+        }
+        self.shuffle_library(p, events);
+    }
+
+    /// Whether `card`, cast by `caster`, is from outside their starting deck.
+    pub(crate) fn from_outside_deck(&self, card: &CardInstance, caster: usize) -> bool {
+        card.owner != caster || self.is_conjured(card.id)
+    }
+
+    /// `Effect::GetBoonNoting`: the noted number is the trigger's X.
+    pub(crate) fn get_boon_noting(
+        &mut self,
+        noted: &Value,
+        trigger: &crate::effect::TriggeredAbility,
+        ctx: &EffectContext,
+    ) {
+        let x = Value::Const(self.evaluate_value(noted, ctx));
+        let mut trigger = trigger.clone();
+        trigger.effect = Effect::WithX { x, body: Box::new(trigger.effect) };
+        self.get_boon(1, &trigger, ctx);
     }
 
     /// What `id` has intensified to, last known if it is gone.
@@ -528,15 +741,14 @@ impl GameState {
         }
         let Some(def) = self.duplicate_definition(id) else { return };
         let of = Perpetual { loses_double_team: true, ..Default::default() };
-        let change = Change { of: &of, pump: None, base_pt: None, cost_less: 0, intensify: 0, base_power: None };
         let p = ctx.controller;
         let new = self.next_id();
         self.conjured_cards.push(new);
         let mut card = CardInstance::new(new, def.clone(), p);
         card.set_definition(def);
-        change.apply(&mut card);
+        apply_change(&of, &mut card);
         self.place_card_in_dest(card, p, &ZoneDest::Hand(PlayerRef::Seat(p)), events);
-        self.perpetuate(id, &change);
+        self.perpetuate(id, &of);
         self.scratch.last_moved_cards.push(new);
         events.push(GameEvent::Conjured { player: p, count: 1, card_id: new });
     }

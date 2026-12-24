@@ -1695,6 +1695,9 @@ pub struct TurnRegistries {
     /// redirect; cleared at cleanup. `#[serde(default)]` for snapshot back-compat.
     #[serde(default)]
     pub(crate) dies_to_exile_eot: crate::game::types::IdSet<CardId>,
+    /// `(dying, source)`: those of them exiled "with" a source.
+    #[serde(default)]
+    pub(crate) dies_exiled_with: Vec<(CardId, CardId)>,
     /// Colors of the most recently discarded card
     /// (`Predicate::LastDiscardedWasColor` — Chandra Ablaze). Stamped in
     /// `discard_card`.

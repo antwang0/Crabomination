@@ -10735,18 +10735,8 @@ impl GameState {
                         Keyword::HexproofFromInstants => {
                             card.definition.card_types.contains(&crate::card::CardType::Instant)
                         }
-                        Keyword::HexproofFromPlaneswalkers => {
-                            card.definition.card_types.contains(&crate::card::CardType::Planeswalker)
-                        }
-                        Keyword::HexproofFromArtifactsCreaturesEnchantments => {
-                            card.definition.card_types.iter().any(|t| {
-                                matches!(
-                                    t,
-                                    crate::card::CardType::Artifact
-                                        | crate::card::CardType::Creature
-                                        | crate::card::CardType::Enchantment
-                                )
-                            })
+                        Keyword::HexproofFromCardTypes(ts) => {
+                            card.definition.card_types.iter().any(|t| ts.contains(t))
                         }
                         _ => false,
                     })
@@ -13768,6 +13758,9 @@ impl GameState {
         // whole `PlayerData` per cast.
         self.opponent_cast_since_your_turn |=
             (crate::game::seat_mask(self.players.len()) & !crate::game::seat_bit(p)) as u32;
+        if self.from_outside_deck(&card, p) {
+            self.players[p].spells_cast_from_outside_deck += 1;
+        }
         // Per-turn cast-name log (Grim Reminder's "cast a spell this turn with
         // the same name").
         {
@@ -18086,8 +18079,7 @@ impl GameState {
                     | Keyword::ProtectionFromEverything
                     | Keyword::HexproofExceptColors(_)
                     | Keyword::ShroudExceptColors(_)
-                    | Keyword::HexproofFromArtifactsCreaturesEnchantments
-                    | Keyword::HexproofFromPlaneswalkers
+                    | Keyword::HexproofFromCardTypes(_)
             )
         }) && !(src_is_opponent && (printed_hexproof_color || turn_hexproof_color))
         {
@@ -18125,11 +18117,7 @@ impl GameState {
                 Keyword::HexproofFromMonocolored => src.colors.len() == 1,
                 Keyword::HexproofFromMulticolored => src.colors.len() >= 2,
                 Keyword::HexproofFromItsColors => tgt.colors.iter().any(|c| src.colors.contains(c)),
-                Keyword::HexproofFromArtifactsCreaturesEnchantments => src
-                    .card_types()
-                    .iter()
-                    .any(|t| matches!(t, CardType::Artifact | CardType::Creature | CardType::Enchantment)),
-                Keyword::HexproofFromPlaneswalkers => src.card_types().contains(&CardType::Planeswalker),
+                Keyword::HexproofFromCardTypes(ts) => src.card_types().iter().any(|t| ts.contains(t)),
                 _ => false,
             }) {
                 return true;
@@ -28260,8 +28248,7 @@ pub(crate) fn ability_protection_keyword(k: &Keyword) -> bool {
             | Keyword::HexproofFromItsColors
             | Keyword::HexproofExceptColors(_)
             | Keyword::ShroudExceptColors(_)
-            | Keyword::HexproofFromArtifactsCreaturesEnchantments
-            | Keyword::HexproofFromPlaneswalkers
+            | Keyword::HexproofFromCardTypes(_)
             | Keyword::Protection(_)
             | Keyword::ProtectionFromCreatures
             | Keyword::ProtectionFromCreatureType(_)

@@ -3092,6 +3092,8 @@ pub enum GameEvent {
     Enlisted { card_id: CardId, controller: usize },
     /// CR 702.112b — `card_id` became renowned (it wasn't before).
     BecameRenowned { card_id: CardId, controller: usize },
+    /// `card_id` became one of the faces it specializes into.
+    Specialized { card_id: CardId, controller: usize, from_graveyard: bool },
     /// CR 706.2 — one die of a roll came up `result` (after modifiers); one
     /// per die, beside the roll's single `DiceRolled`.
     DieResult { player: usize, result: u8 },

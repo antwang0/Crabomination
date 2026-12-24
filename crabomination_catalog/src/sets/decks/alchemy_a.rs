@@ -20,28 +20,6 @@ use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, SpendRestriction, b, cost, g, generic, r, u, w, x};
 use crate::sets::{enters_tapped, tap_add};
 
-fn legend(d: CardDefinition) -> CardDefinition {
-    CardDefinition { supertypes: vec![Supertype::Legendary], ..d }
-}
-
-fn cheaper_on_the_draw() -> crate::card::StaticAbility {
-    stat(
-        "If you weren't the starting player, this spell costs {1} less to cast.",
-        StaticEffect::SelfCostReducedIfPredicate { amount: 1, condition: on_the_draw() },
-    )
-}
-
-/// "Whenever this deals combat damage to a player, …"
-fn once_each_turn(mut t: TriggeredAbility) -> TriggeredAbility {
-    t.event.once_per_turn = true;
-    t
-}
-
-fn once_per_batch(mut t: TriggeredAbility) -> TriggeredAbility {
-    t.event.once_per_batch = true;
-    t
-}
-
 fn second_main(cond: Predicate, effect: Effect) -> TriggeredAbility {
     on(EventKind::StepBegins(TurnStep::PostCombatMain), EventScope::YourControl, when(cond, effect))
 }

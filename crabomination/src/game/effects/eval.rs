@@ -4479,6 +4479,11 @@ impl GameState {
                     .filter(|c| !c.is_token && c.definition.name == name)
                     .count() as i32
             }
+            Value::SpellsCastFromOutsideDeck(who) => self
+                .resolve_players(who, ctx)
+                .into_iter()
+                .map(|p| self.players[p].spells_cast_from_outside_deck as i32)
+                .sum(),
             Value::SourceIntensity => ctx.source.map_or(0, |s| self.intensity_of(s) as i32),
             Value::RememberedAmountOfSource => {
                 let Some(src) = ctx.source else { return 0 };
@@ -5217,6 +5222,15 @@ impl GameState {
                 .source
                 .and_then(|s| self.battlefield_find(s))
                 .is_some_and(|c| c.exhausted_abilities.contains(&TRIGGERED_ONCE)),
+            Predicate::CastSpellNotFromStartingDeck => {
+                let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
+                    return false;
+                };
+                self.stack.iter().any(|si| match si {
+                    StackItem::Spell { card, caster, .. } if card.id == cid => self.from_outside_deck(card, *caster),
+                    _ => false,
+                })
+            }
             Predicate::WasStartingPlayer { who } => self.resolve_player(who, ctx) == Some(self.starting_player),
             Predicate::YouHaveBegunAnExtraTurnThisGame => {
                 self.players.get(ctx.controller).is_some_and(|p| p.extra_turns_begun > 0)
@@ -5733,6 +5747,12 @@ impl GameState {
                 !host.definition.is_land()
                     && self.opponents_of(ctx.controller).contains(&host.controller)
                     && host.definition.cost.cmc() <= aura.definition.cost.cmc()
+            }
+            Predicate::CastSpellIsOmen => {
+                let Some(EntityRef::Card(cid)) = ctx.trigger_source else { return false };
+                self.stack
+                    .iter()
+                    .any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid && card.omen_casting))
             }
             Predicate::CastSpellIsAdventure => {
                 let Some(EntityRef::Card(cid)) = ctx.trigger_source else {

@@ -162,6 +162,10 @@ pub struct LoyaltyCopyGrant {
 /// theirs on `is_empty()`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlayerCold {
+    /// Spells cast this game from outside the starting deck: conjured, or
+    /// another player's (`Value::SpellsCastFromOutsideDeck`).
+    #[serde(default)]
+    pub spells_cast_from_outside_deck: u32,
     // ── Rare-format card zones ────────────────────────────────────────────
     // Ante, Archenemy, Planechase, Attractions: empty in every simulated
     // format, so kept off `PlayerData`'s unshare (PERF `(-152)`).
