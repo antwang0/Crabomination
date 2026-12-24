@@ -2001,10 +2001,10 @@ pub fn wandering_wolf() -> CardDefinition {
 /// Cycling {2}{U}.
 pub fn esper_sojourners() -> CardDefinition {
     let tap_or_untap = || {
-        Effect::ChooseMode(vec![
-            Effect::Tap { what: target_filtered(R::Permanent) },
-            Effect::Untap { what: target_filtered(R::Permanent), up_to: None },
-        ])
+        Effect::MayDo {
+            description: "Tap or untap target permanent?".into(),
+            body: Box::new(Effect::TapOrUntap { what: target_filtered(R::Permanent) }),
+        }
     };
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -2057,16 +2057,17 @@ pub fn bestial_fury() -> CardDefinition {
             "Bestial Fury",
             cost(&[generic(2), r()]),
             Some(EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![TriggeredAbility {
                     event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
                     effect: Effect::Seq(vec![
                         Effect::PumpPT {
-                            what: Selector::This,
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             power: Value::Const(4),
                             toughness: Value::Const(0),
                             duration: Duration::EndOfTurn,
                         },
-                        Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Trample, duration: Duration::EndOfTurn },
+                        Effect::GrantKeyword { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
                     ]),
                 }],
                 ..Default::default()

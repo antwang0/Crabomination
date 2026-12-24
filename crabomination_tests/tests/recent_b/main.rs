@@ -463,6 +463,7 @@ mod cmdr_dec24_d;
 mod cmdr_dec24_e;
 mod cmdr_dec24_f;
 mod cmdr_dec24_g;
+mod cmdr_dec24_h;
 mod dropped_clauses;
 mod cmdr_nov26;
 mod cmdr_dune;

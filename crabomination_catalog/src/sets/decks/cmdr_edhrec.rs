@@ -2065,7 +2065,7 @@ pub fn see_the_truth() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::If {
-            cond: Predicate::CastFromHand,
+            cond: Predicate::Not(Box::new(Predicate::CastFromOutsideHand)),
             then: Box::new(Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,
                 count: Value::Const(3),

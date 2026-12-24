@@ -160,7 +160,7 @@ pub fn rhystic_scrying() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::Const(3) },
             Effect::UnlessPlayerPays {
-                who: PlayerRef::EachOpponent,
+                who: PlayerRef::EachPlayer,
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::Noop),
                 if_paid: Some(Box::new(Effect::Discard {

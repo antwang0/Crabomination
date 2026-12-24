@@ -441,12 +441,13 @@ pub fn lothlorien_blade() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(5)]))],
         equip_filtered_cost: Some((elf(), cost(&[generic(2)]))),
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::DealDamageFrom {
-                    source: Selector::This,
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
-                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
                 },
             }],
             ..Default::default()

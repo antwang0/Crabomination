@@ -21492,7 +21492,7 @@ pub fn bonecrusher_giant() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DamageCantBePreventedThisTurn,
                 Effect::DealDamage {
-                    to: Selector::Target(0),
+                    to: crate::effect::shortcut::target_any(),
                     amount: Value::Const(2),
                 },
             ]),
@@ -23189,14 +23189,21 @@ pub fn stalking_stones() -> CardDefinition {
             crate::catalog::sets::tap_add_colorless(),
             ActivatedAbility {
                 mana_cost: cost(&[generic(6)]),
-                effect: Effect::BecomeCreature {
-                    what: Selector::This,
-                    power: Value::Const(3),
-                    toughness: Value::Const(3),
-                    creature_types: vec![CreatureType::Elemental],
-                    keywords: vec![],
-                    duration: Duration::Permanent,
-                },
+                effect: Effect::Seq(vec![
+                    Effect::BecomeCreature {
+                        what: Selector::This,
+                        power: Value::Const(3),
+                        toughness: Value::Const(3),
+                        creature_types: vec![CreatureType::Elemental],
+                        keywords: vec![],
+                        duration: Duration::Permanent,
+                    },
+                    Effect::AddCardTypeIndefinitely {
+                        what: Selector::This,
+                        card_type: CardType::Artifact,
+                        until_eot: false,
+                    },
+                ]),
                 ..Default::default()
             },
         ],
@@ -53693,7 +53700,7 @@ pub fn sorin_of_house_markov() -> CardDefinition {
             crate::card::LoyaltyAbility {
                 loyalty_cost: -1,
                 effect: Effect::DealDamage {
-                    to: Selector::Target(0),
+                    to: crate::effect::shortcut::target_any(),
                     amount: Value::LifeGainedThisTurn(PlayerRef::You),
                 },
                 ..Default::default()
@@ -60093,11 +60100,7 @@ pub fn mistbind_clique() -> CardDefinition {
 /// puts the permanent cards onto the battlefield.
 pub fn pyxis_of_pandemonium() -> CardDefinition {
     use crate::card::ActivatedAbility;
-    let permanent_card = SelectionRequirement::Artifact
-        .or(SelectionRequirement::Creature)
-        .or(SelectionRequirement::Enchantment)
-        .or(SelectionRequirement::Land)
-        .or(SelectionRequirement::Planeswalker);
+    let permanent_card = SelectionRequirement::PermanentCard;
     CardDefinition {
         name: "Pyxis of Pandemonium",
         cost: cost(&[generic(1)]),
@@ -60956,16 +60959,12 @@ pub fn fell_stinger() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![exploit(Effect::Seq(vec![
-            Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(2),
-            },
-            Effect::LoseLife {
-                who: Selector::You,
-                amount: Value::Const(2),
-            },
-        ]))],
+        triggered_abilities: vec![exploit(Effect::ReflexiveTrigger {
+            body: Box::new(Effect::Seq(vec![
+                Effect::Draw { who: target_filtered(SelectionRequirement::Player), amount: Value::Const(2) },
+                Effect::LoseLife { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(2) },
+            ])),
+        })],
         ..Default::default()
     }
 }

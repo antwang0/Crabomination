@@ -263,9 +263,13 @@ pub fn the_hippodrome() -> CardDefinition {
             },
         }],
         vec![chaos(Effect::MayDo {
-            description: "Destroy target creature with power 0 or less".into(),
+            description: "Destroy target creature if its power is 0 or less?".into(),
             body: Box::new(Effect::Destroy {
-                what: crate::effect::shortcut::target_filtered(R::Creature.and(R::PowerAtMost(0))),
+                // Any creature; its power is asked as this resolves.
+                what: crate::effect::Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(crate::effect::shortcut::target_filtered(R::Creature)),
+                    filter: R::PowerAtMost(0),
+                },
             }),
         })],
     )

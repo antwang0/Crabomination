@@ -11,7 +11,7 @@ use crate::card::{
     TokenDefinition, TriggeredAbility, Value, Zone,
 };
 use crate::card::{EventKind, EventScope, EventSpec};
-use crate::effect::shortcut::{etb, gain_life, on_dies, target, target_filtered};
+use crate::effect::shortcut::{etb, gain_life, on_dies, target_filtered};
 use crate::effect::{LookPick, Duration, ManaPayload, PlayerRef, StaticEffect, ZoneDest};
 use crate::mana::{Color, b, cost, g, generic, hybrid, r, u, w, x};
 
@@ -58,7 +58,7 @@ pub fn start_from_scratch() -> CardDefinition {
         },
         effect: Effect::ChooseMode(vec![
             Effect::DealDamage {
-                to: target(),
+                to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(1),
             },
             Effect::Destroy {
@@ -197,12 +197,15 @@ pub fn serpentine_curve() -> CardDefinition {
 /// hand.
 pub fn flunk() -> CardDefinition {
     let neg_x = || {
-        // -X where X = 7 - hand → -X = hand - 7
-        Value::Diff(
+        // X is 0 with more than seven cards (CR 107.1b).
+        Value::Min(
+            std::sync::Arc::new(Value::ZERO),
+            std::sync::Arc::new(Value::Diff(
             std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ControllerOf(std::sync::Arc::new(
                 Selector::Target(0),
             )))),
             std::sync::Arc::new(Value::Const(7)),
+        )),
         )
     };
     CardDefinition {
@@ -1280,8 +1283,14 @@ pub fn the_biblioplex() -> CardDefinition {
                 effect: Effect::LookPickToHand(Box::new(LookPick {
                     who: PlayerRef::You,
                     count: Value::Const(1),
-                    // Unpicked top card is binned (the "you may" collapses to bin).
-                    rest_to_graveyard: true,
+                    rest_on_top: true,
+                    then_if_not_picked: Some(Box::new(Effect::MayDo {
+                        description: "Put it into your graveyard?".into(),
+                        body: Box::new(Effect::Move {
+                            what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                            to: crate::effect::ZoneDest::Graveyard,
+                        }),
+                    })),
                     pick_filter: Some(
                         SelectionRequirement::HasCardType(CardType::Instant)
                             .or(SelectionRequirement::HasCardType(CardType::Sorcery)),

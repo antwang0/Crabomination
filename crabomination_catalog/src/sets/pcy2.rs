@@ -313,9 +313,7 @@ pub fn mana_vapors() -> CardDefinition {
     sorcery(
         "Mana Vapors",
         cost(&[generic(1), u()]),
-        Effect::SkipNextUntap {
-            what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Land },
-        },
+        Effect::LandsDontUntapNextUntapStep { who: target_filtered(R::Player) },
     )
 }
 

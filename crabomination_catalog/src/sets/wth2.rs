@@ -1579,8 +1579,11 @@ pub fn liege_of_the_hollows() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
             body: Box::new(Effect::MayPayGenericUpTo {
-                max: Value::Const(10),
-                body: Box::new(crate::effect::shortcut::mint_token(
+                max: Value::Const(99),
+                body: Box::new(Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::TriggerEventAmount,
+                    definition: std::sync::Arc::new(
                     crate::card::TokenDefinition {
                         name: "Squirrel".into(),
                         power: 1,
@@ -1592,9 +1595,8 @@ pub fn liege_of_the_hollows() -> CardDefinition {
                             ..Default::default()
                         },
                         ..Default::default()
-                    },
-                    1,
-                )),
+                    }),
+                }),
             }),
         })],
         ..creature(

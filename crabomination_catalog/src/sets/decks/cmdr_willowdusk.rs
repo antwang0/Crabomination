@@ -150,11 +150,14 @@ pub fn druidic_satchel() -> CardDefinition {
             effect: Effect::RevealTopThenIf {
                 who: PlayerRef::You,
                 filter: R::Creature,
-                then: Box::new(Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: Arc::new(saproling),
-                }),
+                // A land creature card does both.
+                then: Box::new(Effect::Seq(vec![
+                    Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(saproling) },
+                    Effect::Move {
+                        what: Selector::MatchingAmong { inner: Arc::new(top.clone()), filter: R::Land },
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
+                ])),
                 else_: Some(Box::new(Effect::RevealTopThenIf {
                     who: PlayerRef::You,
                     filter: R::Land,

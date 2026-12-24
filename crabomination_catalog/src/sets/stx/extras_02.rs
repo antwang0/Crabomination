@@ -1938,8 +1938,9 @@ pub fn spiteful_squad() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(2))),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: Effect::ModularCounters {
-                what: target_filtered(
+            effect: Effect::MoveAllCounters {
+                from: Selector::This,
+                to: target_filtered(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ),
             },

@@ -2271,10 +2271,11 @@ pub fn visions_of_brutality() -> CardDefinition {
             toughness: 0,
             keywords: vec![Keyword::CantBlock],
             scale: None,
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsDamage, EventScope::SelfSource),
                 effect: Effect::LoseLife {
-                    who: Selector::You,
+                    who: Selector::Player(crate::effect::PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                     amount: Value::TriggerEventAmount,
                 },
             }],

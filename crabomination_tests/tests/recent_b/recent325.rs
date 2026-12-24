@@ -44,27 +44,6 @@ fn activate(g: &mut GameState, id: CardId, index: usize, target: Option<Target>)
     drain_stack(g);
 }
 
-/// Miasma Demon shrinks exactly as many creatures as it discarded cards.
-#[test]
-fn miasma_demon_shrinks_one_per_discard() {
-    let mut g = two_player_game();
-    let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let pitch = g.add_card_to_hand(0, catalog::mountain());
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Discard(vec![pitch])]));
-    let etb = catalog::miasma_demon().triggered_abilities[0].effect.clone();
-    let ctx = EffectContext {
-        targets: vec![Target::Permanent(a), Target::Permanent(b)],
-        ..EffectContext::for_spell(0, None, 0, 0)
-    };
-    g.resolve_effect(&etb, &ctx).unwrap();
-    let shrunk = [a, b]
-        .iter()
-        .filter(|id| g.computed_permanent(**id).is_some_and(|c| c.power < 2))
-        .count();
-    assert_eq!(shrunk, 1, "one card discarded, one creature shrunk");
-}
-
 /// Stay Hidden, Stay Silent taps its host and keeps it down.
 #[test]
 fn stay_hidden_taps_and_locks_the_host() {

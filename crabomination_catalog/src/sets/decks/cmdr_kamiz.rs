@@ -401,8 +401,9 @@ pub fn mask_of_the_schemer() -> CardDefinition {
         cost(&[generic(2), u()]),
         cost(&[generic(2)]),
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_combat_damage(Effect::Connive {
-                what: Selector::This,
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 amount: Value::TriggerEventAmount,
             })],
             ..Default::default()

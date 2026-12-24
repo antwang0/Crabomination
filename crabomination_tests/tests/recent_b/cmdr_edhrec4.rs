@@ -1131,6 +1131,10 @@ fn galadriel_of_lothlorien_deploys_a_scried_land_tapped() {
     let arwen = ready(&mut g, 0, catalog::arwen_undomiel());
     ready(&mut g, 0, catalog::galadriel_of_lothlorien());
     flood(&mut g);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![] },
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     activate(&mut g, arwen, 0).expect("scry 2");
     let forests: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Forest").collect();
     assert_eq!(forests.len(), 1);

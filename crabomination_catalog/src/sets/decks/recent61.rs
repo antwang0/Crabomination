@@ -46,13 +46,10 @@ pub fn somberwald_vigilante() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-            effect: Effect::DealDamage {
-                to: Selector::BlockingCreatures,
-                amount: Value::Const(1),
-            },
-        }],
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            crate::card::SelectionRequirement::Creature,
+            Effect::DealDamage { to: Selector::TriggerSource, amount: Value::ONE },
+        )],
         ..Default::default()
     }
 }

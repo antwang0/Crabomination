@@ -5246,6 +5246,30 @@ impl crate::game::GameState {
                     GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
                     _ => None,
                 }),
+                ExtraManaKind::MirrorPerOtherNamesake => {
+                    let name = self.battlefield_find(land_id).map(|l| l.definition.name);
+                    let n = self
+                        .battlefield
+                        .iter()
+                        .filter(|l| {
+                            l.id != land_id && l.controller == p && l.definition.is_land() && Some(l.definition.name) == name
+                        })
+                        .count() as u32;
+                    let color = resolved.iter().find_map(|e| match e {
+                        GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
+                        _ => None,
+                    });
+                    for _ in 0..n {
+                        if let Some(color) = color {
+                            self.players[p].mana_pool.add(color, 1);
+                            events.push(GameEvent::ManaAdded { player: p, color, source: Some(src_id) });
+                        } else {
+                            self.players[p].mana_pool.add_colorless(1);
+                            events.push(GameEvent::ColorlessManaAdded { player: p, source: Some(src_id) });
+                        }
+                    }
+                    continue;
+                }
                 ExtraManaKind::FixedPerCreatureType(c, ct) => {
                     let n = self
                         .battlefield
@@ -14581,6 +14605,7 @@ impl GameState {
                     cast_via_mayhem: false,
                     cast_via_madness: false,
                     spell_cast_from_exile: false,
+                    spell_is_copy: false,
                     cast_via_waterbend: false,
                     cast_collected_evidence: false,
                     entwined: false,
@@ -16717,6 +16742,7 @@ impl GameState {
                 cast_via_mayhem: false,
                 cast_via_madness: false,
                 spell_cast_from_exile: false,
+                spell_is_copy: false,
                 cast_via_waterbend: false,
                 cast_collected_evidence: false,
                     entwined: false,
@@ -19007,6 +19033,7 @@ impl GameState {
                     cast_via_mayhem: false,
                     cast_via_madness: false,
                     spell_cast_from_exile: false,
+                    spell_is_copy: false,
                     cast_via_waterbend: false,
                     cast_collected_evidence: false,
                     entwined: false,
@@ -24413,6 +24440,7 @@ impl GameState {
                 cast_via_mayhem: false,
                 cast_via_madness: false,
                 spell_cast_from_exile: false,
+                spell_is_copy: false,
                 cast_via_waterbend: false,
                 cast_collected_evidence: false,
                     entwined: false,

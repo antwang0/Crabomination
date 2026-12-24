@@ -2395,9 +2395,7 @@ impl GameState {
         let source_exiles_damaged = source
             .map(|s| {
                 self.damage_exiles_victim_eot.contains(&s)
-                    || self
-                        .battlefield_find(s)
-                        .is_some_and(|c| c.definition.damage_exiles_if_dies && !self.lost_all_abilities(s))
+                    || self.damage_exiles_what_it_kills(s)
             })
             .unwrap_or(false);
         // Runesword — a creature this source damages can't be regenerated

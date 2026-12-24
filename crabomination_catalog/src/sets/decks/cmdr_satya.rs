@@ -437,11 +437,11 @@ pub fn overclocked_electromancer() -> CardDefinition {
 /// then +X/+X for your {E}; reconfigure {2} or {E}{E}{E}. The energy option
 /// is the two activated abilities CR 702.151a spells reconfigure out as.
 pub fn razorfield_ripper() -> CardDefinition {
-    let surge = || {
+    let surge = |attacker: Selector| {
         on_attack(Effect::Seq(vec![
             energy(1),
             Effect::PumpPT {
-                what: Selector::This,
+                what: attacker,
                 power: Value::EnergyOf(PlayerRef::You),
                 toughness: Value::EnergyOf(PlayerRef::You),
                 duration: Duration::EndOfTurn,
@@ -471,8 +471,8 @@ pub fn razorfield_ripper() -> CardDefinition {
                 ..Default::default()
             },
         ],
-        triggered_abilities: vec![surge()],
-        equipped_bonus: Some(EquipBonus { triggered_abilities: vec![surge()], ..Default::default() }),
+        triggered_abilities: vec![surge(Selector::This)],
+        equipped_bonus: Some(EquipBonus { triggers_on_equipment: true, triggered_abilities: vec![surge(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))], ..Default::default() }),
         ..creature("Razorfield Ripper", cost(&[generic(2), w()]), vec![CreatureType::Rhino], 3, 3)
     }
 }

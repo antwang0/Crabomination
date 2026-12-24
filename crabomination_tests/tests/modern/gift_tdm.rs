@@ -386,7 +386,10 @@ fn survival_cynical_loner_tutors_into_graveyard() {
     let surv = g.add_card_to_battlefield(0, catalog::cynical_loner());
     g.battlefield_find_mut(surv).unwrap().tapped = true;
     let card = g.add_card_to_library(0, catalog::lightning_bolt());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(card))]));
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Bool(true),
+        DecisionAnswer::Search(Some(card)),
+    ]));
     g.fire_step_triggers(TurnStep::PostCombatMain);
     drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == card),

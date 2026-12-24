@@ -2074,6 +2074,27 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
+## LANDED 2026-12-24 (`modern_decks` two-hundred-twenty-third, `01WRuXc2Vx` routine) — attachments' own triggers, two-trigger exiles, and a census of phrases
+
+Tests `recent_b::cmdr_dec24_h`. Method: `scripts/phrase_census.py` (its docstring has how), then `oracle_beside_def.py` over the names, read-only readers.
+
+- ✅ **CR 603.3a: 50 Auras and Equipment gave their own "whenever enchanted / equipped creature …" to the creature**: its controller chose the targets
+  and drew the cards, its hexproof and colours were read. `triggers_on_equipment`; the attack walk now binds the host as the trigger's subject.
+  Gate: `audit_attachment_trigger.py`.
+- ✅ **CR 603.6e: a two-trigger exile whose source left first exiled nothing** (Oblivion Ring, Fiend Hunter, Worldgorger Dragon: 28 cards; right for
+  "until this leaves"). `departed_source_returns_by_trigger`; six cards lacked the flag.
+- ✅ **CR 702.149a: training was asked again as it resolved** (the shortcut, ~20 cards).
+- ✅ **CR 701.5a: "counter target spell" over a bare slot took any permanent** (~25 cards; `target_filter_for_slot`), "any target" a land (6).
+- ✅ CR 707.10: a copy counted as "cast from anywhere other than your hand" (`Predicate::CastFromOutsideHand`).
+- ✅ CR 611.2c: "don't untap during their next untap step" over a whole side binds what comes later (Icebreaker Kraken, Mana Vapors); Telekinesis'
+  two untap steps are no stun counters (`SkipNextUntaps`).
+- ✅ Lost clauses: Disciplined Duelist's shield counter, Highway Robbery's land, Charforger's impulse draw, Stalking Stones' artifact type, Tenth District
+  Hero's legendary, Mob Lookout's connive. Wrong player: Fell Stinger, Avatar of Will, Malcolm, Metamorphose. Never worked: Grip of Amnesia's payment,
+  Three Wishes' cleanup, Miasma Demon's targets, Keldon Twilight's "if no creatures attacked", Liege of the Hollows' count.
+- ✅ A mill where the text reveals (Gather the Pack, Tracker's Instincts), a trigger made a keyword (Venomous Fangs), a replacement made a trigger
+  (Kumano's Blessing), every counter for one kind (Ventifact Bottle, Discordant Spirit) and one kind for every (Spiteful Squad), a missing "may" (8).
+- 💡 INCOMPLETE_CARDS' last list has what the readers found and this run left.
+
 ## LANDED 2026-12-24 (`modern_decks` two-hundred-twenty-second, `01WRuXc2Qp` routine) — every seated card read once, the 6,500 most seated twice, the frozen ones read at last
 
 Tests `recent_b::cmdr_dec24_g`, `core_rules::commander_texts`. Method as the run before (`oracle_beside_def.py --slim`, one read-only reader a

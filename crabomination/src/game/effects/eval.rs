@@ -6358,6 +6358,7 @@ impl GameState {
                 ctx.bargained
             }
             Predicate::SpellWasMadness => ctx.cast_via_madness,
+            Predicate::CastFromOutsideHand => !ctx.cast_from_hand && !ctx.spell_is_copy,
             Predicate::SpellWasCastFromExile => ctx.spell_cast_from_exile,
             Predicate::CastImmediatelyThisResolution => self.scratch.cast_immediately_this_resolution,
             Predicate::SpellWasMayhem => {

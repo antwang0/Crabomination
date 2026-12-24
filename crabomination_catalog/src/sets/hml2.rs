@@ -253,6 +253,7 @@ pub fn mammoth_harness() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
             remove_keywords: vec![Keyword::Flying],
+            triggers_on_equipment: true,
             triggered_abilities: vec![
                 TriggeredAbility {
                     event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),

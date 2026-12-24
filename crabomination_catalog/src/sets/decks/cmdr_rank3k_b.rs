@@ -72,11 +72,12 @@ pub fn demonic_vigor() -> CardDefinition {
         EquipBonus {
             power: 1,
             toughness: 1,
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
+                    what: Selector::TriggerSource,
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
             }],
             ..Default::default()
@@ -123,8 +124,9 @@ pub fn seismic_tutelage() -> CardDefinition {
             cost(&[generic(3), g()]),
             R::Creature,
             EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![on_attack(Effect::DoubleCountersOnEach {
-                    what: Selector::This,
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::PlusOnePlusOne,
                 })],
                 ..Default::default()

@@ -428,6 +428,7 @@ pub fn heliods_emissary() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 3,
             toughness: 3,
+            triggers_on_equipment: true,
             triggered_abilities: vec![tap_on_attack],
             ..Default::default()
         }),

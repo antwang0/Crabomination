@@ -900,7 +900,8 @@ pub fn chainflail_centipede() -> CardDefinition {
         keywords: vec![Keyword::Reconfigure(cost(&[generic(2)]))],
         triggered_abilities: vec![on_attack(pump(Selector::This, 2, 0))],
         equipped_bonus: Some(EquipBonus {
-            triggered_abilities: vec![on_attack(pump(Selector::This, 2, 0))],
+            triggers_on_equipment: true,
+            triggered_abilities: vec![on_attack(pump(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), 2, 0))],
             ..Default::default()
         }),
         ..creature("Chainflail Centipede", cost(&[generic(2), b()]), vec![], 2, 2)

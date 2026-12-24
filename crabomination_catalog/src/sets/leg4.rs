@@ -875,7 +875,10 @@ pub fn infinite_authority() -> CardDefinition {
         effect: Effect::AtEndOfCombat {
             body: Box::new(Effect::Seq(vec![
                 Effect::Destroy {
-                    what: Selector::EachPermanent(R::Creature.and(R::InCombatWithSource).and(R::ToughnessAtMost(3))),
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                        filter: R::Creature.and(R::ToughnessAtMost(3)),
+                    },
                 },
                 // "At the beginning of the next end step, if that creature was destroyed this way."
                 Effect::ForEach {
@@ -883,7 +886,7 @@ pub fn infinite_authority() -> CardDefinition {
                     body: Box::new(Effect::DelayUntil {
                         kind: crate::effect::DelayedTriggerKind::NextEndStep,
                         body: Box::new(Effect::AddCounter {
-                            what: Selector::This,
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             kind: CounterType::PlusOnePlusOne,
                             amount: Value::ONE,
                         }),
@@ -894,6 +897,7 @@ pub fn infinite_authority() -> CardDefinition {
     };
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![eat(EventKind::Blocks), eat(EventKind::BecomesBlocked)],
             ..Default::default()
         }),
@@ -1250,11 +1254,7 @@ pub fn telekinesis() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Tap { what: target_filtered(R::Creature) },
             Effect::PreventCombatDamageByTargetThisTurn { target: target() },
-            Effect::AddCounter {
-                what: target(),
-                kind: CounterType::Stun,
-                amount: Value::Const(2),
-            },
+            Effect::SkipNextUntaps { what: target(), steps: 2 },
         ]),
     )
 }

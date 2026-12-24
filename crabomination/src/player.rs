@@ -1620,6 +1620,9 @@ pub struct PlayerData {
     /// untap step runs; non-land permanents untap normally. `#[serde(default)]`.
     #[serde(default)]
     pub lands_dont_untap_next_untap: u32,
+    /// The same for artifacts (Icebreaker Kraken).
+    #[serde(default)]
+    pub artifacts_dont_untap_next_untap: u8,
     /// Deep Water — while set, every land this player taps for mana produces
     /// this colour instead of its own. Cleared at end of turn.
     #[serde(default)]
@@ -2225,6 +2228,7 @@ impl Player {
             skips_all_combats_turn: 0,
             next_turn_attack_bans: Vec::new(),
             lands_dont_untap_next_untap: 0,
+            artifacts_dont_untap_next_untap: 0,
             lands_produce_color_this_turn: None,
             lands_produce_color_spares_colorless: false,
             half_damage_shields: 0,

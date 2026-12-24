@@ -637,7 +637,11 @@ pub fn throw_shade() -> CardDefinition {
         ..with_keywords(token("Shade", 1, 1, vec![Color::Black, Color::Red], vec![C::Shade]), &[Keyword::Haste])
     };
     let throw = Effect::SacrificePermanent { what: Selector::Target(0) };
-    let hit = Effect::ReflexiveTrigger { body: Box::new(dmg(tgt(theirs(R::Creature)), Value::SacrificedPower)) };
+    let hit = Effect::If {
+        cond: crate::effect::Predicate::PlayerSacrificedThisResolution(crate::effect::PlayerRef::You),
+        then: Box::new(Effect::ReflexiveTrigger { body: Box::new(dmg(tgt(theirs(R::Creature)), Value::SacrificedPower)) }),
+        else_: Box::new(Effect::Noop),
+    };
     sorcery(
         "Throw Shade",
         cost(&[generic(1), b()]),

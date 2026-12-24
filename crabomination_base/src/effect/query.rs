@@ -2826,9 +2826,10 @@ impl Effect {
             | Effect::CantHaveKeywordThisTurn { what, .. }
             | Effect::LoseAllLandwalk { what, .. }
             | Effect::LoseProtectiveKeywords { what, .. } => sel_has_target(what),
-            Effect::SkipNextUntap { what } => sel_has_target(what),
+            Effect::SkipNextUntap { what } | Effect::SkipNextUntaps { what, .. } => sel_has_target(what),
             Effect::SkipPlayerUntapStep { player } => player_has_target(player),
             Effect::LandsDontUntapNextUntapStep { who }
+            | Effect::ArtifactsDontUntapNextUntapStep { who }
             | Effect::CreaturesDontUntapNextUntapStep { who } => sel_has_target(who),
             Effect::SacrificeAllMatching { who, .. } => sel_has_target(who),
             Effect::LivingDeath => false,
@@ -2839,6 +2840,7 @@ impl Effect {
             Effect::BecomeChosenColor { what, .. }
             | Effect::BecomeChosenColors { what, .. }
             | Effect::BecomeChosenCreatureType { what, .. }
+            | Effect::GainChosenCreatureType { what, .. }
             | Effect::BecomeColor { what, .. }
             | Effect::BecomeLegendary { what, .. }
             | Effect::ChangeSupertype { what, .. }
@@ -3098,7 +3100,7 @@ impl Effect {
             Effect::AddCountersOfChosenKind { amount, .. } => value_has_target(amount),
             Effect::ExileSelfReturnTransformed
             | Effect::ExileSelfReturnTransformedToOwner
-            | Effect::ReturnSelfTransformedTappedToOwner => false,
+            | Effect::ReturnSelfTransformedTappedToOwner | Effect::ReturnSelfTransformedTapped => false,
             Effect::PutOnLibraryFromHand { who, count } => {
                 player_has_target(who) || value_has_target(count)
             }
@@ -4189,6 +4191,7 @@ impl Effect {
             | Effect::LoseAllLandwalk { what, .. }
             | Effect::LoseProtectiveKeywords { what, .. }
             | Effect::SkipNextUntap { what }
+            | Effect::SkipNextUntaps { what, .. }
             | Effect::GrantTriggeredAbility { what, .. }
             | Effect::GrantStateTrigger { what, .. }
             | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }
@@ -4198,6 +4201,7 @@ impl Effect {
             | Effect::BecomeChosenColor { what, .. }
             | Effect::BecomeChosenColors { what, .. }
             | Effect::BecomeChosenCreatureType { what, .. }
+            | Effect::GainChosenCreatureType { what, .. }
             | Effect::BecomeColor { what, .. }
             | Effect::BecomeLegendary { what, .. }
             | Effect::ChangeSupertype { what, .. }
@@ -5984,7 +5988,17 @@ impl Effect {
             mode: Option<usize>,
             kicked: bool,
         ) -> Option<&SelectionRequirement> {
+            // "Counter target spell" with a bare slot names a spell (CR 701.5a).
+            const SPELL: SelectionRequirement = SelectionRequirement::IsSpellOnStack;
             match e {
+                Effect::CounterSpell { what: Selector::Target(s) }
+                | Effect::CounterSpellToZone { what: Selector::Target(s), .. }
+                | Effect::CounterSpellExileMayPlayFree { what: Selector::Target(s) }
+                | Effect::CounterUnlessPaid { what: Selector::Target(s), .. }
+                    if *s == slot =>
+                {
+                    Some(&SPELL)
+                }
                 // CR 608.2b — the "target player <acts>" families
                 // `primary_target_filter` aims with an implicit `Player`: a
                 // bare `Target(n)` in a player field is a player slot, so the
@@ -6912,6 +6926,7 @@ impl Effect {
                 | Effect::LoseAllLandwalk { what, .. }
             | Effect::LoseProtectiveKeywords { what, .. }
                 | Effect::SkipNextUntap { what }
+                | Effect::SkipNextUntaps { what, .. }
                 | Effect::GrantTriggeredAbility { what, .. }
                 | Effect::GrantStateTrigger { what, .. }
                 | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }
@@ -6931,6 +6946,7 @@ impl Effect {
                 | Effect::BecomeChosenColor { what, .. }
                 | Effect::BecomeChosenColors { what, .. }
                 | Effect::BecomeChosenCreatureType { what, .. }
+                | Effect::GainChosenCreatureType { what, .. }
                 | Effect::BecomeColor { what, .. }
                 | Effect::BecomeLegendary { what, .. }
             | Effect::ChangeSupertype { what, .. }
@@ -6963,6 +6979,7 @@ impl Effect {
                 Effect::CantBlockSourceThisTurn { target } => sel_find(target, slot),
                 Effect::SearchSameNameAs { subject, .. } => sel_find(subject, slot),
                 Effect::LandsDontUntapNextUntapStep { who }
+                | Effect::ArtifactsDontUntapNextUntapStep { who }
                 | Effect::CreaturesDontUntapNextUntapStep { who } => sel_find(who, slot),
                 Effect::MoveAllCounters { from, to }
                 | Effect::MoveAnyNumberOfCounters { from, to, .. }
