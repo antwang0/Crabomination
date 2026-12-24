@@ -18,6 +18,20 @@ pub(super) fn cant_be_copied(item: &StackItem) -> bool {
         if matches!(**effect, Effect::CopyAbility { times: Value::XFromCost, .. }))
 }
 
+/// CR 603.3d — "exile two target sorcery cards" (Spellweaver Helix) with one to
+/// aim at: a triggered ability short of a target it requires leaves the stack.
+/// Only a fan-out of two or more; a lone slot's fill already decides that.
+fn short_of_targets(item: &StackItem) -> bool {
+    use crate::effect::Effect;
+    let StackItem::Trigger { effect, activated: false, target, additional_targets, .. } = item else { return false };
+    let body = match &**effect {
+        Effect::MayDo { body, .. } => body,
+        e => e,
+    };
+    matches!(body, Effect::ApplyToTargets { min_targets: min @ 2.., .. }
+        if target.iter().count() + additional_targets.len() < usize::from(*min))
+}
+
 impl GameState {
     /// Push onto the stack, stamping a trigger/ability with a fresh id. A copy
     /// is a new object (CR 707.10), so a cloned item is restamped too.
@@ -28,6 +42,9 @@ impl GameState {
         if let StackItem::Trigger { controller, .. } = &item
             && !self.players.get(*controller).is_some_and(|p| p.is_alive())
         {
+            return;
+        }
+        if short_of_targets(&item) {
             return;
         }
         // A spell on the stack is public (CR 400.2) unless cast face down:

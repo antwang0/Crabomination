@@ -29498,8 +29498,9 @@ impl GameState {
             if self.ability_target_has_protection(tgt, card_id) {
                 return Err(GameError::TargetHasProtection(card_id));
             }
+            // "With mana value X" reads the X just announced (Sorin, Vengeful Bloodlord).
             if let Some(filter) = ability.effect.target_filter_for_slot(0)
-                && !self.evaluate_requirement_static(filter, tgt, p, Some(card_id))
+                && !self.evaluate_requirement_static(&filter.resolve_x(x_value.unwrap_or(0)), tgt, p, Some(card_id))
             {
                 return Err(GameError::SelectionRequirementViolated);
             }

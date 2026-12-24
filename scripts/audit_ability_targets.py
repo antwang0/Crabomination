@@ -47,7 +47,7 @@ REVIEWED = {
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     **{(n, "spell"): G for n in (
-        "Command the Dreadhorde", "Divergent Equation", "Footbottom Feast", "Frantic Salvage")},
+        "Command the Dreadhorde", "Divergent Equation")},
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Wildfire Howl", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Explosion of Riches", "spell"): "'target opponent chosen at random': RandomOpponent",

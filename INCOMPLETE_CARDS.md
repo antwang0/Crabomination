@@ -3718,5 +3718,5 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Lava Burst: a redirection of its damage isn't stopped.
 - 🟡 Atzocan Archer / Nessian Wilds Ravager (frozen): narrowed targets, on purpose.
 - 🟡 Pollen Remedy: unkicked, a person may still name more targets than the 3 damage (CR 601.2d is held for headless casts).
-- 🟡 Footbottom Feast, Frantic Salvage, Command the Dreadhorde: "any number of target cards" is picked as they resolve (a headless seat's fill of twenty slots would
-  bury its library or its life total); Uldaros Theorix: one target per card type, the same.
+- 🟡 Command the Dreadhorde: "any number of target" cards are picked as it resolves (a headless fill would cost its life total); Uldaros Theorix: one target per card type, the same.
+- 🟡 Sacellum Godspeaker: reveals every power-5+ creature card. Metalworker asks, but its reveal hides the mana from `is_mana_ability`, so it uses the stack (CR 605.1a).

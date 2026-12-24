@@ -1872,7 +1872,7 @@ fn shah_of_naar_isle_echo_paid_feeds_opponents() {
     for _ in 0..4 {
         g.add_card_to_library(1, catalog::island());
     }
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true), DecisionAnswer::Amount(3)]));
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Amount(3)]));
     let evs = g.process_echo();
     g.dispatch_triggers_for_events(&evs);
     drain_stack(&mut g);

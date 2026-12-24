@@ -7744,9 +7744,6 @@ pub enum Effect {
     /// the count is `Value::PermanentsReturnedThisEffect` for a later step (Barrel
     /// Down Sokenzan).
     ReturnAnyNumberToHand { filter: SelectionRequirement },
-    /// Footbottom Feast: put any number of graveyard [filter] cards on top, in
-    /// mana-value order with the priciest drawn first.
-    PutAnyNumberFromGraveyardOnTop { filter: SelectionRequirement },
     /// Orphans of the Wheat: tap any number of your `filter` permanents; this
     /// gets +`power`/+`toughness` per tapped.
     TapAnyNumberThenPumpPerTapped {

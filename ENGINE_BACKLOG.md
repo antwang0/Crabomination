@@ -952,7 +952,7 @@ Pod seeds 33720-33759; tests `recent_b::printed_targets`.
 - ✅ **Parallel Thoughts and Mangara's Tome took the top seven / five cards** where they print a search: `SearchUpToN` under `ExileFaceDown`, then `ShuffleExiledPile`.
 - ✅ Kinship is one shortcut (13 cards): you look first, whatever the card is; Kithkin Zephyrnaut never asked and never revealed. One creature type common to *all* the targets (Selective Snare, Aphetto Dredging:
   `SharesCreatureTypeWithTargetSlot(0)` compared pairs). Channel Harm covers permanents that come later (CR 611.2c) and asks; Soulfire Grand Master replaces, with no trigger (CR 614.1); Gogo's ability can't be copied;
-  Immortal Coil's, Sacellum Godspeaker's and Shah of Naar Isle's choices are a person's.
+  Immortal Coil's and Shah of Naar Isle's choices are a person's.
 - **Stale rows closed:** Rimewind Cryomancer, Chandra the Firebrand, Draugr Necromancer's snow mana.
 - **OPEN:** INCOMPLETE_CARDS' last list.
 

@@ -109,6 +109,13 @@ fn spellweaver_helix_needs_two_sorceries_in_one_graveyard() {
     assert!(in_graveyard(&g, 0, axe));
 }
 
+/// A card on top of `seat`'s library that nobody has looked at.
+fn unseen(g: &mut GameState, seat: usize) -> CardId {
+    let id = on_top(g, seat, catalog::grizzly_bears());
+    g.players[seat].library.iter_mut().for_each(|c| c.known_to = 0);
+    id
+}
+
 /// CR 406.3 — a card exiled face down is seen by nobody but whom a rule or effect lets look.
 #[test]
 fn cr_406_3_who_may_look_at_a_card_exiled_face_down() {
@@ -117,26 +124,26 @@ fn cr_406_3_who_may_look_at_a_card_exiled_face_down() {
     };
     // Necropotence: "exile the top card of your library face down." You may not look.
     let mut g = pod(2);
-    let top = on_top(&mut g, 0, catalog::grizzly_bears());
+    let top = unseen(&mut g, 0);
     let necro = ready(&mut g, 0, catalog::necropotence());
     assert!(activate(&mut g, necro, 0, &[]));
     assert!(!seen(&g, 0, top) && !seen(&g, 1, top), "Necropotence");
     // Bomat Courier: "(You can't look at it.)"
     let mut g = pod(2);
-    let top = on_top(&mut g, 0, catalog::grizzly_bears());
+    let top = unseen(&mut g, 0);
     let bomat = ready(&mut g, 0, catalog::bomat_courier());
     assert!(attack(&mut g, bomat, 1));
     drain_stack(&mut g);
     assert!(!seen(&g, 0, top), "Bomat Courier");
     // Jester's Scepter, Grimoire Thief: you may look at an opponent's cards; they may not.
     let mut g = pod(2);
-    let top = on_top(&mut g, 1, catalog::grizzly_bears());
+    let top = unseen(&mut g, 1);
     let scepter = hand(&mut g, 0, catalog::jesters_scepter());
     script(&mut g, [DecisionAnswer::Target(Target::Player(1))]);
     assert!(cast_x(&mut g, scepter, &[], None, None));
     assert!(seen(&g, 0, top) && !seen(&g, 1, top), "Jester's Scepter");
     let thief = ready(&mut g, 0, catalog::grimoire_thief());
-    let top = on_top(&mut g, 1, catalog::grizzly_bears());
+    let top = unseen(&mut g, 1);
     script(&mut g, [DecisionAnswer::Target(Target::Player(1))]);
     assert!(attack(&mut g, thief, 1));
     drain_stack(&mut g);
@@ -325,25 +332,4 @@ fn shah_of_naar_isle_lets_opponents_name_a_number() {
     script(&mut g, [DecisionAnswer::Amount(2), DecisionAnswer::Amount(0)]);
     g.resolve_effect(&shah.triggered_abilities[0].effect, &EffectContext::for_trigger(id, 0, None, 0)).unwrap();
     assert_eq!([cards(&g, 0), cards(&g, 1), cards(&g, 2)], [0, 2, 0]);
-}
-
-/// Sacellum Godspeaker: a person reveals as many as they like.
-#[test]
-fn sacellum_godspeaker_reveals_what_a_person_picks() {
-    let mut g = person(2);
-    let elf = ready(&mut g, 0, catalog::sacellum_godspeaker());
-    let [a, _b] = [0; 2].map(|_| hand(&mut g, 0, catalog::craw_wurm()));
-    g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::ActivateAbility {
-        card_id: elf,
-        ability_index: 0,
-        target: None,
-        additional_targets: vec![],
-        x_value: None,
-        mode: None,
-    })
-    .unwrap();
-    assert!(matches!(g.pending_decision.as_ref().map(|d| &d.decision), Some(Decision::ChooseCards { .. })));
-    g.submit_decision(DecisionAnswer::Cards(vec![a])).unwrap();
-    assert_eq!(g.players[0].mana_pool.total(), 1);
 }

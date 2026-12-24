@@ -169,9 +169,7 @@ pub fn frantic_salvage() -> CardDefinition {
         "Frantic Salvage",
         cost(&[generic(3), w()]),
         Effect::Seq(vec![
-            // "Any number of target artifact cards" — the caster picks which
-            // and their order (the top one is the draw).
-            Effect::PutAnyNumberFromGraveyardOnTop { filter: R::Artifact },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Artifact.and(R::InYourGraveyard)),
             draw(1),
         ]),
     )
