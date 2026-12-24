@@ -991,6 +991,8 @@ Pod seeds 33600-33639; card file `decks::cmdr_dec23_k`.
   built on only (123.5a-c). Borrowed stickers that shrink rebuild the definition, dropping a permanent grant baked beside them. The sticker kicker's ticket and sticker come as a trigger over the spell, not as the cost is
   paid. One sticker kicker however many Wicker Pickers.
 
+- **Gates:** TODO's line 5λ′. Pod seeds used 33600-33611; 33612-33639 released.
+
 ### The Commander NEXT's lines 3κ′, 3ι′ and 5ι′ as `01WRuXc5VV` (two-hundred-tenth) found them (moved verbatim, 2026-12-23)
 
 3κ′. **Two-hundred-ninth (`01WRuXc4M8`): every Commander-legal card outside Unfinity's 46 sticker cards is in.** The last fourteen (Word of Command, Illusionary Mask, Camouflage, Ice Cauldron, Ghostly Flame ..) each have a file or a verb of their own (ENGINE_BACKLOG two-hundred-ninth). **⚠ Ask a color of a damage *source* through `as_damage_source`.** **Best next moves:** the stickers as one subsystem (CR 123: tickets, ability, P/T and art stickers over `sticker.rs`), the OPEN rows of the two-hundred-eighth / ninth, then `meta_sweep` relations and pods with persons.

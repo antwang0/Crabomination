@@ -3183,6 +3183,18 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-24 (Commander run, `modern_decks` two-hundred-tenth `01WRuXc5VV`) — guardrail; two checks run only where they can matter
+
+```text
+release-fast, base 6034a314 -> closing engine (the two-hundred-eleventh's merged work included)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+  callgrind Ir, --bench --games 6 --threads 1   fixed 1,240,553,766 -> 1,240,907,231 (+0.03 %)   cube 3,588,592,325 -> 3,611,692,910 (+0.64 %)
+```
+
+Before the last commit it was +0.44 / +1.01 %: the sticker kicker walked every event batch for a cast (now behind the batch's
+`SpellCast` bit), and Titania's Song's farewell looked each departing card up a second time (now read off the lookup beside it).
+
 ### 2026-12-23 (Commander run, `modern_decks` two-hundred-eighth `01WRuXc3N6`) — guardrail; a strip that names its permanents
 
 ```text
