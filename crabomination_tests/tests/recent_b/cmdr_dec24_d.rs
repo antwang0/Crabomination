@@ -426,3 +426,19 @@ fn cr_614_12_a_lock_that_enters_in_the_same_event_locks_out_nothing() {
         assert!(in_graveyard(&g, 0, ring));
     }
 }
+
+/// Each additional time chooses its own target (every doubler's ruling): Deathbringer
+/// Liege's black-spell trigger, doubled, takes two creatures.
+#[test]
+fn a_doubled_cast_trigger_takes_two_targets() {
+    let mut g = edh(2);
+    ready(&mut g, 0, realm());
+    ready(&mut g, 0, catalog::deathbringer_liege());
+    let foes: Vec<CardId> = (0..2).map(|_| ready(&mut g, 1, catalog::grizzly_bears())).collect();
+    for &f in &foes {
+        g.battlefield_find_mut(f).unwrap().tapped = true;
+    }
+    script(&mut g, vec![yes(); 4]);
+    cast(&mut g, catalog::dark_ritual(), &[]);
+    assert!(foes.iter().all(|&f| in_graveyard(&g, 1, f)));
+}

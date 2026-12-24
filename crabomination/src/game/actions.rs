@@ -6445,7 +6445,7 @@ impl GameState {
             // reanimated or blinked creature's ETB, a land drop's). Probing
             // Telepathy copiers keep the direct push, which they ride on.
             if multiplier > 0
-                && self.trigger_asks_targets(controller, view)
+                && (self.trigger_asks_targets(controller, view) || multiplier > 1 && view.requires_target())
                 && entering_trigger_copiers(self, controller, card_id).is_empty()
             {
                 for _ in 0..multiplier {
@@ -18980,8 +18980,9 @@ impl GameState {
                     _ => None,
                 })
                 .unwrap_or(0);
-            // CR 603.3d — a prompting listener names the targets.
-            if self.trigger_asks_targets(listener_controller, view) {
+            // CR 603.3d — a prompting listener names the targets; the queue picks
+            // anew for each additional time it triggers.
+            if self.trigger_asks_targets(listener_controller, view) || fires > 1 && view.requires_target() {
                 for _ in 0..fires {
                     self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
                         source,
