@@ -2767,6 +2767,9 @@ pub struct PreventionShield {
     /// The shield only soaks damage dealt by creatures (Chameleon Blur).
     #[serde(default)]
     pub from_creatures: bool,
+    /// The shield only soaks damage dealt by instant and sorcery spells (Aegis of Honor).
+    #[serde(default)]
+    pub from_spells: bool,
     /// CR 615.7 — shield only soaks damage from sources of this color
     /// (Avacyn, Guardian Angel's chosen color). `None` = any source color.
     #[serde(default)]

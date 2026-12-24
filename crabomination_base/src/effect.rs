@@ -12191,6 +12191,9 @@ pub enum Effect {
     /// 1 damage prevented this way, put a +1/+1 counter on it." Brace for
     /// Impact — the counter rider rides the shield (`counters_on_target`).
     PreventAllDamageThisTurnWithCounters { target: Selector },
+    /// "The next time an instant or sorcery spell would deal damage to you this
+    /// turn, that spell deals that damage to its controller instead" (Aegis of Honor).
+    ReflectNextSpellDamage,
     /// CR 615 — Comeuppance: prevent damage to `target` this turn from sources
     /// you don't control; this deals that much to a creature source, or to a
     /// noncreature source's controller, as a new event. `reflect_to` aims it

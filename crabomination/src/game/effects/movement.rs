@@ -1491,6 +1491,10 @@ impl GameState {
                 Some(c) => self.computed_is_creature(c),
                 None => self.find_card_anywhere(id).is_some_and(|c| c.definition.is_creature() && self.find_card_zone(id) != Some(crate::card::Zone::Stack)),
             });
+        let src_spell = self.turn.prevention_shields.iter().any(|s| s.from_spells)
+            && source
+                .and_then(|id| self.resolving_spell_def(id).or_else(|| self.find_card_anywhere(id).map(|c| &**c.definition)))
+                .is_some_and(|d| d.is_instant() || d.is_sorcery());
         let src_flying = self.turn.prevention_shields.iter().any(|s| s.from_flying)
             && source.is_some_and(|id| self.source_is_flying_creature(id));
         // Judgment of Alexander asks whether the soaked damage came from a creature still here to be answered.
@@ -1524,6 +1528,7 @@ impl GameState {
                     || s.target == PreventionTarget::Anything)
                     && (s.source.is_none() || s.source == source)
                     && (!s.from_creatures || src_creature)
+                    && (!s.from_spells || src_spell)
                     && (!s.from_flying || src_flying)
                     && (!src_known || s.source_color.is_none_or(|c| src_colors.contains(&c)))
                     && s.not_from_controller.is_none_or(|p| src_ctrl.is_some_and(|c| c != p))

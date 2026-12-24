@@ -44705,6 +44705,17 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ReflectNextSpellDamage => {
+                self.turn.prevention_shields.push(crate::game::types::PreventionShield {
+                    target: crate::game::types::PreventionTarget::Player(ctx.controller),
+                    from_spells: true,
+                    one_event: true,
+                    reflect: true,
+                    ..Default::default()
+                });
+                Ok(())
+            }
+
             Effect::PreventAllDamageThisTurnWithCounters { target } => {
                 for s in self.prevention_targets(target, ctx) {
                     self.turn.prevention_shields.push(crate::game::types::PreventionShield {
