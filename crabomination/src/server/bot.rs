@@ -5020,6 +5020,7 @@ impl HeuristicBot {
                         .or_else(|| super::counter_sink::pick_monstrosity(state, seat))
                         .or_else(|| super::modal_wipe::pick_modal_wipe(state, seat))
                         .or_else(|| super::channel::pick_channel(state, seat, &self.weights))
+                        .or_else(|| super::channel::pick_transmute(state, seat))
                         .or_else(|| super::goad_attach::pick_goad_attach(state, seat))
                         .or_else(|| super::graveyard_hate::pick_sorcery_graveyard_hate(state, seat))
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
@@ -6299,7 +6300,8 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
         .iter()
         .filter(|c| {
             c.definition.card_types.contains(&crate::card::CardType::Instant)
-                && effect_retargets_spell(&c.definition.effect)
+                && (effect_retargets_spell(&c.definition.effect)
+                    || super::spell_response::spree_answer(state, c, spell_id, effect_retargets_spell).is_some())
         })
         .collect();
     if deflectors.is_empty() {
@@ -6309,6 +6311,9 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
     for c in deflectors {
         let target = Some(Target::Permanent(spell_id));
         let mut tries = Vec::with_capacity(2);
+        let spree = super::spell_response::spree_answer(state, c, spell_id, effect_retargets_spell);
+        let is_spree = spree.is_some();
+        tries.extend(spree);
         if c.definition.alternative_cost.is_some() {
             tries.push(GameAction::CastSpellAlternative {
                 card_id: c.id,
@@ -6319,7 +6324,7 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
                 x_value: None,
             });
         }
-        if can_afford_in_state_with(state, seat, c, w, &sweep) {
+        if !is_spree && can_afford_in_state_with(state, seat, c, w, &sweep) {
             tries.push(GameAction::CastSpell {
                 card_id: c.id,
                 target,
@@ -7095,6 +7100,11 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
             x_value: None,
         })
         .find(|a| state.would_accept(a.clone()))
+        .or_else(|| {
+            let hand = state.players[seat].hand.iter().filter(|c| c.id != spell_id && c.definition.is_instant());
+            hand.filter_map(|c| super::spell_response::spree_answer(state, c, spell_id, super::spell_response::copies_if_a_spell))
+                .find(|a| state.would_accept(a.clone()))
+        })
         .or_else(|| super::spell_response::graveyard_copy_casts(state, seat, spell_id, effect_copies_target_spell))
         .or_else(|| super::spell_response::ability_copy_activations(state, seat, spell_id, effect_copies_target_spell))
 }
@@ -41347,6 +41357,47 @@ mod stack_response_tests {
             "got {action:?}"
         );
         assert!(pick_copy_response(&g, 1, &EvalWeights::default()).is_none(), "not the opponent's spell");
+    }
+
+    /// CR 702.172 — a pod's bot answers with one spree mode: Return the Favor copies
+    /// its own Divination, and turns a Bolt aimed at it on someone else.
+    #[test]
+    fn cr_702_172_a_pod_bot_answers_with_a_spree_mode() {
+        use crate::mana::Color;
+        let w = EvalWeights::default();
+        for own in [true, false] {
+            let mut g = crate::game::multi_player_game(3);
+            let cmd = g.add_card_to_battlefield(0, catalog::isamaru_hound_of_konda());
+            g.players[0].commanders.push(cmd);
+            let favor = g.add_card_to_hand(0, catalog::return_the_favor());
+            let caster = usize::from(!own);
+            let spell = g.add_card_to_hand(caster, if own { catalog::divination() } else { catalog::lightning_bolt() });
+            for seat in [0, 1] {
+                for c in [Color::Blue, Color::Red] {
+                    g.players[seat].mana_pool.add(c, 4);
+                }
+            }
+            g.active_player_idx = caster;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = caster;
+            let target = (!own).then_some(Target::Player(0));
+            g.perform_action(GameAction::CastSpell { card_id: spell, target, additional_targets: vec![], mode: None, x_value: None })
+                .expect("cast");
+            g.priority.player_with_priority = 0;
+            let act = if own {
+                pick_copy_response(&g, 0, &w)
+            } else {
+                pick_retarget_shield(&g, 0, &w).map(|p| match p {
+                    Picked::Probed(a, _) => a,
+                    _ => unreachable!("probed"),
+                })
+            };
+            let mode = if own { 0 } else { 1 };
+            assert!(
+                matches!(&act, Some(GameAction::CastSpellSpree { card_id, spree_modes, .. }) if *card_id == favor && spree_modes[..] == [mode]),
+                "own {own}: {act:?}"
+            );
+        }
     }
 
     /// A token-making spell isn't copied on a board at the cap gate: Army of

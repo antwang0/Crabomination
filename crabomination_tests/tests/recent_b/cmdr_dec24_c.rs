@@ -83,9 +83,7 @@ fn cr_605_1a_yurlok_adds_mana_without_the_stack() {
     g.players[0].mana_pool.add_colorless(1);
     tap(&mut g, yurlok);
     assert!(g.stack.is_empty());
-    for seat in 0..3 {
-        assert_eq!(g.players[seat].mana_pool.total(), 3, "seat {seat}");
-    }
+    assert!(g.players.iter().all(|p| p.mana_pool.total() == 3));
 }
 
 fn redirect_to(g: &mut GameState, from: CardId, to: CardId) {
