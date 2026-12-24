@@ -189,6 +189,9 @@ pub struct GameplayConfig {
     /// Show the value net's read of your win chance in a duel
     /// (`ClientView::win_estimate`). Default: true.
     pub win_meter: bool,
+    /// Whole cards on the table, not their art under a large name
+    /// (`card::table_face`). Default: false.
+    pub whole_cards: bool,
     /// The first-game welcome (`systems::intro`) has been dismissed.
     pub seen_intro: bool,
     /// The guided first game (`lesson`) was offered, and turned down.
@@ -220,6 +223,7 @@ impl Default for GameplayConfig {
             high_contrast: false,
             sound_volume: 0.6,
             win_meter: true,
+            whole_cards: false,
             seen_intro: false,
             lesson_declined: false,
             look_for_updates: true,

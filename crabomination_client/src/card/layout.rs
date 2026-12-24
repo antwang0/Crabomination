@@ -145,12 +145,16 @@ pub const LAND_STACK_OFFSET_Z: f32 = 0.35;
 /// and a half card-lengths out over the neighbouring slots.
 pub const TOKEN_PILE_STEPS: usize = 3;
 
-/// The seat-local offset of the `index`th card of a stack from its slot:
-/// each card a step to the side and back, and a card's thickness up, so a
-/// stack stands as tall as its cards. A token pile (`token`) fans only
+/// The offset of the `index`th of a stack's `size` cards from its slot: each
+/// card a step to the right and down over the one before, whose name shows
+/// above it, and a card's thickness up, so a stack stands as tall as its
+/// cards. A seat across the table (`far`) has its last card in the slot and
+/// the ones under it a step up and left each: its stacks run out to its own
+/// edge too, not into its creatures. A token pile (`token`) fans only
 /// [`TOKEN_PILE_STEPS`] steps and piles up from there.
-pub fn stack_stagger(index: usize, token: bool) -> Vec3 {
-    let fanned = if token { index.min(TOKEN_PILE_STEPS) } else { index } as f32;
+pub fn stack_stagger(index: usize, size: usize, token: bool, far: bool) -> Vec3 {
+    let steps = |n: usize| if token { n.min(TOKEN_PILE_STEPS) } else { n } as f32;
+    let fanned = if far { -steps(size.saturating_sub(index + 1)) } else { steps(index) };
     Vec3::new(fanned * LAND_STACK_OFFSET_X, index as f32 * CARD_THICKNESS * 1.5, fanned * LAND_STACK_OFFSET_Z)
 }
 
@@ -246,14 +250,6 @@ impl SeatFrame {
         self.rotation() * (local + Vec3::Z * self.offset) + self.shift
     }
 
-    pub fn place(&self, local: Transform) -> Transform {
-        Transform {
-            translation: self.point(local.translation),
-            rotation: self.rotation() * local.rotation,
-            scale: local.scale,
-        }
-    }
-
     /// The seat-local point at table point `world` ([`Self::point`]'s inverse).
     #[cfg(test)]
     fn local(&self, world: Vec3) -> Vec3 {
@@ -309,13 +305,11 @@ pub fn pod_frame(seat: usize, viewer: usize, n_seats: usize) -> Option<SeatFrame
     })
 }
 
-/// Rotation turning a seat-local offset to the table: the pod frame's, or a
-/// half turn for the far edge of the two-edge layouts.
-fn seat_rotation(seat: usize, viewer: usize, n_seats: usize) -> Quat {
+/// Whether `seat` sits across the table.
+fn is_far(seat: usize, viewer: usize, n_seats: usize) -> bool {
     match pod_frame(seat, viewer, n_seats) {
-        Some(f) => f.rotation(),
-        None if seat_spot(seat, viewer, n_seats).z_sign < 0.0 => Quat::from_rotation_y(PI),
-        None => Quat::IDENTITY,
+        Some(f) => f.yaw != 0.0,
+        None => seat_spot(seat, viewer, n_seats).z_sign < 0.0,
     }
 }
 
@@ -493,15 +487,11 @@ fn outward_sign(spot: &SeatSpot, seat: usize, viewer: usize) -> f32 {
     }
 }
 
-/// Face rotation for a card sitting on the edge with the given `z_sign`:
-/// front-edge cards face the camera; far-edge cards are additionally flipped
-/// 180° about Z so their art reads from that player's side of the table.
-fn face_rotation(z_sign: f32) -> Quat {
-    if z_sign > 0.0 {
-        Quat::from_rotation_x(-FRAC_PI_2)
-    } else {
-        Quat::from_rotation_x(-FRAC_PI_2) * Quat::from_rotation_z(PI)
-    }
+/// How a card lies on the table: right side up as the camera sees it,
+/// whoever's it is. An opponent's used to be turned to their side, as over a
+/// real table, and their names and art were upside down on the screen.
+fn face_rotation() -> Quat {
+    Quat::from_rotation_x(-FRAC_PI_2)
 }
 
 /// X of a pile tucked just inside the outer edge of `seat`'s column.
@@ -595,10 +585,11 @@ fn command_lane(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> 
         // The seat's right strip, level with its graveyard across the board,
         // running toward the table centre, where the strip is clear.
         return CommandLane {
-            first: f.place(Transform::from_xyz(f.strip_x(), 0.0, GRAVEYARD_Z).with_rotation(face_rotation(1.0))),
+            first: Transform::from_translation(f.point(Vec3::new(f.strip_x(), 0.0, GRAVEYARD_Z)))
+                .with_rotation(face_rotation()),
             dir: f.rotation() * Vec3::NEG_Z,
             reach: COMMAND_STEP,
-            later_under: true,
+            later_under: f.yaw == 0.0,
         };
     }
     if n_seats <= 2 {
@@ -607,10 +598,10 @@ fn command_lane(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> 
         let sign = z_sign(seat, viewer);
         return CommandLane {
             first: Transform::from_xyz(sign * spread.mid_pile_x(seat), 0.0, sign * COMMAND_Z_1V1)
-                .with_rotation(face_rotation(sign)),
+                .with_rotation(face_rotation()),
             dir: Vec3::Z * sign,
             reach: COMMAND_STEP,
-            later_under: false,
+            later_under: sign < 0.0,
         };
     }
     if in_far_pile_row(seat, viewer, n_seats) {
@@ -619,11 +610,11 @@ fn command_lane(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> 
         let p = far_pile_slot(seat, viewer, n_seats, 2);
         return CommandLane {
             first: Transform::from_xyz(p.x, 0.0, p.z)
-                .with_rotation(face_rotation(-1.0))
+                .with_rotation(face_rotation())
                 .with_scale(Vec3::splat(FAR_COMMAND_SCALE)),
             dir: Vec3::NEG_Z,
             reach: CARD_HEIGHT * FAR_COMMAND_SCALE * 0.4,
-            later_under: false,
+            later_under: true,
         };
     }
     // Several seats share this edge (5-6 players): the third slot of the
@@ -633,7 +624,7 @@ fn command_lane(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> 
     let spot = seat_spot(seat, viewer, n_seats);
     CommandLane {
         first: Transform::from_xyz(pile_x(seat, viewer, &spot, CARD_WIDTH * 0.5), 0.0, spot.z_sign * COMMAND_Z_MULTI)
-            .with_rotation(face_rotation(spot.z_sign)),
+            .with_rotation(face_rotation()),
         dir: Vec3::Z * -spot.z_sign,
         reach: COMMAND_Z_MULTI - DECK_Z - CARD_HEIGHT - 0.2,
         later_under: true,
@@ -645,8 +636,7 @@ fn command_lane(seat: usize, viewer: usize, n_seats: usize, spread: &Spread) -> 
 /// ([`command_lane`]): of two commanders (a Partner pair, a commander and its
 /// Background) the second shows half its length past the first
 /// ([`COMMAND_STEP`]), and a fuller zone shares the same reach, every card's
-/// name bar showing. Face-up; far-edge seats' flipped so they read from that
-/// side.
+/// name bar showing.
 pub fn command_zone_card_transform(
     seat: usize,
     viewer: usize,
@@ -674,14 +664,9 @@ pub fn command_zone_open_end(seat: usize, viewer: usize, n_seats: usize, slot: u
     if bottom_covered { CARD_HEIGHT / 2.0 } else { -CARD_HEIGHT / 2.0 }
 }
 
-/// Rotation applied to a face-down card belonging to `seat` (deck pile,
-/// opponent hand back, graveyard pile). Keyed on the seat's table edge, so
-/// far-edge piles face that player while front-edge piles face the camera.
-pub fn back_face_rotation(seat: usize, viewer: usize, n_seats: usize) -> Quat {
-    match pod_frame(seat, viewer, n_seats) {
-        Some(f) => f.rotation() * face_rotation(1.0),
-        None => face_rotation(seat_spot(seat, viewer, n_seats).z_sign),
-    }
+/// How a card in a pile lies (a deck, a graveyard, exile).
+pub fn pile_rotation() -> Quat {
+    face_rotation()
 }
 
 /// How far (in Z) to pull the hand anchor toward the table center from
@@ -784,18 +769,12 @@ pub fn hand_card_transform(
         let x = spot.z_sign * (DECK_X + OPP_HAND_INSET + slot as f32 * OPP_HAND_STEP);
         let z = spot.z_sign * DECK_Z;
         Transform::from_xyz(x, slot as f32 * CARD_THICKNESS * 2.0, z)
-            .with_rotation(face_rotation(spot.z_sign))
+            .with_rotation(face_rotation())
     } else if let Some(f) = pod_frame(seat, viewer, n_seats) {
         // An opponent's hand: a face-down stack in the seat's right strip,
         // each card a little further toward its owner so the count reads.
-        f.place(
-            Transform::from_xyz(
-                f.strip_x(),
-                slot as f32 * CARD_THICKNESS * 2.0,
-                DECK_Z + slot as f32 * POD_HAND_STEP,
-            )
-            .with_rotation(face_rotation(1.0)),
-        )
+        let at = Vec3::new(f.strip_x(), slot as f32 * CARD_THICKNESS * 2.0, DECK_Z + slot as f32 * POD_HAND_STEP);
+        Transform::from_translation(f.point(at)).with_rotation(face_rotation())
     } else if in_far_pile_row(seat, viewer, n_seats) {
         // A far seat's hand: a compact face-down spread in its pile row,
         // stepping inward from the slot after the command zone.
@@ -806,7 +785,7 @@ pub fn hand_card_transform(
             slot as f32 * CARD_THICKNESS * 2.0,
             base.z,
         )
-        .with_rotation(face_rotation(-1.0))
+        .with_rotation(face_rotation())
     } else {
         // Opponent fans are informational (face-down backs), so compact
         // them to their own column: in a pod, neighbouring back-edge seats
@@ -1020,9 +999,11 @@ pub fn bf_card_transform(
     let tap = |rot: Quat| if tapped { Quat::from_rotation_y(-FRAC_PI_2) * rot } else { rot };
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
         let (x, z) = row_position(slot, total, back_row, RowSpan::fixed(f.half), f.offset);
-        let local = Transform::from_xyz(x, BF_Y + slot as f32 * BF_SLOT_Y_STEP, z)
-            .with_rotation(tap(face_rotation(1.0)));
-        return f.place(local);
+        // Left to right for every seat, so where a row is crowded each card
+        // lies over the end of the one before, not over its name.
+        let x = if is_far(seat, viewer, n_seats) { -x } else { x };
+        let at = f.point(Vec3::new(x, BF_Y + slot as f32 * BF_SLOT_Y_STEP, z));
+        return Transform::from_translation(at).with_rotation(tap(face_rotation()));
     }
     let spot = seat_spot(seat, viewer, n_seats);
     let span = row_span(&spot, n_seats, back_row);
@@ -1034,7 +1015,7 @@ pub fn bf_card_transform(
     let (x, row_z) = row_position(slot, total, back_row, span, 0.0);
     let z = spot.z_sign * row_z;
     Transform::from_xyz(x_base + x, BF_Y + slot as f32 * BF_SLOT_Y_STEP, z)
-        .with_rotation(tap(face_rotation(spot.z_sign)))
+        .with_rotation(tap(face_rotation()))
 }
 
 /// Seat-local `(x, z)` of slot `slot` of a row of `total` groups on a board
@@ -1231,7 +1212,12 @@ pub fn creature_card_transform(
     let base =
         bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, false, tapped);
     // Only tokens share a front-row group.
-    let stagger = seat_rotation(controller, viewer, n_seats) * stack_stagger(index, true);
+    let key = PileKey::of(battlefield.iter().find(|c| c.id == card_id)?);
+    let size = battlefield
+        .iter()
+        .filter(|c| c.controller == controller && !in_back_row(c) && PileKey::of(c) == key)
+        .count();
+    let stagger = stack_stagger(index, size, true, is_far(controller, viewer, n_seats));
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1334,11 +1320,18 @@ pub fn back_row_card_transform(
     let (group_slot, index, total_groups) =
         back_row_group_info_from_view(battlefield, controller, card_id)?;
     let base = bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, true, tapped);
-    // Stagger pulls subsequent cards toward the back of the row (toward the
-    // controller's edge of the table) so each land's name strip stays visible; a
-    // token pile (Treasures, Clues) fans a few steps and piles up.
-    let token = battlefield.iter().any(|c| c.id == card_id && c.is_token && !c.is_land());
-    let stagger = seat_rotation(controller, viewer, n_seats) * stack_stagger(index, token);
+    // A stack fans out toward the back of the row (its controller's edge of
+    // the table) so each land's name strip stays visible; a token pile
+    // (Treasures, Clues) fans a few steps and piles up.
+    let card = battlefield.iter().find(|c| c.id == card_id)?;
+    let token = card.is_token && !card.is_land();
+    // Lands stack by name, tokens by what they look like, the rest not at all.
+    let size = battlefield
+        .iter()
+        .filter(|c| c.controller == controller && in_back_row(c) && c.is_land() == card.is_land())
+        .filter(|c| if card.is_land() { c.name == card.name } else { PileKey::of(c) == PileKey::of(card) })
+        .count();
+    let stagger = stack_stagger(index, size, token, is_far(controller, viewer, n_seats));
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1368,13 +1361,56 @@ mod tests {
 
     #[test]
     fn a_token_pile_fans_a_few_steps_and_piles_up() {
-        let (land, token) = (stack_stagger(9, false), stack_stagger(9, true));
+        let near = |index, token| stack_stagger(index, 10, token, false);
+        let (land, token) = (near(9, false), near(9, true));
         // Ten lands fan all the way; ten tokens only as far as the fourth...
         assert_eq!(land.z, 9.0 * LAND_STACK_OFFSET_Z);
         assert_eq!(token, Vec3::new(3.0 * LAND_STACK_OFFSET_X, token.y, 3.0 * LAND_STACK_OFFSET_Z));
-        assert_eq!(token.x, stack_stagger(4, true).x);
+        assert_eq!(token.x, near(4, true).x);
         // ...and still stand in order, the top card highest.
-        assert!(token.y > stack_stagger(8, true).y && token.y == land.y);
+        assert!(token.y > near(8, true).y && token.y == land.y);
+    }
+
+    /// Across the table a stack runs the other way, out to that seat's edge,
+    /// and still shows each card's name over the one on top of it.
+    #[test]
+    fn a_far_stack_fans_toward_its_own_edge() {
+        for token in [false, true] {
+            let far = |index| stack_stagger(index, 5, token, true);
+            let near = |index| stack_stagger(index, 5, token, false);
+            assert_eq!((far(4).x, far(4).z), (0.0, 0.0), "the top card is in the slot");
+            assert_eq!((far(0).x, far(0).z), (-near(4).x, -near(4).z));
+            for (under, over) in (0..5).zip(1..5) {
+                assert!(far(over).y > far(under).y && far(over).z >= far(under).z, "{under} {over} {token}");
+            }
+        }
+        // A real board: two far Islands, the later one lower and on top.
+        let island = |id| {
+            let mut c = crate::systems::counter_tooltip::tests::make_permanent_view(0, 0);
+            (c.id, c.name, c.controller) = (CardId(id), "Island".into(), 1);
+            c.card_types = vec![crabomination::card::CardType::Land];
+            c
+        };
+        let board = [island(1), island(2)];
+        for n in [2, 4] {
+            let at = |id| back_row_card_transform(&board, 1, 0, n, CardId(id), false).unwrap();
+            assert!(at(2).translation.z > at(1).translation.z && at(2).translation.y > at(1).translation.y, "{n}");
+            // Right side up, like the viewer's own.
+            let own = bf_card_transform(0, 0, n, 0, 1, true, false);
+            assert!((at(1).rotation.dot(own.rotation).abs() - 1.0).abs() < 1e-5, "{n}");
+        }
+    }
+
+    /// Every seat's row runs left to right, so where cards overlap each lies
+    /// over the end of the one before.
+    #[test]
+    fn every_row_runs_left_to_right() {
+        for n in [2, 3, 4, 6] {
+            for seat in 0..n {
+                let x = |slot| bf_card_transform(seat, 0, n, slot, 2, true, false).translation.x;
+                assert!(x(0) < x(1), "seat {seat} of {n}");
+            }
+        }
     }
 
     /// A duel seats the viewer front-centre and the opponent back-centre,
@@ -1551,7 +1587,7 @@ mod tests {
         let (near, far) = (hand(0), hand(1));
         assert_eq!(near.scale, Vec3::ONE, "not fanned up to the camera");
         assert_eq!((near.translation.x, near.translation.z), (-far.translation.x, -far.translation.z));
-        assert_eq!(near.rotation, back_face_rotation(0, watching, 2));
+        assert_eq!(near.rotation, pile_rotation());
     }
 
     #[test]

@@ -74,7 +74,7 @@ const MAX_PILE: u32 = 5;
 /// The column: inset from the left edge, the first pile just under the name
 /// bar, one pile per kind going down.
 const COLUMN_X: f32 = -CARD_WIDTH / 2.0 + COIN_RADIUS + 0.14;
-const COLUMN_TOP_Y: f32 = CARD_HEIGHT / 2.0 - 0.85;
+const COLUMN_TOP_Y: f32 = CARD_HEIGHT / 2.0 - 0.95;
 const COLUMN_STEP: f32 = COIN_RADIUS * 2.0 + 0.12;
 
 /// Coins in the pile for `count` counters.
@@ -670,8 +670,13 @@ fn coin_symbol(kind: CounterType) -> &'static str {
     }
 }
 
-fn pile_text(kind: CounterType, impending: bool, count: u32) -> String {
-    format!("{count}× {}", counter_tag(kind, impending))
+/// A tag's words: how many of what, or, where that is wider than `room` (UI
+/// px, at `size`), how many — the coin beside it says of what.
+fn pile_text(kind: CounterType, impending: bool, count: u32, size: f32, room: f32) -> String {
+    let whole = format!("{count}× {}", counter_tag(kind, impending));
+    // The body face's average, a little over.
+    let wide = whole.chars().count() as f32 * size * 0.62 + 6.0;
+    if wide <= room { whole } else { format!("×{count}") }
 }
 
 fn tag_font_size(diameter: f32) -> f32 {
@@ -694,11 +699,12 @@ pub struct CounterSymbol;
 pub struct CounterTag {
     side: TagSide,
     count: u32,
-    impending: bool,
 }
 
 /// Where a pile's label goes this frame, in UI px: the top coin's centre,
-/// its radius, and the screen direction into the card.
+/// its radius, the screen direction its tag goes in, and the room the tag has
+/// that way before the card's edge. That is into the card, or `down` its left
+/// side, on a card with another over the place beside the coin.
 fn pile_on_screen(
     camera: &Camera,
     cam_xform: &GlobalTransform,
@@ -706,7 +712,8 @@ fn pile_on_screen(
     card: &GlobalTransform,
     slot: usize,
     count: u32,
-) -> Option<(Vec2, f32, Vec2)> {
+    down: bool,
+) -> Option<(Vec2, f32, Vec2, f32)> {
     let project = |local: Vec3| {
         crate::theme::project_to_ui(camera, cam_xform, ui_scale, card.transform_point(local))
     };
@@ -714,7 +721,20 @@ fn pile_on_screen(
     let centre = project(top)?;
     let along_x = project(top + Vec3::X * COIN_RADIUS)? - centre;
     let along_y = project(top + Vec3::Y * COIN_RADIUS)? - centre;
-    Some((centre, along_x.length().max(along_y.length()), along_x))
+    let radius = along_x.length().max(along_y.length());
+    if down {
+        return Some((centre, radius, -along_y, 0.0));
+    }
+    let room = match tag_side(along_x) {
+        // Beside the coin, up to the edge across.
+        TagSide::Left | TagSide::Right => project(Vec3::new(CARD_WIDTH / 2.0, top.y, top.z))?.distance(centre) - radius,
+        // Under it: as far as the next coin's tag, or the near end of the card.
+        TagSide::Above | TagSide::Below => {
+            let step = along_y.length() / COIN_RADIUS;
+            2.0 * step * (CARD_HEIGHT / 2.0 - COLUMN_TOP_Y).min(COLUMN_STEP / 2.0)
+        }
+    };
+    Some((centre, radius, along_x, room))
 }
 
 /// Reconcile the pile labels with the engine view, and put each on its
@@ -774,12 +794,19 @@ pub fn sync_counter_labels(
         };
         seen.insert((label.card_id, label.kind));
         let card = card_xform.get(&label.card_id);
-        if card.is_some_and(|(e, t)| cover.hides_local(*e, t, pile_base(slot))) {
+        // Its tag beside it, or down the side of the card where that is under
+        // another one and no other pile is next.
+        let base = pile_base(slot);
+        let hidden = |(e, t): &(Entity, &GlobalTransform), at: Vec3| cover.hides_local(*e, t, at);
+        let beside = card.is_some_and(|c| hidden(c, base + Vec3::X * 2.4 * COIN_RADIUS));
+        let next = desired.iter().any(|((id, _), (_, s, _))| *id == label.card_id && *s == slot + 1);
+        let below = next || card.is_some_and(|c| hidden(c, base - Vec3::Y * 2.4 * COIN_RADIUS));
+        if (beside && below) || card.is_some_and(|c| hidden(c, base)) {
             covered.insert((label.card_id, label.kind));
         }
-        let Some((centre, radius, into_card)) = card
+        let Some((centre, radius, into_card, room)) = card
             .filter(|_| !covered.contains(&(label.card_id, label.kind)))
-            .and_then(|(_, t)| pile_on_screen(camera, cam_xform, &ui_scale, t, slot, count))
+            .and_then(|(_, t)| pile_on_screen(camera, cam_xform, &ui_scale, t, slot, count, beside))
         else {
             crate::theme::place_overlay(&mut node, None);
             continue;
@@ -797,14 +824,16 @@ pub fn sync_counter_labels(
                     font.font_size = size;
                 }
             } else if let Ok((mut text, mut font, mut tag, mut tag_node, mut transform)) = tags.get_mut(child) {
-                let size = FontSize::Px(tag_font_size(radius * 2.0));
-                if font.font_size != size {
-                    font.font_size = size;
+                let size = tag_font_size(radius * 2.0);
+                if font.font_size != FontSize::Px(size) {
+                    font.font_size = FontSize::Px(size);
                 }
-                if (tag.count, tag.impending) != (count, impending) {
+                let words = pile_text(label.kind, impending, count, size, room);
+                if text.0 != words {
+                    text.0 = words;
+                }
+                if tag.count != count {
                     tag.count = count;
-                    tag.impending = impending;
-                    text.0 = pile_text(label.kind, impending, count);
                     commands.entity(e).try_insert(crate::theme::OverlayPulse::default());
                 }
                 let side = tag_side(into_card);
@@ -870,8 +899,8 @@ pub fn sync_counter_labels(
                     Pickable::IGNORE,
                 ));
                 label.spawn((
-                    CounterTag { side: TagSide::Right, count, impending },
-                    Text::new(pile_text(kind, impending, count)),
+                    CounterTag { side: TagSide::Right, count },
+                    Text::new(pile_text(kind, impending, count, 13.0, 0.0)),
                     ui_fonts.tf(13.0),
                     // Its box is the coin's: "+1/+1" wrapped in half.
                     TextLayout::no_wrap(),
@@ -1050,8 +1079,10 @@ mod tests {
 
     #[test]
     fn pile_tags_keep_the_full_count_and_the_impending_name() {
-        assert_eq!(pile_text(CounterType::PlusOnePlusOne, false, 11), "11× +1/+1");
-        assert_eq!(pile_text(CounterType::Time, true, 100), "100× Impending");
+        assert_eq!(pile_text(CounterType::PlusOnePlusOne, false, 11, 13.0, 200.0), "11× +1/+1");
+        assert_eq!(pile_text(CounterType::Time, true, 100, 13.0, 200.0), "100× Impending");
+        // On a small card, the number: the coin says of what.
+        assert_eq!(pile_text(CounterType::PlusOnePlusOne, false, 11, 13.0, 50.0), "×11");
         assert_ne!(coin_symbol(CounterType::PlusOnePlusOne), coin_symbol(CounterType::MinusOneMinusOne));
     }
 

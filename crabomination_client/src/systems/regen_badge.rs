@@ -19,8 +19,7 @@ use crate::theme::{self, UiFonts};
 
 /// Same band as the P/T and token badges — popups and modals still win.
 const BADGE_Z: i32 = crate::theme::layer::CARD_OVERLAY;
-/// Tuck the chip just inside the card's projected bottom-left corner, clear
-/// of the top-right token count and the top-left free-cast chip.
+/// Tuck the chip just inside the card's projected bottom-left corner.
 const BADGE_OFFSET_X: f32 = 6.0;
 const BADGE_OFFSET_Y: f32 = 12.0;
 
@@ -115,6 +114,7 @@ pub fn sync_regen_badges(
                 border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
+            crate::systems::overlay_fit::Fit { rank: crate::systems::overlay_fit::Rank::State, align: Vec2::ZERO },
             Pickable::IGNORE,
             GlobalZIndex(BADGE_Z),
             InGameRoot,

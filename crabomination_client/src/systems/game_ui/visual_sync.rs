@@ -89,38 +89,76 @@ fn battlefield_face_path(c: &crabomination::net::PermanentView, art: Option<&cra
 pub struct ShownFace {
     name: String,
     face_down: bool,
+    colors: Vec<crabomination::mana::Color>,
+    /// With a strip for its numbers (`card::table_face`).
+    strip: bool,
+    /// The whole card, as in the hand.
+    whole: bool,
 }
 
-/// Repaint a battlefield card that shows another face than it did: it
-/// transformed, turned face up or down, or became a copy of something. It
-/// kept the picture it entered with. (Not each time its proxy would differ:
-/// a drawn token's P/T and keywords are the labels' to keep up.)
+impl ShownFace {
+    fn of(c: &crabomination::net::PermanentView, whole: bool) -> Self {
+        ShownFace {
+            name: c.name.clone(),
+            face_down: c.face_down,
+            colors: c.colors.clone(),
+            strip: crate::card::table_face::has_strip(c),
+            whole,
+        }
+    }
+}
+
+/// The image the front of `c` shows on the table, whose whole card is at
+/// `card`: that, or its art under a name that can be read from there.
+fn table_path(c: &crabomination::net::PermanentView, card: &str, whole: bool) -> String {
+    (!whole && !c.face_down)
+        .then(|| crate::card::table_face::TableFace::of(c, card).path())
+        .flatten()
+        .unwrap_or_else(|| card.to_string())
+}
+
+/// Repaint a battlefield card that shows another face than it did: it came
+/// from the hand, transformed, turned face up or down, or became a copy of
+/// something. It kept the picture it entered with. (Not each time its proxy
+/// would differ: a drawn token's P/T and keywords are the labels' to keep
+/// up.) A card that left the battlefield shows the whole of itself again.
+#[allow(clippy::type_complexity)]
 pub fn sync_battlefield_faces(
     mut commands: Commands,
     view: Res<CurrentView>,
     asset_server: Res<AssetServer>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     art: Option<Res<crate::scryfall::CardArtDir>>,
-    cards: Query<(Entity, &GameCardId, &crate::card::CardFrontTexture, Option<&ShownFace>), With<BattlefieldCard>>,
+    gameplay: Res<crate::config::GameplayConfig>,
+    cards: Query<(Entity, &GameCardId, Option<&ShownFace>), With<BattlefieldCard>>,
+    gone: Query<(Entity, &crate::card::CardFrontTexture), (With<ShownFace>, Without<BattlefieldCard>)>,
 ) {
     let Some(cv) = &view.0 else { return };
-    for (entity, id, texture, shown) in &cards {
-        if shown.is_some() && !view.is_changed() {
+    for (entity, id, shown) in &cards {
+        if shown.is_some() && !view.is_changed() && !gameplay.is_changed() {
             continue;
         }
         let Some(c) = cv.battlefield.iter().find(|c| c.id == id.0) else { continue };
-        let now = ShownFace { name: c.name.clone(), face_down: c.face_down };
+        let now = ShownFace::of(c, gameplay.whole_cards);
         if shown == Some(&now) {
             continue;
         }
-        let path = battlefield_face_path(c, art.as_deref());
-        if texture.0 != path {
-            commands.entity(entity).insert(crate::card::SwapFrontMaterial {
-                new_front: crate::card::spawn::card_face_material(&path, &mut materials, &asset_server),
-                new_path: path,
-            });
-        }
-        commands.entity(entity).insert(now);
+        let card = battlefield_face_path(c, art.as_deref());
+        let on_table = table_path(c, &card, now.whole);
+        commands.entity(entity).insert((
+            now,
+            crate::card::SwapFrontMaterial {
+                new_front: crate::card::spawn::card_face_material(&on_table, &mut materials, &asset_server),
+                // The previews show the whole card.
+                new_path: card,
+            },
+        ));
+    }
+    for (entity, card) in &gone {
+        commands.entity(entity).remove::<ShownFace>().insert(crate::card::SwapFrontMaterial {
+            new_front: crate::card::spawn::card_face_material(&card.0, &mut materials, &asset_server),
+            new_path: card.0.clone(),
+        });
     }
 }
 
@@ -232,7 +270,7 @@ fn send_off(
                 start_translation: from.translation,
                 start_rotation: from.rotation,
                 target_translation: graveyard_position(owner, viewer, n_seats, spread),
-                target_rotation: back_face_rotation(owner, viewer, n_seats),
+                target_rotation: pile_rotation(),
                 owner,
             });
             return;
@@ -254,7 +292,7 @@ fn send_off(
             let size = cv.players.iter().find(|p| p.seat == owner).map_or(0, |p| p.library.size);
             let top = Vec3::Y * (crate::card::pile_height(size) + 0.5);
             Transform::from_translation(deck_position(owner, viewer, n_seats) + top)
-                .with_rotation(back_face_rotation(owner, viewer, n_seats))
+                .with_rotation(pile_rotation())
         }
     };
     card.insert(crate::card::FlyAwayAnimation {
@@ -384,7 +422,7 @@ pub fn sync_game_visuals(
                 continue;
             }
             let base = deck_position(seat, viewer, n_seats);
-            let rot = back_face_rotation(seat, viewer, n_seats);
+            let rot = pile_rotation();
             for i in current..target_size {
                 let y = i as f32 * crate::card::pile_step(target_size) + 0.01;
                 let pos = Vec3::new(base.x, y, base.z);
@@ -579,7 +617,7 @@ pub fn sync_game_visuals(
     let viewer_deck_base = deck_position(viewer, viewer, n_seats);
     let viewer_deck_top_y = crate::card::pile_height(viewer_lib_size) + 0.5;
     let viewer_deck_top = Vec3::new(viewer_deck_base.x, viewer_deck_top_y, viewer_deck_base.z);
-    let viewer_deck_back_rot = back_face_rotation(viewer, viewer, n_seats);
+    let viewer_deck_back_rot = pile_rotation();
 
     let hand_zoom = inflight.hand_zoom.0;
 
@@ -883,10 +921,12 @@ pub fn sync_game_visuals(
                     .unwrap_or(0);
                 let y = crate::card::pile_height(opp_deck_size) + 0.5;
                 let pos = Vec3::new(opp_deck_base.x, y, opp_deck_base.z);
-                (pos, back_face_rotation(seat, viewer, n_seats))
+                (pos, pile_rotation())
             };
 
-            let front_mat = crate::card::spawn::card_face_material(&face, &mut materials, &asset_server);
+            let shown = ShownFace::of(c, inflight.gameplay.whole_cards);
+            let on_table = table_path(c, &face, shown.whole);
+            let front_mat = crate::card::spawn::card_face_material(&on_table, &mut materials, &asset_server);
             let entity = spawn_single_card(
                 &mut commands,
                 &card_assets.card_mesh,
@@ -898,8 +938,8 @@ pub fn sync_game_visuals(
                 target.translation,
             );
             commands.entity(entity).insert((
-                // The previews show what the face shows.
-                crate::card::CardFrontTexture(face),
+                // The previews show the whole card.
+                (crate::card::CardFrontTexture(face), shown),
                 BattlefieldCard { is_land: in_back_row(c), is_token: c.is_token },
                 CardOwner(c.owner),
                 CardController(seat),
@@ -960,7 +1000,7 @@ pub fn sync_game_visuals(
             let lib_size = cv.players.iter().find(|p| p.seat == seat)
                 .map(|p| p.library.size).unwrap_or(0);
             let y = crate::card::pile_height(lib_size) + 0.5;
-            (Vec3::new(base.x, y, base.z), back_face_rotation(seat, viewer, n_seats))
+            (Vec3::new(base.x, y, base.z), pile_rotation())
         };
 
         let front_mat = card_front_material(&k.name, &mut materials, &asset_server);

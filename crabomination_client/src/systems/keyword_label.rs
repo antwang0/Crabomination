@@ -24,10 +24,11 @@ use std::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use crabomination::card::{CardId, Keyword, WardCost};
 
-use crate::card::{BattlefieldCard, GameCardId, CARD_WIDTH};
+use crate::card::{BattlefieldCard, GameCardId, CARD_HEIGHT, CARD_WIDTH};
 use crate::systems::pt_label::{PT_BOX, PtLabel};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
+use crate::systems::overlay_fit::{Fit, Rank};
 use crate::theme::UiFonts;
 use crate::MainCamera;
 
@@ -37,17 +38,13 @@ const KW_Z: i32 = crate::theme::layer::CARD_OVERLAY;
 /// Between the strip and the P/T badge it ends at.
 const KW_GAP: f32 = 3.0;
 
-/// Which way a strip runs from where it ends, by where the card's left
-/// (local −X) falls on screen: an opponent's cards face them, and a tapped
-/// card's P/T line runs up or down the screen.
-fn strip_run(card_left: Vec2) -> Val2 {
-    if card_left.x.abs() >= card_left.y.abs() {
-        if card_left.x < 0.0 { Val2::percent(-100.0, -50.0) } else { Val2::percent(0.0, -50.0) }
-    } else if card_left.y < 0.0 {
-        Val2::percent(-50.0, -100.0)
-    } else {
-        Val2::percent(-50.0, 0.0)
-    }
+/// Which part of a strip goes beside the P/T badge, by where the card's left
+/// (local −X) falls on screen: an upright card's ends there, running left,
+/// and a tapped card's starts there, running right over the bottom of the
+/// art, for its P/T box is at the left end.
+fn strip_align(card_left: Vec2) -> Vec2 {
+    let upright = card_left.x.abs() >= card_left.y.abs() && card_left.x < 0.0;
+    Vec2::new(if upright { 1.0 } else { 0.0 }, 0.5)
 }
 
 /// The strip's font size on a card `card_width` UI px across.
@@ -705,7 +702,7 @@ pub fn sync_keyword_labels(
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
     ui_scale: Res<UiScale>,
     badges: Query<(&PtLabel, &Node, &ComputedNode), Without<KeywordLabel>>,
-    mut labels: Query<(Entity, &mut KeywordLabel, &mut Node, &mut UiTransform)>,
+    mut labels: Query<(Entity, &mut KeywordLabel, &mut Node, &mut Fit)>,
     mut desired_cache: Local<HashMap<CardId, String>>,
 ) {
     // No view (between matches): clear every strip and bail.
@@ -781,11 +778,12 @@ pub fn sync_keyword_labels(
         .map(|(badge, _, computed)| (badge.0, computed.size() * computed.inverse_scale_factor()))
         .collect();
 
-    // card_id → (where the strip ends, which way it runs, its font size).
+    // card_id → (where the strip starts or ends, which, its font size, the
+    // room it has before it wraps).
     // A strip hides while another card lies over that line (`card::cover`):
     // it printed on the card on top, whose keywords it then seemed to be.
     let cover = crate::card::cover::CardCover::new(cam_xform, &cover_cards);
-    let mut placed: HashMap<CardId, (Vec2, Val2, f32)> = HashMap::new();
+    let mut placed: HashMap<CardId, (Vec2, Vec2, f32, f32)> = HashMap::new();
     for (e, gid, gtf) in &cards {
         if !desired.contains_key(&gid.0) || cover.hides_local(e, gtf, PT_BOX - Vec3::X * CARD_WIDTH * 0.3) {
             continue;
@@ -800,34 +798,33 @@ pub fn sync_keyword_labels(
         };
         let card_left = (left_edge - right_edge).normalize_or_zero();
         let card_width = left_edge.distance(right_edge);
-        // Half the badge along the way the strip runs; the printed box's
-        // when the P/T is as printed and there is no badge.
-        let badge = badge_size.get(&gid.0).copied();
-        let half = if card_left.x.abs() >= card_left.y.abs() {
-            badge.map_or(card_width * 0.075, |b| b.x / 2.0)
-        } else {
-            badge.map_or(card_width * 0.05, |b| b.y / 2.0)
-        };
-        let end = pt + card_left * (half + KW_GAP);
-        placed.insert(gid.0, (end, strip_run(card_left), strip_font_size(card_width)));
+        // Half the badge; the printed box's when there is none.
+        let half = badge_size.get(&gid.0).map_or(card_width * 0.075, |b| b.x / 2.0) + KW_GAP;
+        let align = strip_align(card_left);
+        let beside = pt + Vec2::X * if align.x > 0.5 { -half } else { half };
+        let room = if align.x > 0.5 { card_width } else { card_width * CARD_HEIGHT / CARD_WIDTH };
+        placed.insert(gid.0, (beside, align, strip_font_size(card_width), room.round()));
     }
 
     // Update existing strips; despawn any whose creature lost all keywords or
     // left the battlefield.
     let mut seen: HashSet<CardId> = HashSet::new();
-    for (e, mut label, mut node, mut transform) in &mut labels {
+    for (e, mut label, mut node, mut fit) in &mut labels {
         let Some(strip) = desired.get(&label.0) else {
             commands.entity(e).despawn();
             continue;
         };
         seen.insert(label.0);
-        let Some(&(end, run, size)) = placed.get(&label.0) else {
+        let Some(&(beside, align, size, room)) = placed.get(&label.0) else {
             crate::theme::place_overlay(&mut node, None);
             continue;
         };
-        crate::theme::place_overlay(&mut node, Some(end));
-        if transform.translation != run {
-            transform.translation = run;
+        crate::theme::place_overlay(&mut node, Some(beside));
+        if node.max_width != Val::Px(room) {
+            node.max_width = Val::Px(room);
+        }
+        if fit.align != align {
+            fit.align = align;
         }
         if (label.1 != *strip || label.2 != size)
             && let Some(p) = cv.battlefield.iter().find(|p| p.id == label.0)
@@ -845,12 +842,15 @@ pub fn sync_keyword_labels(
         commands.spawn((
             KeywordLabel(*id, String::new(), 0.0),
             crate::systems::focus::CardOverlay(*id),
+            Fit { rank: Rank::Keywords, align: Vec2::new(1.0, 0.5) },
             Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(-1000.0),
                 top: Val::Px(-1000.0),
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(2.0),
+                row_gap: Val::Px(1.0),
+                flex_wrap: FlexWrap::Wrap,
                 ..default()
             },
             Pickable::IGNORE,
@@ -879,17 +879,14 @@ mod tests {
     }
 
     #[test]
-    fn a_strip_runs_toward_the_cards_left_as_seen() {
-        use super::strip_run;
-        use bevy::prelude::{Val2, Vec2};
+    fn a_strip_runs_from_the_stats_into_the_card() {
+        use super::strip_align;
+        use bevy::prelude::Vec2;
         // Upright: the card's left is screen-left, so the strip ends at the
         // P/T badge and runs left of it.
-        assert_eq!(strip_run(Vec2::new(-1.0, 0.1)), Val2::percent(-100.0, -50.0));
-        // An opponent's card faces them: its left is screen-right.
-        assert_eq!(strip_run(Vec2::new(1.0, -0.1)), Val2::percent(0.0, -50.0));
-        // A tapped card's P/T line runs up or down the screen.
-        assert_eq!(strip_run(Vec2::new(0.1, -1.0)), Val2::percent(-50.0, -100.0));
-        assert_eq!(strip_run(Vec2::new(-0.1, 1.0)), Val2::percent(-50.0, 0.0));
+        assert_eq!(strip_align(Vec2::new(-1.0, 0.1)), Vec2::new(1.0, 0.5));
+        // A tapped card's badge is at its left end as seen.
+        assert_eq!(strip_align(Vec2::new(0.1, -1.0)), Vec2::new(0.0, 0.5));
     }
 
     #[test]

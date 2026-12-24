@@ -126,7 +126,7 @@ pub fn sync_seat_tints(
             SLOT_LINE,
             4,
         ));
-        let rotation = crate::card::back_face_rotation(seat, viewer, n);
+        let rotation = crate::card::pile_rotation();
         for at in [
             crate::card::deck_position(seat, viewer, n),
             crate::card::graveyard_position(seat, viewer, n, &spread),

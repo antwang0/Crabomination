@@ -926,6 +926,19 @@ fn main() {
             crate::systems::lock_badge::sync_lock_badges
                 .run_if(in_state(AppState::InGame)),
         )
+        // Once all of those are placed: none over another.
+        .add_systems(
+            Update,
+            crate::systems::overlay_fit::fit_overlays
+                .after(crate::systems::counter_coins::sync_counter_labels)
+                .after(crate::systems::pt_label::sync_pt_labels)
+                .after(crate::systems::token_badge::sync_token_pile_badges)
+                .after(crate::systems::regen_badge::sync_regen_badges)
+                .after(crate::systems::lock_badge::sync_lock_badges)
+                .after(crate::systems::keyword_label::sync_keyword_labels)
+                .after(crate::systems::combat_badge::sync_combat_chips)
+                .run_if(in_state(AppState::InGame)),
+        )
         // Clarity batch: pulsing ring on the pending decision's source, and
         // the low-life danger frame.
         .add_systems(
