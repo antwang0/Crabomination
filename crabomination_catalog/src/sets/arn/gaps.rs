@@ -936,7 +936,7 @@ pub fn ebony_horse() -> CardDefinition {
                     what: target_filtered(R::Creature.and(R::IsAttacking).and(R::ControlledByYou)),
                     up_to: None,
                 },
-                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
             ]),
             ..Default::default()
         }],

@@ -322,7 +322,7 @@ pub fn deftblade_elite() -> CardDefinition {
         triggered_abilities: vec![provoke()],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
-            effect: Effect::PreventAllCombatDamageInvolving { target: Selector::This },
+            effect: Effect::PreventAllCombatDamageInvolving { target: Selector::This, this_combat: false },
             ..Default::default()
         }],
         ..creature(

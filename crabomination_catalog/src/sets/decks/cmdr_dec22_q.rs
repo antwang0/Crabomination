@@ -1273,7 +1273,7 @@ pub fn elvish_scout() -> CardDefinition {
                 cost(&[g()]),
                 Effect::Seq(vec![
                     Effect::Untap { what: target_filtered(yours(R::Creature.and(R::IsAttacking))), up_to: None },
-                    Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                    Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
                 ]),
             )
         }],

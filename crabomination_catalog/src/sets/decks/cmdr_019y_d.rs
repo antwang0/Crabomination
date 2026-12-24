@@ -245,7 +245,7 @@ pub fn ith_high_arcanist() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::Untap { what: target_filtered(R::Creature.and(R::IsAttacking)), up_to: None },
-                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
             ]),
             ..Default::default()
         }],

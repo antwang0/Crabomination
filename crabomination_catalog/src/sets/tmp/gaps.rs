@@ -346,7 +346,7 @@ pub fn maze_of_shadows() -> CardDefinition {
                         ),
                         up_to: None,
                     },
-                    Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                    Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
                 ]),
                 ..Default::default()
             },

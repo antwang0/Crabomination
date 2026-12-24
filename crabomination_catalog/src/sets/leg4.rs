@@ -1213,6 +1213,7 @@ pub fn feint() -> CardDefinition {
                 Effect::Tap { what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::Target(0))) },
                 Effect::PreventAllCombatDamageInvolving {
                     target: target_filtered(R::Creature.and(R::IsAttacking)),
+                    this_combat: false,
                 },
             ]),
         )

@@ -356,6 +356,17 @@ pub(crate) fn block_partners(kws: &[Keyword]) -> usize {
 }
 
 impl GameState {
+    /// "Prevent all combat damage … this combat" ends with it (CR 511.3).
+    pub(crate) fn end_this_combat_prevention(&mut self) {
+        if self.combat_damage_prevented_this_combat.is_empty() {
+            return;
+        }
+        let done = std::mem::take(&mut self.combat_damage_prevented_this_combat);
+        self.combat_damage_prevented_creatures.retain(|c| !done.contains(c));
+    }
+}
+
+impl GameState {
     /// CR 702.22d/j — the qualities named by "bands with other [quality]" on
     /// any of `ids`, read from the computed keyword set so granted instances
     /// (Adventurers' Guildhouse) count.

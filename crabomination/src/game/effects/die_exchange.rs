@@ -18,6 +18,28 @@ const LOW_ROLL: u8 = 2;
 const HIGH_STAT: i32 = 5;
 
 impl GameState {
+    /// CR 706.3a — one roll of `faces` triggers whatever watches rolls: once
+    /// for the roll, once for each die, once for each natural maximum.
+    pub(super) fn announce_roll(&mut self, player: usize, sides: u8, faces: &[u8], events: &mut Vec<GameEvent>) {
+        if faces.is_empty() {
+            return;
+        }
+        if self.last_roll_naturals != faces {
+            self.last_roll_naturals = faces.to_vec();
+        }
+        events.push(GameEvent::DiceRolled {
+            player,
+            count: faces.len() as u32,
+            high: faces.iter().copied().max().unwrap_or(0),
+        });
+        for &result in faces {
+            events.push(GameEvent::DieResult { player, result });
+            if result == sides {
+                events.push(GameEvent::RolledNaturalMax { player });
+            }
+        }
+    }
+
     pub(super) fn roll_dice_set_base_pt(
         &mut self,
         sides: u8,
@@ -28,13 +50,7 @@ impl GameState {
         let sides = sides.max(2);
         let a = self.roll_one_die(ctx.controller, sides);
         let b = self.roll_one_die(ctx.controller, sides);
-        events.push(GameEvent::DiceRolled { player: ctx.controller, count: 2, high: a.max(b) });
-        for face in [a, b] {
-            events.push(GameEvent::DieResult { player: ctx.controller, result: face });
-            if face == sides {
-                events.push(GameEvent::RolledNaturalMax { player: ctx.controller });
-            }
-        }
+        self.announce_roll(ctx.controller, sides, &[a, b], events);
         let timestamp = self.next_timestamp();
         self.add_continuous_effect(ContinuousEffect {
             timestamp,

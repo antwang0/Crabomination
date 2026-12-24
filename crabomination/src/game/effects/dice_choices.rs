@@ -26,13 +26,7 @@ impl GameState {
         let sides = sides.max(2);
         let a = self.roll_one_die(ctx.controller, sides);
         let b = self.roll_one_die(ctx.controller, sides);
-        events.push(GameEvent::DiceRolled { player: ctx.controller, count: 2, high: a.max(b) });
-        for face in [a, b] {
-            events.push(GameEvent::DieResult { player: ctx.controller, result: face });
-            if face == sides {
-                events.push(GameEvent::RolledNaturalMax { player: ctx.controller });
-            }
-        }
+        self.announce_roll(ctx.controller, sides, &[a, b], events);
         let assign = Effect::AssignTwoDieResults {
             a,
             b,

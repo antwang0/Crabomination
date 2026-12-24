@@ -2168,6 +2168,9 @@ pub struct ColdState {
     /// in this set. Cleared at cleanup.
     #[serde(default)]
     pub(crate) combat_damage_prevented_creatures: Vec<CardId>,
+    /// The ones of these a "this combat" effect put there (Winter's Chill).
+    #[serde(default)]
+    pub(crate) combat_damage_prevented_this_combat: Vec<CardId>,
     /// CR 615 — creatures that prevent all combat damage dealt *to* them this
     /// turn (incoming only; they still deal their own). The turn-scoped sibling
     /// of the `PreventAllCombatDamageToThis` static (Fog Bank), granted by a
@@ -33253,10 +33256,17 @@ impl GameState {
         // A printed "still resolves if its target becomes illegal" (Gilded
         // Drake) turns every fizzle below into a hole; asked only on a fizzle.
         let still_resolves = |g: &Self| !resuming && g.trigger_resolves_if_target_illegal(source);
+        // "That player" of the firing event isn't a target: an ability whose
+        // combat damage finished them off still does the rest (Toski's draw).
+        let that_player = |t: &Target| {
+            matches!(t, Target::Player(_))
+                && (gone & new_object::BOUND != 0
+                    || (effect.target_filter_for_slot_in_mode(0, Some(mode)).is_none() && !effect.requires_target()))
+        };
         if (!resuming || matches!(target, Some(Target::Player(_))))
-            && target
-                .as_ref()
-                .is_some_and(|t| crate::game::target_hole::target_departed(self, &effect, mode, bf_slots, 0, t))
+            && target.as_ref().is_some_and(|t| {
+                crate::game::target_hole::target_departed(self, &effect, mode, bf_slots, 0, t) && !that_player(t)
+            })
         {
             if !rest_legal && !still_resolves(self) {
                 self.drop_resume_channels_on_fizzle(resuming);

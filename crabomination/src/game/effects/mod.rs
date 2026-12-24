@@ -1468,6 +1468,16 @@ impl GameState {
             .sum()
     }
 
+    /// CR 706.6 — an ignored roll never happened: "your third die" doesn't
+    /// count it.
+    fn forget_rolls(&mut self, player: usize, dice: u32) {
+        if dice > 0
+            && let Some(pl) = self.players.get_mut(player)
+        {
+            pl.dice_rolled_this_turn = pl.dice_rolled_this_turn.saturating_sub(dice);
+        }
+    }
+
     /// CR 706.1 — one die roll off the game's seeded stream, handed to the
     /// decider (a script may override it) and clamped to the die's face
     /// range. Shared by `Effect::RollDie`, the planar die and the CR 706.8
@@ -5144,7 +5154,9 @@ impl GameState {
                     if ignored > 0 {
                         faces.sort_unstable_by(|a, b| b.cmp(a));
                         faces.truncate(n as usize);
+                        self.forget_rolls(ctx.controller, ignored);
                     }
+                    self.announce_roll(ctx.controller, sides, &faces, events);
                     if let Some(c) = self.battlefield_find_mut(id) {
                         c.stored_die_results.extend(faces);
                     }
@@ -5170,15 +5182,19 @@ impl GameState {
                         .max_by_key(|f| stored.iter().filter(|r| *r == f).count())
                         .unwrap_or(1);
                     let mut next: Vec<u8> = Vec::with_capacity(stored.len());
+                    let mut rerolled: Vec<u8> = Vec::new();
                     for face in stored {
                         let prompt = format!("Reroll the {face}?");
                         let reroll = self.person_says(ctx.controller, Some(id), prompt, OptionalKind::Neutral).unwrap_or(face != keep);
                         if !reroll {
                             next.push(face);
                         } else {
-                            next.push(self.roll_one_die(ctx.controller, 6));
+                            let face = self.roll_one_die(ctx.controller, 6);
+                            rerolled.push(face);
+                            next.push(face);
                         }
                     }
+                    self.announce_roll(ctx.controller, 6, &rerolled, events);
                     if let Some(c) = self.battlefield_find_mut(id) {
                         c.stored_die_results = next;
                     }
@@ -7985,6 +8001,7 @@ impl GameState {
                     // CR 706.2b — reroll a low natural result exactly once.
                     if *reroll_at_most > 0 && natural <= *reroll_at_most {
                         natural = roll_one(self);
+                        self.forget_rolls(ctx.controller, 1);
                     }
                     naturals.push(natural);
                 }
@@ -8011,6 +8028,7 @@ impl GameState {
                     naturals.sort_unstable_by(|a, b| b.cmp(a));
                     naturals.truncate(n as usize);
                 }
+                self.forget_rolls(ctx.controller, ignored + u32::from(beeble.is_some()));
                 if self.last_roll_naturals != naturals {
                     self.last_roll_naturals = naturals.clone();
                 }
@@ -9012,7 +9030,7 @@ impl GameState {
                     .saturating_sub(reserved)
                     / times;
                 let pool_max = match effect {
-                    Effect::MayPayXUpTo { cap, .. } => pool_max.min(self.evaluate_value(cap, ctx).max(0) as u32),
+                    Effect::MayPayXUpTo { cap, .. } | Effect::MayPayXOfColor { cap: Some(cap), .. } => pool_max.min(self.evaluate_value(cap, ctx).max(0) as u32),
                     _ => pool_max,
                 };
                 if pool_max == 0 {
@@ -42722,14 +42740,18 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PreventAllCombatDamageInvolving { target } => {
+            Effect::PreventAllCombatDamageInvolving { target, this_combat } => {
                 // CR 614.9 — Maze of Ith: prevent all combat damage to and by
-                // the target creature for the rest of the turn.
+                // the target creature for the rest of the turn; `this_combat`
+                // (Winter's Chill) ends with the combat phase.
                 for ent in self.resolve_selector(target, ctx) {
                     if let EntityRef::Permanent(id) | EntityRef::Card(id) = ent
                         && !self.combat_damage_prevented_creatures.contains(&id)
                     {
                         self.combat_damage_prevented_creatures.push(id);
+                        if *this_combat {
+                            self.combat_damage_prevented_this_combat.push(id);
+                        }
                     }
                 }
                 Ok(())

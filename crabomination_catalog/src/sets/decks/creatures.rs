@@ -597,6 +597,7 @@ pub fn ophidian() -> CardDefinition {
                 },
                 Effect::PreventAllCombatDamageInvolving {
                     target: Selector::This,
+                    this_combat: false,
                 },
             ])),
         })],

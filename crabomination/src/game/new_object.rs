@@ -23,6 +23,8 @@ pub(crate) const SOURCE_GONE: u8 = 2;
 pub(crate) const SUBJECT_GONE: u8 = 4;
 /// Not stored: the resolving ability was activated.
 pub(crate) const ACTIVATED: u8 = 8;
+/// Slot 0 is the event's object or player ("that player"), not a target.
+pub(crate) const BOUND: u8 = 16;
 
 /// Which references `item` holds to `id`: as a target, and as an object whose
 /// last known information it may read.

@@ -1636,6 +1636,9 @@ pub enum Value {
     /// CR 706.4 — how many different results the most recent roll showed
     /// ("for each different result" — Circuits Act).
     LastRollDistinctResults,
+    /// How many dice the latest roll was ("your third die each turn" within a
+    /// roll of several — Resolute Veggiesaur). Ignored dice don't count.
+    LastRollDice,
     /// Creatures that died under `who`'s control this turn
     /// (`Player.creatures_died_this_turn`). Predicate sibling:
     /// `Predicate::CreaturesDiedThisTurnAtLeast`.
@@ -4696,7 +4699,14 @@ pub enum Effect {
     MayPayXPlus { extra: crate::mana::ManaCost, description: String, body: Box<Effect> },
     /// "You may pay any amount of {R}" — [`Effect::MayPayX`] whose X is paid
     /// in `color` pips rather than generic (Leyline Tyrant).
-    MayPayXOfColor { color: crate::mana::Color, description: String, body: Box<Effect> },
+    /// `cap`: "up to three times" (Tranquil Frillback).
+    MayPayXOfColor {
+        color: crate::mana::Color,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cap: Option<Value>,
+        description: String,
+        body: Box<Effect>,
+    },
 
     /// "You may pay [mana]. If you do, [body]": yes/no, then pay and run `body`;
     /// declined or unaffordable skips it. The paid sibling of `MayDo` (Bayou
@@ -12034,7 +12044,11 @@ pub enum Effect {
 
     /// CR 614.9 — Maze of Ith: no combat damage to or by `target` this turn
     /// (`GameState.combat_damage_prevented_creatures`).
-    PreventAllCombatDamageInvolving { target: Selector },
+    PreventAllCombatDamageInvolving {
+        target: Selector,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        this_combat: bool,
+    },
 
     /// CR 615 — prevent all combat damage dealt *to* `target` this turn (it still
     /// deals its own) — Fleeting Flight. Turn-scoped `PreventAllCombatDamageToThis`

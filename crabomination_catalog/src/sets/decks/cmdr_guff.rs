@@ -281,7 +281,7 @@ pub fn guff_rewrites_history() -> CardDefinition {
         effect: Effect::ForEachPlayerTarget {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
-                min_targets: 0,
+                min_targets: 1,
                 filter: R::Nonland.and(R::Not(std::sync::Arc::new(R::Enchantment))),
                 effect: Box::new(Effect::ShuffleInThenCastFromTopFree { what: Selector::Target(0) }),
             }),

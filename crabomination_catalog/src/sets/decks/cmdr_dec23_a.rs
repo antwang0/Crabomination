@@ -5002,6 +5002,7 @@ pub fn moonlight_geist() -> CardDefinition {
             cost(&[generic(3), w()]),
             Effect::PreventAllCombatDamageInvolving {
                 target: Selector::This,
+                this_combat: false,
             },
         )],
         ..creature(

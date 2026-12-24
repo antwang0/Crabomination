@@ -421,6 +421,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CardsExiledWithSourceMatching(_)
         | V::LastDieRoll
         | V::LastRollDistinctResults
+        | V::LastRollDice
         | V::CreaturesDiedThisTurnTotal
         | V::ControllerCreaturesDiedThisTurn
         | V::GreatestDamageFromOneSourceThisTurn
@@ -3228,7 +3229,7 @@ impl Effect {
                 player_has_target(who)
             }
             Effect::SacrificeSourceUnlessPayManaValue | Effect::SacrificeSourceUnlessPay { .. } => false,
-            Effect::PreventAllCombatDamageInvolving { target } => sel_has_target(target),
+            Effect::PreventAllCombatDamageInvolving { target, .. } => sel_has_target(target),
             Effect::PreventCombatDamageToTargetThisTurn { target } => sel_has_target(target),
             Effect::PreventCombatDamageByTargetThisTurn { target }
             | Effect::PreventCombatDamageExceptByTarget { target }
@@ -6267,7 +6268,7 @@ impl Effect {
                 | Effect::PreventAllDamageFromChosenColorThisTurn { target }
                 | Effect::PreventDamageToAndByUntilYourNextTurn { target }
                 | Effect::ReplaceNextDamageWithDestroy { target }
-                | Effect::PreventAllCombatDamageInvolving { target }
+                | Effect::PreventAllCombatDamageInvolving { target, .. }
                 | Effect::PreventCombatDamageToTargetThisTurn { target }
                 | Effect::PreventCombatDamageByTargetThisTurn { target }
                 | Effect::PreventCombatDamageExceptByTarget { target }

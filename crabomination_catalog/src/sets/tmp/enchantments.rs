@@ -704,6 +704,7 @@ pub fn safeguard() -> CardDefinition {
             mana_cost: cost(&[generic(2), w()]),
             effect: Effect::PreventAllCombatDamageInvolving {
                 target: target_filtered(R::Creature),
+                this_combat: false,
             },
             ..Default::default()
         }],

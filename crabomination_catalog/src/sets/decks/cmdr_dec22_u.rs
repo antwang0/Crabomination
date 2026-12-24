@@ -738,7 +738,7 @@ pub fn mul_daya_channelers() -> CardDefinition {
 /// Goblin Snowman — {3}{R} 1/1. Blocks: no combat damage to or by it this turn. {T}: 1 damage to a creature it's blocking.
 pub fn goblin_snowman() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![blocks(Effect::PreventAllCombatDamageInvolving { target: Selector::This })],
+        triggered_abilities: vec![blocks(Effect::PreventAllCombatDamageInvolving { target: Selector::This, this_combat: false })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: deal(target_filtered(R::Creature.and(R::BlockedBySourceNowOrAsItLeft)), Value::ONE),

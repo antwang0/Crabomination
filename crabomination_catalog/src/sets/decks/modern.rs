@@ -20764,6 +20764,7 @@ pub fn maze_of_ith() -> CardDefinition {
                 },
                 Effect::PreventAllCombatDamageInvolving {
                     target: Selector::Target(0),
+                    this_combat: false,
                 },
             ]),
             ..Default::default()
@@ -27164,7 +27165,11 @@ pub fn power_depot() -> CardDefinition {
             },
         ],
         static_abilities: vec![super::super::enters_tapped()],
-        triggered_abilities: vec![crate::effect::shortcut::modular_dies()],
+        // CR 702.43a — "when this permanent is put into a graveyard": it isn't a creature.
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::PermanentDied, crate::card::EventScope::SelfSource),
+            ..crate::effect::shortcut::modular_dies()
+        }],
         ..Default::default()
     }
 }

@@ -469,22 +469,17 @@ pub fn scuzzback_scrounger() -> CardDefinition {
 /// Powerstone.
 pub fn slagstone_refinery() -> CardDefinition {
     let stone = || mint_token(TokenDefinition { tapped: true, ..powerstone_token() }, 1);
-    let nontoken_artifact = || Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact.and(R::NotToken) };
+    let leaves = |kind, scope, filter: R| TriggeredAbility {
+        event: EventSpec::new(kind, scope).with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter }),
+        effect: stone(),
+    };
+    let nontoken_artifact = || R::Artifact.and(R::NotToken);
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(nontoken_artifact()),
-                effect: stone(),
-            },
-            // An exiled card has no controller; its owner stands in.
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::CardExiledFrom(crate::effect::exile_from::BATTLEFIELD), EventScope::AnyPlayer)
-                    .with_filter(Predicate::All(vec![
-                        nontoken_artifact(),
-                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OwnedByYou },
-                    ])),
-                effect: stone(),
-            },
+            leaves(EventKind::PermanentDied, EventScope::YourControl, nontoken_artifact()),
+            leaves(EventKind::PermanentLeavesBattlefield, EventScope::AnotherOfYours, nontoken_artifact().and(R::InExile)),
+            // "This artifact": its own exile, seen as it leaves (CR 603.10a).
+            leaves(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource, R::InExile),
         ],
         ..artifact("Slagstone Refinery", cost(&[generic(4)]))
     }

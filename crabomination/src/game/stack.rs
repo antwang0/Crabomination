@@ -1357,6 +1357,7 @@ impl GameState {
                 clear_cold!(self.combat_damage_prevented_to_players_this_combat);
                 // CR 511.1 — "at end of combat" triggers, including the
                 // `DelayedKind::EndOfCombat` queue (Triton Tactics, Fortune).
+                self.end_this_combat_prevention();
                 self.fire_step_triggers(TurnStep::EndCombat);
                 self.give_priority_to_active();
             }
@@ -3798,9 +3799,7 @@ impl GameState {
                 ability_id: _,
                 bf_slots,
                 gone,
-                // View-only (`server::view::project_stack`): a bound slot
-                // resolves exactly as a chosen one.
-                target_bound: _,
+                target_bound,
             } => {
                 // `mana_spent_by_color` is empty for every trigger and every
                 // activation that paid no coloured mana, and the field is
@@ -3878,7 +3877,8 @@ impl GameState {
                     trigger_player,
                     additional_targets,
                     bf_slots,
-                    if activated { gone | new_object::ACTIVATED } else { gone },
+                    gone | if activated { new_object::ACTIVATED } else { 0 }
+                        | if target_bound { new_object::BOUND } else { 0 },
                     false,
                     &mut events,
                 );
@@ -6246,6 +6246,7 @@ impl GameState {
             self.prevent_combat_damage_except = None;
         }
         clear_cold!(self.combat_damage_prevented_creatures);
+        clear_cold!(self.combat_damage_prevented_this_combat);
         clear_cold!(self.combat_damage_prevented_to_this_turn);
         clear_cold!(self.combat_damage_prevented_by_this_turn);
         clear_cold!(self.all_damage_prevented_by_this_turn);

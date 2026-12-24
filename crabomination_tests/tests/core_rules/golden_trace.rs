@@ -614,7 +614,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-23: 3704 -> 3705 actions, 422 -> 423 plays — a repeated kicker is
     // part of the one payment (CR 601.2f, every seat's Everflowing Chalice), or
     // Judith's Balefire Dragon as printed; not bisected, winner and turns unchanged.
-    (4, 0x903_0002, Some(1), 3705, 423, 75),
+    // 2026-12-24: a "deals combat damage to a player" trigger resolves though the
+    // blow put that player out (CR 608.2b: "that player" isn't a target).
+    (4, 0x903_0002, Some(1), 3660, 419, 74),
 ];
 
 #[test]

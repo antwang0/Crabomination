@@ -4228,6 +4228,7 @@ impl GameState {
             Value::LastRollFaceCount(face) => {
                 self.last_roll_naturals.iter().filter(|f| **f == *face).count() as i32
             }
+            Value::LastRollDice => self.last_roll_naturals.len() as i32,
             Value::LastRollDistinctResults => {
                 let mut faces = self.last_roll_naturals.clone();
                 faces.sort_unstable();
