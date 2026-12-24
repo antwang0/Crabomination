@@ -468,8 +468,8 @@ card, or one between browsers.
 
 ## A deck you can come back to (2026-12-23) — shipped, with residuals
 
-`server/draft_table.rs` (`Built::begun`, `save`, `restore`), `server/lobby.rs`
-(`SavedTable`, `SaveDir::keep_tables`), `deck_builder/mod.rs` (`Unfinished`,
+`server/draft_table.rs` (`Built::begun`, `TableDraft::save`, `restore`),
+`server/lobby.rs` (`SavedTable`, `SaveDir::keep_tables`), `deck_builder/mod.rs` (`Unfinished`,
 `share`), `systems/lobby_ui.rs` (`watch_draft`, `get_back`). Still protocol 7:
 `DraftStage::Built::begun` is new, and an older peer does without. Checked live under
 Xvfb with two clients at 1024x640 and 1600x900 at a Sealed table, with a limit and
@@ -481,14 +481,18 @@ Not checked live: a browser, a gamepad.
   gives it only to its player. The deck builder sends it as it changes.
 - ✅ **Coming back opens the deck builder** with it, after closing the game (**Back
   to the Table** in the menu) and after a dropped connection.
-- ✅ **The table outlives its server.** While decks are built it is written to
-  `table-<code>.json` beside the running matches, within a quarter of a second of a
-  change. The host going back to the table hosts it again, with the same invite, and
+- ✅ **The table outlives its server.** While decks are built or cards are picked it
+  is written to `table-<code>.json` beside the running matches, within a quarter of a
+  second of a change. The host going back to the table hosts it again, with the same invite, and
   the clock goes on; the others get back by themselves for three minutes. The file
   is gone once the game starts or nobody has come back for ten minutes.
 - ✅ **Discard** in the deck builder means it: then neither side has it any more.
-- ⏳ A table where players are still picking is lost with its server. So is a match
-  between two games, and the sideboarding there is forgotten when the game is closed.
+- ✅ **So does a draft that is still going on**, with every pack and pick, and who has
+  said what they take. Checked live too: the host closed the game at pick 6 of a Cube
+  draft for two with only their own card chosen, and both were back at it.
+- ⏳ A match between two games is lost with its server, and the sideboarding there is
+  forgotten when the game is closed. A table that only waits for players to join
+  isn't kept either.
 
 ## A time limit for building decks (2026-12-23) — shipped, with residuals
 
@@ -597,9 +601,8 @@ four players.
 - ✅ Fixed on the way: in a small window the first row of a pack was behind the
   header and couldn't be scrolled to, and the chips of your own row at the top
   of the table were squeezed rather than wrapped.
-- ⏳ A server restart loses a draft that isn't over. Someone with a client from
-  before protocol 5 has to update it before the draft can start, which the table
-  says.
+- ⏳ Someone with a client from before protocol 5 has to update it before the draft
+  can start, which the table says.
 
 ## A bot for a player who dropped (2026-12-23) — shipped, with residuals
 

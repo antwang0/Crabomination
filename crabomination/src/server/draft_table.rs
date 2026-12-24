@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::card::CardDefinition;
 use crate::cube::{CardFactory, card_def};
 use crate::deck_helper::finish_deck;
-use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, bot_pick, is_free_land};
+use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, SavedPod, bot_pick, is_free_land};
 use crate::fra_mode::SealedSet;
 use crate::net::{DraftView, LobbyFormat};
 use crate::selfplay::{SEALED_PACKS, draft_deck_build, sealed_pool_of};
@@ -50,6 +50,57 @@ pub(super) enum TableDraft {
     Picking(Picking),
     Opening(Opening),
     Built(Built),
+}
+
+/// A [`TableDraft`] as it is written down.
+#[derive(Serialize, Deserialize)]
+pub(super) enum Saved {
+    Picking { pod: SavedPod, taking: Vec<Option<usize>> },
+    /// Nobody has seen these packs, so others will do.
+    Opening,
+    Built(SavedDecks),
+}
+
+impl TableDraft {
+    /// To write down, for a server that picks the table up again
+    /// ([`Self::restore`]). `None` if what was written before is to stay.
+    pub(super) fn save(&self, now: Instant) -> Option<Saved> {
+        Some(match self {
+            Self::Picking(draft) => Saved::Picking { pod: draft.pod.save(), taking: draft.taking.clone() },
+            Self::Opening(_) => Saved::Opening,
+            Self::Built(built) => Saved::Built(built.save(now)?),
+        })
+    }
+
+    /// The draft as it was `saved`, at a table of `format` with so many
+    /// `seats`, which opens packs of `set` for a Sealed game. `None` if this
+    /// version of the game doesn't have all of its cards.
+    pub(super) fn restore(
+        saved: &Saved,
+        format: LobbyFormat,
+        set: SealedSet,
+        seats: usize,
+        now: Instant,
+    ) -> Option<Self> {
+        Some(match saved {
+            Saved::Picking { pod, taking } => {
+                let pod = DraftPod::restore(pool(format)?, pod).filter(|_| taking.len() == seats)?;
+                Self::Picking(Picking::of(pod, taking.clone(), now))
+            }
+            Saved::Opening => Self::Opening(Opening::new(set, seats)),
+            Saved::Built(built) => Self::Built(Built::restore(built, now).filter(|b| b.decks.len() == seats)?),
+        })
+    }
+
+    /// The first player is back at `now`, after nobody was there: they have
+    /// their time for what there is to do.
+    pub(super) fn wait_for_player(&mut self, now: Instant) {
+        match self {
+            Self::Picking(draft) => draft.since = now,
+            Self::Opening(_) => {}
+            Self::Built(built) => built.wait_for_player(now),
+        }
+    }
 }
 
 /// A deck for each seat of the table, in the making. A thread each, because the
@@ -111,7 +162,24 @@ pub(super) struct Picking {
 
 impl Picking {
     pub(super) fn new(pool: DraftPool, seats: usize, now: Instant) -> Self {
-        Self { pod: DraftPod::new(pool), taking: vec![None; seats], since: now, decks: None }
+        Self::of(DraftPod::new(pool), vec![None; seats], now)
+    }
+
+    fn of(pod: DraftPod, taking: Vec<Option<usize>>, now: Instant) -> Self {
+        let mut draft = Self { pod, taking, since: now, decks: None };
+        if draft.pod.round_over() {
+            draft.build();
+        }
+        draft
+    }
+
+    /// There are no more cards to take: on to the decks.
+    fn build(&mut self) {
+        let picks = |seat| {
+            let picks = self.pod.picks[self.place(seat)].clone();
+            move || suggested(&picks)
+        };
+        self.decks = Some(Making::of((0..self.taking.len()).map(picks)));
     }
 
     /// Where in the pod a seat of the table sits: as far from the others as it
@@ -144,11 +212,6 @@ impl Picking {
         self.since + limit
     }
 
-    /// Give everyone their time again: nobody was there for a while.
-    pub(super) fn restart_clock(&mut self, now: Instant) {
-        self.since = now;
-    }
-
     /// Whether every card is taken, and the decks are being built.
     pub(super) fn over(&self) -> bool {
         self.decks.is_some()
@@ -174,11 +237,7 @@ impl Picking {
         let takes: Vec<_> = takes.collect();
         self.since = now;
         if !self.pod.advance_all(takes) {
-            let picks = |seat| {
-                let picks = self.pod.picks[self.place(seat)].clone();
-                move || suggested(&picks)
-            };
-            self.decks = Some(Making::of((0..self.taking.len()).map(picks)));
+            self.build();
         } else if self.pod.pack(0).len() == 1 {
             // The last card of a pack is nobody's choice.
             self.pass(now);
@@ -231,7 +290,7 @@ pub(super) struct Built {
 /// A table's decks, as they are written down ([`Built::save`]): each as a
 /// decklist, by seat.
 #[derive(Serialize, Deserialize)]
-pub(super) struct Saved {
+pub(super) struct SavedDecks {
     decks: Vec<String>,
     bots: Vec<String>,
     begun: Vec<Option<String>>,
@@ -322,13 +381,12 @@ impl Built {
         self.begun[seat].as_ref().map(Deck::list)
     }
 
-    /// To write down, for a server that picks the table up again
-    /// ([`Self::restore`]). Not while decks are being finished: what they are
-    /// made of is what was written before.
-    pub(super) fn save(&self, now: Instant) -> Option<Saved> {
+    /// To write down. Not while decks are being finished: what they are made of
+    /// is what was written before.
+    fn save(&self, now: Instant) -> Option<SavedDecks> {
         let lists = |decks: &[Deck]| decks.iter().map(Deck::list).collect();
         let due = self.due.map(|due| unix_now() + due.saturating_duration_since(now).as_secs_f64());
-        (!self.time_is_up()).then(|| Saved {
+        (!self.time_is_up()).then(|| SavedDecks {
             decks: lists(&self.decks),
             bots: lists(&self.bots),
             begun: (0..self.begun.len()).map(|seat| self.begun(seat)).collect(),
@@ -339,7 +397,7 @@ impl Built {
 
     /// The decks as they were `saved`. `None` if this version of the game
     /// doesn't have all of their cards.
-    pub(super) fn restore(saved: &Saved, now: Instant) -> Option<Self> {
+    fn restore(saved: &SavedDecks, now: Instant) -> Option<Self> {
         let read = |list: &String| {
             let read = crate::decklist::parse_decklist(list);
             read.unknown.is_empty().then(|| Deck::new(&read.main, &read.sideboard))
@@ -540,6 +598,58 @@ mod tests {
         assert!(!draft.over() && draft.built().is_none());
         let after = draft.view(2, vec![], Some(draft.due(limit)), start + limit);
         assert_eq!((after.pick, after.picks, after.seconds), (2, vec![view.pack[bots].clone()], Some(60)));
+    }
+
+    /// `draft` as the server's next run has it.
+    fn again(draft: &TableDraft, format: LobbyFormat, seats: usize) -> Option<TableDraft> {
+        let saved = serde_json::to_string(&draft.save(Instant::now())?).unwrap();
+        TableDraft::restore(&serde_json::from_str(&saved).unwrap(), format, SealedSet::Sos, seats, Instant::now())
+    }
+
+    /// The server goes down in the middle of a draft, and the next one has every
+    /// pack and pick, and who has said what they take.
+    #[test]
+    fn a_draft_goes_on_where_it_was() {
+        for (format, kind) in [(LobbyFormat::Cube, DraftPool::Cube), (LobbyFormat::Sos, DraftPool::Sos)] {
+            // Any card of theirs may be in a pack.
+            let mut pod = DraftPod::new(kind);
+            pod.picks[0] = kind.factories();
+            assert!(DraftPod::restore(kind, &pod.save()).is_some_and(|back| back.save() == pod.save()), "{format:?}");
+
+            let now = Instant::now();
+            let mut draft = Picking::new(kind, 3, now);
+            for _ in 0..PACK_SIZE + 3 {
+                draft.pass(now);
+            }
+            assert!(draft.take(1, draft.pick(), 4));
+            let TableDraft::Picking(mut back) = again(&TableDraft::Picking(draft), format, 3).unwrap() else {
+                panic!("it isn't over")
+            };
+            let view = |draft: &Picking, seat| draft.view(seat, vec![], None, now);
+            assert_eq!((back.pick(), back.open(0), back.open(1)), (PACK_SIZE as u32 + 5, true, false));
+            let took = view(&back, 1);
+            assert_eq!((took.taking, took.picks.len(), took.pack.len()), (Some(4), PACK_SIZE + 4, PACK_SIZE - 4));
+            back.pass(now);
+            assert_eq!(view(&back, 1).picks.last(), Some(&took.pack[4]));
+            assert!(again(&TableDraft::Picking(back), format, 4).is_none(), "another table's");
+        }
+
+        // After the last pick there are only the decks to build, and before the
+        // first of a Sealed game only the packs to open.
+        let mut pod = DraftPod::new(DraftPool::Cube);
+        pod.packs.iter_mut().for_each(Vec::clear);
+        pod.picks = vec![pod.pool[..45].to_vec(); POD_SIZE];
+        let TableDraft::Picking(mut last) =
+            again(&TableDraft::Picking(Picking::of(pod, vec![None; 2], Instant::now())), LobbyFormat::Cube, 2).unwrap()
+        else {
+            panic!("there are no decks yet")
+        };
+        assert!(last.over());
+        while last.built().is_none_or(|built| built.decks.len() != 2) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let packs = TableDraft::Opening(Opening(Making(Vec::new())));
+        assert!(matches!(again(&packs, LobbyFormat::Sealed, 2), Some(TableDraft::Opening(packs)) if packs.0.0.len() == 2));
     }
 
     #[test]

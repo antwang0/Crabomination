@@ -212,8 +212,8 @@ impl Hosting {
     }
 }
 
-/// Where a hosted server keeps its running matches, and tables where decks are
-/// being built.
+/// Where a hosted server keeps its running matches, and tables with a
+/// draft or decks being built.
 #[cfg(not(target_arch = "wasm32"))]
 fn hosted_matches() -> Option<std::path::PathBuf> {
     Some(dirs::data_dir()?.join("crabomination").join("hosted_matches"))

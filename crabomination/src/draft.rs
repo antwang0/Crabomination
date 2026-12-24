@@ -1055,6 +1055,17 @@ pub struct DraftPod {
     vanguards_used: Vec<u32>,
 }
 
+/// A [`DraftPod`] by the names of its cards. Not what its players noted or did
+/// with the cards that matter in a draft: at a table online they only take
+/// cards.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SavedPod {
+    pack_round: u32,
+    pick_in_round: u32,
+    packs: Vec<Vec<Vec<String>>>,
+    picks: Vec<Vec<String>>,
+}
+
 impl DraftPod {
     pub fn new(pool_kind: DraftPool) -> Self {
         let pool = pool_kind.factories();
@@ -1168,6 +1179,31 @@ impl DraftPod {
         pod.packs[0].push(view.pack.iter().map(known).collect());
         pod.picks[0] = view.picks.iter().map(known).collect();
         pod
+    }
+
+    /// To write down, for [`Self::restore`].
+    pub fn save(&self) -> SavedPod {
+        let names = |cards: &Vec<CardFactory>| cards.iter().map(|f| crate::cube::card_def(*f).name.into()).collect();
+        SavedPod {
+            pack_round: self.pack_round,
+            pick_in_round: self.pick_in_round,
+            packs: self.packs.iter().map(|packs| packs.iter().map(names).collect()).collect(),
+            picks: self.picks.iter().map(names).collect(),
+        }
+    }
+
+    /// The pod as it was `saved`. `None` if this version of the game doesn't
+    /// have all of its cards.
+    pub fn restore(kind: DraftPool, saved: &SavedPod) -> Option<Self> {
+        let cards = |names: &Vec<String>| -> Option<Vec<CardFactory>> {
+            names.iter().map(|name| crate::card_registry::factory_by_name(name)).collect()
+        };
+        let packs = |packs: &Vec<Vec<String>>| -> Option<Vec<_>> { packs.iter().map(cards).collect() };
+        let mut pod = Self::empty(kind, kind.factories());
+        (pod.pack_round, pod.pick_in_round) = (saved.pack_round, saved.pick_in_round);
+        pod.packs = saved.packs.iter().map(packs).collect::<Option<_>>()?;
+        pod.picks = saved.picks.iter().map(cards).collect::<Option<_>>()?;
+        (pod.packs.len() == POD_SIZE && pod.picks.len() == POD_SIZE).then_some(pod)
     }
 
     /// Run one full pick: `seat` takes `action`, every other seat bot-picks,

@@ -285,8 +285,8 @@ pub(crate) fn usize_from_env_clamped(key: &str, default: usize, min: usize, max:
     parse_usize_clamped(env::var(key).ok().as_deref(), key, default, min, max)
 }
 
-/// `CRAB_SAVE_DIR`: where running matches are kept, and tables where decks are
-/// being built (`LobbyOptions::save_dir`), `saved_matches` unless set. `0`, `off` or empty: nowhere.
+/// `CRAB_SAVE_DIR`: where running matches are kept, and tables with a draft
+/// or decks being built (`LobbyOptions::save_dir`), `saved_matches` unless set. `0`, `off` or empty: nowhere.
 pub(crate) fn save_dir_from_env() -> Option<std::path::PathBuf> {
     match env::var("CRAB_SAVE_DIR").as_deref().map(str::trim) {
         Err(_) => Some("saved_matches".into()),

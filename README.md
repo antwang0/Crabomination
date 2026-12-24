@@ -91,9 +91,9 @@ joining games.
 - **Minutes to build** limits the time for those decks. When it runs out, the
   server finishes the decks that aren't done, around the cards you had put in,
   and the game starts.
-- Close the game while you build one of those decks and it is still there when you
-  come back: **Back to the Table** in the menu. If you're the host, that opens the
-  table again for everyone.
+- Close the game while you draft or build one of those decks, and you can go on
+  where you were: **Back to the Table** in the menu. If you're the host, that opens
+  the table again for everyone.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.
@@ -112,10 +112,11 @@ joining games.
   carries it. Nothing is encrypted unless a proxy adds it (`wss://`).
 
 A server that outlives your client is `cargo run -p crabomination_server`. It
-keeps running matches, and tables where decks are being built, in `saved_matches/`
-(`CRAB_SAVE_DIR`), so players can rejoin them after a restart. The files hold every
-player's hand and library: anyone who can read them can cheat. The other options are
-at the top of [`crabomination_server/src/main.rs`](crabomination_server/src/main.rs).
+keeps running matches, and tables with a draft or decks being built, in
+`saved_matches/` (`CRAB_SAVE_DIR`), so players can rejoin them after a restart. The
+files hold every player's hand and library: anyone who can read them can cheat. The
+other options are at the top of
+[`crabomination_server/src/main.rs`](crabomination_server/src/main.rs).
 
 ## Watching a game again
 

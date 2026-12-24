@@ -33,7 +33,7 @@ use crate::net::{
 };
 use crate::series::{self, Series};
 
-use super::draft_table::{self, Built, DROPPED_PICK, Limit, Opening, Picking, TableDraft};
+use super::draft_table::{self, Built, DROPPED_PICK, Limit, Opening, Picking, Saved, TableDraft};
 use super::game_record::{self, Journal, SeatRecord, TableRecord};
 use super::talk;
 use super::{
@@ -777,8 +777,9 @@ struct Table {
     ended: Option<Instant>,
     /// The best-of-three match it is a game of, unless that is over too.
     series: Option<Series>,
-    /// What its players drafted to play it.
-    draft: Option<Built>,
+    /// What its players drafted to play it, or are drafting still if it is of
+    /// a server that went down ([`SavedTable`]).
+    draft: Option<TableDraft>,
 }
 
 enum TableSeat {
@@ -787,8 +788,8 @@ enum TableSeat {
     Bot { kind: BotKind, runner: Option<usize> },
 }
 
-/// A [`Table`] whose players are building their decks, as it is written down
-/// for the server's next run ([`LobbyOptions::save_dir`]).
+/// A [`Table`] whose players are drafting, or building their decks, as it is
+/// written down for the server's next run ([`LobbyOptions::save_dir`]).
 #[derive(Serialize, Deserialize)]
 struct SavedTable {
     name: String,
@@ -796,7 +797,7 @@ struct SavedTable {
     format: LobbyFormat,
     settings: TableSettings,
     seats: Vec<SavedSeat>,
-    decks: draft_table::Saved,
+    draft: Saved,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -806,7 +807,7 @@ enum SavedSeat {
 }
 
 impl SavedTable {
-    fn new(table: &Table, decks: draft_table::Saved) -> Self {
+    fn new(table: &Table, draft: Saved) -> Self {
         let seats = table.seats.iter().map(|s| match s {
             TableSeat::Player(who) => SavedSeat::Player { token: who.token.clone(), name: who.name.clone() },
             TableSeat::Bot { kind, runner } => SavedSeat::Bot { kind: *kind, runner: *runner },
@@ -817,13 +818,13 @@ impl SavedTable {
             format: table.format,
             settings: table.settings,
             seats: seats.collect(),
-            decks,
+            draft,
         }
     }
 
     /// The table, for the first of its players to come back to from `now` on.
     fn restore(self, now: Instant) -> Option<Table> {
-        let draft = Built::restore(&self.decks, now).filter(|built| built.decks.len() == self.seats.len())?;
+        let draft = TableDraft::restore(&self.draft, self.format, self.settings.set, self.seats.len(), now)?;
         let seats = self.seats.into_iter().map(|s| match s {
             SavedSeat::Player { token, name } => TableSeat::Player(Regular { token, name, deck: None }),
             SavedSeat::Bot { kind, runner } => TableSeat::Bot { kind, runner },
@@ -1298,10 +1299,8 @@ impl LobbyManager {
             if let Slot::Held { who, .. } | Slot::Bot { instead_of: Some(who), .. } = &mut lobby.seats[slot] {
                 lobby.seats[slot] = Slot::Human { conn, name, deck: who.deck.take(), token: known };
             }
-            match (lobby.human_count(), &mut lobby.draft) {
-                (1, Some(TableDraft::Picking(draft))) => draft.restart_clock(now),
-                (1, Some(TableDraft::Built(built))) => built.wait_for_player(now),
-                _ => {}
+            if let (1, Some(draft)) = (lobby.human_count(), &mut lobby.draft) {
+                draft.wait_for_player(now);
             }
             // The bot a dropped player ran is theirs still.
             let here = lobby.members();
@@ -1334,10 +1333,9 @@ impl LobbyManager {
             }
             let mut table = self.tables.remove(&match_id).expect("just found");
             let between = table.series.take().map(Between::new);
-            let draft = table.draft.take().map(|mut built| {
-                built.wait_for_player(now);
-                TableDraft::Built(built)
-            });
+            if let Some(draft) = &mut table.draft {
+                draft.wait_for_player(now);
+            }
             let mine = table.seats.iter().position(|s| matches!(s, TableSeat::Player(who) if who.token == token));
             let anyone = self.bot_policy.runner_for_new(conn).unwrap_or(None);
             let seats = table
@@ -1360,7 +1358,7 @@ impl LobbyManager {
                 .collect();
             let id = self.open(table.name, table.format, table.settings, table.code, seats);
             let lobby = self.lobbies.last_mut().expect("just opened");
-            (lobby.between, lobby.draft) = (between, draft);
+            (lobby.between, lobby.draft) = (between, table.draft);
             id
         };
         self.conn_lobby.insert(conn, lobby_id);
@@ -1773,16 +1771,16 @@ impl LobbyManager {
         here.into_iter().for_each(|m| out.send(m, ServerMsg::LobbyError { message: message.clone() }));
     }
 
-    /// The tables to write down at `now`, by code: those where decks are being
-    /// built or changed, and nothing else goes on. One without its text is to
-    /// stay as it was written before.
+    /// The tables to write down at `now`, by code: those with a draft going on,
+    /// or decks being built or changed, and nothing else. One without its text
+    /// is to stay as it was written before.
     fn to_save(&self, now: Instant) -> HashMap<String, Option<String>> {
-        let text = |table: &Table, built: &Built| {
-            let saved = SavedTable::new(table, built.save(now)?);
+        let text = |table: &Table, draft: &TableDraft| {
+            let saved = SavedTable::new(table, draft.save(now)?);
             Some(serde_json::to_string(&saved).expect("lists and names"))
         };
         let open = self.lobbies.iter().filter_map(|l| match &l.draft {
-            Some(TableDraft::Built(built)) if l.between.is_none() => {
+            Some(draft) if l.between.is_none() => {
                 let mut table = l.table();
                 // Someone may be back for the seat that a bot has now.
                 for (seat, s) in table.seats.iter_mut().zip(&l.seats) {
@@ -1790,7 +1788,7 @@ impl LobbyManager {
                         *seat = TableSeat::Player(who.clone());
                     }
                 }
-                Some((l.code.clone(), text(&table, built)))
+                Some((l.code.clone(), text(&table, draft)))
             }
             _ => None,
         });
@@ -2053,7 +2051,7 @@ impl LobbyManager {
             }
             state
         };
-        table.draft = built;
+        table.draft = built.map(TableDraft::Built);
         // The dealt state names its seats "Player N" (`demo::deal_pod`); the
         // HUD, the log and chat read these, so the lobby's names go in.
         for (p, name) in state.players.iter_mut().zip(&seat_labels) {
@@ -2142,8 +2140,8 @@ pub struct LobbyOptions {
     /// Keep every running match's record here, and pick up the ones a previous
     /// run left (`game_record::Journal`): a server restart then costs the
     /// players a reconnect rather than the game. The same goes for the tables
-    /// where decks are being built, after a draft or from Sealed packs. `None`:
-    /// all of it dies with the process. A directory another server is using is
+    /// where a draft goes on, or decks are being built after one or from Sealed
+    /// packs. `None`: all of it dies with the process. A directory another server is using is
     /// left alone, and this one then saves nothing.
     pub save_dir: Option<PathBuf>,
     pub activity: Arc<LobbyActivity>,
@@ -2543,8 +2541,8 @@ impl<G> Driver<G> {
         }
     }
 
-    /// Put up the tables where a previous run of the server had decks being
-    /// built, for whoever comes back to one.
+    /// Put up the tables where a previous run of the server had a draft going
+    /// on, or decks being built, for whoever comes back to one.
     fn restore_tables(&mut self) {
         let Some(dir) = &mut self.saves else { return };
         for table in dir.tables() {
@@ -2740,7 +2738,7 @@ fn bot_occupant(
 
 const JOURNAL_PREFIX: &str = "match-";
 const TABLE_PREFIX: &str = "table-";
-/// How long a deck may go on being built before the change is written down.
+/// How long after a pick, or a change to a deck, it is written down at most.
 const SAVE_TABLES_EVERY: Duration = Duration::from_millis(250);
 
 /// [`LobbyOptions::save_dir`], locked for this server: another one starting on
@@ -2821,8 +2819,8 @@ impl SaveDir {
     }
 }
 
-/// Whether a server that saved its games in `dir` left any, or a table where
-/// decks were being built.
+/// Whether a server that saved its games in `dir` left any, or a table with a
+/// draft or decks being built.
 pub fn left_a_game(dir: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|files| files.flatten().any(|f| is_journal(&f.path()) || is_table(&f.path())))
 }
@@ -5048,13 +5046,8 @@ mod flood_tests {
         let ClientMsg::Sideboard { decklist } = swamps(&deck, 7) else { unreachable!() };
         let decklist = decklist.replace("33 Swamp", "1 Swamp");
         a.tx.send(ClientMsg::DeckSoFar { decklist }).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let file = dir.join(format!("table-{}.json", table.code));
-        while !std::fs::read_to_string(&file).is_ok_and(|text| text.contains(r#""begun":["Deck"#)) {
-            assert!(Instant::now() < deadline, "it isn't written down");
-            thread::sleep(Duration::from_millis(20));
-        }
-        assert!(left_a_game(&dir));
+        let file = until_saved(&dir, &table.code, r#""begun":["Deck"#);
+        assert!(left_a_game(&dir) && file.is_file());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -5062,10 +5055,7 @@ mod flood_tests {
             assert_eq!(mode & 0o077, 0, "the players' tokens are in it");
         }
         drop((old, a));
-        while SaveDir::open(&dir).is_none() {
-            assert!(Instant::now() < deadline, "the server is still there");
-            thread::sleep(Duration::from_millis(20));
-        }
+        until_free(&dir);
 
         let mut new = Served::start(Some(dir.clone()));
         let a = new.connect();
@@ -5086,6 +5076,76 @@ mod flood_tests {
             thread::sleep(Duration::from_millis(20));
         }
         drop(new);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Wait for the next server to be able to have `dir`.
+    fn until_free(dir: &Path) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while SaveDir::open(dir).is_none() {
+            assert!(Instant::now() < deadline, "the server is still there");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Wait for the table with this `code` to be written down in `dir` with
+    /// `text` in it.
+    fn until_saved(dir: &Path, code: &str, text: &str) -> PathBuf {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let file = dir.join(format!("table-{code}.json"));
+        while !std::fs::read_to_string(&file).is_ok_and(|saved| saved.contains(text)) {
+            assert!(Instant::now() < deadline, "it isn't written down");
+            thread::sleep(Duration::from_millis(20));
+        }
+        file
+    }
+
+    /// The server goes down in the middle of a draft: both players are back at
+    /// the pick they were at, and it goes on once they have made it.
+    #[test]
+    fn a_draft_survives_its_server() {
+        let dir = std::env::temp_dir().join(format!("crab-draft-{}-{:x}", std::process::id(), random_u64()));
+        let pack = |m: ServerMsg| if let ServerMsg::Draft(view) = m { Some(*view) } else { None };
+        let pick_of = |c: &crate::server::ClientChannel, pick| wait_for(c, |m| pack(m).filter(|v| v.pick == pick));
+        let mut old = Served::start(Some(dir.clone()));
+        let (a, b) = (old.connect(), old.connect());
+        let settings = TableSettings { draft: true, ..Default::default() };
+        a.tx.send(ClientMsg::CreateLobby { name: "draft".into(), format: LobbyFormat::Cube, settings }).unwrap();
+        let joined = |m: ServerMsg| if let ServerMsg::LobbyJoined { lobby, .. } = m { Some(lobby) } else { None };
+        let table = wait_for(&a, joined);
+        b.tx.send(ClientMsg::JoinLobby { lobby_id: table.id }).unwrap();
+        wait_for(&a, |m| joined(m).filter(|l| l.players == 2));
+        a.tx.send(ClientMsg::StartLobby).unwrap();
+        let tokens = [&a, &b].map(|c| wait_for(c, |m| if let ServerMsg::SeatToken { token } = m { Some(token) } else { None }));
+        let first = pick_of(&a, 1);
+        for (c, card) in [(&a, 2), (&b, 0)] {
+            c.tx.send(ClientMsg::DraftPick { pick: 1, card }).unwrap();
+        }
+        let was = [&a, &b].map(|c| pick_of(c, 2));
+        a.tx.send(ClientMsg::DraftPick { pick: 2, card: 3 }).unwrap();
+        until_saved(&dir, &table.code, r#""taking":[3,null]"#);
+        drop((old, a, b));
+        until_free(&dir);
+
+        let mut new = Served::start(Some(dir.clone()));
+        let [a, b] = [(0, "Ann"), (1, "Bob")].map(|(seat, name): (usize, &str)| {
+            let c = new.connect();
+            c.tx.send(ClientMsg::JoinMatch { name: name.into() }).unwrap();
+            c.tx.send(ClientMsg::PlayAgain { token: tokens[seat].clone() }).unwrap();
+            let lobby = wait_for(&c, joined);
+            assert_eq!((lobby.code, lobby.draft, lobby.players), (table.code.clone(), Some(DraftStage::Picking), seat + 1));
+            let now = pick_of(&c, 2);
+            assert_eq!((&now.pack, &now.picks), (&was[seat].pack, &was[seat].picks));
+            assert_eq!(now.taking, [Some(3), None][seat]);
+            c
+        });
+        assert_eq!(was[0].picks, [first.pack[2].clone()]);
+        b.tx.send(ClientMsg::DraftPick { pick: 2, card: 1 }).unwrap();
+        for (seat, c, card) in [(0, &a, 3), (1, &b, 1)] {
+            assert_eq!(pick_of(c, 3).picks.last(), Some(&was[seat].pack[card]));
+        }
+        drop(new);
+        until_free(&dir);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
