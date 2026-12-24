@@ -5835,8 +5835,7 @@ fn firion_copies_equipment_then_sacrifices() {
 }
 
 /// Stolen Uniform borrows an opposing Equipment, attaches it to your
-/// creature, and unattaches it at the next end step (control reverts at
-/// cleanup).
+/// creature, and comes off as control reverts at cleanup.
 #[test]
 fn stolen_uniform_borrows_equipment() {
     let mut g = two_player_game();
@@ -5856,7 +5855,10 @@ fn stolen_uniform_borrows_equipment() {
     assert_eq!(eq.attached_to, Some(bear), "attached to my creature");
     advance_to(&mut g, TurnStep::End);
     drain_stack(&mut g);
-    assert_eq!(g.battlefield_find(sword).unwrap().attached_to, None, "unattached at end step");
+    assert_eq!(g.battlefield_find(sword).unwrap().attached_to, Some(bear), "still yours at the end step");
+    advance_to(&mut g, TurnStep::Upkeep);
+    let eq = g.battlefield_find(sword).unwrap();
+    assert_eq!((eq.controller, eq.attached_to), (1, None), "off as control is lost");
 }
 
 /// Memories Returning drafts the top five: three to hand, two to the bottom.

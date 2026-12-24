@@ -12959,7 +12959,10 @@ fn cast_candidates_all<'a>(
         }
         let n = opts.len() as u32;
         let mut best: Option<GameAction> = None;
-        for mask in (1u32..(1 << n)).rev() {
+        // Most options first; within a count the higher indices first.
+        let mut masks: Vec<u32> = (1u32..(1 << n)).rev().collect();
+        masks.sort_by_key(|m| std::cmp::Reverse(m.count_ones()));
+        for mask in masks {
             let kickers: Vec<u8> =
                 opts.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, &o)| o).collect();
             let action = GameAction::CastSpellKickers {
@@ -21326,9 +21329,57 @@ fn enforce_block_requirements(
             .min_by_key(|a| state.computed_permanent(*a).map_or(0, |cp| cp.power));
         if let Some(a_id) = into {
             pin(blocks, b.id, a_id);
+        } else if let Some((a_id, gang)) = gang_for_obliged(state, seat, b, blocks) {
+            for id in gang {
+                pin(blocks, id, a_id);
+            }
         }
     }
     forced
+}
+
+/// CR 509.1c — an obliged body no attacker takes alone (each has menace) blocks
+/// with the cheapest idle bodies that fill the count: a Berserker's Frenzy that
+/// obliged two of them had both stay home, and the declaration was refused.
+fn gang_for_obliged(
+    state: &GameState,
+    seat: usize,
+    obliged: &crate::card::CardInstance,
+    blocks: &[(CardId, CardId)],
+) -> Option<(CardId, Vec<CardId>)> {
+    let able = |b: &crate::card::CardInstance, a: CardId| {
+        state.block_requirement_able(b, a) && state.blocker_can_block_attacker(b.id, a)
+    };
+    state
+        .attacking()
+        .iter()
+        .filter(|a| state.defender_for(a.target) == Some(seat))
+        .map(|a| a.attacker)
+        .filter(|&a| state.block_requirement_binds(a) && able(obliged, a))
+        .filter_map(|a| {
+            let cp = state.computed_permanent(a)?;
+            let on = blocks.iter().filter(|(_, aid)| *aid == a).count() + state.blocker_count_of(a);
+            let more = min_blockers_required_kws(cp.keywords()).saturating_sub(on + 1);
+            let mut idle: Vec<&crate::card::CardInstance> = state
+                .battlefield
+                .iter()
+                .filter(|b| {
+                    b.controller == seat
+                        && b.id != obliged.id
+                        && !state.is_blocking(b.id)
+                        && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                        && able(b, a)
+                })
+                .collect();
+            if idle.len() < more {
+                return None;
+            }
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
+            let gang = std::iter::once(obliged.id).chain(idle.into_iter().take(more).map(|b| b.id)).collect();
+            Some((cp.power, a, gang))
+        })
+        .min_by_key(|(power, a, _)| (*power, *a))
+        .map(|(_, a, gang)| (a, gang))
 }
 
 fn repair_block_candidate(state: &GameState, seat: usize, blocks: &mut Vec<(CardId, CardId)>) {
@@ -23796,7 +23847,7 @@ fn def_carries_mana_ability(p: &crate::card::CardInstance) -> bool {
 }
 
 /// [`available_mana`]'s total — an upper bound on the mana `seat` can make.
-pub(super) fn mana_upper_bound(state: &GameState, seat: usize) -> u32 {
+pub(crate) fn mana_upper_bound(state: &GameState, seat: usize) -> u32 {
     available_mana(state, seat).total
 }
 

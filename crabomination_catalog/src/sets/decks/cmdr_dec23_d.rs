@@ -1251,12 +1251,7 @@ pub fn ogre_geargrabber() -> CardDefinition {
                 what: Selector::Target(0),
                 to: Selector::This,
             },
-            Effect::DelayUntil {
-                kind: DelayedTriggerKind::WhenYouLoseControlOfTarget,
-                body: Box::new(Effect::Unattach {
-                    what: Selector::Target(0),
-                }),
-            },
+            crate::effect::shortcut::unattach_as_control_is_lost(0),
         ]))],
         ..creature(
             "Ogre Geargrabber",

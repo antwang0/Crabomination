@@ -5782,6 +5782,9 @@ impl GameState {
                 self.players[q].hand_locked_until_turn_of = None;
             }
         }
+        if !self.players[p].hand_cards_locked.is_empty() {
+            self.players[p].hand_cards_locked.clear();
+        }
         if self.players[p].protected_from_seats_until_next_turn != 0 {
             self.players[p].protected_from_seats_until_next_turn = 0;
         }
@@ -9799,6 +9802,8 @@ impl GameState {
                 // filter is typically `IsEnchanted`, which has to scan the
                 // battlefield for the Aura still attached to the dying card.
                 .any(|(filter, ctrl)| self.evaluate_requirement_on_card(filter, &card, *ctrl));
+            let locked_in_hand =
+                own_statics.iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::SelfDiesToHandLocked));
             // Cosmic Intervention — every permanent its controller controls.
             let exile_instead_by = self
                 .exile_instead_for_controllers_this_turn
@@ -9819,7 +9824,7 @@ impl GameState {
                 crate::card::Zone::Exile
             } else if library_top_redirect || (own_flags_live && card.definition.dies_to_library_bottom) {
                 crate::card::Zone::Library
-            } else if hand_redirect {
+            } else if hand_redirect || locked_in_hand {
                 crate::card::Zone::Hand
             } else {
                 crate::card::Zone::Graveyard
@@ -9829,6 +9834,9 @@ impl GameState {
                 crate::card::Zone::Battlefield,
                 initial_to,
             );
+            if locked_in_hand && resolved == crate::card::Zone::Hand && !card.is_token {
+                self.players[card.owner].hand_cards_locked.push(id);
+            }
             if let Some(src) = exile_instead_by
                 && resolved == crate::card::Zone::Exile
             {

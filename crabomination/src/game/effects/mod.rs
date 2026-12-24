@@ -11440,7 +11440,11 @@ impl GameState {
             }
 
             Effect::GainControlAndReattachAura { what } => {
-                self.gain_control_and_reattach_aura(what, ctx, events, effect);
+                self.reattach_aura(what, true, ctx, events, effect);
+                Ok(())
+            }
+            Effect::ReattachAuraSameController { what } => {
+                self.reattach_aura(what, false, ctx, events, effect);
                 Ok(())
             }
 
@@ -13708,7 +13712,15 @@ impl GameState {
                         self.let_a_person_decline_the_pick();
                         return Ok(());
                     }
-                    let answer = self.decider.decide(&decision);
+                    let surplus = match &decision {
+                        Decision::Discard { hand, .. } => self.surplus_discards(p, hand, cap),
+                        _ => Vec::new(),
+                    };
+                    let answer = if surplus.is_empty() {
+                        self.decider.decide(&decision)
+                    } else {
+                        DecisionAnswer::Discard(surplus)
+                    };
                     let mut applied = self.apply_pending_effect_answer(pending, &answer)?;
                     events.append(&mut applied);
                 }

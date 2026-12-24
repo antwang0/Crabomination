@@ -4115,7 +4115,8 @@ pub struct EventSpec {
     #[serde(default)]
     pub batch_across_players: bool,
     /// With `once_per_batch` on `Attacks`: one fire per defending player (Neyali,
-    /// ruling), where plain "attack" fires once per declaration.
+    /// ruling), where plain "attack" fires once per declaration. On `Milled`: one
+    /// per milling player ("whenever a player mills one or more" — Zellix).
     #[serde(default)]
     pub batch_per_defender: bool,
     /// With `once_per_batch` on combat damage: the amount is the batch's total to
@@ -4359,6 +4360,10 @@ impl EventSpec {
         self.once_per_batch = true;
         self.batch_across_players = true;
         self
+    }
+    /// "Whenever a player mills one or more …" — once per milling player.
+    pub fn once_per_batch_per_player(self) -> Self {
+        self.once_per_batch_per_defender()
     }
     /// "Whenever one or more … attack a player" — once per defending player.
     pub fn once_per_batch_per_defender(mut self) -> Self {
@@ -7519,6 +7524,9 @@ pub enum Effect {
     /// Aura Graft: gain control of the Aura and move it to another permanent it
     /// can enchant (auto: your cheapest legal one, else any).
     GainControlAndReattachAura { what: Selector },
+    /// Simic Guildmage: attach the Aura to another permanent it can enchant with the
+    /// same controller as the one it is on; you choose it (CR 608.2d).
+    ReattachAuraSameController { what: Selector },
     /// "Mill a card. For each coloured mana symbol in the milled card's mana
     /// cost, add one mana of that colour." Charmed Pendant.
     MillAddManaForColoredSymbols { who: PlayerRef },

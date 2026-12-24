@@ -1,7 +1,7 @@
 //! The two-hundred-twelfth Commander run's corrected cards: triggers the
 //! census (`scripts/inert_census.rs`, `TRIG=1`) never saw fire, and OPEN rows.
 
-use crabomination::card::{CardDefinition, CounterType};
+use crabomination::card::{CardDefinition, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::game::drain_stack;
 use crabomination::game::types::{GameAction, Target, TurnStep};
@@ -239,5 +239,117 @@ fn an_attack_trigger_clears_the_attacked_players_blocker() {
         assert!(attack_all(&mut g, &[(heelcutter, seat), (cavalier, seat)]));
         assert!(tapped(&g, bodies[seat]) && has(&g, bodies[seat], Keyword::CantBlock), "seat {seat}");
         assert!(!tapped(&g, bodies[3 - seat]) && !has(&g, bodies[3 - seat], Keyword::CantBlock));
+    }
+}
+
+/// CR 603.2c — "deals noncombat damage to an opponent", "an opponent mills one
+/// or more cards": once for each opponent a single effect reaches.
+#[test]
+fn cr_603_2c_each_opponent_reached_at_once_is_a_trigger() {
+    use crabomination::card::CardType;
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let sorcery = |effect| CardDefinition { name: "To Each", card_types: vec![CardType::Sorcery], effect, ..Default::default() };
+    let each = || Selector::Player(PlayerRef::EachOpponent);
+    let ping = || sorcery(Effect::DealDamage { to: each(), amount: Value::Const(2) });
+    let mill = || sorcery(Effect::Mill { who: each(), amount: Value::Const(2) });
+
+    let mut g = pod(4);
+    ready(&mut g, 0, catalog::niv_mizzet_visionary());
+    cast(&mut g, ping(), &[]);
+    assert_eq!(cards(&g, 0), 6, "two cards for each of three");
+
+    let mut g = pod(4);
+    let girl = ready(&mut g, 0, catalog::massacre_girl_most_wanted());
+    cast(&mut g, ping(), &[]);
+    assert_eq!(count(&g, girl, CounterType::PlusOnePlusOne), 3);
+
+    let mut g = pod(4);
+    let lo = ready(&mut g, 0, catalog::lo_and_li_royal_advisors());
+    cast(&mut g, mill(), &[]);
+    assert_eq!(count(&g, lo, CounterType::PlusOnePlusOne), 3, "not one a card, nor one in all");
+
+    let mut g = pod(4);
+    ready(&mut g, 0, catalog::zellix_sanity_flayer());
+    for seat in [1, 2] {
+        g.players[seat].library.clear();
+        for _ in 0..2 {
+            g.add_card_to_library(seat, catalog::grizzly_bears());
+        }
+    }
+    cast(&mut g, mill(), &[]);
+    assert_eq!(tokens(&g, 0).len(), 2, "the two who milled a creature card");
+}
+
+/// A pod's bot spreads two triggers of its own over two targets: the second
+/// used to follow the first onto a permanent (or a card) that was leaving.
+#[test]
+fn two_triggers_at_once_take_two_targets() {
+    let mut g = pod(3);
+    for _ in 0..2 {
+        ready(&mut g, 0, catalog::hammerhead_tyrant());
+    }
+    for seat in [1, 2] {
+        ready(&mut g, seat, catalog::craw_wurm());
+    }
+    // A 6-drop: each Tyrant may take a Wurm.
+    script(&mut g, [yes(), yes()]);
+    cast(&mut g, catalog::craw_wurm(), &[]);
+    assert_eq!(cards(&g, 1) + cards(&g, 2), 2, "both Wurms home");
+
+    let mut g = pod(3);
+    for _ in 0..2 {
+        let mut extus = catalog::extus_oriq_overlord();
+        extus.supertypes.clear();
+        ready(&mut g, 0, extus);
+        bury(&mut g, 0, catalog::grizzly_bears());
+    }
+    cast(&mut g, catalog::lightning_bolt(), &[Target::Player(1)]);
+    assert_eq!(cards(&g, 0), 2, "both Bears back");
+}
+
+/// "Discard any number of cards, then draw that many": a pod bot parts with the
+/// lands it no longer needs, and only those.
+#[test]
+fn a_pod_bot_discards_its_spare_lands_to_a_rummage() {
+    for (out, held, gone) in [(8, 3, 2), (3, 3, 0)] {
+        let mut g = edh(3);
+        for _ in 0..out {
+            ready(&mut g, 0, catalog::mountain());
+        }
+        for _ in 0..held {
+            hand(&mut g, 0, catalog::mountain());
+        }
+        hand(&mut g, 0, catalog::grizzly_bears());
+        for _ in 0..5 {
+            on_top(&mut g, 0, catalog::craw_wurm());
+        }
+        cast(&mut g, catalog::cavalier_of_flame(), &[]);
+        assert_eq!((g.players[0].graveyard.len(), cards(&g, 0)), (gone, held + 1), "{out} lands out");
+    }
+}
+
+/// CR 509.1c — two creatures that must block, one attacker with menace: neither
+/// can block it alone, so the only legal declaration is both. The bot kept them home.
+#[test]
+fn a_bot_gangs_its_obliged_blockers_on_a_menace_attacker() {
+    for obliged in [1, 2] {
+        let mut g = pod(3);
+        let mut brute = catalog::grizzly_bears();
+        brute.keywords.push(Keyword::Menace);
+        let brute = ready(&mut g, 0, brute);
+        for n in 0..2 {
+            let mut bear = catalog::grizzly_bears();
+            if n < obliged {
+                bear.keywords.push(Keyword::MustBlock);
+            }
+            ready(&mut g, 1, bear);
+        }
+        assert!(attack(&mut g, brute, 1));
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        let blocks = crabomination::server::bot::pick_blocks_for_test(&g, 1);
+        assert_eq!(blocks.len(), 2, "{obliged} obliged");
+        assert!(g.clone().perform_action(GameAction::DeclareBlockers(vec![])).is_err());
+        g.perform_action(GameAction::DeclareBlockers(blocks)).unwrap();
     }
 }

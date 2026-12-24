@@ -2004,7 +2004,7 @@ impl Effect {
             | Effect::ExileBottomOfGraveyard { who }
             | Effect::RevealTopChooseToGraveyard { who, .. }
             | Effect::MillAddManaForColoredSymbols { who } => player_has_target(who),
-            Effect::GainControlAndReattachAura { what } => sel_has_target(what),
+            Effect::GainControlAndReattachAura { what } | Effect::ReattachAuraSameController { what } => sel_has_target(what),
             Effect::AddMusicCounterGrantUpkeepToll { what } => sel_has_target(what),
             Effect::RemoveBlockerThenReblock { what, .. } | Effect::RemoveFromCombatUnblocking { what } => sel_has_target(what),
             Effect::BounceStealAttachmentsReattach { what } => sel_has_target(what),
@@ -3657,6 +3657,7 @@ impl Effect {
             | Effect::CounterAbilityAndStripSource { what }
             | Effect::CounterAbilityAndLockSource { what }
             | Effect::GainControlAndReattachAura { what }
+            | Effect::ReattachAuraSameController { what }
             | Effect::BounceStealAttachmentsReattach { what }
             | Effect::AddMusicCounterGrantUpkeepToll { what }
             | Effect::RemoveFromCombatUnblocking { what }
@@ -6556,6 +6557,7 @@ impl Effect {
                 | Effect::EyeOfTheStorm { what }
                 | Effect::SearchOpponentLibraryForSameName { what }
                 | Effect::GainControlAndReattachAura { what }
+            | Effect::ReattachAuraSameController { what }
                 | Effect::BounceStealAttachmentsReattach { what }
                 | Effect::AddMusicCounterGrantUpkeepToll { what }
                 | Effect::RemoveFromCombatUnblocking { what }

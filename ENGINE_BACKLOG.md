@@ -931,10 +931,25 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## CLAIMED 2026-12-24 (Commander run, `modern_decks` two-hundred-twelfth, `01WRuXc2M3` routine) — the inert census over triggers and ETBs; the seated OPEN rows
+## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-twelfth, `01WRuXc2M3` routine) — triggers that never fired, and the attacker that outlasts the player it attacked
 
-Pod seeds 33680-33719. Rows claimed: Winter's Chill, Resolute Veggiesaur, Vaevictis Asmadi, Tranquil Frillback, Guardian Angel, Lightning Storm, Simic Guildmage,
-Firestorm Phoenix, Emblazoned Golem, Stolen Uniform, Kor Dirge, Moonlace, Glamerdye / Sleight of Mind / Magical Hack on spells.
+Pod seeds 33680-33719; tests `recent_b::cmdr_dec24_a`.
+
+- ✅ **CR 608.2b — a killing blow's "deals combat damage to a player" trigger did nothing**: its bound player target had left, so the item was countered. `StackItem::Trigger::target_bound` marks a target the event named, not a
+  chosen one; "that player" stays readable. `KILL=1` listed 139 cards.
+- ✅ **CR 506.4 / 508.1k — an attacker stays in combat when the player it attacks leaves**: still attacking, still blocked, dealing no damage to nobody. `core_rules::multiplayer`'s CR 800.4e test asserted the opposite; the rule's own
+  text is quoted there now.
+- ✅ **CR 601.2c — "for each opponent, up to one target creature that player controls" asks a person seat by seat** (`per_seat_fan_out`; `min_targets` 1 is mandatory: Vaevictis Asmadi, Guff Rewrites History, Turf War).
+- ✅ **CR 603.2c — noncombat damage to several opponents at once is a trigger each** (Chandra's Incinerator); `EventSpec::once_per_batch_per_player` (Zellix, Lo and Li: a mill of each of two players).
+- ✅ **CR 706 — a stored die result is a roll** (`announce_roll`, `Value::LastRollDice`); Resolute Veggiesaur triggers once a roll.
+- ✅ Cards: Stick, Daredevil, Farsight Mask, Slagstone Refinery, Power Depot (none could fire); Winter's Chill (this combat), Tranquil Frillback (one trigger, up to X modes), Simic Guildmage (`ReattachAuraSameController`), Firestorm
+  Phoenix (`SelfDiesToHandLocked`), Emblazoned Golem (five one-pip kicker options), Stolen Uniform and Ogre Geargrabber (`unattach_as_control_is_lost`). A bot pays the *most* kicker options it can, not the highest index.
+- ✅ Pod bots: "tap target creature" on an attack aims at the attacked player's untapped blockers (`game/attack_clear.rs`); a trigger passes over a target the seat's own stack already takes away (`game/spoken_for.rs`).
+- 💡 **`scripts/inert_census.rs` has five relations over the whole catalog, 30-100 s each** (copy it to `crabomination_tests/examples/`, build release-fast, delete it after): `TRIG=1` (never fires / changes nothing), `KILL=1` (works
+  only if the opponent survives), `AIM=1` (same event from another opponent), `SUM=1` (two opponents at once against apart), `PAIR=1` (a second copy adds nothing). `TRIG` and `KILL` paid. `PAIR` was read for a fifteenth of the
+  catalog only: **the next census to run.**
+- **Released, not built:** Guardian Angel's rider (a player-hosted ability), Lightning Storm (an ability of a stack item), Glamerdye / Sleight of Mind / Magical Hack on a spell, Kor Dirge's bot pick.
+- **OPEN:** INCOMPLETE_CARDS' last list.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-fourteenth, `01WRuXc4hV` routine) — the auto-payer counts mana; mana abilities behind another effect; the admitted approximations
 

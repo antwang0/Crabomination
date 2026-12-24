@@ -1467,6 +1467,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::ExileOtherDyingCreaturesWithThis
             | SE::DiesToLibraryTopInstead { .. }
             | SE::DiesToOwnersHandInstead { .. }
+            | SE::SelfDiesToHandLocked
             | SE::DiesToExileInstead { .. }
             | SE::ExileCardsBoundForGraveyard { .. }
             | SE::EnchantedPlayersGraveyardCardsGoToLibraryBottom
@@ -11339,8 +11340,16 @@ impl GameState {
         } else {
             let beside = self.granted_offspring_beside_own(p, &card.definition).is_some();
             let sticker = self.granted_sticker_kicker(p, &card.definition).is_some();
+            // CR 702.33b — each is paid at most once.
+            let mut seen = 0u64;
             std::mem::take(&mut self.cast_kicker_options)
                 .into_iter()
+                .filter(|i| {
+                    let bit = 1u64 << (*i % 64);
+                    let first = seen & bit == 0;
+                    seen |= bit;
+                    first
+                })
                 .filter(|i| {
                     (*i as usize) < card.definition.kicker_options.len()
                         || (beside && *i == crate::card::GRANTED_OFFSPRING_OPTION)

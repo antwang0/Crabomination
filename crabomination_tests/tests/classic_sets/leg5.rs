@@ -206,6 +206,21 @@ fn firestorm_phoenix_returns_to_hand_instead_of_dying() {
     assert!(g.battlefield_find(bird).is_none());
     assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Firestorm Phoenix"));
     assert!(g.players[0].graveyard.iter().all(|c| c.definition.name != "Firestorm Phoenix"));
+    // "Until that player's next turn, that player … can't play it."
+    let recast = |g: &mut GameState| {
+        let bird = g.players[0].hand.iter().find(|c| c.definition.name == "Firestorm Phoenix").unwrap().id;
+        g.step = TurnStep::PreCombatMain;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add(Color::Red, 6);
+        g.perform_action(GameAction::CastSpell {
+            card_id: bird, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+    };
+    assert!(recast(&mut g.clone()).is_err(), "locked this turn");
+    g.active_player_idx = 0;
+    g.do_untap();
+    assert!(recast(&mut g).is_ok(), "their next turn");
 }
 
 /// The Wretched keeps everything that blocked it.

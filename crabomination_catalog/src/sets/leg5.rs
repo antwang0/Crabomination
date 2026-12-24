@@ -197,16 +197,14 @@ pub fn elder_spawn() -> CardDefinition {
     }
 }
 
-/// Firestorm Phoenix — it goes to hand instead of dying. (The printed
-/// reveal-and-can't-play rider isn't modelled.)
+/// Firestorm Phoenix — it goes to hand instead of dying, unplayable until its
+/// owner's next turn. (The table saw it go: `known_to` reveals it.)
 pub fn firestorm_phoenix() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
-            description: "If this creature would die, return it to its owner's hand instead.",
-            effect: StaticEffect::DiesToOwnersHandInstead {
-                filter: R::HasName("Firestorm Phoenix".into()),
-            },
+            description: "If this creature would die, return it to its owner's hand instead. Until that player's next turn, that player plays with that card revealed in their hand and can't play it.",
+            effect: StaticEffect::SelfDiesToHandLocked,
         }],
         ..creature(
             "Firestorm Phoenix",

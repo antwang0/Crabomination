@@ -107,6 +107,11 @@ fn walk(v: &Value, out: &mut ColorSet) {
                 if token && tag == "cost" {
                     continue;
                 }
+                // Emblazoned Golem prints "Kicker {X}. Spend only colored mana
+                // on X": its five one-pip options are no symbol on the card.
+                if tag == "kicker_options" && p.as_array().is_some_and(|o| o.len() == 5) {
+                    continue;
+                }
                 if tag == "activated_abilities" && !intrinsic.is_empty() {
                     for ab in p.as_array().into_iter().flatten() {
                         if !is_intrinsic_land_mana(ab, &intrinsic) {

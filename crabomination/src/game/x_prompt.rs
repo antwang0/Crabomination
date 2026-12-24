@@ -8,6 +8,14 @@ use super::types::GameError;
 use crate::mana::{ManaCost, ManaError, ManaSymbol};
 
 impl GameState {
+    /// Is the open question which objects pay for a cast or an activation?
+    fn asks_a_cost_pick(&self) -> bool {
+        use super::types::ResumeContext as R;
+        self.pending_decision
+            .as_ref()
+            .is_some_and(|d| matches!(d.resume, R::ActivateAbilityChoice { .. } | R::CastAdditionalCost { .. }))
+    }
+
     /// The largest payable X, `guess` a first bound from the board; `None` when
     /// not even X = 0 is. `pays` announces that X on the clone it is handed.
     pub(crate) fn payable_x<T>(
@@ -22,7 +30,15 @@ impl GameState {
         // counters): only tapping all of them tells.
         let attempt = |x: u32| {
             let mut g = self.clone();
-            let first = pays(&mut g, x).and_then(|_| {
+            let asked = pays(&mut g, x);
+            // A cost pick (Fiend Artisan's sacrifice) comes before the mana, so
+            // an ask for one said every X could be paid: let the engine pick.
+            if asked.is_ok() && g.asks_a_cost_pick() {
+                let mut g = self.clone();
+                g.players[seat].manual_mana = false;
+                return pays(&mut g, x).and_then(|_| g.settle_target_asks());
+            }
+            let first = asked.and_then(|_| {
                 // Asked for another target: the mana comes after the answer.
                 g.players[seat].manual_mana = false;
                 g.settle_target_asks()

@@ -1166,6 +1166,10 @@ pub struct PlayerData {
     /// hand" (Memory Vessel): the seat whose next turn lifts the lock.
     #[serde(default)]
     pub hand_locked_until_turn_of: Option<usize>,
+    /// CR 101.2 — cards of this player's hand they can't play until their next
+    /// turn (Firestorm Phoenix).
+    #[serde(default)]
+    pub hand_cards_locked: Vec<crate::card::CardId>,
     /// Non-mana activated abilities this player activated this turn — the
     /// Commander bot's activation-loop brake (`server::activation_cap`).
     /// Reset for every seat as each turn begins.
@@ -2063,6 +2067,7 @@ impl Player {
             creature_damage_bearer: None,
             attackable_only_by_until_next_turn: None,
             hand_locked_until_turn_of: None,
+            hand_cards_locked: Vec::new(),
             nonmana_activations_this_turn: 0,
             dilemmas_faced_this_turn: 0,
             returned_to_hand_this_turn: 0,
