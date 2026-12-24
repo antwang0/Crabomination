@@ -62,7 +62,8 @@ pub const LATE_REMOVAL: u32 = 1 << 15;
 pub const BOOST_DRAWBACK: u32 = 1 << 16;
 /// ML_NOTES x65: a boost spell held past blocks isn't spent after combat for
 /// its rider: "untap it" on an untapped creature (10 of 13), or one +1/+1
-/// counter (20 casts). It keeps for the next fight.
+/// counter (20 casts). It keeps for the next fight: the counter casts read
+/// -3.2 +- 2.2 against holding (x67b, 116 played out).
 pub const RIDER_WAITS: u32 = 1 << 17;
 
 pub const NAMES: &[(&str, u32)] = &[
