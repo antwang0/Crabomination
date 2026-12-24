@@ -44,7 +44,6 @@ residual; bodies are otherwise verbatim.
 
 - `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
 - A debug state that fails to load silently becomes a bot game.
-- The UI font draws Q almost like O: "Hint (Q)" reads as "Hint (O)", which is the game log's key.
 - Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.
@@ -135,7 +134,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   screenshot scripts and a shipped binary don't. Fix: `thread::Builder::
   new().stack_size(ENGINE_STACK_BYTES)` at those sites.
 
-- **Counterspell is "castable" with nothing to counter.** Seen: its green
+- ✅ **Counterspell is "castable" with nothing to counter** (2026-12-24, see
+  "Clarity at the table"). As filed: its green
   ring on an empty stack in the plain duel fixture. Run (a throwaway test,
   not kept): two Islands, Counterspell in hand, empty stack, own main phase →
   `castable_hand_cards` contains it (a Bolt with no red source is correctly
@@ -497,6 +497,37 @@ card, or one between browsers.
   start its next games, but as a guest can't say it's ready. Dropping while in
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
+
+## Clarity at the table (2026-12-24) — shipped, with residuals
+
+- ✅ **Why a card can't be played**, over a hand card under the pointer or the
+  keyboard's focus: "Needs {1}{G} more", "No legal target", "Only in your main
+  phase", "You already played a land this turn", "Stopped by Rule of Law". The
+  server asks the engine by a dry run and puts its answer in words
+  (`game/refusals.rs`, `ClientView::hand_refusals`; no new protocol, an older
+  server sends none). What it can't be sure of, it leaves unsaid.
+- ✅ **What happened since your last turn** (`systems/turn_recap.rs`): a small panel
+  as your turn begins, a row per opponent with their spells, attacks, damage, cards
+  and permanents. B opens and closes it, Settings turns it off, and it never takes a
+  click meant for the table.
+- ✅ **Searching a library**: the cards you may take come first, and past ten cards
+  there is a search box over names and types (`decision_ui/card_pick.rs`, so other
+  long card pickers have it too).
+- ✅ **The order of your triggers** is remembered for the same set of abilities in
+  the same game, and "Always use this order" stops asking. "Ask me again" in the Esc
+  menu undoes that and every other "always".
+- ✅ **A spell that targets a spell needs one** (CR 601.2c): Counterspell was offered
+  over an empty stack. Copies and granted casts pick a target on the stack now too.
+- ✅ **A person's payment is routed with care**: {B}{G}{G} off an Overgrown Tomb, a
+  Swamp and a Forest was refused if the Tomb had come down first.
+- ✅ **Low windows** (1024x640, 1280x720): the end screen's review scrolls and its
+  buttons stay in sight, the prompt under the buttons fits, the game log ends above
+  the window's edge, and the deck builder's search hint is whole.
+- Q and O: read again after the change to Inter, "Hint (Q)" is plainly a Q.
+- ⏳ The reason speaks of casting the card the ordinary way. A card whose other half
+  or other cost could still be paid for says nothing.
+- ⏳ The recap compares the table then and now for what came and went, so a creature
+  that left and came back is not in it.
 
 ## Twelve at once (2026-12-24) — shipped, with residuals
 
@@ -986,8 +1017,9 @@ banner). Card names and text on drawn faces are Inter too.
   Cyrillic, and the symbols the source uses that Inter has. The rest still come
   from the Noto subsets.
 - The F1 list scrolls in a window too short for it.
-- ⏳ In a window 640 high, the hint under the buttons runs off the bottom (it did
-  before).
+- ✅ In a window 640 high the prompt under the buttons ran off the bottom: the
+  phase chart and the buttons are closer set there (2026-12-24,
+  `hud::fit_left_column_height`).
 
 Found on the way and fixed: **Medium quality, the default, quit at the first
 frame on a driver without 2x MSAA** (a software renderer; browsers promise only
