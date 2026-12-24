@@ -12119,6 +12119,12 @@ mode, so all 20 Charge the Sanctum plays were read on the wrong one. On the coun
 holding: +4.0 +- 6.5 on an untapped creature (n 16), +6.1 +- 3.8 on a tapped one (n 4). The other plays are unambiguous: Tethermage's
 Advantage on an untapped creature -2.2 +- 6.0 (n 10); Witness after combat -3.2 +- 4.3 (n 37), before it +1.8 +- 2.9 (n 59).
 
+**x67b, the counter half on its own (rule in `.ladder/x67/sanct.sh`, written first): it stays.** 6,000 rule-bot games gave 903 second
+main phases with Charge the Sanctum payable and a creature out. The search without the rider bit casts the counter mode in 116 of them;
+that very cast against holding, 400 games each: **-3.2 +- 2.2**. So the 20 plays above were luck, both times. By target: untapped
+-5.6 +- 2.5 (n 68), tapped +2.0 +- 4.2 (n 40), the split read after the fact and not acted on. `decision_log::describe` names the mode,
+X and later targets now, so moves can be matched by name.
+
 **The tool:** `bot_ladder --replay FILE --at N --playout GAMES` plays each move there to the end of the game with the rule bot on both
 seats, libraries reshuffled, hands as they were; `(play on)` forces nothing and is the control (a `pass` ends the phase). What it read
 on x65's 600 games:

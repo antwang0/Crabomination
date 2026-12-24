@@ -289,6 +289,7 @@ mod escape_extra;
 mod added_combat;
 // CR 508.1 — "can't attack you … during their next turn".
 mod attack_ban;
+mod attack_clear;
 // CR 508.1c — "only the chosen creatures can attack during that combat".
 mod attack_only_chosen;
 mod activation_x;
@@ -33290,6 +33291,10 @@ impl GameState {
             // An unfilled optional slot 0 holds its place; it has no object
             // to be illegal (`target_hole`).
             Some(t) if crate::game::target_hole::is_hole(t) => Some(t.clone()),
+            // Nor is "that player", gone or not (`that_player`).
+            Some(t) if gone & new_object::BOUND != 0 && matches!(t, Target::Player(p) if !self.players[*p].is_alive()) => {
+                Some(t.clone())
+            }
             // The chosen mode's filter (CR 700.2a): a later mode's target
             // checked against mode 0's filter fizzled every such trigger.
             Some(t) => match effect.target_filter_for_slot_in_mode(0, Some(mode)).map(|f| {

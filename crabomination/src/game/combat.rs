@@ -6400,6 +6400,8 @@ impl GameState {
     ) -> u32 {
         use crate::game::effects::EntityRef;
         match target {
+            // CR 800.4e — a player who has left the game is assigned none.
+            AttackTarget::Player(p) if self.players[p].left_game => 0,
             AttackTarget::Player(p) => {
                 // CR 615 — Glacial-Chasm-style blanket prevention soaks the whole
                 // combat hit before any shield is consumed.
