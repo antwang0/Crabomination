@@ -2084,6 +2084,11 @@ Pod seeds 33880-33919; tests `recent_b::alchemy_{k,l,m}`. All 154 cards `scripts
 - ✅ **Where a hand's cards came from** (`game/hand_watch.rs`): off until a card asks (`Effect::WatchHandArrivals`), then a comparison of hands and libraries at each dispatch, which no path into a hand can miss.
 - ✅ "Chosen during your last combat" (`Effect::ChooseModeNotLastCombat`, `unchosen_mode.rs`), "the next [filter] spell costs less / more" past the turn (`Player::next_spell_costs`), behold and forage as optional costs, blight X, covercast, abilities that work in exile (`EventScope::WhileExiled` with `YouAttack`) or as a card leaves a graveyard, a drafted planeswalker (`Effect::ForgePlaneswalker`), an emblem with an activated ability (`StaticEffect::EmblemHasAbility`, a card in the command zone).
 - ✅ Cost statics on an emblem (`ColoredSpellTax`, `ColoredCostReduction`, `GrantWarpToHandCards`) are read.
+- ✅ **CR 701.21a: a permanent tapped to pay for something became tapped.** Tap-another and tap-N costs, conspire, harmonize, flashback, tapping an ally to attack or block, Station helpers, the pack fight and a regeneration's tap were silent; all go through `GameState::tap_as_cost`. {Q} announces its untap.
+- ✅ **CR 614.6: surveil, dredge, a declined madness card (CR 702.35b), Petra Sphinx's miss and the like went into the graveyard raw**, past Rest in Peace: `route_to_graveyard`, and `bin_off_library` for a card lifted off a library.
+- ✅ **CR 502.3: an added beginning phase's untap step** had a loop of its own: no locks, no caps, no "becomes untapped". It is `untap_permanents` now, and CR 302.6 still holds.
+- ✅ **Counters taken off or put on without a word**: shield, stun, a move, an SBA cap, Tidus's shed; lore counters, a doubled poison total, Ormos. A cost or turn-based action queues its event on `scratch.pending_cost_events`.
+- 💡 The census that found these is ten lines: every `.tapped = true` / `.remove_counters(` / `send_to_graveyard(` with no event or funnel within 20 lines.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-seventeenth, `01WRuXc44T` routine) — specialize, heist, prismatic, incorporate; ~265 more of Arena's cards
 
