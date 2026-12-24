@@ -72,30 +72,31 @@ fn pyroblast_counters_a_blue_spell() {
     use crabomination::game::types::Target;
     let mut g = two_player_game();
     // Opp casts a blue spell.
-    let cancel = g.add_card_to_hand(1, catalog::cancel());
-    g.players[1].mana_pool.add(Color::Blue, 2);
-    g.players[1].mana_pool.add_colorless(1);
+    g.add_card_to_library(1, catalog::island());
+    let opt = g.add_card_to_hand(1, catalog::opt());
+    g.players[1].mana_pool.add(Color::Blue, 1);
     g.priority.player_with_priority = 1;
     g.perform_action(GameAction::CastSpell {
-        card_id: cancel, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: opt, target: None, additional_targets: vec![], mode: None, x_value: None,
     })
-    .expect("Cancel castable for {1}{U}{U}");
-    // Now controller of Pyroblast (P0) counters the Cancel on the stack.
+    .expect("Opt castable for {U}");
+    // Now controller of Pyroblast (P0) counters the Opt on the stack.
     let pyro = g.add_card_to_hand(0, catalog::pyroblast());
     g.players[0].mana_pool.add(Color::Red, 1);
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::CastSpell {
         card_id: pyro,
-        target: Some(Target::Permanent(cancel)),
+        target: Some(Target::Permanent(opt)),
         additional_targets: vec![],
         mode: Some(0),
         x_value: None,
     })
-    .expect("Pyroblast castable for {R}, targeting Cancel");
+    .expect("Pyroblast castable for {R}, targeting Opt");
     drain_stack(&mut g);
-    // Cancel should have been countered to graveyard.
-    assert!(g.players[1].graveyard.iter().any(|c| c.id == cancel),
-        "Cancel was countered by Pyroblast");
+    // Opt should have been countered to graveyard.
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == opt),
+        "Opt was countered by Pyroblast");
+    assert!(g.players[1].hand.is_empty(), "and drew nothing");
 }
 
 #[test]
@@ -129,28 +130,29 @@ fn pyroblast_rejects_non_blue_spell_target() {
 fn red_elemental_blast_counters_a_blue_spell() {
     use crabomination::game::types::Target;
     let mut g = two_player_game();
-    let cancel = g.add_card_to_hand(1, catalog::cancel());
-    g.players[1].mana_pool.add(Color::Blue, 2);
-    g.players[1].mana_pool.add_colorless(1);
+    g.add_card_to_library(1, catalog::island());
+    let opt = g.add_card_to_hand(1, catalog::opt());
+    g.players[1].mana_pool.add(Color::Blue, 1);
     g.priority.player_with_priority = 1;
     g.perform_action(GameAction::CastSpell {
-        card_id: cancel, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: opt, target: None, additional_targets: vec![], mode: None, x_value: None,
     })
-    .expect("Cancel castable");
+    .expect("Opt castable");
     let reb = g.add_card_to_hand(0, catalog::red_elemental_blast());
     g.players[0].mana_pool.add(Color::Red, 1);
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::CastSpell {
         card_id: reb,
-        target: Some(Target::Permanent(cancel)),
+        target: Some(Target::Permanent(opt)),
         additional_targets: vec![],
         mode: Some(0),
         x_value: None,
     })
-    .expect("REB castable, targeting Cancel");
+    .expect("REB castable, targeting Opt");
     drain_stack(&mut g);
-    assert!(g.players[1].graveyard.iter().any(|c| c.id == cancel),
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == opt),
         "REB countered the blue spell");
+    assert!(g.players[1].hand.is_empty(), "and drew nothing");
 }
 
 #[test]
