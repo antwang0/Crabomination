@@ -309,14 +309,14 @@ fn emperor_of_bones_borrows_what_it_exiled() {
 fn kaya_orzhov_usurper_gains_for_an_exiled_creature() {
     let mut g = pod(2);
     let kaya = ready(&mut g, 0, catalog::kaya_orzhov_usurper());
-    g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let life = g.players[0].life;
-    loyalty(&mut g, kaya, 0, None);
+    loyalty(&mut g, kaya, 0, Some(Target::Permanent(bear)));
     assert_eq!(g.players[1].graveyard.len(), 0);
     assert_eq!(g.players[0].life, life + 2);
-    g.add_card_to_graveyard(1, catalog::island());
+    let island = g.add_card_to_graveyard(1, catalog::island());
     g.battlefield_find_mut(kaya).unwrap().loyalty_uses_this_turn = 0;
-    loyalty(&mut g, kaya, 0, None);
+    loyalty(&mut g, kaya, 0, Some(Target::Permanent(island)));
     assert_eq!(g.players[0].life, life + 2, "a land gains nothing");
 }
 
