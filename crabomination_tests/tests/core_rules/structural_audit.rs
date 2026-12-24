@@ -803,6 +803,9 @@ fn no_shipped_card_nests_two_answer_log_arms() {
                             hits.push(format!("{o} > {k}"));
                         }
                         walk(inner, Some(k), hits);
+                    } else if k == "ReflexiveTrigger" {
+                        // CR 603.7 — a resolution, and a log, of its own.
+                        walk(inner, None, hits);
                     } else {
                         walk(inner, outer, hits);
                     }
@@ -845,6 +848,8 @@ fn no_shipped_card_nests_two_answer_log_arms() {
     const KNOWN: &[&str] = &[
         "Emberwilde Djinn: MayPayBy > MayPayLife",
         "Giant Albatross: MayPay > DestroyEachUnlessPaysLife",
+        // Rottenmouth Viper's shape, the life loss its last `else_`.
+        "Hag of Ceaseless Torment: MaySacrifice > MayDiscard",
         // "Unless they pay {B} or {3}": the outer tax clears the log on every
         // path before its `then`, and the inner tax is that `then`'s last act.
         "Lim-Dûl's Hex: UnlessPlayerPays > UnlessPlayerPays",
@@ -2545,7 +2550,8 @@ fn regex_lite_plays_a_land(text: &str) -> bool {
 /// Cannon's token, Dragon Mask's creature, Planeswalker's Mischief's card and
 /// Dawn of the Dead's creature were never touched. Resolve the object now
 /// (`ExileAtNextEndStep { what }` and kin, `DelayUntilWithCapture`). Allowed:
-/// a body that moves something first and then reads its own move. The same
+/// a body that moves something first and then reads its own move (said by its
+/// `ClearLastMoved`, or listed). The same
 /// for `block_map` reads in an end-step body (Tangle Asp). Bug fix.
 #[test]
 fn no_delayed_body_reads_last_moved_from_its_scheduling_resolution() {
@@ -2562,7 +2568,8 @@ fn no_delayed_body_reads_last_moved_from_its_scheduling_resolution() {
                         // Combat partners are gone by the end step too (Tangle Asp).
                         let combat = k == "AtNextEndStep"
                             && (b.contains("\"BlockedAttacker\"") || b.contains("\"BlockingCreatures\""));
-                        if b.contains("\"LastMoved\"") || combat {
+                        let own_move = b.contains("\"ClearLastMoved\"");
+                        if b.contains("\"LastMoved\"") && !own_move || combat {
                             *hit = true;
                         }
                     }

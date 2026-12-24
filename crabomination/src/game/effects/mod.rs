@@ -16264,6 +16264,14 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ExileIfWouldDieThisTurnLinked { what } => {
+                if let Some(src) = ctx.source {
+                    let ids = self.selected_cards(what, ctx);
+                    self.turn.dies_exiled_with.extend(ids.into_iter().map(|id| (id, src)));
+                }
+                self.run_effect(&Effect::ExileIfWouldDieThisTurn { what: what.clone() }, ctx, events)
+            }
+
             Effect::GrantMiracle { what, .. } | Effect::GrantMiracleReduced { what, .. } => {
                 // Stamp an until-end-of-turn may-play permission plus the
                 // miracle alt-cost on each resolved card, so the controller
@@ -20517,7 +20525,8 @@ impl GameState {
                         if let StackItem::Spell { card, .. } = it
                             && card.id == cid
                         {
-                            card.definition_make_mut().triggered_abilities.push((**trigger).clone());
+                            // CR 400.7 — gone with the permanent the spell becomes.
+                            card.bake_grant().triggered_abilities.push((**trigger).clone());
                         }
                     }
                 }
@@ -29645,6 +29654,35 @@ impl GameState {
                 }
                 let body = Box::new(Effect::DiscardThese { what: Selector::ExactObjects(ids), exile: *exile });
                 self.run_effect(&Effect::DelayUntil { kind: *kind, body }, ctx, events)
+            }
+            Effect::Specialize { into, quiet } => {
+                self.specialize(into, *quiet, ctx, events);
+                Ok(())
+            }
+            Effect::SeekPrevalentType => {
+                if let Some(t) = self.most_prevalent_type(ctx.controller) {
+                    let filter = SelectionRequirement::Creature.and(SelectionRequirement::HasCreatureType(t));
+                    let to = crate::effect::ZoneDest::Hand(PlayerRef::You);
+                    self.seek(&PlayerRef::You, &filter, &crate::effect::Value::ONE, &to, ctx, events);
+                }
+                Ok(())
+            }
+            Effect::NotePrevalentTypes { who, protect } => {
+                self.note_prevalent_types(who, *protect, ctx);
+                Ok(())
+            }
+            Effect::Heist { who } => self.heist(who, ctx, events),
+            Effect::HeistTake { what } => {
+                self.heist_take(what, ctx, events);
+                Ok(())
+            }
+            Effect::SeekAmongTop { filter, count, depth } => {
+                self.seek_among_top(filter, count, *depth, ctx, events);
+                Ok(())
+            }
+            Effect::GetBoonNoting { noted, trigger } => {
+                self.get_boon_noting(noted, trigger, ctx);
+                Ok(())
             }
             Effect::DoubleTeam => {
                 self.double_team(ctx, events);

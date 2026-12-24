@@ -2943,6 +2943,10 @@ fn ability_effect_text(effect: &Effect) -> String {
     {
         return label;
     }
+    // Five abilities that differ only in the face.
+    if let Effect::Specialize { into, .. } = effect {
+        return format!("Specialize: {into}");
+    }
     let curated = ability_effect_label(effect);
     if !label_is_contentless(curated) {
         return specialise_target_noun(curated, effect)
@@ -3114,7 +3118,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::ChooseNewTargetsForSpell { .. } | Effect::ChooseNewTargetsForAnyNumber => "Choose new targets",
         Effect::GainControlOfSpell { .. } => "Gain control of spell",
         Effect::GainControl { .. } => "Gain control",
-        Effect::ExileIfWouldDieThisTurn { .. } => "Exile if it would die",
+        Effect::ExileIfWouldDieThisTurn { .. } | Effect::ExileIfWouldDieThisTurnLinked { .. } => "Exile if it would die",
         Effect::ExileIfLeavesBattlefield { .. } => "Exile if it would leave",
         Effect::ExileLinkedTo { .. } => "Exile, linked",
         Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. } => "Choose modes",

@@ -6168,6 +6168,7 @@ impl GameState {
         // Close the "if it would die this turn, exile it instead" window
         // (Wilt in the Heat).
         clear_turn!(self.dies_to_exile_eot);
+        clear_turn!(self.dies_exiled_with);
         clear_turn!(self.turned_face_up_this_turn);
         clear_turn!(self.fought_this_turn);
         clear_turn!(self.exhaust_activators_this_turn);
@@ -9875,6 +9876,11 @@ impl GameState {
             // EOE Void — a nonland permanent left the battlefield this turn.
             if !card.definition.is_land() {
                 self.nonland_permanent_left_bf_this_turn = true;
+            }
+            if resolved == crate::card::Zone::Exile
+                && let Some(&(_, src)) = self.turn.dies_exiled_with.iter().find(|(c, _)| *c == id)
+            {
+                card.exiled_with = Some(src);
             }
             // Stamp `exiled_with` so the static's controller can recur the
             // card later (Gisa, Glorious Resurrector's upkeep mass-reanimate).

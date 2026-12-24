@@ -36,6 +36,7 @@ PLAYER_TARGET = re.compile(
 
 # Reviewed and left as an object target, with the reason.
 REVIEWED = {
+    "Juggernaut Peddler": "helper",
     # `planeswalkers_enchantment` (pls2.rs) targets the opponent for all three.
     "Planeswalker's Favor": "helper", "Planeswalker's Mirth": "helper", "Planeswalker's Scorn": "helper",
     "Lonis, Cryptozoologist": "OpponentRevealsPickToBattlefield: IMPLICIT_OPPONENT_TARGET",

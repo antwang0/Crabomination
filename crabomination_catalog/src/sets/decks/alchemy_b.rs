@@ -24,20 +24,6 @@ use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, SpendRestriction, b, cost, g, generic, hybrid, r, u, w, x};
 use crate::sets::enters_tapped;
 
-fn legend(d: CardDefinition) -> CardDefinition {
-    CardDefinition { supertypes: vec![Supertype::Legendary], ..d }
-}
-
-fn once_each_turn(mut t: TriggeredAbility) -> TriggeredAbility {
-    t.event.once_per_turn = true;
-    t
-}
-
-fn once_per_batch(mut t: TriggeredAbility) -> TriggeredAbility {
-    t.event.once_per_batch = true;
-    t
-}
-
 /// "This ability triggers only once."
 fn only_once(mut t: TriggeredAbility) -> TriggeredAbility {
     let fresh = || not(Predicate::SourceTriggeredOnce);
@@ -49,36 +35,8 @@ fn only_once(mut t: TriggeredAbility) -> TriggeredAbility {
     t
 }
 
-fn enters_yours(filter: R, effect: Effect) -> TriggeredAbility {
-    filtered(on(EventKind::EntersBattlefield, EventScope::YourControl, effect), subject(filter))
-}
-
 fn second_main(cond: Predicate, effect: Effect) -> TriggeredAbility {
     on(EventKind::StepBegins(TurnStep::PostCombatMain), EventScope::YourControl, when(cond, effect))
-}
-
-fn begin_combat(effect: Effect) -> TriggeredAbility {
-    on(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl, effect)
-}
-
-fn draft(names: &[&str], to: ZoneDest) -> Effect {
-    conjures(Conjured::Draft(book(names)), n(1), to)
-}
-
-fn draft_to_hand(names: &[&str]) -> Effect {
-    draft(names, to_your_hand())
-}
-
-/// "Until end of turn, you may [cast / play] that card", at its cost.
-fn playable(duration: MayPlayDuration, free: bool) -> Effect {
-    Effect::GrantMayPlay {
-        what: Selector::LastMoved,
-        duration,
-        to_owner: false,
-        exile_after: false,
-        pay_own_cost: !free,
-        any_color: false,
-    }
 }
 
 fn crews_better() -> crate::card::StaticAbility {
@@ -1997,25 +1955,6 @@ pub fn march_toward_perfection() -> CardDefinition {
     )
 }
 
-/// "You get a one-time boon with [trigger]."
-fn boon(trigger: TriggeredAbility) -> Effect {
-    boons(1, trigger)
-}
-
-fn boons(uses: u32, trigger: TriggeredAbility) -> Effect {
-    Effect::GetBoon { uses, trigger: Box::new(trigger) }
-}
-
-/// "that creature enters with an additional +1/+1 counter[, and these] on it", of the spell just cast.
-fn enters_with(keywords: &[Keyword]) -> Effect {
-    let what = || Selector::TriggerSource;
-    let plus = Effect::SpellEntersWithCounters { what: what(), kind: CounterType::PlusOnePlusOne, amount: n(1) };
-    let keyworded = keywords
-        .iter()
-        .map(|k| Effect::SpellEntersWithKeywordCounter { what: what(), keyword: k.clone() });
-    seq(std::iter::once(plus).chain(keyworded).collect())
-}
-
 /// Tenacious Pup — {G} 1/2. Enters: gain 1 life, and a one-time boon: your next creature enters with a +1/+1, a trample
 /// and a vigilance counter.
 pub fn tenacious_pup() -> CardDefinition {
@@ -2152,10 +2091,6 @@ pub fn rothga_bonded_engulfer() -> CardDefinition {
 
 // ── Intensity ───────────────────────────────────────────────────────────────
 
-fn intensify(what: Selector, by: Value) -> Effect {
-    perpetually(what, Perpetual { intensify: Some(by), ..Default::default() })
-}
-
 /// A Chorus: its effect, then "all Chorus cards you own intensify".
 fn chorus(name: &'static str, mana: ManaCost, kind: CardType, starting: u32, effect: Effect) -> CardDefinition {
     let all = R::HasSpellSubtype(crate::card::SpellSubtype::Chorus);
@@ -2164,6 +2099,17 @@ fn chorus(name: &'static str, mana: ManaCost, kind: CardType, starting: u32, eff
         subtypes: Subtypes { spell_subtypes: vec![crate::card::SpellSubtype::Chorus], ..Default::default() },
         ..card(name, mana, kind, seq(vec![effect, intensify(Selector::CardsYouOwn(all), n(1))]))
     }
+}
+
+/// Legion's Chant — {2}{W} Sorcery — Chorus, intensity 3. Creature cards of total mana value up to its intensity return from
+/// your graveyard.
+pub fn legions_chant() -> CardDefinition {
+    let muster = Effect::ReturnGraveyardCreaturesUpToTotalManaValue {
+        max_total: Value::SourceIntensity,
+        max_count: n(99),
+        counters: 0,
+    };
+    chorus("Legion's Chant", cost(&[generic(2), w()]), CardType::Sorcery, 3, muster)
 }
 
 /// Hymn to the Ages — {1}{U} Instant, Chorus. Starting intensity 1. Draw that many cards.

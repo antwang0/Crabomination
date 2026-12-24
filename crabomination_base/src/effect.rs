@@ -779,6 +779,9 @@ pub enum Value {
     LifeGainedThisTurn(PlayerRef),
     /// Arena's intensity of the source, a resolving spell included.
     SourceIntensity,
+    /// Spells `PlayerRef` has cast this game that weren't from their starting
+    /// deck (Echogoyfs).
+    SpellsCastFromOutsideDeck(PlayerRef),
     /// CR 700.2 — the dilemmas `who` faced this turn (mode choices for a spell
     /// or ability; `Player.dilemmas_faced_this_turn`). The Caretaker.
     DilemmasFacedThisTurn(PlayerRef),
@@ -2118,6 +2121,11 @@ pub enum Predicate {
     /// CR 103.1 — `who` took the first turn of the game (Radiant Smite's "if
     /// you weren't the starting player").
     WasStartingPlayer { who: PlayerRef },
+    /// Arena's actualize: the triggering spell isn't from the starting deck of
+    /// the player casting it.
+    CastSpellNotFromStartingDeck,
+    /// CR 702.183 — the triggering spell is an Omen spell.
+    CastSpellIsOmen,
     /// CR 500.7 — the controller has begun an extra turn this game (H.M.S.
     /// Bounty's "haven't begun an extra turn this game", negated). Backed by
     /// `Player.extra_turns_begun`.
@@ -3808,6 +3816,11 @@ pub enum KeywordAct {
     Conjured,
     /// The actor sought one or more cards (Vexyr); the amount is how many.
     Sought,
+    /// A card specialized (`Effect::Specialize`), wherever it was; it is the
+    /// subject. Heard in the graveyard too.
+    Specialized,
+    /// [`Specialized`](Self::Specialized) from a graveyard (Karlach).
+    SpecializedFromGraveyard,
     /// CR 701.52a — the actor rolled to visit their Attractions; the result is
     /// the amount ("if you roll a 6" — "Lifetime" Pass Holder).
     RolledToVisit,
@@ -3877,6 +3890,25 @@ pub struct Perpetual {
     pub statics: Vec<StaticAbility>,
     /// "intensifies by N".
     pub intensify: Option<Value>,
+    /// "incorporates [cost]": added to its mana cost, and so to its colors.
+    pub incorporate: Option<crate::mana::ManaCost>,
+    /// "its mana cost becomes [cost]".
+    pub mana_cost: Option<crate::mana::ManaCost>,
+    /// "becomes a [types]", in place of its card types.
+    pub only_card_types: Vec<crate::card::CardType>,
+    pub supertypes: Vec<crate::card::Supertype>,
+    pub land_types: Vec<crate::card::LandType>,
+    /// "gains a color it isn't", over the ones it has.
+    pub added_colors: Vec<Color>,
+    /// "You may pay {X} rather than pay this spell's mana cost, where X is its
+    /// mana value" (Sarkhan, Wanderer to Shiv).
+    pub castable_for_mana_value: bool,
+    /// "gains blitz. The blitz cost is equal to its mana cost."
+    pub blitz_for_own_cost: bool,
+    /// "gains 'Evoke—Exile a [color] card from your hand.'"
+    pub evoke_exiling: Option<Color>,
+    /// "Loyalty abilities of this planeswalker cost an additional [+N]".
+    pub loyalty_shift: i32,
 }
 
 impl Perpetual {
@@ -3887,6 +3919,7 @@ impl Perpetual {
         !(shrinks
             || self.loses_abilities
             || self.base_power.is_some()
+            || self.mana_cost.is_some()
             || self.cost_less.as_ref().is_some_and(|v| !up(v))
             || self.keywords.iter().any(|k| !Effect::keyword_is_friendly(k))
             || self.statics.iter().any(|s| {
@@ -6936,9 +6969,31 @@ pub enum Effect {
     /// The owner of the first of `with` seeks `count` cards that share a card
     /// type with it, or that don't (Diviner of Fates, Anguished Recollection).
     SeekByCardType { with: Selector, count: Value, shares: bool },
+    /// Seek among the top `depth` cards only, then shuffle (Trove Mage).
+    SeekAmongTop { filter: SelectionRequirement, count: Value, depth: usize },
+    /// Seek a creature card of the most prevalent creature type in your
+    /// library (Faceless Agent).
+    SeekPrevalentType,
+    /// "Note the most prevalent creature type in [their] library", each of
+    /// `who`'s: the first is the source's chosen type (Favored Enemy); with
+    /// `protect` it has protection from each (Banescale Serpent).
+    NotePrevalentTypes { who: PlayerRef, protect: bool },
+    /// Arena's specialize: the source perpetually becomes the face named
+    /// `into`, on the battlefield or in its owner's graveyard. `quiet`: it
+    /// unspecializes (Lukamina), and nothing hears it.
+    Specialize { into: String, #[serde(default)] quiet: bool },
+    /// Arena's heist: look at three random nonland cards of `who`'s library
+    /// and exile one face down; you may cast it while it's exiled, with mana of
+    /// any type.
+    Heist { who: PlayerRef },
+    /// What [`Heist`](Self::Heist) picked.
+    HeistTake { what: Selector },
     /// "You get a one-time boon with '[trigger]'": an emblem that lasts for
     /// `uses` of its triggers.
     GetBoon { uses: u32, trigger: Box<TriggeredAbility> },
+    /// [`GetBoon`](Self::GetBoon) with a number noted now, the trigger's X
+    /// (Mephit's Enthusiasm).
+    GetBoonNoting { noted: Value, trigger: Box<TriggeredAbility> },
     /// "[That creature] enters with an additional [keyword] counter on it", of
     /// a spell on the stack.
     SpellEntersWithKeywordCounter { what: Selector, keyword: crate::card::Keyword },
@@ -7269,6 +7324,8 @@ pub enum Effect {
     /// replacement (finality-counter shape), so later deaths that turn are caught
     /// too. Wilt in the Heat.
     ExileIfWouldDieThisTurn { what: Selector },
+    /// The same, exiled "with" the source (Gut's faces copy it).
+    ExileIfWouldDieThisTurnLinked { what: Selector },
     /// CR 614 — Cosmic Intervention: this turn your dying permanents (later
     /// arrivals included) are exiled instead, recorded against the source for
     /// [`Effect::ReturnCardsExiledInsteadBySource`].

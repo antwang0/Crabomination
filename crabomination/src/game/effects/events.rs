@@ -107,6 +107,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::AttractionOpened { .. }
         | E::PrizeClaimed { .. }
         | E::Sought { .. }
+        | E::Specialized { .. }
         | E::Conjured { .. }
         | E::DidAtRandom { .. }
         | E::Clashed { .. }
@@ -340,6 +341,8 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::Sought, GameEvent::Sought { .. }) => true,
+        (A::Specialized, GameEvent::Specialized { .. }) => true,
+        (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,
         (A::Conjured, GameEvent::Conjured { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
         (A::Clashed, GameEvent::Clashed { .. }) => true,
@@ -799,6 +802,10 @@ pub(crate) fn is_graveyard_self_source_kind(kind: &EventKind) -> bool {
             | EventKind::OpponentCausedYouToDiscard
             // "When this is put into a graveyard from anywhere" (Emrakul).
             | EventKind::PutIntoGraveyard
+            // Karlach, Raging Tiefling's faces.
+            | EventKind::Performed(
+                crate::effect::KeywordAct::Specialized | crate::effect::KeywordAct::SpecializedFromGraveyard
+            )
     )
 }
 
@@ -1155,6 +1162,14 @@ fn event_matches_spec_rest(
             // in the merged pile) is the merged host.
             event,
             GameEvent::Mutated { card_id } if *card_id == source.id
+        ) || matches!(
+            // "When this [specializes / enlists / exploits / becomes renowned]."
+            event,
+            GameEvent::Specialized { card_id, .. }
+                | GameEvent::Enlisted { card_id, .. }
+                | GameEvent::Exploited { card_id, .. }
+                | GameEvent::BecameRenowned { card_id, .. }
+                if *card_id == source.id
         ) || matches!(
             // CR 708.8 — "When this is turned face up." Source must equal
             // the flipped permanent.
@@ -1685,6 +1700,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::Exploited { controller: player, .. }
         | GameEvent::Enlisted { controller: player, .. }
         | GameEvent::BecameRenowned { controller: player, .. }
+        | GameEvent::Specialized { controller: player, .. }
         | GameEvent::LifeLost { player, .. }
         | GameEvent::LifeLostToOwnEffect { player, .. }
         | GameEvent::PaidLife { player, .. }
@@ -1791,7 +1807,8 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         GameEvent::CreatureFought { card_id, .. }
         | GameEvent::Exploited { card_id, .. }
         | GameEvent::Enlisted { card_id, .. }
-        | GameEvent::BecameRenowned { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
+        | GameEvent::BecameRenowned { card_id, .. }
+        | GameEvent::Specialized { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
         GameEvent::CreatureDied { card_id } => Some(EntityRef::Card(*card_id)),
         GameEvent::PermanentExiled { card_id } => Some(EntityRef::Card(*card_id)),
         GameEvent::CardExiledFrom { card_id, .. } => Some(EntityRef::Card(*card_id)),
@@ -2284,6 +2301,7 @@ mod tests {
             E::Exploited { card_id: c, controller: 0, power: 0, human: false, token: false },
             E::Enlisted { card_id: c, controller: 0 },
             E::BecameRenowned { card_id: c, controller: 0 },
+            E::Specialized { card_id: c, controller: 0, from_graveyard: true },
             E::EvidenceCollected { player: 0 },
             E::GiftGiven { player: 0 },
             E::ClassLevelReached { source: c, player: 0, level: 2 },
@@ -2470,6 +2488,8 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::Sought),
+            K::Performed(crate::effect::KeywordAct::Specialized),
+            K::Performed(crate::effect::KeywordAct::SpecializedFromGraveyard),
             K::Performed(crate::effect::KeywordAct::Conjured),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),
             K::Performed(crate::effect::KeywordAct::Clashed),

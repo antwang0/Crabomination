@@ -165,6 +165,7 @@ impl GameState {
         t.counter_put_this_turn.retain(|(c, _)| *c != id);
         t.adapt_waivers.retain(|c| *c != id);
         t.dies_to_exile_eot.remove(&id);
+        t.dies_exiled_with.retain(|(c, _)| *c != id);
         t.cant_block_this_turn.retain(|c| *c != id);
         t.turned_face_up_this_turn.remove(&id);
         t.fought_this_turn.remove(&id);

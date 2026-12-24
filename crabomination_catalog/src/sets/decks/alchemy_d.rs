@@ -8,7 +8,7 @@ use super::cmdr_kit::{
 };
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType as C, EventKind, EventScope, Keyword, LandType,
-    PlaneswalkerSubtype, Predicate, SelectionRequirement as R, Subtypes, Supertype, TriggeredAbility, Zone,
+    PlaneswalkerSubtype, Predicate, SelectionRequirement as R, Subtypes, TriggeredAbility, Zone,
 };
 use crate::effect::shortcut::{choose_one_then, chosen_one, etb, on_attack, on_dies};
 use crate::effect::{
@@ -16,15 +16,6 @@ use crate::effect::{
 };
 use crate::game::types::TurnStep;
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
-
-fn legend(d: CardDefinition) -> CardDefinition {
-    CardDefinition { supertypes: vec![Supertype::Legendary], ..d }
-}
-
-fn once_each_turn(mut t: TriggeredAbility) -> TriggeredAbility {
-    t.event.once_per_turn = true;
-    t
-}
 
 fn second_main(effect: Effect) -> TriggeredAbility {
     on(EventKind::StepBegins(TurnStep::PostCombatMain), EventScope::YourControl, effect)

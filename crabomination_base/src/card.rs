@@ -2440,10 +2440,10 @@ pub enum Keyword {
     /// includes *none* of the listed colors. `HexproofExceptColors(vec![Green])`
     /// = hexproof from nongreen opponents.
     HexproofExceptColors(Vec<Color>),
-    /// CR 702.11d — "hexproof from artifacts, creatures, and enchantments"
-    /// (Nevinyrral, Urborg Tyrant): an opponent's artifact, creature or
-    /// enchantment spell, or an ability whose source is one, can't target it.
-    HexproofFromArtifactsCreaturesEnchantments,
+    /// CR 702.11f — "hexproof from [card types]": can't be the target of an
+    /// opponent's spell or ability whose source has one of them (Nevinyrral,
+    /// Urborg Tyrant; Eradicator Valkyrie; Jaheira).
+    HexproofFromCardTypes(Vec<CardType>),
     /// CR 702.11d — "hexproof from [quality]" specialized to abilities: can't
     /// be the target of activated or triggered abilities opponents control
     /// (still targetable by spells). Volatile Stormdrake.
@@ -2451,10 +2451,6 @@ pub enum Keyword {
     /// CR 702.11d — "hexproof from instants" (Elenda, Saint of Dusk): an
     /// opponent's instant spell can't target it.
     HexproofFromInstants,
-    /// CR 702.11d — "hexproof from planeswalkers" (Eradicator Valkyrie): an
-    /// opponent's planeswalker spell, or an ability whose source is a
-    /// planeswalker (a loyalty ability), can't target it.
-    HexproofFromPlaneswalkers,
     Shroud,
     CantBeCountered,
     /// CR 117.x — "If X is N or more, this spell can't be countered."
@@ -2546,6 +2542,9 @@ pub enum Keyword {
     /// this spell's generic cost (`game/assist.rs`; headless assisters pay
     /// for a teammate, or {1} for an opponent's reward).
     Assist,
+    /// Arena's prismatic: you may spend mana as though it were mana of any
+    /// color to cast this spell (`CardDefinition::spell_kind`).
+    Prismatic,
     Convoke,
     /// CR 702.126 — Improvise: artifacts you control can help cast this
     /// spell (each tapped artifact pays {1}). Rides the Convoke cast path
@@ -6240,6 +6239,14 @@ pub struct CardDefinition {
     /// change went on over. The changes aren't copiable values either.
     #[serde(default, with = "crate::def_wire::opt")]
     pub unmodified: Option<Arc<CardDefinition>>,
+    /// The perpetual changes in it, their values fixed: what a card that
+    /// specializes carries over.
+    #[serde(default)]
+    pub perpetual_changes: Vec<crate::effect::Perpetual>,
+    /// A face a card specializes into (`Effect::Specialize`), never a card in
+    /// a deck.
+    #[serde(default)]
+    pub specialized: bool,
     /// Arena's intensity: the printed starting intensity, then what it has
     /// intensified to ("intensify" is a perpetual change).
     #[serde(default)]
@@ -9484,7 +9491,7 @@ impl CardDefinition {
             class_level: false,
             power_up: false,
             from_hand: false,
-            any_color: false,
+            any_color: self.keywords.has_kw(&Keyword::Prismatic),
             lesson: self.subtypes.spell_subtypes.contains(&crate::card::SpellSubtype::Lesson),
             kicked: false,
             shrine: self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Shrine),

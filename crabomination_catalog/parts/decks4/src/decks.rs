@@ -1674,3 +1674,21 @@ pub use alchemy_c::*;
 #[path = "../../../src/sets/decks/alchemy_d.rs"]
 mod alchemy_d;
 pub use alchemy_d::*;
+#[path = "../../../src/sets/decks/alchemy_e.rs"]
+mod alchemy_e;
+pub use alchemy_e::*;
+#[path = "../../../src/sets/decks/alchemy_f.rs"]
+mod alchemy_f;
+pub use alchemy_f::*;
+#[path = "../../../src/sets/decks/alchemy_g.rs"]
+mod alchemy_g;
+pub use alchemy_g::*;
+#[path = "../../../src/sets/decks/alchemy_h.rs"]
+mod alchemy_h;
+pub use alchemy_h::*;
+#[path = "../../../src/sets/decks/alchemy_i.rs"]
+mod alchemy_i;
+pub use alchemy_i::*;
+#[path = "../../../src/sets/decks/alchemy_j.rs"]
+mod alchemy_j;
+pub use alchemy_j::*;

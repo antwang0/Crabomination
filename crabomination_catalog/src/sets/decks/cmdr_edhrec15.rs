@@ -3243,7 +3243,7 @@ pub fn grafted_butcher() -> CardDefinition {
 /// to destroy all artifacts, creatures and enchantments.
 pub fn nevinyrral_urborg_tyrant() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::HexproofFromArtifactsCreaturesEnchantments],
+        keywords: vec![Keyword::HexproofFromCardTypes(vec![CardType::Artifact, CardType::Creature, CardType::Enchantment])],
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 make(

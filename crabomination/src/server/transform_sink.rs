@@ -324,3 +324,44 @@ mod tests {
         assert!(matches!(a, GameAction::ActivateAbility { card_id, ability_index: 1, .. } if card_id == sunbird));
     }
 }
+
+/// Arena's specialize, from the battlefield or (Karlach) the graveyard: the
+/// face whose discard gives up the cheapest card. Gated by an ability no paper
+/// card has, so no paper game asks.
+pub(super) fn pick_specialize(state: &GameState, seat: usize) -> Option<GameAction> {
+    let mine = state.battlefield.iter().filter(|c| c.controller == seat).map(|c| (c, false));
+    let buried = state.players[seat].graveyard.iter().map(|c| (c, true));
+    let mut best: Option<(u32, GameAction)> = None;
+    for (card, in_graveyard) in mine.chain(buried) {
+        for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
+            if ab.from_graveyard != in_graveyard || !matches!(ab.effect, Effect::Specialize { quiet: false, .. }) {
+                continue;
+            }
+            let Some((fodder, _)) = &ab.discard_cost else { continue };
+            let Some(price) = state.players[seat]
+                .hand
+                .iter()
+                .filter(|c| state.evaluate_requirement_on_card(fodder, c, seat))
+                .map(|c| c.definition.cost.cmc())
+                .min()
+            else {
+                continue;
+            };
+            if best.as_ref().is_some_and(|(p, _)| *p <= price) {
+                continue;
+            }
+            let action = GameAction::ActivateAbility {
+                card_id: card.id,
+                ability_index: idx,
+                target: None,
+                additional_targets: Vec::new(),
+                x_value: None,
+                mode: None,
+            };
+            if state.would_accept(action.clone()) {
+                best = Some((price, action));
+            }
+        }
+    }
+    best.map(|(_, action)| action)
+}

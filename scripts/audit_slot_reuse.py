@@ -59,6 +59,8 @@ def main():
         name, where, dbg = line.rstrip("\n").split("\t", 2)
         # A nested token / granted ability has slots of its own.
         dbg = re.sub(r"definition: [^\t]*", "", dbg) if "CreateToken" in dbg else dbg
+        # So has the trigger of a boon (Molten Impact).
+        dbg = dbg.split("GetBoon")[0]
         f0 = set(slot_filters(dbg, 0))
         if len(f0) < 2 or re.search(r"slot: [1-9]|Target\([1-9]\)|ApplyToTargets|additional|ChooseMode|ChooseN|ChooseUnchosenMode|ChooseUpToN|Spree|Escalate|Entwine|Kicked|ReflexiveTrigger|Reflexive \{|GrantActivated|GrantTriggered|GainActivatedAbility|GainTriggeredAbility|CreateToken", dbg):
             continue

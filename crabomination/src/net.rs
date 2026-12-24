@@ -3486,6 +3486,8 @@ pub enum GameEventWire {
     Enlisted { card_id: CardId, controller: usize },
     /// Wire mirror of `GameEvent::BecameRenowned` (CR 702.112b).
     BecameRenowned { card_id: CardId, controller: usize },
+    /// Wire mirror of `GameEvent::Specialized`.
+    Specialized { card_id: CardId, controller: usize, from_graveyard: bool },
     /// Wire mirror of `GameEvent::DieResult` (CR 706.2).
     DieResult { player: usize, result: u8 },
     /// Wire mirror of `GameEvent::EvidenceCollected` (CR 701.59).
@@ -3839,6 +3841,11 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::Enlisted { card_id, controller } => {
                 GameEventWire::Enlisted { card_id: *card_id, controller: *controller }
             }
+            GameEvent::Specialized { card_id, controller, from_graveyard } => GameEventWire::Specialized {
+                card_id: *card_id,
+                controller: *controller,
+                from_graveyard: *from_graveyard,
+            },
             GameEvent::BecameRenowned { card_id, controller } => {
                 GameEventWire::BecameRenowned { card_id: *card_id, controller: *controller }
             }
@@ -4268,6 +4275,7 @@ impl GameEventWire {
             E::CreatureFought { card_id, .. } => format!("{} fought", name(*card_id)),
             E::Exploited { card_id, .. } => format!("{} exploited", name(*card_id)),
             E::Enlisted { card_id, .. } => format!("{} enlisted", name(*card_id)),
+            E::Specialized { card_id, .. } => format!("{} specialized", name(*card_id)),
             E::BecameRenowned { card_id, .. } => format!("{} became renowned", name(*card_id)),
             E::DieResult { player, result } => format!("{} rolled a {result}", pn(*player)),
             E::PaidLife { player, amount } => format!("{} pays {amount} life", pn(*player)),

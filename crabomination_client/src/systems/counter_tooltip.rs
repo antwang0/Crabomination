@@ -858,8 +858,8 @@ pub(crate) fn keyword_reminder(kw: &crabomination::card::Keyword) -> Option<&'st
         K::HexproofExceptColors(_) => "Can't be targeted by opponents' spells or abilities unless they include one of the listed colors.",
         K::HexproofFromAbilities => "Can't be the target of activated or triggered abilities opponents control.",
         K::HexproofFromInstants => "Can't be the target of instant spells opponents control.",
-        K::HexproofFromArtifactsCreaturesEnchantments => {
-            "Can't be the target of artifact, creature, or enchantment spells or abilities opponents control."
+        K::HexproofFromCardTypes(_) => {
+            "Can't be the target of spells or abilities opponents control whose source is one of the listed card types."
         }
         K::Shroud => "Can't be the target of any spells or abilities.",
         K::Infect => "Damages creatures with -1/-1 counters and players with poison.",
@@ -1478,7 +1478,11 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
         K::ReplicateEnergy(n) => format!("Replicate—Pay {}", "{E}".repeat(*n as usize)),
         K::HexproofFromAbilities => "Hexproof from abilities".into(),
         K::HexproofFromInstants => "Hexproof from instants".into(),
-        K::HexproofFromArtifactsCreaturesEnchantments => "Hexproof from artifacts, creatures, and enchantments".into(),
+        K::HexproofFromCardTypes(ts) => {
+            let names: Vec<String> = ts.iter().map(|t| format!("{t:?}s").to_lowercase()).collect();
+            format!("Hexproof from {}", names.join(" and "))
+        }
+        K::Prismatic => "Prismatic".into(),
         K::Mayhem(c) => format!("Mayhem {}", c.summary()),
         K::Harmonize(c) => format!("Harmonize {}", c.summary()),
         K::Disturb(c) => format!("Disturb {}", c.summary()),

@@ -262,6 +262,8 @@ pub enum DeckError {
     AnteCardOutsideAnteGame { card_name: &'static str },
     /// One of Arena's own cards in a paper format.
     DigitalOnlyCard { card_name: &'static str },
+    /// A face only specializing reaches (`CardDefinition::specialized`).
+    SpecializedFace { card_name: &'static str },
     /// Sovereign's Realm — "your starting deck can't have basic land cards".
     BasicLandsForbidden { card_name: &'static str },
 }
@@ -277,6 +279,9 @@ impl std::fmt::Display for DeckError {
             }
             DeckError::TooManyCopies { card_name, found, maximum } => {
                 write!(f, "{card_name}: {found} copies, maximum is {maximum}")
+            }
+            DeckError::SpecializedFace { card_name } => {
+                write!(f, "{card_name} is a face, not a card to put in a deck")
             }
             DeckError::DigitalOnlyCard { card_name } => {
                 write!(f, "{card_name} exists only on MTG Arena")
@@ -369,6 +374,9 @@ pub fn validate_deck_refs(deck: &[&CardDefinition], format: Format) -> Result<()
             errors.push(DeckError::TooManyCards { found: count, maximum: max });
         }
 
+    for card in deck.iter().filter(|c| c.specialized) {
+        errors.push(DeckError::SpecializedFace { card_name: card.name });
+    }
     // CR 407.3 — "Remove this card from your deck before playing if you're not
     // playing for ante." No format here is an ante game.
     for card in deck.iter().filter(|c| c.ante_only) {

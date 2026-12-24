@@ -26,8 +26,23 @@ impl GameState {
         let Some(top_id) = self.players[lib].library.first().map(|c| c.id) else {
             return;
         };
-        let mut card = Self::take_card(&mut self.players[lib].library, top_id)
-            .expect("id read off the top of this library just above");
+        self.exile_face_down_granting(top_id, lib, to, spend, cast_only, duration, ctx, events);
+    }
+
+    /// [`Self::exile_top_face_down_granting`] of the library card `top_id`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn exile_face_down_granting(
+        &mut self,
+        top_id: crate::card::CardId,
+        lib: usize,
+        to: usize,
+        spend: ExiledPlaySpend,
+        cast_only: bool,
+        duration: MayPlayDuration,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let Some(mut card) = Self::take_card(&mut self.players[lib].library, top_id) else { return };
         card.exiled_with = ctx.source;
         card.face_down = true;
         card.may_play_until = Some(crate::card::MayPlayPermission {

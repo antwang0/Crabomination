@@ -512,6 +512,22 @@ impl ManaCost {
         ManaCost { symbols }
     }
 
+    /// Both costs together, generic first ("incorporates {R}").
+    pub fn plus(&self, more: &ManaCost) -> ManaCost {
+        let (mut generic, mut rest) = (0, Vec::new());
+        for s in self.symbols.iter().chain(&more.symbols) {
+            match s {
+                ManaSymbol::Generic(n) => generic += n,
+                other => rest.push(*other),
+            }
+        }
+        let x = rest.iter().take_while(|s| **s == ManaSymbol::X).count();
+        if generic > 0 {
+            rest.insert(x, ManaSymbol::Generic(generic));
+        }
+        ManaCost { symbols: rest }
+    }
+
     /// `with_x_value`, but each point of X becomes a coloured pip of `color`
     /// — CR 601.2g's "spend only [colour] mana on X" (Atalya, Samite Master).
     pub fn with_x_value_colored(&self, x_value: u32, color: Color) -> ManaCost {

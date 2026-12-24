@@ -193,3 +193,91 @@ pub(super) const XANDERS_WAKE: &[&str] = &[
     "Hoard Robber", "Malakir Blood-Priest", "Malakir Cullblade", "Morbid Opportunist", "Slaughter Specialist",
     "Tavern Swindler", "Thieves' Guild Enforcer", "Tithebearer Giant", "Vengeful Warchief", "Yuan-Ti Fang-Blade",
 ];
+
+pub(super) const BIND_TO_SECRECY: &[&str] = &[
+    "Corpse Churn", "Corpse Hauler", "Courier Bat", "Durable Coilbug", "Fear of Death", "Gorging Vulture",
+    "Liliana's Elite", "Locked in the Cemetery", "Naga Oracle", "Necrotic Wound", "Obsessive Stitcher",
+    "Reassembling Skeleton", "Strategic Planning", "Unmarked Grave", "Wonder",
+];
+
+pub(super) const OMINOUS_TRAVELER: &[&str] = &[
+    "Archghoul of Thraben", "Bladestitched Skaab", "Champion of the Perished", "Dominating Vampire",
+    "Falkenrath Pit Fighter", "Headless Rider", "Heron-Blessed Geist", "Howlpack Piper", "Patrician Geist",
+    "Shipwreck Sifters", "Steelclad Spirit", "Stromkirk Bloodthief", "Tovolar, Dire Overlord", "Vampire Socialite",
+    "Wolfkin Outcast",
+];
+
+pub(super) const BLOOD_AGE_MUSTER: &[&str] = &[
+    "Blood Age General", "Charging Strifeknight", "Fuming Effigy", "Pillardrop Warden", "Spirit Mascot",
+    "Stonebinder's Familiar", "Stonebound Mentor", "Stone Docent", "Stonerise Spirit", "Summoned Dromedary",
+];
+
+pub(super) const BREAK_EXPECTATIONS: &[&str] = &[
+    "Colossal Plow", "Fifty Feet of Rope", "Gingerbrute", "Leather Armor", "Magistrate's Scepter", "Millstone",
+    "Orazca Relic", "Pyre of Heroes", "Raiders' Karve", "Relic Amulet", "Replicating Ring", "Spiked Pit Trap",
+    "Treasure Chest", "Weapon Rack", "Whirlermaker",
+];
+
+pub(super) const PLANETS: &[&str] = &[
+    "Adagia, Windswept Bastion", "Evendo, Waking Haven", "Kavaron, Memorial World", "Susur Secundi, Void Altar",
+    "Uthros, Titanic Godcore",
+];
+
+pub(super) const DAZZLING_FLAMEWEAVER: &[&str] = &[
+    "Blade Juggler", "Body Count", "Dead Revels", "Drill Bit", "Hackrobat", "Light Up the Stage", "Rafter Demon",
+    "Rix Maadi Reveler", "Skewer the Critics", "Spawn of Mayhem", "Spikewheel Acrobat",
+];
+
+pub(super) const DRAGONWEAVE_TAPESTRY: &[&str] = &[
+    "Disruptive Stormbrood", "Purging Stormbrood", "Runescale Stormbrood", "Twinmaw Stormbrood",
+    "Whirlwing Stormbrood",
+];
+
+pub(super) const GARRUK: &[&str] = &[
+    "Barkhide Troll", "Dawntreader Elk", "Dire Wolf Prowler", "Ferocious Pup", "Mosscoat Goriak", "Murasa Rootgrazer",
+    "Nessian Hornbeetle", "Pestilent Wolf", "Scurrid Colony", "Sylvan Brushstrider", "Territorial Scythecat",
+    "Trufflesnout", "Underdark Basilisk", "Wary Okapi",
+];
+
+pub(super) const SKYWRITER_DJINN: &[&str] = &[
+    "Befuddle", "Bury in Books", "Choking Tethers", "Contentious Plan", "Flood of Recollection", "Ghostform",
+    "Hampering Snare", "Hard Evidence", "Keep Safe", "Majestic Metamorphosis", "See the Truth", "Startle", "Stifle",
+    "Suit Up", "Teferi's Time Twist",
+];
+
+pub(super) const SLAYERS_BOUNTY: &[&str] = &[
+    "Bound in Gold", "Bounty Agent", "Bring to Trial", "Collar the Culprit", "Compulsory Rest", "Expel",
+    "Fairgrounds Warden", "Glass Casket", "Iron Verdict", "Luminous Bonds", "Outflank", "Raise the Alarm",
+    "Reprobation", "Seal Away", "Summary Judgment",
+];
+
+pub(super) const SUPPORT_SKYFORGE: &[&str] = &[
+    "Aethersphere Harvester", "Air Response Unit", "Heart of Kiran", "High-Speed Hoverbike", "Hulldrifter",
+    "Sky Skiff", "Skysovereign, Consul Flagship", "Smuggler's Copter",
+];
+
+pub(super) const TOME_OF_GADWICK: &[&str] = &[
+    "Brainstorm", "Consider", "Obsessive Search", "Opt", "Peek", "Piece It Together", "Ponder", "Preordain",
+    "Quicken", "Serum Visions", "Sleight of Hand", "Thought Scour",
+];
+
+pub(super) const SLIVERS: &[&str] = &[
+    "Belligerent Sliver", "Bladeback Sliver", "Blur Sliver", "Bonescythe Sliver", "Cleaving Sliver",
+    "Cloudshredder Sliver", "Diffusion Sliver", "Dregscape Sliver", "Enduring Sliver", "First Sliver's Chosen",
+    "Hollowhead Sliver", "Lancer Sliver", "Lavabelly Sliver", "Leeching Sliver", "Manaweft Sliver",
+    "Predatory Sliver", "Scuttling Sliver", "Sentinel Sliver", "Sliver Hivelord", "Spiteful Sliver",
+    "Steelform Sliver", "Striking Sliver", "Tempered Sliver", "The First Sliver",
+];
+
+pub(super) const HOURGLASS_COVEN: &[&str] = &[
+    "Hag of Ceaseless Torment", "Hag of Dark Duress", "Hag of Death's Legion", "Hag of Inner Weakness",
+    "Hag of Mage's Doom", "Hag of Noxious Nightmares", "Hag of Scoured Thoughts", "Hag of Syphoned Breath",
+    "Hag of Twisted Visions",
+];
+
+pub(super) const THREE_PIGS: &[&str] = &[
+    "First Little Pig", "Second Little Pig", "Third Little Pig",
+];
+
+pub(super) const SAINT_ELENDA: &[&str] =
+    &["Faith's Fetters", "Inspiring Cleric", "Invoke the Divine", "Ritual of Rejuvenation"];
