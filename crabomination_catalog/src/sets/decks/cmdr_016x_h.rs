@@ -162,7 +162,7 @@ pub fn thorn_thallid() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![spore_upkeep()],
         activated_abilities: vec![three_spores(Effect::DealDamage {
-            to: target_filtered(R::Creature.or(R::Planeswalker).or(R::Player)),
+            to: target_filtered(R::any_target()),
             amount: Value::ONE,
         })],
         ..fungus("Thorn Thallid", cost(&[generic(1), g(), g()]), 2, 2)

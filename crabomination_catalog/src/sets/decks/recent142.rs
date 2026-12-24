@@ -101,10 +101,10 @@ pub fn totentanz_swarm_piper() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches {
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::NotToken,
-                },
+                }]),
             ),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

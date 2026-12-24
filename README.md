@@ -47,7 +47,29 @@ Combat damage, deaths and mana, animated:
 
 <img src="docs/media/menu.jpg" alt="The main menu" width="480" align="right">
 
-## Quick start
+## Download
+
+| | |
+| --- | --- |
+| **Windows** 10 and 11 | [crabomination-windows.zip](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-windows.zip) |
+| **Mac**, Apple silicon and Intel, from macOS 11 | [crabomination-mac.zip](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-mac.zip) |
+| **Linux**, x86-64, from 2022 or later | [crabomination-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-linux.tar.gz) |
+
+Unpack it and start the game; there is nothing to install. It needs a graphics
+card with current drivers. The program isn't signed, so the first time:
+
+- **Windows** says "Windows protected your PC": **More info**, then **Run anyway**.
+- **macOS** says it can't check the app: **Done**, then **Open Anyway** in System
+  Settings, under Privacy & Security.
+
+Decks, settings and card pictures are kept in your own folders, which `README.txt`
+in the download names, so a new version finds them. The game says in the menu when
+one is out (it asks GitHub at each start; **Settings** turns that off).
+
+For a server of your own there is
+[crabomination-server-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-server-linux.tar.gz).
+
+## From source
 
 ```sh
 cargo play                  # the client, with the engine optimized (alias in .cargo/config.toml)
@@ -129,7 +151,8 @@ joining games.
   `CRAB_PUBLIC_ADDR=203.0.113.7`. Behind a provider's router only a server
   somewhere else helps. Nothing is encrypted unless a proxy adds it (`wss://`).
 
-A server that outlives your client is `cargo run -p crabomination_server`. It
+A server that outlives your client is `cargo run -p crabomination_server`, or the
+one to download above. It
 keeps running matches, and tables with a draft, decks being built or a
 best-of-three match, in `saved_matches/` (`CRAB_SAVE_DIR`), so players can rejoin
 them after a restart. The
@@ -214,6 +237,18 @@ to a material-count evaluation and says so.
 | [`crabomination_ml`](crabomination_ml) | Candle-based training: value, policy and deck-building nets. |
 | [`crabomination_art`](crabomination_art) | Card art lookup and caching. |
 | [`crabomination_tests`](crabomination_tests) | The integration test suite, grouped into eight binaries. |
+
+## Tests and releases
+
+GitHub runs the tests, lints and the browser build on every push that touches
+code ([`tests.yml`](.github/workflows/tests.yml)).
+
+To release a version, set it in `crabomination_client/Cargo.toml` and
+`crabomination_server/Cargo.toml` (and let cargo update `Cargo.lock`), then push the
+tag `v` and that version. GitHub builds the downloads, starts each on a machine
+that didn't build it, and leaves a draft on the Releases page
+([`downloads.yml`](.github/workflows/downloads.yml)). Players are told about it
+once the draft is published.
 
 ## Documentation
 

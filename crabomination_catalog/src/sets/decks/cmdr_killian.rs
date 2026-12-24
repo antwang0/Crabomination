@@ -90,7 +90,7 @@ pub fn killian_decisive_mentor() -> CardDefinition {
                 effect: Effect::OptionalTargets {
                     min: 0,
                     body: Box::new(Effect::Seq(vec![
-                        Effect::Tap { what: target_filtered(R::Creature.and(R::ControlledByOpponent)) },
+                        Effect::Tap { what: target_filtered(R::Creature) },
                         Effect::Goad { what: Selector::Target(0) },
                     ])),
                 },
@@ -371,7 +371,10 @@ pub fn intermediate_chirography() -> CardDefinition {
             etb(make_inkling()),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LifeLost, EventScope::YourControl)
-                    .with_filter(Predicate::SourceClassLevelAtLeast(2))
+                    .with_filter(Predicate::All(vec![
+                        Predicate::SourceClassLevelAtLeast(2),
+                        Predicate::FirstBatchThisTurn { who: PlayerRef::You, kind: crate::effect::FirstBatchKind::LifeLost },
+                    ]))
                     .once_per_turn(),
                 effect: Effect::AddCounter {
                     what: target_filtered(R::Creature.and(R::ControlledByYou)),

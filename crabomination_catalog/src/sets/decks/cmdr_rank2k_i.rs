@@ -137,7 +137,7 @@ pub fn jin_gitaxias() -> CardDefinition {
             mana_cost: cost(&[generic(3), u()]),
             sorcery_speed: true,
             condition: Some(Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::You), Value::Const(7))),
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(synthesis)),

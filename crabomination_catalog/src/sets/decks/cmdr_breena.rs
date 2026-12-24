@@ -257,9 +257,13 @@ pub fn deathbringer_liege() -> CardDefinition {
                 Color::Black,
                 Effect::MayDo {
                     description: "Destroy target creature if it's tapped?".into(),
-                    // A tapped creature as the target: the untapped one the
-                    // printed text could also target would do nothing.
-                    body: Box::new(Effect::Destroy { what: target_filtered(R::Creature.and(R::Tapped)) }),
+                    // "If it's tapped" is read as this resolves: the white
+                    // trigger may have tapped it since.
+                    body: Box::new(Effect::If {
+                        cond: Predicate::EntityMatches { what: target_filtered(R::Creature), filter: R::Tapped },
+                        then: Box::new(Effect::Destroy { what: target_filtered(R::Creature) }),
+                        else_: Box::new(Effect::Noop),
+                    }),
                 },
             ),
         ],

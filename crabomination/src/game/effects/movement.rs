@@ -4091,7 +4091,7 @@ impl GameState {
     /// to `id` rewriting its next trip off the battlefield to exile.
     /// [`on_left_battlefield`](Self::on_left_battlefield) drops it, since
     /// the object that comes back is a new one (CR 400.7).
-    pub(crate) fn exile_if_leaves_battlefield(&mut self, id: CardId) {
+    pub(crate) fn exile_if_leaves_battlefield(&mut self, id: CardId, until_eot: bool) {
         use crate::card::Zone;
         use crate::replacement::{ReplacementEffect, ReplacementId, ReplacementSource};
         if self.battlefield_find(id).is_none() {
@@ -4104,6 +4104,7 @@ impl GameState {
             to_zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
             redirect_to: Zone::Exile,
             optional: false,
+            until_eot,
         });
     }
 

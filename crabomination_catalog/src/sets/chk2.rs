@@ -1784,7 +1784,7 @@ pub fn kusari_gama() -> CardDefinition {
                 // "deals damage to a BLOCKING creature" — not the attacker
                 // it blocks (slot 0 is the damaged creature).
                 event: EventSpec::new(
-                    EventKind::DealsCombatDamageToCreature,
+                    EventKind::DealsDamageToCreature,
                     EventScope::SelfSource,
                 )
                 .with_filter(Predicate::EntityMatches { what: Selector::Target(0), filter: R::IsBlocking }),

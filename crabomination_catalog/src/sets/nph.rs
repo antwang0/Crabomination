@@ -2103,12 +2103,12 @@ pub fn praetors_grasp() -> CardDefinition {
         cost(&[generic(1), b(), b()]),
         Effect::Seq(vec![
             // CR 701.23a — you search their library; the pick is yours.
-            crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
+            crate::effect::shortcut::on_target_opponent(Effect::ExileFaceDown { body: Box::new(Effect::SearchPickedBy {
                 who: PlayerRef::Target(0),
                 picker: PlayerRef::You,
                 filter: R::Any,
                 to: ZoneDest::ExileWithSourceStamp,
-            }),
+            }) }),
             Effect::GrantMayPlay {
                 what: Selector::CardExiledWithSource,
                 duration: crate::card::MayPlayDuration::WhileExiled,
@@ -2319,8 +2319,9 @@ pub fn arm_with_aether() -> CardDefinition {
     sorcery(
         "Arm with Aether",
         cost(&[generic(2), u()]),
-        Effect::GrantTriggeredAbilityThisTurnToMatching {
-            filter: R::Creature.and(R::ControlledByYou),
+        Effect::GrantTriggeredAbility {
+            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            duration: Duration::EndOfTurn,
             trigger: Box::new(TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
                     crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },

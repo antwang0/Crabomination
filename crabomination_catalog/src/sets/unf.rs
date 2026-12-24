@@ -297,7 +297,7 @@ pub fn swinging_ship() -> CardDefinition {
         "Swinging Ship",
         &[2, 6],
         Effect::Seq(vec![
-            Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+            Effect::AdditionalCombatPhase { count: Value::ONE },
             Effect::AtEachCombatThisTurn {
                 body: Box::new(Effect::Untap {
                     what: Selector::EachPermanent(R::Creature.and(R::AttackedThisTurn)),

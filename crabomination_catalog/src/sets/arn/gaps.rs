@@ -1175,6 +1175,15 @@ pub fn guardian_beast() -> CardDefinition {
                 },
                 all_players: false,
             },
+        },
+        crate::card::StaticAbility {
+            description: "While untapped, other players can't gain control of your noncreature artifacts.",
+            effect: crate::effect::StaticEffect::WhileCondition {
+                condition: Predicate::EntityMatches { what: Selector::This, filter: R::Untapped },
+                inner: Box::new(crate::effect::StaticEffect::OthersCantGainControlOfYour {
+                    filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
+                }),
+            },
         }],
         ..creature("Guardian Beast", cost(&[generic(3), b()]), vec![CreatureType::Beast], 2, 4)
     }

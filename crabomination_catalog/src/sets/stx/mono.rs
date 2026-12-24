@@ -922,9 +922,18 @@ pub fn creative_technique() -> CardDefinition {
             Effect::ShuffleLibrary {
                 who: PlayerRef::You,
             },
-            Effect::Cascade {
-                max_mv: Value::Const(99),
-                filter: None,
+            // The hit is exiled, and stays there uncast: not a cascade.
+            Effect::ExileTopUntilNonland { who: PlayerRef::You },
+            Effect::BottomInRandomOrder {
+                what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Land },
+            },
+            Effect::CastWithoutPayingImmediate {
+                what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Nonland },
+                source_zone: crate::card::Zone::Exile,
+                exile_after: false,
+                copy: false,
+                reduce_generic: 0,
+                pay_own_cost: false,
             },
         ]),
         triggered_abilities: vec![crate::effect::shortcut::demonstrate()],

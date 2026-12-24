@@ -8756,7 +8756,8 @@ pub fn screaming_nemesis() -> CardDefinition {
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::OtherThanSource)
                             .or(SelectionRequirement::Player)
-                            .or(SelectionRequirement::Planeswalker),
+                            .or(SelectionRequirement::Planeswalker)
+                            .or(SelectionRequirement::HasCardType(CardType::Battle)),
                     ),
                     amount: Value::TriggerEventAmount,
                 },
@@ -11692,7 +11693,7 @@ pub fn millicent_restless_revenant() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: spirit_filter.clone(),
+                        filter: spirit_filter.clone().or(SelectionRequirement::IsSource),
                     }),
                 effect: make_spirit(),
             },
@@ -11703,7 +11704,7 @@ pub fn millicent_restless_revenant() -> CardDefinition {
                 )
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: spirit_filter,
+                    filter: spirit_filter.or(SelectionRequirement::IsSource),
                 }),
                 effect: make_spirit(),
             },

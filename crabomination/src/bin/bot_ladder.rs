@@ -310,8 +310,11 @@ fn run_corpus(args: &Args, dir: &std::path::Path, threads: usize) -> Result<bool
     }
     let write = |path: std::path::PathBuf, text: String| std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()));
     let builder = std::env::var("CRAB_SEALED_BUILDER").unwrap_or_else(|_| "client".into());
-    let decks: Vec<(Vec<CardFactory>, Vec<CardFactory>)> =
-        (0..pools as u64).map(|i| sealed_deal(args.seed, i, &builder)).collect();
+    // A deck and the pool it was built from; a cube deck is dealt whole.
+    let decks: Vec<(Vec<CardFactory>, Vec<CardFactory>)> = match args.deck_set.as_str() {
+        "cube" => cube_archetypes(args.seed, pools).into_iter().map(|a| (vec![], a.deck)).collect(),
+        _ => (0..pools as u64).map(|i| sealed_deal(args.seed, i, &builder)).collect(),
+    };
     let names = |v: &[CardFactory]| {
         let mut n: Vec<&str> = v.iter().map(|f| f().name).collect();
         n.sort_unstable();
@@ -1059,6 +1062,15 @@ fn parse_profile(name: &str) -> Option<Pilot> {
             horizon_turns: 3,
             pod_lap_horizon: true,
             weights: EvalWeights::pod_share_leaf_on(30),
+            ..MctsConfig::default()
+        })),
+        // The same on the client's four workers, for its time a move (x79).
+        "mcts-sharelap-256-par4" => Some(Pilot::Mcts(MctsConfig {
+            iterations: 256,
+            horizon_turns: 3,
+            pod_lap_horizon: true,
+            weights: EvalWeights::pod_share_leaf_on(30),
+            search_threads: 4,
             ..MctsConfig::default()
         })),
         // The client's search with its rollouts spread over workers
@@ -1944,7 +1956,7 @@ fn run_commander_pods(args: &Args, threads: usize) -> i32 {
     let field = picked.unwrap_or_else(|| pod_field(seats));
     let max_actions = seats.max(4) * PLAYS_PER_SEAT;
     if args.b_given {
-        return run_pod_ab(args, &field, max_actions, threads);
+        return run_pod_ab(args, &field, &all, max_actions, threads);
     }
     let games = args.games as u32;
     if args.pod_random {
@@ -2123,10 +2135,13 @@ fn run_random_pods(
 /// in every other; each deal is played once with the hero in each seat
 /// (`pod::run_pod_hero_games`), so `--games` rounds up to whole deal groups.
 /// The read is the hero's share of wins against `1 / seats`, with a
-/// standard error over the groups — the independent unit.
+/// standard error over the groups — the independent unit. With
+/// `--pod-random` each deal group draws its own decks from `all`, so the read
+/// is about the format and not one table; `field` only gives the seat count.
 fn run_pod_ab(
     args: &Args,
     field: &[crabomination::pod::PodDeck],
+    all: &[crabomination::pod::PodDeck],
     max_actions: usize,
     threads: usize,
 ) -> i32 {
@@ -2141,7 +2156,11 @@ fn run_pod_ab(
         args.b_name,
         seats - 1,
         args.seed,
-        field.iter().map(|d| d.name).collect::<Vec<_>>().join(" | "),
+        if args.pod_random {
+            format!("drawn per deal from all {}", all.len())
+        } else {
+            field.iter().map(|d| d.name).collect::<Vec<_>>().join(" | ")
+        },
     );
     let started = std::time::Instant::now();
     // Whole groups per worker, so no group waits on two workers' merge order
@@ -2154,14 +2173,23 @@ fn run_pod_ab(
         let end = args.first_game.saturating_add(games);
         while first < end {
             let count = per.min(end - first);
-            let (seed, hero, rest) = (args.seed, args.a, args.b);
+            let (seed, hero, rest, random) = (args.seed, args.a, args.b, args.pod_random);
             let spawn = std::thread::Builder::new()
                 .name(format!("pod-ab-{first}"))
                 .stack_size(32 * 1024 * 1024);
             handles.push(
                 spawn
                     .spawn_scoped(scope, move || {
-                        run_pod_hero_games(field, first, count, seed, max_actions, hero, rest)
+                        if !random {
+                            return run_pod_hero_games(field, first, count, seed, max_actions, hero, rest);
+                        }
+                        let n = seats as u32;
+                        let mut out = HeroTally::default();
+                        for deal in (first..first + count).step_by(seats) {
+                            let drawn: Vec<_> = random_pod(all.len(), seats, seed, deal / n).iter().map(|&k| all[k]).collect();
+                            out.merge(&run_pod_hero_games(&drawn, deal, n, seed, max_actions, hero, rest));
+                        }
+                        out
                     })
                     .expect("spawn pod A/B worker"),
             );
@@ -3381,6 +3409,13 @@ fn main() {
     println!();
     let wall = started.elapsed().as_secs_f64();
     println!("{decided} decided, {tu} undecided, in {wall:.1}s");
+    if decided > 0 {
+        println!(
+            "the player who goes first won {} of them, {:.1}%",
+            cost.first_wins,
+            100.0 * cost.first_wins as f64 / f64::from(decided),
+        );
+    }
     // Say *why* whenever there is a why to say. The tally is kept on every
     // run — `SimCost::record` splits the three the moment a game ends — but
     // until now only `--bench` printed it, so a robustness sweep on

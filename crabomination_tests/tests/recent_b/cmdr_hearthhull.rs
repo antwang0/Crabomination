@@ -253,7 +253,7 @@ fn moraug_landfall_adds_a_combat() {
     let m = g.add_card_to_battlefield(0, catalog::moraug_fury_of_akoum());
     let land = g.add_card_to_hand(0, catalog::forest());
     act(&mut g, GameAction::PlayLand(land)).expect("play");
-    assert_eq!(g.additional_post_main_combats, 1);
+    assert_eq!(g.additional_bare_combats, 1);
     attack_with(&mut g, &[m], 1);
     assert_eq!(pt(&g, m), (7, 6));
     // "+1/+0 for each time it has attacked this turn": a second declaration
@@ -278,7 +278,8 @@ fn moraug_untaps_only_at_the_combat_it_added() {
         if g.step == TurnStep::DeclareAttackers && seen.last() != Some(&g.combat_phases_this_turn) {
             seen.push(g.combat_phases_this_turn);
             let tapped = g.battlefield_find(m).unwrap().tapped;
-            assert_eq!(tapped, g.combat_phases_this_turn == 1, "combat {}", g.combat_phases_this_turn);
+            // The added combat comes before the turn's own (Moraug's ruling).
+            assert_eq!(tapped, g.combat_phases_this_turn == 2, "combat {}", g.combat_phases_this_turn);
             g.battlefield_find_mut(m).unwrap().tapped = true;
             let _ = g.perform_action(GameAction::DeclareAttackers(vec![]));
         }

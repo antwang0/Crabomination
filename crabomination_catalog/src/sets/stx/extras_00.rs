@@ -820,7 +820,7 @@ pub fn hofri_ghostforge() -> CardDefinition {
             effect: Effect::If {
                 cond: Predicate::SelectorExists(Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::TriggerSource),
-                    filter: SelectionRequirement::InYourGraveyard,
+                    filter: SelectionRequirement::InGraveyard,
                 }),
                 then: Box::new(Effect::Seq(vec![
                     Effect::Move {

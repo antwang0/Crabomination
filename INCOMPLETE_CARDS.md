@@ -3707,12 +3707,32 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## Read against the oracle, still open (2026-12-24, `modern_decks` two-hundred-nineteenth, `01WRuXc44v`)
 
 - 🟡 Blaze of Glory: must block one attacker if able, not each of them.
-- 🟡 Impulsive Maneuvers: the won flip doubles all the attacker's damage for the turn, the lost one stops its next damage of any kind; printed: its next combat damage.
 - 🟡 Torrent of Lava: no "{T}: prevent the next 1 damage" while it is on the stack.
-- 🟡 Soul Sculptor: the enchantment stays one after a player casts a creature spell.
-- 🟡 Guardian Beast: other players can still gain control of the artifacts.
-- 🟡 Elemental Expressionist: only a creature that would die is exiled instead, not one that would leave another way.
-- 🟡 Liquid Fire: the number is chosen as it resolves, not as it is cast.
 - 🟡 Takklemaggot: with no creature left it stays in the graveyard instead of returning as a pinging non-Aura.
 - 🟡 Spawnsire of Ulamog: no {20} (cards from outside the game; Commander has none, CR 903.11).
 - 🟡 Suppression Field (frozen): loyalty abilities aren't taxed.
+
+## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
+
+- 🟡 Thousand-Year Storm: counts what was cast by the time it resolves, a spell in response included.
+- 🟡 The Akroan War: II binds the creatures there as it resolves, not later arrivals.
+- 🟡 Icebreaker Kraken: "don't untap during their next untap step" marks what is there, not what comes later.
+- 🟡 Crawling Sensation, Veronica, Rain of Riches: "the first time each turn" forgets what came before the permanent.
+- 🟡 Altar of the Wretched: protection isn't among the shared keywords.
+- 🟡 Altered Ego: the X counters land even when it copies nothing.
+- 🟡 Forgotten Ancient: moves all or nothing, spread evenly over your own creatures.
+- 🟡 Dihada, Binder of Wills: -3 takes every legendary card; none can be left for a Treasure.
+- 🟡 Dragonkin Berserker: only its own boast is cheaper.
+- 🟡 Fateful Tempest: one damage event per past vote.
+- 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
+- 🟡 Champions of Minas Tirith: an unpaid tax holds all turn, not this combat.
+- 🟡 Summon: Yojimbo: the tax covers your planeswalkers too.
+- 🟡 Mizzix, Replica Rider: the copy goes at the next end step, not yours.
+- 🟡 Quicksilver Fountain, Mogg Assassin: another player's "target of their choice" is the controller's or untargeted.
+- 🟡 Surestrike Trident: unattaches on resolution, not as a cost.
+- 🟡 Unable to Scream: a face-down host can be turned up.
+- 🟡 Tangled Colony: reads marked damage, not damage dealt this turn.
+- 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Tower Winder, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
+- 🟡 Vraska, Swarm's Eminence: noncombat damage to a planeswalker isn't heard (`EventKind` is full).
+- 🟡 Kaito, Bane of Nightmares: on your turn he is a creature and still a planeswalker; the text drops the type. Check the ruling first.
+- 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).

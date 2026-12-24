@@ -42,6 +42,8 @@ ALLOWLIST = {
     # opponent); `MatchingCreaturesDealingCombatDamageBatchThisTurn` is a batch;
     # per-creature firing is the same outcome for a per-creature grant / "that
     # many" / exiling each card; Starscream's name lands on its back face.
+    # Akiri: `YouAttackedPlayer`, once per attacked player.
+    "Akiri, Fearless Voyager",
     "Dutiful Knowledge Seeker", "Wan Shi Tong, All-Knowing", "Squall, Gunblade Duelist",
     "Aphelia, Viper Whisperer", "Jace, Cunning Castaway", "The Raven's Warning",
     "Basri Ket", "Frenzied Gorespawn", "Garruk, Curse Breaker", "Toluz, Clever Conductor",

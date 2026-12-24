@@ -212,7 +212,7 @@ pub fn kami_of_whispered_hopes() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If one or more +1/+1 counters would be put on a permanent you \
                           control, that many plus one are put on it instead.",
-            effect: StaticEffect::ExtraPlusOneCounters,
+            effect: StaticEffect::ExtraPlusOneCountersMatching { filter: crate::card::SelectionRequirement::Permanent },
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,

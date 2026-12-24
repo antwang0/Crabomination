@@ -391,9 +391,11 @@ pub fn exhaustion() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::TargetPlayerThen {
             filter: R::OpponentPlayer,
-            then: Box::new(Effect::SkipNextUntap {
-                what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature.or(R::Land) },
-            }),
+            // Creatures and lands that come under their control meanwhile too.
+            then: Box::new(Effect::Seq(vec![
+                Effect::LandsDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+                Effect::CreaturesDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+            ])),
         },
         ..Default::default()
     }

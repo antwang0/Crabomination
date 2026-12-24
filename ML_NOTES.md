@@ -12678,3 +12678,37 @@ answers: joins as it is). Candidates: `-rw5` (replies), `-rx` (tricks in the pla
 `-cr2` does next to nothing in the client: `tapplan` and `lategift` repeat `-pf` fixes, the search picks its land drops itself (x67b), and
 `fivelands` acts on opening hands, which these samples do not hold. It joins by the rule (under 10 changed answers), as harmless, not as a gain.
 The scored bot plays out both seats here, so the gains are what that bot makes of the changed answer; the match is what counts.
+
+## x75 to x80: REGISTERED (2026-12-24, on the user's machine; every rule in `.ladder/xNN/run.sh`, written before its first game)
+
+- **x75, training.** Four FRA nets on one shared stream of 250,000 games (0.137 steps a game, seeds 43 / 97 / 151 / 199), then against the client's
+  leaf EV9: FRA sealed 120 x 12 paired, seeds 7603 / 7727, the client's pilot on both sides. The 125,000-game nets missed that bar (x60: 49.35), EV9
+  saw 250,000 a net. No loss at 49.5 pooled with no cell under 48.5; a swap is proposed only if the interval is wholly above 50.
+- **x76, the search's worst moves.** `-vf<N>`: before the search overrules the rule bot, both moves are played out in N shared worlds by the scored
+  bot, main phases included (`MctsConfig::verify`); `-vp` also checks combat picks that fell inside the margin. And `play_fixes::TEAM_TRICK`
+  (`+pf:team`): a boost of the whole side after blocks. Each priced first at the 600 recorded games' decisions (`corpus_regret`), then what gains goes
+  into one match.
+- **x77, a measurement:** how far apart Easy, Medium and Hard are. Medium has the adopted play fixes since today.
+- **x78, Commander:** the duel bots' fixes in one seat of four, new decks every deal (`--commander --a X --b dflt --pod-random`).
+- **x79, Commander:** may Hard search in a pod? Round 80 read 1.25x to 1.35x its share; what was never read is the time a move takes.
+- **x80, no gate:** 200 recorded games each of SOS sealed and Cube with the client's pilot, read for bad moves as FRA's were.
+
+The ladder now prints how many decided games the player who goes first won, so every match above also answers whether the search
+really does worse going first (45-48 % in two readings of 600 games, x67).
+
+**x82, who should go first: REGISTERED (12-24 20:50, x75's match running and unread).** The 1,200 recorded FRA games of the client's
+pilot against itself: the first player won 45.0 +- 4.0 (x65's 600) and 48.2 +- 4.0 (the corpus). Seat 0 always went first there, so
+the seat and the turn are one. Where it comes from, first player minus second after the same number of turns each:
+
+| after turn | life | cards in hand | power on the table | creatures | lands |
+|---|---|---|---|---|---|
+| 4 | +0.2 | -1.1 | +0.1 | 0.0 | 0.0 |
+| 8 | +1.2 | -0.8 | -0.4 | -0.1 | -0.1 |
+| 12 | +1.5 | -0.4 | -1.5 | -0.4 | -0.2 |
+| 16 | -0.3 | -0.2 | -2.7 | -0.8 | 0.0 |
+
+The turn ahead buys 1.5 life by turn 12, and the card not drawn costs 1.5 power by then and 3 by turn 20; the median game lasts 21
+turns. The two corpora agree row for row. No play stands out as wrong: it is what a slow format does. The bots, though, always choose to
+go first when a match of three lets them (`Between::first`, `series`). Rule: let a bot choose to draw in a format iff the first player's
+win rate over search-against-search games there, a pair of games the unit, is wholly below 50 on games these two readings don't
+hold: x75's match for FRA; x80's games and x77's Hard cells for SOS and Cube.

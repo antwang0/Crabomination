@@ -157,12 +157,19 @@ pub fn talions_messenger() -> CardDefinition {
                     amount: Value::ONE,
                     random: false,
                 },
-                Effect::AddCounter {
-                    what: target_filtered(
-                        R::HasCreatureType(CreatureType::Faerie).and(R::ControlledByYou),
-                    ),
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
+                // "When you discard a card this way": aimed only then.
+                Effect::If {
+                    cond: Predicate::ValueAtLeast(Value::CardsDiscardedThisEffect, Value::ONE),
+                    then: Box::new(Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::AddCounter {
+                            what: target_filtered(
+                                R::HasCreatureType(CreatureType::Faerie).and(R::ControlledByYou),
+                            ),
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::ONE,
+                        }),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
         }],

@@ -936,7 +936,7 @@ pub fn kytheon_hero_of_akros() -> CardDefinition {
                 Predicate::EntityMatches { what: Selector::This, filter: R::IsAttacking },
                 Predicate::AttackedWithCountAtLeast { who: PlayerRef::You, at_least: 3 },
             ])),
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
@@ -1112,7 +1112,7 @@ pub fn nicol_bolas_the_ravager() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4), u(), b(), r()]),
             sorcery_speed: true,
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(back(arisen, vec![Color::Blue, Color::Black, Color::Red])),
@@ -1164,17 +1164,22 @@ pub fn nissa_vastwood_seer() -> CardDefinition {
             ),
             loyalty(
                 -7,
-                Effect::Seq(vec![
-                    Effect::Untap { what: yours(R::Land), up_to: Some(Value::Const(6)) },
-                    Effect::BecomeCreature {
-                        what: Selector::Take { inner: std::sync::Arc::new(yours(R::Land)), count: std::sync::Arc::new(Value::Const(6)) },
-                        power: Value::Const(6),
-                        toughness: Value::Const(6),
-                        creature_types: vec![CreatureType::Elemental],
-                        keywords: vec![],
-                        duration: Duration::Permanent,
-                    },
-                ]),
+                Effect::ApplyToTargets {
+                    max_targets: 6,
+                    min_targets: 0,
+                    filter: R::Land,
+                    effect: Box::new(Effect::Seq(vec![
+                        Effect::Untap { what: Selector::Target(0), up_to: None },
+                        Effect::BecomeCreature {
+                            what: Selector::Target(0),
+                            power: Value::Const(6),
+                            toughness: Value::Const(6),
+                            creature_types: vec![CreatureType::Elemental],
+                            keywords: vec![],
+                            duration: Duration::Permanent,
+                        },
+                    ])),
+                },
             ),
         ],
     );
@@ -1193,7 +1198,7 @@ pub fn nissa_vastwood_seer() -> CardDefinition {
                     sel: yours(R::Land),
                     n: Value::Const(7),
                 }),
-                effect: Effect::ExileSelfReturnTransformed,
+                effect: Effect::ExileSelfReturnTransformedToOwner,
             },
         ],
         back_face: Some(back(animist, vec![Color::Green])),

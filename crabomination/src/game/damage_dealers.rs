@@ -49,6 +49,24 @@ impl GameState {
         }
     }
 
+    /// Impulsive Maneuvers' one-shots are spent by the damage step their
+    /// creature dealt (or would have dealt) in.
+    pub(crate) fn spend_next_combat_damage(
+        &mut self,
+        computed: &[super::layers::ComputedPermanent],
+        deals: impl Fn(&[crate::card::Keyword]) -> bool,
+    ) {
+        if self.turn.next_combat_damage.is_empty() || self.combat_damage_paused() {
+            return;
+        }
+        let mut left = std::mem::take(&mut self.turn.next_combat_damage);
+        left.retain(|(id, _)| {
+            let fights = self.attacking.iter().any(|a| a.attacker == *id) || self.is_blocking(*id);
+            !(fights && computed.iter().find(|c| c.id == *id).is_some_and(|c| deals(c.keywords())))
+        });
+        self.turn.next_combat_damage = left;
+    }
+
     pub(crate) fn log_combat_damage_sources(&mut self, events: &[GameEvent]) {
         for ev in events {
             let GameEvent::DamageDealt { amount, to_player, to_card, from_card: Some(src), from_controller, combat: true } =

@@ -14,7 +14,8 @@ pub enum BotStrength {
     /// The rule-based bot on its first evaluation: it counts mana value,
     /// power and toughness, and doesn't look ahead in combat.
     Easy,
-    /// The rule-based bot as it plays today, without a search.
+    /// The rule-based bot with the play fixes Hard's search has
+    /// (`EvalWeights::with_play_fixes`), but no search.
     Medium,
     /// The search on the value net ([`local_bot`]'s full pilot).
     #[default]
@@ -45,7 +46,12 @@ impl BotStrength {
         match self {
             BotStrength::Easy => Some(EvalWeights::baseline()),
             BotStrength::Medium | BotStrength::Hard if n_seats > 2 => Some(EvalWeights::default()),
-            BotStrength::Medium => Some(EvalWeights::default().with_fra_fixes()),
+            // The play fixes on their own, 2026-12-23 (ML_NOTES "x63"): SOS
+            // sealed +1.9 and FRA +0.5 over the same bot without them.
+            BotStrength::Medium => {
+                let adopted = crabomination::server::bot::play_fixes::ADOPTED;
+                Some(EvalWeights::default().with_fra_fixes().with_play_fixes(adopted))
+            }
             BotStrength::Hard => None,
         }
     }
@@ -215,6 +221,14 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
 pub(crate) fn hint_bot(state: &GameState) -> Box<dyn crabomination::server::Bot> {
     let fra = crabomination::fra_mode::is_fra_game(state);
     local_bot(state.players.len(), fra, fra, BotStrength::Hard)
+}
+
+/// The bot of every seat that isn't the player's in a game picked up in the
+/// middle (a saved state, a replay played on), at the menu's strength. Its
+/// format isn't known: as for a Hint, only the cards tell.
+pub(super) fn resumed_bot(state: &GameState, strength: BotStrength) -> Box<dyn crabomination::server::Bot> {
+    let fra = crabomination::fra_mode::is_fra_game(state);
+    local_bot(state.players.len(), fra, fra, strength)
 }
 
 /// Whether this match's local bots redeal honestly; set by [`honest_for`].
@@ -391,6 +405,7 @@ mod tests {
         let [easy, medium] = [BotStrength::Easy, BotStrength::Medium].map(|s| s.rule_based(2).unwrap());
         assert_eq!(easy, EvalWeights::baseline());
         assert_ne!(easy, medium);
+        assert_ne!(medium.play_fixes, 0, "Medium has Hard's play fixes");
         assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::default()));
         assert_eq!(BotStrength::Medium.rule_based(4), BotStrength::Hard.rule_based(4));
         assert_ne!(BotStrength::Easy.rule_based(4), BotStrength::Hard.rule_based(4));

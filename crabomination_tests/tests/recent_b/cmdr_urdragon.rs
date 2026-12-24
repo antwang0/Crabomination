@@ -180,7 +180,7 @@ fn palace_siege_dragons_drains() {
     g.step = TurnStep::Upkeep;
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
-    assert_eq!((g.players[0].life, g.players[1].life, g.players[2].life), (l0 + 4, l1 - 2, l2 - 2));
+    assert_eq!((g.players[0].life, g.players[1].life, g.players[2].life), (l0 + 2, l1 - 2, l2 - 2));
 }
 
 /// Scalelord Reckoner answers an opponent targeting a Dragon of yours.

@@ -2815,6 +2815,7 @@ pub fn commune_with_beavers() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::LookPickToHand(Box::new(LookPick {
+                    optional: true,
             who: PlayerRef::You,
             count: Value::Const(3),
             pick_filter: Some(
@@ -7892,7 +7893,8 @@ pub fn summoners_grimoire() -> CardDefinition {
                         cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: SelectionRequirement::Enchantment },
                         then: Box::new(Effect::Seq(vec![
                             Effect::Tap { what: Selector::LastMoved },
-                            Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                         ])),
                         else_: Box::new(Effect::Noop),
                     })),
@@ -8934,7 +8936,7 @@ pub fn torgal_a_fine_hound() -> CardDefinition {
                 once_per_turn: true,
                 once_per_batch: false,
                 ..EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
-                    Predicate::CastSpellMatches(SelectionRequirement::HasCreatureType(
+                    Predicate::CastSpellFirstMatchingThisTurn(SelectionRequirement::HasCreatureType(
                         CreatureType::Human,
                     )),
                 )
@@ -9289,7 +9291,11 @@ pub fn vaynes_treachery() -> CardDefinition {
 /// owner's hand. Target creature you control deals damage equal to its power
 /// (twice its power if kicked) to target creature an opponent controls.
 pub fn chocobo_kick() -> CardDefinition {
-    let bite = |mult: i32| Effect::DealDamage {
+    let bite = |mult: i32| Effect::DealDamageFrom {
+        source: Selector::TargetFiltered {
+            slot: 0,
+            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+        },
         to: Selector::TargetFiltered {
             slot: 1,
             filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),

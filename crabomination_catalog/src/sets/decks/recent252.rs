@@ -630,7 +630,7 @@ pub fn outrageous_robbery() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::TargetPlayerThen {
             filter: crate::card::SelectionRequirement::OpponentPlayer,
-            then: Box::new(Effect::ExileTopAndGrantMayPlay {
+            then: Box::new(Effect::ExileFaceDown { body: Box::new(Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::Target(0),
                 count: Value::XFromCost,
                 duration: MayPlayDuration::WhileExiled,
@@ -638,7 +638,7 @@ pub fn outrageous_robbery() -> CardDefinition {
                 max_mana_value: None,
                 pay_own_cost: false,
                 uncast_penalty: None,
-            }),
+            }) }),
         },
         ..Default::default()
     }

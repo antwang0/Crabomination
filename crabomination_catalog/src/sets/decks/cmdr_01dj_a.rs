@@ -292,10 +292,10 @@ pub fn minotaur_roxxon_ceo() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
-                Predicate::EntityMatches {
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::NotToken,
-                },
+                }]),
             ),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

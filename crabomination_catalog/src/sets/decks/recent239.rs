@@ -1173,7 +1173,7 @@ pub fn getaway_glamer() -> CardDefinition {
                             filter: R::HasGreatestPowerAmongAllCreatures,
                         },
                         then: Box::new(Effect::Destroy {
-                            what: Selector::Target(0),
+                            what: target_filtered(R::Creature),
                         }),
                         else_: Box::new(Effect::Noop),
                     },
@@ -1302,7 +1302,7 @@ pub fn come_back_wrong() -> CardDefinition {
                         },
                     },
                     Effect::DelayUntil {
-                        kind: DelayedTriggerKind::NextEndStep,
+                        kind: DelayedTriggerKind::YourNextEndStep,
                         body: Box::new(Effect::SacrificePermanent {
                             what: Selector::Target(0),
                         }),

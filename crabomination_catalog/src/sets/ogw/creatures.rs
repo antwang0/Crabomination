@@ -1561,10 +1561,10 @@ pub fn pawn_of_ulamog() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches {
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::NotToken,
-                },
+                }]),
             ),
             effect: Effect::MayDo {
                 description: "Create an Eldrazi Spawn?".into(),
@@ -2228,14 +2228,11 @@ pub fn bearer_of_silence() -> CardDefinition {
         triggered_abilities: vec![on_cast(Effect::MayPay {
             description: "Pay {1}{C}: target opponent sacrifices a creature".into(),
             mana_cost: cost(&[crate::mana::generic(1), crate::mana::colorless(1)]),
-            // CR 603.12 — "if you do, target opponent" targets after paying.
-            body: Box::new(Effect::Reflexive {
-                body: Box::new(Effect::Sacrifice {
+            body: Box::new(Effect::Sacrifice {
                     who: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::OpponentPlayer),
                     count: Value::Const(1),
                     filter: SelectionRequirement::Creature,
                 }),
-            }),
             else_: None,
         })],
         ..drone(
@@ -2872,10 +2869,10 @@ pub fn inverter_of_truth() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
-                Effect::ExileLibraryExceptBottom {
+                Effect::ExileFaceDown { body: Box::new(Effect::ExileLibraryExceptBottom {
                     who: PlayerRef::You,
                     keep: Value::Const(0),
-                },
+                }) },
                 Effect::ShuffleGraveyardIntoLibrary {
                     who: PlayerRef::You,
                 },

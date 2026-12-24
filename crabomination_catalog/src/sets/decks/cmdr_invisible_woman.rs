@@ -524,12 +524,14 @@ pub fn power_pack() -> CardDefinition {
                     who: PlayerRef::You,
                     filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                 },
-                Effect::DelayUntil {
+                // "That card": not one an earlier hit exiled and you declined.
+                Effect::DelayUntilWithCapture {
                     kind: DelayedTriggerKind::YourNextUpkeep,
+                    capture: Selector::ExiledThisResolution { filter: R::Any },
                     body: Box::new(may(
                         "Cast the exiled card without paying its mana cost?",
                         Effect::CastWithoutPayingImmediate {
-                            what: Selector::CardExiledWithSource,
+                            what: Selector::Target(0),
                             source_zone: Zone::Exile,
                             exile_after: true,
                             copy: false,
@@ -657,12 +659,7 @@ pub fn willie_lumpkin_postman() -> CardDefinition {
                         .into(),
                     on_accept: Box::new(Effect::Seq(vec![
                         Effect::Draw { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE },
-                        // "During their next turn": their next turn comes
-                        // before yours, so until your next untap covers it.
-                        Effect::GrantCantAttackYou {
-                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByTriggerPlayer)),
-                            duration: Duration::UntilYourNextUntap,
-                        },
+                        Effect::CantAttackYouDuringTheirNextTurn { who: PlayerRef::Triggerer },
                     ])),
                     if_any: Box::new(Effect::Noop),
                     otherwise: Box::new(Effect::Noop),
@@ -715,7 +712,7 @@ pub fn cosmic_crucible() -> CardDefinition {
     // "Do this only once each turn": a declined copy keeps the turn's.
     let copy = crate::effect::shortcut::once_each_turn_on_take(on_cast_noncreature(may(
         "Copy that spell?",
-        Effect::CopySpell { what: Selector::TriggerSource, count: Value::ONE },
+        Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::ONE },
     )));
     CardDefinition {
         name: "Cosmic Crucible",

@@ -291,10 +291,19 @@ pub fn augusta_order_returned() -> CardDefinition {
             Effect::ForEachOpponent {
                 body: Box::new(Effect::ExileFromGraveyard { who: PlayerRef::Triggerer, count: Value::ONE, filter: R::Any }),
             },
-            Effect::AddCounter {
-                what: target_filtered(R::Creature.and(R::IsAttacking)),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
+            Effect::If {
+                cond: Predicate::SelectorExists(Selector::ExiledThisResolution { filter: R::Nonland }),
+                then: Box::new(Effect::WithX {
+                    x: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
+                    body: Box::new(Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::AddCounter {
+                            what: target_filtered(R::Creature.and(R::IsAttacking)),
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::XFromCost,
+                        }),
+                    }),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..creature("Augusta, Order Returned", cost(&[generic(2), w()]), vec![CreatureType::Spirit, CreatureType::Advisor], 1, 3)

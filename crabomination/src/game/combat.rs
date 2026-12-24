@@ -677,7 +677,7 @@ impl GameState {
         let waives_defender = kws.iter().any(|k| matches!(k, Keyword::AttacksAsThoughNoDefender));
         for k in kws {
             match k {
-                Keyword::Haste => hasted = true,
+                Keyword::Haste | Keyword::AttacksAsThoughHaste => hasted = true,
                 Keyword::CantAttack => {
                     return Some((line!(), GameError::CannotAttack(id)));
                 }
@@ -845,7 +845,7 @@ impl GameState {
         // there on a Frenzied Saddlebrute waiver, which covers only that
         // source's controller's opponents.
         if defender.is_some()
-            && !kws.contains(&Keyword::Haste)
+            && !kws.iter().any(|k| matches!(k, Keyword::Haste | Keyword::AttacksAsThoughHaste))
             && self.battlefield_find(id).is_some_and(|c| c.summoning_sick)
             && !self.attack_as_though_haste(p, defender)
         {
@@ -4014,6 +4014,7 @@ impl GameState {
         self.resolve_combat_damage_with_filter(&computed, fs_or_ds, fs_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
+        self.spend_next_combat_damage(&computed, fs_or_ds);
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // has been dealt yet; `submit_decision` re-enters this step.
         if self.combat_damage_paused() {
@@ -4050,6 +4051,7 @@ impl GameState {
         self.resolve_combat_damage_with_filter(&computed, regular_or_ds, regular_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
+        self.spend_next_combat_damage(&computed, regular_or_ds);
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.

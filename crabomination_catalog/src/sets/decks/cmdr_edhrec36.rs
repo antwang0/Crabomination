@@ -366,7 +366,9 @@ pub fn cleric_of_lifes_bond() -> CardDefinition {
                 effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl).once_per_turn(),
+                event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl)
+                    .with_filter(Predicate::FirstLifeGainThisTurn { who: PlayerRef::You })
+                    .once_per_turn(),
                 effect: Effect::AddCounter {
                     what: Selector::This,
                     kind: crate::card::CounterType::PlusOnePlusOne,

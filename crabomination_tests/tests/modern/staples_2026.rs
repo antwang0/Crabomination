@@ -2391,7 +2391,7 @@ fn sword_of_hearth_and_home_flicker_and_fetch() {
     }
     assert!(g.battlefield_find(bear).is_some(), "flickered back onto the battlefield");
     let fetched = g.battlefield_find(plains).expect("basic fetched");
-    assert!(fetched.tapped);
+    assert!(!fetched.tapped);
 }
 
 /// Setessan Champion grows and draws on your enchantment ETBs.

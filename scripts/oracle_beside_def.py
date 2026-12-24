@@ -3,14 +3,18 @@
 
     target/debug/dump_cards --grep "" > all.tsv
     scripts/oracle_beside_def.py all.tsv [--min-text 70] [--names names.txt] [--parts 12 --out DIR]
+    scripts/oracle_beside_def.py all.tsv --seated [--max-seats 3] --slim --min-text 250 --parts 6 --out DIR
 
 Two lines a card: `# Name | oracle` (reminder text gone), then the definition
 with every default field dropped. Reading ~6,900 unseated cards this way found
 ~160 wrong ones that no regex census had; a seated sample ran at ~1 %
 (two-hundred-nineteenth). `*` marks a card frozen in a duel pool: its fix is a
-`commander_texts.rs` row.
+`commander_texts.rs` row. `--seated` keeps the unfrozen cards of the pod decks,
+most seated first; `--slim` drops what other gates check (type line, colours,
+descriptions): 650 cards are ~130k tokens (two-hundred-twenty-first).
 """
 import argparse
+import collections
 import json
 import pathlib
 import re
@@ -37,6 +41,21 @@ def compact(d):
     return re.sub(r'^CardDefinition \{ name: "[^"]*", (?:cost: <[^>]*>, )?', "", d)
 
 
+SLIM = [
+    (r"sac_other_mv: Any, *", ""), (r", zone: Printed\b", ""), (r"supertypes: \[[^\]]*\], ", ""),
+    (r"^card_types: \[[^\]]*\], ", ""), (r"creature_types: \[[^\]]*\],? *", ""), (r"subtypes: Subtypes \{ *\}, ", ""),
+    (r'description: "(?:[^"\\]|\\.)*", ', ""), (r"event: Ev \{ kind: (.*?), scope: (\w+),? *\}", r"on \1/\2"),
+    ("activated_abilities", "ACT"), ("triggered_abilities", "TRIG"), ("static_abilities", "STAT"),
+    ("TargetFiltered", "TF"), ("ControlledByYou", "CBY"),
+]
+
+
+def slim(d):
+    for a, b in SLIM:
+        d = re.sub(a, b, d)
+    return d
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dump")
@@ -44,12 +63,18 @@ def main():
     ap.add_argument("--names", help="only the cards named in this file")
     ap.add_argument("--parts", type=int, default=1)
     ap.add_argument("--out", help="write part files here instead of stdout")
+    ap.add_argument("--slim", action="store_true", help="drop the fields other gates check")
+    ap.add_argument("--seated", action="store_true", help="unfrozen pod-deck cards only, most seated first")
+    ap.add_argument("--max-seats", type=int, help="with --seated: at most this many seats")
     args = ap.parse_args()
 
     oracle = json.loads((ROOT / "scripts/.scryfall_cache.json").read_text())
     frozen = set()
     for f in POOLS:
         frozen |= set(re.findall(r"\b[a-z][a-z0-9_]{3,}\b", (ROOT / "crabomination/src" / f).read_text()))
+    seats = collections.Counter(
+        re.findall(r"\b[a-z][a-z0-9_]{2,}\b", (ROOT / "crabomination/src/pod/decks.rs").read_text())
+    ) if args.seated else {}
     want = {l.strip() for l in open(args.names)} if args.names else None
 
     rows = []
@@ -67,7 +92,14 @@ def main():
             continue
         ident = re.sub(r"[^a-z0-9]+", "_", re.sub(r"['’,]", "", name.lower())).strip("_")
         mark = "* " if ident in frozen or ident.split("__")[0] in frozen else ""
-        rows.append(f"# {mark}{name} | {text}\n  {compact(d.strip())}\n")
+        n = seats.get(ident, 0) or seats.get(ident.split("__")[0], 0)
+        if args.seated and (mark or not n or n > (args.max_seats or n)):
+            continue
+        body = compact(d.strip())
+        rows.append((n, f"# {mark}{name} | {text}\n  {slim(body) if args.slim else body}\n"))
+    if args.seated:
+        rows.sort(key=lambda r: -r[0])
+    rows = [r for _, r in rows]
 
     if not args.out:
         print("".join(rows), end="")

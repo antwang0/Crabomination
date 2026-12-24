@@ -554,13 +554,10 @@ pub fn artists_talent() -> CardDefinition {
                 description: "Level 3 — your noncombat damage to opponents gets +2.",
                 effect: StaticEffect::WhileClassLevelAtLeast {
                     n: 3,
-                    // `AddDamageToOpponents` covers the player half; damage to
-                    // an opponent's permanents isn't scaled.
-                    inner: Box::new(StaticEffect::AddDamageToOpponents {
-                        source_color: None,
+                    inner: Box::new(StaticEffect::NoncombatDamageToOpponentsBonus {
                         amount: 2,
-                        other: false,
-                        or_artifact: false,
+                        while_revolt: false,
+                        players_only: false,
                     }),
                 },
             },

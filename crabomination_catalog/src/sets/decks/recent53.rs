@@ -672,8 +672,9 @@ pub fn assemble_the_legion() -> CardDefinition {
                 },
                 Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::TotalCountersOn {
+                    count: Value::CountersOn {
                         what: std::sync::Arc::new(Selector::This),
+                        kind: crate::card::CounterType::Muster,
                     },
                     definition: std::sync::Arc::new(soldier),
                 },

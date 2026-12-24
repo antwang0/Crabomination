@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use crabomination::game::{GameAction, GameState, TurnStep};
 use crabomination::net::{ClientView, SPECTATOR_SEAT};
-use crabomination::server::{Bot, HeuristicBot, SeatOccupant};
+use crabomination::server::{Bot, SeatOccupant};
 
 use crate::net_plugin::CurrentView;
 use crate::systems::animate::AnimationSpeed;
@@ -136,9 +136,9 @@ impl Default for WatchPace {
 }
 
 impl WatchPace {
-    /// A bot for each of `seats` seats, playing at this pace.
-    pub fn bots(&self, seats: usize) -> Vec<SeatOccupant> {
-        let seat = || PacedBot { bot: Box::new(HeuristicBot::new()), speed: Arc::downgrade(&self.0) };
+    /// A `bot` for each of `seats` seats, playing at this pace.
+    pub fn bots(&self, seats: usize, bot: impl Fn() -> Box<dyn Bot>) -> Vec<SeatOccupant> {
+        let seat = || PacedBot { bot: bot(), speed: Arc::downgrade(&self.0) };
         (0..seats).map(|_| SeatOccupant::Bot(Box::new(seat()))).collect()
     }
 }

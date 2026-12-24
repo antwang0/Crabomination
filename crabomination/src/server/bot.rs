@@ -26569,6 +26569,7 @@ fn is_boon_player_aura(def: &CardDefinition) -> bool {
                     | Effect::AdditionalUpkeepStep { .. }
                     | Effect::AdditionalCombatPhase { .. }
                     | Effect::AdditionalCombatPhaseAfterMain { .. }
+                    | Effect::AdditionalCombatPhaseOnly { .. }
             )
         })
 }
@@ -29358,6 +29359,10 @@ fn pick_combat_trick_any(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
     }
     let picked =
         if w.trick_sim { pick_combat_trick_scored(state, seat, w) } else { pick_combat_trick(state, seat, w) };
+    let team = (w.fixes(play_fixes::TEAM_TRICK) && state.step == TurnStep::DeclareBlockers)
+        .then(|| play_fixes::pick_team_trick(state, seat, w, picked.as_ref()))
+        .flatten();
+    let picked = team.or(picked);
     if picked.is_some() {
         response_census::add(1, 1);
     }

@@ -478,6 +478,8 @@ pub fn unlucky_cabbage_merchant() -> CardDefinition {
                                 pos: LibraryPosition::Bottom,
                             },
                         },
+                        // "Then shuffle": the Merchant with it.
+                        Effect::ShuffleLibrary { who: PlayerRef::You },
                     ])),
                 },
             },

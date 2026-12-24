@@ -969,6 +969,7 @@ pub fn chime_of_night() -> CardDefinition {
 pub fn dying_wail() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_dies(Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
@@ -2006,12 +2007,13 @@ pub fn pattern_of_rebirth() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::EnchantedBySource),
-            effect: Effect::MayDo {
+            effect: Effect::MayDoBy {
+                who: them(),
                 description: "Search for a creature card".into(),
                 body: Box::new(Effect::Search {
-                    who: them(),
+                    who: PlayerRef::You,
                     filter: R::Creature,
-                    to: ZoneDest::Battlefield { controller: them(), tapped: false },
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 }),
             },
         }],

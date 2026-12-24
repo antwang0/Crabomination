@@ -65,24 +65,20 @@ pub fn karmic_justice() -> CardDefinition {
 pub fn liquid_fire() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Sorcery],
-        // The printed split is chosen as an additional cost; the engine picks
-        // it at resolution instead.
-        effect: Effect::PlayerChoosesNumber {
-            who: Selector::You,
-            prompt: "Liquid Fire: how much damage to the creature?".to_string(),
-            uncapped: false,
-            max: Value::Const(5),
-            then: Box::new(Effect::Seq(vec![
-                Effect::DealDamage {
-                    to: target_filtered(R::Creature),
-                    amount: Value::ChosenNumber,
-                },
-                Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
-                    amount: Value::Diff(std::sync::Arc::new(Value::Const(5)), std::sync::Arc::new(Value::ChosenNumber)),
-                },
-            ])),
-        },
+        // The split is announced with the spell, as a mode is.
+        effect: Effect::ChooseMode(
+            (0..=5)
+                .map(|n| {
+                    Effect::Seq(vec![
+                        Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(n) },
+                        Effect::DealDamage {
+                            to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                            amount: Value::Const(5 - n),
+                        },
+                    ])
+                })
+                .collect(),
+        ),
         ..creature("Liquid Fire", cost(&[generic(4), r(), r()]), vec![], 0, 0)
     }
 }
@@ -153,15 +149,13 @@ pub fn impulsive_maneuvers() -> CardDefinition {
             event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayer),
             effect: Effect::FlipCoin {
                 count: Value::ONE,
-                // The printed clauses scope to the attacker's *next* combat
-                // damage; the doubling here runs for the rest of the turn.
-                on_heads: Box::new(Effect::DoubleDamageFromSourceThisTurn {
+                on_heads: Box::new(Effect::NextCombatDamageThisTurn {
                     what: Selector::TriggerSource,
+                    doubled: true,
                 }),
-                on_tails: Box::new(Effect::PreventNextEventFromChosenSourceAnywhere {
-                    reflect: false,
-                    what: Some(Selector::TriggerSource),
-                    filter: None,
+                on_tails: Box::new(Effect::NextCombatDamageThisTurn {
+                    what: Selector::TriggerSource,
+                    doubled: false,
                 }),
             },
         }],

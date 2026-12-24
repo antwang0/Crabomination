@@ -80,7 +80,7 @@ impl GameState {
                 .and_then(|id| self.battlefield_find(id))
                 .is_none_or(|c| i64::from(c.keyword_counters.get(keyword).copied().unwrap_or(0)) < i64::from(*n)),
             // "Sacrifice this" — it's no longer a permanent you control.
-            Effect::SacrificeSource => ctx
+            Effect::SacrificeSource | Effect::SacrificePermanent { what: Selector::This } => ctx
                 .source
                 .and_then(|id| self.battlefield_find(id))
                 .is_none_or(|c| c.controller != p),

@@ -1764,7 +1764,10 @@ pub fn sorin_lord_of_innistrad() -> CardDefinition {
                             what: Selector::Target(0),
                         },
                         Effect::Move {
-                            what: Selector::DestroyedThisResolution { filter: R::Any },
+                            what: Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Any }),
+                                filter: R::InGraveyard,
+                            },
                             to: ZoneDest::Battlefield {
                                 controller: PlayerRef::You,
                                 tapped: false,

@@ -4108,7 +4108,12 @@ pub fn blade_splicer() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(crabomination_base::tokens::golem_3_3_token()),
+                definition: std::sync::Arc::new({
+                    let mut t = crabomination_base::tokens::golem_3_3_token();
+                    t.name = "Phyrexian Golem".into();
+                    t.subtypes.creature_types.insert(0, CreatureType::Phyrexian);
+                    t
+                }),
             },
         }],
         static_abilities: vec![StaticAbility {

@@ -1852,10 +1852,10 @@ pub fn the_ghoul_gunslinger() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: zombie_or_mutant.and(R::Not(std::sync::Arc::new(R::IsToken))),
-            }),
+            }])),
             effect: Effect::TargetPlayerThen {
                 filter: R::Player,
                 then: Box::new(Effect::Seq(vec![
