@@ -73,7 +73,7 @@ pub fn reads_sideways(name: &str) -> bool {
 }
 
 fn parse(table: &'static str) -> HashMap<&'static str, Vec<OracleFace>> {
-    table
+    let mut index: HashMap<&'static str, Vec<OracleFace>> = table
         .lines()
         .filter_map(|line| {
             let mut fields = line.split('\t');
@@ -93,7 +93,18 @@ fn parse(table: &'static str) -> HashMap<&'static str, Vec<OracleFace>> {
                 .collect::<Vec<_>>();
             (!faces.is_empty()).then_some((key, faces))
         })
-        .collect()
+        .collect();
+    // A flip card (CR 710) is shown by its other half's name once flipped,
+    // and has both halves on it still.
+    let flipped: Vec<_> = index
+        .values()
+        .filter(|faces| matches!(&faces[..], [front, _] if front.paragraphs().any(|p| p.contains("flip "))))
+        .map(|faces| (faces[1].name, faces.clone()))
+        .collect();
+    for (name, faces) in flipped {
+        index.entry(name).or_insert(faces);
+    }
+    index
 }
 
 #[cfg(test)]

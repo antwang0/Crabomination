@@ -192,6 +192,9 @@ pub struct GameplayConfig {
     /// Say what the others did when your turn starts (`systems::turn_recap`).
     /// Default: true.
     pub turn_recap: bool,
+    /// Whole cards on the table, not their art under a large name
+    /// (`card::table_face`). Default: false.
+    pub whole_cards: bool,
     /// The first-game welcome (`systems::intro`) has been dismissed.
     pub seen_intro: bool,
     /// The guided first game (`lesson`) was offered, and turned down.
@@ -224,6 +227,7 @@ impl Default for GameplayConfig {
             sound_volume: 0.6,
             win_meter: true,
             turn_recap: true,
+            whole_cards: false,
             seen_intro: false,
             lesson_declined: false,
             look_for_updates: true,

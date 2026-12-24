@@ -38,6 +38,9 @@ pub fn reload_completed_images(
         return;
     };
     for path in completed.drain(..) {
+        for face in crate::card::table_face::made_from(&path) {
+            asset_server.reload(face);
+        }
         asset_server.reload(path);
     }
 }
@@ -80,6 +83,22 @@ fn proxy_bytes(face: &crate::card::proxy::ProxyFace, font: Option<&FontVec>, for
     buf
 }
 
+/// A card's face on the table (`card::table_face`), with the art out of its
+/// `picture` (a file's bytes) if there is one.
+fn table_face_bytes(face: &crate::card::table_face::TableFace, picture: Option<&[u8]>, font: Option<&FontVec>) -> Vec<u8> {
+    let picture = picture.and_then(|bytes| image::load_from_memory(bytes).ok()).map(|p| p.to_rgba8());
+    let img = crate::card::table_face::render(face, picture.as_ref(), font);
+    // It is read back at once, and never kept.
+    let mut buf = Vec::new();
+    let fast = image::codecs::png::PngEncoder::new_with_quality(
+        &mut buf,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Up,
+    );
+    img.write_with_encoder(fast).expect("encode a face to memory");
+    buf
+}
+
 /// The name-only placeholder for an art-less card: a drawn face that knows
 /// just the name (the reader has only the path to go on).
 fn placeholder_bytes(name: &str, font: Option<&FontVec>) -> Vec<u8> {
@@ -92,6 +111,14 @@ fn proxy_face_from_asset_path(path: &Path) -> Option<crate::card::proxy::ProxyFa
         return None;
     }
     crate::card::proxy::parse_proxy_stem(path.file_stem()?.to_str()?)
+}
+
+/// The face a `cards/table_….png` path says (`card::table_face`), if it is one.
+fn table_face_from_asset_path(path: &Path) -> Option<crate::card::table_face::TableFace> {
+    if path.parent().and_then(|p| p.file_name()).and_then(|s| s.to_str()) != Some("cards") {
+        return None;
+    }
+    crate::card::table_face::TableFace::parse(path.file_stem()?.to_str()?)
 }
 
 /// Recover a readable card name from a `cards/<sanitized>.jpg` asset path,
@@ -150,6 +177,18 @@ impl CardPlaceholderReader {
 
 impl AssetReader for CardPlaceholderReader {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
+        if let Some(face) = table_face_from_asset_path(path) {
+            let mut bytes = Vec::new();
+            if !face.art.is_empty()
+                && let Ok(mut picture) = self.inner.read(&path.with_file_name(&face.art)).await
+                && bevy::asset::AsyncReadExt::read_to_end(&mut picture, &mut bytes).await.is_err()
+            {
+                bytes.clear();
+            }
+            let picture = (!bytes.is_empty()).then_some(&bytes[..]);
+            let face = table_face_bytes(&face, picture, self.font.as_ref().as_ref());
+            return Ok(Box::new(VecReader::new(face)) as Box<dyn Reader + 'a>);
+        }
         match self.inner.read(path).await {
             Ok(reader) => Ok(reader),
             Err(AssetReaderError::NotFound(_)) => {
@@ -379,6 +418,20 @@ mod tests {
         let mut bytes = Vec::new();
         block_on(AsyncReadExt::read_to_end(&mut r, &mut bytes)).unwrap();
         assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Png);
+
+        // So is a card's face on the table, with its art still to come.
+        let face = crate::card::table_face::TableFace {
+            name: "Goblin".into(),
+            colors: Vec::new(),
+            window: crate::card::table_face::ArtWindow::Usual,
+            strip: true,
+            art: "goblin.jpg".into(),
+        };
+        let path = face.path().unwrap();
+        let mut r = block_on(AssetReader::read(&reader, Path::new(&path))).expect("table face served");
+        let mut bytes = Vec::new();
+        block_on(AsyncReadExt::read_to_end(&mut r, &mut bytes)).unwrap();
+        assert!(image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).is_ok());
 
         // A missing non-card path is NOT synthesized — it still 404s.
         assert!(block_on(AssetReader::read(&reader, Path::new("fonts/ui.ttf"))).is_err());

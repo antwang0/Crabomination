@@ -8,7 +8,7 @@ use super::components::{
     GraveyardPile, PileHovered, PlayerTargetZone,
     CARD_THICKNESS,
 };
-use super::layout::{back_face_rotation, exile_position, graveyard_position};
+use super::layout::{pile_rotation, exile_position, graveyard_position};
 use super::mesh::card_mesh;
 use super::observers::{on_card_out, on_card_over};
 
@@ -94,7 +94,7 @@ pub fn sync_seat_piles(
     for seat in missing {
         // Where it lies with no row grown; `sync_game_visuals` moves it.
         let pos = graveyard_position(seat, cv.your_seat, n_seats, &super::layout::Spread::default());
-        let rot = back_face_rotation(seat, cv.your_seat, n_seats);
+        let rot = pile_rotation();
         commands
             .spawn((
                 Mesh3d(assets.card_mesh.clone()),
@@ -283,7 +283,7 @@ mod tests {
         app.update();
         let world = app.world_mut();
         for (pile, at) in world.query::<(&GraveyardPile, &Transform)>().iter(world) {
-            assert_eq!(at.rotation, back_face_rotation(pile.owner, 1, 2), "seat {}", pile.owner);
+            assert_eq!(at.rotation, pile_rotation(), "seat {}", pile.owner);
         }
     }
 }

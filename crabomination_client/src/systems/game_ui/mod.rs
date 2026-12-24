@@ -81,7 +81,7 @@ use crate::card::{
     CardController, CardMeshAssets, CardOwner, DECK_CARD_Y_STEP, DeckPile, DrawCardAnimation,
     GameCardId, GraveyardPile, HandCard, HandSlideAnimation, OpponentHandCard,
     PlayCardAnimation, PlayerTargetZone, SendToGraveyardAnimation,
-    StackCard, TapAnimation, TapState, back_face_rotation, bf_card_transform,
+    StackCard, TapAnimation, TapState, pile_rotation, bf_card_transform,
     card_back_face_material, card_front_material, deck_position, graveyard_position,
     creature_card_transform, hand_card_transform, back_row_card_transform, in_back_row, spawn_single_card,
 };
