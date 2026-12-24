@@ -84,6 +84,17 @@ fn cr_603_3d_an_enters_exile_names_its_targets_first() {
     }
 }
 
+/// CR 601.2c — a bot's fill keeps to one graveyard for "from a single graveyard".
+#[test]
+fn cr_601_2c_an_automatic_fill_stays_in_one_graveyard() {
+    let mut g = pod(3);
+    let yards = [1, 2].map(|s| [0; 2].map(|_| bury(&mut g, s, catalog::grizzly_bears())));
+    enters(&mut g, 0, catalog::soul_shackled_zombie());
+    drain_stack(&mut g);
+    let gone = yards.map(|y| y.iter().filter(|&&c| exiled(&g, c)).count());
+    assert!(gone == [2, 0] || gone == [0, 2], "{gone:?}");
+}
+
 /// Skullsnatcher: "from that player's graveyard".
 #[test]
 fn skullsnatcher_takes_from_the_player_it_hit() {
