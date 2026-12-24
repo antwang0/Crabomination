@@ -53,7 +53,7 @@ pub fn princess_yue() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land.negate() },
             ),
-            effect: Effect::ReturnSelfTransformedTappedToOwner,
+            effect: Effect::ReturnSelfTransformedTapped,
         }],
         ..creature(
             "Princess Yue",

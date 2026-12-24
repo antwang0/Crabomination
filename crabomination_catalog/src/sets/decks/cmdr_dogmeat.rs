@@ -189,6 +189,7 @@ pub fn acquired_mutation() -> CardDefinition {
             EquipBonus {
                 power: 2,
                 toughness: 2,
+                triggers_on_equipment: true,
                 triggered_abilities: vec![on_attack(rad(PlayerRef::DefendingPlayer, 2))],
                 ..Default::default()
             },

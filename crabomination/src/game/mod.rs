@@ -32970,6 +32970,7 @@ impl GameState {
             ctx.cast_via_waterbend = card.cast_via_waterbend;
             ctx.cast_from_graveyard = card.cast_from_graveyard;
             ctx.spell_cast_from_exile = card.cast_from_exile;
+            ctx.spell_is_copy = card.is_token && !card.cast_from_exile && !card.cast_from_graveyard;
             ctx.cast_collected_evidence = card.cast_collected_evidence;
             ctx.entwined = card.entwined;
             ctx.cast_condition_held = card.cast_condition_held;

@@ -1753,9 +1753,14 @@ pub fn spiteful_shadows() -> CardDefinition {
         cost(&[generic(1), b()]),
         R::Creature,
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
-                effect: deal(Selector::You, Value::TriggerEventAmount),
+                effect: Effect::DealDamageFrom {
+                    source: Selector::TriggerSource,
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    amount: Value::TriggerEventAmount,
+                },
             }],
             ..Default::default()
         },

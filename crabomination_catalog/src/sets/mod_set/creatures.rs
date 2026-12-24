@@ -8533,6 +8533,10 @@ pub fn mesmeric_fiend() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::ExileChosenUntilSourceLeaves {

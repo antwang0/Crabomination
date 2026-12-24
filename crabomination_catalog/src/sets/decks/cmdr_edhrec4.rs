@@ -1702,13 +1702,15 @@ pub fn galadriel_of_lothlorien() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Scried, EventScope::YourControl),
-                effect: Effect::RevealTopDeployIfMatch {
+                effect: Effect::MayDo {
+                    description: "Reveal the top card of your library?".into(),
+                    body: Box::new(Effect::RevealTopDeployIfMatch {
                     filter: R::Land,
                     haste: false,
                     sacrifice_at_next_end_step: false,
                     miss_to_graveyard: false,
                     tapped: true,
-                },
+                }) },
             },
         ],
         ..legend(
@@ -3049,6 +3051,7 @@ pub fn captain_americas_shield() -> CardDefinition {
         EquipBonus {
             toughness: 8,
             keywords: vec![Keyword::Vigilance],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::Tap { what: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)) },

@@ -2378,7 +2378,9 @@ impl GameState {
                 {
                     // Keep the filter to re-evaluate after the whole batch is
                     // declared (CR 506.5 "attacking alone" needs that view).
-                    triggers.push((src, t.effect.clone(), ctrl, t.event.filter.clone(), once_key(idx, t), None));
+                    // An attachment's own trigger is about its host.
+                    let subject = (src != id).then_some(id);
+                    triggers.push((src, t.effect.clone(), ctrl, t.event.filter.clone(), once_key(idx, t), subject));
                 }
             }
             // CR 702.147 — Decayed. "When it attacks, sacrifice it at end of
@@ -2813,6 +2815,7 @@ impl GameState {
                     cast_via_mayhem: false,
                     cast_via_madness: false,
                     spell_cast_from_exile: false,
+                    spell_is_copy: false,
                     cast_via_waterbend: false,
                     cast_collected_evidence: false,
                     entwined: false,
@@ -5693,9 +5696,7 @@ impl GameState {
         // non-combat path in `deal_damage_to_from`.
         for &(source, damaged, _) in &creature_damage {
             if self.damage_exiles_victim_eot.contains(&source)
-                || self
-                    .battlefield_find(source)
-                    .is_some_and(|c| c.definition.damage_exiles_if_dies && !self.lost_all_abilities(source))
+                || self.damage_exiles_what_it_kills(source)
             {
                 self.turn.dies_to_exile_eot.insert(damaged);
             }

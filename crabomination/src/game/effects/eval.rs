@@ -2091,19 +2091,19 @@ impl GameState {
     /// `TriggerSource`), Twinning Staff's extra included.
     fn spell_copy_count(&self, seat: usize, effect: &crate::effect::Effect, ctx: &EffectContext) -> i64 {
         use crate::effect::{Effect, Selector, Value};
+        // Thousand-Year Storm's count, settled as its trigger goes on the stack.
+        if let Effect::WithX { x: Value::AsTriggered(v), body } = effect {
+            let this_cast = matches!(&**v, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
+            let x = self.evaluate_value(v, ctx).max(0) + i32::from(this_cast);
+            let ctx = EffectContext { x_value: x.max(0) as u32, ..ctx.clone() };
+            return self.spell_copy_count(seat, body, &ctx);
+        }
         let copies = std::cell::Cell::new(0i64);
-        // A count read as the ability triggers (`settle_as_triggered`): the
-        // copies are "X", and X is that count.
-        let as_triggered = match effect {
-            Effect::WithX { x: Value::AsTriggered(v), .. } => Some(&**v),
-            _ => None,
-        };
         effect.any_nested(&|e| {
             if let Effect::CopySpell { what: Selector::TriggerSource, count }
             | Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count }
             | Effect::CopySpellWithRiders { what: Selector::TriggerSource, count, .. } = e
             {
-                let count = as_triggered.filter(|_| matches!(count, Value::XFromCost)).unwrap_or(count);
                 let this_cast = matches!(count, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
                 copies.set(i64::from(self.evaluate_value(count, ctx).max(0)) + i64::from(this_cast));
             }
@@ -6365,6 +6365,7 @@ impl GameState {
                 ctx.bargained
             }
             Predicate::SpellWasMadness => ctx.cast_via_madness,
+            Predicate::CastFromOutsideHand => !ctx.cast_from_hand && !ctx.spell_is_copy,
             Predicate::SpellWasCastFromExile => ctx.spell_cast_from_exile,
             Predicate::CastImmediatelyThisResolution => self.scratch.cast_immediately_this_resolution,
             Predicate::SpellWasMayhem => {

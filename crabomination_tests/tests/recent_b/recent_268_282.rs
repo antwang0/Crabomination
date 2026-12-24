@@ -1285,6 +1285,10 @@ mod recent282 {
         let mut g = two_player_game();
         g.add_card_to_library(0, catalog::grizzly_bears()); // top after scry
         let hand = g.players[0].hand.len();
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![] },
+            crabomination::decision::DecisionAnswer::Bool(true),
+        ]));
         g.resolve_effect(&catalog::elven_farsight().effect.clone(), &EffectContext::for_spell(0, None, 0, 0)).unwrap();
         assert_eq!(g.players[0].hand.len(), hand + 1, "revealed a creature and drew");
     }

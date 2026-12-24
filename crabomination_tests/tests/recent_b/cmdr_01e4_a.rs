@@ -924,7 +924,7 @@ fn esper_sojourners_taps_on_death() {
     let mut g = pod(2);
     let sojourners = g.add_card_to_battlefield(0, catalog::esper_sojourners());
     let theirs = g.add_token_to_battlefield(1, &body("Bear", 2, CreatureType::Bear));
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(0)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Mode(0)]));
     let murder = g.add_card_to_hand(0, catalog::murder());
     cast(&mut g, murder, Some(Target::Permanent(sojourners)));
     assert!(g.battlefield_find(theirs).unwrap().tapped);

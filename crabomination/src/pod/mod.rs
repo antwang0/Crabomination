@@ -49216,8 +49216,8 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-24 — Yavimaya Elder asks once for "up to two basic
-        // lands" (2aadd2ef2), an answer less in the first two.
+        // Latest: 2026-12-24 — one action fewer in the first two: Yavimaya Elder
+        // asks once for its one search (`commander_texts.rs`).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
             (0xC0FFEE, Some(2), 74, 3956),
             (43, Some(0), 52, 2603),

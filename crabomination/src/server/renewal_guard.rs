@@ -66,12 +66,11 @@ pub(super) fn sacrifices_to_draw_from_empty_library(state: &GameState, seat: usi
 pub(super) fn makes_token_copy(e: &Effect) -> bool {
     match e {
         Effect::CreateTokenCopyOf { .. } => true,
+        Effect::ChooseOneAmong { chosen, .. } => makes_token_copy(chosen),
         Effect::Seq(steps) => steps.iter().any(makes_token_copy),
         Effect::If { then, else_, .. } => makes_token_copy(then) || makes_token_copy(else_),
         // Lucy MacLean's "target player other than its controller creates a copy".
         Effect::ApplyToTargets { effect, .. } => makes_token_copy(effect),
-        // The original chosen as it resolves (Calix, Guided by Fate).
-        Effect::ChooseOneAmong { chosen, .. } => makes_token_copy(chosen),
         _ => false,
     }
 }

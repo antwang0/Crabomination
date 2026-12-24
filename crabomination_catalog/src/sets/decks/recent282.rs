@@ -22,10 +22,14 @@ pub fn elven_farsight() -> CardDefinition {
                 who: PlayerRef::You,
                 amount: Value::Const(3),
             },
-            Effect::RevealTopAndDrawIf {
-                who: PlayerRef::You,
-                reveal_filter: R::Creature,
-                may_graveyard_miss: false,
+            Effect::MayDo {
+                description: "Reveal the top card of your library?".into(),
+                body: Box::new(Effect::RevealTopThenIf {
+                    who: PlayerRef::You,
+                    filter: R::Creature,
+                    then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                    else_: None,
+                }),
             },
         ]),
         ..Default::default()

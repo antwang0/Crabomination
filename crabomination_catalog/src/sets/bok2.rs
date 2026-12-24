@@ -620,13 +620,8 @@ pub fn mark_of_the_oni() -> CardDefinition {
 pub fn kumanos_blessing() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
-        equipped_bonus: Some(EquipBonus {
-            triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource),
-                effect: Effect::ExileIfWouldDieThisTurn { what: Selector::Target(0) },
-            }],
-            ..Default::default()
-        }),
+        // Read off the host's damage (`damage_exiles_what_it_kills`).
+        damage_exiles_if_dies: true,
         ..aura("Kumano's Blessing", cost(&[generic(2), r()]))
     }
 }

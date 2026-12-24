@@ -169,7 +169,11 @@ fn target_damage(e: &Effect, x: u32, event_amount: u32) -> Option<i32> {
     use crate::effect::{Selector, Value};
     match e {
         Effect::DealDamage { to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, amount }
-        | Effect::DealDamageFrom { to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, amount, .. } => match amount {
+        | Effect::DealDamageFrom {
+            source: Selector::TriggerSource,
+            to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. },
+            amount,
+        } => match amount {
             Value::Const(n) => Some(*n),
             Value::XFromCost => Some(x as i32),
             Value::TriggerEventAmount => i32::try_from(event_amount).ok(),

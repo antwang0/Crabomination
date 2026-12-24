@@ -233,7 +233,7 @@ pub fn nogi_draco_zealot() -> CardDefinition {
                 n: Value::Const(3),
             }),
             effect: Effect::Seq(vec![
-                Effect::AddCreatureTypes {
+                Effect::BecomeCreatureType {
                     what: Selector::This,
                     creature_types: vec![CreatureType::Dragon],
                     duration: Duration::EndOfTurn,

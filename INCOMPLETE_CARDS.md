@@ -3513,7 +3513,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Illusory Gains~~ ✅ | fixed 2026-12-23: "you control enchanted creature" is the layer-2 static (`control_enchanted`) | — |
 | ~~Enduring Angel~~ ✅ | fixed 2026-10-27: the funnel's `Transformed` event waits in `pending_cost_events` and dispatches with the action (Neglected Heirloom follows it) | — |
 | ~~Sol'Kanar the Tainted~~ ✅ | fixed 2026-12-23: a person names the opponent (`name_the_opponent`, CR 608.2d) | — |
-| 🟡 Realm Razer | the two printed triggers are one "until it leaves" exile: a Razer gone before its ETB resolves exiles nothing, where the printed wording exiles the lands for good | `ExileUntilSourceLeaves` |
 | ~~Consecrate Land~~ ✅ | fixed 2026-10-27: `EquipBonus.no_other_auras` sheds every other Aura on the land (CR 704.5m; Anti-Magic Aura shares it) | — |
 | ~~The End~~ ✅ | fixed 2026-12-13: `exile_all_copies_of` searches a permanent's (or a just-exiled target's) controller, and that player draws (Crumble to Dust and Deicide share it; Deicide now searches only for a God card) — `the_end_searches_a_stolen_creatures_controller` | — |
 | 🟡 The Celestial Toymaker | the attack trigger's face-down pile is face down to no one: a headless defender reads its names when picking | a hidden-pile option in `run_separate_into_piles` |
@@ -3714,16 +3713,14 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
 
-- 🟡 Icebreaker Kraken: "don't untap during their next untap step" marks what is there, not what comes later.
 - 🟡 Altar of the Wretched: protection isn't among the shared keywords.
-- 🟡 Altered Ego: the X counters land even when it copies nothing.
 - 🟡 Forgotten Ancient: moves all or nothing, spread evenly over your own creatures.
 - 🟡 Dragonkin Berserker: only its own boast is cheaper.
 - 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
 - 🟡 Champions of Minas Tirith: an unpaid tax holds all turn, not this combat.
 - 🟡 Summon: Yojimbo: the tax covers your planeswalkers too.
 - 🟡 Mizzix, Replica Rider: the copy goes at the next end step, not yours.
-- 🟡 Quicksilver Fountain, Mogg Assassin: another player's "target of their choice" is the controller's or untargeted.
+- 🟡 Mogg Assassin: another player's "target of their choice" is the controller's or untargeted.
 - 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Tower Winder, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
 - 🟡 Vraska, Swarm's Eminence: noncombat damage to a planeswalker isn't heard (`EventKind` is full).
 - 🟡 Kaito, Bane of Nightmares: on your turn he is a creature and still a planeswalker; the text drops the type. Check the ruling first.
@@ -3731,21 +3728,33 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## The rest of the seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-second, `01WRuXc2Qp`)
 
-- 🟡 Telekinesis: two stun counters where the text says "its controller's next two untap steps".
 - 🟡 Bloodfeather Phoenix: its spell damaging a battle isn't heard.
 - 🟡 Blood Beckoning: kicked, it may name one target.
-- 🟡 Enchantment Alteration: the new host may be of the other type (creature or land).
 - 🟡 Historian's Boon: the Angel comes as the final chapter resolves, not as it triggers.
-- 🟡 Mandate of Abaddon: powers are read one by one as the creatures go.
-- 🟡 See the Truth, Twinned Vision, Otterball Antics, Antiquities on the Loose: a *copy* counts as "cast from anywhere other than your hand".
-- 🟡 Captain America's Shield, Mask of the Schemer, Lothlórien Blade, Super State, Ferocity, Greatsword of Tyr, Chorale of the Void: "whenever equipped creature …" is the creature's controller's, not the attachment's.
 - 🟡 Rowan's Talent: the copied ability keeps its targets.
 - 🟡 Danny Pink: "for the first time each turn" forgets what came before him.
 - 🟡 Tyvar, the Bellicose: only {T} mana abilities are heard.
 - 🟡 Audacious Swap: the owner isn't asked, and the engine picks the target.
-- 🟡 Princess Yue: a stolen one comes back under its owner.
 - 🟡 Share the Spoils: cards exiled as an opponent leaves wait for the next upkeep.
 - 🟡 Geralf, the Fleshwright: a Zombie token that came and went isn't counted.
 - 🟡 Orcish Bowmasters (frozen): the draw step's first card is exempt by count, so a doubled first draw triggers twice.
 - 🟡 Reflector Mage (frozen): the name is locked for every opponent, not its owner.
 - 🟡 Muldrotha (frozen): any number of land drops from the graveyard, not one a turn.
+
+## Found by the phrase census, still open (2026-12-24, `modern_decks` two-hundred-twenty-third, `01WRuXc2Vx`)
+
+- 🟡 Shuriken: the unattach cost leaves `AttachmentGranting` nothing to hand over, and the equipped creature, not Shuriken, deals the damage.
+- 🟡 Farrel's Mantle: its creature's controller isn't asked, the Aura's is.
+- 🟡 Goblin Crash Pilot, Throw Shade: the ability deals the damage, not the creature sacrificed.
+- 🟡 Wood Elemental: +1/+1 counters where its power and toughness are defined.
+- 🟡 Flowstone Flood: buyback asks 3 life and no random discard (`buyback_additional_cost` holds one cost).
+- 🟡 Codespell Cleric: any two spells cast this turn, not the Cleric as the second.
+- 🟡 Stalwart Successor, Danny Pink: "for the first time each turn" counts from their own arrival.
+- 🟡 Herald of Anafenza: any activated ability of it, not outlast alone.
+- 🟡 Camel: the creatures banded with it aren't covered.
+- 🟡 Trench Behemoth: "its controller's next combat phase" ends with your next turn.
+- 🟡 Malicious Eclipse: a creature that comes later isn't exiled.
+- 🟡 Disrupting Shoal: only a spell of mana value X may be targeted.
+- 🟡 Xu-Ifit, Osteoharmonist (outside Commander): what it returns still has its enters trigger.
+- 🟡 Goblin Artisans: may pick a spell another Artisans has targeted.
+- 🟡 Johan: untapped is asked once, and the creatures have vigilance.

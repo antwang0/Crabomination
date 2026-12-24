@@ -23,7 +23,7 @@ pub fn nettling_curse() -> CardDefinition {
     let lose3 = |kind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::LoseLife {
-            who: Selector::You,
+            who: Selector::Player(crate::effect::PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             amount: Value::Const(3),
         },
     };
@@ -40,6 +40,7 @@ pub fn nettling_curse() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![lose3(EventKind::Attacks), lose3(EventKind::Blocks)],
             ..Default::default()
         }),
@@ -1359,6 +1360,7 @@ pub fn writ_of_passage() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::EntityMatches {

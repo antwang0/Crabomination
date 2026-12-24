@@ -266,7 +266,7 @@ pub fn wildfire_howl() -> CardDefinition {
             gifted_effect: Effect::Seq(vec![
                 opponent_draws_one(),
                 Effect::DealDamage {
-                    to: Selector::Target(0),
+                    to: crate::effect::shortcut::target_any(),
                     amount: Value::Const(1),
                 },
                 sweep(),

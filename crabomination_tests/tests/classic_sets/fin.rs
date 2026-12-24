@@ -666,7 +666,7 @@ fn warrior_of_light_legendary_anthem() {
     assert_eq!(g.computed_permanent(bears).unwrap().power, 2, "nonlegendaries unaffected");
 }
 
-/// Casting a legendary spell from hand impulse-digs for a cheaper legendary.
+/// Casting a legendary spell from hand digs for a cheaper legendary, cast as the trigger resolves.
 #[test]
 fn warrior_of_light_impulse_on_legendary_cast() {
     let mut g = two_player_game();
@@ -682,15 +682,14 @@ fn warrior_of_light_impulse_on_legendary_cast() {
     g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
     g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     g.perform_action(GameAction::CastSpell {
         card_id: cid, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Cid");
     drain_stack(&mut g);
-    assert!(
-        g.exile.iter().any(|c| c.id == tifa),
-        "the cheaper legendary was impulse-exiled"
-    );
-    assert!(!g.players[0].library.iter().any(|c| c.id == tifa), "it left the library");
+    assert!(g.battlefield_find(tifa).is_some(), "the cheaper legendary was cast free");
 }
 
 /// Cloud attaches an Equipment on entry, then draws per equipped attacker and

@@ -137,6 +137,14 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             let etb = d.triggered_abilities.remove(0);
             d.as_enters_effect = Some(etb.effect);
         }),
+        ("Antiquities on the Loose", |d| {
+            // A copy wasn't cast from anywhere (CR 707.10).
+            if let Effect::Seq(steps) = &mut d.effect
+                && let Some(Effect::If { cond, .. }) = steps.last_mut()
+            {
+                *cond = Predicate::CastFromOutsideHand;
+            }
+        }),
         ("Ardent Plea", |d| d.triggered_abilities[1] = cascade(3)),
         ("Baithook Angler", |d| back_is(d, Color::Blue)),
         ("Balefire Dragon", |d| {
@@ -840,6 +848,15 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             if let StaticEffect::AnthemForChosenType { all_players, .. } = &mut d.static_abilities[0].effect {
                 *all_players = true;
             }
+        }),
+        ("Simian Sling", |d| {
+            // "It" is the blocked creature; the trigger is the Sling's.
+            equipment_trigger(d);
+            d.equipped_bonus.as_mut().expect("an Equipment").triggered_abilities[0].effect = Effect::DealDamageFrom {
+                source: Selector::AttachedTo(arc(Selector::This)),
+                to: Selector::Player(PlayerRef::DefendingPlayer),
+                amount: Value::ONE,
+            };
         }),
         ("Sinuous Striker", |d| {
             // "Eternalize—{3}{U}{U}, Discard a card."

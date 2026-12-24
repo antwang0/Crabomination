@@ -727,6 +727,10 @@ pub fn severance_priest() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![etb(Effect::MayPickFromHand { body: Box::new(Effect::ExileChosenUntilSourceLeaves {
             from: target_filtered(SelectionRequirement::OpponentPlayer),
             count: Value::Const(1),

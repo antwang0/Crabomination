@@ -650,7 +650,7 @@ pub fn rakdos_roustabout() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::DefendingPlayer),
+                to: Selector::AttackedBySource,
                 amount: Value::ONE,
             },
         }],

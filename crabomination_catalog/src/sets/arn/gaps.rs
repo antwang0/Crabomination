@@ -169,10 +169,18 @@ pub fn war_elephant() -> CardDefinition {
 /// Camel — {W} 0/1 bander that shrugs off Desert pings while attacking.
 pub fn camel() -> CardDefinition {
     CardDefinition {
-        keywords: vec![
-            Keyword::Banding,
-            Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
-        ],
+        keywords: vec![Keyword::Banding],
+        // "As long as this creature is attacking" (the creatures banded with it aren't covered).
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "While attacking, prevent all damage Deserts would deal to this creature.",
+            effect: crate::effect::StaticEffect::SelfHasKeywordWhilePredicate {
+                keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
+                condition: crate::effect::Predicate::EntityMatches {
+                    what: crate::effect::Selector::This,
+                    filter: R::IsAttacking,
+                },
+            },
+        }],
         ..creature("Camel", cost(&[w()]), vec![CreatureType::Camel], 0, 1)
     }
 }
@@ -970,7 +978,9 @@ pub fn ring_of_maruf() -> CardDefinition {
             mana_cost: cost(&[generic(5)]),
             tap_cost: true,
             exile_self_cost: true,
-            effect: Effect::WishToHand { filter: R::Any },
+            effect: Effect::ReplaceYourNextDrawThisTurn {
+                body: Box::new(Effect::WishToHand { filter: R::Any }),
+            },
             ..Default::default()
         }],
     )

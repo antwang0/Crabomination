@@ -72,6 +72,8 @@ def filters(dbg):
 def phrases(oracle):
     """The noun phrase of each "search your library for …" clause."""
     oracle = re.sub(r"\([^)]*\)", "", oracle)
+    # "With the same name as target nontoken creature" describes the target, not the card sought.
+    oracle = re.sub(r"(with the same name as target) [^,.]*", r"\1", oracle)
     out = []
     for m in re.finditer(r"[Ss]earch(?:es)? (?:your|their|its owner's|that player's|target \w+'s) "
                          r"library(?: and(?:/or)? graveyard)?(?: and(?:/or)? [a-z ]+?)? for ([^.]*?)"

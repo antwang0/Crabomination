@@ -1559,6 +1559,10 @@ pub fn diviners_lockbox() -> CardDefinition {
 /// the exiled card to the battlefield under its owner's control.
 pub fn icy_prison() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![
             etb(Effect::ExileUntilSourceLeaves {
                 what: tgt(R::Creature),

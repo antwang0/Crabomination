@@ -134,7 +134,7 @@ pub fn twinned_vision() -> CardDefinition {
             "Twinned Vision",
             cost(&[generic(1), ur]),
             CardType::Instant,
-            Effect::If { cond: Predicate::CastFromHand, then: Box::new(draw(1)), else_: Box::new(draw(2)) },
+            Effect::If { cond: Predicate::CastFromOutsideHand, then: Box::new(draw(2)), else_: Box::new(draw(1)) },
         )
     }
 }

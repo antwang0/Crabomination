@@ -595,7 +595,7 @@ pub fn acquisition_octopus() -> CardDefinition {
         },
         keywords: vec![Keyword::Reconfigure(cost(&[generic(2)]))],
         triggered_abilities: vec![draws()],
-        equipped_bonus: Some(EquipBonus { triggered_abilities: vec![draws()], ..Default::default() }),
+        equipped_bonus: Some(EquipBonus { triggers_on_equipment: true, triggered_abilities: vec![draws()], ..Default::default() }),
         ..creature("Acquisition Octopus", cost(&[generic(2), u()]), vec![CreatureType::Octopus], 2, 2)
     }
 }

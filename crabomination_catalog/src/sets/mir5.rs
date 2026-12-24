@@ -394,7 +394,11 @@ pub fn ventifact_bottle() -> CardDefinition {
                         kind: CounterType::Charge,
                     }),
                 },
-                Effect::RemoveAllCounters { what: Selector::This },
+                Effect::RemoveCounter {
+                    what: Selector::This,
+                    kind: CounterType::Charge,
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
+                },
             ]),
         }],
         ..artifact(
@@ -533,7 +537,8 @@ pub fn consuming_ferocity() -> CardDefinition {
                         Value::Const(3),
                     ),
                     then: Box::new(Effect::Seq(vec![
-                        Effect::DealDamage {
+                        Effect::DealDamageFrom {
+                            source: host(),
                             to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                             amount: Value::PowerOf(std::sync::Arc::new(host())),
                         },

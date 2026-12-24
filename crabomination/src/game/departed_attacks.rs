@@ -107,6 +107,27 @@ impl GameState {
         self.scratch.spell_choices.as_deref_mut()
     }
 
+    /// "If a creature dealt damage by this creature this turn would die, exile it instead": its own
+    /// (Kumano's Pupils) or an attachment's, which reads its host (Kumano's Blessing).
+    pub(crate) fn damage_exiles_what_it_kills(&self, source: CardId) -> bool {
+        self.battlefield.iter().any(|c| {
+            c.definition.damage_exiles_if_dies
+                && (c.id == source || c.attached_to == Some(source))
+                && !self.lost_all_abilities(c.id)
+        })
+    }
+
+    /// The resolving ability's source left the battlefield, and what it exiles comes back by a
+    /// second trigger of its own (Oblivion Ring, Fiend Hunter): that one has gone by with nothing to
+    /// return, so the exile is for good (Fiend Hunter, 2011-09-22).
+    pub(crate) fn departed_source_returns_by_trigger(&self, ctx: &crate::game::effects::EffectContext) -> bool {
+        ctx.source.and_then(|s| self.departed_snapshot(s)).is_some_and(|c| {
+            self.live_statics(c)
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
+        })
+    }
+
     fn departed_snapshot(&self, id: CardId) -> Option<&CardInstance> {
         self.leaves_bf_lki.get(&id).or_else(|| self.died_card_snapshots.get(&id))
     }

@@ -81,7 +81,12 @@ pub fn barrin() -> CardDefinition {
 pub fn crovax() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamage, EventScope::YourControl),
+            event: EventSpec::new(EventKind::DealsDamage, EventScope::YourControl).with_filter(
+                crate::effect::Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: crate::card::SelectionRequirement::Creature,
+                },
+            ),
             effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
         }],
         ..avatar("Crovax", 2, 0)

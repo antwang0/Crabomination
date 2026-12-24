@@ -176,10 +176,13 @@ pub fn cynical_loner() -> CardDefinition {
         vec![CreatureType::Human, CreatureType::Survivor],
         3,
         1,
-        Effect::Search {
-            who: PlayerRef::You,
-            filter: SelectionRequirement::Any,
-            to: ZoneDest::Graveyard,
+        Effect::MayDo {
+            description: "Search your library for a card and put it into your graveyard?".into(),
+            body: Box::new(Effect::Search {
+                who: PlayerRef::You,
+                filter: SelectionRequirement::Any,
+                to: ZoneDest::Graveyard,
+            }),
         },
     );
     def.keywords.push(Keyword::CantBeBlockedByCreatureType(CreatureType::Glimmer));

@@ -403,6 +403,7 @@ pub fn spiteful_returned() -> CardDefinition {
             EquipBonus {
                 power: 1,
                 toughness: 1,
+                triggers_on_equipment: true,
                 triggered_abilities: vec![drain()],
                 ..Default::default()
             },

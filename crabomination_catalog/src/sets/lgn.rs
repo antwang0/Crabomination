@@ -1882,10 +1882,15 @@ pub fn mistform_seaswift() -> CardDefinition {
 pub fn mistform_sliver() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
-            description: "All Slivers have \"{1}: This becomes the creature type of your choice.\"",
+            description: "All Slivers have \"{1}: This becomes the creature type of your choice in addition to its other types until end of turn.\"",
             effect: StaticEffect::GrantActivatedAbility {
                 applies_to: all_of(CreatureType::Sliver),
-                ability: become_chosen_type(),
+                // "In addition to its other types".
+                ability: ActivatedAbility {
+                    mana_cost: cost(&[generic(1)]),
+                    effect: Effect::GainChosenCreatureType { what: Selector::This, duration: Duration::EndOfTurn },
+                    ..Default::default()
+                },
                 condition: None,
             },
         }],

@@ -2679,6 +2679,9 @@ pub enum Predicate {
     /// the Proof. Triggers and activated abilities default `cast_from_hand` to
     /// `true`, so this is `True` outside spell resolution.
     CastFromHand,
+    /// The resolving spell was cast from anywhere other than its caster's hand
+    /// (See the Truth). A copy wasn't cast at all (CR 707.10).
+    CastFromOutsideHand,
     /// The two player refs resolve to the same seat — "whenever enchanted
     /// player is dealt damage" is `SamePlayer(TriggerEventPlayer,
     /// EnchantedPlayer)` (Grievous Wound).
@@ -8308,6 +8311,8 @@ pub enum Effect {
     /// controller's next untap step (Vorinclex's land lock, Exert-style
     /// `skip_next_untap` flag).
     SkipNextUntap { what: Selector },
+    /// The same for its controller's next `steps` untap steps (Telekinesis).
+    SkipNextUntaps { what: Selector, steps: u8 },
     /// CR 502.3 — the target player skips their next untap step (Yosei, the
     /// Morning Star). Adds one charge to `Player.skip_next_untap_step`.
     SkipPlayerUntapStep { player: PlayerRef },
@@ -8522,6 +8527,8 @@ pub enum Effect {
     /// (Bontu's Last Reckoning). Adds one charge to
     /// `Player.lands_dont_untap_next_untap`; non-land permanents untap normally.
     LandsDontUntapNextUntapStep { who: Selector },
+    /// The artifact sibling (Icebreaker Kraken): what comes later included (CR 611.2c).
+    ArtifactsDontUntapNextUntapStep { who: Selector },
     /// CR 502.3 — "Creatures don't untap during `who`'s next untap step"
     /// (Blinding Beam). The creature-side sibling of
     /// `LandsDontUntapNextUntapStep`; consumed in `do_untap`.
@@ -8544,6 +8551,8 @@ pub enum Effect {
         #[serde(default)]
         excluded: Vec<crate::card::CreatureType>,
     },
+    /// "… in addition to its other types" (Mistform Sliver).
+    GainChosenCreatureType { what: Selector, duration: Duration },
     /// Each permanent picked by `what` becomes legendary for `duration`
     /// (CR 205.4 / layer-4 `AddSupertype`) — Cacophony Unleashed's "becomes
     /// a legendary 6/6 … until end of turn".
@@ -12175,6 +12184,8 @@ pub enum Effect {
     /// its owner's control" — from the graveyard only, to the owner (CR 400.3),
     /// unlike `ExileSelfReturnTransformed`.
     ReturnSelfTransformedTappedToOwner,
+    /// The same "under your control" (Princess Yue).
+    ReturnSelfTransformedTapped,
     /// The mirror of `ExileSelfReturnTransformed` — "exile this, then return it
     /// to the battlefield (front face up)". Used by the FIN Dominants' Saga
     /// chapter III to reset the flip cycle.

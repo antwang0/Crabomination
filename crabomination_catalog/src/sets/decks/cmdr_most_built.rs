@@ -544,10 +544,11 @@ pub fn super_state() -> CardDefinition {
         equipped_bonus: Some(crate::card::EquipBonus {
             set_base_pt: Some((9, 9)),
             keywords: vec![Keyword::Flying, Keyword::FirstStrike, Keyword::Trample, Keyword::Haste],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::DealDamageFrom {
-                    source: Selector::This,
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: Selector::Player(PlayerRef::EachOpponentExceptTriggerer),
                     amount: Value::TriggerEventAmount,
                 },

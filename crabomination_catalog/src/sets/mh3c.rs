@@ -382,7 +382,7 @@ pub fn legion_leadership() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::DoublePower {
-                what: Selector::Target(0),
+                what: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Creature),
                 times: Value::ONE,
                 duration: Duration::EndOfTurn,
             },

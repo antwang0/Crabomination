@@ -179,6 +179,7 @@ fn drain_aura(
 /// enchanted permanent's controller's upkeep, that player sacrifices it unless
 /// they pay {X}, where X is its mana value (CR 701.16).
 pub fn soul_tithe() -> CardDefinition {
+    let host_controller = || crate::effect::PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         name: "Soul Tithe",
         cost: cost(&[generic(1), w()]),
@@ -192,11 +193,13 @@ pub fn soul_tithe() -> CardDefinition {
             to: target_filtered(R::Permanent.and(R::Nonland)),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Upkeep),
-                    EventScope::YourControl,
-                ),
+                    EventScope::AnyPlayer,
+                )
+                .with_filter(crate::effect::Predicate::IsTurnOf(host_controller())),
                 effect: Effect::SacrificeSourceUnlessPayManaValue,
             }],
             ..Default::default()
@@ -221,10 +224,11 @@ pub fn chronic_flooding() -> CardDefinition {
             to: target_filtered(R::Land),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 effect: Effect::Mill {
-                    who: Selector::You,
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::Const(3),
                 },
             }],

@@ -133,20 +133,8 @@ pub fn leashling() -> CardDefinition {
         power: 3,
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
-            effect: Effect::Seq(vec![
-                Effect::PutCardFromHandOnTopOfLibrary {
-                    who: Selector::Player(PlayerRef::You),
-                },
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-            ]),
-            condition: Some(Predicate::SelectorExists(Selector::CardsInZone {
-                zone: crate::card::Zone::Hand,
-                who: PlayerRef::You,
-                filter: R::Any,
-            })),
+            put_hand_on_library_cost: true,
+            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             ..Default::default()
         }],
         ..Default::default()

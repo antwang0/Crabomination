@@ -1654,7 +1654,7 @@ pub fn sasaya_orochi_ascendant() -> CardDefinition {
             effect: StaticEffect::ExtraManaOnLandTap {
                 enchanted_only: false,
                 filter: R::Land.and(R::ControlledByYou),
-                extra: crate::effect::ExtraManaKind::Mirror,
+                extra: crate::effect::ExtraManaKind::MirrorPerOtherNamesake,
                 while_monarch: false,
             },
         }],
@@ -1853,11 +1853,7 @@ pub fn measure_of_wickedness() -> CardDefinition {
                     EventScope::YourControl,
                 ),
                 effect: Effect::Seq(vec![
-                    Effect::Sacrifice {
-                        who: Selector::You,
-                        count: Value::ONE,
-                        filter: R::HasName("Measure of Wickedness".into()),
-                    },
+                    Effect::SacrificeSource,
                     Effect::LoseLife { who: Selector::You, amount: Value::Const(8) },
                 ]),
             },

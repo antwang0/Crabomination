@@ -45,6 +45,8 @@ impl GameState {
                     .unwrap_or(controller)
             }
             Effect::MayDoBy { who: crate::effect::PlayerRef::ActivePlayer, body, .. }
+            // "That player puts … on target … of their choice" (Quicksilver Fountain).
+            | Effect::AsPlayer { who: crate::effect::PlayerRef::ActivePlayer, body }
                 if body.requires_target() && self.players.get(self.active_player_idx).is_some_and(|p| p.is_alive()) =>
             {
                 self.active_player_idx

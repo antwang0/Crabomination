@@ -873,6 +873,7 @@ pub fn tenth_district_hero() -> CardDefinition {
                             toughness: Value::Const(5),
                             duration: Duration::Permanent,
                         },
+                        Effect::BecomeLegendary { what: Selector::This, duration: Duration::Permanent },
                         Effect::AddCounter {
                             what: Selector::This,
                             kind: CounterType::Level,
