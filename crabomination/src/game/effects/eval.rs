@@ -4911,7 +4911,8 @@ impl GameState {
                         crate::effect::FirstBatchKind::LifeLost => pl.life_loss_batches_this_turn == 1,
                         crate::effect::FirstBatchKind::LandsToGraveyard => pl.first_batches_this_turn[0] == 1,
                         crate::effect::FirstBatchKind::NonlandDiscarded => pl.first_batches_this_turn[1] == 1,
-                        crate::effect::FirstBatchKind::TreasureSpellCast => pl.first_batches_this_turn[2] == 1,
+                        // A cast trigger's filter is read before its event is tallied.
+                        crate::effect::FirstBatchKind::TreasureSpellCast => pl.first_batches_this_turn[2] == 0,
                     }
                 })
                 .unwrap_or(false),

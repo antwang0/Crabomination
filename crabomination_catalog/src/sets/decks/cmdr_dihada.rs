@@ -68,7 +68,6 @@ pub fn dihada_binder_of_wills() -> CardDefinition {
         keyword: k,
         duration: Duration::UntilYourNextUntap,
     };
-    let top_four = || Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(4) };
     CardDefinition {
         name: "Dihada, Binder of Wills",
         cost: cost(&[generic(1), r(), w(), b()]),
@@ -93,9 +92,9 @@ pub fn dihada_binder_of_wills() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -3,
-                // A Treasure for each of the four that wasn't taken.
+                // A Treasure for each card this put into the graveyard.
                 effect: Effect::WithX {
-                    x: Value::CountOf(std::sync::Arc::new(top_four())),
+                    x: Value::GraveyardSizeOf(PlayerRef::You),
                     body: Box::new(Effect::Seq(vec![
                     Effect::LookPickToHand(Box::new(LookPick {
                         who: PlayerRef::You,
@@ -108,8 +107,8 @@ pub fn dihada_binder_of_wills() -> CardDefinition {
                     })),
                     mint(
                         Value::Diff(
+                            std::sync::Arc::new(Value::GraveyardSizeOf(PlayerRef::You)),
                             std::sync::Arc::new(Value::XFromCost),
-                            std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::LastMoved))),
                         ),
                         crate::game::effects::treasure_token(),
                     ),

@@ -232,6 +232,12 @@ impl GameState {
     /// a free one too (Rakdos, Lord of Riots from the command zone; Twice Upon a Time from exile).
     pub(crate) fn cast_condition_met(&self, p: usize, card: &CardInstance) -> Result<(), GameError> {
         let Some(cond) = &card.definition.cast_condition else { return Ok(()) };
+        // "You may cast this from your graveyard, but not from anywhere else" (Haakon).
+        if card.definition.keywords.contains(&crate::card::Keyword::GraveyardCast)
+            && self.players[p].graveyard.iter().any(|c| c.id == card.id)
+        {
+            return Ok(());
+        }
         let ctx = crate::game::effects::EffectContext::for_trigger(card.id, p, None, 0);
         if self.evaluate_predicate(cond, &ctx) { Ok(()) } else { Err(GameError::SelectionRequirementViolated) }
     }

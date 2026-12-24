@@ -11723,6 +11723,12 @@ impl GameState {
         let destroy_x = |e: &Effect| matches!(e, Effect::DestroyTargets { .. } | Effect::DestroyTargetsPolymorph { .. });
         let exactly_x = match &card.definition.effect {
             Effect::TargetsExactlyX { .. } => true,
+            // The one targeting step beside an untargeted rider (Glimpse the
+            // Sun God, Dregs of Sorrow).
+            Effect::Seq(v) => {
+                let mut aimed = v.iter().filter(|e| e.requires_target());
+                matches!((aimed.next(), aimed.next()), (Some(Effect::TargetsExactlyX { .. }), None))
+            }
             Effect::ChooseMode(modes) => mode
                 .and_then(|m| modes.get(m))
                 .is_some_and(|e| destroy_x(e) || matches!(e, Effect::TargetsExactlyX { .. })),
@@ -18975,6 +18981,7 @@ impl GameState {
             if once_per_turn && self.triggered_once_per_turn_used.contains(&once_key) {
                 continue;
             }
+            let effect = self.settle_as_triggered(effect, listener_controller, cast_card);
             if let Some(filter) = filter {
                 let ctx = crate::game::effects::EffectContext {
                     controller: listener_controller,

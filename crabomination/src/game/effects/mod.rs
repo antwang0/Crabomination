@@ -25448,7 +25448,7 @@ impl GameState {
                         AttackingTokenCleanup::SacrificeAtNextEndStep => AttackingTokenCleanup::None,
                         c => *c,
                     };
-                    return self.join_combat_attacking_chosen(&Selector::ExactObjects(unaimed), at_end, ctx, effect);
+                    return self.join_combat_attacking_chosen(&Selector::ExactObjects(unaimed), at_end, true, ctx, effect);
                 }
                 Ok(())
             }
@@ -28456,6 +28456,7 @@ impl GameState {
                 self.join_combat_attacking_chosen(
                     &Selector::ExactObjects(vec![cid]),
                     crate::effect::AttackingTokenCleanup::None,
+                    true,
                     ctx,
                     effect,
                 )
@@ -52860,11 +52861,6 @@ pub(crate) fn for_trigger_event(state: &GameState, effect: &Effect, ev: &GameEve
             GameEvent::DamageDealt { combat: true, .. } => Effect::Noop,
             _ => (**body).clone(),
         };
-    }
-    if let (Effect::WithX { x: crate::effect::Value::AsTriggered(v), body }, GameEvent::SpellCast { player, card_id, .. }) = (effect, ev) {
-        let mut ctx = EffectContext::for_ability(*card_id, *player, None);
-        ctx.trigger_source = Some(EntityRef::Card(*card_id));
-        return Effect::WithX { x: crate::effect::Value::Const(state.evaluate_value(v, &ctx)), body: body.clone() };
     }
     // The kind a counter event put: a plain counter or a keyword counter.
     #[derive(Clone)]

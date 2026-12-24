@@ -10,7 +10,7 @@
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,
-    EventSpec, Keyword, SelectionRequirement as R, Selector, SpellSubtype, StaticAbility, StaticEffect,
+    EventSpec, Keyword, SelectionRequirement as R, Selector, StaticAbility, StaticEffect,
     Subtypes, Supertype, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{choose_one_then, chosen_one, mint_treasures, target_filtered};
