@@ -300,7 +300,7 @@ pub fn palace_siege() -> CardDefinition {
             label: "Dragons",
             triggered_abilities: vec![TriggeredAbility {
                 event: your_upkeep(),
-                effect: Effect::DrainLifeLost {
+                effect: Effect::Drain {
                     from: Selector::Player(PlayerRef::EachOpponent),
                     to: Selector::You,
                     amount: Value::Const(2),

@@ -581,6 +581,7 @@ pub fn scourge_of_the_throne() -> CardDefinition {
             // The first attack each turn spends it even when the "if" fails.
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
                 Predicate::SourceFirstAttackThisTurn,
+                Predicate::EntityMatches { what: Selector::This, filter: R::IsAttackingOpponentPlayer },
                 Predicate::PlayerHasMostLife { who: PlayerRef::DefendingPlayer },
             ])),
             effect: Effect::Seq(vec![

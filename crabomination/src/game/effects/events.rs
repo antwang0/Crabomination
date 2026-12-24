@@ -1249,9 +1249,15 @@ fn event_matches_spec_rest(
             // opponents' subjects too (Felisa, Sparring Regimen).
             let Some(target) = event_card(event) else { return false; };
             if target == source.id { return false; }
+            let died = matches!(event, GameEvent::CreatureDied { .. } | GameEvent::PermanentDied { .. });
             let subject_controller = state
                 .battlefield_find(target)
                 .map(|c| c.controller)
+                // CR 603.10a — a death is read as it last was: a stolen creature
+                // was its thief's, whoever's graveyard it is in.
+                .or_else(|| {
+                    state.died_card_snapshots.get(&target).filter(|_| died).map(|c| c.controller)
+                })
                 .or_else(|| {
                     state.players.iter().position(|p|
                         p.graveyard.iter().any(|c| c.id == target))

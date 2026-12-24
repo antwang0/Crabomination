@@ -342,7 +342,7 @@ pub fn mischievous_quanar() -> CardDefinition {
             effect: Effect::TurnFaceDown { what: Selector::This },
             ..Default::default()
         }],
-        triggered_abilities: vec![on_turn_up(Effect::CopySpell {
+        triggered_abilities: vec![on_turn_up(Effect::CopySpellMayChooseTargets {
             what: target_filtered(R::IsSpellOnStack.and(R::HasCardType(CardType::Instant).or(
                 R::HasCardType(CardType::Sorcery),
             ))),

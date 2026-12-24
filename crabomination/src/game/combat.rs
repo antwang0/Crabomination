@@ -677,7 +677,7 @@ impl GameState {
         let waives_defender = kws.iter().any(|k| matches!(k, Keyword::AttacksAsThoughNoDefender));
         for k in kws {
             match k {
-                Keyword::Haste => hasted = true,
+                Keyword::Haste | Keyword::AttacksAsThoughHaste => hasted = true,
                 Keyword::CantAttack => {
                     return Some((line!(), GameError::CannotAttack(id)));
                 }

@@ -210,7 +210,10 @@ pub fn cat_collector() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl)
-                    .with_filter(Predicate::IsTurnOf(PlayerRef::You))
+                    .with_filter(Predicate::All(vec![
+                        Predicate::IsTurnOf(PlayerRef::You),
+                        Predicate::FirstLifeGainThisTurn { who: PlayerRef::You },
+                    ]))
                     .once_per_turn(),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
@@ -308,7 +311,7 @@ pub fn divine_resilience() -> CardDefinition {
         effect: Effect::CapTargetsAt {
             amount: Value::Sum(vec![
                 Value::ONE,
-                Value::Times(std::sync::Arc::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), std::sync::Arc::new(Value::Const(7))),
+                Value::Times(std::sync::Arc::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), std::sync::Arc::new(Value::Const(19))),
             ]),
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,

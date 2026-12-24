@@ -299,7 +299,9 @@ pub fn beseech_the_mirror() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Bargain],
         effect: Effect::Seq(vec![
-            Effect::Search { who: PlayerRef::You, filter: R::Any, to: crate::effect::ZoneDest::Exile },
+            Effect::ExileFaceDown {
+                body: Box::new(Effect::Search { who: PlayerRef::You, filter: R::Any, to: crate::effect::ZoneDest::Exile }),
+            },
             Effect::If {
                 cond: Predicate::SpellWasBargained,
                 then: Box::new(Effect::CastWithoutPayingImmediate {

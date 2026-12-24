@@ -90,7 +90,10 @@ pub fn prosper_tome_bound() -> CardDefinition {
             // onto the battlefield).
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
+                    Predicate::All(vec![
+                        crate::effect::shortcut::land_was_played(),
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
+                    ]),
                 ),
                 effect: mint_treasures(1),
             },

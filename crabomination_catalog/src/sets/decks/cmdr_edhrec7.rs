@@ -792,7 +792,7 @@ pub fn toralf_god_of_fury() -> CardDefinition {
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.or(R::Planeswalker) },
             ),
             effect: Effect::DealDamage {
-                to: target_filtered(R::Any.and(R::OtherThanTriggerSubject)),
+                to: target_filtered(R::any_target().and(R::OtherThanTriggerSubject)),
                 amount: Value::TriggerEventAmount,
             },
         }],

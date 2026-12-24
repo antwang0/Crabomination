@@ -1089,8 +1089,8 @@ pub fn tomb_of_horrors_adventurer() -> CardDefinition {
                     .with_filter(Predicate::SpellsCastThisTurnEquals { who: PlayerRef::You, count: Value::Const(2) }),
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(Value::DungeonsCompleted, Value::ONE),
-                    then: Box::new(Effect::CopySpell { what: Selector::TriggerSource, count: Value::Const(2) }),
-                    else_: Box::new(Effect::CopySpell { what: Selector::TriggerSource, count: Value::ONE }),
+                    then: Box::new(Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::Const(2) }),
+                    else_: Box::new(Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::ONE }),
                 },
             },
         ],
@@ -1401,7 +1401,8 @@ pub fn gales_redirection() -> CardDefinition {
         name: "Gale's Redirection",
         cost: cost(&[generic(3), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
+        // "That spell's mana value", its {X} included (CR 202.3e).
+        effect: Effect::WithX { x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), body: Box::new(Effect::Seq(vec![
             Effect::MoveSpellToZone {
                 what: target_filtered(R::IsSpellOnStack),
                 zone: crate::effect::CounteredSpellZone::ExileWithSource,
@@ -1409,13 +1410,13 @@ pub fn gales_redirection() -> CardDefinition {
             Effect::RollDie {
                 sides: 20,
                 count: Value::ONE,
-                modifier: Value::ManaValueOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
+                modifier: Value::XFromCost,
                 reroll_at_most: 0,
                 ignore_lowest: 0,
                 results: vec![(1, 14, grant(false)), (15, u8::MAX, grant(true))],
                 on_doubles: None,
             },
-        ]),
+        ])) },
         ..Default::default()
     }
 }
@@ -1813,7 +1814,7 @@ pub fn garruk_curse_breaker() -> CardDefinition {
                 loyalty_cost: -4,
                 effect: Effect::TriggersUntilYourNextTurn {
                     triggered: vec![TriggeredAbility {
-                        event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+                        event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
                             what: Selector::TriggerSource,
                             filter: R::IsAttackingOpponentPlayer,
                         }),

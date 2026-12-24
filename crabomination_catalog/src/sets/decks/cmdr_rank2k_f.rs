@@ -476,7 +476,7 @@ pub fn slagstone_refinery() -> CardDefinition {
     let nontoken_artifact = || R::Artifact.and(R::NotToken);
     CardDefinition {
         triggered_abilities: vec![
-            leaves(EventKind::PermanentDied, EventScope::YourControl, nontoken_artifact()),
+            leaves(EventKind::PermanentDied, EventScope::YourControl, nontoken_artifact().or(R::IsSource)),
             leaves(EventKind::PermanentLeavesBattlefield, EventScope::AnotherOfYours, nontoken_artifact().and(R::InExile)),
             // "This artifact": its own exile, seen as it leaves (CR 603.10a).
             leaves(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource, R::InExile),

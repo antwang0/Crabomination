@@ -219,13 +219,13 @@ pub fn drakuseth_maw_of_flames() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamage { to: target_any(), amount: Value::Const(4) },
                     Effect::DealDamage {
-                        to: Selector::TargetFiltered { slot: 1, filter: R::Any.and(R::OtherThanTargetSlot(0)) },
+                        to: Selector::TargetFiltered { slot: 1, filter: R::any_target().and(R::OtherThanTargetSlot(0)) },
                         amount: Value::Const(3),
                     },
                     Effect::DealDamage {
                         to: Selector::TargetFiltered {
                             slot: 2,
-                            filter: R::Any.and(R::OtherThanTargetSlot(0)).and(R::OtherThanTargetSlot(1)),
+                            filter: R::any_target().and(R::OtherThanTargetSlot(0)).and(R::OtherThanTargetSlot(1)),
                         },
                         amount: Value::Const(3),
                     },

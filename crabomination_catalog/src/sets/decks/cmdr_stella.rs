@@ -446,10 +446,10 @@ pub fn arcane_bombardment() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: instant_or_sorcery(),
-                })
+                .with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: instant_or_sorcery() },
+                    Predicate::ValueEquals(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You), Value::ONE),
+                ]))
                 .once_per_turn(),
             effect: Effect::Seq(vec![
                 Effect::ExileLinked {

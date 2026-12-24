@@ -2699,6 +2699,7 @@ impl Effect {
             | Effect::ExileIfWouldDieThisTurn { what }
             | Effect::ExileIfWouldDieThisTurnLinked { what }
             | Effect::ExileIfLeavesBattlefield { what }
+            | Effect::ExileIfLeavesBattlefieldThisTurn { what }
             | Effect::ExileLinkedTo { what, .. }
             | Effect::GrantDamageExilesVictimThisTurn { what }
             | Effect::GrantDamageDeniesRegenerationThisTurn { what }
@@ -3226,6 +3227,7 @@ impl Effect {
             }
             Effect::AdditionalCombatPhase { count }
             | Effect::AdditionalCombatPhaseAfterMain { count }
+            | Effect::AdditionalCombatPhaseOnly { count }
             | Effect::AdditionalEndStep { count }
             | Effect::AdditionalUpkeepStep { count }
             | Effect::AdditionalBeginningPhase { count } => value_has_target(count),
@@ -3634,6 +3636,7 @@ impl Effect {
             | Effect::ExileIfWouldDieThisTurn { what }
             | Effect::ExileIfWouldDieThisTurnLinked { what }
             | Effect::ExileIfLeavesBattlefield { what }
+            | Effect::ExileIfLeavesBattlefieldThisTurn { what }
             | Effect::ExileLinkedTo { what, .. }
             | Effect::GrantDamageExilesVictimThisTurn { what }
             | Effect::GrantDamageDeniesRegenerationThisTurn { what }
@@ -6571,6 +6574,7 @@ impl Effect {
                 | Effect::ExileIfWouldDieThisTurn { what }
             | Effect::ExileIfWouldDieThisTurnLinked { what }
                 | Effect::ExileIfLeavesBattlefield { what }
+                | Effect::ExileIfLeavesBattlefieldThisTurn { what }
                 | Effect::ExileLinkedTo { what, .. }
                 | Effect::GrantDamageExilesVictimThisTurn { what }
                 | Effect::GrantDamageDeniesRegenerationThisTurn { what }

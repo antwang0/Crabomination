@@ -3033,6 +3033,9 @@ pub enum Duration {
     /// Shapeshifter's copy): ends as `Effect::TurnFaceDown` turns it, so the
     /// card it stashes is its own.
     UntilTurnedFaceDown,
+    /// "Until a player casts a creature spell" (Soul Sculptor): ended by
+    /// `finalize_cast`, layer effects only.
+    UntilCreatureSpellCast,
     /// CR 611.2c — "for as long as it has a [kind] counter on it": the SBA
     /// sweep drops the effect once an affected permanent has none (Aven
     /// Mimeomancer's feather, Xolatoyac's flood), whatever its source does.
@@ -7448,6 +7451,8 @@ pub enum Effect {
     /// replacement bound to each resolved permanent, lapsing when it leaves (CR
     /// 400.7). Whip of Erebos, Gruesome Encore.
     ExileIfLeavesBattlefield { what: Selector },
+    /// `ExileIfLeavesBattlefield`, until end of turn (Elemental Expressionist).
+    ExileIfLeavesBattlefieldThisTurn { what: Selector },
     /// Exile `what` linked to the object `link` names (`exiled_with`), for its
     /// own `CardExiledWithSource` (Timothar's Bat).
     ExileLinkedTo { what: Selector, link: Selector },
@@ -12094,8 +12099,9 @@ pub enum Effect {
     /// CR 120.4a — `amount` damage to `to`, excess to `excess_to`, split before
     /// the event so the creature takes exactly lethal (marked damage and
     /// deathtouch counted). `condition` gates the rider (Ram Through's trample);
-    /// `None` always redirects.
+    /// `None` always redirects. `source` names a creature dealing it.
     DealDamageExcessTo {
+        source: Option<Selector>,
         to: Selector,
         amount: Value,
         excess_to: Selector,
@@ -12155,6 +12161,10 @@ pub enum Effect {
     /// an additional main phase": the banked combat begins as the current main
     /// phase ends; the main follows normally (Relentless Assault).
     AdditionalCombatPhaseAfterMain { count: Value },
+    /// "After this main phase, there is an additional combat phase" with no
+    /// main phase after it (Last Night Together, Full Throttle, Moraug): it
+    /// comes before the turn's own combat when a precombat main banks it.
+    AdditionalCombatPhaseOnly { count: Value },
     /// Last Night Together: at the start of the combat its
     /// `AdditionalCombatPhaseAfterMain` banked, your creatures other than the
     /// spell's targets (read at resolution) can't attack (CR 508.1c).

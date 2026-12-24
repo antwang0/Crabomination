@@ -1647,10 +1647,10 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
             // "This or another nontoken creature you control dies" → Blood.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
-                    .with_filter(Predicate::EntityMatches {
+                    .with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::NotToken,
-                    }),
+                    }])),
                 effect: blood(),
             },
             // "Whenever you create a Blood token, if you control five or more

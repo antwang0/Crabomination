@@ -98,6 +98,13 @@ impl GameState {
         Ok(())
     }
 
+    /// Whether `controller` is asked what a creature put into combat attacks:
+    /// more than one thing to attack, and a seat (or script) to ask.
+    pub(crate) fn picks_what_it_attacks(&self, controller: usize, default: AttackTarget) -> bool {
+        (self.seat_prompts(controller) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto))
+            && self.enters_attacking_options(controller, Some(default)).is_some_and(|l| l.len() > 1)
+    }
+
     /// CR 508.4 — what a creature `controller` puts into combat may attack:
     /// a defending player (CR 506.2 / 802.2: every opponent of the attacking
     /// player, attacked or not; the attacked seats lead), a planeswalker they

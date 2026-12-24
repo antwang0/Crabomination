@@ -127,7 +127,13 @@ pub fn medomais_prophecy() -> CardDefinition {
                     }),
                 },
             ),
-            (4, Effect::Noop),
+            (
+                4,
+                Effect::ForEach {
+                    selector: Selector::Player(PlayerRef::EachPlayer),
+                    body: Box::new(Effect::LookAtTop { who: PlayerRef::Triggerer, amount: Value::ONE }),
+                },
+            ),
         ],
         ..Default::default()
     }
@@ -1194,10 +1200,7 @@ pub fn gallia_of_the_endless_dance() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
-                Predicate::ValueAtLeast(
-                    Value::CreaturesAttackedWithThisTurn(PlayerRef::You),
-                    Value::Const(3),
-                ),
+                Predicate::AttackedWithCountAtLeast { who: PlayerRef::You, at_least: 3 },
             ),
             effect: Effect::MayDo {
                 description: "Discard a card at random to draw two?".into(),
@@ -6315,6 +6318,7 @@ pub fn calix_destinys_hand() -> CardDefinition {
                 loyalty_cost: 1,
                 effect: Effect::LookPickToHand(Box::new(LookPick {
                     rest_bottom_random: true,
+                    optional: true,
                     who: PlayerRef::You,
                     count: Value::Const(4),
                     pick_filter: Some(SelectionRequirement::Enchantment),

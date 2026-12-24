@@ -7010,11 +7010,11 @@ pub fn akiri_fearless_voyager() -> CardDefinition {
         power: 3,
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
+            event: EventSpec::new(EventKind::YouAttack, EventScope::YouAttackedPlayer)
+                // Once per player attacked (CR 506.2), by an equipped creature.
                 .with_filter(Predicate::AttackedWithCreatureMatching {
                     who: PlayerRef::You,
-                    // "Attack a PLAYER with … equipped creatures" (CR 506.2).
-                    filter: R::IsEquipped.and(R::IsAttackingOpponentPlayer),
+                    filter: R::IsEquipped.and(R::IsAttackingTriggerPlayer),
                 }),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
         }],
@@ -7689,14 +7689,17 @@ pub fn orvar_the_all_form() -> CardDefinition {
         keywords: vec![Keyword::Changeling],
         triggered_abilities: vec![
             TriggeredAbility {
-                // "One of those" is the priciest of them.
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::All(vec![
                         crate::effect::shortcut::cast_is_instant_or_sorcery(),
                         Predicate::SelectorExists(yours()),
                     ]),
                 ),
-                effect: copy_of(Selector::TakeGreatestManaValue { inner: std::sync::Arc::new(yours()), count: std::sync::Arc::new(Value::ONE) }),
+                effect: crate::effect::shortcut::choose_one_then(
+                    yours(),
+                    PlayerRef::You,
+                    copy_of(crate::effect::shortcut::chosen_one()),
+                ),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::OpponentCausedYouToDiscard, EventScope::SelfSource),

@@ -57,22 +57,6 @@ pub fn mild_mannered_librarian() -> CardDefinition {
 /// add a page counter: Draw. At 4+ page counters, exile it and gain 4 life.
 /// (The state trigger is modeled inline: each activation re-checks the count.)
 pub fn mazemind_tome() -> CardDefinition {
-    let cash_out = || Effect::If {
-        cond: Predicate::SourceHasCountersAtLeast {
-            counter: CounterType::Page,
-            n: 4,
-        },
-        then: Box::new(Effect::Seq(vec![
-            Effect::Exile {
-                what: Selector::This,
-            },
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::Const(4),
-            },
-        ])),
-        else_: Box::new(Effect::Noop),
-    };
     CardDefinition {
         name: "Mazemind Tome",
         cost: cost(&[generic(2)]),
@@ -81,6 +65,19 @@ pub fn mazemind_tome() -> CardDefinition {
             artifact_subtypes: vec![crate::card::ArtifactSubtype::Book],
             ..Default::default()
         },
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::CounterAdded(CounterType::Page), EventScope::SelfSource)
+                .with_filter(Predicate::SourceHasCountersAtLeast { counter: CounterType::Page, n: 4 }),
+            // "If you do": a second trigger finds it gone.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::OnBattlefield },
+                then: Box::new(Effect::Seq(vec![
+                    Effect::Exile { what: Selector::This },
+                    Effect::GainLife { who: Selector::You, amount: Value::Const(4) },
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
+        }],
         activated_abilities: vec![
             // "Put a page counter on this artifact" is a cost on both.
             ActivatedAbility {
@@ -91,7 +88,6 @@ pub fn mazemind_tome() -> CardDefinition {
                         who: PlayerRef::You,
                         amount: Value::ONE,
                     },
-                    cash_out(),
                 ]),
                 ..Default::default()
             },
@@ -104,7 +100,6 @@ pub fn mazemind_tome() -> CardDefinition {
                         who: Selector::You,
                         amount: Value::ONE,
                     },
-                    cash_out(),
                 ]),
                 ..Default::default()
             },
@@ -339,7 +334,7 @@ pub fn garna_bloodfist_of_keld() -> CardDefinition {
             effect: Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::AttackedThisTurn,
+                    filter: R::IsAttacking,
                 },
                 then: Box::new(Effect::Draw {
                     who: Selector::You,

@@ -2006,12 +2006,13 @@ pub fn pattern_of_rebirth() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::EnchantedBySource),
-            effect: Effect::MayDo {
+            effect: Effect::MayDoBy {
+                who: them(),
                 description: "Search for a creature card".into(),
                 body: Box::new(Effect::Search {
-                    who: them(),
+                    who: PlayerRef::You,
                     filter: R::Creature,
-                    to: ZoneDest::Battlefield { controller: them(), tapped: false },
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 }),
             },
         }],

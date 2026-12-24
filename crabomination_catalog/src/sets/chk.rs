@@ -1373,12 +1373,6 @@ pub fn matsu_tribe_sniper() -> CardDefinition {
                     ),
                     amount: Value::Const(1),
                 },
-                Effect::Tap {
-                    what: Selector::Target(0),
-                },
-                Effect::SkipNextUntap {
-                    what: Selector::Target(0),
-                },
             ]),
             ..Default::default()
         }],

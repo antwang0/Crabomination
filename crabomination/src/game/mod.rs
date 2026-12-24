@@ -3977,6 +3977,13 @@ pub struct GameState {
     /// Reset at cleanup.
     #[serde(default)]
     pub additional_post_main_combats: u32,
+    /// CR 500.8 — combats banked by `AdditionalCombatPhaseOnly`: no main phase
+    /// follows them. Reset at cleanup.
+    #[serde(default)]
+    pub additional_bare_combats: u32,
+    /// The step the turn goes on with once the bare combats under way are over.
+    #[serde(default)]
+    pub after_bare_combat: Option<TurnStep>,
     /// How many Begin Combat steps have started this turn (1 during the first
     /// combat, 2 during an extra combat, …). Read by
     /// `Predicate::IsFirstCombatPhaseThisTurn` so "if it's the first combat
@@ -5014,6 +5021,8 @@ impl Clone for GameState {
             additional_combat_phases: self.additional_combat_phases,
             combat_chooser: self.combat_chooser,
             additional_post_main_combats: self.additional_post_main_combats,
+            additional_bare_combats: self.additional_bare_combats,
+            after_bare_combat: self.after_bare_combat,
             combat_phases_this_turn: self.combat_phases_this_turn,
             additional_end_steps: self.additional_end_steps,
             end_steps_this_turn: self.end_steps_this_turn,
@@ -5255,6 +5264,8 @@ impl GameState {
             additional_combat_phases: 0,
             combat_chooser: None,
             additional_post_main_combats: 0,
+            additional_bare_combats: 0,
+            after_bare_combat: None,
             combat_phases_this_turn: 0,
             additional_end_steps: 0,
             end_steps_this_turn: 0,
@@ -7840,6 +7851,7 @@ impl GameState {
             to_zones: vec![crate::card::Zone::Hand, crate::card::Zone::Library],
             redirect_to: crate::card::Zone::Command,
             optional: true,
+            until_eot: false,
         });
     }
 
@@ -33899,6 +33911,18 @@ impl GameState {
         self.battlefield.find_by_id_mut(id)
     }
 
+    /// Does a permanent of `holder`'s keep other players from gaining control
+    /// of `id` (Guardian Beast)?
+    fn control_is_locked(&self, id: CardId, holder: usize) -> bool {
+        self.battlefield.iter().filter(|c| c.controller == holder).any(|c| {
+            self.live_statics(c).iter().any(|sa| {
+                matches!(self.active_static(&sa.effect, c),
+                    Some(crate::effect::StaticEffect::OthersCantGainControlOfYour { filter })
+                        if self.evaluate_requirement_static(filter, &Target::Permanent(id), holder, Some(c.id)))
+            })
+        })
+    }
+
     /// Single funnel for on-battlefield control changes (steals, exchanges,
     /// duration reverts). Applies CR 302.6 summoning sickness and re-arms echo
     /// (CR 702.30b — echo is owed again once it "came under your control").
@@ -33909,11 +33933,11 @@ impl GameState {
         if !self.players.get(new_ctrl).is_some_and(|p| p.is_alive()) {
             return None;
         }
-        let c = self.battlefield_find_mut(id)?;
-        if c.controller == new_ctrl {
+        let prev = self.battlefield_find(id)?.controller;
+        if prev == new_ctrl || self.control_is_locked(id, prev) {
             return None;
         }
-        let prev = c.controller;
+        let c = self.battlefield_find_mut(id)?;
         c.controller = new_ctrl;
         // CR 800.4a — remember who held it before any effect did.
         if c.pre_effect_controller.is_none() {
@@ -36645,6 +36669,8 @@ fn static_effect_to_effects(
             | StaticEffect::AttackTaxPhyrexianToController { .. }
             // Off the battlefield only — `off_battlefield_colors`; no layer here.
             | StaticEffect::OffBattlefieldColorless
+            // Read by `change_control`.
+            | StaticEffect::OthersCantGainControlOfYour { .. }
             | StaticEffect::AttackTaxOnYourPlaneswalkers { .. }
             // CreaturesCantAttackController — consulted in declare_attackers; no layer.
             | StaticEffect::CreaturesCantAttackController { .. }

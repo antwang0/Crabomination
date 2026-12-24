@@ -894,8 +894,7 @@ pub fn monumental_henge() -> CardDefinition {
 /// {T}: Add {B}. {B}, {T}: target creature you control connives X, where X is
 /// the number of creatures that died this turn.
 pub fn spymasters_vault() -> CardDefinition {
-    use crate::card::{CounterType, LandType};
-    let x = || Value::CreaturesDiedThisTurnTotal;
+    use crate::card::LandType;
     CardDefinition {
         name: "Spymaster's Vault",
         card_types: vec![CardType::Land],
@@ -920,27 +919,10 @@ pub fn spymasters_vault() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[b()]),
                 tap_cost: true,
-                effect: Effect::Seq(vec![
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: x(),
-                    },
-                    Effect::Discard {
-                        who: Selector::You,
-                        amount: x(),
-                        random: false,
-                    },
-                    Effect::AddCounter {
-                        what: Selector::TargetFiltered {
-                            slot: 0,
-                            filter: R::Creature.and(R::ControlledByYou),
-                        },
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::count(Selector::DiscardedThisResolution {
-                            filter: R::Nonland,
-                        }),
-                    },
-                ]),
+                effect: Effect::Connive {
+                    what: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByYou) },
+                    amount: Value::CreaturesDiedThisTurnTotal,
+                },
                 ..Default::default()
             },
         ],

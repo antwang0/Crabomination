@@ -3119,7 +3119,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::GainControlOfSpell { .. } => "Gain control of spell",
         Effect::GainControl { .. } => "Gain control",
         Effect::ExileIfWouldDieThisTurn { .. } | Effect::ExileIfWouldDieThisTurnLinked { .. } => "Exile if it would die",
-        Effect::ExileIfLeavesBattlefield { .. } => "Exile if it would leave",
+        Effect::ExileIfLeavesBattlefield { .. } | Effect::ExileIfLeavesBattlefieldThisTurn { .. } => "Exile if it would leave",
         Effect::ExileLinkedTo { .. } => "Exile, linked",
         Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. } => "Choose modes",
         Effect::ResetCreature { .. } => "Reset creature",

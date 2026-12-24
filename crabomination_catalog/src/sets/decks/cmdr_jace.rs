@@ -93,7 +93,7 @@ pub fn avacyn_angel_of_horror() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken },
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken }]),
             ),
             effect: Effect::DelayUntilWithCapture {
                 kind: DelayedTriggerKind::NextEndStep,

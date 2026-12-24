@@ -7841,7 +7841,7 @@ impl GameState {
         let life = match rider {
             crate::effect::GraveyardPlayRider::ExileAndGainLife(life) => life,
             crate::effect::GraveyardPlayRider::ExileIfItWouldLeave => {
-                self.exile_if_leaves_battlefield(card_id);
+                self.exile_if_leaves_battlefield(card_id, false);
                 return;
             }
             crate::effect::GraveyardPlayRider::None | crate::effect::GraveyardPlayRider::PerpetualRat => return,
@@ -13796,6 +13796,9 @@ impl GameState {
         // (Magecraft / Prowess) read that face.
         let face = if card.has_face_view() { card.face_view(true) } else { None };
         let fdef = face.as_ref().map_or_else(|| card.definition.arc(), |f| f.definition.arc());
+        if fdef.is_creature() {
+            self.end_effects_until_creature_spell();
+        }
         // "The next [filter] spell you cast this turn can't be countered" is a
         // one-shot: the matching cast consumes its grant — and is stamped
         // uncounterable below, which can no longer read the grant it ate.

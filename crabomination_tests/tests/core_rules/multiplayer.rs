@@ -2406,6 +2406,7 @@ fn replacement_redirects_graveyard_to_exile() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
 
     g.remove_from_battlefield_to_graveyard_raw(bear);
@@ -2438,6 +2439,7 @@ fn replacement_scoped_to_specific_card_id() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
 
     g.remove_from_battlefield_to_graveyard_raw(target);
@@ -2472,6 +2474,7 @@ fn replacement_does_not_apply_same_effect_twice() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
     g.register_replacement(ReplacementEffect {
         id: ReplacementId(0),
@@ -2480,6 +2483,7 @@ fn replacement_does_not_apply_same_effect_twice() {
         to_zones: vec![Zone::Exile],
         redirect_to: Zone::Graveyard,
         optional: false,
+        until_eot: false,
     });
 
     // Resolver alone — should terminate at Graveyard after walking
@@ -2515,6 +2519,7 @@ fn replacement_from_filter_gates_origin_zone() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
 
     g.remove_from_battlefield_to_graveyard_raw(bear);
@@ -2540,6 +2545,7 @@ fn replacement_unregister_drops_effect() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
     assert!(g.unregister_replacement(rid));
     // No replacement now active.

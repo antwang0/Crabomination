@@ -696,7 +696,7 @@ pub fn scalesoul_gnome() -> CardDefinition {
             ),
             filtered(
                 on(EventKind::LandPlayed, EventScope::YourControl, again()),
-                subject(R::EnteredFromExileThisTurn),
+                Predicate::All(vec![crate::effect::shortcut::land_was_played(), subject(R::EnteredFromExileThisTurn)]),
             ),
         ],
         ..creature("Scalesoul Gnome", cost(&[generic(3), r(), w()]), vec![C::Gnome], 3, 5)

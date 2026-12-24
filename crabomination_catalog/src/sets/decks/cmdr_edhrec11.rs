@@ -1544,9 +1544,17 @@ pub fn nahiri_heir_of_the_ancients() -> CardDefinition {
                 loyalty_cost: 1,
                 effect: Effect::Seq(vec![
                     make(1, token("Kor Warrior", 1, 1, Color::White, vec![CreatureType::Kor, CreatureType::Warrior])),
-                    Effect::OptionalTargets {
-                        min: 0,
-                        body: Box::new(Effect::Attach { what: target_filtered(equipment()), to: Selector::LastCreatedToken }),
+                    // Untargeted: picked as the ability resolves.
+                    Effect::ChooseSomeAmong {
+                        what: Selector::EachPermanent(equipment()),
+                        chooser: PlayerRef::You,
+                        count: Value::ONE,
+                        up_to: true,
+                        chosen: Box::new(Effect::Attach {
+                            what: Selector::SeparatedPile { chosen: true },
+                            to: Selector::LastCreatedToken,
+                        }),
+                        other: Box::new(Effect::Noop),
                     },
                 ]),
                 ..Default::default()

@@ -347,12 +347,10 @@ pub fn electroduplicate() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Flashback(cost(&[generic(2), r(), r()]))],
-        effect: Effect::CreateTokenCopiesHasteSac {
-            who: PlayerRef::You,
-            count: Value::ONE,
-            source: target_filtered(R::Creature.and(R::ControlledByYou)),
-            exile: false,
-        },
+        effect: crate::effect::shortcut::token_copy_haste_until_end_step(
+            target_filtered(R::Creature.and(R::ControlledByYou)),
+            false,
+        ),
         ..Default::default()
     }
 }

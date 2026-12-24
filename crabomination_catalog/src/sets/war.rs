@@ -5839,7 +5839,7 @@ pub fn nissa_who_shakes_the_world() -> CardDefinition {
                             controller: PlayerRef::You,
                             tapped: true,
                         },
-                        count: Value::Const(10),
+                        count: Value::Const(99),
                     },
                 ]),
                 ..Default::default()

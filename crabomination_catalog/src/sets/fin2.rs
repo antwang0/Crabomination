@@ -1835,11 +1835,10 @@ pub fn esper_origins() -> CardDefinition {
             saga_chapters: vec![
                 (
                     1,
-                    Effect::RevealTopTakeMatchingToHand {
+                    Effect::RevealTopAndDrawIf {
                         who: PlayerRef::You,
-                        count: Value::ONE,
-                        filter: R::PermanentCard,
-                        distinct_powers: false,
+                        reveal_filter: R::PermanentCard,
+                        may_graveyard_miss: false,
                     },
                 ),
                 (

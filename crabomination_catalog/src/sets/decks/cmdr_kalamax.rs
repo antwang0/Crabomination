@@ -61,7 +61,7 @@ pub fn kalamax_the_stormsire() -> CardDefinition {
                     Predicate::CastSpellFirstMatchingThisTurn(R::HasCardType(CardType::Instant)),
                     Predicate::EntityMatches { what: Selector::This, filter: R::Tapped },
                 ])),
-                effect: Effect::CopySpell { what: Selector::TriggerSource, count: Value::ONE },
+                effect: Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::ONE },
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCopied, EventScope::YourControl).with_filter(
@@ -412,7 +412,7 @@ pub fn twinning_staff() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(7)]),
-            effect: Effect::CopySpell {
+            effect: Effect::CopySpellMayChooseTargets {
                 what: target_filtered(
                     R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::ControlledByYou),
                 ),

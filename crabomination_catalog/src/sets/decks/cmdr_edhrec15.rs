@@ -2490,7 +2490,8 @@ pub fn doors_of_durin() -> CardDefinition {
                                 what: top_card(),
                                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                             },
-                            Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                             rider(CreatureType::Dwarf, Keyword::Trample),
                             rider(CreatureType::Elf, Keyword::Hexproof),
                         ])),
@@ -3071,7 +3072,7 @@ pub fn sheoldred() -> CardDefinition {
                 Value::GreatestGraveyardSizeAmong(PlayerRef::EachOpponent),
                 Value::Const(8),
             )),
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(scriptures)),
@@ -4168,7 +4169,7 @@ pub fn huatli_poet_of_unity() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), hybrid(Color::Red, Color::White), hybrid(Color::Red, Color::White)]),
             sorcery_speed: true,
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(roar)),
@@ -4325,7 +4326,7 @@ pub fn elesh_norn() -> CardDefinition {
             mana_cost: cost(&[generic(2), w()]),
             sorcery_speed: true,
             sac_other_filter: Some((R::Creature.and(R::OtherThanSource).and(R::ControlledByYou), 3)),
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(etchings)),
@@ -4571,7 +4572,7 @@ pub fn vorinclex() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(6), g(), g()]),
             sorcery_speed: true,
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(evolution)),

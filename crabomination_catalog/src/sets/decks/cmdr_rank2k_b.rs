@@ -162,7 +162,7 @@ pub fn headliner_scarlett() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-                effect: Effect::ExileTopAndGrantMayPlay {
+                effect: Effect::ExileFaceDown { body: Box::new(Effect::ExileTopAndGrantMayPlay {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
@@ -170,7 +170,7 @@ pub fn headliner_scarlett() -> CardDefinition {
                     max_mana_value: None,
                     pay_own_cost: true,
                     uncast_penalty: None,
-                },
+                }) },
             },
         ],
         ..legend("Headliner Scarlett", cost(&[generic(3), r()]), vec![CreatureType::Human, CreatureType::Warlock], 3, 3)

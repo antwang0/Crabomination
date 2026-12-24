@@ -65,24 +65,20 @@ pub fn karmic_justice() -> CardDefinition {
 pub fn liquid_fire() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Sorcery],
-        // The printed split is chosen as an additional cost; the engine picks
-        // it at resolution instead.
-        effect: Effect::PlayerChoosesNumber {
-            who: Selector::You,
-            prompt: "Liquid Fire: how much damage to the creature?".to_string(),
-            uncapped: false,
-            max: Value::Const(5),
-            then: Box::new(Effect::Seq(vec![
-                Effect::DealDamage {
-                    to: target_filtered(R::Creature),
-                    amount: Value::ChosenNumber,
-                },
-                Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
-                    amount: Value::Diff(std::sync::Arc::new(Value::Const(5)), std::sync::Arc::new(Value::ChosenNumber)),
-                },
-            ])),
-        },
+        // The split is announced with the spell, as a mode is.
+        effect: Effect::ChooseMode(
+            (0..=5)
+                .map(|n| {
+                    Effect::Seq(vec![
+                        Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(n) },
+                        Effect::DealDamage {
+                            to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                            amount: Value::Const(5 - n),
+                        },
+                    ])
+                })
+                .collect(),
+        ),
         ..creature("Liquid Fire", cost(&[generic(4), r(), r()]), vec![], 0, 0)
     }
 }

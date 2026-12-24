@@ -97,7 +97,10 @@ fn on_yours_enters(scope: EventScope, filter: R, effect: Effect) -> TriggeredAbi
 fn on_nontoken_leaves(filter: R, effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::YourControl)
-            .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter }),
+            .with_filter(Predicate::Any(vec![
+                Predicate::TriggerSourceIsSelf,
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter },
+            ])),
         effect,
     }
 }

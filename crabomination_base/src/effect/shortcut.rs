@@ -3572,3 +3572,53 @@ pub fn unattach_as_control_is_lost(slot: u8) -> Effect {
         }),
     }
 }
+
+/// "Create a token that's a copy of [source], except it has haste and 'At the
+/// beginning of the end step, sacrifice (or exile) this token.'" The end-step
+/// ability is copiable text of the token's own (CR 707.9b), so a copy of the
+/// token has it. "It gains haste; sacrifice it" is `CreateTokenCopiesHasteSac`.
+pub fn token_copy_haste_until_end_step(source: Selector, exile: bool) -> Effect {
+    Effect::Seq(vec![
+        Effect::CreateTokenCopyOf {
+            who: PlayerRef::You,
+            count: Value::ONE,
+            source,
+            extra_creature_types: vec![],
+            extra_card_types: vec![],
+            override_pt: None,
+            override_colors: None,
+            enters_tapped: false,
+            non_legendary: false,
+            legendary: false,
+            extra_keywords: vec![Keyword::Haste],
+            no_mana_cost: false,
+            enters_with_counters: None,
+            remove_keywords: vec![],
+        },
+        Effect::StampTokenCopyExceptions {
+            artifact_subtypes: vec![],
+            activated: vec![],
+            triggered: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::StepBegins(crate::TurnStep::End), EventScope::AnyPlayer),
+                effect: if exile {
+                    Effect::Exile { what: Selector::This }
+                } else {
+                    Effect::SacrificePermanent { what: Selector::This }
+                },
+            }],
+        },
+    ])
+}
+
+/// "You may put a [card] from ..." picked as it resolves, untargeted: up to
+/// one of `what`, its body reading [`chosen_one`].
+pub fn choose_up_to_one_then(what: Selector, body: Effect) -> Effect {
+    Effect::ChooseSomeAmong {
+        what,
+        chooser: PlayerRef::You,
+        count: Value::ONE,
+        up_to: true,
+        chosen: Box::new(body),
+        other: Box::new(Effect::Noop),
+    }
+}
