@@ -5,6 +5,7 @@ use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use crabomination::bracket::Verdict as BracketVerdict;
+use crabomination::format::CardPool;
 use crabomination::mana::Color as Mana;
 
 use super::cards::{self, Card, Cards, Kind, Order, VALUES};
@@ -75,6 +76,8 @@ pub(super) enum Says {
     Help,
     /// The deck's Commander bracket.
     Bracket,
+    /// The cards that Constructed is played with.
+    Cards,
     /// A row of the list's.
     Copies(Part, &'static str),
     Section(Part, Option<Kind>),
@@ -99,6 +102,8 @@ pub(super) enum Sometimes {
     Pool,
     /// While it could open one.
     NoPool,
+    /// While there is a choice of what cards to play with.
+    Constructed,
     /// While it is a deck of the player's, to keep as they like.
     Theirs,
     /// Between two games of a match.
@@ -205,7 +210,8 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         });
         h.spawn((row(4.0), Sometimes::Theirs)).with_children(|formats| {
             for format in MatchFormat::ALL.into_iter().filter(|m| NATIVE || *m != MatchFormat::Sealed) {
-                pick(formats, f, format.label(), None, FormatPick { format });
+                let label = if format.is_constructed() { format.kind() } else { format.label() };
+                pick(formats, f, label, None, FormatPick { format });
             }
         });
         spacer(h);
@@ -278,6 +284,8 @@ fn filters(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
             toggle(r, f, &value_label(value), Act::Value(value));
         }
         gap(r);
+        let cards = button_with(r, f, "", Look::Plain, (Act::ChooseCards, Sometimes::Constructed), Says::Cards);
+        with_node(cards, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
         toggle(r, f, "Legal only", Act::Legal);
         toggle(r, f, "My pool only", (Act::Pool, Sometimes::Pool));
         let open = button(r, f, "Open a Sealed Pool", Look::Plain, (Act::ChoosePool, Sometimes::NoPool));
@@ -691,6 +699,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
             };
             if says == Says::Back { back } else { play }.into()
         }
+        Says::Cards => format!("Cards: {}", format.label()),
         Says::Match => bench.between.as_ref().map(|b| b.line.clone()).unwrap_or_default(),
         Says::Status => bench.said.clone(),
         Says::Hint if !bench.said.is_empty() => String::new(),
@@ -784,6 +793,7 @@ pub(super) fn draw_texts(
             Sometimes::NoPool => {
                 !between && fields.format == MatchFormat::Sealed && !bench.deck.has_pool(fields.format)
             }
+            Sometimes::Constructed => !between && fields.format.is_constructed(),
             Sometimes::Theirs => !between,
             Sometimes::Between => between,
             Sometimes::Plays => NATIVE || between,
@@ -1077,6 +1087,7 @@ fn unknown_row(p: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, line: &str, 
 pub(super) fn draw_over(
     mut commands: Commands,
     bench: Res<Bench>,
+    fields: Res<MenuFields>,
     fonts: Res<UiFonts>,
     assets: Res<AssetServer>,
     shown: Query<(Entity, &OverRoot)>,
@@ -1112,6 +1123,7 @@ pub(super) fn draw_over(
                 None => leaving(p, &fonts, &bench.name),
             },
             Over::Pool => choose_pool(p, &fonts),
+            Over::Cards => choose_cards(p, &fonts, fields.pool),
             Over::Strength { bracket, wins } => strength(p, &fonts, bracket, *wins),
         });
 }
@@ -1248,6 +1260,19 @@ fn strength(p: &mut ChildSpawnerCommands, f: &UiFonts, verdict: &BracketVerdict,
     with_node(said, |mut n| n.max_width = Val::Px(520.0));
 }
 
+fn choose_cards(p: &mut ChildSpawnerCommands, f: &UiFonts, now: CardPool) {
+    let mut choice = panel(p, f, "Which cards?", |p| {
+        for pool in CardPool::ALL {
+            pick(p, f, pool.label(), Some(pool.about()), Act::PlayWith(pool)).insert(Pick(pool == now));
+        }
+        p.spawn(Node { justify_content: JustifyContent::FlexEnd, ..row(8.0) }).with_children(|r| {
+            button(r, f, "Cancel", Look::Quiet, Act::CloseOver);
+        });
+    });
+    choice.insert(OPAQUE);
+    with_node(choice, |mut n| (n.width, n.row_gap) = (Val::Px(460.0), Val::Px(6.0)));
+}
+
 fn choose_pool(p: &mut ChildSpawnerCommands, f: &UiFonts) {
     use crabomination::fra_mode::SealedSet;
     let mut choice = panel(p, f, "Open a sealed pool", |p| {
@@ -1289,7 +1314,7 @@ mod tests {
         let cards = Cards::named(&["Forest", "Llanowar Elves", "Tarmogoyf", "Lightning Bolt", "Stomping Ground"]);
         let list = "4 Tarmogoyf\n4 Llanowar Elves\n4 Lightning Bolt\n8 Forest\n1 Stomping Ground\n";
         let mut deck = Deck::read(list);
-        let rows = |deck: &Deck, side| Rows::of(deck, side, MatchFormat::Modern, Supply::Any, &cards);
+        let rows = |deck: &Deck, side| Rows::of(deck, side, MatchFormat::default(), Supply::Any, &cards);
         let main = rows(&deck, false);
         let names: Vec<_> = main.sections.iter().map(|(_, kind, names)| (kind.unwrap(), names.clone())).collect();
         assert_eq!(names, [

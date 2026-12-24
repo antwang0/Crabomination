@@ -26877,6 +26877,45 @@ fn combat_creatures(state: &GameState, seat: usize) -> (Vec<CardId>, Vec<CardId>
     (ours, theirs)
 }
 
+/// The most creatures of a combat that each instant in hand is tried on. Every
+/// one plays the combat out, which takes as long as the board is wide.
+const COMBAT_TARGETS: usize = 32;
+
+/// `creatures`, less those that an instant does nothing else to than to one
+/// before them: every probe is a combat, and a swarm of tokens attacks with
+/// hundreds of the same one. Of more than [`COMBAT_TARGETS`] different ones, the
+/// strongest.
+fn combat_targets(state: &GameState, creatures: &[CardId]) -> Vec<CardId> {
+    use super::copy_key::CopyKey;
+    let scan = state.grant_scan();
+    let mut seen = Vec::new();
+    let mut kept: Vec<CardId> = Vec::new();
+    for &id in creatures {
+        let Some(card) = state.battlefield_find(id) else { continue };
+        // One in a block is its own case, on either side of it.
+        let apart = state.is_blocking(id) || state.blocker_count_of(id) != 0 || state.blocked_attackers.contains(&id);
+        let key = (!apart)
+            .then(|| CopyKey::of(state, card, usable_abilities(state, card, &scan).count()))
+            .flatten()
+            .map(|key| (card.controller, state.attack_for(id).map(|a| a.target), key));
+        if let Some(key) = key {
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+        }
+        kept.push(id);
+    }
+    if kept.len() > COMBAT_TARGETS {
+        let power = |id: CardId| state.computed_permanent(id).map_or(0, |c| c.power);
+        let mut by_power: Vec<(i32, CardId)> = kept.iter().map(|&id| (-power(id), id)).collect();
+        by_power.sort_unstable();
+        by_power.truncate(COMBAT_TARGETS);
+        kept.retain(|&id| by_power.iter().any(|&(_, strong)| strong == id));
+    }
+    kept
+}
+
 /// Every affordable instant in hand, at the engine's own target and at
 /// every creature in this combat besides — the sim, not a shape filter,
 /// decides which are worth casting. The round-63 census found the shape
@@ -26895,6 +26934,10 @@ fn combat_instant_candidates(
     creatures: &[CardId],
 ) -> Vec<GameAction> {
     use crate::card::CardType;
+    if !state.players[seat].hand.iter().any(|c| c.definition.card_types.contains(&CardType::Instant)) {
+        return Vec::new();
+    }
+    let creatures = &combat_targets(state, creatures)[..];
     let have = SweepMana::new(state, seat);
     let mut out: Vec<GameAction> = Vec::new();
     // Dedupe by value. This was `format!("{a:?}")` into a `Vec<String>` —
@@ -28058,6 +28101,29 @@ mod tests {
         assert!(mid > 0.0 && mid < 1.0, "{mid}");
         assert_eq!(ply_blend_factor(12), 0.0);
         assert_eq!(ply_blend_factor(30), 0.0);
+    }
+
+    /// Of a swarm of the same token, a combat trick is tried on one: each probe
+    /// plays the combat out, and a bot with one instant in hand spent minutes on
+    /// a board of 1,000 (PERF `(-375)`). A token that differs is its own target.
+    #[test]
+    fn a_swarm_of_tokens_is_one_target_for_a_combat_trick() {
+        use crate::card::CounterType;
+        let mut g = two_player_game();
+        let swarm: Vec<CardId> =
+            (0..200).map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears())).collect();
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let mut creatures = swarm.clone();
+        creatures.push(theirs);
+        assert_eq!(super::combat_targets(&g, &creatures), [swarm[0], theirs]);
+        g.battlefield_find_mut(swarm[7]).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+        assert_eq!(super::combat_targets(&g, &creatures), [swarm[0], swarm[7], theirs]);
+        // And of too many different ones, the strongest.
+        for (n, &id) in swarm.iter().enumerate() {
+            g.battlefield_find_mut(id).unwrap().add_counters(CounterType::PlusOnePlusOne, n as u32 + 1);
+        }
+        let kept = super::combat_targets(&g, &creatures);
+        assert_eq!(kept, swarm[200 - super::COMBAT_TARGETS..]);
     }
 
     /// End-to-end smoke test of the property determinization is for: a

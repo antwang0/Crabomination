@@ -450,6 +450,12 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 9)
     }
 
+    /// Whether the server has card pools, variants and cubes of the players' own
+    /// (protocol 10).
+    pub(crate) fn has_variants(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 10)
+    }
+
     /// Whether the server's tables can ban Universes Beyond (protocol 8).
     pub(crate) fn has_beyond_ban(&self) -> bool {
         self.version.is_some_and(|v| v.protocol >= 8)
@@ -837,8 +843,8 @@ pub fn poll_net(
                     // A lobby's format, or on a rejoin the one this line
                     // was saved with.
                     let format = match &lobby.joined {
-                        Some((info, _)) => format!("{:?}", info.format),
-                        None => active_format.as_ref().map(|f| format!("{:?}", f.0)).unwrap_or_default(),
+                        Some((info, _)) => crate::menu::MatchFormat::from(info).key(),
+                        None => active_format.as_ref().map(|f| f.0.key()).unwrap_or_default(),
                     };
                     crate::storage::save(
                         RESUME_STORAGE_KEY,
@@ -1835,7 +1841,7 @@ mod tests {
             let send = |w: &World, msg| w.resource::<NetOutbox>().submit_msg(msg);
             send(&a, ClientMsg::CreateLobby {
                 name: "duel".into(),
-                format: LobbyFormat::Modern,
+                format: LobbyFormat::Constructed,
                 settings: TableSettings { private: true, ..Default::default() },
             });
             let joined = |w: &World| w.resource::<LobbyState>().joined.clone();

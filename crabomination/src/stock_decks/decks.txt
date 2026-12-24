@@ -1,0 +1,425 @@
+# Standard | Red Aggro
+4 Hired Claw
+4 Slickshot Show-Off
+4 Emberheart Challenger
+4 Manifold Mouse
+4 Razorkin Needlehead
+4 Searslicer Goblin
+3 Ball Lightning
+4 Burst Lightning
+4 Lightning Strike
+4 Shock
+19 Mountain
+2 Rockface Village
+Sideboard
+3 Abrade
+3 Magebane Lizard
+3 Torch the Tower
+3 Ghost Vacuum
+3 Sunspine Lynx
+
+# Standard | Green-White Counters
+4 Llanowar Elves
+4 Savannah Lions
+4 Bristly Bill, Spine Sower
+4 Voice of Victory
+4 Mossborn Hydra
+4 Ouroboroid
+4 Innkeeper's Talent
+4 Sheltered by Ghosts
+2 Ajani's Pridemate
+3 Dawn's Truce
+4 Temple Garden
+4 Hushwood Verge
+4 Lush Portico
+7 Forest
+4 Plains
+Sideboard
+3 Exorcise
+3 Seam Rip
+3 Rest in Peace
+3 Snakeskin Veil
+3 Scrapshooter
+
+# Standard | Blue-Black Tempo
+4 Deep-Cavern Bat
+4 Spyglass Siren
+4 Floodpits Drowner
+4 Moonshadow
+4 Qarsi Revenant
+3 Tishana's Tidebinder
+3 Enduring Curiosity
+3 Kaito, Bane of Nightmares
+4 Bitter Triumph
+3 Shoot the Sheriff
+4 Watery Grave
+4 Gloomlake Verge
+4 Undercity Sewers
+3 Restless Reef
+4 Island
+5 Swamp
+Sideboard
+3 Duress
+3 Spell Pierce
+3 Requiting Hex
+3 Ghost Vacuum
+3 Preacher of the Schism
+
+# Pioneer | Red Deck Wins
+4 Monastery Swiftspear
+4 Soul-Scar Mage
+4 Kumano Faces Kakkazan
+4 Eidolon of the Great Revel
+4 Bonecrusher Giant
+4 Goblin Chainwhirler
+4 Wild Slash
+4 Play with Fire
+4 Lightning Strike
+2 Embercleave
+2 Mutavault
+20 Mountain
+Sideboard
+3 Rending Volley
+3 Abrade
+3 Rampaging Ferocidon
+3 Redcap Melee
+3 Unlicensed Hearse
+
+# Pioneer | Green Devotion
+4 Llanowar Elves
+4 Elvish Mystic
+4 Old-Growth Troll
+4 Steel Leaf Champion
+4 Polukranos Reborn
+4 Cavalier of Thorns
+4 Kiora, Behemoth Beckoner
+4 Primal Might
+4 Nissa, Who Shakes the World
+4 Nykthos, Shrine to Nyx
+20 Forest
+Sideboard
+3 Reclamation Sage
+3 Shifting Ceratops
+3 Voracious Hydra
+3 Haywire Mite
+3 Tormod's Crypt
+
+# Pioneer | Mono-Black Midrange
+4 Vampire of the Dire Moon
+4 Knight of the Ebon Legion
+4 Gifted Aetherborn
+4 Preacher of the Schism
+3 Midnight Reaper
+3 Sheoldred, the Apocalypse
+3 Archfiend of the Dross
+4 Thoughtseize
+4 Fatal Push
+3 Power Word Kill
+3 Castle Locthwain
+2 Hive of the Eye Tyrant
+3 Mutavault
+1 Takenuma, Abandoned Mire
+15 Swamp
+Sideboard
+3 Duress
+3 Extinction Event
+3 Noxious Grasp
+3 Go for the Throat
+3 Unlicensed Hearse
+
+# Modern | Burn
+4 Goblin Guide
+4 Monastery Swiftspear
+4 Eidolon of the Great Revel
+4 Lightning Bolt
+4 Lava Spike
+4 Rift Bolt
+4 Boros Charm
+4 Lightning Helix
+4 Skewer the Critics
+4 Searing Blaze
+4 Inspiring Vantage
+3 Sacred Foundry
+4 Arid Mesa
+2 Wooded Foothills
+3 Sunbaked Canyon
+4 Mountain
+Sideboard
+3 Roiling Vortex
+3 Smash to Smithereens
+3 Path to Exile
+3 Skullcrack
+3 Sanctifier en-Vec
+
+# Modern | Merfolk
+4 Lord of Atlantis
+4 Master of the Pearl Trident
+4 Silvergill Adept
+4 Merfolk Trickster
+3 Svyelun of Sea and Sky
+4 Vodalian Hexcatcher
+4 Tide Shaper
+2 Harbinger of the Seas
+4 Aether Vial
+4 Spreading Seas
+3 Force of Negation
+4 Mutavault
+4 Cavern of Souls
+1 Otawara, Soaring City
+11 Island
+Sideboard
+3 Hurkyl's Recall
+3 Dismember
+3 Consign to Memory
+3 Relic of Progenitus
+3 Subtlety
+
+# Modern | Goryo's Vengeance
+1 Cephalid Coliseum
+3 Flooded Strand
+1 Godless Shrine
+1 Hallowed Fountain
+1 Island
+3 Marsh Flats
+1 Meticulous Archive
+1 Overgrown Tomb
+1 Plains
+4 Polluted Delta
+1 Shadowy Backstreet
+1 Swamp
+1 Undercity Sewers
+1 Watery Grave
+4 Atraxa, Grand Unifier
+1 Griselbrand
+4 Psychic Frog
+4 Quantum Riddler
+4 Solitude
+4 Ephemerate
+4 Faithful Mending
+3 Force of Negation
+4 Goryo's Vengeance
+4 Prismatic Ending
+3 Thoughtseize
+Sideboard
+3 Consign to Memory
+4 Leyline of the Void
+2 Wrath of the Skies
+3 Teferi, Time Raveler
+3 Fatal Push
+
+# Modern | Black-Red-Green Combo
+4 Blackcleave Cliffs
+2 Blightstep Pathway
+4 Blooming Marsh
+4 Copperline Gorge
+2 Darkbore Pathway
+4 Gemstone Caverns
+4 Gemstone Mine
+1 Swamp
+1 Callous Sell-Sword
+4 Chancellor of the Tangle
+4 Tarmogoyf
+4 Devourer of Destiny
+4 Pact of Negation
+4 Plunge into Darkness
+4 Serum Powder
+4 Spoils of the Vault
+2 Summoner's Pact
+4 Thud
+Sideboard
+4 Leyline of the Void
+3 Veil of Summer
+4 Fatal Push
+2 Force of Vigor
+2 Collective Brutality
+
+# Legacy | Burn
+4 Goblin Guide
+4 Monastery Swiftspear
+4 Eidolon of the Great Revel
+4 Lightning Bolt
+4 Chain Lightning
+4 Lava Spike
+4 Rift Bolt
+4 Price of Progress
+4 Fireblast
+2 Roiling Vortex
+3 Skewer the Critics
+19 Mountain
+Sideboard
+4 Pyroblast
+4 Smash to Smithereens
+4 Searing Blood
+3 Tormod's Crypt
+
+# Legacy | Elves
+4 Llanowar Elves
+4 Fyndhorn Elves
+4 Heritage Druid
+4 Nettle Sentinel
+4 Quirion Ranger
+4 Wirewood Symbiote
+4 Elvish Visionary
+4 Elvish Archdruid
+3 Allosaurus Shepherd
+2 Craterhoof Behemoth
+3 Green Sun's Zenith
+3 Natural Order
+1 Dryad Arbor
+4 Gaea's Cradle
+3 Verdant Catacombs
+1 Savannah
+8 Forest
+Sideboard
+3 Collector Ouphe
+3 Endurance
+3 Force of Vigor
+3 Choke
+3 Reclamation Sage
+
+# Legacy | Death and Taxes
+4 Mother of Runes
+4 Thalia, Guardian of Thraben
+4 Stoneforge Mystic
+4 Flickerwisp
+3 Phelia, Exuberant Shepherd
+2 Recruiter of the Guard
+3 Solitude
+3 Skyclave Apparition
+4 Aether Vial
+4 Swords to Plowshares
+1 Batterskull
+1 Umezawa's Jitte
+4 Wasteland
+4 Rishadan Port
+2 Karakas
+13 Plains
+Sideboard
+3 Deafening Silence
+3 Rest in Peace
+3 Council's Judgment
+3 Containment Priest
+3 Serra Avenger
+
+# Vintage | Workshops
+1 Black Lotus
+1 Mox Ruby
+1 Mox Sapphire
+1 Mox Jet
+1 Mox Emerald
+1 Mox Pearl
+1 Sol Ring
+1 Mana Crypt
+1 Trinisphere
+1 Lodestone Golem
+1 Chalice of the Void
+4 Foundry Inspector
+4 Phyrexian Revoker
+4 Arcbound Ravager
+4 Walking Ballista
+4 Patchwork Automaton
+4 Traxos, Scourge of Kroog
+4 Steel Overseer
+4 Mishra's Workshop
+4 Ancient Tomb
+4 Mishra's Factory
+1 Urza's Saga
+4 Wasteland
+1 Strip Mine
+1 Tolarian Academy
+2 Inventors' Fair
+Sideboard
+4 Leyline of the Void
+3 Dismember
+3 Grafdigger's Cage
+3 Wurmcoil Engine
+2 Steel Hellkite
+
+# Vintage | White Initiative
+1 Black Lotus
+1 Mox Pearl
+1 Mox Ruby
+1 Mox Sapphire
+1 Mox Jet
+1 Mox Emerald
+1 Sol Ring
+1 Mana Crypt
+4 White Plume Adventurer
+4 Seasoned Dungeoneer
+4 Solitude
+4 Thalia, Guardian of Thraben
+4 Swords to Plowshares
+4 Archon of Emeria
+4 Containment Priest
+4 Ancient Tomb
+1 Strip Mine
+4 Wasteland
+4 Cavern of Souls
+11 Plains
+Sideboard
+3 Stony Silence
+3 Rest in Peace
+3 Council's Judgment
+3 Kataki, War's Wage
+3 Sanctum Prelate
+
+# Pauper | Elves
+4 Llanowar Elves
+4 Fyndhorn Elves
+4 Elvish Mystic
+4 Priest of Titania
+4 Quirion Ranger
+4 Nettle Sentinel
+4 Timberwatch Elf
+4 Lys Alana Huntmaster
+3 Wellwisher
+3 Elvish Vanguard
+4 Winding Way
+2 Rancor
+16 Forest
+Sideboard
+4 Weather the Storm
+4 Gleeful Sabotage
+4 Scattershot Archer
+3 Faerie Macabre
+
+# Pauper | Burn
+4 Ghitu Lavarunner
+4 Voldaren Epicure
+4 Keldon Marauders
+4 Thermo-Alchemist
+4 Lightning Bolt
+4 Chain Lightning
+4 Lava Spike
+4 Rift Bolt
+4 Skewer the Critics
+4 Fireblast
+2 Searing Blaze
+18 Mountain
+Sideboard
+4 Pyroblast
+4 Smash to Smithereens
+4 End the Festivities
+3 Relic of Progenitus
+
+# Pauper | Blue Faeries
+4 Spellstutter Sprite
+4 Faerie Seer
+4 Faerie Miscreant
+4 Delver of Secrets
+4 Ninja of the Deep Hours
+3 Moon-Circuit Hacker
+4 Counterspell
+4 Brainstorm
+4 Preordain
+3 Snap
+2 Of One Mind
+2 Vapor Snag
+18 Island
+Sideboard
+4 Hydroblast
+4 Annul
+3 Relic of Progenitus
+2 Dispel
+2 Steel Sabotage
+

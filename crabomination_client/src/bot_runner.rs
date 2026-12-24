@@ -145,7 +145,7 @@ mod tests {
             seat,
             request: 0,
             kind: BotKind::Heuristic,
-            format: LobbyFormat::Modern,
+            format: LobbyFormat::Constructed,
             rewound: false,
             state: serde_json::to_string(&state).unwrap(),
             reply,

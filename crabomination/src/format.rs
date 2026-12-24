@@ -3,10 +3,12 @@
 //! Each [`Format`] has [`FormatRules`] (deck size, copy limits, starting
 //! life, ...). [`validate_deck`] checks a card list against a format.
 
-use crate::fxhash::HashMap;
+use crate::fxhash::{HashMap, HashSet};
+use serde::{Deserialize, Serialize};
 
 use crate::card::{CardDefinition, CompanionRule, Supertype};
 use crate::mana::{ColorSet, ManaSymbol};
+use crate::printings::{self, Legality};
 
 // ── Format enum ───────────────────────────────────────────────────────────────
 
@@ -24,8 +26,10 @@ pub enum Format {
     Legacy,
     /// Vintage (all sets, restricted list instead of bans).
     Vintage,
-    /// Pauper (commons only, various legality pools).
+    /// Pauper (commons only, with a ban list).
     Pauper,
+    /// Sixty cards of any kind, four of each.
+    Casual,
 
     // ── Multiplayer / casual ──────────────────────────────────────────────────
     /// Commander / EDH: 100-card singleton, 40 life, one legendary commander.
@@ -69,105 +73,51 @@ pub struct FormatRules {
     pub multiplayer_starting_life: Option<i32>,
 }
 
-/// Representative point-in-time ban lists, filtered to cards that could
-/// plausibly appear in the catalog. Not exhaustive — extend as the catalog
-/// grows.
-const MODERN_BANNED: &[&str] = &[
-    "Uro, Titan of Nature's Wrath", "Oko, Thief of Crowns", "Once Upon a Time",
-    "Hogaak, Arisen Necropolis", "Nadu, Winged Wisdom", "Birthing Pod",
-    "Blazing Shoal", "Bridge from Below", "Chrome Mox", "Dark Depths",
-    "Deathrite Shaman", "Dig Through Time", "Dread Return", "Glimpse of Nature",
-    "Hypergenesis", "Krark-Clan Ironworks", "Mental Misstep", "Mox Opal",
-    "Mystic Sanctuary", "Treasure Cruise", "Seething Song", "Second Sunrise",
-    "Sensei's Divining Top", "Simian Spirit Guide", "Skullclamp", "Summer Bloom",
-    "Tibalt's Trickery", "Umezawa's Jitte", "Up the Beanstalk", "Eye of Ugin",
-    "Arcum's Astrolabe", "Gitaxian Probe", "Golgari Grave-Troll",
-];
-const LEGACY_BANNED: &[&str] = &[
-    "Black Lotus", "Ancestral Recall", "Time Walk", "Timetwister",
-    "Mox Pearl", "Mox Sapphire", "Mox Jet", "Mox Ruby", "Mox Emerald",
-    "Treasure Cruise", "Dig Through Time", "Deathrite Shaman",
-    "Sensei's Divining Top", "Wrenn and Six", "Oko, Thief of Crowns",
-    "Expressive Iteration", "Mental Misstep", "Gitaxian Probe", "Skullclamp",
-    "Demonic Tutor", "Necropotence", "Frantic Search", "Windfall", "Channel",
-];
-const VINTAGE_RESTRICTED: &[&str] = &[
-    "Black Lotus", "Ancestral Recall", "Time Walk", "Timetwister",
-    "Mox Pearl", "Mox Sapphire", "Mox Jet", "Mox Ruby", "Mox Emerald",
-    "Demonic Tutor", "Brainstorm", "Ponder", "Treasure Cruise",
-    "Dig Through Time", "Chalice of the Void", "Channel", "Windfall",
-    "Necropotence", "Sol Ring", "Time Vault", "Trinisphere",
-    "Mystic Forge", "Karn, the Great Creator",
-];
-/// CR 903.5 — the Commander ban list, from Scryfall (`banned:commander`) on
-/// 2026-09-18, by *front-face* name (what a `CardDefinition` carries). The
-/// earlier "representative" list banned legal cards and missed Rofellos, the
-/// Commander demo's own commander.
-const COMMANDER_BANNED: &[&str] = &[
-    "Adriana's Valor", "Advantageous Proclamation", "Amulet of Quoz", "Ancestral Recall",
-    "Assemble the Rank and Vile", "Backup Plan", "Balance", "Black Lotus", "Brago's Favor",
-    "Bronze Tablet", "Channel", "Chaos Orb", "Cleanse", "Contract from Below", "Crusade",
-    "Darkpact", "Demonic Attorney", "Dockside Extortionist", "Double Stroke", "Echoing Boon",
-    "Emissary's Ploy", "Emrakul, the Aeons Torn", "Erayo, Soratami Ascendant", "Falling Star",
-    "Fastbond", "Flash", "Golos, Tireless Pilgrim", "Griselbrand", "Hired Heist",
-    "Hold the Perimeter", "Hullbreacher", "Hymn of the Wilds", "Immediate Action", "Imprison",
-    "Incendiary Dissent", "Invoke Prejudice", "Iona, Shield of Emeria", "Iterative Analysis",
-    "Jeweled Bird", "Jeweled Lotus", "Jihad", "Karakas", "Leovold, Emissary of Trest",
-    "Library of Alexandria", "Limited Resources", "Mana Crypt", "Mox Emerald", "Mox Jet",
-    "Mox Pearl", "Mox Ruby", "Mox Sapphire", "Muzzio's Preparations", "Nadu, Winged Wisdom",
-    "Natural Unity", "Paradox Engine", "Power Play", "Pradesh Gypsies", "Primeval Titan",
-    "Prophet of Kruphix", "Rebirth", "Recurring Nightmare", "Rofellos, Llanowar Emissary",
-    "Secret Summoning", "Secrets of Paradise", "Sentinel Dispatch", "Shahrazad",
-    "Sovereign's Realm", "Stone-Throwing Devils", "Summoner's Bond", "Sundering Titan",
-    "Sylvan Primordial", "Tempest Efreet", "Time Vault", "Time Walk", "Timmerian Fiends",
-    "Tinker", "Tolarian Academy", "Trade Secrets", "Unexpected Potential", "Upheaval",
-    "Weight Advantage", "Worldknit", "Yawgmoth's Bargain",
-];
-
 impl Format {
-    /// Cards banned outright in this format (representative list).
-    pub fn banned_cards(self) -> &'static [&'static str] {
+    /// What a player calls it.
+    pub fn label(self) -> &'static str {
         match self {
-            Format::Modern | Format::Pioneer | Format::Standard | Format::Pauper => MODERN_BANNED,
-            Format::Legacy => LEGACY_BANNED,
-            Format::Commander | Format::Brawl => COMMANDER_BANNED,
-            _ => &[],
+            Format::Standard => "Standard",
+            Format::Pioneer => "Pioneer",
+            Format::Modern => "Modern",
+            Format::Legacy => "Legacy",
+            Format::Vintage => "Vintage",
+            Format::Pauper => "Pauper",
+            Format::Casual => "Any Cards",
+            Format::Commander => "Commander",
+            Format::Brawl => "Brawl",
+            Format::TwoHeadedGiant => "Two-Headed Giant",
+            Format::Archenemy => "Archenemy",
+            Format::Draft => "Draft",
+            Format::Sealed => "Sealed",
+            Format::Freeform => "Freeform",
         }
     }
 
-    /// Cards restricted to one copy in this format (Vintage).
-    pub fn restricted_cards(self) -> &'static [&'static str] {
-        match self {
-            Format::Vintage => VINTAGE_RESTRICTED,
-            _ => &[],
+    /// Whether the card named `name` may be played in this format, by the
+    /// lists of [`crate::printings`]. Commander goes by its ban list alone:
+    /// its players let in what was never printed for play, the catalog's own
+    /// cards too. A format without a list lets in everything.
+    pub fn legality(self, name: &str) -> Legality {
+        let format = if self == Format::Brawl { Format::Commander } else { self };
+        match printings::legality(name, format) {
+            None => Legality::Legal,
+            Some(Legality::Out) if format == Format::Commander => Legality::Legal,
+            Some(how) => how,
         }
     }
 
     /// Return the rules for this format.
     pub fn rules(self) -> FormatRules {
         match self {
-            Format::Standard | Format::Pioneer | Format::Modern | Format::Legacy => FormatRules {
-                min_deck_size: 60,
-                max_deck_size: None,
-                max_copies: 4,
-                starting_life: 20,
-                sideboard_size: Some(15),
-                singleton: false,
-                multiplayer_starting_life: None,
-            },
-            Format::Vintage => FormatRules {
-                min_deck_size: 60,
-                max_deck_size: None,
-                // Restricted cards are limited to 1; unrestricted cards allow 4.
-                // Enforcing the restricted list requires a per-card lookup not
-                // included here; use max_copies=4 and handle restrictions externally.
-                max_copies: 4,
-                starting_life: 20,
-                sideboard_size: Some(15),
-                singleton: false,
-                multiplayer_starting_life: None,
-            },
-            Format::Pauper => FormatRules {
+            // Vintage's restricted cards are the deck check's ([`validate_deck`]).
+            Format::Standard
+            | Format::Pioneer
+            | Format::Modern
+            | Format::Legacy
+            | Format::Vintage
+            | Format::Pauper
+            | Format::Casual => FormatRules {
                 min_deck_size: 60,
                 max_deck_size: None,
                 max_copies: 4,
@@ -236,6 +186,70 @@ impl Format {
     }
 }
 
+/// The cards a sixty is built from: what tells one 60-card format from
+/// another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum CardPool {
+    Standard,
+    Pioneer,
+    #[default]
+    Modern,
+    Legacy,
+    Vintage,
+    Pauper,
+    /// Every card there is.
+    Any,
+}
+
+impl CardPool {
+    /// From the fewest cards to the most, and Pauper's.
+    pub const ALL: [CardPool; 7] = [
+        CardPool::Standard,
+        CardPool::Pioneer,
+        CardPool::Modern,
+        CardPool::Legacy,
+        CardPool::Vintage,
+        CardPool::Pauper,
+        CardPool::Any,
+    ];
+
+    pub fn format(self) -> Format {
+        match self {
+            CardPool::Standard => Format::Standard,
+            CardPool::Pioneer => Format::Pioneer,
+            CardPool::Modern => Format::Modern,
+            CardPool::Legacy => Format::Legacy,
+            CardPool::Vintage => Format::Vintage,
+            CardPool::Pauper => Format::Pauper,
+            CardPool::Any => Format::Casual,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        self.format().label()
+    }
+
+    /// What is in it, in a line.
+    pub fn about(self) -> &'static str {
+        match self {
+            CardPool::Standard => "The sets of the last few years",
+            CardPool::Pioneer => "Cards from 2012 on",
+            CardPool::Modern => "Cards from 2003 on",
+            CardPool::Legacy => "Every set, with a ban list",
+            CardPool::Vintage => "Every set, the strongest cards one to a deck",
+            CardPool::Pauper => "Commons only",
+            CardPool::Any => "Any card there is, four of each",
+        }
+    }
+
+    /// The pool a player means: "pioneer", "any".
+    pub fn named(name: &str) -> Option<CardPool> {
+        let name = name.trim();
+        let same = |pool: &CardPool| pool.label().eq_ignore_ascii_case(name);
+        CardPool::ALL.into_iter().find(same).or(name.eq_ignore_ascii_case("any").then_some(CardPool::Any))
+    }
+}
+
 // ── Deck validation ───────────────────────────────────────────────────────────
 
 /// The ways a deck can be invalid for a given format.
@@ -249,6 +263,8 @@ pub enum DeckError {
     TooManyCopies { card_name: &'static str, found: u32, maximum: u32 },
     /// The card is on the format's ban list.
     BannedCard { card_name: &'static str },
+    /// The card isn't among the format's.
+    NotInFormat { card_name: &'static str, format: Format },
     /// The card is restricted (Vintage) and appears more than once.
     RestrictedCard { card_name: &'static str, found: u32 },
     /// A card violates the chosen companion's deck-construction restriction
@@ -278,6 +294,9 @@ impl std::fmt::Display for DeckError {
             }
             DeckError::BannedCard { card_name } => {
                 write!(f, "{card_name} is banned in this format")
+            }
+            DeckError::NotInFormat { card_name, format } => {
+                write!(f, "{card_name} isn't legal in {}", format.label())
             }
             DeckError::RestrictedCard { card_name, found } => {
                 write!(f, "{card_name} is restricted ({found} copies, maximum is 1)")
@@ -351,6 +370,34 @@ pub fn validate_deck(deck: &[CardDefinition], format: Format) -> Result<(), Vec<
 /// holds in two pieces without cloning it. CR 903.5a's "100 cards including
 /// its commander" is exactly that caller.
 pub fn validate_deck_refs(deck: &[&CardDefinition], format: Format) -> Result<(), Vec<DeckError>> {
+    let mut errors = construction_errors(deck, format);
+    errors.extend(legality_errors(deck.iter().copied(), format));
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+/// Which of `cards` the format doesn't have or allows fewer of, in their order
+/// and each named once. A basic land counts too: Standard has no snow-covered
+/// ones.
+fn legality_errors<'a>(cards: impl Iterator<Item = &'a CardDefinition> + Clone, format: Format) -> Vec<DeckError> {
+    let mut copies: HashMap<&'static str, u32> = HashMap::default();
+    for card in cards.clone() {
+        *copies.entry(card.name).or_default() += 1;
+    }
+    let mut seen = HashSet::default();
+    let of_card = |card_name: &'static str| match format.legality(card_name) {
+        Legality::Banned => Some(DeckError::BannedCard { card_name }),
+        Legality::Out => Some(DeckError::NotInFormat { card_name, format }),
+        Legality::Restricted => {
+            let found = copies[card_name];
+            (found > 1).then_some(DeckError::RestrictedCard { card_name, found })
+        }
+        Legality::Legal => None,
+    };
+    cards.filter(|card| seen.insert(card.name)).filter_map(|card| of_card(card.name)).collect()
+}
+
+/// What is wrong with the size of the deck and the copies in it.
+fn construction_errors(deck: &[&CardDefinition], format: Format) -> Vec<DeckError> {
     let rules = format.rules();
     let mut errors = Vec::new();
 
@@ -388,18 +435,7 @@ pub fn validate_deck_refs(deck: &[&CardDefinition], format: Format) -> Result<()
         }
     }
 
-    // Ban / restricted lists.
-    let banned = format.banned_cards();
-    let restricted = format.restricted_cards();
-    for (name, (count, _)) in &copy_counts {
-        if banned.contains(name) {
-            errors.push(DeckError::BannedCard { card_name: name });
-        } else if *count > 1 && restricted.contains(name) {
-            errors.push(DeckError::RestrictedCard { card_name: name, found: *count });
-        }
-    }
-
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
+    errors
 }
 
 /// Total "your minimum deck size is reduced by N" across a deck's cards
@@ -418,14 +454,13 @@ pub fn min_deck_size_reduction(deck: &Deck) -> u32 {
 
 /// CR 100.2a / 100.4a — validate a whole decklist: the main deck against
 /// [`validate_deck`], the sideboard against the format's size limit, and the
-/// copy limit against **main + sideboard combined** (the printed rule counts
-/// both). Basic lands stay exempt.
+/// copy limit and the format's lists against **main + sideboard combined**
+/// (the printed rule counts both). Basic lands may be there any number of
+/// times.
 pub fn validate_full_deck(deck: &Deck, format: Format) -> Result<(), Vec<DeckError>> {
     let rules = format.rules();
-    let mut errors = match validate_deck(&deck.main, format) {
-        Ok(()) => Vec::new(),
-        Err(e) => e,
-    };
+    let mut errors = construction_errors(&deck.main.iter().collect::<Vec<_>>(), format);
+    errors.extend(legality_errors(deck.main.iter().chain(&deck.sideboard), format));
     // CR 100.2 — Advantageous Proclamation and friends shrink the minimum.
     // The reduction lives on cards outside the deck proper, so it can only be
     // applied after `validate_deck` has counted.

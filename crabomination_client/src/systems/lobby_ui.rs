@@ -13,10 +13,12 @@ use std::time::Duration;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
+use crabomination::format::CardPool;
 use crabomination::fra_mode::SealedSet;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo, TableSettings};
 use crabomination::server::lobby::HOLD_SEAT_FOR;
+use crabomination::variant::Variant;
 
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
@@ -24,6 +26,7 @@ use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOut
 use crate::online::Dial;
 use crate::saved_decks::{SavedDeck, suggested_name};
 use crate::systems::draft::draft_is_online;
+use crate::systems::match_history::PlayedDeck;
 use crate::systems::reactions::Muted;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, TextField, TypingSet};
@@ -51,6 +54,7 @@ impl Plugin for LobbyUiPlugin {
                     watch_matches,
                     act.after(TypingSet),
                     find_invite,
+                    bring_cube,
                     screen::show_view,
                     screen::fill_parts,
                 )
@@ -84,8 +88,12 @@ struct Visit {
     invite: Option<Invite>,
     /// The invite last copied.
     copied: Option<String>,
-    /// Your saved decks that are legal in the table's format.
+    /// Your saved decks that are legal in the table's format, and what that is.
     decks: Vec<SavedDeck>,
+    decks_for: Option<MatchFormat>,
+    /// The table we host, by its code, and the list of the cube of ours that it
+    /// has. Empty for the built-in one.
+    cube: Option<(String, String)>,
     talk: talk::Talk,
     /// Our name.
     name: String,
@@ -189,12 +197,13 @@ fn connect_to_lobby_server(
     mut pending: ResMut<PendingLobbyServer>,
     mut visit: ResMut<Visit>,
     link: Res<ServerLink>,
+    fields: Res<MenuFields>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     match pending.0.take() {
         Some(req) => {
             let arriving = Some(Arriving::Dialing(Dial::start(&req.addr), req));
-            *visit = Visit { arriving, ..default() };
+            *visit = Visit { arriving, new_table: rules_of(&fields), ..default() };
         }
         None if link.remote && !link.lost || visit.arriving.is_some() => {}
         None => next.set(AppState::Menu),
@@ -291,6 +300,7 @@ fn arrive(world: &mut World) {
                 // Not to be offered again if the answer is no.
                 visit.saved = crate::storage::load(RESUME_STORAGE_KEY).filter(|s| s.lines().nth(1) == Some(token));
             }
+            let settings = rules_of(world.resource::<MenuFields>());
             let outbox = world.resource::<NetOutbox>();
             // The server answers this with its games.
             outbox.submit_msg(ClientMsg::JoinMatch { name: req.name });
@@ -302,7 +312,7 @@ fn arrive(world: &mut World) {
                     Awaited::Seat
                 }
                 Arrival::Create(format) => {
-                    outbox.submit_msg(new_game(format, TableSettings::default()));
+                    outbox.submit_msg(new_game(format, settings));
                     Awaited::Seat
                 }
                 Arrival::PlayAgain(token) => {
@@ -360,6 +370,11 @@ fn only_game(lobbies: &[LobbyInfo]) -> Option<u64> {
     open.next().filter(|_| open.next().is_none()).map(|l| l.id)
 }
 
+/// The rules of the games in the menu, as far as a table has the same.
+fn rules_of(fields: &MenuFields) -> TableSettings {
+    TableSettings { cards: fields.pool, variant: fields.variant_in(fields.format), ..Default::default() }
+}
+
 fn new_game(format: MatchFormat, settings: TableSettings) -> ClientMsg {
     ClientMsg::CreateLobby { name: format!("{} game", format.label()), format: format.to_lobby_format(), settings }
 }
@@ -410,7 +425,9 @@ fn remember_seat(mut visit: ResMut<Visit>, lobby: Res<LobbyState>, resume: Res<R
     let table = lobby.joined.as_ref().map(|(info, _)| info).filter(|info| Stage::of(info) != Stage::Open);
     let token = lobby.seat_token.as_ref().or(visit.token.as_ref());
     let seat = match (table, token, &resume.server_addr) {
-        (Some(info), Some(token), Some(addr)) => Some(format!("{addr}\n{token}\n{:?}\ntable", info.format)),
+        (Some(info), Some(token), Some(addr)) => {
+            Some(format!("{addr}\n{token}\n{}\ntable", MatchFormat::from(info).key()))
+        }
         _ => None,
     };
     if visit.saved == seat {
@@ -485,6 +502,47 @@ fn find_invite(
     visit.invite = Some(Invite { code: info.code.clone(), text, local });
 }
 
+/// Bring the cube that is picked to the table we host, when that is a Cube game
+/// that hasn't begun.
+fn bring_cube(
+    mut visit: ResMut<Visit>,
+    lobby: Res<LobbyState>,
+    fields: Res<MenuFields>,
+    link: Res<ServerLink>,
+    outbox: Option<Res<NetOutbox>>,
+) {
+    let (Some((info, me)), Some(outbox)) = (&lobby.joined, outbox) else { return };
+    let ours = info.format == LobbyFormat::Cube && Stage::of(info) == Stage::Open && screen::hosts(info, *me);
+    let had = visit.cube.as_ref().filter(|(code, _)| *code == info.code).map(|(_, list)| list.clone());
+    if !ours || !link.has_variants() || had.is_some() && !fields.is_changed() {
+        return;
+    }
+    let (name, list) = fields.own_cube().map(|cube| (cube.name.clone(), cube.list())).unwrap_or_default();
+    // A table that we are back at has one already, maybe.
+    if list != had.unwrap_or_default() {
+        outbox.submit_msg(ClientMsg::SetCube { name, list: list.clone() });
+    }
+    visit.cube = Some((info.code.clone(), list));
+}
+
+/// The deck we have brought to the table, and its chance if we asked for it.
+pub(crate) fn played_deck(world: &World) -> Option<PlayedDeck> {
+    let lobby = world.get_resource::<LobbyState>()?;
+    let (info, me) = lobby.joined.as_ref()?;
+    let label = screen::seats(info, *me).into_iter().find_map(|seat| match seat {
+        screen::Seat::Player { you: true, deck, .. } => deck,
+        _ => None,
+    })?;
+    // A table for Commander goes by what leads the deck, not by its name.
+    let saved = if info.format == LobbyFormat::Commander { crate::saved_decks::load_all() } else { Vec::new() };
+    let name = saved.into_iter().find(|deck| deck.commanders() == label).map(|deck| deck.name.to_string());
+    let odds = match &info.odds {
+        crabomination::net::Odds::Shown(odds) => odds.get(*me).copied(),
+        _ => None,
+    };
+    Some(PlayedDeck { name: name.unwrap_or_else(|| label.to_string()), odds })
+}
+
 /// The server filled our game and started the match. The net session is
 /// already live, so `start_net_session_from_menu` no-ops.
 fn watch_match_start(lobby: Res<LobbyState>, mut next_state: ResMut<NextState<AppState>>) {
@@ -532,6 +590,11 @@ enum Act {
     ToggleBeyond,
     /// The highest bracket for a Commander deck, 0 for any.
     SetBracket(u8),
+    /// The cards of a Constructed game.
+    SetCards(CardPool),
+    SetVariant(Variant),
+    /// The seat of the archenemy or an emperor, from 1, or 0 for any.
+    SetLead(u8),
     TogglePrivate,
     ToggleMatch,
     ToggleDraft,
@@ -634,6 +697,9 @@ fn act(
         Act::ToggleCheats
         | Act::ToggleBeyond
         | Act::SetBracket(_)
+        | Act::SetCards(_)
+        | Act::SetVariant(_)
+        | Act::SetLead(_)
         | Act::TogglePrivate
         | Act::ToggleMatch
         | Act::ToggleDraft
@@ -649,6 +715,10 @@ fn act(
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
                 Act::ToggleBeyond => TableSettings { no_universes_beyond: !settings.no_universes_beyond, ..settings },
                 Act::SetBracket(max_bracket) => TableSettings { max_bracket, ..settings },
+                Act::SetCards(cards) => TableSettings { cards, ..settings },
+                // Who leads was about the other one.
+                Act::SetVariant(variant) => TableSettings { variant, lead: 0, ..settings },
+                Act::SetLead(lead) => TableSettings { lead, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
                 Act::ToggleDraft => TableSettings { draft: !settings.draft, ..settings },
                 _ => TableSettings { private: !settings.private, ..settings },
@@ -929,7 +999,7 @@ mod tests {
     fn players_play_again_at_the_same_table() {
         let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
             .unwrap();
-        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Modern));
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::default()));
         until(&mut ann, |w| players(w) == 1);
         let code = table(&ann).0.code;
         let mut bob = visitor(&host, "Bob", Arrival::OnlyGame);
@@ -965,7 +1035,7 @@ mod tests {
     fn a_match_goes_on_at_the_table() {
         let host = LobbyHost::start(HostOptions { port: 0, name: "test".into(), save_dir: None, announce: false })
             .unwrap();
-        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::Modern));
+        let mut ann = visitor(&host, "Ann", Arrival::Create(MatchFormat::default()));
         until(&mut ann, |w| players(w) == 1);
         assert!(ann.world().resource::<ServerLink>().has_matches());
         press(&mut ann, Act::ToggleMatch);

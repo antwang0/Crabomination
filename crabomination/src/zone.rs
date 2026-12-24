@@ -649,6 +649,13 @@ const LANE_HASTE_STATIC: u32 = 58;
 /// Dueling Grounds; `combat_participation_cap`, PERF `(-324)`). One lane for
 /// both flavours. See [`card_has_combat_cap_static`].
 const LANE_COMBAT_CAP: u32 = 60;
+/// Any permanent's *definition* can take the abilities of permanents away
+/// (Humility, Darksteel Mutation; `ability_strip_possible`). What it is
+/// attached to is over-approximated. The dispatch list answers this up to 64
+/// permanents; past them every static read walked the board, so a token
+/// swarm's mint was cubic in its size (PERF `(-375)`). See
+/// [`card_may_strip_abilities`].
+const LANE_STRIP: u32 = 62;
 /// [`Battlefield::attach_fold`]'s stamp half (bits 0-30) and its one-bit
 /// answer (bit 31). A word of 0 is "never folded"; `writes` starts at 1.
 const ATTACH_STAMP: u32 = 0x7fff_ffff;
@@ -656,14 +663,12 @@ const ATTACH_PRESENT: u32 = 1 << 31;
 const LANE_MASK: u64 = 0b11;
 /// Bit 0 of every lane field — set exactly on the `ABSENT` lanes.
 const LANE_ABSENT_BITS: u64 = 0x5555_5555_5555_5555;
-/// The lane count the predicate table below covers (shift 0 ..= 60).
-const LANE_COUNT: usize = 31;
+/// The lane count the predicate table below covers (shift 0 ..= 62).
+const LANE_COUNT: usize = 32;
 
-/// ⚠ **One two-bit field is left in the word** (shift 62). Past that, a new
-/// lane needs a second word on `Battlefield` (priced by
-/// `cow::tests::game_state_stays_small`) or a shared lane; this assert makes
-/// overflow a build failure. PERF `(-347)`: the last slot is not worth
-/// spending on `card_color_change_unscoped`.
+/// ⚠ **The word is full.** A new lane needs a second word on `Battlefield`
+/// (priced by `cow::tests::game_state_stays_small`) or a shared lane; this
+/// assert makes overflow a build failure.
 const _: () = assert!(
     (LANE_COUNT as u32) * 2 <= u64::BITS,
     "the lane word is full: a thirty-third lane needs a second word or a shared lane",
@@ -710,6 +715,7 @@ const LANE_PREDICATES: [Option<LanePredicate>; LANE_COUNT] = [
     Some(crate::game::actions::card_has_attach_grant),   // LANE_ATTACH_GRANT
     Some(card_has_haste_static),                         // LANE_HASTE_STATIC
     Some(card_has_combat_cap_static),                    // LANE_COMBAT_CAP
+    Some(card_may_strip_abilities),                      // LANE_STRIP
 ];
 
 /// Does this permanent contribute anything to
@@ -968,6 +974,13 @@ fn card_has_combat_cap_static(c: &CardInstance) -> bool {
     c.definition.static_abilities.iter().any(|sa| {
         matches!(sa.effect, SE::MaxAttackersPerCombat(_) | SE::MaxBlockersPerCombat(_))
     })
+}
+
+/// Could this permanent take the abilities of any permanent away, itself or by
+/// what it is attached to? The [`LANE_STRIP`] predicate; definition-only.
+fn card_may_strip_abilities(c: &CardInstance) -> bool {
+    use crate::card::dispatch_bits::{STRIP, STRIP_ATTACHED};
+    c.dispatch_scan_bits() & (STRIP | STRIP_ATTACHED) != 0
 }
 
 /// Does this permanent's definition charge a block tax (Archangel of
@@ -1773,6 +1786,14 @@ impl Battlefield {
     #[inline]
     pub fn has_combat_cap_static(&self) -> bool {
         self.lane(LANE_COMBAT_CAP, card_has_combat_cap_static)
+    }
+
+    /// Could any permanent here take abilities away
+    /// ([`card_may_strip_abilities`])? `false` is authoritative. Read once per
+    /// static of each permanent that has any (`live_statics`).
+    #[inline]
+    pub fn may_strip_abilities(&self) -> bool {
+        self.lane(LANE_STRIP, card_may_strip_abilities)
     }
 
     /// Does any permanent here carry a static the untap step reads
@@ -2877,6 +2898,23 @@ mod tests {
         assert_eq!(b.dispatch_lane(), Ok(true), "the Titan was not the witness");
         b.retain(|c| c.id != CardId(99));
         assert!(b.dispatch_lane().is_err(), "retain drops a PRESENT lane");
+    }
+
+    /// The strip lane answers past the 64 permanents that member lists stop at,
+    /// and it is the last of the word: its neighbour's memo is left alone.
+    #[test]
+    fn the_strip_lane_answers_on_a_board_of_any_size() {
+        let mut b = bf(vec![crate::catalog::grizzly_bears(); 100]);
+        assert!(!b.may_strip_abilities());
+        assert_eq!(b.memo(LANE_STRIP), Some(false));
+        b.push(CardInstance::new(CardId(500), crate::catalog::grizzly_bears(), 0));
+        assert_eq!(b.memo(LANE_STRIP), Some(false), "a token that joins the swarm costs no walk");
+        assert!(!b.has_combat_cap_static());
+        b.push(CardInstance::new(CardId(501), crate::catalog::humility(), 0));
+        assert!(b.may_strip_abilities(), "Humility");
+        assert_eq!(b.memo(LANE_COMBAT_CAP), Some(false));
+        b.retain(|c| c.id != CardId(501));
+        assert!(!b.may_strip_abilities());
     }
 
     /// A card that does carry dispatch bits stores `PRESENT`, and the lane

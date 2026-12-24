@@ -756,7 +756,7 @@ pub fn handle_audit_picker(
     for (interaction, row) in &pick_q {
         if *interaction == Interaction::Pressed {
             target.0 = Some(row.card_name.clone());
-            pending.0 = Some((NetMode::LocalBot, MatchFormat::Modern));
+            pending.0 = Some((NetMode::LocalBot, MatchFormat::default()));
             next_state.set(AppState::InGame);
             return;
         }

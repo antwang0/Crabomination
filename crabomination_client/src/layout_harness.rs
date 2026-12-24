@@ -472,7 +472,7 @@ pub fn open_deck_picker_for_screenshot(
     *done = true;
     if args.deck_picker {
         fields.format = crate::menu::MatchFormat::Commander;
-        picker.open();
+        picker.open(crate::dealing::DeckKind::Pod);
         return;
     }
     if let Some(format) = args.menu_format {

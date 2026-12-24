@@ -247,3 +247,199 @@ fn susan_foreman_picks_which_of_the_top_two_planes_comes_up() {
     let names: Vec<_> = g.players[0].planar_deck.iter().map(|c| c.definition.name).collect();
     assert_eq!(names, vec!["Panopticon", "Krosa"]);
 }
+
+/// The planes that hold for everyone's creatures, on a Bear of each player's.
+#[test]
+fn planes_change_every_creature() {
+    use crabomination::card::Keyword;
+    let bears = |plane: crabomination::card::CardDefinition| {
+        let mut g = main_phase();
+        let bears = [0, 1].map(|seat| g.add_card_to_battlefield(seat, catalog::grizzly_bears()));
+        planar(&mut g, vec![plane]);
+        (g, bears)
+    };
+    let table = [
+        (catalog::gavony(), (2, 2), Some(Keyword::Vigilance)),
+        (catalog::the_great_forest(), (2, 2), Some(Keyword::AssignsCombatDamageByToughness)),
+        (catalog::megaflora_jungle(), (4, 4), None),
+        (catalog::onakke_catacomb(), (2, 2), Some(Keyword::Deathtouch)),
+        (catalog::ravens_run(), (2, 2), Some(Keyword::Wither)),
+        (catalog::sokenzan(), (3, 3), Some(Keyword::Haste)),
+        (catalog::tazeem(), (2, 2), Some(Keyword::CantBlock)),
+        (catalog::the_zephyr_maze(), (0, 2), None),
+    ];
+    for (plane, size, keyword) in table {
+        let name = plane.name;
+        let (g, bears) = bears(plane);
+        for bear in bears {
+            let bear = g.computed_permanent(bear).unwrap();
+            assert_eq!((bear.power, bear.toughness), size, "{name}");
+            assert!(keyword.as_ref().is_none_or(|k| bear.keywords().contains(k)), "{name}");
+        }
+    }
+    let (g, [bear, _]) = bears(catalog::onakke_catacomb());
+    assert!(g.computed_permanent(bear).unwrap().colors.contains(&crabomination::mana::Color::Black));
+    // Only the biggest sit still on the Hedron Fields.
+    let (mut g, [bear, _]) = bears(catalog::hedron_fields_of_agadeem());
+    let wurm = g.add_card_to_battlefield(0, catalog::worldspine_wurm());
+    let still = |g: &GameState, id| g.computed_permanent(id).unwrap().keywords().contains(&Keyword::CantAttack);
+    assert!(still(&g, wurm) && !still(&g, bear));
+}
+
+/// What chaos does on each of these for whoever rolled it, who has two Bears.
+#[test]
+fn chaos_on_each_plane() {
+    use crabomination::card::{CounterType, Keyword};
+    let answered = |plane: crabomination::card::CardDefinition, answers| {
+        let mut g = main_phase();
+        let bears = [0, 1].map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        g.add_card_to_battlefield(1, catalog::hill_giant());
+        g.add_card_to_graveyard(0, catalog::craw_wurm());
+        planar(&mut g, vec![plane]);
+        roll(&mut g, PlanarFace::Chaos).expect("roll");
+        g.decider = Box::new(ScriptedDecider::new(answers));
+        drain_stack(&mut g);
+        (g, bears)
+    };
+    let chaos = |plane| answered(plane, vec![]);
+    let made = |g: &GameState, name: &str| g.battlefield.iter().filter(|c| c.definition.name == name).count();
+    let has = |g: &GameState, id, keyword| g.computed_permanent(id).unwrap().keywords().contains(&keyword);
+
+    let (g, bears) = chaos(catalog::gavony());
+    assert!(bears.iter().all(|b| has(&g, *b, Keyword::Indestructible)));
+    let (g, [bear, _]) = chaos(catalog::the_great_forest());
+    assert_eq!(g.computed_permanent(bear).unwrap().toughness, 4);
+    assert!(has(&g, bear, Keyword::Trample));
+    for (plane, token) in [
+        (catalog::hedron_fields_of_agadeem(), "Eldrazi"),
+        (catalog::megaflora_jungle(), "Butterfly"),
+        (catalog::spectrox_mines(), "Human Rogue"),
+    ] {
+        assert_eq!(made(&chaos(plane).0, token), 1, "{token}");
+    }
+    let (g, [bear, _]) = chaos(catalog::onakke_catacomb());
+    assert!(has(&g, bear, Keyword::FirstStrike) && g.computed_permanent(bear).unwrap().power == 3);
+    let (g, bears) = chaos(catalog::unit_headquarters());
+    assert!(bears.iter().all(|b| g.battlefield_find(*b).unwrap().counter_count(CounterType::PlusOnePlusOne) == 1));
+    assert_eq!(chaos(catalog::tazeem()).0.players[0].hand.len(), 3, "a card a land");
+    assert_eq!(chaos(catalog::truga_jungle()).0.players[0].hand.len(), 3, "all three are lands");
+    let (g, _) = chaos(catalog::takenuma());
+    assert_eq!(g.players[0].hand.len(), 2, "the Bear, and a card for its leaving");
+    let (g, _) = chaos(catalog::stronghold_furnace());
+    assert!(g.players[1].life == 18 || g.battlefield.iter().any(|c| c.damage == 2), "one damage, doubled");
+    let bear = DecisionAnswer::CreatureType(crabomination::card::CreatureType::Bear);
+    let (g, bears) = answered(catalog::littjara(), vec![bear]);
+    assert!(bears.iter().all(|b| g.battlefield_find(*b).unwrap().counter_count(CounterType::PlusOnePlusOne) == 1));
+    for plane in [catalog::inys_haen(), catalog::nephalia()] {
+        assert_eq!(chaos(plane).0.players[0].hand.len(), 1, "the Wurm is back");
+    }
+    let (g, _) = chaos(catalog::tember_city());
+    assert_eq!(made(&g, "Hill Giant"), 0, "the others sacrifice");
+    let (g, _) = chaos(catalog::ravens_run());
+    let shrunk: u32 = g.battlefield.iter().map(|c| c.counter_count(CounterType::MinusOneMinusOne)).sum();
+    assert!(shrunk > 0 || g.battlefield.iter().filter(|c| c.definition.is_creature()).count() < 3);
+    let (g, bears) = chaos(catalog::sokenzan());
+    assert!(bears.iter().all(|b| g.battlefield_find(*b).is_some()));
+}
+
+/// The planes that give whoever's turn it is something as they arrive, and in
+/// each of their upkeeps.
+#[test]
+fn planes_that_pay_each_turn() {
+    let table = [
+        (catalog::antarctic_research_base(), "Clue", 1),
+        (catalog::littjara(), "Shapeshifter", 1),
+        (catalog::riptide_island(), "Sliver", 2),
+        (catalog::spectrox_mines(), "Treasure", 1),
+        (catalog::unit_headquarters(), "Soldier", 1),
+    ];
+    for (plane, token, each) in table {
+        let mut g = main_phase();
+        planar(&mut g, vec![catalog::krosa(), plane]);
+        roll(&mut g, PlanarFace::Planeswalker).expect("roll");
+        drain_stack(&mut g);
+        let made = |g: &GameState| g.battlefield.iter().filter(|c| c.definition.name == token).count();
+        assert_eq!(made(&g), each, "{token}, arriving");
+        g.step = TurnStep::Upkeep;
+        g.fire_step_triggers(TurnStep::Upkeep);
+        drain_stack(&mut g);
+        assert_eq!(made(&g), 2 * each, "{token}, in the upkeep");
+    }
+}
+
+/// The planes that do something about what the players do.
+#[test]
+fn planes_that_watch_the_game() {
+    use crabomination::card::Keyword;
+    // Llanowar: every creature taps for two green.
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    planar(&mut g, vec![catalog::llanowar()]);
+    let tap = |card_id| GameAction::ActivateAbility {
+        card_id,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.perform_action(tap(bear)).expect("a Bear taps for mana");
+    assert_eq!(g.players[0].mana_pool.amount(crabomination::mana::Color::Green), 2);
+
+    // Bloodhill Bastion: they arrive swinging.
+    let mut g = main_phase();
+    planar(&mut g, vec![catalog::bloodhill_bastion()]);
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 2);
+    let cast = |card_id| GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast(bear)).expect("cast");
+    drain_stack(&mut g);
+    let keywords = g.computed_permanent(bear).unwrap().keywords().to_vec();
+    assert!(keywords.contains(&Keyword::DoubleStrike) && keywords.contains(&Keyword::Haste));
+
+    // Minamo: a card for whoever casts.
+    let mut g = main_phase();
+    planar(&mut g, vec![catalog::minamo()]);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 2);
+    g.perform_action(cast(bear)).expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 1);
+
+    // Tember City: lands burn.
+    let mut g = main_phase();
+    planar(&mut g, vec![catalog::tember_city()]);
+    let land = g.add_card_to_battlefield(0, catalog::mountain());
+    g.perform_action(tap(land)).expect("tap");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 19);
+
+    // Inys Haen: the lands come back as you leave.
+    let mut g = main_phase();
+    planar(&mut g, vec![catalog::inys_haen(), catalog::krosa()]);
+    g.add_card_to_graveyard(1, catalog::island());
+    roll(&mut g, PlanarFace::Planeswalker).expect("roll");
+    drain_stack(&mut g);
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Island" && c.controller == 1 && c.tapped));
+
+    // Stronghold Furnace: everything hits twice as hard.
+    let mut g = main_phase();
+    planar(&mut g, vec![catalog::stronghold_furnace()]);
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    let at = GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.perform_action(at).expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 14);
+}

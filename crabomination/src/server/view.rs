@@ -173,6 +173,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         combat_chooser: state.combat_chooser,
         block_chooser: state.block_chooser(),
         planar: viewer.and_then(|seat| planar_view(state, seat)),
+        archenemy: archenemy_view(state),
         max_attackers_per_combat: state.combat_participation_cap(false),
         max_blockers_per_combat: state.combat_participation_cap(true),
         day_night: state.day_night.map(|dn| dn == crate::game::types::DayNight::Day),
@@ -606,6 +607,17 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
                 crate::TurnStep::PreCombatMain | crate::TurnStep::PostCombatMain
             ),
         face_up,
+    })
+}
+
+/// CR 904 — the archenemy and their schemes, in a game that has one.
+fn archenemy_view(state: &GameState) -> Option<crate::net::ArchenemyView> {
+    let seat = state.archenemy?;
+    let schemes = state.players[seat].command.iter().filter(|c| c.definition.is_scheme());
+    Some(crate::net::ArchenemyView {
+        seat,
+        schemes: schemes.map(|c| c.definition.name.to_string()).collect(),
+        deck_size: state.players[seat].scheme_deck.len(),
     })
 }
 

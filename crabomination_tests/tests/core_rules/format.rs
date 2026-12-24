@@ -36,13 +36,13 @@ fn valid_60_card_deck_passes() {
     let mut deck = make_deck(catalog::lightning_bolt, 4);
     deck.extend(make_deck(catalog::grizzly_bears, 4));
     deck.extend(make_deck(catalog::forest, 52)); // basics are unlimited
-    assert!(validate_deck(&deck, Format::Standard).is_ok());
+    assert!(validate_deck(&deck, Format::Modern).is_ok());
 }
 
 #[test]
 fn too_few_cards_rejected() {
     let deck = make_deck(catalog::lightning_bolt, 4);
-    let errs = validate_deck(&deck, Format::Standard).unwrap_err();
+    let errs = validate_deck(&deck, Format::Modern).unwrap_err();
     assert!(errs.iter().any(|e| matches!(e, DeckError::TooFewCards { .. })));
 }
 
@@ -50,7 +50,7 @@ fn too_few_cards_rejected() {
 fn too_many_copies_rejected() {
     let mut deck = make_deck(catalog::lightning_bolt, 5); // 5 > max 4
     deck.extend(make_deck(catalog::forest, 55));
-    let errs = validate_deck(&deck, Format::Standard).unwrap_err();
+    let errs = validate_deck(&deck, Format::Modern).unwrap_err();
     assert!(errs.iter().any(|e| matches!(e, DeckError::TooManyCopies { .. })));
 }
 
@@ -103,20 +103,20 @@ fn cr_903_4e_an_adventure_half_adds_its_colors_to_the_identity() {
 
 #[test]
 fn basic_lands_are_unlimited() {
-    // 100 basic forests: valid in Standard (no max deck size) and Commander.
+    // 100 basic forests: valid in Modern (no max deck size) and Commander.
     let deck = make_deck(catalog::forest, 100);
-    assert!(validate_deck(&deck, Format::Standard).is_ok());
+    assert!(validate_deck(&deck, Format::Modern).is_ok());
     assert!(validate_deck(&deck, Format::Commander).is_ok());
 
-    // 5 copies of a non-basic is illegal in Commander (singleton) but fine in Standard.
+    // 5 copies of a non-basic is illegal in Commander (singleton) but four are fine in Modern.
     let mut nonbasic_deck = make_deck(catalog::forest, 95);
     nonbasic_deck.extend(make_deck(catalog::lightning_bolt, 5)); // 5 bolts
     let errs = validate_deck(&nonbasic_deck, Format::Commander).unwrap_err();
     assert!(errs.iter().any(|e| matches!(e, DeckError::TooManyCopies { .. })));
-    // Standard allows up to 4
-    let mut standard_deck = make_deck(catalog::forest, 56);
-    standard_deck.extend(make_deck(catalog::lightning_bolt, 4));
-    assert!(validate_deck(&standard_deck, Format::Standard).is_ok());
+    // Modern allows up to 4
+    let mut modern_deck = make_deck(catalog::forest, 56);
+    modern_deck.extend(make_deck(catalog::lightning_bolt, 4));
+    assert!(validate_deck(&modern_deck, Format::Modern).is_ok());
 }
 
 /// CR 100.2a / 903.5b — "A deck can have any number of cards named Hare
@@ -151,6 +151,29 @@ fn banlist_and_restricted_list_enforced() {
     deck.push(crabomination::catalog::treasure_cruise());
     let errs = validate_deck(&deck, Format::Vintage).unwrap_err();
     assert!(errs.iter().any(|e| matches!(e, DeckError::RestrictedCard { card_name, found: 2 } if *card_name == "Treasure Cruise")));
+    // One of them in the sideboard is as many.
+    let deck = Deck { sideboard: vec![deck.pop().unwrap()], main: deck, ..Default::default() };
+    let errs = validate_full_deck(&deck, Format::Vintage).unwrap_err();
+    assert_eq!(errs, [DeckError::RestrictedCard { card_name: "Treasure Cruise", found: 2 }]);
+}
+
+/// A format has the cards of its sets, each named once in the order of the
+/// deck, and the sideboard counts. Any will do in a casual game.
+#[test]
+fn a_deck_has_only_the_cards_of_its_format() {
+    let main = make_deck(catalog::forest, 56).into_iter().chain(make_deck(catalog::lightning_bolt, 4)).collect();
+    let deck = Deck { main, sideboard: vec![catalog::black_lotus(), catalog::shock()], ..Default::default() };
+    let out = |card_name, format| DeckError::NotInFormat { card_name, format };
+    for (format, wrong) in [
+        (Format::Pioneer, vec![out("Lightning Bolt", Format::Pioneer), out("Black Lotus", Format::Pioneer)]),
+        (Format::Modern, vec![out("Black Lotus", Format::Modern)]),
+        (Format::Legacy, vec![DeckError::BannedCard { card_name: "Black Lotus" }]),
+        (Format::Vintage, vec![]),
+        (Format::Casual, vec![]),
+    ] {
+        assert_eq!(validate_full_deck(&deck, format).err().unwrap_or_default(), wrong, "{}", format.label());
+    }
+    assert_eq!(out("Black Lotus", Format::Modern).to_string(), "Black Lotus isn't legal in Modern");
 }
 
 // ── Companion deck restrictions (CR 702.139c) ─────────────────────────────

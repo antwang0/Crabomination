@@ -111,7 +111,7 @@ impl Format {
     /// client label for the demo decklists) folds into `Demo`.
     pub(crate) fn from_lobby(f: LobbyFormat) -> Self {
         match f {
-            LobbyFormat::Modern => Self::Demo,
+            LobbyFormat::Constructed => Self::Demo,
             LobbyFormat::Cube => Self::Cube,
             LobbyFormat::Sos => Self::Sos,
             LobbyFormat::Commander => Self::Commander,

@@ -17,9 +17,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::card::{CardId, CardType, CounterType, CreatureType, Keyword};
 use crate::decision::Decision;
+use crate::format::CardPool;
 use crate::game::{GameAction, GameEvent, Target, TurnStep};
 use crate::mana::{Color, ManaCost, ManaPool};
 use crate::series::Standing;
+use crate::variant::Variant;
 
 /// Sentinel `your_seat` for a read-only spectator. Real seats are
 /// `0..players.len()`, so it never collides; the client keys "am I
@@ -69,7 +71,14 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// to one ([`TableSettings::max_bracket`]), and each deck's chance to win
 /// ([`ClientMsg::WinOdds`]). An older client shows none of it, and isn't told
 /// that this is why its player's deck won't do.
-pub const PROTOCOL: u32 = 9;
+///
+/// 10: the cards a table's decks of sixty may have ([`TableSettings::cards`]).
+/// An older client takes every such table for a Modern one, and isn't told
+/// that this is why its player's deck won't do. Planechase, Archenemy and
+/// Emperor ([`TableSettings::variant`]), and cubes of the players' own
+/// ([`ClientMsg::SetCube`]): an older client plays with them, but shows neither
+/// planes nor schemes.
+pub const PROTOCOL: u32 = 10;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -230,6 +239,10 @@ pub enum ClientMsg {
         #[serde(default)]
         name: String,
     },
+    /// Lobby, Cube: play with this cube ([`crate::own_cube::OwnCube::read`]),
+    /// or with the game's own again for an empty list. Host-only, and not once
+    /// its cards are dealt.
+    SetCube { name: String, list: String },
     /// Lobby: show the sender how likely each deck is to win
     /// ([`LobbyInfo::odds`]) from now on, or no longer.
     WinOdds { show: bool },
@@ -321,8 +334,11 @@ pub struct LobbyBotInfo {
 /// (`crate::server::lobby`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LobbyFormat {
-    /// BRG / Goryo's demo decklists (`demo::build_demo_state`).
-    Modern,
+    /// Decks of sixty cards from [`TableSettings::cards`], the players' own or
+    /// stock ones. It has the name it had when Modern's was the only pool, for
+    /// the peers and the files of then.
+    #[serde(rename = "Modern")]
+    Constructed,
     /// Fresh random two-color cube decks (`cube::build_cube_state`).
     Cube,
     /// Random Strixhaven college decks (`sos_mode::build_sos_state`).
@@ -340,14 +356,14 @@ impl LobbyFormat {
     pub fn since(self) -> u32 {
         match self {
             LobbyFormat::Sealed => 6,
-            LobbyFormat::Modern | LobbyFormat::Cube | LobbyFormat::Sos | LobbyFormat::Commander => 0,
+            LobbyFormat::Constructed | LobbyFormat::Cube | LobbyFormat::Sos | LobbyFormat::Commander => 0,
         }
     }
 
     /// Short human label for lobby listings.
     pub fn label(self) -> &'static str {
         match self {
-            LobbyFormat::Modern => "Modern",
+            LobbyFormat::Constructed => "Constructed",
             LobbyFormat::Cube => "Cube",
             LobbyFormat::Sos => "SoS",
             LobbyFormat::Commander => "Commander",
@@ -367,8 +383,8 @@ pub struct TableSettings {
     /// Left out of the lobby list: joined by code only.
     #[serde(default)]
     pub private: bool,
-    /// Seats at a Commander or Sealed table or one that drafts, 2 to 4; the
-    /// others have no choice. `0` leaves it as it is; a new lobby has 4 in
+    /// Seats at a Commander or Sealed table or one that drafts, 2 to 4 or as
+    /// many as [`Self::variant`] is for; the others have no choice. `0` leaves it as it is; a new lobby has 4 in
     /// Commander and otherwise 2. The server reports the number, or `0` where
     /// there is none to choose.
     #[serde(default)]
@@ -403,6 +419,25 @@ pub struct TableSettings {
     /// one that a player brings or a stock one, from 2 to 4. `0`: any.
     #[serde(default)]
     pub max_bracket: u8,
+    /// Constructed: the cards a deck may have.
+    #[serde(default)]
+    pub cards: CardPool,
+    /// Planechase, Archenemy or Emperor. The last two are for Commander, and
+    /// say how many seats there are.
+    #[serde(default)]
+    pub variant: Variant,
+    /// The seat of the archenemy, or of an emperor ([`Variant::side`]), counted
+    /// from 1. `0`: an archenemy who is drawn as the game starts.
+    #[serde(default)]
+    pub lead: u8,
+}
+
+/// A cube of the players' own at a table ([`ClientMsg::SetCube`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CubeInfo {
+    pub name: String,
+    /// How many cards it has.
+    pub cards: usize,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -430,7 +465,8 @@ pub struct LobbyInfo {
     pub capacity: usize,
     /// Per human member (parallel to `member_names`): the deck they submitted
     /// with [`ClientMsg::SetLobbyDeck`], or `None` for a stock deck. By its
-    /// commander(s), or in Modern by its name, which only its player is told.
+    /// commander(s), or at a table for two by its name, which only its player is
+    /// told.
     #[serde(default)]
     pub member_decks: Vec<Option<String>>,
     /// Seats kept for players of this table's last match who aren't back yet
@@ -469,6 +505,9 @@ pub struct LobbyInfo {
     /// How likely each deck is to win.
     #[serde(default)]
     pub odds: Odds,
+    /// Cube: the one of the host's own that it plays with, if any.
+    #[serde(default)]
+    pub cube: Option<CubeInfo>,
 }
 
 /// How likely each deck at a table is to win ([`crate::deck_odds`]), as far as
@@ -883,6 +922,16 @@ pub struct PlanarView {
     pub face_up: Vec<String>,
 }
 
+/// CR 904 — the archenemy, for everyone at the table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchenemyView {
+    pub seat: usize,
+    /// The face-up schemes by name, the latest last.
+    pub schemes: Vec<String>,
+    /// How many are in their scheme deck.
+    pub deck_size: usize,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ClientView {
     pub your_seat: usize,
@@ -976,6 +1025,10 @@ pub struct ClientView {
     /// outside a Planechase game.
     #[serde(default)]
     pub planar: Option<PlanarView>,
+    /// CR 904 — who the archenemy is and what they are up to. `None` in a game
+    /// without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archenemy: Option<ArchenemyView>,
     /// CR 508.1 / 509.1d — the turn-scoped symmetric combat tolls (War Tax,
     /// War Cadence): {N} per attacker / per blocker the acting player
     /// declares. `0` when no toll is up. Surfaced so the attack/block UI can

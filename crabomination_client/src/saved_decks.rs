@@ -22,7 +22,7 @@ use crabomination::cube::CardFactory;
 
 use crate::deck_builder::ToBuild;
 use crate::deck_import::{ImportReport, import_deck};
-use crate::menu::{AppState, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode};
+use crate::menu::{AppState, ImportedDeck, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode};
 use crate::theme::{
     self, BUTTON_DANGER_BG, BUTTON_INFO_BG, BUTTON_NEUTRAL_BG, BUTTON_PRIMARY_BG, FIELD_BG, HoverTint, RADIUS_BUTTON, RADIUS_PANEL, UiFonts,
 };
@@ -43,7 +43,7 @@ impl SavedDeck {
         let parsed = crabomination::decklist::parse_decklist(&self.text);
         let cards = parsed.main.len() + parsed.commanders.len();
         let mut parts = Vec::new();
-        let commanders = parsed.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ");
+        let commanders = led_by(&parsed);
         if !commanders.is_empty() && commanders != self.name {
             parts.push(commanders);
         }
@@ -52,6 +52,11 @@ impl SavedDeck {
             parts.push(format!("{} not in the catalog", parsed.unknown.len()));
         }
         parts.join(" · ")
+    }
+
+    /// Its commanders, as a table names the deck: "Krark, the Thumbless + …".
+    pub(crate) fn commanders(&self) -> String {
+        led_by(&crabomination::decklist::parse_decklist(&self.text))
     }
 
     /// The deck as a Commander pod seat — `(commanders, main)` — when it is
@@ -65,21 +70,28 @@ impl SavedDeck {
     }
 }
 
-/// Where the decks are kept: `<config>/crabomination/decks`.
+fn led_by(deck: &crabomination::decklist::DecklistParse) -> String {
+    deck.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ")
+}
+
+/// Where decks are kept, `<config>/crabomination/decks`, or cubes
+/// (`crate::cubes`), in the same way.
 #[cfg(not(target_arch = "wasm32"))]
-struct Shelf(std::path::PathBuf);
+pub(crate) struct Shelf(std::path::PathBuf);
+
+const DECKS: &str = "decks";
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Shelf {
     #[cfg(not(test))]
-    fn open() -> Option<Shelf> {
-        Some(Shelf(dirs::config_dir()?.join("crabomination").join("decks")))
+    pub(crate) fn open(what: &str) -> Option<Shelf> {
+        Some(Shelf(dirs::config_dir()?.join("crabomination").join(what)))
     }
 
     /// The real one is the player's.
     #[cfg(test)]
-    fn open() -> Option<Shelf> {
-        Some(Shelf(std::env::temp_dir().join(format!("crab-decks-{}", std::process::id()))))
+    pub(crate) fn open(what: &str) -> Option<Shelf> {
+        Some(Shelf(std::env::temp_dir().join(format!("crab-{what}-{}", std::process::id()))))
     }
 
     fn file(&self, name: &str) -> std::path::PathBuf {
@@ -87,7 +99,7 @@ impl Shelf {
     }
 
     /// Every deck, in no order.
-    fn read(&self) -> Vec<SavedDeck> {
+    pub(crate) fn read(&self) -> Vec<SavedDeck> {
         let Ok(entries) = std::fs::read_dir(&self.0) else { return Vec::new() };
         entries
             .flatten()
@@ -103,7 +115,7 @@ impl Shelf {
 
     /// Written whole and then renamed, so a crash mid-write can't leave half
     /// a list.
-    fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
+    pub(crate) fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.0)?;
         let part = self.0.join(format!("{name}.txt.part"));
         std::fs::write(&part, text)?;
@@ -114,12 +126,12 @@ impl Shelf {
         std::fs::rename(self.file(from), self.file(to))
     }
 
-    fn remove(&self, name: &str) -> std::io::Result<()> {
+    pub(crate) fn remove(&self, name: &str) -> std::io::Result<()> {
         std::fs::remove_file(self.file(name))
     }
 
     /// For the panel to say.
-    fn place(&self) -> String {
+    pub(crate) fn place(&self) -> String {
         self.0.display().to_string()
     }
 }
@@ -139,34 +151,34 @@ impl TestShelf {
 #[cfg(test)]
 impl Drop for TestShelf {
     fn drop(&mut self) {
-        let _ = Shelf::open().map(|shelf| std::fs::remove_dir_all(shelf.0));
+        for shelf in [DECKS, crate::cubes::CUBES].into_iter().filter_map(Shelf::open) {
+            let _ = std::fs::remove_dir_all(shelf.0);
+        }
     }
 }
 
 /// The browser's storage, an entry a deck.
 #[cfg(target_arch = "wasm32")]
-struct Shelf;
+pub(crate) struct Shelf(String);
 
 #[cfg(target_arch = "wasm32")]
 impl Shelf {
-    const PREFIX: &str = "decks/";
-
-    fn open() -> Option<Shelf> {
-        Some(Shelf)
+    pub(crate) fn open(what: &str) -> Option<Shelf> {
+        Some(Shelf(format!("{what}/")))
     }
 
-    fn read(&self) -> Vec<SavedDeck> {
-        crate::storage::keys(Self::PREFIX)
+    pub(crate) fn read(&self) -> Vec<SavedDeck> {
+        crate::storage::keys(&self.0)
             .into_iter()
             .filter_map(|key| {
                 let text = crate::storage::load(&key)?;
-                Some(SavedDeck { name: key[Self::PREFIX.len()..].to_string(), text })
+                Some(SavedDeck { name: key[self.0.len()..].to_string(), text })
             })
             .collect()
     }
 
-    fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
-        if crate::storage::save(&format!("{}{name}", Self::PREFIX), text) {
+    pub(crate) fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
+        if crate::storage::save(&format!("{}{name}", self.0), text) {
             Ok(())
         } else {
             Err(std::io::Error::other("the browser won't keep it"))
@@ -174,29 +186,29 @@ impl Shelf {
     }
 
     fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
-        let from = format!("{}{from}", Self::PREFIX);
+        let from = format!("{}{from}", self.0);
         self.write(to, &crate::storage::load(&from).unwrap_or_default())?;
         crate::storage::remove(&from);
         Ok(())
     }
 
-    fn remove(&self, name: &str) -> std::io::Result<()> {
-        crate::storage::remove(&format!("{}{name}", Self::PREFIX));
+    pub(crate) fn remove(&self, name: &str) -> std::io::Result<()> {
+        crate::storage::remove(&format!("{}{name}", self.0));
         Ok(())
     }
 
-    fn place(&self) -> String {
+    pub(crate) fn place(&self) -> String {
         "Kept in this browser".into()
     }
 }
 
 fn shelf() -> std::io::Result<Shelf> {
-    Shelf::open().ok_or_else(|| std::io::Error::other("no config directory"))
+    Shelf::open(DECKS).ok_or_else(|| std::io::Error::other("no config directory"))
 }
 
 /// Every saved deck, by name in any case.
 pub(crate) fn load_all() -> Vec<SavedDeck> {
-    let mut decks = Shelf::open().map(|s| s.read()).unwrap_or_default();
+    let mut decks = Shelf::open(DECKS).map(|s| s.read()).unwrap_or_default();
     decks.sort_by_key(|d| d.name.to_lowercase());
     decks
 }
@@ -332,7 +344,7 @@ pub(crate) fn suggested_name(text: &str, file: Option<&Path>) -> String {
 
 /// `name` as a file name every desktop accepts: no path separators or
 /// reserved characters, no leading dot, not empty, not too long.
-fn file_safe(name: &str) -> String {
+pub(crate) fn file_safe(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
@@ -455,7 +467,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                 } else if PLAYS {
                     format!("Click a deck to play it as {format}.")
                 } else {
-                    "Click a deck to change it. You can play them online, in Modern and Commander.".to_string()
+                    "Click a deck to change it. You can play them online, in Constructed and Commander.".to_string()
                 };
                 p.spawn((Text::new(note), tf(13.0), TextColor(theme::text_body())));
                 p.spawn((
@@ -482,7 +494,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                     ..default()
                 })
                 .with_children(|row| {
-                    let place = Shelf::open().map(|s| s.place()).unwrap_or_default();
+                    let place = Shelf::open(DECKS).map(|s| s.place()).unwrap_or_default();
                     row.spawn((
                         Text::new(format!("{place} · Esc closes")),
                         tf(12.0),
@@ -640,7 +652,7 @@ pub(crate) fn handle_saved_decks(
     match import_deck(&deck.text, fields.format) {
         Ok(imported) => {
             status.0.clear();
-            commands.insert_resource(imported);
+            commands.insert_resource(ImportedDeck { name: deck.name, ..imported });
             pending.0 = Some((NetMode::LocalBot, fields.format));
             next_state.set(AppState::InGame);
         }

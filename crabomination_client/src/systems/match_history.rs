@@ -1,7 +1,9 @@
-//! Match history: every game you finish is kept (format, opponents, result,
-//! turns, finishing place), and the main menu's **History** panel shows
-//! your record per format and the latest games, to watch again
-//! (`crate::replay`) while their files are kept.
+//! Match history: every game you finish is kept (format, deck, opponents,
+//! result, turns, finishing place), and the main menu's **History** panel
+//! shows your record per format, the latest games, to watch again
+//! (`crate::replay`) while their files are kept, and how each of your decks
+//! has done, beside what the odds model (`crabomination::deck_odds`) gave it.
+//! A best of three is one match there.
 //!
 //! Stored as JSON under the client's storage key [`STORAGE_KEY`] (the OS
 //! config dir natively, `localStorage` on the web), the newest
@@ -18,13 +20,13 @@ use crate::systems::game_ui::table_awareness::short_name;
 use crate::systems::hover_tip::HoverTip;
 use crate::theme::{self, UiFonts};
 use crate::ui_button::Interaction;
-use crate::ui_kit::{self, Look, button, column, count, note, panel, row, text, with_node};
+use crate::ui_kit::{self, Look, Pick, button, column, count, note, panel, pick, row, text, with_node};
 
 pub const STORAGE_KEY: &str = "match_history";
 /// Games kept; older ones drop off.
-pub const KEEP: usize = 200;
-/// Games the panel lists.
-const SHOWN: usize = 15;
+pub const KEEP: usize = 1000;
+/// Matches the panel lists.
+const SHOWN: usize = 60;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MatchRecord {
@@ -42,6 +44,123 @@ pub struct MatchRecord {
     /// What its replay is kept as (`replay::seen::Shelf::find`).
     #[serde(default)]
     pub replay: Option<String>,
+    /// What the player calls their deck; empty if it has no name, like one
+    /// dealt from a cube.
+    #[serde(default)]
+    pub deck: String,
+    /// What the odds model gave that deck in this game, in thousandths.
+    #[serde(default)]
+    pub odds: Option<u16>,
+    /// The best of three it is a game of: which one, of those here.
+    #[serde(default)]
+    pub series: Option<u32>,
+}
+
+/// The deck the player brought to the match being played.
+#[derive(Resource, Debug, Default, Clone, PartialEq)]
+pub struct PlayedDeck {
+    pub name: String,
+    /// Its chance to win a game, in thousandths.
+    pub odds: Option<u16>,
+}
+
+impl PlayedDeck {
+    /// `name` in seat 0 of `state`, which hasn't begun.
+    pub(crate) fn dealt(name: String, state: &crabomination::game::GameState) -> PlayedDeck {
+        use crabomination::deck_odds::{duel_score, odds, pod_score};
+        let scores: Vec<f32> = state
+            .players
+            .iter()
+            .map(|p| {
+                let main = p.library.iter().chain(p.hand.iter()).map(|c| &**c.definition);
+                let commanders: Vec<_> =
+                    p.command.iter().filter(|c| p.commanders.contains(&c.id)).map(|c| &**c.definition).collect();
+                if commanders.is_empty() { duel_score(main) } else { pod_score(commanders, main) }
+            })
+            .collect();
+        let full = state.players.iter().all(|p| !p.library.is_empty());
+        PlayedDeck { name, odds: full.then(|| (odds(&scores)[0] * 1000.0).round() as u16) }
+    }
+}
+
+/// A game, or the games of a best of three, in the order they were played.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Played<'a>(Vec<&'a MatchRecord>);
+
+impl Played<'_> {
+    fn last(&self) -> &MatchRecord {
+        self.0.last().expect("a match has a game")
+    }
+
+    /// Games the player won, and lost.
+    fn games(&self) -> (usize, usize) {
+        let of = |won| self.0.iter().filter(|m| m.won == Some(won)).count();
+        (of(true), of(false))
+    }
+
+    /// Who won, or `None` if nobody did. `Err` for a best of three that was
+    /// left before it was over.
+    fn won(&self) -> Result<Option<bool>, ()> {
+        if self.last().series.is_none() {
+            return Ok(self.last().won);
+        }
+        match self.games() {
+            (2.., _) => Ok(Some(true)),
+            (_, 2..) => Ok(Some(false)),
+            _ => Err(()),
+        }
+    }
+
+    /// The chance the odds model gave the player's deck, in the whole of it.
+    fn odds(&self) -> Option<f32> {
+        let games: Option<Vec<f32>> = self.0.iter().map(|m| Some(m.odds? as f32 / 1000.0)).collect();
+        let games = games?;
+        let p = games.iter().sum::<f32>() / games.len() as f32;
+        Some(if self.last().series.is_some() { p * p * (3.0 - 2.0 * p) } else { p })
+    }
+}
+
+/// How a format or a deck has done.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Tally {
+    pub won: u32,
+    pub lost: u32,
+    pub drawn: u32,
+    /// The chances of the matches that have them, added up, and how many.
+    odds: (f32, u32),
+}
+
+impl Tally {
+    fn add(&mut self, won: Option<bool>, odds: Option<f32>) {
+        match won {
+            Some(true) => self.won += 1,
+            Some(false) => self.lost += 1,
+            None => self.drawn += 1,
+        }
+        if let Some(p) = odds {
+            self.odds = (self.odds.0 + p, self.odds.1 + 1);
+        }
+    }
+
+    fn played(&self) -> u32 {
+        self.won + self.lost + self.drawn
+    }
+
+    /// "12 – 8", and the draws if there are any.
+    fn score(&self) -> String {
+        let draws = if self.drawn > 0 { format!(" – {}", self.drawn) } else { String::new() };
+        format!("{} – {}{draws}", self.won, self.lost)
+    }
+
+    /// Of a hundred, how many are won.
+    fn rate(&self) -> u32 {
+        (100 * self.won).checked_div(self.played()).unwrap_or(0)
+    }
+
+    /// Of a hundred, how many the odds model would have it win.
+    fn expected(&self) -> Option<u32> {
+        (self.odds.1 > 0).then(|| (100.0 * self.odds.0 / self.odds.1 as f32).round() as u32)
+    }
 }
 
 /// The kept games, oldest first.
@@ -65,25 +184,49 @@ impl MatchHistory {
         self.0.drain(..over);
     }
 
-    /// `(format, wins, losses, draws)` per format, most played first.
-    pub fn record_by_format(&self) -> Vec<(String, u32, u32, u32)> {
-        let mut out: Vec<(String, u32, u32, u32)> = Vec::new();
+    /// The matches they make up, oldest first.
+    pub fn matches(&self) -> Vec<Played<'_>> {
+        let mut out: Vec<Played<'_>> = Vec::new();
         for m in &self.0 {
-            let i = match out.iter().position(|(f, ..)| *f == m.format) {
-                Some(i) => i,
-                None => {
-                    out.push((m.format.clone(), 0, 0, 0));
-                    out.len() - 1
-                }
-            };
-            match m.won {
-                Some(true) => out[i].1 += 1,
-                Some(false) => out[i].2 += 1,
-                None => out[i].3 += 1,
+            match out.last_mut() {
+                Some(played) if m.series.is_some() && played.last().series == m.series => played.0.push(m),
+                _ => out.push(Played(vec![m])),
             }
         }
-        out.sort_by_key(|(_, w, l, d)| std::cmp::Reverse(w + l + d));
         out
+    }
+
+    /// How each `of` them has done, most played first. A match that was left
+    /// before it was over counts for nothing.
+    fn tally<K: PartialEq>(&self, of: impl Fn(&MatchRecord) -> Option<K>) -> Vec<(K, Tally)> {
+        let mut out: Vec<(K, Tally)> = Vec::new();
+        for played in self.matches() {
+            let (Some(key), Ok(won)) = (of(played.last()), played.won()) else { continue };
+            let i = out.iter().position(|(k, _)| *k == key).unwrap_or_else(|| {
+                out.push((key, Tally::default()));
+                out.len() - 1
+            });
+            out[i].1.add(won, played.odds());
+        }
+        out.sort_by_key(|(_, t)| std::cmp::Reverse(t.played()));
+        out
+    }
+
+    pub fn by_format(&self) -> Vec<(String, Tally)> {
+        self.tally(|m| Some(m.format.clone()))
+    }
+
+    /// By the deck's name and format.
+    pub fn by_deck(&self) -> Vec<((String, String), Tally)> {
+        self.tally(|m| (!m.deck.is_empty()).then(|| (m.deck.clone(), m.format.clone())))
+    }
+
+    /// Which best of three a game is of, where `played` of its games came
+    /// before it.
+    fn series_of(&self, played: usize) -> u32 {
+        let last = self.0.last().and_then(|m| m.series);
+        let newest = self.0.iter().filter_map(|m| m.series).max().unwrap_or(0);
+        last.filter(|_| played > 0).unwrap_or(newest + 1)
     }
 }
 
@@ -99,7 +242,20 @@ pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) 
     let opponents = cv.players.iter().filter(|p| p.seat != cv.your_seat).map(|p| p.name.clone()).collect();
     // CR 800.4 — a pod ranks every seat (`GameState::placement`).
     let place = me.placement.filter(|_| cv.players.len() > 2).map(|at| (at as u8, cv.players.len() as u8));
-    Some(MatchRecord { ended, format: format.to_string(), opponents, won, turns: cv.turn, place, replay: None })
+    let format = format.to_string();
+    let deck = String::new();
+    Some(MatchRecord {
+        ended,
+        format,
+        opponents,
+        won,
+        turns: cv.turn,
+        place,
+        replay: None,
+        deck,
+        odds: None,
+        series: None,
+    })
 }
 
 fn now_secs() -> u64 {
@@ -125,6 +281,8 @@ pub fn record_finished_match(
     mut seen: ResMut<Seen>,
     mut shelf: ResMut<Shelf>,
     mut history: ResMut<MatchHistory>,
+    played: Option<Res<PlayedDeck>>,
+    series: (Option<Res<crate::series::Series>>, Option<Res<crate::net_plugin::ServerLink>>),
     mut recorded: Local<bool>,
 ) {
     if !view.is_changed() {
@@ -149,6 +307,15 @@ pub fn record_finished_match(
         Some(path) => Some(crate::replay::seen::name_of(&path)),
         None => seen.keep(&mut shelf),
     };
+    if let Some(played) = played {
+        (record.deck, record.odds) = (played.name.clone(), played.odds);
+    }
+    let standing = match &series {
+        (Some(against_bot), _) => Some(against_bot.before()),
+        (None, Some(link)) => link.series,
+        (None, None) => None,
+    };
+    record.series = standing.map(|s| history.series_of(s.played as usize));
     history.push(record);
     history.save();
 }
@@ -157,6 +324,18 @@ pub fn record_finished_match(
 
 #[derive(Resource, Default)]
 pub struct HistoryOpen(pub bool);
+
+/// What the panel shows.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
+pub enum HistoryPage {
+    #[default]
+    Matches,
+    Decks,
+}
+
+/// Shows it.
+#[derive(Component)]
+pub struct ToPage(HistoryPage);
 
 #[derive(Component)]
 pub struct OpenHistoryButton;
@@ -172,7 +351,12 @@ pub fn handle_history_open(
     mut open: ResMut<HistoryOpen>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<OpenHistoryButton>)>,
     closes: Query<&Interaction, (Changed<Interaction>, With<HistoryCloseButton>)>,
+    pages: Query<(&Interaction, &ToPage), Changed<Interaction>>,
+    mut page: ResMut<HistoryPage>,
 ) {
+    if let Some((_, to)) = pages.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        page.set_if_neq(to.0);
+    }
     if buttons.iter().any(|i| *i == Interaction::Pressed) {
         open.0 = !open.0;
     }
@@ -181,7 +365,17 @@ pub fn handle_history_open(
     }
 }
 
-fn result(m: &MatchRecord) -> String {
+/// "Won", "2nd of 4", or a best of three's "Won 2–1".
+fn result(played: &Played) -> String {
+    let m = played.last();
+    if m.series.is_some() {
+        let (won, lost) = played.games();
+        return match played.won() {
+            Ok(Some(true)) => format!("Won {won}–{lost}"),
+            Ok(_) => format!("Lost {won}–{lost}"),
+            Err(()) => format!("Left at {won}–{lost}"),
+        };
+    }
     match (m.won, m.place) {
         (_, Some((place, of))) => format!("{} of {of}", ordinal(place)),
         (Some(true), None) => "Won".to_string(),
@@ -229,6 +423,7 @@ pub fn watch_game(
 pub fn sync_history_panel(
     mut commands: Commands,
     open: Res<HistoryOpen>,
+    page: Res<HistoryPage>,
     history: Res<MatchHistory>,
     shelf: Res<Shelf>,
     opening: Res<Opening>,
@@ -236,7 +431,7 @@ pub fn sync_history_panel(
     existing: Query<Entity, With<HistoryPanelRoot>>,
 ) {
     let there = !existing.is_empty();
-    if there == open.0 && !history.is_changed() && !opening.is_changed() {
+    if there == open.0 && !history.is_changed() && !opening.is_changed() && !page.is_changed() {
         return;
     }
     for e in &existing {
@@ -268,19 +463,28 @@ pub fn sync_history_panel(
                 p.spawn(ui_kit::body(f, "No finished games yet."));
             }
             p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(6.0), ..row(20.0) }).with_children(|r| {
-                for (format, won, lost, drawn) in history.record_by_format() {
-                    let rate = (100 * won).checked_div(won + lost + drawn).unwrap_or(0);
-                    let draws = if drawn > 0 { format!(" – {drawn}") } else { String::new() };
+                for (format, tally) in history.by_format() {
                     r.spawn(column(1.0)).with_children(|c| {
-                        c.spawn(text(f, format!("{format}  {won} – {lost}{draws}"), 15.0, theme::TEXT_PRIMARY));
-                        c.spawn(note(f, format!("{rate} % won")));
+                        c.spawn(text(f, format!("{format}  {}", tally.score()), 15.0, theme::TEXT_PRIMARY));
+                        c.spawn(note(f, format!("{} % won", tally.rate())));
                     });
                 }
             });
-            p.spawn(column(4.0)).with_children(|games| {
-                for m in history.0.iter().rev().take(SHOWN) {
-                    game_row(games, f, m, m.replay.as_ref().filter(|name| shelf.find(name).is_some()), opening.busy());
+            p.spawn(row(6.0)).with_children(|r| {
+                for (label, to) in [("Matches", HistoryPage::Matches), ("Your Decks", HistoryPage::Decks)] {
+                    pick(r, f, label, None, ToPage(to)).insert(Pick(*page == to));
                 }
+            });
+            // The rest of the window is the panel's own: its title, the
+            // records and the buttons.
+            let list = Node { max_height: Val::Vh(48.0), overflow: Overflow::scroll_y(), ..column(4.0) };
+            p.spawn((list, bevy::ui_widgets::ScrollArea)).with_children(|list| match *page {
+                HistoryPage::Matches => {
+                    for played in history.matches().iter().rev().take(SHOWN) {
+                        match_row(list, f, played, &shelf, opening.busy());
+                    }
+                }
+                HistoryPage::Decks => decks(list, f, &history.by_deck()),
             });
             if let Some(failed) = opening.failed {
                 p.spawn(text(f, failed, 13.0, theme::text_danger()));
@@ -292,43 +496,93 @@ pub fn sync_history_panel(
     });
 }
 
-/// "Won  Modern · 9 turns  vs Bot 1  [Watch]"
-fn game_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, m: &MatchRecord, replay: Option<&String>, opening: bool) {
-    let colour = match m.won {
-        Some(true) => theme::text_good(),
-        Some(false) => theme::text_danger(),
-        None => theme::text_body(),
-    };
-    let node = Node {
+fn row_node() -> Node {
+    Node {
         min_height: Val::Px(28.0),
-        padding: UiRect::left(Val::Px(10.0)),
+        padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
+        flex_shrink: 0.0,
         border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
         ..row(10.0)
+    }
+}
+
+/// A cell as wide as what the others leave it, cut off there.
+fn rest() -> Node {
+    Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::Px(0.0), overflow: Overflow::clip(), ..column(1.0) }
+}
+
+fn wide(width: f32) -> Node {
+    Node { width: Val::Px(width), flex_shrink: 0.0, ..default() }
+}
+
+/// "Won  Modern · 9 turns  vs Bot 1  [Watch]", and under it the deck.
+fn match_row(parent: &mut ChildSpawnerCommands, f: &UiFonts, played: &Played, shelf: &Shelf, opening: bool) {
+    let m = played.last();
+    let colour = match played.won() {
+        Ok(Some(true)) => theme::text_good(),
+        Ok(Some(false)) => theme::text_danger(),
+        _ => theme::text_body(),
     };
-    parent.spawn((node, BackgroundColor(theme::FIELD_BG))).with_children(|r| {
-        let wide = |width: f32| Node { width: Val::Px(width), flex_shrink: 0.0, ..default() };
-        r.spawn((text(f, result(m), 13.0, colour), wide(76.0)));
-        let length = count(m.turns as usize, "turn");
-        r.spawn((text(f, format!("{} · {length}", m.format), 13.0, theme::text_body()), wide(180.0)));
-        let cell = Node {
-            flex_grow: 1.0,
-            flex_basis: Val::Px(0.0),
-            min_width: Val::Px(0.0),
-            overflow: Overflow::clip(),
-            ..default()
+    parent.spawn((row_node(), BackgroundColor(theme::FIELD_BG))).with_children(|r| {
+        r.spawn((text(f, result(played), 13.0, colour), wide(80.0)));
+        let length = match played.0.len() {
+            1 => count(m.turns as usize, "turn"),
+            games => count(games, "game"),
         };
-        let names = (text(f, format!("vs {}", opponents(m)), 13.0, theme::text_secondary()), TextLayout::no_wrap());
-        let mut cell = r.spawn(cell);
-        cell.with_child(names);
+        r.spawn((text(f, format!("{} · {length}", m.format), 13.0, theme::text_body()), wide(170.0)));
+        let mut cell = r.spawn(rest());
+        cell.with_children(|c| {
+            c.spawn((
+                text(f, format!("vs {}", opponents(m)), 13.0, theme::text_secondary()),
+                TextLayout::no_wrap(),
+            ));
+            if !m.deck.is_empty() {
+                c.spawn((note(f, format!("with {}", m.deck)), TextLayout::no_wrap()));
+            }
+        });
         if m.opponents.len() > 1 {
             cell.insert(HoverTip::new(m.opponents.join("\n")));
         }
-        if let Some(name) = replay {
-            let label = if opening { "Opening…" } else { "Watch" };
+        for (i, game) in played.0.iter().enumerate() {
+            let Some(name) = game.replay.as_ref().filter(|name| shelf.find(name).is_some()) else { continue };
+            let label = match (opening, played.0.len()) {
+                (true, 1) => "Opening…".into(),
+                (false, 1) => "Watch".into(),
+                _ => format!("Game {}", i + 1),
+            };
             let watch = button(r, f, label, Look::Primary, WatchButton(name.clone()));
-            with_node(watch, |mut n| n.padding = UiRect::axes(Val::Px(14.0), Val::Px(5.0)));
+            with_node(watch, |mut n| n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0)));
         }
     });
+}
+
+/// How each deck has done, beside its odds.
+fn decks(list: &mut ChildSpawnerCommands, f: &UiFonts, decks: &[((String, String), Tally)]) {
+    if decks.is_empty() {
+        list.spawn(ui_kit::body(f, "Play a deck of yours, or one you picked, and it is listed here."));
+        return;
+    }
+    let cells = [90.0, 80.0, 90.0];
+    list.spawn(Node { padding: UiRect::axes(Val::Px(10.0), Val::Px(0.0)), flex_shrink: 0.0, ..row(10.0) }).with_children(|r| {
+        r.spawn(rest()).with_child(note(f, "Deck"));
+        for (label, width) in ["Record", "Won", "Odds"].into_iter().zip(cells) {
+            r.spawn((note(f, label), wide(width)));
+        }
+    });
+    for ((name, format), tally) in decks {
+        list.spawn((row_node(), BackgroundColor(theme::FIELD_BG))).with_children(|r| {
+            r.spawn(rest()).with_children(|c| {
+                c.spawn((text(f, name.clone(), 13.0, theme::TEXT_PRIMARY), TextLayout::no_wrap()));
+                c.spawn(note(f, format.clone()));
+            });
+            let expected = tally.expected().map_or("–".into(), |p| format!("{p} %"));
+            for (cell, width) in [tally.score(), format!("{} %", tally.rate()), expected].into_iter().zip(cells) {
+                r.spawn((text(f, cell, 13.0, theme::text_body()), wide(width)));
+            }
+        });
+    }
+    let about = "Odds: how often the bots would win those matches with that deck, by the computer's estimate.";
+    list.spawn((note(f, about), Node { flex_shrink: 0.0, ..default() }));
 }
 
 #[cfg(test)]
@@ -337,7 +591,18 @@ mod tests {
 
     fn rec(format: &str, won: Option<bool>) -> MatchRecord {
         let opponents = vec!["Bot 1".into()];
-        MatchRecord { ended: 0, format: format.into(), opponents, won, turns: 9, place: None, replay: None }
+        MatchRecord {
+            ended: 0,
+            format: format.into(),
+            opponents,
+            won,
+            turns: 9,
+            place: None,
+            replay: None,
+            deck: String::new(),
+            odds: None,
+            series: None,
+        }
     }
 
     #[test]
@@ -347,10 +612,8 @@ mod tests {
         h.push(rec("Modern", Some(false)));
         h.push(rec("Modern", Some(true)));
         h.push(rec("Cube", None));
-        assert_eq!(
-            h.record_by_format(),
-            vec![("Modern".to_string(), 2, 1, 0), ("Cube".to_string(), 0, 0, 1)]
-        );
+        let records: Vec<_> = h.by_format().into_iter().map(|(f, t)| (f, t.score(), t.rate())).collect();
+        assert_eq!(records, [("Modern".into(), "2 – 1".into(), 66), ("Cube".into(), "0 – 0 – 1".into(), 0)]);
         for _ in 0..KEEP {
             h.push(rec("Cube", Some(true)));
         }
@@ -368,7 +631,7 @@ mod tests {
         cv.game_over = Some(Some(1));
         let r = record_of(&cv, "Modern", 1).unwrap();
         assert_eq!((r.won, r.place, r.opponents.len()), (Some(false), None, 1));
-        assert_eq!(result(&r), "Lost");
+        assert_eq!(result(&Played(vec![&r])), "Lost");
         // A draw has no winner, and a player who is out is done.
         cv.game_over = Some(None);
         assert_eq!(record_of(&cv, "Modern", 1).unwrap().won, None);
@@ -378,6 +641,40 @@ mod tests {
         assert_eq!(ordinal(1), "1st");
         assert_eq!(ordinal(12), "12th");
         assert_eq!(ordinal(23), "23rd");
+    }
+
+    #[test]
+    fn a_best_of_three_is_one_match() {
+        let mut h = MatchHistory::default();
+        let game = |h: &mut MatchHistory, before: usize, won| {
+            let series = Some(h.series_of(before));
+            let deck = "Burn".to_string();
+            h.push(MatchRecord { deck, odds: Some(500), series, ..rec("Modern", Some(won)) });
+        };
+        for (before, won) in [(0, true), (1, false), (2, true)] {
+            game(&mut h, before, won);
+        }
+        // The next one is left when it stands 0–1.
+        game(&mut h, 0, false);
+        h.push(MatchRecord { deck: "Burn".into(), odds: Some(300), ..rec("Modern", Some(false)) });
+        let matches = h.matches();
+        let results: Vec<_> = matches.iter().map(result).collect();
+        assert_eq!(results, ["Won 2–1", "Left at 0–1", "Lost"]);
+        let decks = h.by_deck();
+        let [((name, _), tally)] = &decks[..] else { panic!("one deck, not {decks:?}") };
+        assert_eq!((name.as_str(), tally.score()), ("Burn", "1 – 1".to_string()), "a match that wasn't finished is nobody's");
+        assert_eq!(tally.expected(), Some(40), "an even match, and one of 30 %");
+        // Not much of a favorite in a game is more of one in a match.
+        let best = MatchRecord { odds: Some(700), series: Some(9), ..rec("Modern", Some(true)) };
+        assert!((Played(vec![&best]).odds().unwrap() - 0.784).abs() < 1e-3);
+    }
+
+    /// Records from before decks were kept have none, and still load.
+    #[test]
+    fn a_record_without_a_deck_loads() {
+        let old = r#"[{"ended":1,"format":"Cube","opponents":["Bot"],"won":true,"turns":7,"place":null}]"#;
+        let old: MatchHistory = serde_json::from_str(old).unwrap();
+        assert_eq!((old.by_format().len(), old.by_deck().len()), (1, 0));
     }
 
     /// Three bots named with their decks ran out of the panel, behind Watch.

@@ -1,7 +1,13 @@
 //! The game log: one coloured, glyph-marked line per server event, the newest
 //! on top, in a panel under the opponents.
 
+use bevy::ecs::system::EntityCommands;
+use bevy::ui::ScrollPosition;
+
 use super::*;
+use crate::game::{LogEntry, LogTopic};
+use crate::systems::scroll::KeepPlace;
+use crate::ui_kit::{FieldFocus, Pick, TextField, set_text, show, text_field, with_node};
 
 /// Per-variant log color. Damage / death is red, life-gain green,
 /// mana / casts gold, step changes muted, combat orange, etc. Anything
@@ -98,6 +104,49 @@ pub(super) fn event_glyph(ev: &crabomination::net::GameEventWire) -> &'static st
     }
 }
 
+/// What the log can be cut down to, to find an event again.
+fn event_topic(ev: &crabomination::net::GameEventWire) -> LogTopic {
+    use crabomination::net::GameEventWire as E;
+    match ev {
+        E::LandPlayed { .. }
+        | E::SpellCast { .. }
+        | E::SpellsCopied { .. }
+        | E::SpellCountered { .. }
+        | E::SpellTargetChanged { .. }
+        | E::AbilityActivated { .. }
+        | E::LoyaltyAbilityActivated { .. }
+        | E::BecameTarget { .. }
+        | E::PlayerBecameTarget { .. }
+        | E::CardCycled { .. }
+        | E::VehicleCrewed { .. }
+        | E::MountSaddled { .. }
+        | E::TurnedFaceUp { .. }
+        | E::RoomFullyUnlocked { .. }
+        | E::ClassLevelReached { .. } => LogTopic::Plays,
+
+        E::AttackerDeclared(_)
+        | E::BlockerDeclared { .. }
+        | E::AttackerWentUnblocked { .. }
+        | E::CombatResolved
+        | E::FirstStrikeDamageResolved
+        | E::CreatureFought { .. }
+        | E::DamageDealt { .. }
+        | E::DamagePrevented { .. }
+        | E::LifeLost { .. }
+        | E::LifeGained { .. }
+        | E::PoisonAdded { .. }
+        | E::Regenerated { .. }
+        | E::CreatureDied { .. }
+        | E::PermanentDied { .. }
+        | E::PlaneswalkerDied { .. }
+        | E::PlayerLost { .. }
+        | E::PlayerConceded { .. }
+        | E::GameOver { .. } => LogTopic::Damage,
+
+        _ => LogTopic::Other,
+    }
+}
+
 /// The event's primary card, when one is identifiable — drives the log
 /// row's hover-preview. Deliberately the high-traffic variants only.
 pub(super) fn event_primary_card(ev: &crabomination::net::GameEventWire) -> Option<crabomination::card::CardId> {
@@ -125,7 +174,12 @@ pub(super) fn event_primary_card(ev: &crabomination::net::GameEventWire) -> Opti
 pub enum LogLine {
     /// The rule a turn begins with.
     Turn(String),
-    Event { text: String, color: Color, card: Option<crate::systems::ui_card_hover::UiCardHover> },
+    Event {
+        text: String,
+        color: Color,
+        card: Option<crate::systems::ui_card_hover::UiCardHover>,
+        about: LogTopic,
+    },
 }
 
 /// What `events` say in the log, in order. `view` is what they led to.
@@ -154,7 +208,7 @@ pub fn log_lines(
                 } else {
                     format!("{starter} is on the play — you are on the draw.")
                 };
-                lines.push(LogLine::Event { text, color: theme::text_body(), card: None });
+                lines.push(LogLine::Event { text, color: theme::text_body(), card: None, about: LogTopic::Other });
             }
             continue;
         }
@@ -168,7 +222,8 @@ pub fn log_lines(
             // No name: a card in a hidden zone, with nothing to preview.
             .and_then(|id| Some((id, names.by_id.get(&id)?)))
             .map(|(id, n)| crate::systems::ui_card_hover::UiCardHover::card(n, Some(id)));
-        lines.push(LogLine::Event { text: format!("{}{}", event_glyph(ev), body), color: event_color(ev), card });
+        let text = format!("{}{}", event_glyph(ev), body);
+        lines.push(LogLine::Event { text, color: event_color(ev), card, about: event_topic(ev) });
     }
     lines
 }
@@ -192,48 +247,255 @@ pub(super) fn format_event(
     )
 }
 
-pub fn update_log_text(
-    mut commands: Commands,
-    log: Res<GameLog>,
-    ui_fonts: Res<UiFonts>,
-    panel_q: Query<Entity, With<GameLogPanel>>,
-    mut rows: Query<(Entity, &LogRow, &mut Text, &mut TextColor)>,
-    mut empty_hint: Query<&mut Node, With<LogEmptyHint>>,
-) {
-    if !log.is_changed() {
-        return;
+/// How many lines the panel draws at first, and how many more each time it is
+/// asked for older ones: a line of text costs layout, and few read further.
+const LINES: usize = 200;
+
+/// Which lines of the log are shown.
+#[derive(Resource, Default, Clone, PartialEq, Debug)]
+pub struct LogView {
+    /// Those about this; all of them if none.
+    about: Option<LogTopic>,
+    /// Whether the search is open, and what it looks for, in lower case.
+    finding: bool,
+    words: String,
+    /// How many older lines than the usual are drawn.
+    more: usize,
+}
+
+impl LogView {
+    fn shows(&self, line: &LogEntry) -> bool {
+        self.about.is_none_or(|a| a == line.about) && (self.words.is_empty() || line.text.to_lowercase().contains(&self.words))
     }
-    let Ok(panel) = panel_q.single() else { return };
-    let hint = if log.entries.is_empty() { Display::Flex } else { Display::None };
-    for mut node in &mut empty_hint {
-        if node.display != hint {
-            node.display = hint;
+
+    fn everything(&self) -> bool {
+        self.about.is_none() && self.words.is_empty()
+    }
+
+    /// The lines to show, newest first, and whether there are more than
+    /// `most`. A turn's divider shows with what is left of its turn.
+    fn lines<'a>(&self, log: &'a GameLog, most: usize) -> (Vec<&'a LogEntry>, bool) {
+        let mut lines: Vec<&LogEntry> = Vec::new();
+        for line in log.entries.iter().rev() {
+            let shown = match line.divider {
+                true => self.everything() || lines.last().is_some_and(|l| !l.divider),
+                false => self.shows(line),
+            };
+            if shown {
+                if lines.len() == most {
+                    return (lines, true);
+                }
+                lines.push(line);
+            }
+        }
+        (lines, false)
+    }
+}
+
+/// What pressing something on the log's bar does.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub enum LogButton {
+    Only(Option<LogTopic>),
+    Find,
+    Copy,
+    Older,
+}
+
+/// What the search looks for.
+#[derive(Component)]
+pub struct LogWords;
+
+/// Shown while the search is open.
+#[derive(Component)]
+pub struct LogFindRow;
+
+/// The copy button's label, and until when it says how that went.
+#[derive(Component, Default)]
+pub struct CopyLabel(f32);
+
+/// A small button for the bar: there are six of them on 264 px.
+fn bar_button<'a>(p: &'a mut ChildSpawnerCommands, f: &UiFonts, label: &str, button: LogButton) -> EntityCommands<'a> {
+    let mut b = p.spawn((
+        Button,
+        Node {
+            padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+            ..default()
+        },
+        BackgroundColor(theme::FIELD_BG),
+        BorderColor::all(Color::NONE),
+        HoverTint::new(theme::FIELD_BG),
+        button,
+    ));
+    let text = (Text::new(label), f.tf(12.0), TextColor(theme::text_secondary()), TextLayout::no_wrap(), Pickable::IGNORE);
+    match button {
+        LogButton::Copy => b.with_child((text, CopyLabel::default())),
+        _ => b.with_child(text),
+    };
+    b
+}
+
+/// What the log is cut down to, and finding and copying what is in it.
+pub(super) fn spawn_log_bar(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    let row = Node { column_gap: Val::Px(4.0), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() };
+    p.spawn(row.clone()).with_children(|r| {
+        let topics = [
+            ("All", None),
+            ("Plays", Some(LogTopic::Plays)),
+            ("Damage", Some(LogTopic::Damage)),
+            ("Chat", Some(LogTopic::Chat)),
+        ];
+        for (label, about) in topics {
+            bar_button(r, f, label, LogButton::Only(about)).insert(Pick(about.is_none()));
+        }
+        r.spawn(Node { flex_grow: 1.0, ..default() });
+        bar_button(r, f, "Find", LogButton::Find).insert(Pick(false));
+        bar_button(r, f, "Copy", LogButton::Copy);
+    });
+    p.spawn((Node { display: Display::None, ..row }, LogFindRow)).with_children(|r| {
+        let field = TextField { text: String::new(), hint: "A card, a player, a word", max: 60, accepts: |c| !c.is_control() };
+        with_node(text_field(r, f, field, LogWords), |mut n| n.padding = UiRect::axes(Val::Px(8.0), Val::Px(4.0)));
+    });
+}
+
+/// Under the oldest line drawn, when there are older ones.
+pub(super) fn spawn_older_button(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    with_node(bar_button(p, f, "Show older lines", LogButton::Older), |mut n| {
+        n.display = Display::None;
+        n.flex_shrink = 0.0;
+        n.justify_content = JustifyContent::Center;
+        n.margin = UiRect::top(Val::Px(4.0));
+    });
+}
+
+/// The bar's buttons, and the search's field.
+pub fn press_log_buttons(
+    presses: Query<(&Interaction, &LogButton), Changed<Interaction>>,
+    log: Res<GameLog>,
+    time: Res<Time>,
+    mut view: ResMut<LogView>,
+    mut fields: Query<(Entity, &mut TextField), With<LogWords>>,
+    mut focus: ResMut<FieldFocus>,
+    mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
+    mut copy: Query<(&mut Text, &mut CopyLabel)>,
+) {
+    let mut next = view.clone();
+    let pressed = presses.iter().filter(|(i, _)| **i == Interaction::Pressed).map(|(_, b)| *b);
+    for button in pressed {
+        match button {
+            LogButton::Only(about) => (next.about, next.more) = (about, 0),
+            LogButton::Find => {
+                next.finding = !next.finding;
+                for (e, mut field) in &mut fields {
+                    if next.finding {
+                        focus.0 = Some(e);
+                    } else {
+                        field.text.clear();
+                    }
+                }
+            }
+            LogButton::Older => next.more += LINES,
+            LogButton::Copy => {
+                let (mut lines, _) = view.lines(&log, usize::MAX);
+                lines.reverse();
+                let text = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+                let done = clipboard.as_mut().is_some_and(|c| c.set_text(text).is_ok());
+                for (mut label, mut until) in &mut copy {
+                    label.0 = if done { "Copied" } else { "Can't" }.into();
+                    until.0 = time.elapsed_secs() + 1.5;
+                }
+            }
         }
     }
+    if let Ok((_, field)) = fields.single() {
+        let words = field.text.trim().to_lowercase();
+        if next.words != words {
+            (next.words, next.more) = (words, 0);
+        }
+    }
+    if *view != next {
+        *view = next;
+    }
+    for (mut label, until) in &mut copy {
+        if time.elapsed_secs() > until.0 {
+            set_text(&mut label, "Copy");
+        }
+    }
+}
+
+/// Show on the bar what is picked, with the search's row under it.
+pub fn draw_log_bar(
+    view: Res<LogView>,
+    mut picks: Query<(&LogButton, &mut Pick)>,
+    mut find: Query<&mut Node, With<LogFindRow>>,
+) {
+    if !view.is_changed() {
+        return;
+    }
+    for (button, mut pick) in &mut picks {
+        pick.set_if_neq(Pick(match button {
+            LogButton::Only(about) => view.about == *about,
+            _ => view.finding,
+        }));
+    }
+    for mut node in &mut find {
+        show(&mut node, view.finding);
+    }
+}
+
+pub fn draw_log(
+    mut commands: Commands,
+    log: Res<GameLog>,
+    mut view: ResMut<LogView>,
+    ui_fonts: Res<UiFonts>,
+    panel_q: Query<(Entity, Ref<GameLogPanel>)>,
+    mut rows: Query<(Entity, &LogRow, &mut Text, &mut TextColor)>,
+    mut empty_hint: Query<(&mut Text, &mut Node), (With<LogEmptyHint>, Without<LogRow>)>,
+    mut older: Query<(&LogButton, &mut Node), Without<LogEmptyHint>>,
+    mut area: Query<(&mut ScrollPosition, &mut KeepPlace), With<GameLogScroll>>,
+    mut drawn: Local<LogView>,
+) {
+    let Ok((panel, new)) = panel_q.single() else { return };
+    if new.is_added() {
+        // Another match, with an empty field.
+        *view = LogView::default();
+        *drawn = LogView::default();
+    }
+    if !(log.is_changed() || view.is_changed()) {
+        return;
+    }
+    let Ok((mut scroll, mut place)) = area.single_mut() else { return };
+    // Other lines: from the newest again.
+    let other = (view.about, &view.words) != (drawn.about, &drawn.words);
+    if other {
+        scroll.y = 0.0;
+    }
+    let (lines, more) = view.lines(&log, LINES + view.more);
+
     // Rows are keyed by the entry's push order and only touched where the log
     // moved: a new entry adds a row at the top, an evicted or cleared one
     // loses its row, and a coalesced repeat rewrites its own text. The log
     // used to be torn down and rebuilt — 200 text rows shaped again — on
     // every change, which during a bot's turn is several times a second.
-    let entries: std::collections::HashMap<u64, &crate::game::LogEntry> =
-        log.entries.iter().map(|e| (e.seq(), e)).collect();
+    let entries: HashMap<u64, &LogEntry> = lines.iter().map(|e| (e.seq(), *e)).collect();
     let mut shown = HashSet::new();
     for (row_entity, row, mut text, mut color) in &mut rows {
         match entries.get(&row.0) {
-            Some(entry) => {
+            // Which of these a line comes between is not worth finding out.
+            Some(entry) if !other => {
                 shown.insert(row.0);
-                if text.0 != entry.text {
-                    text.0 = entry.text.clone();
-                }
+                set_text(&mut text, &entry.text);
                 color.set_if_neq(TextColor(entry.color));
             }
-            None => commands.entity(row_entity).despawn(),
+            _ => commands.entity(row_entity).despawn(),
         }
     }
-    // New entries are always newer than every shown row, so they go on top,
-    // newest first.
-    let mut fresh = Vec::new();
-    for entry in log.entries.iter().rev().filter(|e| !shown.contains(&e.seq())) {
+    // New entries are newer than every shown row, so they go on top, newest
+    // first; older ones asked for go on at the bottom.
+    let newest = shown.iter().max().copied();
+    let (mut fresh, mut old) = (Vec::new(), Vec::new());
+    for entry in lines.iter().filter(|e| !shown.contains(&e.seq())) {
         // Turn dividers get a little breathing room above/below so
         // each turn reads as its own block in the scrollback.
         let node = if entry.divider {
@@ -258,11 +520,27 @@ pub fn update_log_text(
                 row.insert(Pickable::IGNORE);
             }
         }
-        fresh.push(row.id());
+        if newest.is_none_or(|n| entry.seq() > n) { &mut fresh } else { &mut old }.push(row.id());
     }
-    if !fresh.is_empty() {
-        commands.entity(panel).insert_children(0, &fresh);
+    commands.entity(panel).insert_children(0, &fresh).add_children(&old);
+
+    if !fresh.is_empty() && !other {
+        place.added += 1;
+        // Someone reading further down keeps the lines they are at.
+        if scroll.y > 0.0 && more {
+            view.bypass_change_detection().more += fresh.len();
+        }
     }
+    for (mut hint, mut node) in &mut empty_hint {
+        show(&mut node, lines.is_empty());
+        set_text(&mut hint, if log.entries.is_empty() { "Game log: nothing yet" } else { "No lines like that" });
+    }
+    for (button, mut node) in &mut older {
+        if *button == LogButton::Older {
+            show(&mut node, more);
+        }
+    }
+    drawn.clone_from(&view);
 }
 
 /// A game-log row, carrying its entry's [`crate::game::LogEntry::seq`].
@@ -329,5 +607,49 @@ pub fn toggle_game_log(
     }
     for mut n in &mut stub_q {
         n.display = stub;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn log() -> GameLog {
+        let mut log = GameLog::default();
+        let event = |log: &mut GameLog, text: &str, about| log.push_event_with_card(text, Color::WHITE, None, about);
+        log.push_divider("Turn 1");
+        event(&mut log, "Ann plays Mountain", LogTopic::Plays);
+        log.push_divider("Turn 2");
+        event(&mut log, "Bob draws a card", LogTopic::Other);
+        log.push_divider("Turn 3");
+        event(&mut log, "Ann casts Lightning Bolt", LogTopic::Plays);
+        event(&mut log, "Bob takes 3 damage", LogTopic::Damage);
+        log.push_chat("Bob", "that lightning again");
+        log
+    }
+
+    fn shown(view: &LogView, most: usize) -> Vec<String> {
+        view.lines(&log(), most).0.iter().map(|l| l.text.clone()).collect()
+    }
+
+    #[test]
+    fn the_log_is_cut_down_to_a_topic_and_to_words() {
+        assert_eq!(shown(&LogView::default(), 99).len(), 8, "all of it, a turn with nothing in it too");
+        let plays = LogView { about: Some(LogTopic::Plays), ..default() };
+        let all = ["Ann casts Lightning Bolt", "Turn 3", "Ann plays Mountain", "Turn 1"];
+        assert_eq!(shown(&plays, 99), all, "newest first, under their turns, without the turn that has none");
+        let found = LogView { words: "lightning".into(), ..default() };
+        assert_eq!(shown(&found, 99), ["💬 Bob: that lightning again", "Ann casts Lightning Bolt", "Turn 3"]);
+        let both = LogView { about: Some(LogTopic::Chat), ..found };
+        assert_eq!(shown(&both, 99), ["💬 Bob: that lightning again", "Turn 3"]);
+    }
+
+    #[test]
+    fn only_so_many_lines_are_drawn_until_more_are_asked_for() {
+        let (view, log) = (LogView::default(), log());
+        let (lines, more) = view.lines(&log, 3);
+        assert!(more && lines.len() == 3 && lines[0].text.starts_with("💬"));
+        let (lines, more) = view.lines(&log, 8);
+        assert!(!more && lines.len() == 8);
     }
 }

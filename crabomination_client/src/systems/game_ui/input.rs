@@ -17,6 +17,7 @@ pub struct GameInputResources<'w> {
     pub export_prompt: ResMut<'w, crate::systems::export_prompt::ExportPromptState>,
     pub debug_console: ResMut<'w, crate::systems::debug_console::DebugConsoleState>,
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
+    pub fields: Res<'w, crate::ui_kit::FieldFocus>,
     pub legal_targets: ResMut<'w, crate::game::LegalTargets>,
     /// Arbitrated Escape ownership, read at the three Esc sites below
     /// (blocker plan, attacker plan, targeting) so one press cancels one
@@ -129,8 +130,9 @@ pub fn handle_game_input(
         return;
     }
 
-    // And while the chat input bar is open.
-    if r.chat.open {
+    // And while the chat input bar is open, or the log's search has the
+    // keyboard (a click on the table leaves that).
+    if r.chat.open || r.fields.has_keys() && mouse.get_just_pressed().next().is_none() {
         return;
     }
 

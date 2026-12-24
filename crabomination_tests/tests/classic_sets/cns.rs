@@ -975,13 +975,13 @@ fn advantageous_proclamation_shrinks_the_minimum_deck() {
     use crabomination::format::{Deck, Format, validate_full_deck};
     let main: Vec<_> = (0..55).map(|_| catalog::mountain()).collect();
     let deck = Deck { main: main.clone(), sideboard: vec![], commanders: vec![] };
-    assert!(validate_full_deck(&deck, Format::Standard).is_err(), "55 is short");
+    assert!(validate_full_deck(&deck, Format::Casual).is_err(), "55 is short");
     let deck = Deck {
         main,
         sideboard: vec![catalog::advantageous_proclamation()],
         commanders: vec![],
     };
-    assert!(validate_full_deck(&deck, Format::Standard).is_ok(), "55 clears the reduced floor");
+    assert!(validate_full_deck(&deck, Format::Casual).is_ok(), "55 clears the reduced floor");
 }
 
 /// CR 103.4 — Backup Plan deals an extra opening hand and shuffles the rest back.

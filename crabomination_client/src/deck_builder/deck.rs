@@ -386,7 +386,7 @@ impl Deck {
             _ => {
                 let mut deck = format::Deck { main: defs(&parsed.main), ..Default::default() };
                 // What a limited deck leaves out is all of its pool.
-                if format == MatchFormat::Modern {
+                if format.is_constructed() {
                     deck.sideboard = defs(&parsed.sideboard);
                 }
                 let against = format::validate_full_deck(&deck, rules(format)).err().unwrap_or_default();
@@ -416,7 +416,7 @@ impl Deck {
 /// How many cards a format's decks have, and how many of them are lands.
 pub(super) fn usual(format: MatchFormat) -> (usize, usize) {
     match format {
-        MatchFormat::Modern => (60, 24),
+        MatchFormat::Constructed(_) => (60, 24),
         MatchFormat::Commander => (100, 37),
         MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => (40, 17),
     }
@@ -514,16 +514,16 @@ mod tests {
             "Steam Vents",
         ]);
         let mut deck = Deck::read("30 Lightning Bolt\n6 Counterspell\n3 Forest\n");
-        deck.suggest_lands(cards, MatchFormat::Modern);
+        deck.suggest_lands(cards, MatchFormat::default());
         // 30 red to 12 blue, of 24.
         assert_eq!((has(&deck, "Mountain"), has(&deck, "Island"), has(&deck, "Forest")), (17, 7, 0));
         assert_eq!(deck.size(), 60);
         // Lands of its own come off that, and a full deck has no room.
         deck.main.push(("Steam Vents", 4));
-        deck.suggest_lands(cards, MatchFormat::Modern);
+        deck.suggest_lands(cards, MatchFormat::default());
         assert_eq!(deck.stats(cards).lands, 24);
         deck.main.push(("Shock", 60));
-        deck.suggest_lands(cards, MatchFormat::Modern);
+        deck.suggest_lands(cards, MatchFormat::default());
         assert_eq!(has(&deck, "Mountain"), 0);
 
         let mut deck = Deck::default();
@@ -546,17 +546,17 @@ mod tests {
             assert_eq!(ruling.wrong, [""; 0]);
             ruling.missing.unwrap()
         };
-        assert_eq!(missing(&Deck::default(), MatchFormat::Modern), "60 cards to go.");
+        assert_eq!(missing(&Deck::default(), MatchFormat::default()), "60 cards to go.");
         let mut deck = Deck::read(BURN);
-        assert_eq!(missing(&deck, MatchFormat::Modern), "28 cards to go.");
+        assert_eq!(missing(&deck, MatchFormat::default()), "28 cards to go.");
         assert_eq!(missing(&deck, MatchFormat::Commander), "68 cards to go, a commander among them.");
         for _ in 0..28 {
             deck.add(Part::Main, "Mountain");
         }
-        assert!(deck.ruling(MatchFormat::Modern).is_ready());
+        assert!(deck.ruling(MatchFormat::default()).is_ready());
         // Four of a card, with those in the sideboard.
         deck.add(Part::Side, "Lightning Bolt");
-        let wrong = deck.ruling(MatchFormat::Modern).wrong;
+        let wrong = deck.ruling(MatchFormat::default()).wrong;
         assert!(wrong.len() == 1 && wrong[0].contains("Lightning Bolt"), "{wrong:?}");
         assert!(deck.ruling(MatchFormat::Sealed).is_ready());
         deck.unknown = Deck::read("2 Madeup Card\n").unknown;

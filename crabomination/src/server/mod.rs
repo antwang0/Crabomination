@@ -428,6 +428,9 @@ pub struct MatchOutcome {
     /// (small boards, low turn) apart from a grindy attrition game (wide
     /// boards, high turn). Empty if the match aborted before inspection.
     pub final_board_sizes: Vec<usize>,
+    /// Per-seat cards of the seat's deck that were in the open at the end
+    /// ([`crate::sideboard::shown_by`]), for a bot to trade by.
+    pub shown: Vec<crate::series::Cards>,
 }
 
 /// How an eliminated player lost, inferred from their final state.
@@ -512,6 +515,7 @@ fn capture_outcome(state: &GameState) -> MatchOutcome {
         final_board_sizes: (0..state.players.len())
             .map(|seat| state.battlefield.iter().filter(|c| c.controller == seat).count())
             .collect(),
+        shown: (0..state.players.len()).map(|seat| crate::sideboard::shown_by(state, seat)).collect(),
     }
 }
 
@@ -1528,6 +1532,7 @@ fn play(
             | ClientMsg::DraftPick { .. }
             | ClientMsg::NewDraft
             | ClientMsg::WinOdds { .. }
+            | ClientMsg::SetCube { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
             | ClientMsg::ConfigureBot { .. } => {}
@@ -2893,7 +2898,7 @@ mod tests {
         state.add_card_to_hand(1, catalog::forest());
         let bot = RemoteBot::new(
             crate::net::BotKind::Heuristic,
-            crate::net::LobbyFormat::Modern,
+            crate::net::LobbyFormat::Constructed,
             0,
             Box::new(HeuristicBot::new()),
             None,

@@ -514,7 +514,7 @@ mod tests {
     fn a_format_says_how_many_of_a_card() {
         let cards = Cards::named(&["Forest", "Lightning Bolt", "Relentless Rats"]);
         let may = |name: &str, n, format| cards.get(name).unwrap().may_have(n, format);
-        assert!(may("Lightning Bolt", 4, MatchFormat::Modern) && !may("Lightning Bolt", 5, MatchFormat::Modern));
+        assert!(may("Lightning Bolt", 4, MatchFormat::default()) && !may("Lightning Bolt", 5, MatchFormat::default()));
         assert!(may("Lightning Bolt", 1, MatchFormat::Commander) && !may("Lightning Bolt", 2, MatchFormat::Commander));
         assert!(may("Lightning Bolt", 9, MatchFormat::Sealed));
         assert!(may("Forest", 30, MatchFormat::Commander) && may("Relentless Rats", 30, MatchFormat::Commander));

@@ -4,13 +4,12 @@
 //! `classic_sets/arc`.
 
 use crate::card::{
-    CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
+    CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
     Predicate, SelectionRequirement as R, StaticAbility, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility,
 };
-use crate::effect::{
-    Duration, Effect, PlayerRef, Selector, StaticEffect, Value,
-};
+use crate::effect::shortcut::target_filtered;
+use crate::effect::{Duration, Effect, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
 use crate::mana::Color;
 use crate::game::types::TurnStep;
 
@@ -244,4 +243,346 @@ pub fn i_bask_in_your_silent_awe() -> CardDefinition {
             effect: Effect::AbandonThisScheme,
         },
     )
+}
+
+/// `count` creature tokens for you.
+fn make(count: i32, definition: TokenDefinition) -> Effect {
+    Effect::CreateToken {
+        who: PlayerRef::You,
+        count: Value::Const(count),
+        definition: std::sync::Arc::new(definition),
+    }
+}
+
+/// "If you control six or more lands".
+fn six_lands() -> Predicate {
+    Predicate::ValueAtLeast(
+        Value::PermanentCountControlledByMatching(PlayerRef::You, R::Land),
+        Value::Const(6),
+    )
+}
+
+/// Each opponent sacrifices `count` permanents that match `filter`.
+fn opponents_sacrifice(count: i32, filter: R) -> Effect {
+    Effect::Sacrifice {
+        who: Selector::Player(PlayerRef::EachOpponent),
+        count: Value::Const(count),
+        filter,
+    }
+}
+
+/// Behold the Power of Destruction — one opponent's board is gone, lands aside.
+pub fn behold_the_power_of_destruction() -> CardDefinition {
+    scheme(
+        "Behold the Power of Destruction",
+        Effect::TargetPlayerThen {
+            filter: R::OpponentPlayer,
+            then: Box::new(Effect::Destroy {
+                what: Selector::ControlledBy {
+                    who: PlayerRef::Target(0),
+                    filter: R::Permanent.and(R::Nonland),
+                },
+            }),
+        },
+    )
+}
+
+/// Drench the Soil in Their Blood — a second combat, with everyone on guard.
+pub fn drench_the_soil_in_their_blood() -> CardDefinition {
+    scheme(
+        "Drench the Soil in Their Blood",
+        Effect::Seq(vec![
+            Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+            Effect::GrantKeyword {
+                what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                keyword: Keyword::Vigilance,
+                duration: Duration::EndOfTurn,
+            },
+        ]),
+    )
+}
+
+/// Introductions Are in Order — find a creature, or put one onto the table.
+pub fn introductions_are_in_order() -> CardDefinition {
+    scheme(
+        "Introductions Are in Order",
+        Effect::ChooseMode(vec![
+            Effect::Search {
+                who: PlayerRef::You,
+                filter: R::Creature,
+                to: ZoneDest::Hand(PlayerRef::You),
+            },
+            Effect::PutFromHandOntoBattlefield {
+                who: PlayerRef::You,
+                filter: R::Creature,
+                count: Value::ONE,
+                tapped: false,
+                haste: false,
+                sacrifice_eot: false,
+                return_eot: false,
+                then: None,
+            },
+        ]),
+    )
+}
+
+/// Know Naught but Fire — a point for every card each opponent holds.
+pub fn know_naught_but_fire() -> CardDefinition {
+    scheme(
+        "Know Naught but Fire",
+        Effect::ForEachOpponent {
+            body: Box::new(Effect::DealDamage {
+                to: Selector::TriggerSource,
+                amount: Value::HandSizeOf(PlayerRef::Triggerer),
+            }),
+        },
+    )
+}
+
+/// Look Skyward and Despair — a 5/5 Dragon.
+pub fn look_skyward_and_despair() -> CardDefinition {
+    let dragon =
+        token("Dragon", 5, 5, vec![Color::Red], vec![CreatureType::Dragon], vec![Keyword::Flying]);
+    scheme("Look Skyward and Despair", make(1, dragon))
+}
+
+/// Make Yourself Useful — kill a creature for its toughness in life.
+pub fn make_yourself_useful() -> CardDefinition {
+    scheme(
+        "Make Yourself Useful",
+        Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+            },
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+            },
+        ]),
+    )
+}
+
+/// My Genius Knows No Bounds — X mana for X life and X cards.
+pub fn my_genius_knows_no_bounds() -> CardDefinition {
+    scheme(
+        "My Genius Knows No Bounds",
+        Effect::MayPayX {
+            description: "Pay {X} to gain X life and draw X cards".into(),
+            body: Box::new(Effect::Seq(vec![
+                Effect::GainLife { who: Selector::You, amount: Value::XFromCost },
+                Effect::Draw { who: Selector::You, amount: Value::XFromCost },
+            ])),
+        },
+    )
+}
+
+/// My Wealth Will Bury You — a Treasure for each of their artifacts and
+/// enchantments, and at least four.
+pub fn my_wealth_will_bury_you() -> CardDefinition {
+    let theirs = R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent);
+    scheme(
+        "My Wealth Will Bury You",
+        Effect::CreateToken {
+            who: PlayerRef::You,
+            count: Value::Max(
+                Box::new(Value::count(Selector::EachPermanent(theirs))),
+                Box::new(Value::Const(4)),
+            ),
+            definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
+        },
+    )
+}
+
+/// No One Will Hear Your Cries — each opponent keeps one creature.
+pub fn no_one_will_hear_your_cries() -> CardDefinition {
+    scheme(
+        "No One Will Hear Your Cries",
+        Effect::SacrificeAllButN {
+            who: Selector::Player(PlayerRef::EachOpponent),
+            keep: Value::ONE,
+            filter: R::Creature,
+        },
+    )
+}
+
+/// Pay Tribute to Me — a creature from each opponent, two off six lands.
+pub fn pay_tribute_to_me() -> CardDefinition {
+    scheme(
+        "Pay Tribute to Me",
+        Effect::Seq(vec![
+            opponents_sacrifice(1, R::Creature),
+            Effect::If {
+                cond: six_lands(),
+                then: Box::new(opponents_sacrifice(1, R::Creature)),
+                else_: Box::new(Effect::Noop),
+            },
+        ]),
+    )
+}
+
+/// Realms Befitting My Majesty — two basics onto the battlefield.
+pub fn realms_befitting_my_majesty() -> CardDefinition {
+    scheme(
+        "Realms Befitting My Majesty",
+        Effect::SearchUpToN {
+            who: PlayerRef::You,
+            filter: R::IsBasicLand,
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+            count: Value::Const(2),
+        },
+    )
+}
+
+/// Roots of All Evil — five Saprolings.
+pub fn roots_of_all_evil() -> CardDefinition {
+    let saproling =
+        token("Saproling", 1, 1, vec![Color::Green], vec![CreatureType::Saproling], vec![]);
+    scheme("Roots of All Evil", make(5, saproling))
+}
+
+/// Rot Like the Scum You Are — an Ooze as big as all their lands.
+pub fn rot_like_the_scum_you_are() -> CardDefinition {
+    let ooze = token("Ooze", 2, 2, vec![Color::Green], vec![CreatureType::Ooze], vec![]);
+    scheme(
+        "Rot Like the Scum You Are",
+        Effect::Seq(vec![
+            make(1, ooze),
+            Effect::AddCounter {
+                what: Selector::LastCreatedToken,
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::count(Selector::EachPermanent(
+                    R::Land.and(R::ControlledByOpponent),
+                )),
+            },
+        ]),
+    )
+}
+
+/// The Iron Guardian Stirs — a 4/6 Golem.
+pub fn the_iron_guardian_stirs() -> CardDefinition {
+    let golem = TokenDefinition {
+        card_types: vec![CardType::Artifact, CardType::Creature],
+        ..token("Golem", 4, 6, vec![], vec![CreatureType::Golem], vec![])
+    };
+    scheme("The Iron Guardian Stirs", make(1, golem))
+}
+
+/// The Mighty Will Fall — seven off whoever stands tallest.
+pub fn the_mighty_will_fall() -> CardDefinition {
+    scheme(
+        "The Mighty Will Fall",
+        Effect::ChooseOpponentWithMostLifeThen {
+            then: Box::new(Effect::LoseLife {
+                who: Selector::Player(PlayerRef::ChosenPlayerOfSource),
+                amount: Value::Const(7),
+            }),
+        },
+    )
+}
+
+/// There Is No Refuge — three damage to a creature, and a Horror.
+pub fn there_is_no_refuge() -> CardDefinition {
+    let horror = token("Horror", 3, 3, vec![Color::Black], vec![CreatureType::Horror], vec![]);
+    scheme(
+        "There Is No Refuge",
+        Effect::Seq(vec![
+            Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 0,
+                filter: R::Creature,
+                effect: Box::new(Effect::DealDamage {
+                    to: Selector::Target(0),
+                    amount: Value::Const(3),
+                }),
+            },
+            make(1, horror),
+        ]),
+    )
+}
+
+/// This World Belongs to Me — two cards and a land drop.
+pub fn this_world_belongs_to_me() -> CardDefinition {
+    scheme(
+        "This World Belongs to Me",
+        Effect::Seq(vec![
+            Effect::Draw { who: Selector::You, amount: Value::Const(2) },
+            Effect::GrantExtraLandPlay { who: PlayerRef::You, count: Value::ONE },
+        ]),
+    )
+}
+
+/// Tooth, Claw, and Tail — up to three permanents destroyed.
+pub fn tooth_claw_and_tail() -> CardDefinition {
+    scheme(
+        "Tooth, Claw, and Tail",
+        Effect::ApplyToTargets {
+            max_targets: 3,
+            min_targets: 0,
+            filter: R::Permanent.and(R::Nonland),
+            effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+        },
+    )
+}
+
+/// What's Yours Is Now Mine — a creature, for good.
+pub fn whats_yours_is_now_mine() -> CardDefinition {
+    scheme(
+        "What's Yours Is Now Mine",
+        Effect::Seq(vec![
+            Effect::GainControl {
+                what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                to: None,
+                duration: Duration::Permanent,
+            },
+            Effect::Untap { what: Selector::Target(0), up_to: None },
+        ]),
+    )
+}
+
+/// You Are Unworthy of Mercy — a permanent from each opponent, three off six
+/// lands.
+pub fn you_are_unworthy_of_mercy() -> CardDefinition {
+    let nonland = || R::Permanent.and(R::Nonland);
+    scheme(
+        "You Are Unworthy of Mercy",
+        Effect::If {
+            cond: six_lands(),
+            then: Box::new(opponents_sacrifice(3, nonland())),
+            else_: Box::new(opponents_sacrifice(1, nonland())),
+        },
+    )
+}
+
+/// Every scheme there is here, for a table's scheme deck.
+pub fn schemes() -> Vec<CardDefinition> {
+    vec![
+        i_delight_in_your_convulsions(),
+        delight_in_the_hunt(),
+        evil_comes_to_fruition(),
+        kneel_before_my_legions(),
+        all_in_good_time(),
+        embrace_my_diabolical_vision(),
+        fear_my_authority(),
+        i_bask_in_your_silent_awe(),
+        behold_the_power_of_destruction(),
+        drench_the_soil_in_their_blood(),
+        introductions_are_in_order(),
+        know_naught_but_fire(),
+        look_skyward_and_despair(),
+        make_yourself_useful(),
+        my_genius_knows_no_bounds(),
+        my_wealth_will_bury_you(),
+        no_one_will_hear_your_cries(),
+        pay_tribute_to_me(),
+        realms_befitting_my_majesty(),
+        roots_of_all_evil(),
+        rot_like_the_scum_you_are(),
+        the_iron_guardian_stirs(),
+        the_mighty_will_fall(),
+        there_is_no_refuge(),
+        this_world_belongs_to_me(),
+        tooth_claw_and_tail(),
+        whats_yours_is_now_mine(),
+        you_are_unworthy_of_mercy(),
+    ]
 }

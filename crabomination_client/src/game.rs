@@ -9,13 +9,15 @@ use crate::theme;
 pub struct LogEntry {
     pub text: String,
     pub color: Color,
-    /// Turn-divider row — `update_log_text` renders these with extra
+    /// Turn-divider row — `log::draw_log` renders these with extra
     /// spacing so each turn is visually separated in the scrollback.
     pub divider: bool,
     /// Narrates the game (an event line or a turn divider), so a take-back
     /// that undoes it takes it out ([`GameLog::rewind_to`]); chat, notices
     /// and the take-back lines themselves stay.
     pub event: bool,
+    /// What it is about, which the log can be cut down to.
+    pub about: LogTopic,
     /// The event's primary card, when one was resolvable — lets the log
     /// row preview it on hover (`ui_card_hover`).
     pub card: Option<crate::systems::ui_card_hover::UiCardHover>,
@@ -25,7 +27,7 @@ pub struct LogEntry {
     raw: String,
     count: u32,
     /// Push order, unique for the life of the log: the log panel keys its
-    /// rows by it (`update_log_text`) so a new entry adds one row instead of
+    /// rows by it (`log::draw_log`) so a new entry adds one row instead of
     /// rebuilding all of them.
     seq: u64,
 }
@@ -38,9 +40,22 @@ impl LogEntry {
     }
 }
 
-/// Maximum number of log entries kept in memory. Older entries are
-/// evicted from the front (oldest-first) when this is exceeded.
-pub const GAME_LOG_CAP: usize = 200;
+/// What a log line is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogTopic {
+    /// What the players do: spells, lands, abilities.
+    Plays,
+    /// Attacks, blocks, damage, life and what died of it.
+    Damage,
+    Chat,
+    /// Everything else, notices to this player too.
+    Other,
+}
+
+/// Maximum number of log entries kept in memory: a long game's, for the
+/// log's search. Older entries are evicted from the front (oldest-first)
+/// when this is exceeded. The panel draws far fewer (`game_ui::log`).
+pub const GAME_LOG_CAP: usize = 3000;
 
 /// Rolling log of human-readable events shown in the right-side overlay.
 #[derive(Resource)]
@@ -51,7 +66,7 @@ pub struct GameLog {
 
 impl Default for GameLog {
     fn default() -> Self {
-        Self { entries: VecDeque::with_capacity(GAME_LOG_CAP), next_seq: 0 }
+        Self { entries: VecDeque::new(), next_seq: 0 }
     }
 }
 
@@ -86,7 +101,12 @@ impl GameLog {
     /// export prompt, rematch banner).
     pub fn push_colored(&mut self, msg: impl Into<String>, color: Color) {
         let text = msg.into();
-        self.append(text, color, false, false, None);
+        self.append(text, color, false, false, None, LogTopic::Other);
+    }
+
+    /// What someone at the table said.
+    pub fn push_chat(&mut self, name: &str, said: &str) {
+        self.append(format!("💬 {name}: {said}"), theme::TEXT_INFO, false, false, None, LogTopic::Chat);
     }
 
     /// Push a per-event log line, coalescing a run of identical
@@ -97,7 +117,7 @@ impl GameLog {
     /// Coalescing event push without a hover-preview card (tests and
     /// art-less call sites).
     pub fn push_event(&mut self, msg: impl Into<String>, color: Color) {
-        self.push_event_with_card(msg, color, None);
+        self.push_event_with_card(msg, color, None, LogTopic::Other);
     }
 
     /// Coalescing event push, plus the event's primary card so the log
@@ -107,6 +127,7 @@ impl GameLog {
         msg: impl Into<String>,
         color: Color,
         card: Option<crate::systems::ui_card_hover::UiCardHover>,
+        about: LogTopic,
     ) {
         let text = msg.into();
         if let Some(last) = self.entries.back_mut()
@@ -118,7 +139,7 @@ impl GameLog {
             last.text = format!("{} ×{}", last.raw, last.count);
             return;
         }
-        self.append(text, color, false, true, card);
+        self.append(text, color, false, true, card, about);
     }
 
     /// Push what something that happened says: a turn's divider (#5), or a
@@ -127,7 +148,7 @@ impl GameLog {
         use crate::systems::game_ui::LogLine;
         match line {
             LogLine::Turn(label) => self.push_divider(label),
-            LogLine::Event { text, color, card } => self.push_event_with_card(text, color, card),
+            LogLine::Event { text, color, card, about } => self.push_event_with_card(text, color, card, about),
         }
     }
 
@@ -136,7 +157,7 @@ impl GameLog {
     /// never merge across the boundary.
     pub fn push_divider(&mut self, label: impl Into<String>) {
         let text = label.into();
-        self.append(text, theme::text_secondary(), true, true, None);
+        self.append(text, theme::text_secondary(), true, true, None, LogTopic::Other);
     }
 
     /// A fresh entry at the back, the oldest evicted past [`GAME_LOG_CAP`].
@@ -147,10 +168,21 @@ impl GameLog {
         divider: bool,
         event: bool,
         card: Option<crate::systems::ui_card_hover::UiCardHover>,
+        about: LogTopic,
     ) {
         let seq = self.next_seq;
         self.next_seq += 1;
-        self.entries.push_back(LogEntry { raw: text.clone(), text, color, divider, event, card, count: 1, seq });
+        self.entries.push_back(LogEntry {
+            raw: text.clone(),
+            text,
+            color,
+            divider,
+            event,
+            about,
+            card,
+            count: 1,
+            seq,
+        });
         while self.entries.len() > GAME_LOG_CAP {
             self.entries.pop_front();
         }

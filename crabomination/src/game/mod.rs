@@ -6703,8 +6703,12 @@ impl GameState {
     /// the deploy-creatures option is on (CR 809.3b), and attacks are limited
     /// to the seats immediately either side (CR 809.3c).
     pub fn set_emperor_variant(&mut self, teams: usize, per_team: usize) {
-        let partitions: Vec<Vec<usize>> =
-            (0..teams).map(|t| (0..per_team).map(|i| t * per_team + i).collect()).collect();
+        self.seat_emperors((0..teams).map(|t| (0..per_team).map(|i| t * per_team + i).collect()).collect());
+    }
+
+    /// [`Self::set_emperor_variant`], with the seats of each team as they sit:
+    /// its emperor in the middle.
+    pub fn seat_emperors(&mut self, partitions: Vec<Vec<usize>>) {
         let _ = self.assign_teams(partitions.clone());
         for part in &partitions {
             let middle = part[part.len() / 2];
@@ -10056,14 +10060,14 @@ impl GameState {
     }
 
     /// CR 614.2 — number of `StaticEffect::DoubleDamageDealt` permanents on
-    /// the battlefield (controller-agnostic: Furnace of Rath doubles *all*
-    /// damage). Damage is scaled by `2^n`; `n` doublers → `2^n×`.
+    /// the battlefield and planes face up (controller-agnostic: Furnace of Rath
+    /// doubles *all* damage). Damage is scaled by `2^n`; `n` doublers → `2^n×`.
     pub fn damage_doublers(&self) -> u32 {
         use crate::effect::StaticEffect;
-        self.battlefield
-            .iter()
+        self.all_static_sources()
             .map(|c| {
-                self.live_statics(c)
+                c.definition
+                    .static_abilities
                     .iter()
                     .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageDealt))
                     .count() as u32
@@ -10632,6 +10636,10 @@ impl GameState {
             // The board half is a whole-battlefield walk over a definition-only
             // predicate, asked per damage event; the zone memoizes it.
             || self.battlefield.has_damage_scaler(card_can_scale_damage)
+            // A plane's (Stronghold Furnace) work from the command zone.
+            || self.players.iter().any(|p| {
+                p.command.iter().any(|c| c.command_zone_statics_active() && card_can_scale_damage(c))
+            })
     }
 
     pub fn scale_damage_to(
@@ -13782,20 +13790,22 @@ impl GameState {
     /// Both legs of the ability-strip presence gate in one call, for a caller
     /// that holds no [`GrantScan`] to read `strip_on_battlefield` off. Same
     /// contract: `false` is authoritative, `true` only means the gather has to
-    /// run. Prefer the `scan` form where one is already built — this walks the
-    /// battlefield itself.
+    /// run. Walks the battlefield only when its lane says some permanent may be
+    /// one ([`Battlefield::may_strip_abilities`](crate::zone::Battlefield::may_strip_abilities)).
     pub(crate) fn ability_strip_in_scope(&self) -> bool {
-        self.battlefield.iter().any(card_can_strip_abilities)
+        self.battlefield.may_strip_abilities() && self.battlefield.iter().any(card_can_strip_abilities)
             || self.ability_strip_off_battlefield()
     }
 
-    /// [`ability_strip_in_scope`](Self::ability_strip_in_scope) with the
-    /// battlefield walk behind the dispatch lane: `BOARD_SCAN` carries both
-    /// strip bits [`card_can_strip_abilities`] reads, so a lane that says
-    /// `ABSENT` settles that half for a word load. Same contract — `false`
-    /// is authoritative, `true` means the gather has to run. Asked once per
-    /// fast land tap (PERF `(-206)`).
+    /// [`ability_strip_in_scope`](Self::ability_strip_in_scope) where a board
+    /// with a permanent that may strip is asked by its dispatch members alone:
+    /// `BOARD_SCAN` carries both strip bits [`card_can_strip_abilities`] reads.
+    /// Same contract — `false` is authoritative, `true` means the gather has
+    /// to run. Asked once per fast land tap (PERF `(-206)`).
     pub(crate) fn ability_strip_possible(&self) -> bool {
+        if !self.battlefield.may_strip_abilities() {
+            return self.ability_strip_off_battlefield();
+        }
         match self.battlefield.dispatch_members() {
             // Only the lane's members can carry a strip bit: a member walk, not
             // a board walk — `live_statics` asks this once per static read.

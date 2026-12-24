@@ -347,9 +347,10 @@ pub fn handle_export_keypress(
     debug_console: Res<crate::systems::debug_console::DebugConsoleState>,
     chat: Res<crate::systems::chat::ChatInputState>,
     auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
+    fields: Res<crate::ui_kit::FieldFocus>,
     mut settings: ResMut<crate::systems::quality::SettingsOpen>,
 ) {
-    if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused {
+    if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused || fields.has_keys() {
         return;
     }
     if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.export {

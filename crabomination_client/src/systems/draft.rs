@@ -44,6 +44,7 @@ use crabomination::draft::{
     enforce_copy_cap, suggest_basic_split,
 };
 use crabomination::net::{ClientMsg, DraftView};
+use crabomination::own_cube::OwnCube;
 use crabomination::selfplay::draft_deck_build;
 // Bevy's `Color` lives in the prelude (`use bevy::prelude::*` above).
 // Import the engine's mana color under an alias to keep the two
@@ -242,6 +243,14 @@ impl DraftSession {
     /// since they don't have a curated draft set yet.
     pub fn new(format: MatchFormat) -> Self {
         Self::with(DraftPod::new(pool_for_format(format)), format)
+    }
+
+    /// As [`Self::new`], but a Cube draft is of `cube`, if there is one.
+    fn of(format: MatchFormat, cube: Option<OwnCube>) -> Self {
+        match cube.filter(|_| format == MatchFormat::Cube) {
+            Some(cube) => Self::with(DraftPod::with_pool(DraftPool::Own, cube.cards), format),
+            None => Self::new(format),
+        }
     }
 
     /// The draft at our table online.
@@ -654,15 +663,20 @@ fn pool_for_format(format: MatchFormat) -> DraftPool {
         // Sealed drafts from the SOS pool — it's the set the sealed
         // mode's opponents are generated from.
         MatchFormat::Sos | MatchFormat::Sealed => DraftPool::Sos,
-        MatchFormat::Cube | MatchFormat::Modern | MatchFormat::Commander => DraftPool::Cube,
+        MatchFormat::Cube | MatchFormat::Constructed(_) | MatchFormat::Commander => DraftPool::Cube,
     }
 }
 
 /// Sit down at the table's draft, or open the packs of one against bots.
-pub(super) fn begin(mut commands: Commands, pending: Res<PendingDraftFormat>, lobby: Res<LobbyState>) {
+pub(super) fn begin(
+    mut commands: Commands,
+    pending: Res<PendingDraftFormat>,
+    fields: Res<crate::menu::MenuFields>,
+    lobby: Res<LobbyState>,
+) {
     commands.insert_resource(match (&lobby.joined, &lobby.draft) {
-        (Some((info, _)), Some((view, _))) => DraftSession::at_table(info.format.into(), view),
-        _ => DraftSession::new(pending.0),
+        (Some((info, _)), Some((view, _))) => DraftSession::at_table(info.into(), view),
+        _ => DraftSession::of(pending.0, fields.own_cube()),
     });
 }
 
@@ -845,7 +859,7 @@ fn spawn_drafting_screen(
                     Pickable::IGNORE,
                 ))
                 .with_children(|col| {
-                    let format = format_label(session.format);
+                    let format = session.format.label();
                     let title = if session.user_pack().is_empty() {
                         format!("{format} Draft")
                     } else {
@@ -2144,16 +2158,6 @@ fn update_draft_sideways_zoom(
         .with_children(|zoom| {
             crate::systems::ui::spawn_card_image(zoom, texture, Node::default(), (w, h, 0.0), true, ());
         });
-}
-
-fn format_label(format: MatchFormat) -> &'static str {
-    match format {
-        MatchFormat::Modern => "Modern",
-        MatchFormat::Cube => "Cube",
-        MatchFormat::Sos => "SoS",
-        MatchFormat::Sealed => "Sealed",
-        MatchFormat::Commander => "Commander",
-    }
 }
 
 

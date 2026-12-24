@@ -15506,6 +15506,42 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
+### 2026-12-24 — `(-375)` boards of hundreds of tokens: from 18+ minutes a game to 63 s
+
+A generated Commander game (`deck_odds_games --kind pod --games 1500 --seed
+2002`, game 1485) grew to 1,000 tokens and never ended: stopped at 22 minutes,
+18 of them on that game alone. Stack samples named two causes.
+
+- **The ability-strip gate walked the board per static.** `live_statics` asks
+  `ability_strip_possible` for each permanent with a static; the dispatch
+  member list settles it, but the list ends at 64 permanents, and past them the
+  answer was a board walk. Fixed with a presence lane (`LANE_STRIP`, zone.rs) —
+  the last free field of the lane word.
+- **A combat trick was tried on every creature of the combat**, and each try
+  plays the combat out. `combat_targets` (server/bot.rs) tries one of each group
+  of interchangeable creatures, and of more than 32 different ones the 32
+  strongest; with no instant in hand the walk is skipped.
+
+`release-fast`, one game each (`--threads 1`), the seed's slowest five:
+
+| game | permanents | before | after | slowest decision after |
+|---|---|---|---|---|
+| 1485 | 1,001 | > 1,080 s, unfinished | 63 s | 1.2 s |
+| 58 | 97 | 59.4 s | 52.8 s¹ | 5.2 s |
+| 125 | 247 | 20.0 s | 20.1 s | 1.5 s |
+| 903 | 74 | 17.5 s | 24.2 s² | 3.1 s |
+
+¹ with the lane alone. ² four games and a `cargo check` at once; the "before"
+column ran three. These three are the attack search on a wide, varied board
+(`attack_chain_candidate`), spread over ordinary layer work and already under
+`attack_chain_sim_budget`: not chased.
+
+**Ordinary games pay nothing**: `--seed 77 --threads 1`, user time, two runs
+each, side by side. 60 duels 4.05 / 3.93 s before, 3.38 / 3.34 s after (drafted
+decks differ between any two runs, so read it as "not slower"); 16 pods 7.95 /
+6.98 s before, 6.69 / 7.99 s after, with identical records. Golden traces
+unchanged.
+
 ### ML 2026-12-10 — `(-374)` the hidden-information model on the TRAINING actor: +0.027 %; the evidence deal −15 %
 
 **Why a second reading.** `(-373)` priced the bookkeeping on `gang` pools,

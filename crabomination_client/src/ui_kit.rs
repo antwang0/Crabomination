@@ -17,6 +17,7 @@ impl Plugin for UiKitPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FieldFocus>()
             .add_message::<FieldEntered>()
+            .add_systems(PreUpdate, note_focus)
             .add_systems(Update, (focus_fields, type_in_field).chain().in_set(TypingSet))
             .add_systems(PostUpdate, (draw_fields, draw_switches, draw_picks).before(bevy::ui::UiSystems::Prepare));
     }
@@ -397,7 +398,21 @@ impl TextField {
 
 /// The [`TextField`] the keyboard goes to.
 #[derive(Resource, Default)]
-pub(crate) struct FieldFocus(pub(crate) Option<Entity>);
+pub(crate) struct FieldFocus(pub(crate) Option<Entity>, bool);
+
+impl FieldFocus {
+    /// Whether this frame's keys are a field's, the Enter or Esc that leaves
+    /// it with them, whichever reads them first.
+    pub(crate) fn has_keys(&self) -> bool {
+        self.0.is_some() || self.1
+    }
+}
+
+fn note_focus(mut focus: ResMut<FieldFocus>) {
+    let had = focus.0.is_some();
+    // No news to whoever draws the fields.
+    focus.bypass_change_detection().1 = had;
+}
 
 /// Run condition: no [`TextField`] has the keyboard.
 pub(crate) fn not_typing(focus: Res<FieldFocus>) -> bool {
