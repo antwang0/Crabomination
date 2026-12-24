@@ -923,9 +923,8 @@ pub fn start_net_session_from_menu(world: &mut World) {
         NetMode::LoadDebugState { path } => match spawn_loaded_debug_state(world, &path) {
             Ok(()) => eprintln!("net: loaded debug state from {}", path.display()),
             Err(e) => {
-                eprintln!("net: load {} failed ({e}); falling back to local bot",
-                    path.display());
-                spawn_inprocess_bot(world, format);
+                eprintln!("net: load {} failed ({e})", path.display());
+                crate::net_plugin::leave_match(world, not_loaded(&path));
             }
         },
         // No session to spawn — arm the reconnect loop with the persisted
@@ -940,6 +939,17 @@ pub fn start_net_session_from_menu(world: &mut World) {
             resume.down = Some(Default::default());
             eprintln!("net: rejoining previous match…");
         }
+    }
+}
+
+/// What the menu says of a debug state it can't load. It used to start a game
+/// against a bot instead, which looked like the saved board was wrong.
+fn not_loaded(path: &std::path::Path) -> String {
+    let name = path.file_name().map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy());
+    if path.exists() {
+        format!("Can't load {name}: it is damaged, or from another version of the game.")
+    } else {
+        format!("Can't load {name}: there's no such file.")
     }
 }
 
@@ -1275,6 +1285,31 @@ fn spawn_loaded_debug_state(world: &mut World, path: &std::path::Path) -> std::i
 
 #[cfg(test)]
 mod tests {
+    /// A debug state that doesn't load goes back to the menu, which says so.
+    /// It used to deal a game against a bot.
+    #[test]
+    fn a_debug_state_that_does_not_load_says_so() {
+        let dir = std::env::temp_dir().join(format!("crab-debug-state-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let damaged = dir.join("state-t3-main-1.json");
+        std::fs::write(&damaged, "{\"message\": \"cut sh").unwrap();
+        for (path, why) in [(damaged, "it is damaged"), (dir.join("gone.json"), "there's no such file")] {
+            let mut world = World::new();
+            world.init_resource::<MenuFields>();
+            world.init_resource::<MenuStatus>();
+            world.init_resource::<NextState<AppState>>();
+            world.insert_resource(PendingNetMode(Some((
+                NetMode::LoadDebugState { path: path.clone() },
+                MatchFormat::default(),
+            ))));
+            start_net_session_from_menu(&mut world);
+            assert!(!world.contains_resource::<NetOutbox>(), "no game was started");
+            assert!(matches!(world.resource::<NextState<AppState>>(), NextState::Pending(AppState::Menu)));
+            let said = &world.resource::<MenuStatus>().0;
+            assert!(said.contains(why) && said.contains(path.file_name().unwrap().to_str().unwrap()), "{said}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn opponent_packs_arg_parses_and_clamps() {
