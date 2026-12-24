@@ -136,6 +136,9 @@ impl GameState {
     fn copy_ability_for_each_other_legal_target(&mut self, aid: CardId, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         let Some(pos) = self.stack_ability_pos(aid, None) else { return };
         let item = self.stack[pos].clone();
+        if crate::game::stack_ability::cant_be_copied(&item) {
+            return;
+        }
         let StackItem::Trigger { source, effect, target: Some(current), additional_targets, .. } = &item else {
             return;
         };

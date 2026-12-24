@@ -106,10 +106,8 @@ fn shred_memory_exiles_from_one_graveyard() {
         (0..3).map(|_| g.add_card_to_graveyard(1, catalog::grizzly_bears())).collect();
     let spell = g.add_card_to_hand(0, catalog::shred_memory());
     flood(&mut g);
-    // Resolution-time choice of which graveyard cards to exile.
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(ids)]));
     g.perform_action(GameAction::CastSpell {
-        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: spell, target: Some(Target::Permanent(ids[0])), additional_targets: vec![Target::Permanent(ids[1]), Target::Permanent(ids[2])], mode: None, x_value: None,
     }).expect("cast");
     drain_stack(&mut g);
     assert_eq!(g.players[1].graveyard.len(), 0, "all three cards exiled from the single graveyard");

@@ -390,11 +390,7 @@ pub fn carrion_beetles() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
             tap_cost: true,
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(3),
-                of: Some(PlayerRef::Target(0)),
-                single: true,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
             ..Default::default()
         }],
         ..creature("Carrion Beetles", cost(&[b()]), vec![CreatureType::Insect], 1, 1)

@@ -692,12 +692,20 @@ fn mimeoplasm_exiles_for_counters_then_copies() {
         "three counters per exiled creature"
     );
     g.priority.player_with_priority = 0;
-    activate(&mut g, ooze, 0, None).expect("copy");
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: ooze,
+        ability_index: 0,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("copy");
+    drain_stack(&mut g);
     let copied = g.battlefield_find(ooze).unwrap();
     assert_eq!(copied.definition.name, "Grizzly Bears");
     assert_eq!(copied.definition.power, 0, "except it's 0/0");
     assert!(!copied.definition.activated_abilities.is_empty(), "and it keeps this ability");
-    let _ = bear;
 }
 
 /// An impulse-exiled land can be played from exile (CR 118 "you may play it").

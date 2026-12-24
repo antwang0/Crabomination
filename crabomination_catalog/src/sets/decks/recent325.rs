@@ -492,17 +492,14 @@ pub fn rite_of_renewal() -> CardDefinition {
         name: "Rite of Renewal",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::ReturnGraveyardCardsToHand {
-                filter: R::Permanent,
-                max: Value::Const(2),
-            },
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::Target(0),
-                filter: R::Any,
-                max: Value::Const(4),
-                to_top: false,
-            },
+        effect: Effect::SlotGroups(vec![
+            crate::effect::shortcut::return_up_to_targets_to_hand(2, R::PermanentCard),
+            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
+            // "From their graveyard": the player in slot 2.
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(
+                4,
+                R::InGraveyard.and(R::InGraveyardOfTargetSlotController(2)),
+            ),
         ]),
         exile_on_resolve: true,
         ..Default::default()

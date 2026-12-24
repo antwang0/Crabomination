@@ -603,23 +603,7 @@ pub fn wolf_skull_shaman() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Elf, CreatureType::Shaman]),
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                    filter: R::SharesCreatureTypeWithSource,
-                },
-                then: Box::new(Effect::MayDo {
-                    description: "Reveal the top card to create a 2/2 Wolf?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::RevealTopOfLibrary { who: PlayerRef::You },
-                        wolves(Value::ONE),
-                    ])),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(wolves(Value::ONE))],
         ..Default::default()
     }
 }

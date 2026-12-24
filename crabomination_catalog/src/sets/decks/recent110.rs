@@ -347,40 +347,28 @@ pub fn martyr_of_sands() -> CardDefinition {
     }
 }
 
-/// Proclamation of Rebirth — {2}{W} Sorcery. Return up to three MV≤1
-/// creature cards from your graveyard to the battlefield. Forecast —
+/// Proclamation of Rebirth — {2}{W} Sorcery. Return up to three target
+/// MV≤1 creature cards from your graveyard to the battlefield. Forecast —
 /// {5}{W}: return one.
 pub fn proclamation_of_rebirth() -> CardDefinition {
-    let small = SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMost(1));
+    let small = SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMost(1)).from_your_graveyard();
     CardDefinition {
         name: "Proclamation of Rebirth",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Move {
-            what: Selector::Take {
-                inner: std::sync::Arc::new(Selector::CardsInZone {
-                    who: PlayerRef::You,
-                    zone: crate::card::Zone::Graveyard,
-                    filter: small.clone(),
-                }),
-                count: std::sync::Arc::new(Value::Const(3)),
-            },
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::You,
-                tapped: false,
-            },
+        effect: Effect::ApplyToTargets {
+            max_targets: 3,
+            min_targets: 0,
+            filter: small.clone(),
+            effect: Box::new(Effect::Move {
+                what: Selector::Target(0),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            }),
         },
         activated_abilities: vec![crate::effect::shortcut::forecast(
             cost(&[generic(5), w()]),
             Effect::Move {
-                what: Selector::Take {
-                    inner: std::sync::Arc::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: small,
-                    }),
-                    count: std::sync::Arc::new(Value::Const(1)),
-                },
+                what: crate::effect::shortcut::target_filtered(small),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: false,

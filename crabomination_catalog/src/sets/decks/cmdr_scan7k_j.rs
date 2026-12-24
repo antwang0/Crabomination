@@ -539,14 +539,17 @@ pub fn leaf_crowned_elder() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             // The kinship test runs here, with the Elder as the source: the
             // reveal-and-cast walk reads its filter without one.
-            effect: Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                    filter: R::SharesCreatureTypeWithSource,
+            effect: Effect::Seq(vec![
+                Effect::LookAtTop { who: PlayerRef::You, amount: Value::ONE },
+                Effect::If {
+                    cond: Predicate::EntityMatches {
+                        what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                        filter: R::SharesCreatureTypeWithSource,
+                    },
+                    then: Box::new(Effect::RevealTopMayCastFreeKeepOnTop { filter: R::Any }),
+                    else_: Box::new(Effect::Noop),
                 },
-                then: Box::new(Effect::RevealTopMayCastFreeKeepOnTop { filter: R::Any }),
-                else_: Box::new(Effect::Noop),
-            },
+            ]),
         }],
         ..creature(
             "Leaf-Crowned Elder",

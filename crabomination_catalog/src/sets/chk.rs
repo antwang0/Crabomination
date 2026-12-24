@@ -3556,11 +3556,7 @@ pub fn rag_dealer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(2), b()]),
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(3),
-                of: None,
-                single: true,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
             ..Default::default()
         }],
         ..Default::default()
@@ -3614,11 +3610,10 @@ pub fn skullsnatcher() -> CardDefinition {
         keywords: vec![Keyword::Ninjutsu(cost(&[b()]))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(2),
-                of: Some(PlayerRef::TriggerEventPlayer),
-                single: false,
-            },
+            effect: crate::effect::shortcut::exile_up_to_targets(
+                2,
+                SelectionRequirement::InGraveyard.and(SelectionRequirement::ControlledByTriggerPlayer),
+            ),
         }],
         ..Default::default()
     }

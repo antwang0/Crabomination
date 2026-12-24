@@ -91,10 +91,7 @@ pub fn sanguine_indulgence() -> CardDefinition {
                 amount: 3,
             },
         }],
-        effect: Effect::ReturnGraveyardCardsToHand {
-            filter: R::Creature,
-            max: Value::Const(2),
-        },
+        effect: crate::effect::shortcut::return_up_to_targets_to_hand(2, R::Creature),
         ..Default::default()
     }
 }

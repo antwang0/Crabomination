@@ -366,9 +366,14 @@ impl GameState {
             })
             && prevent_static_scan(self) & prevent_static::CANT_PREVENT == 0
         {
-            for _ in 0..amount {
-                let Some(card) = self.players[p].graveyard.pop() else { break };
-                let cid = card.id;
+            // Top first, for a seat nobody asks.
+            let yard: Vec<crate::card::CardId> = self.players[p].graveyard.iter().rev().map(|c| c.id).collect();
+            let n = (amount as usize).min(yard.len());
+            let picked = self
+                .person_picks(p, None, format!("Exile {n} cards from your graveyard"), &yard, (n, n), crate::decision::PickValue::Cost)
+                .unwrap_or_else(|| yard[..n].to_vec());
+            for cid in picked {
+                let Some(card) = Self::take_card(&mut self.players[p].graveyard, cid) else { continue };
                 self.exile.push(card);
                 events.push(GameEvent::PermanentExiled { card_id: cid });
                 self.note_exiled_from_graveyard(p, cid, events);
@@ -1511,7 +1516,8 @@ impl GameState {
         } else {
             None
         };
-        let mut reflected_by: Vec<(crate::card::CardId, u32, Option<EntityRef>)> = Vec::new();
+        // The dealer, the amount, the aim, and who may decline (`None`: it just happens).
+        let mut reflected_by: Vec<(crate::card::CardId, u32, Option<EntityRef>, Option<usize>)> = Vec::new();
         // CR 614.5 — shields already redirecting this event's damage.
         let chain: Option<Vec<RedirectKey>> =
             REDIRECT_CHAIN.with(|c| (!c.borrow().is_empty()).then(|| c.borrow().clone()));
@@ -1593,7 +1599,9 @@ impl GameState {
             }
             if soak > 0 && let Some(by) = shield.reflect_by {
                 let aim = shield.reflect_to.map(EntityRef::Permanent);
-                reflected_by.push((by, soak, aim.or(shield.reflect_to_player.map(EntityRef::Player))));
+                // "You may have Channel Harm deal that much damage to target creature."
+                let may = shield.reflect_to.and(shield.not_from_controller);
+                reflected_by.push((by, soak, aim.or(shield.reflect_to_player.map(EntityRef::Player)), may));
                 redirect_keys.push(redirect_key(shield));
             }
             if soak > 0 && let (Some(by), PreventionTarget::Player(seat)) = (shield.commanders_answer, shield.target) {
@@ -1705,9 +1713,18 @@ impl GameState {
             }
         }
         // Comeuppance — back at a creature source, else at its controller.
-        for (by, amt, aim) in reflected_by {
+        for (by, amt, aim, may) in reflected_by {
             match aim {
                 Some(EntityRef::Permanent(dst)) if self.battlefield_find(dst).is_none() => continue,
+                Some(EntityRef::Permanent(dst))
+                    if may.is_some_and(|seat| {
+                        let name = self.battlefield_find(dst).map_or("the creature", |c| c.definition.name);
+                        let ask = format!("{amt} damage prevented: deal that much to {name}?");
+                        self.person_says(seat, Some(by), ask, crate::decision::OptionalKind::Neutral) == Some(false)
+                    }) =>
+                {
+                    continue;
+                }
                 Some(dst) => {
                     self.deal_damage_to_from(dst, amt, Some(by), events);
                     continue;

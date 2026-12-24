@@ -1554,11 +1554,7 @@ pub fn rapid_decay() -> CardDefinition {
         ..instant(
             "Rapid Decay",
             cost(&[generic(1), b()]),
-            Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(3),
-                of: Some(PlayerRef::Target(0)),
-                single: true,
-            },
+            crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
         )
     }
 }

@@ -75,11 +75,7 @@ pub fn shred_memory() -> CardDefinition {
         name: "Shred Memory",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ExileUpToNFromGraveyards {
-            count: Value::Const(4),
-            of: None,
-            single: true,
-        },
+        effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(4),
         activated_abilities: vec![transmute(cost(&[generic(1), b(), b()]), 2)],
         ..Default::default()
     }

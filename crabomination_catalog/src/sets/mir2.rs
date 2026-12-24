@@ -262,9 +262,7 @@ pub fn ebony_charm() -> CardDefinition {
         cost(&[b()]),
         Effect::ChooseMode(vec![
             crate::effect::shortcut::drain_target_opponent(1),
-            // "Up to three target cards from a single graveyard": your picks
-            // (the Rag Dealer shape), not the graveyard owner's.
-            Effect::ExileUpToNFromGraveyards { count: Value::Const(3), of: None, single: true },
+            crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
             Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
                 keyword: Keyword::Fear,

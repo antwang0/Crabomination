@@ -507,11 +507,8 @@ mod recent258 {
         g.add_card_to_library(0, catalog::mountain());
         let life = g.players[0].life;
         let hand = g.players[0].hand.len();
-        // Choose both graveyard cards to exile.
-        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-            crabomination::decision::DecisionAnswer::Cards(vec![gy1, gy2]),
-        ]));
-        let ctx = EffectContext::for_spell(0, Some(Target::Player(0)), 0, 0);
+        let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+        ctx.targets = vec![Target::Permanent(gy1), Target::Permanent(gy2), Target::Player(0)];
         g.resolve_effect(&catalog::cease_desist().effect, &ctx).unwrap();
         drain_stack(&mut g);
         assert_eq!(g.players[1].graveyard.len(), 0, "up to two graveyard cards exiled");

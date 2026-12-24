@@ -3114,16 +3114,15 @@ fn heat_shimmer_makes_a_hasty_copy() {
 #[test]
 fn macabre_waltz_returns_two_creatures_and_discards() {
     let mut g = two_player_game();
-    let _c1 = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    let _c2 = g.add_card_to_graveyard(0, catalog::serra_angel());
+    let c1 = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let c2 = g.add_card_to_graveyard(0, catalog::serra_angel());
     let filler = g.add_card_to_hand(0, catalog::island());
     let id = g.add_card_to_hand(0, catalog::macabre_waltz());
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(1);
-    // Non-UI seat: the gy-return auto-picks the two highest-MV creatures, and
-    // the discard auto-picks the leftover Island.
+    // The discard auto-picks the leftover Island.
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: id, target: Some(Target::Permanent(c1)), additional_targets: vec![Target::Permanent(c2)], mode: None, x_value: None,
     }).expect("Macabre Waltz castable");
     drain_stack(&mut g);
     let creatures_in_hand = g.players[0].hand.iter()

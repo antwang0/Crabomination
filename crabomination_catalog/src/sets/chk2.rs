@@ -562,9 +562,11 @@ pub fn the_unspeakable() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::MayDo {
                 description: "Return an Arcane card from your graveyard".into(),
-                body: Box::new(Effect::ReturnGraveyardCardsToHand {
-                    filter: R::HasSpellSubtype(SpellSubtype::Arcane),
-                    max: Value::ONE,
+                body: Box::new(Effect::Move {
+                    what: crate::effect::shortcut::target_filtered(
+                        R::HasSpellSubtype(SpellSubtype::Arcane).from_your_graveyard(),
+                    ),
+                    to: crate::effect::ZoneDest::Hand(PlayerRef::You),
                 }),
             },
         }],

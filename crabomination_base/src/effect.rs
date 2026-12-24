@@ -6378,10 +6378,10 @@ pub enum Effect {
     /// permanent you control matching `filter`" (Public Thoroughfare's
     /// artifact-or-land toll).
     SacrificeSourceUnlessTapMatching { filter: SelectionRequirement },
-    /// "Each player may draw up to `max` cards. For each card less than `max`
-    /// a player draws this way, that player gains `life_per_card` life."
-    /// (Truce.) Asked in APNAP order.
-    EachPlayerDrawsUpToElseGainsLife { max: u32, life_per_card: u32 },
+    /// "`who` may each draw up to `max` cards. For each card less than `max` a
+    /// player draws this way, that player gains `life_per_card` life."
+    /// (Truce; Shah of Naar Isle's opponents.) Asked in APNAP order.
+    EachPlayerDrawsUpToElseGainsLife { who: PlayerRef, max: u32, life_per_card: u32 },
     /// Liar's Pendulum: name a card; an opponent guesses whether it's in your
     /// hand (`OptionalTrigger`); if wrong, reveal and draw.
     LiarsPendulum,
@@ -6393,10 +6393,6 @@ pub enum Effect {
     /// Scythe of the Wretched: a creature its host damaged this turn died (per
     /// LKI `damaged_by_this_turn`); return it under you and attach the Equipment.
     ReturnVictimAndAttachSelf,
-    /// Imprint — exile up to `count` cards matching `filter` from a **single**
-    /// graveyard (the controller picks the graveyard, then the cards), linked
-    /// to the source via `exiled_with`. Spellweaver Helix.
-    ImprintFromGraveyard { filter: SelectionRequirement, count: Value },
     /// Spellweaver Helix: a card with the same name as one of the two cards
     /// exiled with this artifact was just cast — copy the *other* one and
     /// cast the copy without paying its mana cost.
@@ -7753,9 +7749,6 @@ pub enum Effect {
     /// the count is `Value::PermanentsReturnedThisEffect` for a later step (Barrel
     /// Down Sokenzan).
     ReturnAnyNumberToHand { filter: SelectionRequirement },
-    /// Footbottom Feast: put any number of graveyard [filter] cards on top, in
-    /// mana-value order with the priciest drawn first.
-    PutAnyNumberFromGraveyardOnTop { filter: SelectionRequirement },
     /// Orphans of the Wheat: tap any number of your `filter` permanents; this
     /// gets +`power`/+`toughness` per tapped.
     TapAnyNumberThenPumpPerTapped {
@@ -10443,9 +10436,9 @@ pub enum Effect {
     /// many `token` tokens. The exiled cards come back when the source leaves.
     ExileYourCreaturesForDragons { token: std::sync::Arc<crate::card::TokenDefinition> },
 
-    /// Parallel Thoughts — search your library for `count` cards, exile them
-    /// in a face-down pile stamped to the source, and shuffle both piles.
-    ExileFaceDownDrawPile { count: Value },
+    /// "Shuffle that pile": the cards exiled with the source, in place
+    /// (Parallel Thoughts, Mangara's Tome).
+    ShuffleExiledPile,
 
     /// "Lands you control gain '{T}: Add one mana of any color' until end of
     /// turn" (Divergent Growth) — a duration-scoped `GrantActivatedAbility`.
@@ -10752,7 +10745,8 @@ pub enum Effect {
 
     /// CR 708.2 — "Look at target face-down creature." The resolving
     /// controller sees the real card for as long as it stays face down
-    /// (`GameState.face_down_revealed_to`). Aven Soulgazer, Spy Network.
+    /// (`GameState.face_down_revealed_to`). Aven Soulgazer, Spy Network. A card
+    /// exiled face down too, "you may look at it" (CR 406.3): Jester's Scepter.
     LookAtFaceDown { what: Selector },
 
     /// "Create an X/X creature token of the chosen color and type" — reads the

@@ -6746,7 +6746,7 @@ pub fn memorial_to_unity() -> CardDefinition {
 
 /// Sacellum Godspeaker — {2}{G} 2/2 Elf Druid. {T}: reveal any number of
 /// creature cards with power 5 or greater from your hand; add {G} for each
-/// (it always reveals them all).
+/// (it always reveals them all: the payer reads the amount off the mana)
 pub fn sacellum_godspeaker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {

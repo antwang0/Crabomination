@@ -2370,7 +2370,14 @@ fn sorin_lifelink_and_reanimate() {
     let gy_bear = g.players[0].graveyard.last().unwrap().id;
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: sorin, ability_index: 1, target: None, x_value: Some(2) }).expect("-X");
+    let raise = |id| GameAction::ActivateLoyaltyAbility {
+        card_id: sorin,
+        ability_index: 1,
+        target: Some(Target::Permanent(id)),
+        x_value: Some(2),
+    };
+    assert!(g.clone().perform_action(raise(gy_angel)).is_err(), "X is 2");
+    g.perform_action(raise(gy_bear)).expect("-X");
     drain_stack(&mut g);
     let reanimated = g.battlefield_find(gy_bear).expect("MV-2 bear reanimated");
     assert!(reanimated.definition.subtypes.creature_types.contains(&CreatureType::Bear), "the bear returned");

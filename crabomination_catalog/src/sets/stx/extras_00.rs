@@ -1214,24 +1214,18 @@ pub fn charge_through() -> CardDefinition {
 }
 
 /// Devious Cover-Up — {2}{U}{U} Instant. Counter target spell, exiling it;
-/// shuffle up to four cards from your graveyard into your library. Residual:
-/// the four are chosen as it resolves, not targeted.
+/// shuffle up to four target cards from your graveyard into your library.
 pub fn devious_cover_up() -> CardDefinition {
     CardDefinition {
         name: "Devious Cover-Up",
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
+        effect: Effect::SlotGroups(vec![
             Effect::CounterSpellToZone {
                 what: target_filtered(SelectionRequirement::IsSpellOnStack),
                 zone: crate::effect::CounteredSpellZone::Exile,
             },
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::You,
-                filter: SelectionRequirement::Any,
-                max: Value::Const(4),
-                to_top: false,
-            },
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(4, SelectionRequirement::InYourGraveyard),
         ]),
         ..Default::default()
     }

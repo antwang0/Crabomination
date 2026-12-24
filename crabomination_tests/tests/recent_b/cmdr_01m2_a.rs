@@ -722,6 +722,8 @@ fn kithkin_zephyrnaut_kinship() {
     let mut g = pod(2);
     let z = ready(&mut g, 0, catalog::kithkin_zephyrnaut());
     g.add_card_to_library(0, catalog::cenns_heir());
+    // "You may reveal it."
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     g.step = TurnStep::Upkeep;
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);

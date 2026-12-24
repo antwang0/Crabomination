@@ -83,9 +83,8 @@ pub fn flickering_hound() -> CardDefinition {
 
 /// Unlicensed Hearse — {2} */* Vehicle. {T}: exile up to two target cards
 /// from a single graveyard; its power and toughness are each the number of
-/// cards exiled with it (CR 604.3). Crew 2. The picks are made as the
-/// ability resolves (`ExileUpToNFromGraveyards`, the Rag Dealer shape), then
-/// linked to the Hearse.
+/// cards exiled with it (CR 604.3). Crew 2. The exiled cards
+/// are linked to the Hearse.
 pub fn unlicensed_hearse() -> CardDefinition {
     let count = || Value::CardsExiledWithSourceCount;
     CardDefinition {
@@ -97,7 +96,7 @@ pub fn unlicensed_hearse() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::ExileUpToNFromGraveyards { count: Value::Const(2), of: None, single: true },
+                crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(2),
                 Effect::LinkLastMovedExilesToSource,
             ]),
             ..Default::default()

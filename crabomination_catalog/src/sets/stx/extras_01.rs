@@ -542,15 +542,10 @@ pub fn plargg_dean_of_chaos() -> CardDefinition {
 /// {1}, {T}: Each opponent mills a card for each life you gained this
 /// turn. / {4}, {T}: Exile four target cards from a single graveyard.
 /// Draw a card."
-///
-/// Ability 3's "four target cards from a single graveyard" rides
-/// `ExileUpToNFromGraveyards { single: true }` (the Rag Dealer
-/// resolution-time pick, not stack targeting — SIMPLIFIED but the same
-/// board result).
 pub fn pestilent_cauldron() -> CardDefinition {
     use crate::effect::shortcut::mint_pests;
     // Back face — Restorative Burst, {3}{G}{G} Sorcery: "Return up to two
-    // creature, land, and/or planeswalker cards from your graveyard to
+    // target creature, land, and/or planeswalker cards from your graveyard to
     // your hand. Each player gains 4 life. Exile Restorative Burst."
     use crate::mana::g;
     let restorative_burst = CardDefinition {
@@ -559,12 +554,12 @@ pub fn pestilent_cauldron() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         exile_on_resolve: true,
         effect: Effect::Seq(vec![
-            Effect::ReturnGraveyardCardsToHand {
-                filter: SelectionRequirement::Creature
+            crate::effect::shortcut::return_up_to_targets_to_hand(
+                2,
+                SelectionRequirement::Creature
                     .or(SelectionRequirement::HasCardType(CardType::Land))
                     .or(SelectionRequirement::Planeswalker),
-                max: Value::Const(2),
-            },
+            ),
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::EachPlayer),
                 amount: Value::Const(4),
@@ -594,15 +589,17 @@ pub fn pestilent_cauldron() -> CardDefinition {
                 },
                 ..Default::default()
             },
-            // {4}, {T}: exile four cards from a single graveyard; draw.
+            // {4}, {T}: exile four target cards from a single graveyard; draw.
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(4)]),
                 effect: Effect::Seq(vec![
-                    Effect::ExileUpToNFromGraveyards {
-                        count: Value::Const(4),
-                        of: None,
-                        single: true,
+                    Effect::ApplyToTargets {
+                        max_targets: 4,
+                        min_targets: 4,
+                        filter: SelectionRequirement::InGraveyard
+                            .and(SelectionRequirement::SameGraveyardAsTargetSlot(0)),
+                        effect: Box::new(Effect::Exile { what: Selector::Target(0) }),
                     },
                     Effect::Draw {
                         who: Selector::You,

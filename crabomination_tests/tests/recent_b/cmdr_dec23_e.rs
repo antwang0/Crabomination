@@ -438,9 +438,13 @@ fn sarpadian_empires_makes_the_chosen_people() {
 #[test]
 fn mangaras_tome_deals_from_its_pile() {
     let mut g = pod(2);
+    // "Search your library for five cards": picks, not the top five.
+    let wanted: Vec<CardId> = g.players[0].library.iter().rev().take(5).map(|c| c.id).collect();
+    script(&mut g, wanted.iter().map(|&id| DecisionAnswer::Search(Some(id))));
     let tome = enters(&mut g, 0, catalog::mangaras_tome());
     let pile: Vec<CardId> = g.exile.iter().map(|c| c.id).collect();
     assert_eq!(pile.len(), 5);
+    assert!(wanted.iter().all(|id| pile.contains(id)));
     let before = library(&g, 0);
     assert!(activate(&mut g, tome, 0, &[]));
     draw(&mut g, 0);

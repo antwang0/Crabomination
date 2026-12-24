@@ -298,25 +298,6 @@ fn pay_energy(amount: u32, prompt: &str, then: Effect) -> Effect {
     may(prompt, Effect::PayEnergy { amount, then: Box::new(then) })
 }
 
-/// "Kinship — At the beginning of your upkeep, you may look at the top card of your library. If it shares a
-/// creature type with this creature, you may reveal it. If you do, …"
-fn kinship(body: Effect) -> TriggeredAbility {
-    step(
-        TurnStep::Upkeep,
-        EventScope::YourControl,
-        when(
-            Predicate::EntityMatches {
-                what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                filter: R::SharesCreatureTypeWithSource,
-            },
-            may(
-                "Reveal the top card of your library?",
-                Effect::Seq(vec![Effect::RevealTopOfLibrary { who: PlayerRef::You }, body]),
-            ),
-        ),
-    )
-}
-
 fn one_of_top_two(rest_to_graveyard: bool) -> Effect {
     Effect::LookPickToHand(Box::new(LookPick {
         who: PlayerRef::You,
@@ -337,7 +318,7 @@ fn zombies(n: i32) -> Effect {
 /// Wandering Graybeard — {3}{W}{W} 4/4. Kinship — gain 4 life.
 pub fn wandering_graybeard() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![kinship(gain(4))],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(gain(4))],
         ..creature("Wandering Graybeard", cost(&[generic(3), w(), w()]), vec![CreatureType::Giant, CreatureType::Wizard], 4, 4)
     }
 }
@@ -345,7 +326,7 @@ pub fn wandering_graybeard() -> CardDefinition {
 /// Mudbutton Clanger — {R} 1/1. Kinship — +1/+1 this turn.
 pub fn mudbutton_clanger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![kinship(pump(Selector::This, 1, 1))],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(pump(Selector::This, 1, 1))],
         ..creature("Mudbutton Clanger", cost(&[r()]), vec![CreatureType::Goblin, CreatureType::Warrior], 1, 1)
     }
 }
@@ -353,7 +334,7 @@ pub fn mudbutton_clanger() -> CardDefinition {
 /// Ink Dissolver — {1}{U} 2/1. Kinship — each opponent mills three.
 pub fn ink_dissolver() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![kinship(Effect::Mill { who: opponents(), amount: Value::Const(3) })],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(Effect::Mill { who: opponents(), amount: Value::Const(3) })],
         ..creature("Ink Dissolver", cost(&[generic(1), u()]), vec![CreatureType::Merfolk, CreatureType::Wizard], 2, 1)
     }
 }
@@ -361,7 +342,7 @@ pub fn ink_dissolver() -> CardDefinition {
 /// Waterspout Weavers — {3}{U}{U} 3/3. Kinship — your creatures gain flying.
 pub fn waterspout_weavers() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![kinship(grant_eot(each(yours(R::Creature)), Keyword::Flying))],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(grant_eot(each(yours(R::Creature)), Keyword::Flying))],
         ..creature("Waterspout Weavers", cost(&[generic(3), u(), u()]), vec![CreatureType::Merfolk, CreatureType::Wizard], 3, 3)
     }
 }
@@ -1550,7 +1531,7 @@ pub fn saltwater_stalwart() -> CardDefinition {
 /// Squeaking Pie Grubfellows — {3}{B} 3/2. Kinship — each opponent discards a card.
 pub fn squeaking_pie_grubfellows() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![kinship(opponents_discard())],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(opponents_discard())],
         ..creature("Squeaking Pie Grubfellows", cost(&[generic(3), b()]), vec![CreatureType::Goblin, CreatureType::Shaman], 3, 2)
     }
 }
@@ -1558,7 +1539,7 @@ pub fn squeaking_pie_grubfellows() -> CardDefinition {
 /// Winnower Patrol — {2}{G} 3/2. Kinship — a +1/+1 counter.
 pub fn winnower_patrol() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![kinship(counters(Selector::This, 1))],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(counters(Selector::This, 1))],
         ..creature("Winnower Patrol", cost(&[generic(2), g()]), vec![CreatureType::Elf, CreatureType::Warrior], 3, 2)
     }
 }

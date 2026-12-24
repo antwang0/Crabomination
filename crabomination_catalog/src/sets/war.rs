@@ -4261,7 +4261,7 @@ pub fn vivien_champion_of_the_wilds() -> CardDefinition {
 
 /// Sorin, Vengeful Bloodlord — {2}{W}{B} loyalty 4. During your turn, your
 /// creatures and planeswalkers have lifelink. +2: 1 damage to target player or
-/// planeswalker. −X: reanimate a creature card with mana value X from your
+/// planeswalker. −X: reanimate a target creature card with mana value X from your
 /// graveyard; it becomes a Vampire too.
 pub fn sorin_vengeful_bloodlord() -> CardDefinition {
     CardDefinition {
@@ -4284,21 +4284,11 @@ pub fn sorin_vengeful_bloodlord() -> CardDefinition {
             },
             LoyaltyAbility {
                 x_cost: true,
-                // Reanimate a creature card with mana value X from your
-                // graveyard as a resolution pick (X concretizes the filter).
                 effect: Effect::Seq(vec![
-                    crate::effect::shortcut::choose_one_then(
-                        Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: crate::card::Zone::Graveyard,
-                            filter: R::Creature.and(R::ManaValueExactlyXFromCost),
-                        },
-                        PlayerRef::You,
-                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        } },
-                    ),
+                    Effect::Move {
+                        what: target_filtered(R::Creature.and(R::ManaValueExactlyXFromCost).from_your_graveyard()),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
                     Effect::AddCreatureTypes {
                         what: Selector::LastMoved,
                         creature_types: vec![CreatureType::Vampire],

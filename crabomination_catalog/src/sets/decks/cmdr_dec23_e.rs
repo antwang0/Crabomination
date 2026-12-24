@@ -683,7 +683,17 @@ pub fn mangaras_tome() -> CardDefinition {
             artifact_subtypes: vec![ArtifactSubtype::Book],
             ..Default::default()
         },
-        triggered_abilities: vec![etb(Effect::ExileFaceDownDrawPile { count: n(5) })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+                Effect::ExileFaceDown {
+                    body: Box::new(Effect::SearchUpToN {
+                        who: PlayerRef::You,
+                        filter: R::Any,
+                        to: ZoneDest::ExileWithSourceStamp,
+                        count: Value::Const(5),
+                    }),
+                },
+                Effect::ShuffleExiledPile,
+            ]))],
         activated_abilities: vec![act(
             cost(&[generic(2)]),
             Effect::ReplaceYourNextDrawThisTurn {
@@ -777,14 +787,15 @@ pub fn grimoire_thief() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_self(
             EventKind::Tapped,
-            Effect::ExileFaceDown {
-                body: Box::new(Effect::ExileTopOfLibrary {
+            seq(vec![
+                Effect::ExileTopOfLibrary {
                     who: tgt(R::OpponentPlayer),
                     amount: n(3),
                     link_to_source: true,
                     face_down: true,
-                }),
-            },
+                },
+                Effect::LookAtFaceDown { what: Selector::CardExiledWithSource },
+            ]),
         )],
         activated_abilities: vec![sac_act(
             cost(&[u()]),

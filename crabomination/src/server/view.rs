@@ -398,17 +398,15 @@ fn exile_entry(
     viewer: Option<usize>,
     plotted: bool,
 ) -> ExileCardView {
-    // CR 406.3 — a face-down exiled card (hideaway, foretell) is hidden from
-    // everyone but whoever may look: the holder of a may-play grant on it
-    // (Gonti, Intet), else its controller.
-    let looker = card
-        .may_play_until
-        .as_ref()
-        .map(|p| p.player)
-        .filter(|&p| p < state.players.len())
-        .unwrap_or(card.controller);
+    // CR 406.3 — a face-down exiled card is hidden from everyone but whoever may
+    // look: the holder of a may-play grant on it (Gonti, Intet), else its owner,
+    // if they saw it go (hideaway, foretell; not Necropotence's top card).
+    let looker = match card.may_play_until.as_ref().map(|p| p.player).filter(|&p| p < state.players.len()) {
+        Some(holder) => Some(holder),
+        None => Some(card.controller).filter(|&p| card.known_to & crate::card::seat_bit(p) != 0),
+    };
     let hidden = card.face_down
-        && viewer != Some(looker)
+        && (looker.is_none() || viewer != looker)
         && !viewer.is_some_and(|v| state.face_down_revealed_to.contains(&(card.id, v)));
     ExileCardView {
         id: card.id,
@@ -421,6 +419,8 @@ fn exile_entry(
             .may_play_until
             .as_ref()
             .and(card.granted_alt_cast_cost_eot.as_ref())
+            // It names a hidden card's mana value.
+            .filter(|_| !hidden)
             .map(|c| c.cmc()),
         mana_value: if hidden { 0 } else { card.definition.cost.cmc() },
         // Valgavoth — the card is playable from exile for life equal to its
@@ -540,12 +540,17 @@ fn known_library_top(
     player_seat: usize,
     viewer_seat: usize,
 ) -> Vec<crate::net::KnownCard> {
-    if library_top_known_to(state, player_seat, viewer_seat) {
-        state.players[player_seat].library.first().map(known_card).into_iter().collect()
-    } else {
-        Vec::new()
-    }
+    let library = &state.players[player_seat].library;
+    // CR 701.20e — what the viewer looked at, or put there, stays known until a
+    // shuffle (`CardInstance::known_to`): the run off the top they can name.
+    let bit = crate::card::seat_bit(viewer_seat);
+    let seen = library.iter().take(MOST_KNOWN_TOP).take_while(|c| c.known_to & bit != 0).count();
+    let shown = seen.max(usize::from(library_top_known_to(state, player_seat, viewer_seat)));
+    library.iter().take(shown).map(known_card).collect()
 }
+
+/// The most cards off the top of a library a view names.
+const MOST_KNOWN_TOP: usize = 10;
 
 /// [`known_library_top`]'s question alone: may `viewer_seat` see the top
 /// of `player_seat`'s library right now (a live static or a one-shot
@@ -4319,7 +4324,10 @@ mod tests {
         let idx = state.battlefield.iter().position(|c| c.id == id).unwrap();
         let mut card = state.battlefield.remove(idx);
         card.face_down = true;
-        state.exile.push(card);
+        // CR 406.3 — exiled off the top unseen (Necropotence), nobody may look.
+        state.exile.push(card.clone());
+        assert_eq!(project(&state, 0).exile[0].name, "Face-down card", "nor its owner");
+        state.exile[0].known_to |= crate::card::seat_bit(0);
 
         let owner_view = project(&state, 0);
         assert_eq!(owner_view.exile[0].name, "Grizzly Bears", "controller sees the card");

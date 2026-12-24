@@ -49,6 +49,76 @@ pub fn graveyard_targets_to_top_any_order(max: u8, filter: SelectionRequirement)
     ])
 }
 
+/// "Exile up to `max` target cards from graveyards" (Faerie Macabre). "Exiled
+/// this way" riders read `Selector::LastMoved`.
+pub fn exile_up_to_target_cards(max: u8) -> Effect {
+    exile_up_to_targets(max, SelectionRequirement::InGraveyard)
+}
+
+/// "Exile up to `max` target cards from a single graveyard" (Rag Dealer).
+pub fn exile_up_to_target_cards_of_one_graveyard(max: u8) -> Effect {
+    exile_up_to_targets(max, SelectionRequirement::InGraveyard.and(SelectionRequirement::SameGraveyardAsTargetSlot(0)))
+}
+
+/// "Return up to `max` target `filter` cards from your graveyard to your hand."
+pub fn return_up_to_targets_to_hand(max: u8, filter: SelectionRequirement) -> Effect {
+    Effect::ApplyToTargets {
+        max_targets: max,
+        min_targets: 0,
+        filter: filter.from_your_graveyard(),
+        effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
+    }
+}
+
+/// "Shuffle up to `max` target `filter` cards into their owners' libraries";
+/// `filter` names the graveyard.
+pub fn shuffle_up_to_targets_into_library(max: u8, filter: SelectionRequirement) -> Effect {
+    Effect::ApplyToTargets {
+        max_targets: max,
+        min_targets: 0,
+        filter,
+        effect: Box::new(Effect::Move {
+            what: Selector::Target(0),
+            to: ZoneDest::Library {
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
+                pos: LibraryPosition::Shuffled,
+            },
+        }),
+    }
+}
+
+/// "Exile up to `max` target `filter` cards": targets named as it goes on the
+/// stack (CR 115.1), not picks made on resolution.
+pub fn exile_up_to_targets(max: u8, filter: SelectionRequirement) -> Effect {
+    Effect::ApplyToTargets {
+        max_targets: max,
+        min_targets: 0,
+        filter,
+        effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+    }
+}
+
+/// "Kinship — At the beginning of your upkeep, you may look at the top card of
+/// your library. If it shares a creature type with this creature, you may
+/// reveal it. If you do, `body`." The look is private (CR 701.20e).
+pub fn kinship(body: Effect) -> TriggeredAbility {
+    let top = || Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE };
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::StepBegins(crate::turn_step::TurnStep::Upkeep), EventScope::YourControl),
+        effect: Effect::Seq(vec![
+            Effect::LookAtTop { who: PlayerRef::You, amount: Value::ONE },
+            Effect::If {
+                cond: Predicate::EntityMatches { what: top(), filter: SelectionRequirement::SharesCreatureTypeWithSource },
+                then: Box::new(Effect::MayDo {
+                    description: "Reveal the top card of your library?".into(),
+                    body: Box::new(Effect::Seq(vec![Effect::RevealTopOfLibrary { who: PlayerRef::You }, body])),
+                }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]),
+    }
+}
+
 pub fn each_creature() -> Selector {
     Selector::EachPermanent(SelectionRequirement::Creature)
 }

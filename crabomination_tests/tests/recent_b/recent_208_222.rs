@@ -1693,9 +1693,9 @@ mod recent218 {
         let mut g = two_player_game();
         let ids: Vec<_> = (0..3).map(|_| g.add_card_to_graveyard(1, catalog::grizzly_bears())).collect();
         let tracker = g.add_card_to_battlefield(0, catalog::griffnaut_tracker());
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![ids[0], ids[1]])]));
         let effect = catalog::griffnaut_tracker().triggered_abilities[0].effect.clone();
-        let ctx = EffectContext::for_trigger(tracker, 0, None, 0);
+        let mut ctx = EffectContext::for_trigger(tracker, 0, None, 0);
+        ctx.targets = vec![Target::Permanent(ids[0]), Target::Permanent(ids[1])];
         g.resolve_effect(&effect, &ctx).unwrap();
         assert_eq!(g.players[1].graveyard.len(), 1, "two of three graveyard cards exiled");
     }

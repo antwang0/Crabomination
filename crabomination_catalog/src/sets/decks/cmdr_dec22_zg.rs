@@ -8,7 +8,7 @@ use crate::card::{
     EventSpec, Keyword, SelectionRequirement as R, Selector, StaticAbility, Subtypes, Supertype, TriggeredAbility,
 };
 use crate::effect::shortcut::etb;
-use crate::effect::{Duration, Effect, PlayerRef, Predicate, StaticEffect, Value, ZoneDest};
+use crate::effect::{Duration, Effect, PlayerRef, StaticEffect, Value, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{ManaCost, b, cost, g, generic, r, w};
 
@@ -62,14 +62,6 @@ fn act(mana: ManaCost, effect: Effect) -> ActivatedAbility {
     }
 }
 
-fn when(cond: Predicate, then: Effect) -> Effect {
-    Effect::If {
-        cond,
-        then: Box::new(then),
-        else_: Box::new(Effect::Noop),
-    }
-}
-
 fn static_ab(description: &'static str, effect: StaticEffect) -> StaticAbility {
     StaticAbility { description, effect }
 }
@@ -106,24 +98,6 @@ fn on_event(event: EventKind, scope: EventScope, effect: Effect) -> TriggeredAbi
 
 fn this_event(event: EventKind, effect: Effect) -> TriggeredAbility {
     on_event(event, EventScope::SelfSource, effect)
-}
-
-/// Kinship (CR 207.2c): "you may look at the top card … If it shares a creature type
-/// with this creature, you may reveal it. If you do, …"
-fn kinship(body: Effect) -> TriggeredAbility {
-    let shares = Predicate::EntityMatches {
-        what: Selector::TopOfLibrary {
-            who: PlayerRef::You,
-            count: Value::ONE,
-        },
-        filter: R::SharesCreatureTypeWithSource,
-    };
-    let reveal = Effect::Seq(vec![Effect::RevealTopOfLibrary { who: PlayerRef::You }, body]);
-    on_event(
-        EventKind::StepBegins(TurnStep::Upkeep),
-        EventScope::YourControl,
-        when(shares, may("Reveal the top card of your library?", reveal)),
-    )
 }
 
 /// Minus the number of creatures blocking this one beyond the first.
@@ -208,7 +182,7 @@ pub fn whirling_catapult() -> CardDefinition {
 /// creature.
 pub fn pyroclast_consul() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![kinship(deal(each(R::Creature), Value::Const(2)))],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(deal(each(R::Creature), Value::Const(2)))],
         ..creature(
             "Pyroclast Consul",
             cost(&[generic(3), r(), r()]),

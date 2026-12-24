@@ -866,15 +866,7 @@ fn creatures_to_top(name: &'static str, mana: ManaCost, kind: CardType) -> CardD
         mana,
         kind,
         Effect::Seq(vec![
-            Effect::ApplyToTargets {
-                max_targets: 20,
-                min_targets: 0,
-                filter: R::Creature.and(R::InYourGraveyard),
-                effect: Box::new(Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Top },
-                }),
-            },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Creature.and(R::InYourGraveyard)),
             draw(1),
         ]),
     )

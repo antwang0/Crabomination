@@ -354,17 +354,7 @@ pub fn pipers_melody() -> CardDefinition {
     sorcery(
         "Piper's Melody",
         cost(&[g()]),
-        Effect::Move {
-            what: Selector::CardsInZone {
-                who: PlayerRef::You,
-                zone: crate::card::Zone::Graveyard,
-                filter: R::Creature,
-            },
-            to: crate::effect::ZoneDest::Library {
-                who: PlayerRef::OwnerOfMoved,
-                pos: crate::effect::LibraryPosition::Shuffled,
-            },
-        },
+        crate::effect::shortcut::shuffle_up_to_targets_into_library(20, R::Creature.from_your_graveyard()),
     )
 }
 

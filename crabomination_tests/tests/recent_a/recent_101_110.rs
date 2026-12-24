@@ -1718,9 +1718,7 @@ mod recent110 {
     #[test]
     fn proclamation_of_rebirth_returns_three() {
         let mut g = two_player_game();
-        for _ in 0..3 {
-            g.add_card_to_graveyard(0, catalog::savannah_lions());
-        }
+        let lions = [0; 3].map(|_| Target::Permanent(g.add_card_to_graveyard(0, catalog::savannah_lions())));
         g.add_card_to_graveyard(0, catalog::grizzly_bears()); // MV 2 — stays
         let proc = g.add_card_to_hand(0, catalog::proclamation_of_rebirth());
         g.players[0].mana_pool.add(Color::White, 1);
@@ -1728,7 +1726,7 @@ mod recent110 {
         g.step = crabomination::game::TurnStep::PreCombatMain;
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::CastSpell {
-            card_id: proc, target: None, additional_targets: vec![], mode: None, x_value: None,
+            card_id: proc, target: Some(lions[0].clone()), additional_targets: lions[1..].to_vec(), mode: None, x_value: None,
         })
         .expect("cast");
         drain_stack(&mut g);

@@ -134,15 +134,15 @@ pub fn celestial_force() -> CardDefinition {
     }
 }
 
-/// Footbottom Feast — put any number of creature cards from your graveyard
-/// on top of your library, then draw a card.
+/// Footbottom Feast — put any number of target creature cards from your
+/// graveyard on top of your library, then draw a card.
 pub fn footbottom_feast() -> CardDefinition {
     CardDefinition {
         name: "Footbottom Feast",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::PutAnyNumberFromGraveyardOnTop { filter: R::Creature },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Creature.and(R::InYourGraveyard)),
             Effect::Draw { who: Selector::You, amount: Value::Const(1) },
         ]),
         ..Default::default()

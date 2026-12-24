@@ -526,6 +526,7 @@ pub fn scarlet_witch_chaotic_avenger() -> CardDefinition {
     legendary(CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_combat_damage_to_player(Effect::Seq(vec![
+            Effect::LookAtTop { who: PlayerRef::You, amount: Value::Const(2) },
             Effect::ExileFaceDown {
                 body: Box::new(Effect::Move {
                     what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(2) },
