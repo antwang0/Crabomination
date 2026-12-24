@@ -1,0 +1,335 @@
+//! "Since your last turn": what the others did, over the log as your turn
+//! begins.
+//!
+//! A bot's turn is over in a moment, and a pod's three of them passed with
+//! nothing left to read but a log with a line for every step. This keeps what
+//! matters to the next decision: the cards they played, who attacked you, and
+//! what it cost you. A card's name shows the card.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+use crabomination::card::CardId;
+use crabomination::net::{ClientView, GameEventWire};
+
+use crate::game::CardNames;
+use crate::net_plugin::{CurrentView, LatestServerEvents};
+use crate::systems::game_ui::player_stats::seat_color;
+use crate::systems::game_ui::{InGameRoot, player_name};
+use crate::systems::ui_card_hover::UiCardHover;
+use crate::theme::{self, HoverTint, UiFonts};
+use crate::ui_button::{Button, Interaction};
+
+/// More cards than this on a line are counted.
+const MOST_NAMED: usize = 6;
+
+/// A card a line names.
+type Named = (CardId, String);
+
+/// What one other player has done since we last had the turn.
+#[derive(Default, Clone, Debug, PartialEq)]
+struct Did {
+    cast: Vec<Named>,
+    lands: Vec<Named>,
+    attacked: Vec<Named>,
+}
+
+/// What we had as our own turn went by.
+#[derive(Default, Clone, Debug)]
+struct Ours {
+    life: i32,
+    permanents: Vec<Named>,
+}
+
+/// One line of the recap.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    /// Whose doing, in their seat's color. None for what we have lost.
+    seat: Option<usize>,
+    words: String,
+    cards: Vec<Named>,
+    /// To our good.
+    good: bool,
+}
+
+#[derive(Resource, Default)]
+pub struct Recap {
+    did: BTreeMap<usize, Did>,
+    ours: Option<Ours>,
+    /// The lines to show, while this turn of ours lasts.
+    lines: Vec<Line>,
+}
+
+impl Recap {
+    /// Take in what has happened, and what `cv` shows after it.
+    fn follow(&mut self, events: &[GameEventWire], names: &CardNames, cv: &ClientView) {
+        let me = cv.your_seat;
+        for event in events {
+            let named = |id: &CardId| names.by_id.get(id).map(|name| (*id, name.clone()));
+            match event {
+                GameEventWire::TurnStarted { player, .. }
+                    if *player == me || cv.shared_team_turns && cv.same_team(*player, me) =>
+                {
+                    self.lines = self.told(cv);
+                    self.did.clear();
+                }
+                GameEventWire::TurnStarted { .. } => self.lines.clear(),
+                GameEventWire::SpellCast { player, card_id, .. } if *player != me => {
+                    self.did.entry(*player).or_default().cast.extend(named(card_id));
+                }
+                GameEventWire::LandPlayed { player, card_id, played: true } if *player != me => {
+                    self.did.entry(*player).or_default().lands.extend(named(card_id));
+                }
+                GameEventWire::AttackerDeclared(id) => {
+                    let Some(p) = cv.battlefield.iter().find(|p| p.id == *id && p.controller != me) else { continue };
+                    // A view from after the combat no longer says at whom.
+                    if p.defending_player.map_or(cv.players.len() == 2, |seat| seat == me) {
+                        self.did.entry(p.controller).or_default().attacked.push((*id, p.name.clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if cv.has_turn(me) {
+            let mine = cv.battlefield.iter().filter(|p| p.controller == me).map(|p| (p.id, p.name.clone()));
+            self.ours = Some(Ours { life: life(cv), permanents: mine.collect() });
+        }
+    }
+
+    /// What there is to tell. Nothing for a turn or a round in which nobody
+    /// did more than play a land.
+    fn told(&self, cv: &ClientView) -> Vec<Line> {
+        let mut lines = Vec::new();
+        for (&seat, did) in &self.did {
+            let said = [("cast", &did.cast), ("attacked you with", &did.attacked)];
+            for (words, cards) in said.into_iter().filter(|(_, cards)| !cards.is_empty()) {
+                lines.push(Line { seat: Some(seat), words: words.into(), cards: cards.clone(), good: false });
+            }
+        }
+        let Some(ours) = &self.ours else { return lines };
+        let gone = |(id, _): &&Named| !cv.battlefield.iter().any(|p| p.id == *id && p.controller == cv.your_seat);
+        let lost: Vec<Named> = ours.permanents.iter().filter(gone).cloned().collect();
+        if !lost.is_empty() {
+            lines.push(Line { seat: None, words: "You lost".into(), cards: lost, good: false });
+        }
+        if life(cv) != ours.life {
+            let words = format!("Your life: {} → {}", ours.life, life(cv));
+            lines.push(Line { seat: None, words, cards: Vec::new(), good: life(cv) > ours.life });
+        }
+        if lines.is_empty() {
+            return lines;
+        }
+        // Said only beside something else.
+        for (&seat, did) in self.did.iter().filter(|(_, did)| !did.lands.is_empty()) {
+            let at = lines.iter().rposition(|l| l.seat.is_some_and(|s| s <= seat)).map_or(0, |i| i + 1);
+            lines.insert(at, Line { seat: Some(seat), words: "played".into(), cards: did.lands.clone(), good: false });
+        }
+        lines
+    }
+}
+
+fn life(cv: &ClientView) -> i32 {
+    cv.players.iter().find(|p| p.seat == cv.your_seat).map_or(0, |p| p.life)
+}
+
+/// Keep up with the game, off its events and the view they led to.
+pub fn follow_the_others(
+    events: Res<LatestServerEvents>,
+    names: Res<CardNames>,
+    view: Res<CurrentView>,
+    mut recap: ResMut<Recap>,
+) {
+    if events.0.is_empty() && !view.is_changed() {
+        return;
+    }
+    let Some(cv) = view.0.as_ref().filter(|cv| !crate::systems::watching::is_watching(cv)) else { return };
+    recap.bypass_change_detection().follow(&events.0, &names, cv);
+    if events.0.iter().any(|e| matches!(e, GameEventWire::TurnStarted { .. })) {
+        recap.set_changed();
+    }
+}
+
+/// The panel (`game_ui::position_log_below_opponents` puts it over the log).
+#[derive(Component)]
+pub struct RecapPanel;
+
+#[derive(Component)]
+pub struct CloseRecap;
+
+/// Put up the lines of this turn, and take them down with it or when closed.
+/// The guided game tells what happened itself, in the same place.
+pub fn sync_recap(
+    mut commands: Commands,
+    fonts: Res<UiFonts>,
+    view: Res<CurrentView>,
+    lesson: Res<crate::lesson::Lesson>,
+    close: Query<&Interaction, (Changed<Interaction>, With<CloseRecap>)>,
+    panel: Query<Entity, With<RecapPanel>>,
+    mut recap: ResMut<Recap>,
+) {
+    if close.iter().any(|i| *i == Interaction::Pressed) {
+        recap.lines.clear();
+    }
+    if !recap.is_changed() && !lesson.is_changed() {
+        return;
+    }
+    panel.iter().for_each(|e| commands.entity(e).despawn());
+    let Some(cv) = view.0.as_ref().filter(|_| !recap.lines.is_empty() && !lesson.is_coaching()) else { return };
+    let node = Node {
+        position_type: PositionType::Absolute,
+        top: Val::Px(120.0),
+        right: Val::Px(10.0),
+        width: Val::Px(280.0),
+        padding: UiRect::all(Val::Px(8.0)),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(5.0),
+        overflow: Overflow::clip(),
+        ..default()
+    };
+    commands.spawn((node, BackgroundColor(theme::hud_bg()), RecapPanel, InGameRoot)).with_children(|p| {
+        p.spawn((
+            Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, ..default() },
+            Pickable::IGNORE,
+        ))
+        .with_children(|head| {
+            head.spawn((Text::new("Since your last turn"), fonts.tf(13.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
+            let bg = theme::BUTTON_NEUTRAL_BG;
+            head.spawn((
+                Node { padding: UiRect::horizontal(Val::Px(7.0)), ..crate::systems::game_ui::action_node(20.0) },
+                BackgroundColor(bg),
+                HoverTint::new(bg),
+                Button,
+                CloseRecap,
+            ))
+            .with_child((Text::new("Close"), fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+        });
+        for line in &recap.lines {
+            spawn_line(p, &fonts, cv, line);
+        }
+    });
+}
+
+fn spawn_line(p: &mut ChildSpawnerCommands, fonts: &UiFonts, cv: &ClientView, line: &Line) {
+    let row = Node { flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, column_gap: Val::Px(4.0), row_gap: Val::Px(3.0), ..default() };
+    p.spawn((row, Pickable::IGNORE)).with_children(|row| {
+        let mut word = |text: String, color: Color| {
+            row.spawn((Text::new(text), fonts.tf(12.0), TextColor(color), Pickable::IGNORE));
+        };
+        match line.seat {
+            Some(seat) => {
+                word(player_name(cv, seat), seat_color(seat));
+                word(line.words.clone(), theme::text_body());
+            }
+            None => word(line.words.clone(), if line.good { theme::text_good() } else { theme::text_danger() }),
+        }
+        for (name, id, n) in grouped(&line.cards).into_iter().take(MOST_NAMED) {
+            let bg = theme::BUTTON_NEUTRAL_BG;
+            row.spawn((
+                Node {
+                    padding: UiRect::axes(Val::Px(5.0), Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                    ..default()
+                },
+                BackgroundColor(bg),
+                HoverTint::new(bg),
+                Button,
+                UiCardHover::card(name, Some(id)),
+            ))
+            .with_child((
+                Text::new(if n > 1 { format!("{n} × {name}") } else { name.to_string() }),
+                fonts.tf(12.0),
+                TextColor(theme::TEXT_PRIMARY),
+                Pickable::IGNORE,
+            ));
+        }
+        let more = grouped(&line.cards).len().saturating_sub(MOST_NAMED);
+        if more > 0 {
+            row.spawn((Text::new(format!("and {more} more")), fonts.tf(12.0), TextColor(theme::text_muted()), Pickable::IGNORE));
+        }
+    });
+}
+
+/// Each name once, in order, with how many there are of it.
+fn grouped(cards: &[Named]) -> Vec<(&str, CardId, usize)> {
+    let mut out: Vec<(&str, CardId, usize)> = Vec::new();
+    for (id, name) in cards {
+        match out.iter_mut().find(|(n, ..)| n == name) {
+            Some((.., n)) => *n += 1,
+            None => out.push((name, *id, 1)),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crabomination::catalog;
+    use crabomination::game::GameState;
+
+    /// A round of a pod as its events and views come in: what was played, who
+    /// came at us, what we lost; an attack on somebody else is not our news,
+    /// and it all goes when our turn does.
+    #[test]
+    fn a_round_is_told_as_our_turn_begins() {
+        let mut state = crabomination::demo::build_commander_state_seeded(7);
+        let mut names = CardNames::default();
+        let mut on = |state: &mut GameState, seat: usize, card| {
+            let card: crabomination::card::CardDefinition = card;
+            let name = card.name.to_string();
+            let id = state.add_card_to_battlefield(seat, card);
+            names.by_id.insert(id, name);
+            id
+        };
+        let mine = on(&mut state, 0, catalog::grizzly_bears());
+        let angel = on(&mut state, 1, catalog::serra_angel());
+        let dragon = on(&mut state, 2, catalog::shivan_dragon());
+        let forest = on(&mut state, 1, catalog::forest());
+        state.active_player_idx = 0;
+        let view = |state: &GameState| crabomination::server::view::project(state, 0);
+        let mut recap = Recap::default();
+        recap.follow(&[], &names, &view(&state));
+
+        state.active_player_idx = 1;
+        let mut cv = view(&state);
+        for p in &mut cv.battlefield {
+            p.defending_player = [(angel, 0), (dragon, 3)].iter().find(|(id, _)| *id == p.id).map(|(_, at)| *at);
+        }
+        let events = [
+            GameEventWire::TurnStarted { player: 1, turn: 2 },
+            GameEventWire::LandPlayed { player: 1, card_id: forest, played: true },
+            GameEventWire::SpellCast { player: 1, card_id: angel, face: Default::default() },
+            GameEventWire::AttackerDeclared(angel),
+            GameEventWire::AttackerDeclared(dragon),
+        ];
+        recap.follow(&events, &names, &cv);
+        assert!(recap.lines.is_empty(), "not before our turn");
+
+        state.active_player_idx = 0;
+        state.players[0].life -= 4;
+        state.battlefield.retain(|c| c.id != mine);
+        recap.follow(&[GameEventWire::TurnStarted { player: 0, turn: 5 }], &names, &view(&state));
+        let said: Vec<(Option<usize>, &str, Vec<&str>)> = recap
+            .lines
+            .iter()
+            .map(|l| (l.seat, l.words.as_str(), l.cards.iter().map(|(_, n)| n.as_str()).collect()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (Some(1), "cast", vec!["Serra Angel"]),
+                (Some(1), "attacked you with", vec!["Serra Angel"]),
+                (Some(1), "played", vec!["Forest"]),
+                (None, "You lost", vec!["Grizzly Bears"]),
+                (None, "Your life: 40 → 36", vec![]),
+            ]
+        );
+
+        // A round of lands is not worth a word.
+        recap.follow(&[GameEventWire::TurnStarted { player: 1, turn: 6 }], &names, &view(&state));
+        assert!(recap.lines.is_empty(), "gone with our turn");
+        let land = GameEventWire::LandPlayed { player: 1, card_id: forest, played: true };
+        recap.follow(&[land, GameEventWire::TurnStarted { player: 0, turn: 9 }], &names, &view(&state));
+        assert!(recap.lines.is_empty(), "{:?}", recap.lines);
+    }
+}

@@ -459,6 +459,7 @@ fn main() {
             PreUpdate,
             (
                 layout_harness::inject_damage_for_screenshot,
+                layout_harness::inject_recap_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_combat_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_decision_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::swing_life_for_screenshot.run_if(in_state(AppState::InGame)),
@@ -746,6 +747,7 @@ fn main() {
                 update_mana_pips,
                 update_opponent_stats_rows,
                 update_opponent_panel_tint,
+                systems::recap::sync_recap.after(systems::recap::follow_the_others),
                 (position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
                 update_hint,
                 update_phase_chart,
@@ -1135,6 +1137,7 @@ fn main() {
         // every InGame frame. `start_net_session_from_menu` (re)sets it, but
         // init it too so no entry path can leave it missing.
         .init_resource::<systems::game_over::ActiveMatchFormat>()
+        .init_resource::<systems::recap::Recap>()
         .init_resource::<systems::camera_zoom::CameraZoom>()
         .init_resource::<systems::camera_zoom::CameraHome>()
         .init_resource::<systems::camera_zoom::CameraFocusSeat>()
@@ -1144,6 +1147,7 @@ fn main() {
                 systems::match_stats::track_match_stats,
                 systems::match_history::record_finished_match,
                 systems::win_swings::record_win_swings,
+                systems::recap::follow_the_others,
                 game::clear_attack_plan_on_step_change,
                 (series::follow_game, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,

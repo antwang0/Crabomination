@@ -114,6 +114,8 @@ pub struct HarnessArgs {
     /// `--demo-damage`: a batch of damage events, client-side only, a moment
     /// before the screenshot.
     pub demo_damage: bool,
+    /// `--recap`: what the others did since our last turn.
+    pub recap: bool,
     /// `--stack`: the viewer has cast two spells and holds priority;
     /// `--stack-depth N`, N of them.
     pub stack: Option<usize>,
@@ -223,6 +225,7 @@ impl HarnessArgs {
             high_contrast: args.iter().any(|a| a == "--high-contrast"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
+            recap: args.iter().any(|a| a == "--recap"),
             stack: value("--stack-depth")
                 .and_then(|v| v.parse().ok())
                 .or(args.iter().any(|a| a == "--stack").then_some(2)),
@@ -655,6 +658,31 @@ const DEMO_HITS: &[(usize, &str, u32)] = &[
     (0, "Luminarch Aspirant", 1),
     (0, "Hangarback Walker", 4),
 ];
+
+/// `--recap`: a round of the others' turns before ours, once.
+pub fn inject_recap_for_screenshot(
+    args: Res<HarnessArgs>,
+    view: Res<crate::net_plugin::CurrentView>,
+    names: Res<crate::game::CardNames>,
+    mut events: ResMut<crate::net_plugin::LatestServerEvents>,
+    mut done: Local<bool>,
+) {
+    use crabomination::net::GameEventWire as E;
+    let Some(cv) = view.0.as_ref().filter(|_| args.recap && !*done && !names.by_id.is_empty()) else { return };
+    *done = true;
+    let theirs = |seat: usize, name: &str| {
+        cv.battlefield.iter().find(|p| p.controller == seat && p.name == name).map(|p| p.id).expect("on the fixture's board")
+    };
+    for seat in 1..cv.players.len() {
+        events.0.push(E::TurnStarted { player: seat, turn: 1 + seat as u32 });
+        events.0.push(E::LandPlayed { player: seat, card_id: theirs(seat, "Island"), played: true });
+        for name in ["Serra Angel", "Oblivion Ring"] {
+            events.0.push(E::SpellCast { player: seat, card_id: theirs(seat, name), face: Default::default() });
+        }
+        events.0.push(E::AttackerDeclared(theirs(seat, "Tarmogoyf")));
+    }
+    events.0.push(E::TurnStarted { player: cv.your_seat, turn: cv.turn });
+}
 
 /// `--demo-damage`: add [`DEMO_HITS`] to the event batch once, a third of a
 /// second before the screenshot — the view itself is untouched, so only the

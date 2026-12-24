@@ -63,6 +63,7 @@ pub mod takeback;
 pub mod thinking;
 pub mod ui;
 pub mod ui_card_hover;
+pub mod recap;
 pub mod watching;
 pub mod why_not;
 pub mod win_swings;

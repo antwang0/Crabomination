@@ -44,6 +44,7 @@ pub fn forget_match(world: &mut World) {
         fresh::<game_ui::PhaseBannerTracker>,
         fresh::<systems::match_stats::MatchStats>,
         fresh::<systems::win_swings::WinSwings>,
+        fresh::<systems::recap::Recap>,
         fresh::<systems::log_links::BoardPing>,
         fresh::<systems::log_links::LogFocus>,
         fresh::<systems::commander_ui::CommanderDamageFlash>,
