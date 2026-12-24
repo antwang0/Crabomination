@@ -2213,7 +2213,7 @@ fn spellweaver_helix_copies_the_other_imprint() {
     let mut g = main_phase();
     g.add_card_to_graveyard(0, catalog::lava_axe());
     g.add_card_to_graveyard(0, catalog::divination());
-    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new(vec![crabomination::decision::DecisionAnswer::Bool(true); 2]));
     let helix = g.add_card_to_hand(0, catalog::spellweaver_helix());
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::CastSpell {

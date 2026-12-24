@@ -28988,6 +28988,15 @@ impl GameState {
                     if self.ability_target_has_protection(&t, source) {
                         continue;
                     }
+                    // CR 601.2c — "from a single graveyard", "that share a creature
+                    // type": what a slot asks of the targets before it.
+                    if let Effect::ApplyToTargets { filter, .. } = eff {
+                        let filled: Vec<Option<Target>> =
+                            std::iter::once(primary.clone()).chain(chosen.iter().cloned().map(Some)).collect();
+                        if !self.cross_slot_targets_ok(filter, &t, &filled) {
+                            continue;
+                        }
+                    }
                     if distinct_controllers {
                         let Some(k) = self.target_controller_key(&t) else { continue };
                         if claimed.contains(&k) {
