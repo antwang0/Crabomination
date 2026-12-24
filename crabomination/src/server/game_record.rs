@@ -26,6 +26,9 @@
 //! - `{"action": {seat, rng, action, outcome}}` per `perform_action` call
 //!   (`outcome`: `accepted`, `suspended` — a manual-tap stop, which taps
 //!   sources — or `rejected`), including concessions
+//! - `{"search": {seat, pick, arms: [[action, rollouts, value]]}}` before a
+//!   bot's action, when a search on this thread made it: every move it
+//!   weighed, with its own estimate of the seat's result (null if unplayed)
 //! - `{"concede": {seat, rng}}` for a concession the actor imposes (chess
 //!   clock, a seat gone past its grace)
 //! - `{"rewind": {to, rng}}` after a take-back to before line `to` (lines
@@ -260,6 +263,15 @@ pub(crate) fn after_action(state: &GameState, seat: usize, pending: Option<(u64,
     note_turn(state);
 }
 
+/// A search weighed `arms` for `seat` and settled on `arms[pick]`: each
+/// move, its rollouts and their mean. Replays skip the line.
+pub(crate) fn searched<'a>(seat: usize, pick: usize, arms: impl Iterator<Item = (&'a GameAction, u32, f64)>) {
+    if active() {
+        let arms: Vec<_> = arms.map(|(a, n, q)| (a, n, (q * 1e4).round() / 1e4)).collect();
+        write_line(&serde_json::json!({ "search": { "seat": seat, "pick": pick, "arms": arms } }));
+    }
+}
+
 /// A concession the match actor imposes (not a submitted action).
 pub(crate) fn concede(state: &GameState, seat: usize, rng_before: u64) {
     if active() {
@@ -334,6 +346,7 @@ pub fn describe(state: &GameState, action: &GameAction) -> String {
 #[serde(rename_all = "snake_case")]
 pub enum Line {
     Action { seat: usize, rng: u64, action: GameAction, outcome: Outcome },
+    Search { seat: usize, pick: usize, arms: Vec<(GameAction, u32, Option<f64>)> },
     Concede { seat: usize, rng: u64 },
     Rewind { to: usize, rng: u64 },
     Checkpoint { why: String, rng: u64, state: Box<GameState> },
@@ -417,6 +430,7 @@ fn replay_dyn(rec: &Recording, upto: usize, each: &mut dyn FnMut(usize, &GameSta
                     return Err(format!("line {i}: seat {seat} {action:?} was {outcome:?}, replays {got:?}"));
                 }
             }
+            Line::Search { .. } => {}
             Line::Concede { seat, rng } => {
                 state.rng.reseed(*rng);
                 state.concede(*seat);

@@ -290,6 +290,8 @@ fn corpus_schedule(pools: usize, rounds: usize, seed: u64) -> Vec<[usize; 2]> {
 /// built by the client opponent's recipe (`CRAB_SEALED_BUILDER` overrides),
 /// then `--rounds R` rounds of deck against deck, `--a` in seat 0 and `--b`
 /// (default: the same pilot) in seat 1. Every game is seeded by its index.
+/// `--both-seats` plays each meeting a second time, right after, with the
+/// decks in each other's seats: a deck's result without who plays first.
 ///
 /// Writes `decks.jsonl` (each pool and its deck), `games.tsv`,
 /// `records/gNNNN.jsonl` (`server::game_record`, for `--replay`; tied to
@@ -321,7 +323,10 @@ fn run_corpus(args: &Args, dir: &std::path::Path, threads: usize) -> Result<bool
     }
     write(dir.join("decks.jsonl"), text)?;
 
-    let schedule = corpus_schedule(pools, rounds, args.seed);
+    let mut schedule = corpus_schedule(pools, rounds, args.seed);
+    if args.both_seats {
+        schedule = schedule.into_iter().flat_map(|[a, b]| [[a, b], [b, a]]).collect();
+    }
     let pilots = [args.a, if args.b_given { args.b } else { args.a }];
     let next = AtomicUsize::new(0);
     type Row = Option<(String, Option<String>)>;
@@ -1525,6 +1530,8 @@ struct Args {
     ledger: Option<String>,
     /// `--corpus DIR`: write sealed decks and recorded games ([`run_corpus`]).
     corpus: Option<String>,
+    /// `--both-seats`: each meeting of a corpus from both seats.
+    both_seats: bool,
     pools: usize,
     rounds: usize,
 }
@@ -1552,7 +1559,7 @@ fn parse_args() -> Result<Args, String> {
     let mut stop_min_frac = 0.25f64;
     let mut stop_chunk = 10usize;
     let mut ledger = None;
-    let (mut corpus, mut pools, mut rounds) = (None, 200usize, 6usize);
+    let (mut corpus, mut pools, mut rounds, mut both_seats) = (None, 200usize, 6usize, false);
     let mut games = if commander { 300 } else { games };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -1601,6 +1608,10 @@ fn parse_args() -> Result<Args, String> {
                 }
             }
             "--ledger" => ledger = Some(need(i)?),
+            "--both-seats" => {
+                both_seats = true;
+                step = 1;
+            }
             "--corpus" => {
                 corpus = Some(need(i)?);
                 // Its games replay from their seeds, searches included.
@@ -1643,7 +1654,8 @@ fn parse_args() -> Result<Args, String> {
                      10, the plain chunk; 2 looks finer and wastes less in flight).\n\
                      --ledger FILE appends one JSON line per pair (offline replays).\n\
                      --corpus DIR writes --pools N (200) sealed decks and --rounds R (6)\n\
-                     rounds of deck-vs-deck games as replayable records and text traces.\n\
+                     rounds of deck-vs-deck games as replayable records and text traces\n\
+                     (--both-seats: each meeting twice, the seats swapped).\n\
                      --replay FILE lists a record (--at N, --dump OUT, --ask PROFILE,\n\
                      --playout GAMES: each move there played to the game's end);\n\
                      --replay DIR checks that every record in DIR replays on this build.\n\
@@ -1856,6 +1868,7 @@ fn parse_args() -> Result<Args, String> {
         stop_chunk,
         ledger,
         corpus,
+        both_seats,
         pools,
         rounds,
     })
@@ -2963,6 +2976,19 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
             Line::Action { seat, action, outcome, .. } => {
                 let o = if *outcome == Outcome::Accepted { String::new() } else { format!("  [{outcome:?}]") };
                 println!("{k:5}  T{} {:?}  seat {seat}: {}{o}", st.turn_number, st.step, game_record::describe(st, action));
+            }
+            Line::Search { seat, pick, arms } => {
+                let value = |i: usize| arms[i].2.map_or("-".into(), |q| format!("{q:.3}"));
+                let next = (0..arms.len())
+                    .filter(|i| i != pick)
+                    .max_by(|&a, &b| arms[a].2.unwrap_or(-1.0).total_cmp(&arms[b].2.unwrap_or(-1.0)))
+                    .map_or(String::new(), |i| format!("; next {} {}", game_record::describe(st, &arms[i].0), value(i)));
+                println!(
+                    "{k:5}  -- seat {seat} searched {}: {} {}{next}",
+                    arms.len(),
+                    game_record::describe(st, &arms[*pick].0),
+                    value(*pick)
+                );
             }
             Line::Concede { seat, .. } => println!("{k:5}  seat {seat} conceded"),
             Line::Rewind { to, .. } => println!("{k:5}  -- taken back to before line {to}"),

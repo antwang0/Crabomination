@@ -8,7 +8,8 @@ Working files at the root: `TODO.md` (handoff), `ENGINE_BACKLOG.md`,
 `FEATURE_ROADMAP.md`, `INCOMPLETE_CARDS.md` (generated), `PERF.md`,
 `ML_NOTES.md`. Reference and slower-moving trackers are in `docs/`:
 `CARD_BACKLOG.md` (incl. Strixhaven status), `DECK_FEATURES.md` (incl. the
-cube), `CLIENT_BACKLOG.md`, `SHIPPED.md`, `ML_PIPELINE.md`, and the generated
+cube), `AI_IMPROVEMENTS.md` (the ranked bot / AI list), `CLIENT_BACKLOG.md`,
+`SHIPPED.md`, `ML_PIPELINE.md`, and the generated
 `COMMANDER_BACKLOG.md` / `CR_COVERAGE.md`. Don't recreate a moved file at the
 root.
 

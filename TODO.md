@@ -376,6 +376,9 @@ The plan (snapshot ring, `SubmitAuto`, consent, view rewind) is in
 
 ## Bot / AI
 
+**What to do next is ranked in `docs/AI_IMPROVEMENTS.md` (2026-12-23)**: bugs, decisions, search, nets, decks, measuring, and what not to
+try again. Each session takes from the top and strikes what it lands.
+
 ### DONE 2026-12-23 (ML session): the 25-item batch, approved by the user
 From `corpora/fra-sealed-2026-12-22/findings`. No training run in it. Order: 13-15, 1-11 + one gate (x63), 12 + its own gate (x64), 16, 17;
 client and upkeep items while the gates run. Tick a line here when it lands.
@@ -458,7 +461,8 @@ search", "The blunder set"):
 4. **An ability arm in the menu search's main window** — adopted as `-wd2`
    (the miss was a sooner-win preference, not a missing arm).
 5. **Held removal** — adopted as `-hr`.
-6. **Harder blunder items** — the set is at 65; the crack-back item (an attack
+6. **Harder blunder items** — the set is at 124 (version 9: 26 FRA items from the recorded games, ML_NOTES x63b); the client
+   fails four of the new ones every time. One, the untapped land, was also a bug in the scored bot, fixed there (x64b). The crack-back item (an attack
    that loses to the crack-back two turns out) is not built — no position
    isolates it.
 7. **The FRA and lobby pilots on the set** — read (ML_NOTES).
@@ -900,10 +904,9 @@ tapping a Sol Ring with nothing to cast.
 
 ### Encoder / net follow-ups — moved to `ML_NOTES.md`
 In `ML_NOTES.md` → "Encoder and net follow-ups (moved from TODO, 2026-08-23)":
-the belief-head recall diagnostic, the encoder-v7 gap list, the static-anthem
-P/T hole, the feature-occupancy precondition and the next-round candidates.
-Load-bearing for this branch: **static-anthem P/T is invisible to the
-encoder**, and a modern-decks pool makes it the top encoder item.
+the belief-head recall diagnostic, the encoder-v7 gap list, the feature-occupancy
+precondition and the next-round candidates. The static-anthem P/T hole named there
+is closed: the encoder reads computed power and toughness (`computed_permanent_on`).
 
 ### Multiple Difficulty Levels
 - Easy: current random bot
