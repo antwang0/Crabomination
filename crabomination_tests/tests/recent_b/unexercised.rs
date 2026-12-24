@@ -540,8 +540,8 @@ fn thaumaturgist_miner_and_assassin() {
 fn mana_charged_dragon_joins_forces() {
     let mut g = pod(3);
     let dragon = ready(&mut g, 0, catalog::mana_charged_dragon());
-    for seat in 0..3 {
-        g.players[seat].mana_pool.add_colorless(2);
+    for p in g.players.iter_mut() {
+        p.mana_pool.add_colorless(2);
     }
     script(&mut g, [DecisionAnswer::Amount(2), DecisionAnswer::Amount(1), DecisionAnswer::Amount(0)]);
     assert!(attack(&mut g, dragon, 1));

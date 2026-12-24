@@ -953,6 +953,7 @@ Pod seeds 33640-33679; tests `recent_b::cmdr_dec23_l`, `recent_b::unexercised`, 
   ability) on five rich boards beside a twin with a blank effect; what comes out equal did nothing. 8,105 + 8,357 cards, 522 rows, nearly all the board's fault. **Next:** the same over triggered abilities and ETBs.
 - 50 cards sampled at random and read against their oracle text: no bug.
 - **OPEN:** INCOMPLETE_CARDS "Admitted approximations still open".
+- **Gates:** TODO's line 5μ′. callgrind Ir, `--games 6 --threads 1`: fixed 1,240,554,547 -> 1,244,851,907, cube 3,588,564,747 -> 3,621,001,506.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123); a person picks what a cost is paid with
 
@@ -991,7 +992,7 @@ Pod seeds 33600-33639; card file `decks::cmdr_dec23_k`.
   built on only (123.5a-c). Borrowed stickers that shrink rebuild the definition, dropping a permanent grant baked beside them. The sticker kicker's ticket and sticker come as a trigger over the spell, not as the cost is
   paid. One sticker kicker however many Wicker Pickers.
 
-- **Gates:** TODO's line 5λ′. Pod seeds used 33600-33611; 33612-33639 released.
+- **Gates (two-hundred-tenth, `01WRuXc5VV`):** suite, client aside, 32,744 / 0 / 16 strict without the precon long pole; goldens hold; clippy (nightly, client included, before the last merge) the two stack-size estimates. `--bench` 194,086, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146, unchanged; callgrind +0.03 % fixed, +0.64 % cube. ~6,860 pod games, 2-8 seats, plain / concede / persons + fuzz: **0 panics, 0 stalls**, no `REJECT`, one draw (`--seats 7 --seed 33602 --pod-decks 5401,2516,2908,5632,4761,3997,3140 --first 142 --games 1`, unread). ⚠ Two engine compiles at once are an OOM here: `--build-jobs 2`, and no release build beside it. ⚠ Two sessions did the same five OPEN cards in parallel: push the claim, and read the other claims. 33612-33639 released.
 
 ### The Commander NEXT's lines 3κ′, 3ι′ and 5ι′ as `01WRuXc5VV` (two-hundred-tenth) found them (moved verbatim, 2026-12-23)
 
