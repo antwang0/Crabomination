@@ -1,43 +1,15 @@
-//! Settings menu — animation-speed slider + render-quality preset
-//! toggles. Hidden by default; opened and closed by Esc via
-//! [`close_settings_on_esc`] / [`open_settings_on_esc`], which sit at
-//! opposite ends of the `systems::esc` precedence order. The in-turn
-//! Pass/End/Next/Auto-pass buttons live in `game_ui`'s action column; the
-//! occasional ones — Export State, Surrender, Leave Game — are here, which
-//! keeps that column (in the table's near-left corner) short.
+//! The menu of a game (Esc, or "Menu" beside the turn line): every setting
+//! (`settings_menu::spawn_setting_rows`), and what is seldom done with the
+//! game itself: Export State, Surrender, Leave Game. Hidden by default;
+//! [`close_settings_on_esc`] / [`open_settings_on_esc`] sit at opposite ends
+//! of the `systems::esc` precedence order. The in-turn Pass/End/Next/Auto-pass
+//! buttons live in `game_ui`'s action column.
 
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
-use crate::render_quality::{ChangeQuality, RenderQuality};
-use crate::systems::animate::{AnimationSpeed, ANIM_SPEED_MAX, ANIM_SPEED_MIN};
 use crate::systems::watching::PlayersOnly;
 use crate::theme::{self, HoverTint, UiFonts};
-
-/// Selected quality tier (green = "active").
-const QUALITY_BTN_ACTIVE: Color = Color::srgb(0.15, 0.45, 0.15);
-
-const SPEED_SLIDER_WIDTH: f32 = 220.0;
-const SPEED_SLIDER_HEIGHT: f32 = 16.0;
-const SPEED_TRACK_BG: Color = Color::srgb(0.10, 0.10, 0.14);
-/// Blue fill bar inside the speed-slider track.
-const SPEED_TRACK_FILL: Color = Color::srgb(0.30, 0.55, 0.85);
-
-#[derive(Component)]
-pub struct QualityButton(pub RenderQuality);
-
-/// Marker on the clickable speed-slider track.
-#[derive(Component)]
-pub struct SpeedSliderTrack;
-
-/// Marker on the fill bar inside the speed slider (its width tracks
-/// the current animation speed on a log scale).
-#[derive(Component)]
-pub struct SpeedSliderFill;
-
-/// Marker on the "Speed: Nx" text label above the slider.
-#[derive(Component)]
-pub struct SpeedSliderLabel;
 
 /// Whether the settings modal is open. Toggled by Esc — see
 /// `close_settings_on_esc` / `open_settings_on_esc` in this module.
@@ -61,8 +33,6 @@ pub struct LeaveGameButton;
 pub fn setup_quality_panel(
     mut commands: Commands,
     ui_fonts: Res<UiFonts>,
-    quality: Res<RenderQuality>,
-    speed: Res<AnimationSpeed>,
 ) {
     let tf = |size: f32| ui_fonts.tf(size);
 
@@ -98,8 +68,7 @@ pub fn setup_quality_panel(
                 Node {
                     flex_direction: FlexDirection::Column,
                     padding: UiRect::all(Val::Px(24.0)),
-                    row_gap: Val::Px(12.0),
-                    min_width: Val::Px(320.0),
+                    row_gap: Val::Px(8.0),
                     align_items: AlignItems::Stretch,
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
@@ -112,136 +81,9 @@ pub fn setup_quality_panel(
                 Text::new("Settings"),
                 ui_fonts.title(20.0),
                 TextColor(theme::ACCENT_GOLD),
+                Node { align_self: AlignSelf::Center, ..default() },
             ));
-            // ── Animation speed (top section) ────────────────────────
-            p.spawn((
-                Text::new(format_speed(speed.0)),
-                tf(12.0),
-                TextColor(theme::text_secondary()),
-                SpeedSliderLabel,
-            ));
-            // The track itself is a clickable Button so Bevy reports
-            // `Interaction::Pressed` when the user mouse-downs on it.
-            p.spawn((
-                Node {
-                    width: Val::Px(SPEED_SLIDER_WIDTH),
-                    height: Val::Px(SPEED_SLIDER_HEIGHT),
-                    align_items: AlignItems::Stretch,
-                        ..default()
-                },
-                BackgroundColor(SPEED_TRACK_BG),
-                Button,
-                SpeedSliderTrack,
-            ))
-            .with_children(|track| {
-                let frac = speed_to_fraction(speed.0);
-                track.spawn((
-                    Node {
-                        width: Val::Percent(frac * 100.0),
-                        height: Val::Percent(100.0),
-                                ..default()
-                    },
-                    BackgroundColor(SPEED_TRACK_FILL),
-                    SpeedSliderFill,
-                    Pickable::IGNORE,
-                ));
-            });
-
-            // ── Render quality (bottom section) ──────────────────────
-            p.spawn((
-                Text::new("Quality"),
-                tf(12.0),
-                TextColor(theme::text_secondary()),
-            ));
-            p.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(4.0),
-                ..default()
-            })
-            .with_children(|p| {
-                for q in RenderQuality::ALL {
-                    let bg = if q == *quality { QUALITY_BTN_ACTIVE } else { theme::BUTTON_NEUTRAL_BG };
-                    p.spawn((
-                        Node {
-                            padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                            ..default()
-                        },
-                        BackgroundColor(bg),
-                        Button,
-                        QualityButton(q),
-                    ))
-                    .with_children(|p| {
-                        p.spawn((Text::new(q.label()), tf(12.0), TextColor(theme::TEXT_PRIMARY)));
-                    });
-                }
-            });
-
-            // ── UI size ───────────────────────────────────────────────
-            // The main menu's Settings row, here too so it can change
-            // mid-match. Labelled by `handle_ui_size_button`.
-            p.spawn((
-                Text::new("UI size"),
-                tf(12.0),
-                TextColor(theme::text_secondary()),
-            ));
-            p.spawn((
-                Button,
-                Node {
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-                    align_self: AlignSelf::FlexStart,
-                    border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                    ..default()
-                },
-                BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                UiSizeButton,
-                children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
-            ));
-
-            // ── Colors ────────────────────────────────────────────────
-            // The main menu's two rows. Labelled by `handle_color_toggles`.
-            p.spawn((Text::new("Colors"), tf(12.0), TextColor(theme::text_secondary())));
-            p.spawn(Node { column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                for toggle in [ColorToggle::ColorBlind, ColorToggle::HighContrast] {
-                    row.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                            ..default()
-                        },
-                        BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                        HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                        toggle,
-                        children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
-                    ));
-                }
-            });
-
-            // ── Take-backs ────────────────────────────────────────────
-            // The main menu's Settings row, here too. Labelled by
-            // `handle_takebacks_button`.
-            p.spawn((
-                Text::new("Take-backs"),
-                tf(12.0),
-                TextColor(theme::text_secondary()),
-                PlayersOnly,
-            ));
-            p.spawn((
-                Button,
-                Node {
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-                    align_self: AlignSelf::FlexStart,
-                    border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                    ..default()
-                },
-                BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                TakebacksButton,
-                PlayersOnly,
-                children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
-            ));
+            crate::systems::settings_menu::spawn_setting_rows(p, &ui_fonts, true);
 
             // ── Match ─────────────────────────────────────────────────
             // Export State (also X) and Surrender (two-click confirm). Their
@@ -367,8 +209,13 @@ pub fn setup_quality_panel(
 pub fn close_settings_on_esc(
     esc: Res<crate::systems::esc::EscFocus>,
     close_btn: Query<&Interaction, (Changed<Interaction>, With<SettingsCloseButton>)>,
+    keymap: Res<crate::systems::keymap_panel::KeymapPanel>,
     mut settings: ResMut<SettingsOpen>,
 ) {
+    // The keyboard shortcuts are open over it, and take the press.
+    if keymap.open {
+        return;
+    }
     // Close button always closes, and does not touch the Esc press.
     if close_btn.iter().any(|i| *i == Interaction::Pressed) {
         settings.0 = false;
@@ -416,95 +263,6 @@ pub fn sync_settings_visibility(
     node.display = if settings.0 { Display::Flex } else { Display::None };
 }
 
-/// Map a speed value in `[ANIM_SPEED_MIN, ANIM_SPEED_MAX]` to a 0..1
-/// fraction on a log scale. 1× sits at the midpoint of the range.
-fn speed_to_fraction(speed: f32) -> f32 {
-    let s = speed.clamp(ANIM_SPEED_MIN, ANIM_SPEED_MAX);
-    let log_min = ANIM_SPEED_MIN.log10();
-    let log_max = ANIM_SPEED_MAX.log10();
-    ((s.log10() - log_min) / (log_max - log_min)).clamp(0.0, 1.0)
-}
-
-fn fraction_to_speed(frac: f32) -> f32 {
-    let log_min = ANIM_SPEED_MIN.log10();
-    let log_max = ANIM_SPEED_MAX.log10();
-    10f32.powf(log_min + frac.clamp(0.0, 1.0) * (log_max - log_min))
-}
-
-fn format_speed(speed: f32) -> String {
-    if (0.95..=1.05).contains(&speed) {
-        "Speed: 1.0×".into()
-    } else if speed < 1.0 {
-        format!("Speed: {:.2}×", speed)
-    } else {
-        format!("Speed: {:.1}×", speed)
-    }
-}
-
-/// Drive the speed slider via raw cursor + mouse-button state instead of
-/// Bevy's `Interaction::Pressed`, so dragging *off* the track keeps
-/// updating the slider (the natural feel for a draggable). Picking up
-/// `Interaction` only registered the initial frame the cursor was over
-/// the track and stalled the moment you dragged past either edge.
-pub fn handle_speed_slider(
-    track_q: Query<(&ComputedNode, &bevy::ui::UiGlobalTransform), With<SpeedSliderTrack>>,
-    windows: Query<&Window>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    mut dragging: Local<bool>,
-    mut speed: ResMut<AnimationSpeed>,
-) {
-    let Ok(window) = windows.single() else { return };
-    // Physical, like the track's layout.
-    let Some(cursor) = window.physical_cursor_position() else { return };
-    let Ok((node, xform)) = track_q.single() else { return };
-
-    let center = xform.translation;
-    let size = node.size();
-    let half = size * 0.5;
-    let left = center.x - half.x;
-    let right = center.x + half.x;
-    let top = center.y - half.y;
-    let bottom = center.y + half.y;
-    let over = cursor.x >= left && cursor.x <= right && cursor.y >= top && cursor.y <= bottom;
-
-    if !mouse.pressed(MouseButton::Left) {
-        *dragging = false;
-        return;
-    }
-    if mouse.just_pressed(MouseButton::Left) && over {
-        *dragging = true;
-    }
-    if !*dragging {
-        return;
-    }
-
-    let frac = ((cursor.x - left) / (right - left).max(1.0)).clamp(0.0, 1.0);
-    let new_speed = fraction_to_speed(frac);
-    // Snap to 1.0× within ~3% of centre — small slop avoids fiddly precision.
-    let center_frac = speed_to_fraction(1.0);
-    speed.0 = if (frac - center_frac).abs() < 0.03 { 1.0 } else { new_speed };
-}
-
-/// Refresh the slider's fill width and the "Speed: Nx" label whenever
-/// the `AnimationSpeed` resource changes (slider drag, keyboard hotkey,
-/// or any other writer).
-pub fn update_speed_slider_visuals(
-    speed: Res<AnimationSpeed>,
-    mut fill_q: Query<&mut Node, With<SpeedSliderFill>>,
-    mut label_q: Query<&mut Text, With<SpeedSliderLabel>>,
-) {
-    if !speed.is_changed() {
-        return;
-    }
-    let frac = speed_to_fraction(speed.0);
-    for mut node in &mut fill_q {
-        node.width = Val::Percent(frac * 100.0);
-    }
-    for mut text in &mut label_q {
-        text.0 = format_speed(speed.0);
-    }
-}
-
 /// "Leave Game" button — close the settings menu and return to the
 /// main menu. The live network session (TCP socket / channel
 /// resources) is torn down by
@@ -523,137 +281,4 @@ pub fn handle_leave_game_button(
     settings.0 = false;
     pending.0 = None;
     next_state.set(crate::menu::AppState::Menu);
-}
-
-/// The Esc menu's UI size button.
-#[derive(Component)]
-pub struct UiSizeButton;
-
-/// Cycle the UI size on a click and persist it; keep the button's label
-/// current (Auto's percentage moves with the window).
-pub fn handle_ui_size_button(
-    mut store: ResMut<crate::config::ConfigStore>,
-    ui_scale: Res<UiScale>,
-    clicks: Query<&Interaction, (Changed<Interaction>, With<UiSizeButton>)>,
-    labels: Query<&Children, With<UiSizeButton>>,
-    mut texts: Query<&mut Text>,
-) {
-    if clicks.iter().any(|i| *i == Interaction::Pressed) {
-        // `update_ui_scale_from_window` applies it next frame.
-        crate::config::update_store(&mut store, |c| {
-            c.graphics.ui_size = theme::next_ui_size(c.graphics.ui_size);
-        });
-    }
-    let label = crate::systems::settings_menu::ui_size_label(store.0.graphics.ui_size, ui_scale.0);
-    for children in &labels {
-        for child in children.iter() {
-            if let Ok(mut t) = texts.get_mut(child)
-                && t.0 != label
-            {
-                t.0 = label.clone();
-            }
-        }
-    }
-}
-
-/// The Esc menu's color settings.
-#[derive(Component, Clone, Copy, PartialEq)]
-pub enum ColorToggle {
-    ColorBlind,
-    HighContrast,
-}
-
-/// Turn a color setting over on a click and persist it; keep both buttons'
-/// labels current. `colors::apply_color_mode` repaints.
-pub fn handle_color_toggles(
-    mut store: ResMut<crate::config::ConfigStore>,
-    mut gameplay: ResMut<crate::config::GameplayConfig>,
-    clicks: Query<(&Interaction, &ColorToggle), Changed<Interaction>>,
-    labels: Query<(&ColorToggle, &Children)>,
-    mut texts: Query<&mut Text>,
-) {
-    for (_, toggle) in clicks.iter().filter(|(i, _)| **i == Interaction::Pressed) {
-        let on = match toggle {
-            ColorToggle::ColorBlind => &mut gameplay.color_blind,
-            ColorToggle::HighContrast => &mut gameplay.high_contrast,
-        };
-        *on = !*on;
-        let (color_blind, high_contrast) = (gameplay.color_blind, gameplay.high_contrast);
-        crate::config::update_store(&mut store, |c| {
-            (c.gameplay.color_blind, c.gameplay.high_contrast) = (color_blind, high_contrast);
-        });
-    }
-    let on_off = crate::systems::settings_menu::on_off;
-    for (toggle, children) in &labels {
-        let label = match toggle {
-            ColorToggle::ColorBlind => format!("Color blind friendly: {}", on_off(gameplay.color_blind)),
-            ColorToggle::HighContrast => format!("High contrast: {}", on_off(gameplay.high_contrast)),
-        };
-        for child in children.iter() {
-            if let Ok(mut t) = texts.get_mut(child)
-                && t.0 != label
-            {
-                t.0 = label.clone();
-            }
-        }
-    }
-}
-
-/// The Esc menu's Take-backs button.
-#[derive(Component)]
-pub struct TakebacksButton;
-
-/// Cycle the Take-backs setting on a click and persist it; keep the
-/// button's label current.
-pub fn handle_takebacks_button(
-    mut store: ResMut<crate::config::ConfigStore>,
-    clicks: Query<&Interaction, (Changed<Interaction>, With<TakebacksButton>)>,
-    labels: Query<&Children, With<TakebacksButton>>,
-    mut texts: Query<&mut Text>,
-) {
-    if clicks.iter().any(|i| *i == Interaction::Pressed) {
-        crate::config::update_store(&mut store, |c| c.gameplay.takebacks = c.gameplay.takebacks.next());
-    }
-    let label = store.0.gameplay.takebacks.label();
-    for children in &labels {
-        for child in children.iter() {
-            if let Ok(mut t) = texts.get_mut(child)
-                && t.0 != label
-            {
-                t.0 = label.to_string();
-            }
-        }
-    }
-}
-
-pub fn handle_quality_buttons(
-    mut buttons: Query<(&Interaction, &QualityButton, &mut BackgroundColor)>,
-    quality: Res<RenderQuality>,
-    mut messages: MessageWriter<ChangeQuality>,
-    mut store: ResMut<crate::config::ConfigStore>,
-) {
-    let pressed = buttons
-        .iter()
-        .find(|(i, _, _)| **i == Interaction::Pressed)
-        .map(|(_, btn, _)| btn.0);
-
-    if let Some(q) = pressed {
-        if q != *quality {
-            messages.write(ChangeQuality(q));
-        }
-        if store.0.graphics.render_quality != q {
-            crate::config::update_store(&mut store, |c| c.graphics.render_quality = q);
-        }
-    }
-
-    if pressed.is_some() || quality.is_changed() {
-        let active = pressed.unwrap_or(*quality);
-        for (_, btn, mut bg) in buttons.iter_mut() {
-            *bg = if btn.0 == active {
-                BackgroundColor(QUALITY_BTN_ACTIVE)
-            } else {
-                BackgroundColor(theme::BUTTON_NEUTRAL_BG)
-            };
-        }
-    }
 }

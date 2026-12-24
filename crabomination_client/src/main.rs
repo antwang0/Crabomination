@@ -109,10 +109,8 @@ use systems::gizmos::{
     draw_block_arrows, draw_legal_target_rings, draw_stack_arrows, draw_target_arrow,
 };
 use systems::quality::{
-    close_settings_on_esc, handle_leave_game_button, handle_quality_buttons, handle_speed_slider,
-    handle_ui_size_button,
-    open_settings_on_esc, setup_quality_panel, sync_settings_visibility,
-    update_speed_slider_visuals, SettingsOpen,
+    close_settings_on_esc, handle_leave_game_button, open_settings_on_esc, setup_quality_panel,
+    sync_settings_visibility, SettingsOpen,
 };
 use systems::ui::{
     exile_browser, graveyard_browser, graveyard_card_hover_name, graveyard_recast_click,
@@ -198,6 +196,7 @@ fn main() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        crabomination_art::show_full_art(cfg.gameplay.full_art);
         let progress = image_prefetch.clone();
         let dir = asset_dir.clone();
         std::thread::spawn(move || {
@@ -535,16 +534,17 @@ fn main() {
         .add_systems(
             Update,
             (
-                systems::settings_menu::handle_settings_open,
+                (systems::settings_menu::handle_settings_open, systems::settings_menu::sync_settings_panel)
+                    .chain()
+                    .run_if(in_state(AppState::Menu)),
                 systems::settings_menu::handle_setting_rows,
-                systems::settings_menu::sync_settings_panel,
-                systems::settings_menu::update_setting_labels,
-                // After the Settings panel's Esc, which defers to this one.
-                systems::keymap_panel::handle_keymap_input,
+                systems::settings_menu::update_setting_values,
+                // After the settings' Esc, which defers to this one.
+                systems::keymap_panel::handle_keymap_input.after(close_settings_on_esc),
                 systems::keymap_panel::sync_keymap_panel,
             )
                 .chain()
-                .run_if(in_state(AppState::Menu)),
+                .run_if(|state: Res<State<AppState>>| matches!(state.get(), AppState::InGame | AppState::Menu)),
         )
         // Settings persistence: mirror stop/animation-speed changes into
         // config.toml (each system early-outs on no change).
@@ -1284,27 +1284,10 @@ fn main() {
                 .after(handle_game_input)
                 .run_if(in_state(AppState::InGame)),
         )
-        // Quality menu: buttons send event, system applies all quality changes
-        .add_systems(
-            Update,
-            (handle_quality_buttons, apply_render_quality_change)
-                .chain()
-                .run_if(in_state(AppState::InGame)),
-        )
-        // "Leave Game" button in the settings menu → back to main menu; the
-        // UI size button beside the quality row.
-        .add_systems(
-            Update,
-            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button, systems::quality::handle_color_toggles)
-                .run_if(in_state(AppState::InGame)),
-        )
-        // Animation-speed slider: drag to set, label/fill mirror state.
-        .add_systems(
-            Update,
-            (handle_speed_slider, update_speed_slider_visuals)
-                .chain()
-                .run_if(in_state(AppState::InGame)),
-        )
+        // "Leave Game" in the menu of a game → back to the main menu.
+        .add_systems(Update, handle_leave_game_button.run_if(in_state(AppState::InGame)))
+        // The settings' row for it is in both menus.
+        .add_systems(Update, apply_render_quality_change)
         .run();
 }
 

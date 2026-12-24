@@ -605,8 +605,10 @@ pictures were replaced once.
   ones as they were chosen. **Usual Art** in the deck builder is the full art.
 - ⏳ Tokens look as before: another printing can be another token.
 - ⏳ New sets need the script run again. Until then their cards look as usual.
-- ⏳ There is no switch back to the usual frame for all cards, only the choice for
-  each one.
+- ✅ **Card pictures** in the settings, at the menu or during a game: full art or
+  usual frames. The pictures of the other kind are kept in `cards/usual` and
+  `cards/full_art`, so that turning it back downloads nothing. A browser has no
+  such switch: it shows the pictures it is sent.
 
 ## Without Universes Beyond (2026-12-24) — shipped, with residuals
 
