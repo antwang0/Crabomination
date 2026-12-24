@@ -388,11 +388,16 @@ client and upkeep items while the gates run. Tick a line here when it lands.
   the gaps are not measured) · [x] 22 win chance on the game-over screen
 - Upkeep: [x] 23 four learners in one batched step (built: the same nets, not faster, taken out; ML_NOTES "x63: four members stacked") · [x] 24 two open PERF candidates (PERF `(-392)`, `(-393)`: cube -0.56 %) · [x] 25 suite on a full /tmp or a busy box
 
-Leads from item 16 (ML_NOTES x65), not started; each changes the gated bot, so together they want one no-loss gate:
-- `play_fixes::boost_leaves` misses a boost with a drawback (+1/-1, Undulating Witness): 119 activations in 600 games, none after blocks.
-- An untap rider counts as lasting when the creature is untapped, so the trick is thrown away after combat (10 of 13 such casts);
-  and a boost spell held past blocks is spent after combat for its +1/+1 counter (Charge the Sanctum, 20).
-- A turn that ends with mana and a castable card unused is as common as before (2.7 % of turns; finding 01): nothing aimed at it worked.
+Leads from item 16 (ML_NOTES x65), closed by x67: [x] a boost with a drawback waits for blocks · [x] a trick isn't spent after combat for its
+rider (both ON; FRA 50.75, SOS 50.0, no loss) · [x] mana and a castable creature unused at the end of a turn is not a mistake (188 played out: +0.6 +- 1.5).
+
+Leads from x67's play-outs, not started:
+- **The search's worst moves:** 35 of 2,110 recorded decisions read about 21 points worse than the rule bot's choice, a quarter of them spells
+  before combat; more iterations repeat them.
+- **Seats without the play fixes:** the client's Medium (+1.9 +- 0.9 SOS, +0.5 +- 0.8 FRA with them), every Commander pod (one seat 28.5 % where 25 is even, four
+  decks only: needs a wider check), and the seats on plain `HeuristicBot::new()`: restored games, Watch, the server's `run_bot_match`.
+- **Going first** is worth 45-48 % to the search and 51 % to the rule bot on the same pairings. Not explained.
+- **An untargeted team pump** isn't cast after blocks.
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 

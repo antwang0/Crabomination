@@ -12097,6 +12097,46 @@ best-of-16 decks on the new table beat the compiled one on both seeds with the m
   `card_ratings::rated_score`). The race changed the builder only, so a switch would also need a strength check of the bot.
 - Spearman with Draftsim 0.364, with 17lands 0.353. Tables and the card-by-card comparison: `.ladder/x66/{pf,base}`, `compare.tsv`.
 
+## x67: two boost leaks closed, ON for the client and the lobby; what play-outs said about the rest (2026-12-24)
+
+No training. The leaks x65 left, as `play_fixes` bits 16 and 17: **drawback** ("+1/-1 until end of turn", Undulating Witness, is a boost
+too, so it waits for blocks, where `lethal_pump` spends the mana) and **rider** (a boost spell held past blocks isn't spent after combat
+to untap an untapped creature or for its +1/+1 counter). Pre-registered in `.ladder/x67/run.sh` as a no-loss gate, since the plays are rare
+(129 in 600 games): on if FRA pools at 49.5 or better, no cell is under 48.5 and the blunder set loses at most one item.
+
+| 120 x 12 paired, `-pf262143` vs `-pf` (sixteen bits) | both fixes on |
+|---|---|
+| FRA 6723 (10 of 12 decks hold one of the cards) | 50.9 +- 1.3 |
+| FRA 6735 (9 of 12) | 50.6 +- 1.0 |
+| **FRA pooled** | **50.75** |
+| SOS 6763 | 50.0 (720 of 720 pairs split: no difference seen) |
+| blunders | 92.6 / 98, without 93.0 |
+
+**KEEP**, so `play_fixes::ADOPTED` is all eighteen bits. The FRA seeds were picked for the cards, so a random field shows less.
+
+**Correction.** `run.sh` says the after-combat spells read -4 against holding them. Moves were matched by name, and the names left out the
+mode, so all 20 Charge the Sanctum plays were read on the wrong one. On the counter mode the bot had chosen, casting read **better** than
+holding: +4.0 +- 6.5 on an untapped creature (n 16), +6.1 +- 3.8 on a tapped one (n 4). The other plays are unambiguous: Tethermage's
+Advantage on an untapped creature -2.2 +- 6.0 (n 10); Witness after combat -3.2 +- 4.3 (n 37), before it +1.8 +- 2.9 (n 59).
+
+**The tool:** `bot_ladder --replay FILE --at N --playout GAMES` plays each move there to the end of the game with the rule bot on both
+seats, libraries reshuffled, hands as they were; `(play on)` forces nothing and is the control (a `pass` ends the phase). What it read
+on x65's 600 games:
+
+- **Mana and a creature unused at the end of a turn is not a mistake.** 188 such turns: casting it +0.6 +- 1.5. Closed.
+- **The search against the rule bot, 2,110 sampled decisions:** level or ahead on nearly every kind (spells before combat +1.3 +- 1.4,
+  blocks +0.8, attacks +0.2). 54 read 8 or more points worse; 44 of them stayed 5 or more worse on 200 fresh games, 35 with an
+  unambiguous name (mean -21; 9 are spells before combat, 6 abilities on the own turn). 23 of the 35 are repeated today, and as many at
+  2,048 iterations, so it is judgement, not budget. 71 go the other way (+23). The opponent's real hand is in every play-out, so
+  some of it is hindsight.
+- **Mulligans are right.** 644 openers, keep minus mulligan: 2 lands +14, 3-4 lands +15 to +22, 5 lands +10 to +15, none -25 or worse,
+  one -5.7 on the play and 0.0 on the draw.
+- **Going first is worth less to the search.** The same 600 pairings: the first player wins 51.0 % with the rule bot, 45.0 % (x65) and
+  48.2 % (the corpus) with the search. Not explained.
+- **Levels:** Medium beats Easy 84.7 % (FRA) and 71.8 % (SOS). Medium with every play fix against Medium: FRA 50.5 +- 0.8, SOS
+  51.9 +- 0.9 (2,400 games each, seed 6831).
+- **Commander:** one seat of `fra-fixes+pf:all` against three `dflt` wins 27.3 % and 29.8 % of 400 games each (25 is even; four fixed decks).
+
 ## x63: four members stacked into one learner step: the same nets, NOT faster, reverted (2026-12-23)
 
 No training. x58 read "four learners at once are only ~1.27x one after another" as a serial GPU step that batching the
