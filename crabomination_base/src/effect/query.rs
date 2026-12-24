@@ -1940,7 +1940,7 @@ impl Effect {
             Effect::InfernalTutor => false,
             Effect::IgnorantBliss => false,
             Effect::Dovescape => false,
-            Effect::IsperiaReveal => false,
+            Effect::IsperiaReveal | Effect::ReflectNextSpellDamage => false,
             Effect::KindleTheCarnage => false,
             Effect::ChooseTwoColorsForSource | Effect::GainLifePerChosenColorOfCast => false,
             Effect::GraveBetrayalRegister | Effect::GraveBetrayalReanimate => false,
@@ -5412,6 +5412,9 @@ impl Effect {
             }
             Effect::Dovescape => {
                 "counter that noncreature spell; its caster makes a Bird per mana value".into()
+            }
+            Effect::ReflectNextSpellDamage => {
+                "the next instant or sorcery damage to you this turn hits its controller instead".into()
             }
             Effect::IsperiaReveal => {
                 "name a card; if the defender reveals it, tutor a flying creature".into()

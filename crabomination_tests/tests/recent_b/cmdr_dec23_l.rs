@@ -708,3 +708,25 @@ fn cr_201_3_a_person_names_the_card() {
         assert_eq!((in_graveyard(&g, 1, top), in_hand(&g, 1, top)), (seat == 0, seat == 1));
     }
 }
+
+/// CR 614.9 — Aegis of Honor turns back the next instant or sorcery damage of the turn, a spell cast after it included.
+#[test]
+fn cr_614_9_aegis_of_honor_waits_for_a_spell() {
+    let mut g = pod(2);
+    let aegis = ready(&mut g, 0, catalog::aegis_of_honor());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    assert!(activate(&mut g, aegis, 0, &[]));
+    let hit = Effect::DealDamage { to: Selector::Player(crabomination::effect::PlayerRef::Seat(0)), amount: Value::Const(2) };
+    resolve(&mut g, &hit, bear, 1);
+    assert_eq!((life(&g, 0), life(&g, 1)), (18, 20), "a creature isn't a spell");
+    for expected in [(18, 17), (15, 17)] {
+        let bolt = hand(&mut g, 1, catalog::lightning_bolt());
+        flood(&mut g, 1);
+        g.priority.player_with_priority = 1;
+        let aim = Some(Target::Player(0));
+        g.perform_action(GameAction::CastSpell { card_id: bolt, target: aim, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        drain_stack(&mut g);
+        assert_eq!((life(&g, 0), life(&g, 1)), expected);
+    }
+}

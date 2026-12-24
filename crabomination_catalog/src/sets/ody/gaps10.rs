@@ -413,16 +413,7 @@ pub fn aegis_of_honor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
-            effect: Effect::PreventNextDamageFromChosenSource {
-                filter: R::IsSpellOnStack
-                    .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
-                reflect: true,
-                to: None,
-                gain_life: false,
-                redirect_to: None,
-                whole_turn: false,
-                exile_top_per_prevented: false,
-            },
+            effect: Effect::ReflectNextSpellDamage,
             ..Default::default()
         }],
         ..enchantment("Aegis of Honor", cost(&[w()]))
