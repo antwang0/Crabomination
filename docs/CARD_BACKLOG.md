@@ -162,16 +162,16 @@ Specialize (`Effect::Specialize`, one discard-gated ability a color; the faces a
 `CardDefinition::specialized`, which no deck may hold), heist (`Effect::Heist`), prismatic (`Keyword::Prismatic`),
 incorporate (`Perpetual::incorporate`), actualize (`Predicate::CastSpellNotFromStartingDeck`,
 `Value::SpellsCastFromOutsideDeck`), the most prevalent creature type (`Effect::SeekPrevalentType` / `NotePrevalentTypes`),
-seeking among the top N (`Effect::SeekAmongTop`), a boon with a noted number (`Effect::GetBoonNoting`).
+seeking among the top N (`Effect::SeekAmongTop`), a boon with a noted number (`Effect::GetBoonNoting`), a mode not chosen in your last combat
+(`Effect::ChooseModeNotLastCombat`), a trigger that works in exile (`TriggerZone::WhileExiled`).
 
-The last 154 (two-hundred-eighteenth) are in `alchemy_{k,l,m}.rs`; what they needed is in ENGINE_BACKLOG.
+The last ones (two-hundred-eighteenth) are in `alchemy_{k,l,m}.rs`; what they needed is in ENGINE_BACKLOG.
 
 **Approximations:** Celestial Vault's cards are exiled face up; a "random" card with the greatest mana value (Fuel Tank
 Feaster) is the first of them; two uses of one boon on the stack at once both resolve;
 Nantuko Slicer's kicked half and Karlach's return are triggers of their own; Quintorius lets planeswalkers act twice for the
 rest of the turn he entered, on the battlefield or not. Dragonsoul Prodigy triggers once each turn, not strictly on the
-first Omen; Traverse Valley's forage announces no forage; Territorial Strike names the beheld Dragon as it resolves; Tasha's
-+1 covers any planeswalker you control; Priest of Possibility learns color protections only; Dunbarrow Revivalist's Role goes
+first Omen; Traverse Valley's forage announces no forage; Territorial Strike names the beheld Dragon as it resolves; Priest of Possibility learns color protections only; Dunbarrow Revivalist's Role goes
 on the first entrant; Covercast is read in the hand, the graveyard and on the stack (its zones are undocumented).
 
 ## The COMMANDER top-1000 gap — eight cards, and the two leads that were already shipped

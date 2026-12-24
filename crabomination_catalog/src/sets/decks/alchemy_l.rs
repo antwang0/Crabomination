@@ -1174,41 +1174,6 @@ pub fn ichor_aberration() -> CardDefinition {
     }
 }
 
-/// Hex, Kellan's Companion — {1}{G} 1/1 haste. An Adventure spell of yours perpetually grows it, in exile too, and exiles it
-/// with a fetch counter. A spell cast from exile fetches it back.
-pub fn hex_kellans_companion() -> CardDefinition {
-    let there = || Predicate::EntityMatches { what: Selector::This, filter: R::OnBattlefield };
-    let venture = seq(vec![
-        perpetual_pump(Selector::This, 1, 1),
-        when(
-            there(),
-            seq(vec![
-                Effect::Exile { what: Selector::This },
-                put(Selector::This, CounterType::Fetch, 1),
-            ]),
-        ),
-    ]);
-    let fetched = || Predicate::SourceHasCountersAtLeast { counter: CounterType::Fetch, n: 1 };
-    let quest = filtered(
-        on(EventKind::SpellCast, EventScope::YourControl, venture),
-        Predicate::CastSpellIsAdventure,
-    );
-    let mut abilities = in_exile_too(quest);
-    abilities.push(while_exiled(filtered(
-        on(
-            EventKind::SpellCast,
-            EventScope::YourControl,
-            when(fetched(), Effect::Move { what: Selector::This, to: onto_yours() }),
-        ),
-        Predicate::All(vec![Predicate::CastSpellFromExile, fetched()]),
-    )));
-    CardDefinition {
-        keywords: vec![Keyword::Haste],
-        triggered_abilities: abilities,
-        ..legend(creature("Hex, Kellan's Companion", cost(&[generic(1), g()]), vec![C::Dog], 1, 1))
-    }
-}
-
 /// High Fae Prankster — {2}{U}{B} 1/4 flying, deathtouch. Enters, up to one: two creatures perpetually trade base power; or
 /// it is perpetually a 4/1.
 pub fn high_fae_prankster() -> CardDefinition {

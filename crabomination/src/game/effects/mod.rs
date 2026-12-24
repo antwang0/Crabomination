@@ -4200,7 +4200,7 @@ impl GameState {
             events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Shield, count: 1 });
             return false;
         }
-        if self.shed_counters_instead_of_destroyed(cid) {
+        if self.shed_counters_instead_of_destroyed(cid, events) {
             return false;
         }
         // CR 701.15 — regeneration shield replaces destruction (skipped for
@@ -13311,7 +13311,7 @@ impl GameState {
                 }
                 self.clear_answer_log();
                 if *destroy {
-                    self.ready_simultaneous_destroy(&mut doomed, |&c| Some(c));
+                    self.ready_simultaneous_destroy(&mut doomed, |&c| Some(c), events);
                 } else {
                     self.death_governors_last(&mut doomed, |&c| Some(c));
                 }
@@ -15945,7 +15945,7 @@ impl GameState {
                     .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                     .map(|c| (c.id, c.controller, c.definition.cost.cmc() as i32))
                     .collect();
-                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0));
+                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0), events);
                 for (cid, controller, mv) in victims {
                     if self.destroy_permanent(cid, true, events) && mv > 0 {
                         self.adjust_life_emit(controller, mv, events);
@@ -15962,7 +15962,7 @@ impl GameState {
                 // identical to plain `Destroy`.
                 let no_regen = matches!(effect, Effect::DestroyNoRegen { .. });
                 let mut entities = self.resolve_selector(what, ctx);
-                self.ready_simultaneous_destroy(&mut entities, |e| e.as_permanent_id());
+                self.ready_simultaneous_destroy(&mut entities, |e| e.as_permanent_id(), events);
                 for ent in entities {
                     if let Some(cid) = ent.as_permanent_id() {
                         let victim = self
@@ -16004,7 +16004,7 @@ impl GameState {
                     .filter_map(|e| e.as_permanent_id())
                     .filter_map(|cid| self.battlefield_find(cid).map(|c| (cid, c.controller)))
                     .collect();
-                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0));
+                self.ready_simultaneous_destroy(&mut victims, |v| Some(v.0), events);
                 for (cid, _) in &victims {
                     self.destroy_permanent(*cid, *no_regen, events);
                 }
@@ -30703,6 +30703,9 @@ impl GameState {
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
                         removed -= stun.unwrap_or(0);
+                        events.extend(c.counters.iter().map(|(&counter_type, &count)| {
+                            GameEvent::CounterRemoved { card_id: cid, counter_type, count }
+                        }));
                         c.counters.clear();
                         if let Some(n) = prepared {
                             c.counters.insert(crate::card::CounterType::Prepared, n);
@@ -35989,8 +35992,8 @@ impl GameState {
                         let n = c.counter_count(*kind);
                         if n > 0 {
                             c.remove_counters(*kind, n);
-                            events.push(GameEvent::CounterRemoved { card_id: id, counter_type: *kind, count: n });
                             moved += n;
+                            events.push(GameEvent::CounterRemoved { card_id: id, counter_type: *kind, count: n });
                         }
                     }
                 }

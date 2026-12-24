@@ -708,7 +708,7 @@ impl GameState {
     }
 
     /// Whether `card`, cast by `caster`, is from outside their starting deck.
-    pub(crate) fn from_outside_deck(&self, card: &CardInstance, caster: usize) -> bool {
+    pub(crate) fn is_from_outside_deck(&self, card: &CardInstance, caster: usize) -> bool {
         card.owner != caster || self.is_conjured(card.id)
     }
 

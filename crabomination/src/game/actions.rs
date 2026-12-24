@@ -13838,7 +13838,7 @@ impl GameState {
         // whole `PlayerData` per cast.
         self.opponent_cast_since_your_turn |=
             (crate::game::seat_mask(self.players.len()) & !crate::game::seat_bit(p)) as u32;
-        if self.from_outside_deck(&card, p) {
+        if self.is_from_outside_deck(&card, p) {
             self.players[p].spells_cast_from_outside_deck += 1;
         }
         // Per-turn cast-name log (Grim Reminder's "cast a spell this turn with

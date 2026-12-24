@@ -230,6 +230,8 @@ fn cr_500_8_sphinx_adds_a_beginning_phase() {
     g.add_card_to_battlefield(0, catalog::sphinx_of_the_second_sun());
     let land = g.add_card_to_battlefield(0, catalog::island());
     g.battlefield_find_mut(land).unwrap().tapped = true;
+    let tromper = g.add_card_to_battlefield(0, catalog::pheres_band_tromper());
+    g.battlefield_find_mut(tromper).unwrap().tapped = true;
     // Past turn 1, whose draw the first player skips (CR 103.8a).
     g.turn_number = 3;
     g.step = TurnStep::PostCombatMain;
@@ -251,6 +253,8 @@ fn cr_500_8_sphinx_adds_a_beginning_phase() {
     assert_eq!(seen, vec![TurnStep::Upkeep, TurnStep::Draw, TurnStep::End], "untap, upkeep, draw, then end");
     assert_eq!(g.turn_number, turn, "still the same turn");
     assert!(!g.battlefield_find(land).unwrap().tapped, "the extra untap step untapped the Island");
+    let grown = g.battlefield_find(tromper).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne);
+    assert_eq!(grown, 1, "CR 702.108: inspired hears that untap");
     assert_eq!(g.players[0].hand.len(), hand + 1, "the extra draw step drew");
     assert_eq!(g.additional_beginning_phases, 0);
 }

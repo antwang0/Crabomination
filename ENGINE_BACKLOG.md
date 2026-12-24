@@ -2076,7 +2076,7 @@ Claimed: pod seeds 33160-33199.
 
 ## LANDED 2026-12-24 (`modern_decks` two-hundred-eighteenth, `01WRuXc2xz` routine) — the last of Arena's own cards
 
-Pod seeds 33880-33919; tests `recent_b::alchemy_{k,l,m}`. All 154 cards `scripts/digital_gaps.py` listed; it lists none now.
+Pod seeds 33880-33919; tests `recent_b::alchemy_{k,l,m}`. 145 cards (nine more are the two-hundred-seventeenth's `alchemy_o.rs`); `scripts/digital_gaps.py` lists none now.
 
 - ✅ **CR 708.8: an ability a face-down permanent gained went when it was turned up** (and the stash it left would have reverted the card to the blank 2/2): `CardInstance::set_face_under_grants`, for turning over either way and for specialize.
 - ✅ **Gates were skipped on three statics read off the definition**: the legend rule's off switches (`sba_bits` too), `CastFromGraveyardMatching`. A `WhileCondition` / class-level gate holds now.
@@ -2090,9 +2090,14 @@ Pod seeds 33880-33919; tests `recent_b::alchemy_{k,l,m}`. All 154 cards `scripts
 - ✅ **Counters taken off or put on without a word**: shield, stun, a move, an SBA cap, Tidus's shed; lore counters, a doubled poison total, Ormos. A cost or turn-based action queues its event on `scratch.pending_cost_events`.
 - 💡 The census that found these is ten lines: every `.tapped = true` / `.remove_counters(` / `send_to_graveyard(` with no event or funnel within 20 lines.
 
-## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-seventeenth, `01WRuXc44T` routine) — specialize, heist, prismatic, incorporate; ~265 more of Arena's cards
+## CLAIMED 2026-12-24 (`modern_decks` two-hundred-nineteenth, `01WRuXc4wd` routine) — shipped cards whose text is approximated or lost
 
-Pod seeds 33860-33879; tests `recent_b::alchemy_{e,g,h,i}`.
+Claimed: INCOMPLETE_CARDS' 🟡 rows, the catalog's own "approximated / omitted / dropped" notes, and printed gates missing from *unseated* cards (`decks/` outside the pod); tests `recent_b::cmdr_dec24_{e,f,g}`; pod seeds 33920-33959. Not Arena's last cards (the two-hundred-eighteenth's).
+
+
+## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-seventeenth, `01WRuXc44T` routine) — specialize, heist, prismatic, incorporate; ~275 more of Arena's cards
+
+Pod seeds 33860-33879; tests `recent_b::alchemy_{e,g,h,i,j}`.
 
 - ✅ **Specialize** (`Effect::Specialize`): one ability a color, each gated by its own discard, so no new decision; the face is a card of its own (`CardDefinition::specialized`: no deck holds one, no random conjure deals one). The face takes over
   what had changed the card perpetually (`CardDefinition::perpetual_changes`, replayed) and the abilities it had gained (Lae'zel). `KeywordAct::Specialized` is heard in the graveyard too (Karlach). The bot's pick: `transform_sink::pick_specialize`.
@@ -2102,6 +2107,12 @@ Pod seeds 33860-33879; tests `recent_b::alchemy_{e,g,h,i}`.
 - ✅ "When this [enlists / exploits / becomes renowned]" of a permanent's own was never matched: `EventScope::SelfSource` knew no `Performed` subject.
 - ✅ "Seek a card of the chosen type" reads the source's choice (the off-battlefield filter only knew the resolution's).
 - ✅ `Keyword::HexproofFromCardTypes` replaces the two one-card spellings (CR 702.11f).
+- ✅ **Counters that came off without `GameEvent::CounterRemoved`** (CR 122.1c/d, 614): a shield or stun counter spent, a moved counter, Freyalise's Winds, Dr. McCoy, "remove all counters", all said nothing, so "whenever counters are removed" missed them.
+  `KeywordAct::CountersRemoved` is the any-kind event. An additional beginning phase's untap step (CR 500.8) fires "becomes untapped" now too.
+
+### The Commander NEXT's gate line 5π′ (moved verbatim, 2026-12-24)
+
+5π′. **Gates (two-hundred-fifteenth, `01WRuXc4aj`, the two-hundred-fourteenth's second half merged):** suite, client aside, 32,491 / 0 / 14 strict without the precon long pole; goldens and pod digests unchanged; release-fast builds; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 as before, `determinism ok`. Pods 33800-33805, ~10,300 games, 2-8 seats, plain / concede / persons with fuzz / the unseated dealt in: **0 panics, 0 stalls, 0 action caps**; undecided: five draws (Descent into Avernus, a Polyraptor loop, a Themberchaud copy now held back) and two board caps (Old Gnawbone minting past a thousand Treasures in one combat, legal). ⚠ Two engine builds at once run out of memory here. Next seed: claim past 33839. (The two-hundred-twelfth's: ENGINE_BACKLOG.)
 
 ### The Commander NEXT's line 3ξ′ as `01WRuXc44T` (two-hundred-seventeenth) found it (moved verbatim, 2026-12-24)
 

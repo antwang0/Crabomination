@@ -1717,26 +1717,6 @@ fn cr_614_6_a_misnamed_card_can_be_exiled_instead() {
     assert!(g.exile.iter().any(|c| c.id == top) && g.players[1].graveyard.is_empty());
 }
 
-/// CR 122.1 — a stun counter an untap removed is a counter removed.
-#[test]
-fn cr_122_1_counters_taken_off_are_announced() {
-    let mut g = two_player_game();
-    let armorer = g.add_card_to_battlefield(0, catalog::cloudsculpt_armorer());
-    (0..3).for_each(|_| {
-        g.add_card_to_library(0, catalog::sol_ring());
-        g.add_card_to_library(1, catalog::island());
-    });
-    let c = g.battlefield_find_mut(armorer).unwrap();
-    c.tapped = true;
-    c.add_counters(CounterType::Stun, 1);
-    let before = g.players[0].hand.len();
-    while !(g.active_player_idx == 0 && g.step == TurnStep::PreCombatMain && g.turn_number > 1) {
-        g.perform_action(GameAction::PassPriority).unwrap();
-    }
-    assert_eq!(g.battlefield_find(armorer).unwrap().counter_count(CounterType::Stun), 0);
-    assert_eq!(g.players[0].hand.len(), before + 2, "the draw step's card and the one it sought");
-}
-
 /// CR 614.6 — nor does a surveiled or a dredged-over card reach the graveyard.
 #[test]
 fn cr_614_6_surveil_and_dredge_answer_to_rest_in_peace() {

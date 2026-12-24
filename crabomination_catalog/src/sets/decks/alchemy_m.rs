@@ -6,7 +6,7 @@ use super::alchemy_h::loyalty;
 use super::alchemy_h::prepares;
 use super::alchemy_kit::*;
 use super::cmdr_kit::{
-    act, arc, card, creature, discards, dmg, each, filtered, gain, grant_eot, how_many, kind, lose, may,
+    act, arc, card, creature, discards, dmg, each, filtered, gain, grant_eot, how_many, kind, lose,
     mint, n, named, on, on_self, player, pump, put, sac_act, seq, shed, stat, subject, tap_act, target_player, tgt,
     theirs, to_hand, token, up_to, upkeep, when, you_cast, yours,
 };
@@ -137,40 +137,6 @@ pub fn blighted_nightmare() -> CardDefinition {
     }
 }
 
-/// By Elspeth's Command — {2}{W} Enchantment. Your combat, one not chosen last combat: a Soldier, or a Soldier card in hand,
-/// perpetually gets +1/+1 and flying, or vigilance; or a 1/1 Soldier artifact creature.
-pub fn by_elspeths_command() -> CardDefinition {
-    let soldier = || kind(C::Soldier);
-    let rally = |k| Perpetual { pump: Some((n(1), n(1))), keywords: vec![k], ..Default::default() };
-    let recruit = TokenDefinition {
-        card_types: vec![CardType::Artifact, CardType::Creature],
-        ..token("Soldier", 1, 1, vec![], vec![C::Soldier])
-    };
-    let modes = vec![
-        up_to(1, R::Permanent.and(soldier()), perpetually(Selector::Target(0), rally(Keyword::Flying))),
-        choose_in_hand(soldier(), |it| perpetually(it, rally(Keyword::Vigilance))),
-        mint(n(1), recruit),
-    ];
-    CardDefinition {
-        triggered_abilities: vec![begin_combat(Effect::ChooseModeNotLastCombat { modes })],
-        ..card("By Elspeth's Command", cost(&[generic(2), w()]), CardType::Enchantment, Effect::Noop)
-    }
-}
-
-/// Yotian Courier — {U}{R} 2/2 flier. Attacks, one not chosen last combat: a tapped Powerstone, or a nonland card of mana
-/// value equal to your Powerstones.
-pub fn yotian_courier() -> CardDefinition {
-    let stone = TokenDefinition { tapped: true, ..crabomination_base::tokens::powerstone_token() };
-    let stones = how_many(yours(R::HasArtifactSubtype(ArtifactSubtype::Powerstone)));
-    CardDefinition {
-        keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_attack(Effect::ChooseModeNotLastCombat {
-            modes: vec![mint(n(1), stone), seek_mv(R::Nonland, stones)],
-        })],
-        ..creature("Yotian Courier", cost(&[u(), r()]), vec![C::Human, C::Artificer], 2, 2)
-    }
-}
-
 /// Captain Eberhart — {1}{W} 1/2 double strike. Cards you drew this turn cost {1} less to cast; cards your opponents drew
 /// this turn cost them {1} more.
 pub fn captain_eberhart() -> CardDefinition {
@@ -217,20 +183,6 @@ pub fn chittering_illuminator() -> CardDefinition {
             ),
         ],
         ..creature("Chittering Illuminator", cost(&[g(), g()]), vec![C::Squirrel, C::Glimmer], 2, 2)
-    }
-}
-
-/// Cloudsculpt Armorer — {3}{U} 3/3. Enters: a shield counter on an artifact or creature. Counters are removed from a
-/// permanent of yours: seek a nonland card.
-pub fn cloudsculpt_armorer() -> CardDefinition {
-    let polish = once_per_batch(on(
-        EventKind::Performed(KeywordAct::CountersRemoved),
-        EventScope::YourControl,
-        seek(R::Nonland),
-    ));
-    CardDefinition {
-        triggered_abilities: vec![etb(put(tgt(R::Artifact.or(R::Creature)), CounterType::Shield, 1)), polish],
-        ..creature("Cloudsculpt Armorer", cost(&[generic(3), u()]), vec![C::Jellyfish, C::Artificer], 3, 3)
     }
 }
 
@@ -1276,24 +1228,6 @@ pub fn tasha_unholy_archmage() -> CardDefinition {
             loyalty(-2, target_player(R::OpponentPlayer, gift)),
             loyalty(-6, target_player(R::OpponentPlayer, summon)),
         ],
-    )
-}
-
-/// Tawnos Endures — {W} Instant. Exile a creature; each of its owner's upkeeps in exile it perpetually gets +1/+1, then may
-/// return.
-pub fn tawnos_endures() -> CardDefinition {
-    let endure = while_exiled(upkeep(seq(vec![
-        perpetual_pump(Selector::This, 1, 1),
-        may("Put it onto the battlefield?", Effect::Move { what: Selector::This, to: onto_yours() }),
-    ])));
-    card(
-        "Tawnos Endures",
-        cost(&[w()]),
-        CardType::Instant,
-        if_moved(
-            Effect::Move { what: tgt(R::Creature), to: ZoneDest::Exile },
-            perpetual_trigger(Selector::LastMoved, endure),
-        ),
     )
 }
 

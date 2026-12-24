@@ -33,6 +33,7 @@ REVIEWED = [
     ("stack.rs", "current - max"),                     # CR 122.4 max-counters SBA (printed kind)
     ("stack.rs", "remove_counters(kind, n)"),          # Freyalise's Winds' wind counters (printed kind)
     ("stack.rs", "remove_counters(*kind, 1) == 0"),    # Bewitching Leechcraft's +1/+1 counter (printed kind)
+    ("stack.rs", "remove_counters(crate::card::CounterType::Stun, 1)"),  # `stun_shed`: its callers ask
     ("stack.rs", "counters.clear()"),                  # zone changes: the object left the battlefield
     ("exile_return.rs", "counters.clear()"),           # a returning exiled card
     ("effects/movement.rs", "counters.clear()"),       # a zone change

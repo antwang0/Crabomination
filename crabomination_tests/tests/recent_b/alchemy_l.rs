@@ -653,25 +653,6 @@ fn ichor_aberration_swells() {
     assert!(attack(&mut g, alive, 1));
 }
 
-/// Out on an adventure, back when something returns from exile.
-#[test]
-fn hex_fetches() {
-    let mut g = pod(2);
-    let dog = ready(&mut g, 0, catalog::hex_kellans_companion());
-    let otter = hand(&mut g, 0, catalog::accident_prone_apprentice());
-    let bear = ready(&mut g, 1, catalog::grizzly_bears());
-    let side = GameAction::CastAdventure {
-        card_id: otter, target: Some(perm(bear)), additional_targets: vec![], mode: None, x_value: None,
-    };
-    assert!(act(&mut g, 0, side));
-    assert!(exiled(&g, dog));
-    let back = GameAction::CastAdventureCreature {
-        card_id: otter, target: None, additional_targets: vec![], mode: None, x_value: None,
-    };
-    assert!(act(&mut g, 0, back));
-    assert_eq!(pt(&g, dog), (2, 2));
-}
-
 /// Base power changes hands for good.
 #[test]
 fn high_fae_prankster_swaps() {

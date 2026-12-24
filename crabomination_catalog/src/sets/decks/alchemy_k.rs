@@ -1,15 +1,14 @@
 //! Magic: The Gathering Arena's own cards, the last of them, A to G. Tests in
 //! `tests/recent_b/alchemy_k.rs`.
 
-use super::alchemy_books as books;
 use super::alchemy_kit::*;
 use super::cmdr_kit::{
-    act, arc, card, creature, dmg, each, end_step, etb_if, filtered, grant_eot, how_many, kind, may, mint, n, named,
-    not, on, on_self, put, sac_act, seq, shed, stat, subject, tap_act, target_player, tgt, theirs, to_hand, token, up_to,
-    upkeep, when, you_cast, yours,
+    act, arc, card, creature, dmg, each, end_step, etb_if, filtered, grant_eot, how_many, kind, may, n, named,
+    not, on, on_self, put, sac_act, seq, stat, subject, tap_act, target_player, tgt, theirs, to_hand, token, up_to,
+    upkeep, when, yours,
 };
 use crate::card::{
-    ActivatedAbility, AdditionalCastCost, Adventure, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CaseData,
+    ActivatedAbility, AdditionalCastCost, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CaseData,
     CounterType, CreatureType as C, EnchantmentSubtype, EventKind, EventScope, Gift, Keyword, LandType, Predicate,
     Prototype, RoomDoor, RoomDoors, SelectionRequirement as R, StationBand, Subtypes, TokenDefinition,
     WardCost, Zone,
@@ -47,74 +46,6 @@ pub fn absorb_energy() -> CardDefinition {
             perpetual_discount(in_hand(R::SharesCardTypeWithTarget), 1),
         ]),
     )
-}
-
-/// Accident-Prone Apprentice // Amphibian Accident — {1}{R} 1/1. Your noncreature spells grow it for good, in exile too.
-/// {1}{U} Instant — Adventure: a creature is a plain blue 1/1 Frog this turn.
-pub fn accident_prone_apprentice() -> CardDefinition {
-    let what = || tgt(R::Creature);
-    let duration = Duration::EndOfTurn;
-    let accident = seq(vec![
-        Effect::LoseAllAbilities { what: what(), duration },
-        Effect::BecomeColor { what: what(), colors: vec![Color::Blue], duration, additive: false },
-        Effect::BecomeCreatureType { what: what(), creature_types: vec![C::Frog], duration },
-        Effect::SetBasePT { what: what(), power: n(1), toughness: n(1), duration },
-    ]);
-    CardDefinition {
-        triggered_abilities: in_exile_too(you_cast(R::Noncreature, perpetual_pump(Selector::This, 1, 1))),
-        adventure: Some(Box::new(Adventure {
-            name: "Amphibian Accident",
-            cost: cost(&[generic(1), u()]),
-            card_types: vec![CardType::Instant],
-            effect: accident,
-        })),
-        ..creature("Accident-Prone Apprentice", cost(&[generic(1), r()]), vec![C::Otter, C::Wizard], 1, 1)
-    }
-}
-
-/// Albiorix, Goose Tyrant // Wild Goose Chase — {1}{G}{U} 3/3 flying, trample, ward {1}. Your sacrificed tokens grow it for
-/// good, in exile too. {G}{U} Instant — Adventure: draw two, discard two, a Food.
-pub fn albiorix_goose_tyrant() -> CardDefinition {
-    let feast = filtered(
-        on(EventKind::PermanentSacrificed, EventScope::YourControl, perpetual_pump(Selector::This, 1, 1)),
-        subject(R::IsToken),
-    );
-    CardDefinition {
-        keywords: vec![Keyword::Flying, Keyword::Trample, Keyword::Ward(WardCost::generic(1))],
-        triggered_abilities: in_exile_too(feast),
-        adventure: Some(Box::new(Adventure {
-            name: "Wild Goose Chase",
-            cost: cost(&[g(), u()]),
-            card_types: vec![CardType::Instant],
-            effect: seq(vec![
-                draw_n(2),
-                super::cmdr_kit::discards(Selector::You, 2, false),
-                mint(n(1), crabomination_base::tokens::food_token()),
-            ]),
-        })),
-        ..legend(creature("Albiorix, Goose Tyrant", cost(&[generic(1), g(), u()]), vec![C::Bird], 3, 3))
-    }
-}
-
-/// Steady Tortoise // Harried Dash — {4}{G} 3/3 ward {2}. You attack: it grows for good, in exile too. {R} Sorcery —
-/// Adventure: a 1/1 Rabbit with haste.
-pub fn steady_tortoise() -> CardDefinition {
-    let rabbit = token("Rabbit", 1, 1, vec![Color::White], vec![C::Rabbit]);
-    CardDefinition {
-        keywords: vec![Keyword::Ward(WardCost::generic(2))],
-        triggered_abilities: in_exile_too(on(
-            EventKind::YouAttack,
-            EventScope::YourControl,
-            perpetual_pump(Selector::This, 1, 1),
-        )),
-        adventure: Some(Box::new(Adventure {
-            name: "Harried Dash",
-            cost: cost(&[r()]),
-            card_types: vec![CardType::Sorcery],
-            effect: seq(vec![mint(n(1), rabbit), grant_eot(Selector::LastCreatedTokens, Keyword::Haste)]),
-        })),
-        ..creature("Steady Tortoise", cost(&[generic(4), g()]), vec![C::Turtle], 3, 3)
-    }
 }
 
 /// Advanced Floral Invocations — {B/G} Class. Landfall: mill two. 2: landfall, creature cards in your graveyard
@@ -615,34 +546,6 @@ pub fn solitary_study_endless_corridor() -> CardDefinition {
             ..Default::default()
         },
     )
-}
-
-/// Darigaaz, Shivan Champion — {2}{B}{R}{G} 5/5 flier. Your end step: a random Dragon from its spellbook, exiled face down
-/// with three egg counters; each upkeep takes one, and it hatches.
-pub fn darigaaz_shivan_champion() -> CardDefinition {
-    let egg = || Predicate::SourceHasCountersAtLeast { counter: CounterType::Egg, n: 1 };
-    let hatch = while_exiled(upkeep(seq(vec![
-        shed(Selector::This, CounterType::Egg, 1),
-        when(not(egg()), Effect::Move { what: Selector::This, to: onto_battlefield(false) }),
-    ])));
-    let lay = seq(vec![
-        Effect::ExileFaceDown {
-            body: Box::new(conjures(Conjured::RandomFrom(book(books::DARIGAAZ)), n(1), ZoneDest::Exile)),
-        },
-        put(Selector::LastMoved, CounterType::Egg, 3),
-        perpetual_trigger(Selector::LastMoved, hatch),
-    ]);
-    CardDefinition {
-        keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![end_step(lay)],
-        ..legend(creature(
-            "Darigaaz, Shivan Champion",
-            cost(&[generic(2), b(), r(), g()]),
-            vec![C::Dragon],
-            5,
-            5,
-        ))
-    }
 }
 
 /// Dragonsoul Prodigy — {2}{R} 2/2. Your first Omen spell each turn: a duplicate of the card onto the battlefield with

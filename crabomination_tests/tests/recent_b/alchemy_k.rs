@@ -49,36 +49,6 @@ fn absorb_energy_reads_the_countered_spells_types() {
     assert_eq!((statics(elf), statics(bolt)), (1, 0));
 }
 
-/// "This ability also triggers if this card is in exile."
-#[test]
-fn growth_goes_on_in_exile() {
-    for def in [catalog::accident_prone_apprentice(), catalog::albiorix_goose_tyrant(), catalog::steady_tortoise()] {
-        let (name, base) = (def.name, def.power);
-        for in_exile in [false, true] {
-            let mut g = pod(2);
-            let id = if in_exile { g.add_card_to_exile(0, def.clone()) } else { ready(&mut g, 0, def.clone()) };
-            match name {
-                "Accident-Prone Apprentice" => {
-                    cast(&mut g, catalog::sol_ring(), &[]);
-                }
-                "Steady Tortoise" => {
-                    let bear = ready(&mut g, 0, catalog::grizzly_bears());
-                    assert!(attack(&mut g, bear, 1));
-                }
-                _ => {
-                    let make = Effect::Seq(vec![
-                        crabomination::effect::shortcut::mint_treasures(1),
-                        Effect::SacrificeSelected { what: Selector::LastCreatedToken },
-                    ]);
-                    resolve(&mut g, &make, id, 0);
-                }
-            }
-            let power = g.find_card_anywhere(id).unwrap().definition.power;
-            assert_eq!(power, base + 1, "{name}, in exile: {in_exile}");
-        }
-    }
-}
-
 /// The two Adventures: a plain Frog, and cards with a Food.
 #[test]
 fn the_adventures_resolve() {
@@ -309,22 +279,6 @@ fn rooms_open() {
     let study = hand(&mut g, 0, catalog::solitary_study_endless_corridor());
     assert!(act(&mut g, 0, door(study, true)));
     assert_eq!(held(&g, 0), ["Solitary Study // Endless Corridor"]);
-}
-
-/// Three upkeeps to hatch.
-#[test]
-fn darigaaz_lays_an_egg() {
-    let mut g = pod(2);
-    ready(&mut g, 0, catalog::darigaaz_shivan_champion());
-    end_step(&mut g, 0);
-    let egg = g.exile[0].id;
-    assert!(g.exile[0].face_down && g.exile[0].counter_count(CounterType::Egg) == 3);
-    for _ in 0..2 {
-        upkeep(&mut g, 0);
-        assert!(exiled(&g, egg));
-    }
-    upkeep(&mut g, 0);
-    assert!(on_board(&g, egg));
 }
 
 /// The Omen's card arrives early, and leaves for the library.

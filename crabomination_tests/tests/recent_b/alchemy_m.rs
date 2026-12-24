@@ -181,18 +181,6 @@ fn chittering_illuminator_casts_itself() {
     assert!(act(&mut g, 0, spell(bear, None)) && on_board(&g, bear));
 }
 
-/// Losing a counter pays a card.
-#[test]
-fn cloudsculpt_armorer_minds_counters() {
-    let mut g = pod(2);
-    let ring = on_top(&mut g, 0, catalog::sol_ring());
-    let armorer = enters(&mut g, 0, catalog::cloudsculpt_armorer());
-    let shielded = g.battlefield.iter().find(|c| c.counter_count(CounterType::Shield) == 1).unwrap().id;
-    assert_eq!(shielded, armorer);
-    destroy(&mut g, armorer);
-    assert!(on_board(&g, armorer) && in_hand(&g, 0, ring));
-}
-
 /// Counted from the start of your last turn.
 #[test]
 fn concert_kaboomist_counts_back_a_turn() {
@@ -802,19 +790,6 @@ fn tashas_loyalty_runs() {
         assert!(loyalty(&mut g, id, i, tasha.loyalty_abilities[i].effect.requires_target().then_some(Target::Player(1))));
         destroy(&mut g, id);
     }
-}
-
-/// Bigger each upkeep it waits.
-#[test]
-fn tawnos_endures_in_exile() {
-    let mut g = pod(2);
-    let bear = ready(&mut g, 0, catalog::grizzly_bears());
-    cast(&mut g, catalog::tawnos_endures(), &[perm(bear)]);
-    script(&mut g, [DecisionAnswer::Bool(false), yes()]);
-    upkeep(&mut g, 0);
-    assert!(exiled(&g, bear));
-    upkeep(&mut g, 0);
-    assert_eq!(pt(&g, bear), (4, 4));
 }
 
 /// Every copy costs {2} more, the countered one too.

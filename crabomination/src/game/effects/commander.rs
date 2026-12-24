@@ -370,7 +370,7 @@ impl GameState {
         kind.from_exile = self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
             || self.exile.iter().any(|c| c.id == card.id);
         kind.not_owned = card.owner != seat;
-        kind.not_from_starting_deck = card.is_token || self.from_outside_deck(card, seat);
+        kind.not_from_starting_deck = card.is_token || self.is_from_outside_deck(card, seat);
         kind.commander = self
             .players
             .get(seat)
