@@ -1068,6 +1068,7 @@ impl Effect {
             | Effect::ChooseModesByPoints { modes, .. }
             | Effect::ChooseUnchosenMode { modes, .. }
             | Effect::ChooseUnchosenModeThisTurn { modes }
+            | Effect::ChooseModeUnlikeLast { modes }
             | Effect::EscalatingThisTurn { modes, .. } => {
                 for e in modes {
                     f(e);
@@ -2254,7 +2255,8 @@ impl Effect {
             | Effect::ChooseModesCast { .. }
             | Effect::ChooseModesByPoints { .. }
             | Effect::ChooseUnchosenMode { .. }
-            | Effect::ChooseUnchosenModeThisTurn { .. } => false,
+            | Effect::ChooseUnchosenModeThisTurn { .. }
+            | Effect::ChooseModeUnlikeLast { .. } => false,
             Effect::MayDoBy { who, body, .. } => {
                 player_has_target(who) || body.requires_target()
             }
@@ -6160,7 +6162,8 @@ impl Effect {
                         .or_else(|| eff_find(otherwise, slot, mode, kicked))
                 }
                 Effect::ChooseUnchosenMode { modes }
-                | Effect::ChooseUnchosenModeThisTurn { modes } => {
+                | Effect::ChooseUnchosenModeThisTurn { modes }
+                | Effect::ChooseModeUnlikeLast { modes } => {
                     modes.iter().find_map(|m| eff_find(m, slot, None, kicked))
                 }
                 Effect::AnteTopOfLibrary { then, else_, .. } => then

@@ -2920,6 +2920,7 @@ impl GameState {
             let listens = |t: &crate::card::TriggeredAbility, ctrl: usize| {
                 t.event.kind == EventKind::YouAttack
                     && !t.event.scope.from_graveyard()
+                    && t.event.zone != crate::effect::TriggerZone::WhileExiled
                     && (ctrl == ap
                         || t.event.scope == crate::effect::EventScope::AnyPlayer
                         || (t.event.scope == crate::effect::EventScope::OpponentControl && !self.same_team(ctrl, ap)))
@@ -2960,6 +2961,18 @@ impl GameState {
                     for t in &c.definition.triggered_abilities {
                         if t.event.kind == EventKind::YouAttack && t.event.scope.from_graveyard() {
                             you_attack.push((c.id, c.owner, t.effect.clone(), t.event.filter.clone(), None));
+                        }
+                    }
+                }
+            }
+            // CR 113.6 — and from exile (Steady Tortoise).
+            if self.exile.has_exile_trigger() {
+                for c in self.exile.iter().filter(|c| c.owner == ap) {
+                    for t in &c.definition.triggered_abilities {
+                        if t.event.kind == EventKind::YouAttack
+                            && t.event.zone == crate::effect::TriggerZone::WhileExiled
+                        {
+                            you_attack.push((c.id, ap, t.effect.clone(), t.event.filter.clone(), None));
                         }
                     }
                 }
@@ -5371,7 +5384,7 @@ impl GameState {
                         events,
                     ) as i32;
                     // CR 122.1c — a shield counter prevents it (and goes).
-                    let dealt = if dealt > 0 && self.consume_shield_counter(blocker_id, Some(atk.id), true) { 0 } else { dealt };
+                    let dealt = if dealt > 0 && self.consume_shield_counter(blocker_id, Some(atk.id), true, events) { 0 } else { dealt };
                     // Ironscale Hydra replaces the damage with a +1/+1 counter
                     // (and so the attacker's lifelink scales off 0).
                     let dealt =
@@ -5588,7 +5601,7 @@ impl GameState {
                             events,
                         );
                         // CR 122.1c — a shield counter prevents it (and goes).
-                        let dmg = if dmg > 0 && self.consume_shield_counter(atk.id, Some(bid), true) { 0 } else { dmg };
+                        let dmg = if dmg > 0 && self.consume_shield_counter(atk.id, Some(bid), true, events) { 0 } else { dmg };
                         // Ironscale Hydra replaces the blocker's strike-back
                         // with a +1/+1 counter (blocker's lifelink sees 0).
                         let dmg = self
@@ -6452,14 +6465,14 @@ impl GameState {
                 }
                 let dealt = self.apply_combat_prevention_shields(EntityRef::Permanent(pw), amount, source, events);
                 // CR 122.1c — a shield counter prevents it (and goes).
-                if dealt > 0 && self.consume_shield_counter(pw, source, true) { 0 } else { dealt }
+                if dealt > 0 && self.consume_shield_counter(pw, source, true, events) { 0 } else { dealt }
             }
             AttackTarget::Battle(b) => {
                 if self.combat_damage_prevented_to_self(b) {
                     return 0;
                 }
                 let dealt = self.apply_combat_prevention_shields(EntityRef::Permanent(b), amount, source, events);
-                if dealt > 0 && self.consume_shield_counter(b, source, true) { 0 } else { dealt }
+                if dealt > 0 && self.consume_shield_counter(b, source, true, events) { 0 } else { dealt }
             }
         }
     }

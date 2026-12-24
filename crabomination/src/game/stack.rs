@@ -173,6 +173,12 @@ pub enum CleanupOutcome {
     TurnOver,
 }
 
+/// CR 122.1d — one stun counter comes off in place of the untap.
+fn stun_shed(card: &mut crate::card::CardInstance) -> GameEvent {
+    card.remove_counters(crate::card::CounterType::Stun, 1);
+    GameEvent::CounterRemoved { card_id: card.id, counter_type: crate::card::CounterType::Stun, count: 1 }
+}
+
 impl GameState {
     /// CR 700.2b — "The controller of a modal triggered ability chooses
     /// the mode(s) as part of putting that ability on the stack."
@@ -853,14 +859,19 @@ impl GameState {
                     .filter(|c| team.has(c.controller) && c.tapped && self.cant_become_untapped(c.id))
                     .map(|c| c.id)
                     .collect();
+                let mut untap_events = Vec::new();
                 for c in self.battlefield.iter_mut().filter(|c| team.has(c.controller) && c.tapped && !stuck.contains(&c.id)) {
                     if c.counter_count(crate::card::CounterType::Stun) > 0 {
                         if !stun_stays {
-                            c.remove_counters(crate::card::CounterType::Stun, 1);
+                            untap_events.push(stun_shed(c));
                         }
                     } else {
                         c.tapped = false;
+                        untap_events.push(GameEvent::PermanentUntapped { card_id: c.id });
                     }
+                }
+                if !untap_events.is_empty() {
+                    self.dispatch_triggers_for_events(&untap_events);
                 }
                 let mut upkeep_events = self.leave_untap_step(ap)?;
                 events.append(&mut upkeep_events);
@@ -4499,11 +4510,7 @@ impl GameState {
         // CR 702.108 — fire "becomes untapped" (Inspired) triggers for every
         // permanent that flipped tapped→untapped this step.
         if !untapped_now.is_empty() {
-            let events: Vec<GameEvent> = untapped_now
-                .into_iter()
-                .map(|card_id| GameEvent::PermanentUntapped { card_id })
-                .collect();
-            self.dispatch_triggers_for_events(&events);
+            self.dispatch_triggers_for_events(&untapped_now);
         }
     }
 
@@ -4517,9 +4524,9 @@ impl GameState {
         }
     }
 
-    /// CR 502.2-502.4 — phasing and untapping. Returns the permanents that
-    /// flipped tapped→untapped, for CR 702.108 Inspired.
-    fn untap_permanents(&mut self, skip_step: bool) -> Vec<crate::card::CardId> {
+    /// CR 502.2-502.4 — phasing and untapping. Returns what became untapped
+    /// (CR 702.108 Inspired) and the counters that came off instead.
+    fn untap_permanents(&mut self, skip_step: bool) -> Vec<GameEvent> {
         // CR 502.1 — phasing happens first, as a turn-based action.
         self.do_phasing();
         let p = self.active_player_idx;
@@ -5032,7 +5039,7 @@ impl GameState {
             .collect();
         // Track which permanents actually flip tapped→untapped so we can
         // fire CR 702.108 Inspired ("becomes untapped") triggers afterward.
-        let mut untapped_now: Vec<crate::card::CardId> = Vec::new();
+        let mut untapped_now: Vec<GameEvent> = Vec::new();
         for card in self.battlefield.iter_mut() {
             if untappers.contains(&card.controller) || filtered_untap.contains(&card.id) {
                 // Summoning sickness clears only for the *active* player at the
@@ -5125,6 +5132,7 @@ impl GameState {
                     if let Some(kind) = untap_replacing.iter().copied().find(|k| card.counter_count(*k) > 0) {
                         let n = card.counter_count(kind);
                         card.remove_counters(kind, n);
+                        untapped_now.push(GameEvent::CounterRemoved { card_id: card.id, counter_type: kind, count: n });
                         card.clear_summoning_sickness();
                         continue;
                     }
@@ -5133,6 +5141,7 @@ impl GameState {
                             card.clear_summoning_sickness();
                             continue;
                         }
+                        untapped_now.push(GameEvent::CounterRemoved { card_id: card.id, counter_type: *kind, count: 1 });
                         // CR 704.3 — a 0/0 that paid its last +1/+1 counter dies at the next check.
                         self.scratch.phased_since_sweep = true;
                     }
@@ -5153,10 +5162,10 @@ impl GameState {
                 }
                 if card.counter_count(CounterType::Stun) > 0 {
                     if !stun_locked.contains(&card.controller) {
-                        card.remove_counters(CounterType::Stun, 1);
+                        untapped_now.push(stun_shed(card));
                     }
                 } else if card.tapped {
-                    untapped_now.push(card.id);
+                    untapped_now.push(GameEvent::PermanentUntapped { card_id: card.id });
                     card.tapped = false;
                 }
                 if active {
@@ -5205,10 +5214,10 @@ impl GameState {
                 }
                 if card.counter_count(CounterType::Stun) > 0 {
                     if !stun_locked.contains(&card.controller) {
-                        card.remove_counters(CounterType::Stun, 1);
+                        untapped_now.push(stun_shed(card));
                     }
                 } else if card.tapped {
-                    untapped_now.push(card.id);
+                    untapped_now.push(GameEvent::PermanentUntapped { card_id: card.id });
                     card.tapped = false;
                 }
             }
@@ -5235,11 +5244,11 @@ impl GameState {
             if let Some(card) = self.battlefield_find_mut(host) {
                 if card.counter_count(CounterType::Stun) > 0 {
                     if !stun_locked.contains(&card.controller) {
-                        card.remove_counters(CounterType::Stun, 1);
+                        untapped_now.push(stun_shed(card));
                     }
                 } else if card.tapped {
                     card.tapped = false;
-                    untapped_now.push(host);
+                    untapped_now.push(GameEvent::PermanentUntapped { card_id: host });
                 }
             }
         }
@@ -8691,7 +8700,7 @@ impl GameState {
                     computed.iter().find(|cp| cp.id == id).map_or_else(|| c.toughness(), |cp| cp.toughness) <= 0
                 })
             };
-            dead.retain(|&id| lethal_toughness(self, id) || !self.shed_counters_instead_of_destroyed(id));
+            dead.retain(|&id| lethal_toughness(self, id) || !self.shed_counters_instead_of_destroyed(id, events));
         }
         self.death_governors_last(&mut dead, |&id| Some(id));
         // This sweep is an event of its own (CR 704.3).
@@ -8722,7 +8731,7 @@ impl GameState {
                 self.apply_regeneration(id, events);
                 continue;
             }
-            if !dies_by_lethal_toughness && self.shed_counters_instead_of_destroyed(id) {
+            if !dies_by_lethal_toughness && self.shed_counters_instead_of_destroyed(id, events) {
                 continue;
             }
             // CR 702.89 — umbra armor replaces destruction (not the

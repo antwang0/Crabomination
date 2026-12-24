@@ -97,6 +97,7 @@ pub(super) fn has_mode_choice(e: &Effect) -> bool {
             | Effect::ChooseModesByPoints { .. }
             | Effect::ChooseUnchosenMode { .. }
             | Effect::ChooseUnchosenModeThisTurn { .. }
+            | Effect::ChooseModeUnlikeLast { .. }
             | Effect::ChooseOneAmong { .. }
             | Effect::ChooseSomeAmong { .. }
             | Effect::ChoosePerManaValue { .. }

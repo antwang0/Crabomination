@@ -706,6 +706,15 @@ static ALCHEMY: &[Factory] = &[
     super::decks::semblance_scanner,
     super::decks::effluence_devourer,
     super::decks::saint_elenda,
+    super::decks::accident_prone_apprentice,
+    super::decks::albiorix_goose_tyrant,
+    super::decks::steady_tortoise,
+    super::decks::hex_kellans_companion,
+    super::decks::darigaaz_shivan_champion,
+    super::decks::tawnos_endures,
+    super::decks::by_elspeths_command,
+    super::decks::yotian_courier,
+    super::decks::cloudsculpt_armorer,
 ];
 static ANTE: &[Factory] = &[
     super::ante::contract_from_below,

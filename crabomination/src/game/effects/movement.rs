@@ -715,7 +715,13 @@ impl GameState {
     /// the damage is prevented. CR 615.12 — unpreventable damage from `source`
     /// is dealt and the counter still goes (SNC ruling). Shared by the
     /// noncombat funnel and every combat damage leg.
-    pub(crate) fn consume_shield_counter(&mut self, cid: CardId, source: Option<CardId>, combat: bool) -> bool {
+    pub(crate) fn consume_shield_counter(
+        &mut self,
+        cid: CardId,
+        source: Option<CardId>,
+        combat: bool,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
         // Read first: a `_mut` find can unshare the card's data (CoW).
         if self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
             return false;
@@ -726,6 +732,7 @@ impl GameState {
         if c.counter_count(CounterType::Shield) == 0 {
             c.counters.remove(&CounterType::Shield);
         }
+        events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Shield, count: 1 });
         !self.damage_is_unpreventable_now_for(source, combat)
     }
 
@@ -2500,7 +2507,7 @@ impl GameState {
                 // CR 122.1c — Shield counters: if damage would be dealt
                 // to this permanent, prevent that damage and remove a
                 // shield counter from it.
-                if self.consume_shield_counter(cid, source, combat) {
+                if self.consume_shield_counter(cid, source, combat, events) {
                     return;
                 }
                 // CR 120.3c — damage to a planeswalker removes that many loyalty

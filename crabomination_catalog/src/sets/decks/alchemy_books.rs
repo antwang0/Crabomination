@@ -281,3 +281,9 @@ pub(super) const THREE_PIGS: &[&str] = &[
 
 pub(super) const SAINT_ELENDA: &[&str] =
     &["Faith's Fetters", "Inspiring Cleric", "Invoke the Divine", "Ritual of Rejuvenation"];
+
+pub(super) const DARIGAAZ: &[&str] = &[
+    "Black Dragon", "Bone Dragon", "Demanding Dragon", "Immersturm Predator", "Leyline Tyrant", "Manaform Hellkite",
+    "Moonveil Regent", "Red Dragon", "Shivan Dragon", "Skarrgan Hellkite", "Skyship Stalker", "Terror of the Peaks",
+    "Thunderbreak Regent",
+];

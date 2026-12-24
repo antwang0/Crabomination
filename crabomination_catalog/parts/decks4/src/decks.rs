@@ -1692,3 +1692,6 @@ pub use alchemy_i::*;
 #[path = "../../../src/sets/decks/alchemy_j.rs"]
 mod alchemy_j;
 pub use alchemy_j::*;
+#[path = "../../../src/sets/decks/alchemy_o.rs"]
+mod alchemy_o;
+pub use alchemy_o::*;

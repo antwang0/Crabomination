@@ -5227,7 +5227,7 @@ impl GameState {
                     return false;
                 };
                 self.stack.iter().any(|si| match si {
-                    StackItem::Spell { card, caster, .. } if card.id == cid => self.from_outside_deck(card, *caster),
+                    StackItem::Spell { card, caster, .. } if card.id == cid => self.is_from_outside_deck(card, *caster),
                     _ => false,
                 })
             }

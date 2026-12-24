@@ -28,6 +28,7 @@ impl GameState {
         let (modes, per_turn) = match effect {
             Effect::ChooseUnchosenMode { modes } => (modes, false),
             Effect::ChooseUnchosenModeThisTurn { modes } => (modes, true),
+            Effect::ChooseModeUnlikeLast { modes } => (modes, false),
             _ => return Vec::new(),
         };
         // "… that hasn't been chosen this turn": the record is `[turn as 4 LE
@@ -60,11 +61,15 @@ impl GameState {
     /// Spend `pick` on `source`'s record.
     pub(crate) fn record_unchosen_mode(&mut self, effect: &Effect, source: CardId, pick: usize) {
         let per_turn = matches!(effect, Effect::ChooseUnchosenModeThisTurn { .. });
+        let last_only = matches!(effect, Effect::ChooseModeUnlikeLast { .. });
         let stamp = self.turn_number.to_le_bytes();
         if let Some(c) = self.battlefield_find_mut(source) {
             if per_turn && (c.modes_chosen.len() < 4 || c.modes_chosen[..4] != stamp) {
                 c.modes_chosen.clear();
                 c.modes_chosen.extend_from_slice(&stamp);
+            }
+            if last_only {
+                c.modes_chosen.clear();
             }
             c.modes_chosen.push(pick as u8);
         }
@@ -77,7 +82,7 @@ impl GameState {
         let StackItem::Trigger { source, controller, effect, target, additional_targets, .. } = item else {
             return;
         };
-        if !matches!(**effect, Effect::ChooseUnchosenMode { .. } | Effect::ChooseUnchosenModeThisTurn { .. })
+        if !matches!(**effect, Effect::ChooseUnchosenMode { .. } | Effect::ChooseUnchosenModeThisTurn { .. } | Effect::ChooseModeUnlikeLast { .. })
             || self.seat_prompts(*controller)
         {
             return;
@@ -87,7 +92,9 @@ impl GameState {
             return;
         }
         let modes = match &**effect {
-            Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes } => modes,
+            Effect::ChooseUnchosenMode { modes }
+            | Effect::ChooseUnchosenModeThisTurn { modes }
+            | Effect::ChooseModeUnlikeLast { modes } => modes,
             _ => return,
         };
         let mode_texts = if crate::game::prompt_text() {
@@ -112,7 +119,9 @@ impl GameState {
     /// A prompting seat's queued unchosen-mode trigger: the menu's mode texts
     /// when it has a choice to ask, after settling a one-mode menu in place.
     pub(super) fn unchosen_trigger_ask(&mut self, pending: &mut PendingTriggerPush) -> Option<Vec<String>> {
-        let (Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes }) = &pending.effect
+        let (Effect::ChooseUnchosenMode { modes }
+        | Effect::ChooseUnchosenModeThisTurn { modes }
+        | Effect::ChooseModeUnlikeLast { modes }) = &pending.effect
         else {
             return None;
         };
@@ -135,7 +144,9 @@ impl GameState {
     pub(super) fn settle_unchosen_trigger(&mut self, pending: &mut PendingTriggerPush, idx: usize) {
         let menu = self.unchosen_mode_menu(&pending.effect, pending.controller, pending.source);
         let Some(&(pick, _)) = menu.get(idx.min(menu.len().saturating_sub(1))) else { return };
-        let (Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes }) = &pending.effect
+        let (Effect::ChooseUnchosenMode { modes }
+        | Effect::ChooseUnchosenModeThisTurn { modes }
+        | Effect::ChooseModeUnlikeLast { modes }) = &pending.effect
         else {
             return;
         };

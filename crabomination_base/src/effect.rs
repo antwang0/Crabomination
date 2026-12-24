@@ -3816,6 +3816,9 @@ pub enum KeywordAct {
     Conjured,
     /// The actor sought one or more cards (Vexyr); the amount is how many.
     Sought,
+    /// Counters of any kind were removed from a permanent; it is the subject
+    /// (Cloudsculpt Armorer).
+    CountersRemoved,
     /// A card specialized (`Effect::Specialize`), wherever it was; it is the
     /// subject. Heard in the graveyard too.
     Specialized,
@@ -4768,6 +4771,9 @@ pub enum Effect {
     /// Judgment): `CardInstance.modes_chosen` carries a four-byte turn header,
     /// and a stale header clears the list on the next resolution.
     ChooseUnchosenModeThisTurn { modes: Vec<Effect> },
+    /// "Choose one that wasn't chosen during your last combat" (Yotian Courier):
+    /// the source's last pick alone is off the menu.
+    ChooseModeUnlikeLast { modes: Vec<Effect> },
     /// "You may [body]": asks `ctx.controller` yes/no via
     /// `Decision::OptionalTrigger` (showing `description`) and runs `body` on
     /// `Bool(true)`. For a mana cost see `Effect::MayPay`.

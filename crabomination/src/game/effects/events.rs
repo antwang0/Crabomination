@@ -135,7 +135,10 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         // CR 122.1b — a keyword counter is a counter.
         E::KeywordCounterAdded { .. } => bits!(K::AnyCounterAdded),
         E::CounterRemoved { .. } => {
-            bits!(K::CounterRemoved(crate::card::CounterType::PlusOnePlusOne))
+            bits!(
+                K::CounterRemoved(crate::card::CounterType::PlusOnePlusOne),
+                K::Performed(crate::effect::KeywordAct::CountersRemoved)
+            )
         }
         E::AbilityActivated { mana: false, .. } => bits!(
             K::AbilityActivated,
@@ -342,6 +345,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::Sought, GameEvent::Sought { .. }) => true,
         (A::Specialized, GameEvent::Specialized { .. }) => true,
+        (A::CountersRemoved, GameEvent::CounterRemoved { .. }) => true,
         (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,
         (A::Conjured, GameEvent::Conjured { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
@@ -2489,6 +2493,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::Sought),
             K::Performed(crate::effect::KeywordAct::Specialized),
+            K::Performed(crate::effect::KeywordAct::CountersRemoved),
             K::Performed(crate::effect::KeywordAct::SpecializedFromGraveyard),
             K::Performed(crate::effect::KeywordAct::Conjured),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),

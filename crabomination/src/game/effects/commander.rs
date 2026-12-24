@@ -1231,7 +1231,8 @@ pub(crate) fn effect_is_modal(effect: &crate::effect::Effect) -> bool {
         | E::ChooseModesByPoints { .. }
         | E::ChooseN { .. }
         | E::ChooseUnchosenMode { .. }
-        | E::ChooseUnchosenModeThisTurn { .. } => true,
+        | E::ChooseUnchosenModeThisTurn { .. }
+        | E::ChooseModeUnlikeLast { .. } => true,
         E::Seq(steps) => steps.iter().any(effect_is_modal),
         _ => false,
     }

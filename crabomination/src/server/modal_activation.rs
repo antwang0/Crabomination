@@ -19,7 +19,8 @@ pub(super) fn mode_variants<'a>(
 ) -> Vec<(Option<usize>, &'a Effect)> {
     match effect {
         Effect::ChooseMode(ms) if ms.len() > 1 => ms.iter().enumerate().map(|(i, m)| (Some(i), m)).collect(),
-        Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes } => state
+        Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes }
+        | Effect::ChooseModeUnlikeLast { modes } => state
             .unchosen_mode_menu(effect, seat, source)
             .into_iter()
             .map(|(i, _)| (Some(i), &modes[i]))
