@@ -4763,6 +4763,7 @@ pub fn in_the_presence_of_ages() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::LookPickToHand(Box::new(LookPick {
+                    optional: true,
             who: PlayerRef::You,
             count: Value::Const(4),
             rest_to_graveyard: true,

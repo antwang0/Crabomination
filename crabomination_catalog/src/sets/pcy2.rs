@@ -598,6 +598,7 @@ pub fn latullas_orders() -> CardDefinition {
         "Latulla's Orders",
         cost(&[generic(1), r()]),
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::MayDo {

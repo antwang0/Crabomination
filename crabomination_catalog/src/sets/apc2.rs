@@ -720,7 +720,7 @@ pub fn squees_revenge() -> CardDefinition {
         "Squee's Revenge",
         cost(&[generic(1), u(), r()]),
         Effect::FlipCoinsChooseCount {
-            max: 5,
+            max: 20,
             per_win: Box::new(Effect::Noop),
             per_loss: Box::new(Effect::Noop),
             all_won: Box::new(Effect::Draw {

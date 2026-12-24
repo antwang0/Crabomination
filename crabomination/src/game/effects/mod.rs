@@ -43515,6 +43515,15 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::NextCombatDamageThisTurn { what, doubled } => {
+                for ent in self.resolve_selector(what, ctx) {
+                    if let Some(id) = ent.as_permanent_id() {
+                        self.turn.next_combat_damage.push((id, *doubled));
+                    }
+                }
+                Ok(())
+            }
+
             Effect::CoinFlipDoubleOrPreventNextDamage { what } => {
                 // Desperate Gambit — one flip decides whether the chosen
                 // source's next damage this turn doubles or is prevented.

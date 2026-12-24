@@ -281,7 +281,8 @@ fn cr_603_7_a_reflexive_payoff_asks_for_its_target() {
         }
         g.perform_action(GameAction::PassPriority).expect("pass");
     }
-    assert_eq!(asked, 1);
+    // Its two Soldiers are aimed too (CR 508.4), then the damage.
+    assert_eq!(asked, 3);
     assert!(g.players[2].life < l2, "the chosen opponent takes the damage");
     assert_eq!(g.players[1].life, l1);
 }

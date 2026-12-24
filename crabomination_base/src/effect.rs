@@ -8478,6 +8478,10 @@ pub enum Effect {
     /// CR 705 — Desperate Gambit: flip for the source `what` resolves to (a
     /// chosen one — `choose_one_then`); win: its next damage this turn
     /// doubles, lose: it is prevented.
+    /// "The next time [what] would deal combat damage this turn, it deals
+    /// double that damage" (`doubled`), or "prevent that damage" (Impulsive
+    /// Maneuvers).
+    NextCombatDamageThisTurn { what: Selector, doubled: bool },
     CoinFlipDoubleOrPreventNextDamage { what: Selector },
     /// "Search your library and graveyard for five cards and exile the rest.
     /// Put the chosen cards on top of your library in any order. You lose half

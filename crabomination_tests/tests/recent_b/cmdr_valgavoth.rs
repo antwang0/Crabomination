@@ -153,6 +153,7 @@ fn valgavoth_feeds_on_first_losses() {
     };
     bolt(&mut g);
     assert_eq!(g.players[0].hand.len(), hand, "not on your turn");
+    g.players[1].life_lost_this_turn = 0;
     g.active_player_idx = 1;
     g.step = TurnStep::Upkeep;
     bolt(&mut g);

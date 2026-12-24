@@ -2869,6 +2869,15 @@ pub fn tinybones_bauble_burglar() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Skeleton, CreatureType::Rogue]),
         power: 1,
         toughness: 3,
+        // Cards stashed before it (re)entered are playable right away.
+        as_enters_effect: Some(Effect::If {
+            cond: Predicate::IsTurnOf(PlayerRef::You),
+            then: Box::new(grant(Selector::EachMatching {
+                zone: ZoneRef::Exile,
+                filter: R::WithCounter(CounterType::Stash).and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
+            })),
+            else_: Box::new(Effect::Noop),
+        }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDiscarded, EventScope::OpponentControl),
@@ -2915,6 +2924,18 @@ pub fn grolnok_the_omnivore() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Frog]),
         power: 3,
         toughness: 3,
+        // The permission is on the counter, not on the Grolnok that put it there.
+        as_enters_effect: Some(Effect::GrantMayPlay {
+            what: Selector::EachMatching {
+                zone: crate::effect::ZoneRef::Exile,
+                filter: R::WithCounter(CounterType::Croak).and(R::OwnedByYou),
+            },
+            duration: MayPlayDuration::WhileSourceOnBattlefield { source: crate::card::CardId(0), one_spell_a_turn: false, follows_control: false, counts_lands: false },
+            to_owner: false,
+            exile_after: false,
+            pay_own_cost: true,
+            any_color: false,
+        }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(Predicate::EntityMatches {
@@ -3952,7 +3973,14 @@ pub fn hobgoblin_bandit_lord() -> CardDefinition {
             tap_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::any_target()),
-                amount: Value::OtherCreaturesOfTypeEnteredThisTurn(CreatureType::Goblin),
+                // The Lord counts itself the turn it enters (with haste).
+                amount: Value::Sum(vec![
+                    Value::OtherCreaturesOfTypeEnteredThisTurn(CreatureType::Goblin),
+                    Value::OneIf(Box::new(Predicate::EntityMatches {
+                        what: Selector::This,
+                        filter: R::EnteredThisTurn.and(R::HasCreatureType(CreatureType::Goblin)),
+                    })),
+                ]),
             },
             ..Default::default()
         }],
@@ -7012,9 +7040,9 @@ pub fn akiri_fearless_voyager() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YouAttackedPlayer)
                 // Once per player attacked (CR 506.2), by an equipped creature.
-                .with_filter(Predicate::AttackedWithCreatureMatching {
-                    who: PlayerRef::You,
-                    filter: R::IsEquipped.and(R::IsAttackingTriggerPlayer),
+                .with_filter(Predicate::PlayerAttackedByMatching {
+                    player: PlayerRef::Triggerer,
+                    filter: R::IsEquipped,
                 }),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
         }],
@@ -8068,6 +8096,7 @@ pub fn beamtown_beatstick() -> CardDefinition {
         cost(&[r()]),
         cost(&[generic(2)]),
         EquipBonus {
+            triggers_on_equipment: true,
             power: 1,
             keywords: vec![Keyword::Menace],
             triggered_abilities: vec![TriggeredAbility {

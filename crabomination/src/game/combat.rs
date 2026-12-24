@@ -4014,6 +4014,7 @@ impl GameState {
         self.resolve_combat_damage_with_filter(&computed, fs_or_ds, fs_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
+        self.spend_next_combat_damage(&computed, fs_or_ds);
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // has been dealt yet; `submit_decision` re-enters this step.
         if self.combat_damage_paused() {
@@ -4050,6 +4051,7 @@ impl GameState {
         self.resolve_combat_damage_with_filter(&computed, regular_or_ds, regular_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
+        self.spend_next_combat_damage(&computed, regular_or_ds);
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.

@@ -4353,7 +4353,8 @@ impl GameState {
         use crate::effect::StaticEffect as SE;
         let Some(src) = source else { return amount };
         // Two Gambits on one source are two replacements of the same event.
-        let gambits = self.turn.double_next_damage_from.iter().filter(|&&d| d == src).count();
+        let gambits = self.turn.double_next_damage_from.iter().filter(|&&d| d == src).count()
+            + self.turn.next_combat_damage.iter().filter(|&&e| e == (src, true)).count();
         let amount = amount.saturating_mul(1u32 << gambits.min(8));
         if amount == 0 || !self.battlefield.has_damage_scaler(crate::game::card_can_scale_damage) {
             return amount;
@@ -6411,6 +6412,7 @@ impl GameState {
         clear_turn!(self.noncombat_damage_bonus_this_turn);
         // Desperate Gambit's unspent doubler expires with the turn.
         clear_turn!(self.double_next_damage_from);
+        clear_turn!(self.next_combat_damage);
         self.damaged_creatures_die_this_turn = false;
         if self.turn.damaged_opponent_creatures_die_for != 0 {
             self.turn.damaged_opponent_creatures_die_for = 0;

@@ -2815,6 +2815,7 @@ pub fn commune_with_beavers() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::LookPickToHand(Box::new(LookPick {
+                    optional: true,
             who: PlayerRef::You,
             count: Value::Const(3),
             pick_filter: Some(

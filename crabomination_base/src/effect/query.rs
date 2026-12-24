@@ -2618,6 +2618,7 @@ impl Effect {
             Effect::RedirectSpellTargetToSelf { what } => sel_has_target(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_has_target(who),
             Effect::DoubleDamageFromSourceThisTurn { what }
+            | Effect::NextCombatDamageThisTurn { what, .. }
             | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_has_target(what),
             Effect::RedirectYourDamageToChosen { what, .. }
             | Effect::BearYourCreaturesDamage { what }
@@ -3892,6 +3893,7 @@ impl Effect {
             }
             Effect::RedirectSpellTargetToSelf { what } => sel_filter(what),
             Effect::DoubleDamageFromSourceThisTurn { what }
+            | Effect::NextCombatDamageThisTurn { what, .. }
             | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_filter(what),
             Effect::CounterSpellDiscardSplicedNames { what } => sel_filter(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_filter(who),
@@ -6516,6 +6518,7 @@ impl Effect {
                 Effect::SearchSplitOpponentChooses { opponent, .. } => sel_find(opponent, slot),
                 Effect::RedirectSpellTargetToSelf { what } => sel_find(what, slot),
                 Effect::DoubleDamageFromSourceThisTurn { what }
+                | Effect::NextCombatDamageThisTurn { what, .. }
                 | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_find(what, slot),
                 Effect::CounterSpellDiscardSplicedNames { what } => sel_find(what, slot),
                 Effect::ExchangeCreatureControlWith { who, .. } => sel_find(who, slot),

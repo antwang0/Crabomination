@@ -2228,14 +2228,11 @@ pub fn bearer_of_silence() -> CardDefinition {
         triggered_abilities: vec![on_cast(Effect::MayPay {
             description: "Pay {1}{C}: target opponent sacrifices a creature".into(),
             mana_cost: cost(&[crate::mana::generic(1), crate::mana::colorless(1)]),
-            // CR 603.12 — "if you do, target opponent" targets after paying.
-            body: Box::new(Effect::Reflexive {
-                body: Box::new(Effect::Sacrifice {
+            body: Box::new(Effect::Sacrifice {
                     who: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::OpponentPlayer),
                     count: Value::Const(1),
                     filter: SelectionRequirement::Creature,
                 }),
-            }),
             else_: None,
         })],
         ..drone(

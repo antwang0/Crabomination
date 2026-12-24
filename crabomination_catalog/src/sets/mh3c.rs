@@ -877,6 +877,7 @@ pub fn monumental_henge() -> CardDefinition {
                 mana_cost: cost(&[generic(2), w(), w()]),
                 tap_cost: true,
                 effect: Effect::LookPickToHand(Box::new(LookPick {
+                    optional: true,
                     rest_bottom_random: true,
                     who: PlayerRef::You,
                     count: Value::Const(5),

@@ -671,9 +671,12 @@ pub(crate) fn augusta_dean_of_order() -> CardDefinition {
                     ),
                     up_to: None,
                 },
-                Effect::TapAnyNumberThen {
-                    filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                    body: Box::new(Effect::Noop),
+                Effect::MayDo {
+                    description: "Tap any number of creatures you control?".into(),
+                    body: Box::new(Effect::TapAnyNumberThen {
+                        filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                        body: Box::new(Effect::Noop),
+                    }),
                 },
             ]),
         }],

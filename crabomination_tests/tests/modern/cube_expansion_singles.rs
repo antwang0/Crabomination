@@ -745,7 +745,7 @@ fn blade_splicer_etb_creates_golem_token() {
     drain_stack(&mut g);
     // Blade Splicer (1/1) + Golem token (3/3)
     assert_eq!(g.battlefield.len(), bf_before + 2);
-    let golem = g.battlefield.iter().find(|c| c.definition.name == "Golem").map(|c| c.id).expect("a Golem");
+    let golem = g.battlefield.iter().find(|c| c.definition.name == "Phyrexian Golem").map(|c| c.id).expect("a Golem");
     assert!(g.computed_permanent(golem).unwrap().keywords().contains(&Keyword::FirstStrike), "Golems you control have first strike");
 }
 

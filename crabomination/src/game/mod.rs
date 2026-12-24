@@ -1795,6 +1795,10 @@ pub struct TurnRegistries {
     /// entry is consumed by the first damage each names.
     #[serde(default)]
     pub(crate) double_next_damage_from: Vec<CardId>,
+    /// Impulsive Maneuvers — creatures whose next combat damage this turn is
+    /// doubled (true) or prevented (false).
+    #[serde(default)]
+    pub(crate) next_combat_damage: Vec<(CardId, bool)>,
     /// "You choose which creatures block this turn and how those creatures
     /// block" (Berserker's Frenzy) — Master Warcraft's block half alone: the
     /// seat that submits every block declaration this turn, attackers left to
@@ -10064,7 +10068,8 @@ impl GameState {
                 let hits_opponent = !self.same_team(src_ctrl, target_player);
                 self.live_statics(c)
                     .iter()
-                    .filter_map(|sa| match sa.effect {
+                    // Artist's Talent's is gated on its level.
+                    .filter_map(|sa| match *self.active_static(&sa.effect, c)? {
                         StaticEffect::NoncombatDamageFromOtherSourcesBonus { amount } => {
                             (source != Some(c.id)).then_some(amount)
                         }
@@ -10436,6 +10441,7 @@ impl GameState {
             return false;
         }
         if self.combat_damage_prevented_by_this_turn.contains(&dealer)
+            || self.turn.next_combat_damage.contains(&(dealer, false))
             || self.all_damage_prevented_by_this_turn.contains(&dealer)
             || self.damage_locked_until_turn_of.iter().any(|(c, _)| *c == dealer)
             || self.all_damage_from_source_matches_a_shield(dealer)

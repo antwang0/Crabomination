@@ -65606,18 +65606,18 @@ pub fn auspicious_starrix() -> CardDefinition {
         power: 6,
         toughness: 6,
         mutate: Some(cost(&[generic(5), g()])),
-        triggered_abilities: vec![on_mutate(Effect::RevealUntilFind {
+        triggered_abilities: vec![on_mutate(Effect::Repeat { count: Value::MutateCount, body: Box::new(Effect::RevealUntilFind {
             who: PlayerRef::You,
             find: SelectionRequirement::Permanent,
             to: ZoneDest::Battlefield {
                 controller: PlayerRef::You,
                 tapped: false,
             },
-            cap: Value::MutateCount,
+            cap: Value::LibrarySizeOf(PlayerRef::You),
             life_per_revealed: 0,
             // The other exiled cards stay in exile.
             miss_dest: crate::effect::RevealMissDest::Exile,
-        })],
+        }) })],
         ..Default::default()
     }
 }

@@ -326,9 +326,13 @@ pub fn stitcher_geralf() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Mill { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(3) },
                 Effect::ChooseSomeAmong {
-                    what: Selector::MatchingAmong {
-                        inner: std::sync::Arc::new(Selector::LastMoved),
-                        filter: R::Creature,
+                    // Strongest first: a headless pick takes from the front.
+                    what: Selector::TakeGreatestPower {
+                        inner: std::sync::Arc::new(Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::LastMoved),
+                            filter: R::Creature,
+                        }),
+                        count: std::sync::Arc::new(Value::Const(99)),
                     },
                     chooser: PlayerRef::You,
                     count: Value::Const(2),

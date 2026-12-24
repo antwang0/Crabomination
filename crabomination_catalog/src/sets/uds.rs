@@ -969,6 +969,7 @@ pub fn chime_of_night() -> CardDefinition {
 pub fn dying_wail() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_dies(Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),

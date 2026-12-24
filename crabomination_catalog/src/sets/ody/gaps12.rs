@@ -149,15 +149,13 @@ pub fn impulsive_maneuvers() -> CardDefinition {
             event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayer),
             effect: Effect::FlipCoin {
                 count: Value::ONE,
-                // The printed clauses scope to the attacker's *next* combat
-                // damage; the doubling here runs for the rest of the turn.
-                on_heads: Box::new(Effect::DoubleDamageFromSourceThisTurn {
+                on_heads: Box::new(Effect::NextCombatDamageThisTurn {
                     what: Selector::TriggerSource,
+                    doubled: true,
                 }),
-                on_tails: Box::new(Effect::PreventNextEventFromChosenSourceAnywhere {
-                    reflect: false,
-                    what: Some(Selector::TriggerSource),
-                    filter: None,
+                on_tails: Box::new(Effect::NextCombatDamageThisTurn {
+                    what: Selector::TriggerSource,
+                    doubled: false,
                 }),
             },
         }],

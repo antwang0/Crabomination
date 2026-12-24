@@ -4623,7 +4623,25 @@ pub fn jacob_hauken_inspector() -> CardDefinition {
                 Effect::MayPay {
                     description: "Pay {4}{U}{U} to transform Jacob Hauken?".into(),
                     mana_cost: cost(&[generic(4), u(), u()]),
-                    body: Box::new(Effect::Transform { what: Selector::This }),
+                    // "Once during each of your turns", this one included.
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Transform { what: Selector::This },
+                        Effect::If {
+                            cond: Predicate::IsTurnOf(PlayerRef::You),
+                            then: Box::new(Effect::Seq(vec![
+                                Effect::GrantMayPlay {
+                                    what: linked(),
+                                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                                    to_owner: false,
+                                    exile_after: false,
+                                    pay_own_cost: false,
+                                    any_color: false,
+                                },
+                                Effect::OneCastPerTurnAmongGranted { what: linked() },
+                            ])),
+                            else_: Box::new(Effect::Noop),
+                        },
+                    ])),
                     else_: None,
                 },
             ]),
