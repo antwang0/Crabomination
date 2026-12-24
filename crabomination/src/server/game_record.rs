@@ -735,6 +735,7 @@ pub fn restore(path: &Path) -> Result<Restored, String> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::card::CardId;
     use crate::server::{HeuristicBot, SeatOccupant, run_match};
 
     /// A whole bot-vs-bot match as its file has it, and the sizes of the
@@ -807,6 +808,32 @@ pub(crate) mod tests {
                 .unwrap_or_else(|e| panic!("taken back from {m} to {k}: {e}"));
             assert_eq!(Fingerprint::of(&end2), Fingerprint::of(&end), "taken back from {m} to {k}");
         }
+    }
+
+    /// A record from an earlier build still loads. On 2026-12-24 one field of
+    /// `GameState` changed from a name to a number, and every game recorded or
+    /// saved until then was refused. The file is the first line of one, its
+    /// libraries and hands cut short: a field that is added needs a default,
+    /// and one that changes shape has to read its old shape too.
+    #[test]
+    fn a_record_from_an_earlier_build_loads() {
+        let old = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/server/game_record/start_2026_12_22.jsonl");
+        let rec = load(&old).unwrap_or_else(|e| panic!("{e}"));
+        let cards: Vec<usize> = rec.start.players.iter().map(|p| p.library.len() + p.hand.len()).collect();
+        assert_eq!(cards, [3, 3]);
+        let again: GameState = serde_json::from_str(&serde_json::to_string(&rec.start).unwrap()).unwrap();
+        assert_eq!(Fingerprint::of(&again), Fingerprint::of(&rec.start));
+
+        // October's: this list was an `Option`.
+        let text = std::fs::read_to_string(&old).unwrap();
+        let start = |held: &str| {
+            let october = text.replacen("\"copier_repeat\":[]", &format!("\"copier_repeat\":{held}"), 1);
+            assert_ne!(october, text);
+            let head: serde_json::Value = serde_json::from_str(&october).unwrap();
+            serde_json::from_value::<GameState>(head["start"]["state"].clone()).unwrap().copier_repeat.clone()
+        };
+        assert_eq!(start("null"), []);
+        assert_eq!(start("[3,7,9,2]"), [(3, CardId(7), CardId(9), 2)]);
     }
 
     /// Records are pruned to the newest `keep`, oldest names first.

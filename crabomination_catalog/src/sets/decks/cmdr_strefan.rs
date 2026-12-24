@@ -288,8 +288,9 @@ pub fn predators_hour() -> CardDefinition {
                 keyword: Keyword::Menace,
                 duration: Duration::EndOfTurn,
             },
-            Effect::GrantTriggeredAbilityThisTurnToMatching {
-                filter: yours(),
+            Effect::GrantTriggeredAbility {
+                what: Selector::EachPermanent(yours()),
+                duration: Duration::EndOfTurn,
                 trigger: Box::new(TriggeredAbility {
                     event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                     effect: Effect::ExileFaceDown {
@@ -316,7 +317,7 @@ pub fn scion_of_opulence() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: vampire().and(R::NotToken) },
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches { what: Selector::TriggerSource, filter: vampire().and(R::NotToken) }]),
             ),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

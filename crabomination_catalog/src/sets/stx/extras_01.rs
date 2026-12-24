@@ -664,12 +664,21 @@ pub(crate) fn augusta_dean_of_order() -> CardDefinition {
         ],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
-            effect: Effect::Untap {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                ),
-                up_to: None,
-            },
+            effect: Effect::Seq(vec![
+                Effect::Untap {
+                    what: Selector::EachPermanent(
+                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                    ),
+                    up_to: None,
+                },
+                Effect::MayDo {
+                    description: "Tap any number of creatures you control?".into(),
+                    body: Box::new(Effect::TapAnyNumberThen {
+                        filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                        body: Box::new(Effect::Noop),
+                    }),
+                },
+            ]),
         }],
         ..Default::default()
     }

@@ -61,6 +61,8 @@ struct Chips {
 pub struct CardChips {
     card: CardId,
     chips: Chips,
+    /// The row ends at the card's right edge instead of starting at its left.
+    leftward: bool,
 }
 
 /// Does a right-click reach the play dispatch right now? Targeting,
@@ -125,6 +127,7 @@ pub fn sync_hand_chips(
     battlefield: Query<(&GameCardId, &CardController, &GlobalTransform), (With<BattlefieldCard>, With<CardHovered>)>,
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
     ui_scale: Res<UiScale>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut rows: Query<(Entity, &CardChips, &mut Node)>,
 ) {
     let Some(cv) = &view.0 else {
@@ -161,23 +164,37 @@ pub fn sync_hand_chips(
             .map(|v| Vec2::new(v.x - CHIP_OFFSET_X, v.y - CHIP_OFFSET_Y))
     };
 
+    // The card's preview comes up on the side with more room (`ui::
+    // preview_beside`); on the right it covered all but a reason's first words.
+    let leftward = hand.iter().find(|(id, _, h)| *h && desired.get(&id.0).is_some_and(|c| c.why_not.is_some())).and_then(|(id, gtf, _)| {
+        let rect = super::ui::card_screen_rect(camera, cam_xform, &ui_scale, gtf)?;
+        let width = windows.single().ok()?.width() / ui_scale.0;
+        (width - rect.max.x >= rect.min.x).then_some((id.0, Vec2::new(rect.max.x, rect.min.y - CHIP_OFFSET_Y)))
+    });
+    let place = |id: CardId| match leftward {
+        Some((card, at)) if card == id => Some(at),
+        _ => corner.get(&id).copied().and_then(&anchor),
+    };
+    let is_leftward = |id: CardId| leftward.is_some_and(|(card, _)| card == id);
+
     let mut seen: HashSet<CardId> = HashSet::new();
     for (e, row, mut node) in &mut rows {
-        if desired.get(&row.card) != Some(&row.chips) {
+        if desired.get(&row.card) != Some(&row.chips) || row.leftward != is_leftward(row.card) {
             commands.entity(e).despawn();
             continue;
         }
         seen.insert(row.card);
-        crate::theme::place_overlay(&mut node, corner.get(&row.card).copied().and_then(anchor));
+        crate::theme::place_overlay(&mut node, place(row.card));
     }
 
     for (id, chips) in desired.into_iter().filter(|(id, _)| !seen.contains(id)) {
-        let at = corner.get(&id).copied().and_then(anchor);
-        spawn_row(&mut commands, &ui_fonts, id, chips, at);
+        spawn_row(&mut commands, &ui_fonts, CardChips { card: id, chips, leftward: is_leftward(id) }, place(id));
     }
 }
 
-fn spawn_row(commands: &mut Commands, ui_fonts: &UiFonts, card: CardId, chips: Chips, at: Option<Vec2>) {
+fn spawn_row(commands: &mut Commands, ui_fonts: &UiFonts, row: CardChips, at: Option<Vec2>) {
+    let chips = row.chips.clone();
+    let shift = Val::Percent(if row.leftward { -100.0 } else { 0.0 });
     let chip = || {
         (
             BackgroundColor(Color::srgba(0.05, 0.05, 0.10, 0.92)),
@@ -209,7 +226,8 @@ fn spawn_row(commands: &mut Commands, ui_fonts: &UiFonts, card: CardId, chips: C
             Pickable::IGNORE,
             GlobalZIndex(CHIP_Z),
             InGameRoot,
-            CardChips { card, chips: chips.clone() },
+            UiTransform::from_translation(Val2::new(shift, Val::ZERO)),
+            row,
         ))
         .with_children(|row| {
             if chips.free {

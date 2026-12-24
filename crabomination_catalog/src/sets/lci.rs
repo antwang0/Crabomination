@@ -4763,6 +4763,7 @@ pub fn in_the_presence_of_ages() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::LookPickToHand(Box::new(LookPick {
+                    optional: true,
             who: PlayerRef::You,
             count: Value::Const(4),
             rest_to_graveyard: true,
@@ -6409,16 +6410,19 @@ pub fn deepfathom_echo() -> CardDefinition {
                 },
                 Effect::MayDo {
                     description: "have it become a copy of another creature you control".into(),
-                    body: Box::new(Effect::BecomeCopyOfFor {
-                        what: Selector::This,
-                        source: target_filtered(
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::EachPermanent(
                             SelectionRequirement::Creature
                                 .and(SelectionRequirement::ControlledByYou)
                                 .and(SelectionRequirement::OtherThanSource),
                         ),
+                        PlayerRef::You,
+                        Effect::BecomeCopyOfFor {
+                        what: Selector::This,
+                        source: crate::effect::shortcut::chosen_one(),
                         duration: Duration::EndOfTurn,
                         non_legendary: false,
-                    }),
+                    })),
                 },
             ]),
         }],

@@ -241,7 +241,11 @@ pub fn timothar_baron_of_bats() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {1} to exile it and make a Bat?".into(),
                 mana_cost: cost(&[generic(1)]),
-                body: Box::new(Effect::Seq(vec![
+                body: Box::new(Effect::If {
+                    // "If you do": the card has to be there to exile.
+                    cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::InGraveyard },
+                    else_: Box::new(Effect::Noop),
+                    then: Box::new(Effect::Seq(vec![
                     Effect::CreateToken {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -251,7 +255,7 @@ pub fn timothar_baron_of_bats() -> CardDefinition {
                         what: Selector::TriggerSource,
                         link: Selector::LastCreatedToken,
                     },
-                ])),
+                ])) }),
                 else_: None,
             },
         }],

@@ -855,7 +855,8 @@ pub fn throne_of_the_grim_captain() -> CardDefinition {
                             what: Selector::SeparatedPile { chosen: true },
                             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                         },
-                        Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                        Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                     ])),
                     other: Box::new(Effect::Noop),
                 }),
@@ -1008,12 +1009,10 @@ pub fn minion_reflector() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {2} to copy it?".into(),
                 mana_cost: cost(&[generic(2)]),
-                body: Box::new(Effect::CreateTokenCopiesHasteSac {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    source: Selector::TriggerSource,
-                    exile: false,
-                }),
+                body: Box::new(crate::effect::shortcut::token_copy_haste_until_end_step(
+                    Selector::TriggerSource,
+                    false,
+                )),
                 else_: None,
             },
         }],

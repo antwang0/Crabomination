@@ -1,8 +1,7 @@
 //! CR 701.50 — connive N on each selected permanent: its controller draws
 //! N, discards N, and it gets a +1/+1 counter per nonland card discarded
 //! *this way*. Per-permanent, so "each of X target creatures connive"
-//! (Change of Plans) counts every creature's own discards — the
-//! `shortcut::connive` Seq reads the whole resolution's discard list.
+//! (Change of Plans) counts every creature's own discards.
 
 use crate::card::{CardId, CounterType};
 use crate::effect::{Effect, PlayerRef, Selector, Value};

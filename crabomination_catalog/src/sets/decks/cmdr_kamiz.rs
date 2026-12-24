@@ -325,16 +325,11 @@ pub fn jailbreak() -> CardDefinition {
                 cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::OnBattlefield },
                 then: Box::new(Effect::WithX {
                     x: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
-                    body: Box::new(Effect::Move {
-                        what: Selector::TakeGreatestManaValue {
-                            inner: std::sync::Arc::new(Selector::CardsInZone {
-                                who: PlayerRef::You,
-                                zone: Zone::Graveyard,
-                                filter: R::PermanentCard.and(R::ManaValueAtMostXFromCost),
-                            }),
-                            count: std::sync::Arc::new(Value::ONE),
-                        },
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    body: Box::new(Effect::Reflexive {
+                        body: Box::new(crate::effect::shortcut::up_to_one(Effect::Move {
+                            what: target_filtered(R::PermanentCard.and(R::InYourGraveyard).and(R::ManaValueAtMostXFromCost)),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        })),
                     }),
                 }),
                 else_: Box::new(Effect::Noop),

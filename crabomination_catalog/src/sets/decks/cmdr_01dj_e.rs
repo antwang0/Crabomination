@@ -366,7 +366,7 @@ pub fn front_porch_sentries() -> CardDefinition {
 pub fn knucklebone_witch() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::HasCreatureType(CreatureType::Goblin),

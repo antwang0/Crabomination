@@ -1097,7 +1097,7 @@ pub fn full_throttle() -> CardDefinition {
         cost: cost(&[generic(4), r(), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::AdditionalCombatPhaseAfterMain {
+            Effect::AdditionalCombatPhaseOnly {
                 count: Value::Const(2),
             },
             Effect::AtEachCombatThisTurn {

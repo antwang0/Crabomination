@@ -41,11 +41,10 @@ pub fn momir_vig_simic_visionary() -> CardDefinition {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::CastSpellMatches(R::Creature.and(R::HasColor(Color::Blue))),
                 ),
-                effect: Effect::RevealTopTakeMatchingToHand {
+                effect: Effect::RevealTopAndDrawIf {
                     who: PlayerRef::You,
-                    count: Value::ONE,
-                    filter: R::Creature,
-                    distinct_powers: false,
+                    reveal_filter: R::Creature,
+                    may_graveyard_miss: false,
                 },
             },
         ],

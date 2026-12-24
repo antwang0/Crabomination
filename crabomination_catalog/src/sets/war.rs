@@ -2519,7 +2519,13 @@ fn god_eternal_recur() -> [TriggeredAbility; 2] {
     [
         on_dies(god_eternal_recur_effect()),
         TriggeredAbility {
-            event: EventSpec::new(EventKind::CardExiled, EventScope::SelfSource),
+            // "From the battlefield": one exiled out of a graveyard stays there.
+            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: crate::card::SelectionRequirement::InExile,
+                },
+            ),
             effect: god_eternal_recur_effect(),
         },
     ]
@@ -5839,7 +5845,7 @@ pub fn nissa_who_shakes_the_world() -> CardDefinition {
                             controller: PlayerRef::You,
                             tapped: true,
                         },
-                        count: Value::Const(10),
+                        count: Value::Const(99),
                     },
                 ]),
                 ..Default::default()

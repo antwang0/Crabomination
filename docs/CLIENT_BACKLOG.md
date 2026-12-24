@@ -517,7 +517,7 @@ card, or one between browsers.
   the same game, and "Always use this order" stops asking. "Ask me again" in the Esc
   menu undoes that and every other "always".
 - ✅ **A spell that targets a spell needs one** (CR 601.2c): Counterspell was offered
-  over an empty stack. Copies and granted casts pick a target on the stack now too.
+  over an empty stack.
 - ✅ **A person's payment is routed with care**: {B}{G}{G} off an Overgrown Tomb, a
   Swamp and a Forest was refused if the Tomb had come down first.
 - ✅ **Low windows** (1024x640, 1280x720): the end screen's review scrolls and its
@@ -528,6 +528,29 @@ card, or one between browsers.
   or other cost could still be paid for says nothing.
 - ⏳ The recap compares the table then and now for what came and went, so a creature
   that left and came back is not in it.
+
+## Downloads (2026-12-24) — shipped, with residuals
+
+What a download is and how it is made: `packaging/`, the `download` feature and
+profile, `.github/workflows/downloads.yml` (its header says how to release).
+`src/install.rs` is where such a build differs: its files go in the player's data
+folder, a crash leaves `crash.txt` there and says so in a box (Windows, Mac), and
+Windows opens no terminal. `src/updates.rs` asks where GitHub's "latest release"
+leads, once per start, without saying who asks; `CRAB_RELEASES` points it at a
+stand-in.
+
+- Its headings are in Unbounded. Mirano's file says that it may not be copied or
+  distributed, and no other terms of the "Freebie" could be found; a build from
+  source still has it, and so does whatever `web/build.sh` makes. With a license
+  that allows it, drop the `download` feature of `crabomination_art` and the `cfg`
+  on `theme::TITLE_FONT_PATH`.
+- 🟡 Nothing is signed, so Windows and macOS warn at the first start. That takes a
+  certificate (Windows) and a paid Apple developer account (Mac).
+- 🟡 No installer, menu entry or automatic update; no ARM build for Windows or
+  Linux; no Flatpak.
+- 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
+- 🟡 Two builds that can't play together say which is too old, not which versions
+  they are: the handshake has only the protocol's number.
 
 ## Twelve at once (2026-12-24) — shipped, with residuals
 

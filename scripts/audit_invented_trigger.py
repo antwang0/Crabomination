@@ -171,9 +171,6 @@ ALLOW = {
     # Documented approximations, each with its note in the factory.
     ("zaffai_and_the_tempests", "StepBegins(PreCombatMain)"): "'once each of your turns' as a main-phase grant",
     ("skizzik", "EntersBattlefield"): "the un-kicked end-step sacrifice registered as a delayed trigger on entry",
-    # "You may play an additional land on each of your turns" as a per-turn
-    # grant at upkeep (plus once on entry / level-up) — `decks::cmdr_homer`.
-    ("druid_class", "StepBegins(Upkeep)"): "level 2's extra land drop granted each upkeep",
     # Devices for printed behaviour the engine has no event for:
     ("intet_the_dreamer", "PermanentLeavesBattlefield"): "ends 'for as long as you control Intet' on its departure",
     ("the_day_of_the_doctor", "PermanentLeavesBattlefield"): "ends 'for as long as this Saga remains on the battlefield'",

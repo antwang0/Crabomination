@@ -122,7 +122,13 @@ pub fn aquatic_alchemist() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                .with_filter(crate::effect::shortcut::cast_is_instant_or_sorcery())
+                .with_filter(crate::effect::Predicate::All(vec![
+                    crate::effect::shortcut::cast_is_instant_or_sorcery(),
+                    crate::effect::Predicate::ValueEquals(
+                        Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You),
+                        Value::ONE,
+                    ),
+                ]))
                 .once_per_turn(),
             effect: Effect::PumpPT {
                 what: Selector::This,

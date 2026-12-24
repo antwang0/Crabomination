@@ -295,7 +295,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantBeBlockedByPowerAtMost(_)
         | Keyword::CantBeBlockedByCreatureType(_)
         | Keyword::CantBeBlockedByPowerAtLeast(_)
-        | Keyword::AttacksAsThoughNoDefender
+        | Keyword::AttacksAsThoughNoDefender | Keyword::AttacksAsThoughHaste
         | Keyword::CantBeBlockedIfControllerCastSpells(_)
         | Keyword::CantBeBlockedIfDefenderControls(_)
         | Keyword::CantBeBlockedIfDefenderHasMostCreatures

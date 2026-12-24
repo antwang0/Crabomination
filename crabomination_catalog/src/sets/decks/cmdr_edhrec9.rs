@@ -1442,7 +1442,14 @@ pub fn frog_butler() -> CardDefinition {
 pub fn arni_metalbrow() -> CardDefinition {
     let deploy = || Effect::WithX {
         x: Value::Diff(std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))), std::sync::Arc::new(Value::ONE)),
-        body: Box::new(Effect::MayPay {
+        body: Box::new(Effect::If {
+            // Nothing is cheaper than a mana value of 0.
+            cond: Predicate::ValueAtLeast(
+                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                Value::ONE,
+            ),
+            else_: Box::new(Effect::Noop),
+            then: Box::new(Effect::MayPay {
             description: "Pay {1}{R} to put a cheaper creature card onto the battlefield attacking?".into(),
             mana_cost: cost(&[generic(1), r()]),
             body: Box::new(Effect::DeployCreatureFromHandAttacking {
@@ -1450,7 +1457,7 @@ pub fn arni_metalbrow() -> CardDefinition {
                 return_to_hand_eot: false, same_defender: false,
             }),
             else_: None,
-        }),
+        }) }),
     };
     CardDefinition {
         triggered_abilities: vec![

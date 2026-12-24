@@ -61,7 +61,7 @@ pub fn set_up() {
 fn crash_report(panic: &str) -> String {
     let games = crate::storage::games().map(|dir| dir.display().to_string()).unwrap_or_default();
     format!(
-        "Crabomination {VERSION} ({} {})\n\n{panic}\n\nThe newest file in {games} is the game that was being played.\n",
+        "Crabomination {VERSION} ({} {})\n\n{panic}\n\nIf a game was being played, it is the newest file in {games}\n",
         std::env::consts::OS,
         std::env::consts::ARCH,
     )

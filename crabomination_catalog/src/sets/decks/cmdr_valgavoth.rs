@@ -64,7 +64,10 @@ pub fn valgavoth_harrower_of_souls() -> CardDefinition {
             event: EventSpec {
                 once_per_turn: true,
                 ..EventSpec::new(EventKind::LifeLost, EventScope::OpponentControl)
-                    .with_filter(Predicate::IsTurnOf(PlayerRef::Triggerer))
+                    .with_filter(Predicate::All(vec![
+                        Predicate::IsTurnOf(PlayerRef::Triggerer),
+                        Predicate::ValueAtMost(Value::LifeLostThisTurn(PlayerRef::Triggerer), Value::TriggerEventAmount),
+                    ]))
             },
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },

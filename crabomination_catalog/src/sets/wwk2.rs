@@ -438,7 +438,7 @@ pub fn strength_of_the_tajuru() -> crate::card::CardDefinition {
         effect: Effect::CapTargetsAt {
             amount: Value::Sum(vec![Value::Const(1), Value::TimesKicked]),
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 5,
+                max_targets: 20,
                 min_targets: 1,
                 filter: R::Creature,
                 effect: Box::new(Effect::AddCounter {

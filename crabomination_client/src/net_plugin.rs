@@ -865,7 +865,10 @@ pub fn poll_net(
                 // The server sends this only to those not in a lobby.
                 (lobby.joined, lobby.draft, lobby.seat_token) = (None, None, None);
                 lobby.lobbies = lobbies;
-                lobby.listed = true;
+                // Until it has welcomed us it doesn't know our version, and a
+                // list from then leaves out the games an old one can't read.
+                // It sends another when we give our name (`JoinMatch`).
+                lobby.listed |= link.version.is_some();
             }
             ServerMsg::LobbyJoined { lobby: info, your_slot } => {
                 // This comes whenever anyone sits down or leaves, so it says
@@ -1785,6 +1788,22 @@ mod tests {
         world.insert_resource(NetInbox(Mutex::new(rx)));
         init_poll_resources(&mut world);
         world
+    }
+
+    /// The server's first list can go out before it knows our version, and
+    /// then has no Sealed tables in it. A client told to join the only game
+    /// took it for the answer, and stayed at an empty list.
+    #[test]
+    fn a_list_from_before_the_welcome_is_not_the_answer() {
+        use bevy::ecs::system::RunSystemOnce;
+        let list = || ServerMsg::LobbyList { lobbies: vec![] };
+        let (tx, rx) = mpsc::channel();
+        let mut world = poll_world(rx);
+        for (msg, listed) in [(list(), false), (ServerMsg::Welcome { version: Version::OURS, compression: false }, false), (list(), true)] {
+            tx.send(msg).unwrap();
+            world.run_system_once(poll_net).unwrap();
+            assert_eq!(world.resource::<LobbyState>().listed, listed);
+        }
     }
 
     /// The server names a card by number, which means nothing to a player.

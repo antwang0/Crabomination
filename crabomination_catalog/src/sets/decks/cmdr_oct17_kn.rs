@@ -735,7 +735,8 @@ pub fn the_neutrinos() -> CardDefinition {
                 // joining combat taps it (CR 508.4).
                 effect: Box::new(Effect::Seq(vec![
                     Effect::ExileAndReturnToOwner { what: Selector::Target(0) },
-                    Effect::JoinCombatAttacking { what: Selector::Target(0) },
+                    Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::Target(0) },
                 ])),
             }),
         ],

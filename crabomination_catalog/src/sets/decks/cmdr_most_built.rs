@@ -1330,7 +1330,7 @@ pub fn radagast_the_brown() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::NotToken) },
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::NotToken) }]),
             ),
             effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,

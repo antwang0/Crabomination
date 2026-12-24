@@ -629,9 +629,9 @@ pub fn connecting_the_dots() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::YourControl),
-            effect: Effect::ExileWithSource {
+            effect: Effect::ExileFaceDown { body: Box::new(Effect::ExileWithSource {
                 what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-            },
+            }) },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
@@ -662,20 +662,23 @@ pub fn lazav_wearer_of_faces() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentSacrificed, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::HasName("Clue".into()),
+                        filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Clue),
                     }),
                 effect: Effect::MayDo {
                     description: "Become a copy of a creature card exiled with Lazav".into(),
                     // "… until end of turn" — Lazav reverts at cleanup.
-                    body: Box::new(Effect::BecomeCopyOfFor {
-                        what: Selector::This,
-                        source: Selector::MatchingAmong {
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::MatchingAmong {
                             inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                             filter: R::Creature,
                         },
+                        PlayerRef::You,
+                        Effect::BecomeCopyOfFor {
+                        what: Selector::This,
+                        source: crate::effect::shortcut::chosen_one(),
                         duration: crate::effect::Duration::EndOfTurn,
                         non_legendary: false,
-                    }),
+                    })),
                 },
             },
         ],

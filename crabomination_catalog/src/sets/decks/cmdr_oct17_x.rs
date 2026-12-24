@@ -373,7 +373,8 @@ pub fn bereaved_survivor() -> CardDefinition {
                     tapped: true,
                 },
             },
-            Effect::JoinCombatAttacking {
+            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None,
                 what: Selector::LastMoved,
             },
         ]))],

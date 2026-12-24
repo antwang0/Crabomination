@@ -343,6 +343,12 @@ fn stitcher_geralf_stitches_the_two_strongest() {
     }
     let sg = g.add_card_to_battlefield(0, catalog::stitcher_geralf());
     g.clear_sickness(sg);
+    // "Up to two": the player's pick, not the engine's.
+    let id = |seat: usize, name: &str| g.players[seat].library.iter().find(|c| c.definition.name == name).unwrap().id;
+    let picks = vec![id(1, "Craw Wurm"), id(0, "Hill Giant")];
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Cards(picks),
+    ]));
     activate(&mut g, 0, sg, None, vec![]).expect("activate");
     let exiled: Vec<&str> = g.exile.iter().map(|c| c.definition.name).collect();
     assert!(exiled.contains(&"Craw Wurm") && exiled.contains(&"Hill Giant"), "{exiled:?}");

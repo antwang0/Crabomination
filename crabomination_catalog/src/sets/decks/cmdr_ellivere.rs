@@ -212,7 +212,7 @@ pub fn gylwain_casting_director() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::NotToken) },
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::NotToken) }]),
             ),
             effect: Effect::ChooseMode(vec![
                 on_it(royal_role()),

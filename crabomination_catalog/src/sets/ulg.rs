@@ -1693,7 +1693,11 @@ pub fn lurking_skirge() -> CardDefinition {
     opal(
         "Lurking Skirge",
         cost(&[generic(1), b()]),
-        EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
+        // "An opponent's graveyard": its owner's, whoever controlled it.
+        EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
+            what: Selector::TriggerSource,
+            filter: R::OwnedByYou.negate(),
+        }),
         vec![CreatureType::Phyrexian, CreatureType::Imp],
         3,
         2,

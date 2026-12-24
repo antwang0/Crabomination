@@ -302,7 +302,7 @@ pub fn winters_chill() -> CardDefinition {
             Predicate::CurrentStepIs(crate::game::types::TurnStep::BeginCombat),
             Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareAttackers),
         ])),
-        effect: Effect::CapTargetsAtX {
+        effect: Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 1,

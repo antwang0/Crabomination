@@ -830,14 +830,14 @@ fn chaos_lord_changes_sides_on_an_even_board() {
     for extra in [0, 1] {
         let mut g = pod(3);
         let lord = enters(&mut g, 0, catalog::chaos_lord());
-        assert!(!has(&g, lord, Keyword::Haste), "it entered this turn");
+        assert!(!has(&g, lord, Keyword::AttacksAsThoughHaste), "it entered this turn");
         for _ in 0..extra {
             ready(&mut g, 1, catalog::island());
         }
         upkeep(&mut g, 0);
         assert_eq!(g.battlefield_find(lord).unwrap().controller != 0, extra == 1);
         g.turn_number += 1;
-        assert!(has(&g, lord, Keyword::Haste));
+        assert!(has(&g, lord, Keyword::AttacksAsThoughHaste) && !has(&g, lord, Keyword::Haste));
     }
 }
 
