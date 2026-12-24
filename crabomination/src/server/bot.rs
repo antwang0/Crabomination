@@ -35307,6 +35307,8 @@ mod tests {
         // Restorative Burst returns "up to two target cards": give it one.
         g.add_card_to_graveyard(0, catalog::grizzly_bears());
         let pc = g.add_card_to_graveyard(0, catalog::pestilent_cauldron());
+        // Something for the Burst to return: it targets.
+        g.add_card_to_graveyard(0, catalog::grizzly_bears());
         g.players[0]
             .graveyard
             .iter_mut()
