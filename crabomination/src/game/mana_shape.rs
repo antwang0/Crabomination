@@ -43,6 +43,7 @@ pub(crate) fn accumulate_payload_colors(pool: &ManaPayload, set: &mut crate::man
         | ManaPayload::CircledColors
         | ManaPayload::AnyColors(_)
         | ManaPayload::DifferentColors(_)
+        | ManaPayload::EachOfDifferentColors { .. }
         | ManaPayload::AnyColorOpponentCouldProduce
         | ManaPayload::AnyColorYouCouldProduce
         | ManaPayload::AnyColorABasicLandYouControlCouldProduce
@@ -51,6 +52,8 @@ pub(crate) fn accumulate_payload_colors(pool: &ManaPayload, set: &mut crate::man
         | ManaPayload::AnyTypeAGateYouControlCouldProduce
         | ManaPayload::AnyTypeTriggerSourceProduces
         | ManaPayload::AnyTypeSacrificedLandProduces
+        | ManaPayload::AnyTypeUntappedLandCouldProduce
+        | ManaPayload::NotedForLastExiled
         | ManaPayload::DevotionOfChosenColor => *set = crate::mana::ColorSet::all(),
         ManaPayload::Colorless(_) => {}
         // Could produce any single color the rock was set to — treat as
@@ -94,6 +97,7 @@ pub(crate) fn is_countable_mana_ability(a: &ActivatedAbility) -> bool {
         && a.sac_other_each.is_empty()
         && a.bounce_other_filter.is_none()
         && a.tap_other_filter.is_none()
+        && a.untap_others_cost.is_none()
         && a.tap_n_filter.is_none()
         && a.exile_other_filter.is_none()
         && a.discard_cost.is_none()
@@ -153,7 +157,7 @@ pub(crate) fn mana_amount_is_dynamic(eff: &Effect) -> bool {
         | ManaPayload::AnyOneColor(v)
         | ManaPayload::AnyColors(v)
         | ManaPayload::DifferentColors(v) => dynamic(v),
-        ManaPayload::Colors(_) => false,
+        ManaPayload::Colors(_) | ManaPayload::EachOfDifferentColors { .. } => false,
         // The rest are board-dependent palettes `mana_ability_output` answers
         // with a flat one — never a bound.
         _ => true,
@@ -184,6 +188,12 @@ pub(crate) fn mana_ability_output(eff: &Effect) -> (u32, crate::mana::ColorSet, 
                 colors.insert(c);
             }
             (amount_of(v), false)
+        }
+        ManaPayload::EachOfDifferentColors { each, colors: n } => {
+            for c in Color::ALL {
+                colors.insert(c);
+            }
+            (u32::from(*each) * u32::from(*n), false)
         }
         // "Any color an opponent's land could produce" and friends: the
         // exact palette depends on a board read this estimate doesn't do,

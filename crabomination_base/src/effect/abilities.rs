@@ -1144,9 +1144,11 @@ pub enum StaticEffect {
     ReduceCreatureCombatDamageToYouAndYoursByCounters { counter: crate::card::CounterType },
     /// CR 614.9 — "As long as this creature is untapped, all combat damage
     /// that would be dealt to you by unblocked creatures is dealt to this
-    /// creature instead" (Weathered Bodyguards, Veteran Bodyguard). Read by
+    /// creature instead" (Weathered Bodyguards). Read by
     /// the combat-damage-to-player path beside Turn the Tables' redirect.
     AbsorbUnblockedCombatDamageWhileUntapped,
+    /// The same with "all damage", noncombat included (Veteran Bodyguard).
+    AbsorbUnblockedDamageWhileUntapped,
     /// CR 615.10 — "If a [filter] source would deal damage to you, prevent
     /// `amount` of that damage" (Sphere of Purity). Applies separately to each
     /// damage event, combat or not, and only to damage aimed at the controller.
@@ -1416,6 +1418,10 @@ pub enum StaticEffect {
     /// lands as -1/-1 counters. Read by the noncombat damage funnel and both
     /// combat-damage legs through `all_damage_is_wither_now`.
     AllDamageDealtAsThoughWither,
+    /// CR 614.1a — "If a source you control would deal noncombat damage to a
+    /// creature an opponent controls, put that many -1/-1 counters on that
+    /// creature instead" (Soul-Scar Mage): no damage is dealt.
+    YourNoncombatDamageToOpposingCreaturesIsCounters,
     /// CR 615.12 (source-scoped) — "Damage that would be dealt by this
     /// [permanent] can't be prevented." Only bypasses shields when the damage
     /// source is the permanent carrying the static (Excruciator), unlike the
@@ -4069,6 +4075,11 @@ pub enum StaticEffect {
     EnchantedPlayerNamedSpellTax { amount: u32 },
     /// Meddling Mage — spells with the source's `named_card` can't be cast.
     NamedSpellCantBeCast,
+    /// Null Chamber — spells with either of the source's chosen names can't be cast and lands with
+    /// them can't be played.
+    ChosenNamesCantBePlayed,
+    /// Ghostly Flame — black and/or red permanents and spells are colorless sources of damage.
+    BlackAndRedDamageIsColorless,
     /// Ashiok's Erasure — the controller's *opponents* can't cast spells with
     /// the source's `named_card` (the exiled card's name). Unlike
     /// `NamedSpellCantBeCast` (which locks everyone), this is controller-scoped.
@@ -4697,6 +4708,14 @@ pub enum StaticEffect {
     /// (Abandoned Sarcophagus; Haakon's Knights): a graveyard-cast grant for
     /// `filter`, on any turn, with no budget. Read by `graveyard_cast_type_available`.
     CastFromGraveyardMatching { filter: SelectionRequirement },
+    /// CR 123.7 — has the abilities of ability stickers elsewhere:
+    /// `equipped` gives its host those on this Equipment (Pin Collection),
+    /// else this has those on other permanents its controller owns and on
+    /// cards in their graveyard (Clandestine Chameleon). `game/stickers.rs`.
+    BorrowsAbilityStickers { equipped: bool },
+    /// Creature spells you cast have sticker kicker {`generic`} (CR 702.33h):
+    /// paid, you get {TK} and may put a sticker on the spell (Wicker Picker).
+    CreatureSpellsHaveStickerKicker { generic: u32 },
     /// "You may cast this card from your graveyard" (Hogaak, Arisen
     /// Necropolis): the card's own permission, read off the graveyard card by
     /// `graveyard_cast_type_available` — any turn, no budget, no rider.

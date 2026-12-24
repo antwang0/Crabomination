@@ -340,10 +340,6 @@ pub fn quantum_riddler() -> CardDefinition {
 /// Solitude — {3}{W}{W}, 3/2 Elemental Incarnation. Flash, lifelink. ETB:
 /// exile up to one other target creature; its controller gains life equal to
 /// its power. Evoke: exile a white card from your hand.
-///
-/// 🟡 "Up to one other target creature" is narrowed to one an opponent
-/// controls (Atzocan Archer's reason); its controller gains life equal to
-/// its power.
 pub fn solitude() -> CardDefinition {
     CardDefinition {
         name: "Solitude",
@@ -601,6 +597,7 @@ pub fn ophidian() -> CardDefinition {
                 },
                 Effect::PreventAllCombatDamageInvolving {
                     target: Selector::This,
+                    this_combat: false,
                 },
             ])),
         })],

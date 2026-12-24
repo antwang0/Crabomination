@@ -11448,6 +11448,7 @@ struct BoardFacts {
     /// A `CreatureSpellsGainOffspring` static is on the board (Zinnia), so a
     /// hand creature with no kicker of its own has one to pay.
     grants_offspring: bool,
+    grants_sticker_kicker: bool,
     /// A `GrantConspireToSpells` static is on the board (Wort).
     grants_conspire: bool,
     /// A `GraveyardCardsHaveEscape*` static is on the board (Kotis).
@@ -11484,6 +11485,7 @@ impl BoardFacts {
             grants_delve: false,
             prepared: false,
             grants_offspring: false,
+            grants_sticker_kicker: false,
             grants_conspire: false,
             grants_escape: false,
             grants_retrace: state.players[seat].emblems.iter().any(|em| {
@@ -11519,6 +11521,7 @@ impl BoardFacts {
                         f.grants_convoke = true
                     }
                     SE::CreatureSpellsGainOffspring { .. } => f.grants_offspring = true,
+                    SE::CreatureSpellsHaveStickerKicker { .. } => f.grants_sticker_kicker = true,
                     SE::SpellsYouCastHaveDelve => f.grants_delve = true,
                     SE::GrantConspireToSpells { .. } => f.grants_conspire = true,
                     SE::FirstInstantSorceryHasCasualty(_) => f.grants_casualty = true,
@@ -11609,6 +11612,9 @@ fn hand_specialties(state: &GameState, seat: usize, facts: &BoardFacts) -> u32 {
         }
         if facts.grants_offspring && def.is_creature() {
             m |= spec::KICKER;
+        }
+        if facts.grants_sticker_kicker && def.is_creature() {
+            m |= spec::KICKERS;
         }
         if facts.grants_casualty && (def.is_instant() || def.is_sorcery()) {
             m |= spec::SAC_EXTRA;
@@ -12928,7 +12934,9 @@ fn cast_candidates_all<'a>(
     for c in state.players[seat]
         .hand
         .iter()
-        .filter(|c| !c.definition.kicker_options.is_empty())
+        .filter(|c| {
+            !c.definition.kicker_options.is_empty() || (facts.grants_sticker_kicker && c.definition.is_creature())
+        })
     {
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
@@ -12944,6 +12952,9 @@ fn cast_candidates_all<'a>(
         let mut opts: Vec<u8> = (0..c.definition.kicker_options.len() as u8).collect();
         if facts.grants_offspring && state.granted_offspring_beside_own(seat, &c.definition).is_some() {
             opts.push(crate::card::GRANTED_OFFSPRING_OPTION);
+        }
+        if facts.grants_sticker_kicker && c.definition.is_creature() {
+            opts.push(crate::card::GRANTED_STICKER_KICKER_OPTION);
         }
         let n = opts.len() as u32;
         let mut best: Option<GameAction> = None;
@@ -13634,8 +13645,18 @@ fn cast_candidates_all<'a>(
             } else {
                 target
             };
+            // Pods: an X that only an additional cost pays (Conflagrate's
+            // discards) is named, or the cast is for nothing.
+            let x_value = if state.players[seat].commanders.is_empty() {
+                None
+            } else {
+                match state.flashback_cost_x(seat, c) {
+                    Some((_, 0)) => continue,
+                    x => x.map(|(_, spend)| spend),
+                }
+            };
             let action = GameAction::CastFlashback {
-                card_id: c.id, target, additional_targets, mode: None, x_value: None,
+                card_id: c.id, target, additional_targets, mode: None, x_value,
             };
             // 67 % of the simulator's flashback casts failed their payment
             // (170 of 252 at the seventy-first tip). `flashback_cost_shift`
@@ -23817,7 +23838,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
     // its colour, which `mana_ability_output` does not model). The
     // `debug_assert!` under the loop ties this copy of the variant list to
     // the two engine functions it fuses — same device as `dispatch_board_scan`.
-    let mut fused_relax = state.players[seat].may_spend_any_color_this_turn
+    let mut fused_relax = state.players[seat].may_spend_any_color()
         || !state.colored_mana_becomes_this_turn.is_empty()
         || state.players[seat].command.iter().any(|c| {
             state.card_may_grant_any_color_spend(c, seat)

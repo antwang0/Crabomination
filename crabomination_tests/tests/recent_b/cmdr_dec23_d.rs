@@ -277,7 +277,503 @@ fn veteran_bodyguard_takes_the_unblocked_damage() {
     assert_eq!((life(&g, 0), g.battlefield_find(guard).unwrap().damage), (20, 2));
 }
 
+/// "All damage that would be dealt to you by unblocked creatures": an unblocked attacker's trigger too (CR 509.1h), not
+/// a creature that isn't attacking, and nothing once it is tapped.
+#[test]
+fn veteran_bodyguard_takes_an_unblocked_creatures_noncombat_damage() {
+    let burn = Effect::DealDamage { to: Selector::Player(PlayerRef::Seat(0)), amount: Value::Const(1) };
+    let mut g = pod(3);
+    g.active_player_idx = 1;
+    let guard = ready(&mut g, 0, catalog::veteran_bodyguard());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let idle = ready(&mut g, 1, catalog::grizzly_bears());
+    assert!(attack(&mut g, bear, 0));
+    resolve(&mut g, &burn, bear, 1);
+    assert_eq!(life(&g, 0), 19, "attacking, but not unblocked before blocks");
+    g.step = TurnStep::DeclareBlockers;
+    resolve(&mut g, &burn, bear, 1);
+    resolve(&mut g, &burn, idle, 1);
+    assert_eq!((life(&g, 0), g.battlefield_find(guard).unwrap().damage), (18, 1));
+    g.battlefield_find_mut(guard).unwrap().tapped = true;
+    resolve(&mut g, &burn, bear, 1);
+    assert_eq!(life(&g, 0), 17);
+}
+
+/// Titania's Song: "if this enchantment leaves the battlefield, this effect continues until end of turn."
+#[test]
+fn titanias_song_lingers_until_end_of_turn() {
+    let mut g = pod(2);
+    let tome = ready(&mut g, 0, catalog::jalum_tome());
+    let song = ready(&mut g, 0, catalog::titanias_song());
+    destroy(&mut g, song);
+    let c = g.computed_permanent(tome).unwrap();
+    assert_eq!((c.power, c.toughness, c.lost_all_abilities), (3, 3, true));
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    let c = g.computed_permanent(tome).unwrap();
+    assert!(!c.card_types().contains(&crabomination::card::CardType::Creature) && !c.lost_all_abilities);
+}
+
+/// North Star, CR 609.4b: one spell, and one that didn't need it doesn't use it up.
+#[test]
+fn north_star_covers_one_spell() {
+    let mut g = pod(2);
+    let star = ready(&mut g, 0, catalog::north_star());
+    assert!(activate(&mut g, star, 0, &[]));
+    let bolt = |g: &mut GameState, with: Color| {
+        let id = hand(g, 0, catalog::lightning_bolt());
+        g.players[0].mana_pool.empty();
+        g.players[0].mana_pool.add(with, 1);
+        let ok = g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        });
+        drain_stack(g);
+        ok.is_ok()
+    };
+    assert!(bolt(&mut g, Color::Red));
+    assert!(bolt(&mut g, Color::Green), "red mana paid for the first by itself");
+    assert!(!bolt(&mut g, Color::Green), "for one spell");
+}
+
+/// Light Up the Night's flashback: X loyalty from among your planeswalkers, never 0.
+#[test]
+fn light_up_the_night_flashes_back_for_loyalty() {
+    let flash = |g: &mut GameState, id, x| {
+        flood(g, 0);
+        let ok = g.perform_action(GameAction::CastFlashback {
+            card_id: id,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: Some(x),
+        });
+        drain_stack(g);
+        ok.is_ok()
+    };
+    let mut g = pod(2);
+    let spell = bury(&mut g, 0, catalog::light_up_the_night());
+    assert!(!flash(&mut g, spell, 1), "no planeswalker");
+    let walker = ready(&mut g, 0, catalog::jace_beleren());
+    let loyalty = count(&g, walker, CounterType::Loyalty);
+    assert!(!flash(&mut g, spell, 0) && !flash(&mut g, spell, loyalty + 1));
+    assert!(flash(&mut g, spell, 2));
+    assert_eq!((life(&g, 1), count(&g, walker, CounterType::Loyalty)), (18, loyalty - 2));
+    assert!(exiled(&g, spell));
+}
+
+/// CR 107.3a — a flashback whose X only an additional cost pays asks a person for X (Conflagrate's discards); it was
+/// cast for X = 0.
+#[test]
+fn cr_107_3a_flashback_asks_for_an_x_its_additional_cost_pays() {
+    use crabomination::decision::Decision;
+    let mut g = pod(2);
+    g.players[0].manual_mana = true;
+    g.players[0].wants_ui = true;
+    for _ in 0..3 {
+        hand(&mut g, 0, catalog::island());
+    }
+    let spell = bury(&mut g, 0, catalog::conflagrate());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastFlashback {
+        card_id: spell,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .unwrap();
+    let asked = g.pending_decision.as_ref().map(|d| d.decision.clone());
+    assert!(matches!(asked, Some(Decision::ChooseAmount { max: 3, .. })), "{asked:?}");
+}
+
+/// CR 601.2b / 601.2h — a person picks what pays an additional cost: the creatures Dread Return's flashback eats, the
+/// cards Skaab Ruinator exiles from its caster's graveyard, the creature Finish sacrifices. Each took the cheapest.
+#[test]
+fn cr_601_2h_a_person_picks_what_pays_an_additional_cost() {
+    use crabomination::decision::Decision;
+    let person = |g: &mut GameState| {
+        g.players[0].manual_mana = true;
+        g.players[0].wants_ui = true;
+        flood(g, 0);
+    };
+    let pick = |g: &mut GameState, action: GameAction, ids: Vec<CardId>| {
+        g.perform_action(action).unwrap();
+        let asked = g.pending_decision.as_ref().map(|d| d.decision.clone());
+        let want = ids.len() as u32;
+        assert!(matches!(asked, Some(Decision::ChooseCards { min, .. }) if min == want), "{asked:?}");
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(ids))).unwrap();
+        assert!(g.pending_decision.is_none(), "{:?}", g.pending_decision.as_ref().map(|d| &d.decision));
+    };
+
+    let mut g = pod(2);
+    let angel = bury(&mut g, 0, catalog::serra_angel());
+    let spell = bury(&mut g, 0, catalog::dread_return());
+    let elves = ready(&mut g, 0, catalog::llanowar_elves());
+    let giants = [0; 3].map(|_| ready(&mut g, 0, catalog::hill_giant()));
+    person(&mut g);
+    let flash = GameAction::CastFlashback {
+        card_id: spell,
+        target: Some(perm(angel)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    pick(&mut g, flash, giants.to_vec());
+    assert!(on_board(&g, elves) && giants.iter().all(|id| in_graveyard(&g, 0, *id)));
+
+    let mut g = pod(2);
+    let dead: Vec<CardId> = (0..3).map(|_| bury(&mut g, 0, catalog::hill_giant())).collect();
+    let kept = bury(&mut g, 0, catalog::llanowar_elves());
+    let ruinator = hand(&mut g, 0, catalog::skaab_ruinator());
+    person(&mut g);
+    let cast = GameAction::CastSpell {
+        card_id: ruinator,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    pick(&mut g, cast, dead.clone());
+    assert!(in_graveyard(&g, 0, kept) && dead.iter().all(|id| exiled(&g, *id)));
+
+    let mut g = pod(2);
+    let finish = bury(&mut g, 0, catalog::start_finish());
+    let elves = ready(&mut g, 0, catalog::llanowar_elves());
+    let giant = ready(&mut g, 0, catalog::hill_giant());
+    let foe = ready(&mut g, 1, catalog::serra_angel());
+    person(&mut g);
+    let aftermath = GameAction::CastAftermath {
+        card_id: finish,
+        target: Some(perm(foe)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    pick(&mut g, aftermath, vec![giant]);
+    assert!(on_board(&g, elves) && !on_board(&g, giant), "paid as it is cast");
+    assert!(on_board(&g, foe), "still on the stack");
+
+    // An alternative cost's permanents (CR 118.9): Fireblast's two Mountains.
+    let mut g = pod(2);
+    let mountains: Vec<CardId> = (0..4).map(|_| ready(&mut g, 0, catalog::mountain())).collect();
+    let blast = hand(&mut g, 0, catalog::fireblast());
+    person(&mut g);
+    let alternative = GameAction::CastSpellAlternative {
+        card_id: blast,
+        pitch_card: None,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    pick(&mut g, alternative, mountains[2..].to_vec());
+    assert_eq!(mountains.iter().map(|id| on_board(&g, *id)).collect::<Vec<_>>(), [true, true, false, false]);
+
+    // An activation's (CR 602.2b): Heritage Druid's three Elves.
+    let mut g = pod(2);
+    let druid = ready(&mut g, 0, catalog::heritage_druid());
+    let elves: Vec<CardId> = (0..4).map(|_| ready(&mut g, 0, catalog::elvish_visionary())).collect();
+    person(&mut g);
+    let tap = GameAction::ActivateAbility {
+        card_id: druid,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    };
+    pick(&mut g, tap, elves[1..].to_vec());
+    assert!(!tapped(&g, druid) && !tapped(&g, elves[0]) && tapped(&g, elves[3]));
+
+    // Two lands returned, a card put on the library, and what a craft exiles (CR 702.167a), from play over the graveyard.
+    let act = |id, index, target| GameAction::ActivateAbility {
+        card_id: id,
+        ability_index: index,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    };
+    let mut g = pod(2);
+    let seer = ready(&mut g, 0, catalog::soratami_seer());
+    let lands: Vec<CardId> = (0..4).map(|_| ready(&mut g, 0, catalog::island())).collect();
+    person(&mut g);
+    pick(&mut g, act(seer, 0, None), lands[2..].to_vec());
+    assert!(on_board(&g, lands[0]) && in_hand(&g, 0, lands[3]));
+
+    let mut g = pod(2);
+    let penance = ready(&mut g, 0, catalog::penance());
+    let held = [catalog::memnite(), catalog::serra_angel()].map(|d| hand(&mut g, 0, d));
+    person(&mut g);
+    pick(&mut g, act(penance, 0, None), vec![held[1]]);
+    assert_eq!(g.players[0].library.first().map(|c| c.id), Some(held[1]));
+
+    let mut g = pod(2);
+    let tablet = ready(&mut g, 0, catalog::spring_loaded_sawblades());
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    let dead = bury(&mut g, 0, catalog::sol_ring());
+    person(&mut g);
+    let craft = catalog::spring_loaded_sawblades().activated_abilities.iter().position(|a| a.craft_exile_cost.is_some());
+    pick(&mut g, act(tablet, craft.unwrap(), None), vec![ring]);
+    assert!(exiled(&g, ring) && in_graveyard(&g, 0, dead));
+}
+
+/// Kaervek's Spite: "discard your hand", two cards or nine. It took exactly seven, and couldn't be cast with fewer.
+#[test]
+fn kaerveks_spite_discards_the_whole_hand() {
+    for held in [0, 2, 9] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::grizzly_bears());
+        for _ in 0..held {
+            hand(&mut g, 0, catalog::island());
+        }
+        cast(&mut g, catalog::kaerveks_spite(), &[Target::Player(1)]);
+        assert_eq!((life(&g, 1), cards(&g, 0)), (15, 0), "{held} cards");
+        assert!(g.battlefield.iter().all(|c| c.controller != 0));
+    }
+}
+
+/// CR 608.2d — "an opponent gains control of it": which one is a person's choice (Rainbow Vale). It went to the engine's
+/// most hostile seat.
+#[test]
+fn cr_608_2d_a_person_names_the_opponent_who_gains_control() {
+    use crabomination::decision::Decision;
+    for want in [1, 2] {
+        let mut g = pod(3);
+        let vale = ready(&mut g, 0, catalog::rainbow_vale());
+        assert!(activate(&mut g, vale, 0, &[]));
+        g.players[0].manual_mana = true;
+        g.players[0].wants_ui = true;
+        g.step = TurnStep::PostCombatMain;
+        let mut asked = false;
+        for _ in 0..40 {
+            if g.battlefield_find(vale).unwrap().controller != 0 {
+                break;
+            }
+            let answer = match g.pending_decision.as_ref().map(|d| &d.decision) {
+                Some(Decision::ChooseOption { options, .. }) if options.len() == 2 => {
+                    asked = true;
+                    let i = options.iter().position(|o| *o == format!("Player {}", want + 1)).unwrap();
+                    GameAction::SubmitDecision(DecisionAnswer::Amount(i as u32))
+                }
+                _ => GameAction::PassPriority,
+            };
+            g.perform_action(answer).unwrap();
+        }
+        assert!(asked);
+        assert_eq!(g.battlefield_find(vale).unwrap().controller, want);
+    }
+}
+
+/// Monitor Monitor, CR 706.6: a person is asked whether to pay {1} for a reroll, whatever the die shows, once a turn;
+/// the engine paid it on a low roll without asking.
+#[test]
+fn monitor_monitor_asks_before_it_rerolls() {
+    use crabomination::decision::Decision;
+    use crabomination::effect::ActivatedAbility;
+    let gambler = CardDefinition {
+        activated_abilities: vec![ActivatedAbility {
+            effect: Effect::RollDie {
+                sides: 20,
+                count: Value::Const(1),
+                modifier: Value::Const(0),
+                reroll_at_most: 0,
+                ignore_lowest: 0,
+                results: vec![],
+                on_doubles: None,
+            },
+            ..Default::default()
+        }],
+        ..catalog::grizzly_bears()
+    };
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::monitor_monitor());
+    let bear = ready(&mut g, 0, gambler);
+    g.players[0].manual_mana = true;
+    g.players[0].wants_ui = true;
+    let mut asked = vec![];
+    for says in [false, true, true] {
+        flood(&mut g, 0);
+        let had = g.players[0].mana_pool.total();
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: bear,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .unwrap();
+        let mut posed = false;
+        while !g.stack.is_empty() || g.pending_decision.is_some() {
+            let action = match g.pending_decision.as_ref().map(|d| &d.decision) {
+                Some(Decision::OptionalTrigger { .. }) => {
+                    posed = true;
+                    GameAction::SubmitDecision(DecisionAnswer::Bool(says))
+                }
+                _ => GameAction::PassPriority,
+            };
+            g.perform_action(action).unwrap();
+        }
+        asked.push((posed, had - g.players[0].mana_pool.total()));
+    }
+    assert_eq!(asked, [(true, 0), (true, 1), (false, 0)], "asked, declined; asked, paid; once each turn");
+}
+
+/// CR 608.2d, 702.95a, 508.1g, 118.12 — which card comes back, which creature is paired, which permanent pays:
+/// a person is asked, and the answer isn't the first in line.
+#[test]
+fn a_person_picks_what_the_engine_took_first() {
+    use crabomination::decision::Decision;
+    use crabomination::game::types::{Attack, AttackTarget};
+    /// Seat 0 does `action`; every card pick is answered with `want`. How many were asked.
+    fn play(g: &mut GameState, action: GameAction, want: &[CardId]) -> usize {
+        g.players[0].manual_mana = true;
+        g.players[0].wants_ui = true;
+        flood(g, 0);
+        g.priority.player_with_priority = 0;
+        g.perform_action(action).unwrap();
+        let mut asked = 0;
+        while !g.stack.is_empty() || g.pending_decision.is_some() {
+            let action = match g.pending_decision.as_ref().map(|d| &d.decision) {
+                Some(Decision::ChooseCards { candidates, .. }) => {
+                    assert!(want.iter().all(|w| candidates.iter().any(|(id, _)| id == w)), "{candidates:?}");
+                    asked += 1;
+                    GameAction::SubmitDecision(DecisionAnswer::Cards(want.to_vec()))
+                }
+                Some(Decision::OptionalTrigger { .. }) => GameAction::SubmitDecision(yes()),
+                _ => GameAction::PassPriority,
+            };
+            g.perform_action(action).unwrap();
+        }
+        asked
+    }
+    let spell = |card_id| GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None };
+
+    let mut g = pod(2);
+    let bear = bury(&mut g, 0, catalog::grizzly_bears());
+    let angel = bury(&mut g, 0, catalog::serra_angel());
+    let overlord = hand(&mut g, 0, catalog::overlord_of_the_balemurk());
+    assert_eq!(play(&mut g, spell(overlord), &[angel]), 1);
+    assert!(in_hand(&g, 0, angel) && in_graveyard(&g, 0, bear));
+
+    for want in [1usize, 0] {
+        let mut g = pod(2);
+        let line = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::serra_angel())];
+        let crafter = hand(&mut g, 0, catalog::wingcrafter());
+        let picks = &line[1..1 + want];
+        assert_eq!(play(&mut g, spell(crafter), picks), 1);
+        assert_eq!(g.battlefield_find(crafter).unwrap().soulbond_partner, picks.first().copied(), "may pair");
+    }
+
+    let mut g = pod(2);
+    let serpent = ready(&mut g, 0, catalog::floodtide_serpent());
+    let kept = ready(&mut g, 0, catalog::glorious_anthem());
+    let sent = ready(&mut g, 0, catalog::glorious_anthem());
+    g.step = TurnStep::DeclareAttackers;
+    let swing = GameAction::DeclareAttackers(vec![Attack { attacker: serpent, target: AttackTarget::Player(1) }]);
+    assert_eq!(play(&mut g, swing, &[sent]), 1);
+    assert!(on_board(&g, kept) && in_hand(&g, 0, sent));
+
+    let mut g = pod(2);
+    let kept = ready(&mut g, 0, catalog::island());
+    let sent = ready(&mut g, 0, catalog::island());
+    let dig = hand(&mut g, 0, catalog::soldevi_excavations());
+    assert_eq!(play(&mut g, GameAction::PlayLand(dig), &[sent]), 1);
+    assert!(on_board(&g, dig) && on_board(&g, kept) && in_graveyard(&g, 0, sent));
+}
+
+/// CR 602.2b, 701.68b, 601.2b — what an activation taps or exiles, and how much blight on whom, is asked too.
+#[test]
+fn a_person_picks_what_pays() {
+    use crabomination::decision::Decision;
+    let person = |g: &mut GameState| {
+        flood(g, 0);
+        g.players[0].manual_mana = true;
+        g.players[0].wants_ui = true;
+    };
+    let act = |card_id, ability_index, target| GameAction::ActivateAbility {
+        card_id,
+        ability_index,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    };
+    let answer = |g: &mut GameState, a: DecisionAnswer| g.perform_action(GameAction::SubmitDecision(a)).unwrap();
+
+    let mut g = pod(2);
+    let sentinel = ready(&mut g, 0, catalog::jaspera_sentinel());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let angel = ready(&mut g, 0, catalog::serra_angel());
+    person(&mut g);
+    g.perform_action(act(sentinel, 0, None)).unwrap();
+    answer(&mut g, DecisionAnswer::Cards(vec![angel]));
+    assert!(tapped(&g, angel) && !tapped(&g, bear));
+
+    let mut g = pod(2);
+    let foundry = ready(&mut g, 0, catalog::fabrication_foundry());
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    let juggernaut = ready(&mut g, 0, catalog::juggernaut());
+    let back = bury(&mut g, 0, catalog::sol_ring());
+    person(&mut g);
+    g.perform_action(act(foundry, 1, Some(perm(back)))).unwrap();
+    answer(&mut g, DecisionAnswer::Cards(vec![juggernaut]));
+    drain_stack(&mut g);
+    let ends = (exiled(&g, juggernaut), on_board(&g, ring), on_board(&g, back));
+    assert_eq!(ends, (true, true, true), "{:?}", g.pending_decision.as_ref().map(|d| &d.decision));
+
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let angel = ready(&mut g, 0, catalog::serra_angel());
+    person(&mut g);
+    let bolt = hand(&mut g, 0, catalog::soul_immolation());
+    let cast = GameAction::CastSpell { card_id: bolt, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    let asked = g.pending_decision.as_ref().map(|d| d.decision.clone());
+    assert!(matches!(asked, Some(Decision::ChooseAmount { max: 4, .. })), "{asked:?}");
+    answer(&mut g, DecisionAnswer::Amount(2));
+    answer(&mut g, DecisionAnswer::Cards(vec![angel]));
+    drain_stack(&mut g);
+    assert_eq!((count(&g, angel, M1), count(&g, bear, M1), life(&g, 1)), (2, 0, 18));
+}
+
+/// CR 605.3a — a payment made for a seat spends lands before an altar's creatures, whichever came first.
+#[test]
+fn lands_pay_before_an_altar_does() {
+    for altar in [catalog::ashnods_altar(), catalog::phyrexian_altar()] {
+        let mut g = pod(2);
+        let name = altar.name;
+        ready(&mut g, 0, altar);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let lands = [ready(&mut g, 0, catalog::forest()), ready(&mut g, 0, catalog::forest())];
+        g.players[0].mana_pool.empty();
+        let card_id = hand(&mut g, 0, catalog::grizzly_bears());
+        g.perform_action(GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        assert!(on_board(&g, bear) && lands.iter().all(|&l| tapped(&g, l)), "{name}");
+    }
+}
+
 // ── Creatures with an upkeep ────────────────────────────────────────────────
+
+/// Farmstead gives the ability to the land: its controller's upkeep, mana and life.
+#[test]
+fn farmstead_pays_the_lands_controller() {
+    let mut g = pod(2);
+    let plains = ready(&mut g, 1, catalog::plains());
+    cast(&mut g, catalog::farmstead(), &[perm(plains)]);
+    for seat in [0, 1] {
+        g.players[seat].mana_pool.empty();
+        g.players[seat].mana_pool.add(Color::White, 2);
+        script(&mut g, [yes()]);
+        upkeep(&mut g, seat);
+    }
+    assert_eq!((life(&g, 0), life(&g, 1)), (20, 21));
+}
 
 #[test]
 fn rogue_skycaptain_is_paid_or_leaves() {

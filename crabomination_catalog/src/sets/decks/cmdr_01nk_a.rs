@@ -1250,12 +1250,12 @@ pub fn invasion_of_gobakhan() -> CardDefinition {
         card_types: vec![CardType::Battle],
         subtypes: Subtypes { battle_subtypes: vec![crate::card::BattleSubtype::Siege], ..Default::default() },
         defense: 3,
-        triggered_abilities: vec![etb(Effect::ExileFromHandTaxed {
+        triggered_abilities: vec![etb(Effect::MayPickFromHand { body: Box::new(Effect::ExileFromHandTaxed {
             from: target_filtered(R::OpponentPlayer),
             count: Value::ONE,
             filter: R::Nonland,
             extra_cost: 2,
-        })],
+        }) })],
         back_face: Some(Box::new(array)),
         ..Default::default()
     }

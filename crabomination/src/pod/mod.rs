@@ -38777,6 +38777,7 @@ const POD_ATTRACTIONS: &[CardFactory] = &[
     crate::catalog::bumper_cars,
     crate::catalog::clown_extruder,
     crate::catalog::concession_stand,
+    crate::catalog::costume_shop,
     crate::catalog::foam_weapons_kiosk,
     crate::catalog::fortune_teller,
     crate::catalog::information_booth,

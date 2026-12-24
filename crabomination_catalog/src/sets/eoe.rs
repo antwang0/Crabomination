@@ -579,10 +579,9 @@ pub fn decode_transmissions() -> CardDefinition {
     }
 }
 
-/// Elegy Acolyte — {2}{B}{B} Creature — Human Cleric 4/4, lifelink. Whenever a
-/// creature you control deals combat damage to a player, draw a card and lose 1
-/// life. Void — at the beginning of your end step, if Void is active, draw a card
-/// and lose 1 life. (The "one or more" batch is modeled per-creature.)
+/// Elegy Acolyte — {2}{B}{B} Creature — Human Cleric 4/4, lifelink. Whenever a creature you
+/// control deals combat damage to a player, draw a card and lose 1 life. Void — at the
+/// beginning of your end step, if Void is active, draw a card and lose 1 life.
 pub fn elegy_acolyte() -> CardDefinition {
     use crate::effect::shortcut::{draw, lose_life};
     let draw_lose = || Effect::Seq(vec![draw(1), lose_life(1, Selector::You)]);
@@ -8228,18 +8227,18 @@ pub fn pull_through_the_weft() -> CardDefinition {
     }
 }
 
-/// Close Encounter — {1}{G} Instant. Close Encounter deals damage equal to the
-/// greatest power among creatures you control to target creature. (The "choose
-/// a creature you control or a warped card in exile as an additional cost" is
-/// approximated as your highest-power creature.)
+/// Close Encounter — {1}{G} Instant. Additional cost: choose a creature you control
+/// or a warped creature card you own in exile. Damage equal to its power to target
+/// creature.
 pub fn close_encounter() -> CardDefinition {
     CardDefinition {
         name: "Close Encounter",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
+        additional_cast_cost: vec![crate::card::AdditionalCastCost::ChooseCreatureOrWarped],
         effect: Effect::DealDamage {
             to: target_filtered(SelectionRequirement::Creature),
-            amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
+            amount: Value::XFromCost,
         },
         ..Default::default()
     }

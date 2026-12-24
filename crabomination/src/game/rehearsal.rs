@@ -212,9 +212,13 @@ impl GameState {
         };
         let DecisionAnswer::Cards(answer) = self.rehearsed_answer(seat, &decision)? else { return None };
         let mut picked: Vec<CardId> = Vec::new();
-        for id in answer.into_iter().chain(ids.iter().copied().filter(|_| min > 0)) {
-            let full = picked.len() >= max || (picked.len() >= min && picked.len() >= ids.len());
-            if ids.contains(&id) && !picked.contains(&id) && !full {
+        for id in answer {
+            if ids.contains(&id) && !picked.contains(&id) && picked.len() < max {
+                picked.push(id);
+            }
+        }
+        for &id in ids {
+            if picked.len() < min && !picked.contains(&id) {
                 picked.push(id);
             }
         }

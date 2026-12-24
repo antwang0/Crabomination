@@ -13,6 +13,17 @@ use crate::game::GameState;
 use crate::game::types::GameError;
 
 impl GameState {
+    /// Out of combat it goes; what it alone was blocking becomes unblocked.
+    pub(super) fn remove_from_combat_unblocking(&mut self, blocker: CardId) {
+        let was_blocking = self.block_map.get(&blocker).cloned().unwrap_or_default();
+        self.remove_from_combat(blocker);
+        for a in was_blocking {
+            if self.blockers_of(a).is_empty() {
+                self.blocked_attackers.retain(|x| *x != a);
+            }
+        }
+    }
+
     pub(super) fn remove_blocker_then_reblock(
         &mut self,
         what: &Selector,
@@ -23,17 +34,10 @@ impl GameState {
         let Some(blocker) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else {
             return Ok(());
         };
-        let was_blocking = match self.block_map.get(&blocker) {
-            Some(attackers) => attackers.clone(),
-            None if may => Default::default(),
-            None => return Ok(()),
-        };
-        self.remove_from_combat(blocker);
-        for a in was_blocking {
-            if self.blockers_of(a).is_empty() {
-                self.blocked_attackers.retain(|x| *x != a);
-            }
+        if !may && !self.block_map.contains_key(&blocker) {
+            return Ok(());
         }
+        self.remove_from_combat_unblocking(blocker);
         if self.battlefield_find(blocker).is_none() {
             return Ok(());
         }

@@ -665,7 +665,7 @@ pub fn foxfire() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::Untap { what: target_filtered(R::Creature.and(R::IsAttacking)), up_to: None },
-            Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+            Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
             next_upkeep_cantrip(),
         ]),
     )

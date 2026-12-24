@@ -931,9 +931,107 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## CLAIMED 2026-12-23 (Commander run, `modern_decks` two-hundred-ninth, `01WRuXc4M8` routine)
+## CLAIMED 2026-12-24 (Commander run, `modern_decks` two-hundred-twelfth, `01WRuXc2M3` routine) — the inert census over triggers and ETBs; the seated OPEN rows
 
-Claimed: pod seeds 33560-33599; card file `decks::cmdr_dec23_j`; the two-hundred-eighth's fourteen left cards and its OPEN card rows.
+Pod seeds 33680-33719. Rows claimed: Winter's Chill, Resolute Veggiesaur, Vaevictis Asmadi, Tranquil Frillback, Guardian Angel, Lightning Storm, Simic Guildmage,
+Firestorm Phoenix, Emblazoned Golem, Stolen Uniform, Kor Dirge, Moonlace, Glamerdye / Sleight of Mind / Magical Hack on spells.
+
+## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-eleventh, `01WRuXc4Ls` routine) — the clauses cards admitted dropping, and the spells that did nothing
+
+Pod seeds 33640-33679; tests `recent_b::cmdr_dec23_l`, `recent_b::unexercised`, `core_rules::commander_texts`.
+
+- ✅ **CR 608.2d — a resolving instant or sorcery keeps its own choices.** "Choose a color / permanent" wrote to a card in no zone, so the rest of the spell read nothing: Wash Out, Searing Rays, Polymorphous Rush did
+  nothing. `scratch.spell_choices` behind `source_choices` / `source_choices_mut`; an effect arm that filters with the source-blind `evaluate_requirement_on_card` concretizes with `resolve_chosen_color(chosen_color_of(ctx))`
+  (Addle, Crosis; Mourner's Shield's exiled color).
+- ✅ **CR 608.2d — "you may choose a card from it"** (`Effect::MayPickFromHand`: Vendilion Clique and seven more) lets a person take none; an answer naming a card not offered, or one twice, is refused (`checked_card_pick`).
+- ✅ **CR 201.3 — whoever chooses a card name is asked** (`name_a_card`: Tunnel Vision, Petra Sphinx, Nebuchadnezzar, Isperia). **⚠ Every name prompt offered a person quick picks out of the opponent's hand or library**;
+  `without_hidden_names` strips them for a person as the question is parked (a bot still ranks by them).
+- ✅ **The five OPEN cards, and some 80 whose own comment admitted a dropped clause**: `one_spell_any_type.rs`, `lingering_song.rs`, `planeswalker_costs.rs`, `ExchangeCreaturesBetween` (Cultural Exchange), `ReflectNextSpellDamage`
+  (Aegis of Honor), `EachOfDifferentColors` (Open the Omenpaths), `CopiesAreColor` (Fork) .. 16 rows more in `commander_texts`. 45 stale "Residuals" headers and ~28 stale doc clauses went, each checked against the code.
+- ✅ Also dead or wrong: Flaring Pain (prevention stayed on), Flames of the Raze-Boar (its target's death lost "that player", CR 608.2h), Cabal Therapist (a bot stripped its own hand), Invoke Prejudice, Survivor's Med Kit.
+- 💡 **Two censuses paid.** (1) *Engine pieces only untested cards use* (a variant, a helper, a trigger + scope pair): test one card of each. (2) **`scripts/inert_census.rs`**: cast every instant and sorcery (`ABIL=1`: activate every
+  ability) on five rich boards beside a twin with a blank effect; what comes out equal did nothing. 8,105 + 8,357 cards, 522 rows, nearly all the board's fault. **Next:** the same over triggered abilities and ETBs.
+- 50 cards sampled at random and read against their oracle text: no bug.
+- **OPEN:** INCOMPLETE_CARDS "Admitted approximations still open".
+- **Gates:** TODO's line 5μ′. callgrind Ir, `--games 6 --threads 1`: fixed 1,240,554,547 -> 1,244,851,907, cube 3,588,564,747 -> 3,621,001,506.
+
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123); a person picks what a cost is paid with
+
+Pod seeds 33600-33639; card file `decks::cmdr_dec23_k`.
+
+- ✅ **CR 123, all of it that a card asks for.** `Effect::PutSticker(StickerPut)` puts any kind on any object its controller owns: the object, the sticker, a name's position, all asked before anything is paid
+  (`game/stickers.rs`). Tickets pay (123.3c). The 48 printed sheets carry their two ability and two P/T stickers; the 96 abilities are `crabomination_base::sticker_abilities`, one arm each.
+  - **⚠ `CardInstance::set_definition` re-applies the stickers** over whatever the object becomes (a copy, a back face, face down) and `CardDefinition::unstickered` holds what is under them;
+    `set_copiable_definition` is gone. A definition cloned from the current one and written to (`become_aura`) is told apart by the sticker count beside `unstickered`.
+  - A P/T sticker put on a permanent is a layer-7b effect with its own timestamp (613.7k); in every zone the definition carries its numbers too.
+  - `StaticEffect::BorrowsAbilityStickers` (Pin Collection, Clandestine Chameleon): `borrowed_stickers`, synced in the state-based sweep once a sheet is drawn.
+  - CR 702.33h sticker kicker (Wicker Picker) is one more `kicked_options` entry, `GRANTED_STICKER_KICKER_OPTION`, offered to bots and people where a granted offspring is.
+  - `R::HasSticker`, `Value::StickersOn`, `KeywordAct::StickerPlaced(kinds)`, `DynamicPt::Stickered`; also `R::CreatureTypesAtLeast`, `R::PowerOrToughnessOfSource`, `Value::GenericManaIn`, `Value::TypeLineWords`.
+- ✅ **42 cards:** every sticker card of Unfinity Scryfall calls Commander-legal, Costume Shop in the pods' Attraction deck. Wee Champion, Command Performance and Done for the Day are exact now.
+- ✅ **Client:** a ticket chip, the stickers in the inspector, and a stickered permanent's art is looked up by the name under its stickers.
+- ✅ **Prompt, CR 601.2b / 601.2h / 602.2b — a person picks what pays a cost** (`person_pays_with`, `pays_with`, over `rehearsal.rs`): sacrifices, discards, returned permanents and exiled graveyard cards of an additional
+  cost outside the plain hand cast (flashback, jump-start, aftermath ..) or for more than one permanent, an alternative cost's (Fireblast, Gush, Orim's Cure, Foil), blight, behold, evidence, processed cards, and an activation's tapped,
+  untapped, returned, exiled and second sacrificed objects, and what a craft exiles. The engine took the cheapest without a word. **⚠ A new cost that picks objects ends in `pays_with`.**
+  - 💡 **`meta_sweep paid`** (new relation, 1 minute over the catalog): a person casts or activates every card over a full board; what they gave up, with a twin of it left, must have been offered. 50 cards on its first run, 0 now
+    (what it still prints is mana: strive past the floating mana, Imperiosaur; and "at random" costs).
+  - It found Kaervek's Spite: "discard your hand" was seven cards, so it couldn't be cast with fewer (`AdditionalCastCost::DiscardHand`).
+- ✅ **Prompt, CR 608.2d — a person picks what a resolution takes** (`person_takes` in `run_effect_batched`: a `Move` / `Untap` / `Destroy` of a `Selector::Take` over their own graveyard, exile or the board; Overlord of the
+  Balemurk): the first in line went. Also a soulbond pair, or none (702.95a), what an attack cost returns or sacrifices (508.1g), what a ward-shaped cost does (Soldevi Excavations, Lake of the Dead), Soul Immolation's X and
+  creature, a mana ability's tapped helper, Fabrication Foundry's exiled artifacts, Monitor Monitor's reroll.
+  - 💡 **`meta_sweep singled`** (new relation, ~70 s): everyone is a person with two of everything; whatever befell one twin and not the other was a target or was offered. ~60 rows on its first run; what is left is shuffles,
+    reads of a zone's order, and casts the harness makes outside an action.
+  - `person_picks` topped a short answer up to its maximum, not its minimum ("one or more" took them all).
+- ✅ **CR 605.3a — a payment spends lands before creatures.** The auto-tapper ranked "Sacrifice a creature: Add one mana" with the lands: a bot's Ashnod's Altar played before its Forests ate the board for {2}. Such a
+  source is a last resort now (`mana_source_cost_rank`), and tapping a helper (Jaspera Sentinel) comes after the lands. **OPEN:** when nothing else can pay, a person's payment still activates one and takes the
+  cheapest creature unasked (Thermopod's {S}; `cr_601_2g_an_auto_tap_leaves_no_question_open` pins the no-question half).
+- ✅ **Prompt, CR 608.2d — "an opponent gains control of it"** and its like (`PlayerRef::HostileOpponent` in a gain of control, fateseal, a hand looked at ..) asks a person which, once a resolution (`name_the_opponent`).
+- ✅ **CR 107.3a — a flashback whose X only an additional cost pays** (Conflagrate, Firecat Blitz) asks a person for X and a pod's bot names one (`flashback_cost_x`); both cast it for X = 0.
+- ✅ Start // Finish (the sacrifice is a cost). The five OPEN cards of the runs before (North Star, Veteran Bodyguard, Titania's Song, Light Up the Night, Close Encounter) and Farmstead were also done by the two-hundred-eleventh,
+  whose forms the merge kept.
+- **OPEN (stickers):** a loses-all-abilities effect strips an ability sticker put on after it (the ability is in the definition; CR 613.7k would keep it). A melded or merged permanent keeps the stickers of the card it is
+  built on only (123.5a-c). Borrowed stickers that shrink rebuild the definition, dropping a permanent grant baked beside them. The sticker kicker's ticket and sticker come as a trigger over the spell, not as the cost is
+  paid. One sticker kicker however many Wicker Pickers.
+
+- **Gates (two-hundred-tenth, `01WRuXc5VV`):** suite, client aside, 32,744 / 0 / 16 strict without the precon long pole; goldens hold; clippy (nightly, client included, before the last merge) the two stack-size estimates. `--bench` 194,086, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146, unchanged; callgrind +0.03 % fixed, +0.64 % cube. ~6,860 pod games, 2-8 seats, plain / concede / persons + fuzz: **0 panics, 0 stalls**, no `REJECT`, one draw (`--seats 7 --seed 33602 --pod-decks 5401,2516,2908,5632,4761,3997,3140 --first 142 --games 1`, unread). ⚠ Two engine compiles at once are an OOM here: `--build-jobs 2`, and no release build beside it. ⚠ Two sessions did the same five OPEN cards in parallel: push the claim, and read the other claims. 33612-33639 released.
+
+### The Commander NEXT's lines 3κ′, 3ι′ and 5ι′ as `01WRuXc5VV` (two-hundred-tenth) found them (moved verbatim, 2026-12-23)
+
+3κ′. **Two-hundred-ninth (`01WRuXc4M8`): every Commander-legal card outside Unfinity's 46 sticker cards is in.** The last fourteen (Word of Command, Illusionary Mask, Camouflage, Ice Cauldron, Ghostly Flame ..) each have a file or a verb of their own (ENGINE_BACKLOG two-hundred-ninth). **⚠ Ask a color of a damage *source* through `as_damage_source`.** **Best next moves:** the stickers as one subsystem (CR 123: tickets, ability, P/T and art stickers over `sticker.rs`), the OPEN rows of the two-hundred-eighth / ninth, then `meta_sweep` relations and pods with persons.
+3ι′. **Two-hundred-eighth (`01WRuXc3N6`): 24 of the last missing cards, and a repeated cost is one payment** — multikicker, squad, replicate and splice mana joins the spell's total cost (CR 601.2f, `cast_with_extra_mana`; "mana spent" missed it in every format). **⚠ A new optional mana cost goes through it, never a second `try_pay_with_auto_tap_queued` beside the cast.** Also: a trigger granted to a spell hears its own entry (CR 400.7a), an untap lock behind a condition locks, a target "chosen at random" is drawn as the ability goes on the stack (`R::TargetChosenAtRandom`), eleven more `commander_text` rows (Damping Sphere made every dual land colorless). **⚠ Take the missing list from Scryfall's bulk legality, not the oracle cache (only Unfinity's stickers are left). ⚠ A person pod prints its `REJECT` lines only under `CRAB_POD_TRACE=1`.** 💡 `meta_sweep nextslot`: a later slot's prompt against what the cast takes. 💡 **Write the odd card's own test on amounts paid and gained:** Primitive Justice's life total found the payment bug, Merseine's untap step the lock. **OPEN:** ENGINE_BACKLOG two-hundred-eighth. 💡 **Read the pod summary's `slow game` line:** a thousand copied tokens beside one Aura that strips abilities took minutes (`game/ability_strip.rs`).
+5ι′. **Gates (two-hundred-eighth, `01WRuXc3N6`, with the ninth's cards in):** suite, client aside, 32,628 / 0 / 16 strict without the precon long pole; goldens hold; clippy the two stack-size estimates. `--bench` 194,086, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146; callgrind +0.43 % fixed, +0.52 % cube over both runs. 13,580 pod games, 2-8 seats: **0 panics, 0 stalls**, three draws, no `REJECT`. Next seed: claim past 33599 (33540-33559 released).
+
+## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-ninth, `01WRuXc4M8` routine) — the last fourteen Commander-legal cards outside the stickers
+
+Pod seeds 33560-33599; card file `decks::cmdr_dec23_j`.
+
+- ✅ **All fourteen left by the two-hundred-eighth**, each with a primitive of its own:
+  - Word of Command (`effects/word_of_command.rs`): the caster picks the card and its target; it is paid off the victim's lands alone (`with_sources_only`, `ManaFrom::Lands`); the control (CR 723) is taken again as
+    that spell resolves (`commanded`, asked in `resolve_top_of_stack`).
+  - Illusionary Mask (`game/masks.rs`): `masked` ids turn up as they would become tapped (`dispatch_triggers_for_events`), deal or be dealt damage (`deal_damage_to_from`, both combat damage steps).
+  - Camouflage (`game/camouflage.rs`): the declaration's attackers are pile labels, dealt again at random; `declare_blockers_checked(.., false)` skips the CR 509.1c requirements.
+  - Ice Cauldron (`effects/ice_cauldron.rs`, `SpendRestriction::OnlyCard`), Piracy (`TurnRegistries::pirates`, `ManaPool::restrict_since`), Ghostly Flame (`game/ghostly_flame.rs`),
+    Null Chamber / Cyclopean Tomb / Wish / Mirror-Shield Hoplite (`effects/last_verbs.rs`), Benthic Explorers (`untap_others_cost` over another player's lands), Suffocation, Fatal Lore, "Name Sticker" Goblin.
+- **⚠ A filter asked of a damage *source* goes through `as_damage_source(filter, src)`** (Ghostly Flame); protection asked for attaching or targeting doesn't (`is_protected_from`).
+- ✅ **Backup is read off the ability** (`TriggeredAbility::is_backup`, CR 702.165a): a test pins the list to the 25 cards that print it.
+- ✅ Altar of the Lost pays for flashback spells only (`SpendRestriction::FlashbackSpellFromGraveyard`); it paid for any spell cast from a graveyard.
+- **Documented, not modelled:** Fatal Lore's opponent picks as it resolves, not as it is cast (the creatures are targeted on a trigger right after); Wish's card is picked as it resolves and waits in exile. No bot taps
+  another player's land under Piracy.
+- **OPEN (cards):** the 46 sticker cards of Unfinity (CR 123: tickets, ability, P/T and art stickers; only name stickers are modelled, `sticker.rs`). Veteran Bodyguard takes combat damage only; Titania's Song's last turn;
+  North Star's one spell; Light Up the Night's flashback; Close Encounter's chosen creature; Wickerwing Effigy's Bird (not legal). The frozen rows out of the table are as the two-hundred-eighth left them.
+
+**Gates:** at `2b211a83`, `crabomination_tests` (nightly, strict, precon long pole excluded) **30,725 / 0 / 1**, goldens unchanged; the other crates 1,904 / 0 / 14. The bench, pods and callgrind below were read before that
+commit's two clippy lints (no behaviour change). Release-fast (stable): `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, all as the two-hundred-seventh had them. Pods, 2-8 seats:
+`CRAB_POD_SALT_NAMES` of the 14 new cards and the Altar, 33560-33564, 120 + 700 plain, 700 with `CONCEDE=20`, 80 + 420 with 2 persons and fuzz, and 700 over the whole catalog (33565): 2,720 games, 0 panics, 0 stalls, no `REJECT`, one draw
+(33562, 6 seats, game 78: all remaining seats died together, CR 104.4a). Callgrind against `3c4cc0b2` (the run's start), 6 games: fixed 224.5 M -> 225.7 M Ir (+0.52 %), cube 628.3 M -> 630.7 M (+0.39 %). Clippy (nightly, all targets): the two known stack-size estimates; the client compiles, with one size-of-variant lint of its own. ⚠ Build the other crates' tests with `--build-jobs 1`: the lib and its test harness side by side is an OOM. Seeds 33566-33599 are released.
+
+### The Commander NEXT's lines 3η′ and 5η′ as `01WRuXc5NV` (two-hundred-sixth) left them (moved verbatim, 2026-12-23)
+
+3η′. **Two-hundred-sixth (`01WRuXc5NV`): 72 of the last missing cards; the legend and world rules wait for the resolution to end (CR 704.3).** ⚠ Count missing cards off `dump_cards`, not the catalog's string literals (16 cards read as there because another card quotes their name); the two-hundred-seventh has what is left. Also fixed: a creature sacrificed to emerge / offering / bargain / an alternative cost, and a creature Saga, died unheard (CR 701.21a; pay through `sacrifice_as_cost`). ⚠ A graveyard card may be stripped (Yixlid Jailer, `game/graveyard_mute.rs`): a new container for cards calls `card.unmute()` as it admits one. 💡 `meta_sweep touched` found the legend rule; `recopied` was read for `etb` on a quarter of the catalog only. 💡 `CRAB_POD_SALT=45 CRAB_POD_SALT_NAMES="A|B"` deals only the named cards into pods: run it over every new card file. Next seed: 33480.
+5η′. **Gates (two-hundred-sixth, `01WRuXc5NV`):** suite (`crabomination_tests`, nightly, strict, the precon long pole excluded) 30,637 / 0 / 1 with the goldens unchanged, and the other crates 1,903 / 0 / 15; the client compiles; clippy (nightly, all targets, client aside) the two known stack-size estimates; release-fast (stable) `--bench` 194,086 decisions, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, as `d821cb3` had them. Pods with `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / 2 and 4 persons with fuzz: 33440-33456, 2,410 games, 0 panics, one draw (Divine Intervention). With only the new cards dealt in (`CRAB_POD_SALT_NAMES`): the first 58, 33463-33472, 192 debug games clean; the last 14, 33473-33479, 143 debug games, one panic, fixed and replayed (the 0/0 above), and 33457-33459 + 33461, 310 release games, 0 panics.
+
+### The Commander NEXT's line 5ι′ as `01WRuXc4Pb` (two-hundred-seventh) left it (moved verbatim, 2026-12-23)
+
+5ι′. **Gates (two-hundred-seventh, `01WRuXc4Pb`):** `crabomination_tests` 30,697 / 0 / 1 strict on the merged tip, goldens unchanged; the other crates 1,903 / 0 / 15; the client compiles; clippy the two stack-size estimates. `--bench` 194,086, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146 as before; callgrind +0.20 % fixed, +0.18 % cube against the run's first commit. Pods 33480-33484, 8,300 games, plain / concede / persons with fuzz: **0 panics, 0 stalls**, two draws, no `REJECT`. Next seed: claim past 33559 (33485-33519 released).
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-eighth, `01WRuXc3N6` routine) — the last thirteen listed cards; repeated costs are one payment
 
@@ -964,15 +1062,21 @@ Claimed: pod seeds 33520-33559; card file `decks::cmdr_dec23_h`.
   file (`oracle_cards`, `jsonl_download_uri`, gzipped) for `legalities.commander == "legal"` and take away the names `dump_cards` prints. Done: Sunglasses of Urza, Hipparion
   (`BlockTaxAgainstPower`), Soul Burn (`x_mana_also`), Spoils of War (`x_exact`: an X the card defines and charges for), Illusionary Terrain, Illuminated Folio, Raiding Party, Vodalian War Machine
   (`remembers_tapped`), Call to Arms, Imperiosaur and Security Rhox (`only_mana_from`, `game/mana_from.rs`: every other source out of reach, the floating mana put aside).
-  **Left, 14:** Word of Command, Piracy, Wish, Mirror-Shield Hoplite, Fatal Lore, Ice Cauldron, Illusionary Mask, Camouflage, Null Chamber, Benthic Explorers, Cyclopean Tomb, Ghostly Flame,
-  Suffocation, "Name Sticker" Goblin; and the sticker cards of Unfinity (some 45, and the sticker sheets), which want CR 123 as a whole.
+  The fourteen left are the two-hundred-ninth's; past them only Unfinity's sticker cards (CR 123).
 - ✅ **Prompt, CR 601.2f / 107.3a — a person's cast that can't be paid is refused before its targets are asked for** (`settle_target_asks`, on the probe): the X offered counted an ask as a payment (Comet
   Storm: X up to 1,022), and an unpayable multikick was found out after every target was named. Seen only with `CRAB_POD_TRACE=1` on a person pod: **⚠ the pod summary prints no `REJECT` without it.**
-- **OPEN (cards):** Veteran Bodyguard takes combat damage only; Titania's Song's last turn; North Star's one spell; Light Up the Night's flashback; Altar of the Lost; Close Encounter's chosen creature;
+- ✅ **Robustness — a board of a thousand copied tokens** (`game/ability_strip.rs`): Biowaste Blob tokens doubled past 2,300 beside an Imprisoned in the Moon, and every read of a static ran a layer pass for its
+  source: 8,405 actions took 120 s (6 seats 33530 game 131), 25 s now with the same outcome. A strip that names its permanents asks the layers about those alone; what remains is the state-based
+  actions' own whole-board pass. 💡 The pod summary's `slow game` line is the lead: read it.
+- **OPEN (cards):** Veteran Bodyguard takes combat damage only; Titania's Song's last turn; North Star's one spell; Light Up the Night's flashback; Close Encounter's chosen creature;
   Wickerwing Effigy's Bird. Frozen rows still out of the table: Elite Spellbinder's, Blood Seeker's and Revealing Eye's "may", Karn Liberated, Doomsday Excruciator, Fork's red copy, Conflagrate and
   Fireball (20 slots), the SOS "up to" slots.
 
-@GATES@
+**Gates**, on the merged tip with the two-hundred-ninth's cards: whole suite but the client's (nightly, strict, precon long pole excluded: 24 minutes on this container's 4 cores and not done) 32,628 / 0 / 16, goldens and pod digests
+unchanged but for the one row its commit justifies; clippy over the workspace the two stack-size estimates; client and release-fast typecheck clean. Release-fast (stable): `--bench` 194,086, 0 stalls, `determinism ok`; pools
+499,324 / 752,298 / 463,150 / 1,066,146 as before; callgrind against `c0a800ba` (`--games 6`) `fixed` 1,235.2 -> 1,240.6 M (+0.43 %), `cube` 3,570.2 -> 3,588.6 M (+0.52 %), of which this run's own cards and fixes
++0.22 / +0.26 %. Pods 33520-33539, 2-8 seats, plain / the new cards dealt in / concede / 1, 2 and 4 persons with fuzz: 13,580 games, **0 panics, 0 stalls**, no `REJECT` after the prompt fix, three draws (Descent into Avernus
+kills everyone at once, CR 104.4a). Seeds 33540-33559 are released.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-seventh, `01WRuXc4Pb` routine) — a Commander deck plays the printed text; one encoding, two printed texts
 

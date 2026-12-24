@@ -65,6 +65,11 @@
 //!                       speaks of one or it leaves (CR 903.3)
 //!   meta_sweep agree    the targets offered are the targets taken (CR 601.2c)
 //!   meta_sweep nextslot  ... and so are those a person is asked for after the first
+//!   meta_sweep paid     what a person gives up to pay a cost, with something else
+//!                       that would have done, they were asked for (CR 601.2h)
+//!   meta_sweep singled  with everyone asked and two of everything, what befalls
+//!                       one twin and not the other was a target or a choice
+//!                       (CR 608.2d)
 //!   meta_sweep heard    ... and one never offered to a trigger does nothing as it
 //!                       resolves (CR 608.2b)
 //!   meta_sweep astray   nothing aims at a graveyard or exile unless its text
@@ -146,6 +151,10 @@ fn board_of(n: usize, def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
 thread_local! {
     /// The targets the headless run of `asked` chose, taken as they are asked for.
     static AIMS: std::cell::RefCell<Vec<Target>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Is `OFFERED` kept? (Printing every question is slow.)
+    static SINGLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Every object a question offered (`aim::singled`).
+    static OFFERED: std::cell::RefCell<Vec<CardId>> = const { std::cell::RefCell::new(Vec::new()) };
     /// An answer the engine refused, or a question without end.
     static REFUSED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
@@ -155,6 +164,12 @@ fn answer(g: &mut GameState) -> Option<()> {
     for _ in 0..100 {
         let Some(pd) = &g.pending_decision else { return Some(()) };
         let d = pd.decision.clone();
+        // Whatever shape the question takes, its objects print as `CardId(n)`.
+        if SINGLED.get() {
+            let asked = format!("{d:?}");
+            let ids = asked.split("CardId(").skip(1).filter_map(|t| t.split(')').next()?.parse().ok().map(CardId));
+            OFFERED.with_borrow_mut(|o| o.extend(ids));
+        }
         let aimed = |id: &CardId| AIMS.with_borrow(|a| a.contains(&Target::Permanent(*id)));
         let a = match &d {
             Decision::ChooseTarget { legal, .. } => {
@@ -1249,7 +1264,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot" | "paid" | "singled") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1280,6 +1295,8 @@ fn main() {
                     "midway" => if matches!(ev, "attack" | "o-attack") { leave::midway(&def, ev) } else { None },
                     "agree" => aim::agree(&def, ev),
                     "nextslot" => aim::next_slot(&def, ev),
+                    "paid" => aim::paid(&def, ev),
+                    "singled" => aim::singled(&def, ev),
                     "heard" => if ev == "self" { None } else { aim::heard(&def, ev) },
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),

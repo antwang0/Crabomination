@@ -270,21 +270,18 @@ fn monster_manual_both_halves() {
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Grizzly Bears"));
 }
 
-/// Tranquil Frillback: each {G} paid buys one mode.
+/// CR 603.12 — Tranquil Frillback: pay {G} up to three times, then one trigger
+/// with up to that many modes (each payment once bought one mode of its own).
 #[test]
-fn tranquil_frillback_pays_per_mode() {
+fn cr_603_12_tranquil_frillback_pays_then_chooses_that_many_modes() {
     let mut g = pod(2);
     let relic = ready(&mut g, 1, catalog::sol_ring());
     g.add_card_to_graveyard(1, catalog::island());
     let id = g.add_card_to_hand(0, catalog::tranquil_frillback());
-    g.decider = Box::new(ScriptedDecider::new([
-        DecisionAnswer::Bool(true),
-        DecisionAnswer::Bool(false),
-        DecisionAnswer::Bool(true),
-    ]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2), DecisionAnswer::Modes(vec![0, 2])]));
     cast(&mut g, id, &[]).expect("cast");
     assert!(g.battlefield_find(relic).is_none(), "destroyed");
-    assert_eq!(g.players[1].graveyard.len(), 2, "graveyard mode declined: the Island and the Sol Ring stay");
+    assert_eq!(g.players[1].graveyard.len(), 2, "graveyard mode not chosen: the Island and the Sol Ring stay");
     assert_eq!(g.players[0].life, 24);
 }
 

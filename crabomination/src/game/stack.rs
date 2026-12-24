@@ -428,6 +428,8 @@ impl GameState {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
             // The wrappers a push carries a resolution's scratch under: the
             // pushed effect is `BindScratch { ChooseMode }` whenever the
@@ -1355,6 +1357,7 @@ impl GameState {
                 clear_cold!(self.combat_damage_prevented_to_players_this_combat);
                 // CR 511.1 — "at end of combat" triggers, including the
                 // `DelayedKind::EndOfCombat` queue (Triton Tactics, Fortune).
+                self.end_this_combat_prevention();
                 self.fire_step_triggers(TurnStep::EndCombat);
                 self.give_priority_to_active();
             }
@@ -2526,7 +2529,13 @@ impl GameState {
             _ => false,
         };
         let (depth_before, board_before) = (self.stack.len(), self.battlefield.len());
+        if self.commanded.is_some() {
+            self.command_takes_hold();
+        }
         let mut events = self.resolve_top_of_stack_inner()?;
+        if self.commanded.is_some() {
+            self.command_lets_go();
+        }
         if self.triggers_held() && self.pending_decision.is_none() {
             self.flush_held_triggers();
         }
@@ -2737,6 +2746,9 @@ impl GameState {
         // `submit_decision`, not through here) and a spell can never read a
         // trigger's leftover. Guarded: the flag is false on essentially every
         // resolution, and an unguarded store unshares the whole scratch group.
+        if self.scratch.named_opponent.is_some() {
+            self.scratch.named_opponent = None;
+        }
         if self.scratch.resolving_source_transformed {
             self.scratch.resolving_source_transformed = false;
         }
@@ -3787,9 +3799,7 @@ impl GameState {
                 ability_id: _,
                 bf_slots,
                 gone,
-                // View-only (`server::view::project_stack`): a bound slot
-                // resolves exactly as a chosen one.
-                target_bound: _,
+                target_bound,
             } => {
                 // `mana_spent_by_color` is empty for every trigger and every
                 // activation that paid no coloured mana, and the field is
@@ -3867,7 +3877,8 @@ impl GameState {
                     trigger_player,
                     additional_targets,
                     bf_slots,
-                    if activated { gone | new_object::ACTIVATED } else { gone },
+                    gone | if activated { new_object::ACTIVATED } else { 0 }
+                        | if target_bound { new_object::BOUND } else { 0 },
                     false,
                     &mut events,
                 );
@@ -5682,13 +5693,16 @@ impl GameState {
         if matches!(self.temporary_attack_direction, Some((_, s)) if ends(s)) {
             self.temporary_attack_direction = None;
         }
-        // CR 609.4b — North Star's permission lasts the turn, for every seat
+        // CR 609.4b — the permission lasts the turn, for every seat
         // that was granted one.
         for pl in self.players.iter_mut() {
             // Gated: the write unshares the seat's whole `PlayerData`, and
             // the flag is false on every seat that was never granted one.
             if pl.may_spend_any_color_this_turn {
                 pl.may_spend_any_color_this_turn = false;
+            }
+            if pl.any_type_spells_this_turn != 0 {
+                pl.any_type_spells_this_turn = 0;
             }
         }
         // Reset per-spell-type tallies (instant/sorcery vs creature casts),
@@ -6232,6 +6246,7 @@ impl GameState {
             self.prevent_combat_damage_except = None;
         }
         clear_cold!(self.combat_damage_prevented_creatures);
+        clear_cold!(self.combat_damage_prevented_this_combat);
         clear_cold!(self.combat_damage_prevented_to_this_turn);
         clear_cold!(self.combat_damage_prevented_by_this_turn);
         clear_cold!(self.all_damage_prevented_by_this_turn);
@@ -6278,6 +6293,11 @@ impl GameState {
         clear_turn!(self.next_combat_damage_redirect);
         clear_turn!(self.spell_damage_to_controller);
         clear_turn!(self.sorcery_damage_this_turn);
+        clear_turn!(self.last_red_spell_damager);
+        clear_turn!(self.pirates);
+        if self.turn.blocks_in_piles {
+            self.turn.blocks_in_piles = false;
+        }
         clear_turn!(self.graveyard_unearth_eot);
         clear_turn!(self.graveyard_cast_eot);
         clear_turn!(self.adapt_waivers);
@@ -7803,6 +7823,11 @@ impl GameState {
 
         if scan.static_grant || self.graveyards_muted {
             self.sync_graveyard_mute();
+        }
+
+        // CR 613.1f — Pin Collection's host, Clandestine Chameleon.
+        if !self.sticker_sheets.is_empty() {
+            self.sync_borrowed_stickers();
         }
 
         // CR 613.1b — "You control enchanted creature" (Control Magic).
@@ -10204,7 +10229,7 @@ impl GameState {
         // CR 123.5 — stickers are not retained into a hidden zone.
         let shuffles_instead = own_live && card.definition.shuffles_into_library_instead;
         if matches!(zone, Zone::Hand | Zone::Library) || (zone == Zone::Graveyard && shuffles_instead) {
-            card.strip_name_stickers();
+            card.strip_stickers();
         }
         match zone {
             // CR 614.6 — "shuffle into its owner's library instead"

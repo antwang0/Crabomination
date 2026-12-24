@@ -727,12 +727,12 @@ pub fn severance_priest() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::ExileChosenUntilSourceLeaves {
+        triggered_abilities: vec![etb(Effect::MayPickFromHand { body: Box::new(Effect::ExileChosenUntilSourceLeaves {
             from: target_filtered(SelectionRequirement::OpponentPlayer),
             count: Value::Const(1),
             filter: SelectionRequirement::Nonland,
             return_to: ExileReturnZone::SpiritToken,
-        })],
+        }) })],
         ..Default::default()
     }
 }

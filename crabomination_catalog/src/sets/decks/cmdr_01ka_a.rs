@@ -218,15 +218,7 @@ pub fn done_for_the_day() -> CardDefinition {
                 Effect::ChooseMode(vec![Effect::GainTickets { who: PlayerRef::You, amount: 1 }, treasures(1)]),
                 Effect::If {
                     cond: Predicate::All(kinds()),
-                    then: Box::new(Effect::ChooseOneAmong {
-                        what: Selector::EachPermanent(R::Land.negate().and(R::OwnedByYou)),
-                        chooser: PlayerRef::You,
-                        chosen: Box::new(Effect::PutNameSticker {
-                            what: Selector::SeparatedPile { chosen: true },
-                            optional: true,
-                        }),
-                        other: Box::new(Effect::Noop),
-                    }),
+                    then: Box::new(Effect::PutSticker(Default::default())),
                     else_: Box::new(Effect::Noop),
                 },
             ]),

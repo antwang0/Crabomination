@@ -19,37 +19,6 @@
 //!     bands too — Exploration Broodship's {8+}.
 //!   - `StaticEffect::LegendRuleDoesntApplyToYourPermanents` — Sakashima's
 //!     exemption is its controller's only.
-//!
-//! Residuals (approximated or omitted clauses — each also noted on its card):
-//!   - Homer, the Hermit: "any number of target players" is capped at four
-//!     targets (a four-seat pod).
-//!   - Cruel Calculations: X counts every card put into the target player's
-//!     graveyard this turn, not only those that came from their library (the
-//!     engine keeps no per-player "milled this turn" tally).
-//!   - Exploration Broodship: the {3+} extra land drop is granted at the start
-//!     of each of your turns (and the moment the threshold is first crossed)
-//!     rather than as a static; the {8+} graveyard cast sacrifices its land
-//!     once the cast has gone through rather than mid-cast.
-//!   - Rites of Flourishing / Druid Class level 2: "may play an additional
-//!     land" is granted per turn (upkeep trigger, plus once on entering /
-//!     levelling) rather than as a static the engine re-reads.
-//!   - Druid Class level 3: the animated land's P/T is set to the land count
-//!     when the ability resolves, not continuously re-evaluated.
-//!   - Afterlife from the Loam: the per-player picks are chosen on resolution
-//!     rather than targeted, and the Zombie rider covers every creature you
-//!     control that entered from a graveyard this turn.
-//!   - Maskwood Nexus: creatures you control gain changeling (layer 6), which
-//!     computed-keyword readers see but on-battlefield creature-type filters
-//!     (e.g. Homer's count) do not; the clause for creature spells and cards
-//!     you own off the battlefield is omitted.
-//!   - Masked Vandal: the graveyard exile is "one or more" rather than exactly
-//!     one creature card.
-//!   - Spiny Starfish: each regeneration schedules one Starfish at the next end
-//!     step (the same count as the printed end-step tally).
-//!   - Open the Way: "X can't be greater than the number of players" caps the
-//!     lands revealed for rather than the X that may be paid.
-//!   - Ancient Greenwarden: a land's *own* ETB trigger (fired from the land
-//!     itself) is not doubled; landfall and other permanents' reactions are.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType,

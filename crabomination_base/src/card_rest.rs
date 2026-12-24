@@ -173,7 +173,7 @@ mod tests {
         // from the flags) and the handle's own plumbing.
         const BY_NAME: &[&str] = &[
             "definition", "cold", "cold_written", "data", "front_face", "prototype_printed", "unflipped_def",
-            "face_up_def", "licid_creature_def", "name_sticker_base",
+            "face_up_def", "licid_creature_def",
         ];
         let wire = fields("struct CardInstanceWire {");
         assert!(wire.len() > 100, "the wire struct was found: {}", wire.len());

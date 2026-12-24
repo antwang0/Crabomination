@@ -166,9 +166,8 @@ pub fn salvage_drone() -> CardDefinition {
     }
 }
 
-/// Skitterskin — {3}{B} 4/3 Eldrazi Drone. Devoid, can't block, {1}{B}:
-/// Regenerate this creature. (The "only if you control another colorless
-/// creature" gate is dropped — colorless-matters filter gap.)
+/// Skitterskin — {3}{B} 4/3 Eldrazi Drone. Devoid, can't block, {1}{B}: Regenerate this
+/// creature.
 pub fn skitterskin() -> CardDefinition {
     use crate::card::{ActivatedAbility, SelectionRequirement as R};
     use crate::effect::Selector;
@@ -3006,9 +3005,8 @@ pub fn mundas_vanguard() -> CardDefinition {
     }
 }
 
-/// Drana's Chosen — {3}{B} 2/2 Vampire Shaman Ally. Cohort — {T}, Tap an
-/// untapped Ally you control: create a 2/2 black Zombie creature token.
-/// (The printed token enters tapped; we mint it untapped — a slight upside.)
+/// Drana's Chosen — {3}{B} 2/2 Vampire Shaman Ally. Cohort — {T}, Tap an untapped Ally you
+/// control: create a 2/2 black Zombie creature token.
 pub fn dranas_chosen() -> CardDefinition {
     use crate::card::{ActivatedAbility, SelectionRequirement, TokenDefinition};
     use crate::effect::{PlayerRef, Value};

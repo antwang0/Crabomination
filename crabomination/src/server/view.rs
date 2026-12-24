@@ -734,6 +734,7 @@ fn project_player(
         poison_loss_threshold: state.poison_loss_threshold(player_seat),
         energy: player.energy,
         experience: player.experience,
+        tickets: player.tickets,
         speed: player.speed,
         at_max_speed: player.speed >= 4,
         noncombat_damage_bonus: state.noncombat_damage_bonus_of_seat(player_seat),
@@ -757,7 +758,7 @@ fn project_player(
             .collect(),
         // CR 407.2 — the ante zone is open information.
         ante: player.ante.iter().map(|c| graveyard_entry(c, state, player_seat)).collect(),
-        may_spend_any_color: player.may_spend_any_color_this_turn,
+        may_spend_any_color: player.may_spend_any_color(),
         phased_out: state
             .phased_out
             .iter()
@@ -1586,6 +1587,19 @@ fn project_permanent(
         base_power: card.definition.base_power(),
         base_toughness: card.definition.base_toughness(),
         pt_shares: Vec::new(),
+        stickers: card
+            .stickers
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(card.borrowed_stickers.iter().copied())
+            .map(crate::sticker::sticker_label)
+            .collect(),
+        unstickered_name: card
+            .definition
+            .unstickered
+            .as_ref()
+            .filter(|(under, _)| under.name != card.definition.name)
+            .map(|(under, _)| under.name.to_string()),
         keywords: cp
             .map(|c| c.keywords().to_vec())
             .unwrap_or_else(|| card.definition.keywords.clone()),
@@ -2440,6 +2454,7 @@ fn predicate_short_label(p: &crate::card::Predicate) -> String {
         Predicate::ControlsOutlaw { .. } => "if you control an outlaw".into(),
         Predicate::SacrificedWasOutlaw => "if an outlaw was sacrificed".into(),
         Predicate::SacrificedWasArtifact => "if an artifact was sacrificed".into(),
+        Predicate::SacrificedWasModified => "if a modified creature was sacrificed".into(),
         Predicate::SacrificedWasVehicle => "if a Vehicle was sacrificed".into(),
         Predicate::SourceSaddled => "while saddled".into(),
         Predicate::OpponentControlsMoreLandsThanYou => "if behind on lands".into(),

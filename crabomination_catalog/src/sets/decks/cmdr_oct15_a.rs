@@ -543,8 +543,7 @@ pub fn katerina_of_myras_marvels() -> CardDefinition {
 }
 
 /// Safe Passage — {2}{W} instant. Prevent all damage that would be dealt to
-/// you and creatures you control this turn. (The creatures are the ones you
-/// control as it resolves — see INCOMPLETE_CARDS.)
+/// you and creatures you control this turn, later arrivals included.
 pub fn safe_passage() -> CardDefinition {
     CardDefinition {
         name: "Safe Passage",

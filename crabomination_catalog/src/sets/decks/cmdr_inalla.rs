@@ -1,18 +1,6 @@
 //! Commander: the cards the **Arcane Wizardry** precon (C17, Inalla,
 //! Archmage Ritualist) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_inalla.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Mairsil, the Pretender** — each borrowed ability can be activated any
-//!   number of times a turn, not once; the cage takes the highest-mana-value
-//!   artifact or creature card from your hand or graveyard.
-//! - **Magus of the Abyss** — "target … of their choice" is a choice, not a
-//!   target: a hexproof creature can still be picked.
-//! - **Shifting Shadow** — the new creature enters before the old one is
-//!   destroyed.
-//! - **Vindictive Lich** — the modes are always all three, in the order lose
-//!   five / discard two / sacrifice; with fewer opponents than modes the
-//!   modes left without a distinct opponent do nothing.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

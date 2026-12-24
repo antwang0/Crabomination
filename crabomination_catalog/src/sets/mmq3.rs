@@ -370,8 +370,7 @@ pub fn arms_dealer() -> CardDefinition {
 
 // ── Enchantments ────────────────────────────────────────────────────────────
 
-/// Briar Patch — {1}{G}{G}. Attackers arrive a point weaker. ("attacks you"
-/// reads as "an opponent's creature attacks" — exact heads-up.)
+/// Briar Patch — {1}{G}{G}. Attackers arrive a point weaker.
 pub fn briar_patch() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {

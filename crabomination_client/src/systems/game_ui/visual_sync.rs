@@ -57,14 +57,16 @@ fn battlefield_face_path(c: &crabomination::net::PermanentView, art: Option<&cra
     if c.face_down {
         return crate::card::CARD_BACK_PATH.to_string();
     }
+    // CR 123.6 — a name sticker changes the name, not the card it's on.
+    let name = c.unstickered_name.as_deref().unwrap_or(&c.name);
     let pt = c.is_creature().then_some((c.base_power, c.base_toughness));
     let drawn = match art {
         None => false,
-        Some(a) if c.is_token => !a.has_fitting_token_art(&c.name, &c.colors, pt),
-        Some(a) => !a.has_art(&c.name) && crate::card::oracle::printed(&c.name).is_none(),
+        Some(a) if c.is_token => !a.has_fitting_token_art(name, &c.colors, pt),
+        Some(a) => !a.has_art(name) && crate::card::oracle::printed(name).is_none(),
     };
     if !drawn {
-        return crate::scryfall::card_asset_path(&c.name);
+        return crate::scryfall::card_asset_path(name);
     }
     let types: Vec<String> = c.card_types.iter().map(|t| format!("{t:?}")).collect();
     let mut type_line = if c.is_token { format!("Token {}", types.join(" ")) } else { types.join(" ") };

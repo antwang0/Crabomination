@@ -110,6 +110,78 @@ impl GameState {
         seats.get(i).or(seats.first()).copied()
     }
 
+    /// CR 608.2d — "an opponent" an effect gives something to or takes something
+    /// from is its controller's choice: a person makes it once a resolution, a
+    /// headless seat takes the most hostile.
+    pub(crate) fn name_the_opponent(&mut self, effect: &Effect, ctx: &EffectContext) {
+        use crate::effect::PlayerRef::HostileOpponent as H;
+        use crate::effect::Selector;
+        let p = ctx.controller;
+        let asks = matches!(
+            effect,
+            Effect::GainControl { to: Some(H), .. }
+                | Effect::Fateseal { who: H, .. }
+                | Effect::PlayerReturnsPermanentsToHand { who: H, .. }
+                | Effect::SkipTurns { who: H, .. }
+                | Effect::NameCreatureTypeBy { who: H, .. }
+                | Effect::TokenCopyOfOpponentChoice { who: H }
+                | Effect::SecretNumbersMatch { opponent: H, .. }
+                | Effect::LookAtHand { who: Selector::Player(H) }
+        );
+        if !asks || self.scratch.named_opponent.is_some_and(|(by, _)| by == p) {
+            return;
+        }
+        let seats = self.player_ballot(p, true);
+        if seats.len() > 1
+            && let Some(seat) = self.person_picks_seat(p, &seats)
+        {
+            self.scratch.named_opponent = Some((p, seat));
+        }
+    }
+
+    /// CR 608.2d — "a creature card from your graveyard" (`Selector::Take`, or its
+    /// priciest-first twin) is the controller's choice where nothing orders the
+    /// cards: the same effect on what a person picked. `None` for any other seat,
+    /// for another player's cards (that player's choice as often as not) and for a
+    /// library's top.
+    pub(crate) fn person_takes(&mut self, effect: &Effect, ctx: &EffectContext) -> Option<Effect> {
+        use crate::card::Zone;
+        use crate::decision::PickValue;
+        use crate::effect::{PlayerRef, Selector as S, ZoneDest};
+        let p = ctx.controller;
+        let (what, gain) = match effect {
+            Effect::Move { what, to } => (what, matches!(to, ZoneDest::Hand(_) | ZoneDest::Battlefield { .. })),
+            Effect::Untap { what, .. } => (what, true),
+            Effect::Destroy { what } => (what, false),
+            _ => return None,
+        };
+        let (S::Take { inner, count } | S::TakeGreatestManaValue { inner, count }) = what else { return None };
+        let theirs = match &**inner {
+            S::CardsInZone { who: PlayerRef::You, zone, .. } => !matches!(zone, Zone::Library),
+            S::EachPermanent(_) | S::CardExiledWithSource => true,
+            _ => false,
+        };
+        if !theirs || !self.poses_to_person(p) {
+            return None;
+        }
+        let n = self.evaluate_value(count, ctx).max(0) as usize;
+        let ids: Vec<CardId> = self.resolve_selector(inner, ctx).iter().filter_map(|e| e.as_card_id()).collect();
+        if n == 0 || ids.len() <= n {
+            return None;
+        }
+        // "Up to two" may stop short; one card, or a loss, may not.
+        let min = if gain && n > 1 { 0 } else { n };
+        let value = if gain { PickValue::Gain } else { PickValue::Cost };
+        let prompt = if n == 1 { "Choose a card".to_string() } else { format!("Choose {n} cards") };
+        let picked = S::ExactObjects(self.person_picks(p, ctx.source, prompt, &ids, (min, n), value)?);
+        let mut chosen = effect.clone();
+        match &mut chosen {
+            Effect::Move { what, .. } | Effect::Untap { what, .. } | Effect::Destroy { what } => *what = picked,
+            _ => {}
+        }
+        Some(chosen)
+    }
+
     /// One of `seats`, picked by the person `p`; `None` when nobody is asked.
     pub(crate) fn person_picks_seat(&mut self, p: usize, seats: &[usize]) -> Option<usize> {
         match self.rehearsed_answer(p, &ballot_decision(CardId(0), seats, "Choose an opponent"))? {

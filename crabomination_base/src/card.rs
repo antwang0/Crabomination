@@ -932,6 +932,8 @@ pub enum CounterType {
     /// CR 122 — a flood counter (Quicksilver Fountain: a land with one is an
     /// Island).
     Flood,
+    /// Cyclopean Tomb: a land with a mire counter on it is a Swamp.
+    Mire,
     /// Bounty counter — Chevill, Bane of Monsters marks an opponent's
     /// creature/planeswalker; when a bounty-countered creature dies, Chevill's
     /// controller draws and gains a life.
@@ -1706,6 +1708,10 @@ pub const GRANTED_OFFSPRING_OPTION: u8 = u8::MAX;
 /// cost's `marks_kicked` set (surge, prowl, web-slinging riders) rather than
 /// a paid kicker or offspring, so it is never read as a granted offspring.
 pub const ALT_COST_KICK_OPTION: u8 = u8::MAX - 1;
+
+/// CR 702.33h — a `kicked_options` entry paying the sticker kicker a static
+/// gives the spell (Wicker Picker).
+pub const GRANTED_STICKER_KICKER_OPTION: u8 = u8::MAX - 2;
 
 /// Per-instance "you may cast that card without paying its mana cost"
 /// permission (Practiced Scrollsmith, Suspend Aggression). Lives on the card,
@@ -2570,6 +2576,9 @@ pub enum Keyword {
     /// `CantBlockCreatureType`; the attacker is matched with the full
     /// requirement walker in `declare_blockers`.
     CantBlockMatching(std::sync::Arc<SelectionRequirement>),
+    /// "Enchanted creature can't block creatures you control" — "you" being an
+    /// attached Aura's controller (Spectral Grasp).
+    CantBlockAuraControllers,
     /// CR 509.1b — "This creature can't block creatures with power greater
     /// than this creature's power" (Spitfire Handler). The self-relative
     /// sibling of `CantBlockPowerAtLeast`; both powers are the computed ones.
@@ -3071,6 +3080,9 @@ pub enum Keyword {
     /// the bearer still isn't a shadow creature, so nonshadow attackers can
     /// still be blocked by it (Heartwood Dryad, Wall of Diffusion).
     CanBlockShadow,
+    /// "This creature can block creatures with landwalk abilities as though
+    /// they didn't have those abilities" (Street Savvy).
+    CanBlockLandwalkers,
     /// "This creature can block [type]s as though it had reach" (Dragon
     /// Hunter): a flying attacker of that creature type is blockable by it.
     CanBlockCreatureTypeAsThoughReach(CreatureType),
@@ -3650,6 +3662,13 @@ pub enum SelectionRequirement {
     /// Creature whose power and toughness aren't equal (Gilt-Leaf Winnower).
     /// Battlefield-only; false for non-creatures.
     PowerToughnessUnequal,
+    /// CR 123.4 — has a sticker of one of these kinds on it.
+    HasSticker(crate::sticker::StickerKinds),
+    /// Has the source's power and/or its toughness (Unhinged Beast Hunt's
+    /// ability sticker).
+    PowerOrToughnessOfSource,
+    /// Has at least this many creature types.
+    CreatureTypesAtLeast(u8),
     /// Candidate's current power exceeds its printed base power — i.e. it has
     /// been pumped (counters / bonuses). Kutzil, Malamet Exemplar; Sovereign
     /// Okinec Ahau. Battlefield-only; false for non-creatures.
@@ -5103,6 +5122,42 @@ impl SelectionRequirement {
         }
     }
 
+    /// Does this ask the matched object's own color?
+    pub fn reads_own_color(&self) -> bool {
+        match self {
+            Self::And(a, b) | Self::Or(a, b) => a.reads_own_color() || b.reads_own_color(),
+            Self::Not(inner) => inner.reads_own_color(),
+            other => other.colorless_answer().is_some(),
+        }
+    }
+
+    /// This filter as a colorless object answers it (Ghostly Flame).
+    pub fn as_if_colorless(&self) -> Self {
+        let arc = std::sync::Arc::new;
+        match self {
+            Self::And(a, b) => Self::And(arc(a.as_if_colorless()), arc(b.as_if_colorless())),
+            Self::Or(a, b) => Self::Or(arc(a.as_if_colorless()), arc(b.as_if_colorless())),
+            Self::Not(inner) => Self::Not(arc(inner.as_if_colorless())),
+            other => match other.colorless_answer() {
+                Some(true) => Self::Any,
+                Some(false) => Self::Not(arc(Self::Any)),
+                None => other.clone(),
+            },
+        }
+    }
+
+    fn colorless_answer(&self) -> Option<bool> {
+        match self {
+            Self::Colorless => Some(true),
+            Self::HasColor(_)
+            | Self::HasChosenColorOfSource
+            | Self::SharesColorWithManaSpent
+            | Self::Multicolored
+            | Self::Monocolored => Some(false),
+            _ => None,
+        }
+    }
+
     /// Concretize `SharesColorWithSource` against the source's colours: an `Or`
     /// of `HasColor`, "matches nothing" for a colourless source.
     pub fn resolve_source_colors(&self, colors: &[Color]) -> Self {
@@ -5918,13 +5973,12 @@ pub const KEYWORD_ACTIVATION_SLOT: usize = usize::MAX;
 pub struct CardDefinition {
     #[serde(with = "crate::static_str_serde")]
     pub name: crate::static_str_serde::StaticStr,
-    /// CR 123.1 — set only on the clone a name sticker makes
-    /// (`CardInstance::put_name_sticker`): the name before any sticker went
-    /// on. Changes from stickers aren't copiable values, so a new object
-    /// built from this definition (a token or spell copy) and a permanent
-    /// becoming a copy of it read [`CardDefinition::copiable`] instead.
+    /// CR 123.1 — set only on the clone stickers make (`sticker::stickered`):
+    /// the definition they went on over, and how many there were. Changes from
+    /// stickers aren't copiable values, so a copy reads
+    /// [`CardDefinition::copiable`].
     #[serde(skip)]
-    pub unstickered_name: Option<crate::static_str_serde::StaticStr>,
+    pub unstickered: Option<(Arc<CardDefinition>, u8)>,
     pub cost: ManaCost,
     pub supertypes: Vec<Supertype>,
     pub card_types: Vec<CardType>,
@@ -7281,6 +7335,11 @@ pub enum AdditionalCastCost {
     /// "Discard X cards", where X is the cast's chosen X (Conflagrate's
     /// flashback). Concretized to a `Discard` of that count at cast time.
     DiscardXFromCost,
+    /// "Remove X loyalty counters from among planeswalkers you control. … X
+    /// can't be 0" (Light Up the Night's flashback), X the cast's chosen X.
+    RemoveLoyaltyXFromCost,
+    /// The above with its X settled.
+    RemoveLoyalty { count: u32 },
     /// "As an additional cost to cast this spell, exile X [filter] cards from
     /// your graveyard" (Haunting Misery). Like `DiscardXFromCost`, X is the
     /// cast's declared `x_value` even though the mana cost has no `{X}` pip.
@@ -7291,6 +7350,9 @@ pub enum AdditionalCastCost {
     /// "Discard X cards at random", where X is the cast's chosen X
     /// (Devastating Dreams). Concretized to a `DiscardRandom` at cast time.
     DiscardXRandomFromCost,
+    /// "Discard your hand" (Kaervek's Spite), empty or not. Concretized to a
+    /// `Discard` of the rest of the hand at cast time.
+    DiscardHand,
     /// "As an additional cost to cast this spell, return N permanent(s) you
     /// control matching `filter` to their owner's hand." Devour in Flames
     /// ("return a land you control"). Auto-picker bounces the lowest-impact
@@ -7412,6 +7474,9 @@ pub enum AdditionalCastCost {
     /// caster controls no creature and reveals none. Auto-picks the highest
     /// power (battlefield first, then hand).
     ChooseOrRevealCreature,
+    /// "…, choose a creature you control or a warped creature card you own in
+    /// exile" (Close Encounter); its power becomes the spell's X as above.
+    ChooseCreatureOrWarped,
     /// "As an additional cost to cast this spell, you may behold a [filter]"
     /// whose power the spell then reads (CR 701.4a — Dragon's Fire). Taken
     /// only for a power of `at_least` or more (where it beats the default the
@@ -7943,6 +8008,9 @@ pub enum DynamicPt {
     /// Power = the number of creatures the controller controls (including
     /// itself), with a fixed printed toughness. Snow Villiers (`*/3`).
     CreaturesYouControl { base_t: i32 },
+    /// Power: permanents you control and cards in your graveyard with a sticker
+    /// of one of these kinds (Roxi, Publicist to the Stars).
+    Stickered { kinds: crate::sticker::StickerKinds, base_t: i32 },
     /// Power = toughness = `base` + the number of *other* creatures the
     /// controller controls that have flying. Skycat Sovereign (base 1/1).
     /// Reads printed flying (granted flying isn't counted).
@@ -8176,6 +8244,8 @@ pub enum DynamicPt {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ManaFrom {
     BasicLands,
+    /// Any land (Word of Command's victim).
+    Lands,
     Treasures,
 }
 
@@ -8441,17 +8511,9 @@ impl CardDefinition {
     }
 
     /// CR 123.1 / 707.2 — this definition's copiable values: itself, or, on a
-    /// name-stickered definition, the same card with its unstickered name.
+    /// stickered definition, the one under the stickers.
     pub fn copiable(self: &Arc<Self>) -> Arc<Self> {
-        match self.unstickered_name {
-            None => Arc::clone(self),
-            Some(name) => {
-                let mut def = (**self).clone();
-                def.name = name;
-                def.unstickered_name = None;
-                Arc::new(def)
-            }
-        }
+        Arc::clone(self.unstickered.as_ref().map_or(self, |(d, _)| d))
     }
 
     /// `Arc::new(self.clone())` in its own frame: a `CardDefinition` is
@@ -9104,6 +9166,7 @@ impl CardDefinition {
                     // "Whenever a player casts a spell of the chosen color,
                     // that player loses 1 life" (Curse of Wizardry) — the
                     // caster pays, so name the opponents' colour.
+                    || (dbg.contains("DiscardChosen") && dbg.contains("HasChosenColorOfSource"))
                     || (dbg.contains("CastSpellSharesChosenColorOfSource")
                         && dbg.contains("LoseLife { who: Player(Triggerer)"))
                 {
@@ -9129,6 +9192,10 @@ impl CardDefinition {
         let artifact = self.is_artifact();
         let kindred = self.card_types.contains(&CardType::Kindred);
         crate::mana::SpellKind {
+            card: None,
+            flashback: self.keywords.iter().any(|k| matches!(k, Keyword::Flashback(_) | Keyword::FlashbackTap { .. }))
+                || !self.flashback_additional_cost.is_empty(),
+            disturb: false,
             not_owned: false,
             cumulative_upkeep: false,
             not_a_cast_or_activation: false,
@@ -10167,17 +10234,14 @@ pub struct CardCold {
     /// battlefield the engine returns this card to `ExileLink::return_to`.
     /// `None` for ordinary (permanent) exile.
     pub exiled_by: Option<ExileLink>,
-    /// CR 123.6 — the name stickers on this object, `(sticker, position)` in
-    /// timestamp order (the position is the word count the sticker follows,
-    /// CR 123.6b/c). Empty for every object that never met a sticker card.
-    /// Written only by [`CardInstance::put_name_sticker`] /
-    /// [`CardInstance::strip_name_stickers`], both guarded.
-    pub name_stickers: Vec<(crate::sticker::NameStickerId, u8)>,
-    /// The definition the name stickers are applied over — restored when the
-    /// stickers come off (CR 123.5, a move to a hidden zone). `Some` exactly
-    /// while `name_stickers` is non-empty. In-memory only: the wire stores
-    /// its name plus `name_stickers` and re-applies them on load.
-    pub name_sticker_base: Option<Arc<CardDefinition>>,
+    /// CR 123 — the stickers on this object, `(sticker, position)` in timestamp
+    /// order (a name sticker's word follows `position` words, CR 123.6b/c; 0 on
+    /// the other kinds). Written by [`CardInstance::put_sticker`] /
+    /// [`CardInstance::strip_stickers`], both guarded.
+    pub stickers: Vec<(crate::sticker::StickerId, u8)>,
+    /// Ability stickers on something else whose abilities this permanent has
+    /// (Pin Collection, Clandestine Chameleon); `game/stickers.rs` keeps it.
+    pub borrowed_stickers: Vec<crate::sticker::StickerId>,
     /// CR 400.7 — this permanent's definition before a `Duration::Permanent`
     /// keyword / trigger grant was baked into it ([`CardInstance::bake_grant`]);
     /// restored as it leaves the battlefield so the grant ends with the
@@ -11674,12 +11738,100 @@ impl CardData {
     /// clearing the memo. See [`Definition`].
     #[inline]
     pub fn set_definition(&mut self, def: Arc<CardDefinition>) {
+        // CR 123.5 / 123.6c — whatever it becomes, its stickers go on over it.
+        let def = if def.unstickered.is_some() || self.has_stickers() { self.restickered(def) } else { def };
+        self.swap_definition(def);
+    }
+
+    fn swap_definition(&mut self, def: Arc<CardDefinition>) {
         self.definition.memo.clear();
         bump_definition_epoch();
         self.definition.def = def;
         if self.pre_grant_definition.is_some() {
             self.pre_grant_definition = None;
         }
+    }
+
+    /// Whether any sticker shapes this object: its own, or one it borrows.
+    #[inline]
+    pub fn has_stickers(&self) -> bool {
+        self.cold_any(|k| !k.stickers.is_empty() || !k.borrowed_stickers.is_empty())
+    }
+
+    /// CR 123.4 — it has a sticker of one of `kinds` on it.
+    pub fn has_sticker_of(&self, kinds: crate::sticker::StickerKinds) -> bool {
+        self.cold_any(|k| k.stickers.iter().any(|(id, _)| kinds.meets(crate::sticker::sticker_kind(*id))))
+    }
+
+    #[inline(never)]
+    fn restickered(&self, def: Arc<CardDefinition>) -> Arc<CardDefinition> {
+        let printed = (self.stickers.len() + self.borrowed_stickers.len()) as u8;
+        // The current definition with something else written into it (an Aura
+        // subtype) has its stickers on already; a stashed face may lack some.
+        if printed > 0 && def.unstickered.as_ref().is_some_and(|(_, n)| *n == printed) {
+            return def;
+        }
+        let base = def.copiable();
+        if printed == 0 {
+            return base;
+        }
+        crate::sticker::stickered(base, &self.stickers, &self.borrowed_stickers)
+    }
+
+    /// CR 123.3 — put `sticker` on this object; a name sticker goes after `pos`
+    /// words of its name (CR 123.6b). What else was written into the
+    /// definition stays.
+    pub fn put_sticker(&mut self, sticker: crate::sticker::StickerId, pos: u8) {
+        self.stickers.push((sticker, pos));
+        self.print_stickers(&[sticker]);
+    }
+
+    /// Have the abilities of `stickers`, ability stickers on something else,
+    /// in place of those borrowed before.
+    pub fn borrow_stickers(&mut self, stickers: Vec<crate::sticker::StickerId>) {
+        let before = std::mem::take(&mut self.borrowed_stickers);
+        if let Some(more) = stickers.strip_prefix(&before[..]) {
+            let more = more.to_vec();
+            self.borrowed_stickers = stickers;
+            self.print_stickers(&more);
+            return;
+        }
+        // An ability can't be taken back out of a definition: start over.
+        let base = self.copiable_definition();
+        self.borrowed_stickers = stickers;
+        self.set_definition(base);
+    }
+
+    /// Write `new`, the last of the stickers on this object, into its
+    /// definition and into the one kept under a baked grant.
+    fn print_stickers(&mut self, new: &[crate::sticker::StickerId]) {
+        use crate::sticker::{StickerKinds, print_sticker, sticker_kind, stickered_name};
+        let printed = (self.stickers.len() + self.borrowed_stickers.len()) as u8;
+        let names: Vec<_> =
+            self.stickers.iter().copied().filter(|(id, _)| sticker_kind(*id) == StickerKinds::NAME).collect();
+        let base = self.copiable_definition();
+        let write = |def: &CardDefinition| {
+            let mut def = def.clone();
+            if new.iter().any(|id| sticker_kind(*id) == StickerKinds::NAME) {
+                def.name = crate::static_str_serde::intern(stickered_name(base.name, &names));
+            }
+            new.iter().for_each(|id| print_sticker(&mut def, *id));
+            def.unstickered = Some((Arc::clone(&base), printed));
+            Arc::new(def)
+        };
+        let under = self.pre_grant_definition.as_ref().map(|d| write(d));
+        let def = write(&self.definition);
+        self.swap_definition(def);
+        if under.is_some() {
+            self.pre_grant_definition = under;
+        }
+    }
+
+    /// This object's copiable values — its definition without its stickers,
+    /// and without what [`Self::bake_grant`] wrote into it: a granted ability
+    /// is an effect, not a copiable value (CR 707.2).
+    pub fn copiable_definition(&self) -> Arc<CardDefinition> {
+        self.pre_grant_definition.as_ref().unwrap_or(&self.definition.arc()).copiable()
     }
 
     /// [`Self::definition_make_mut`] for a grant that lasts as long as this
@@ -11728,6 +11880,9 @@ impl CardData {
     /// CR 400.7 — the object that left the battlefield is gone, and with it
     /// every grant [`Self::bake_grant`] wrote into its definition.
     pub fn revert_baked_grants(&mut self) {
+        if self.cold_any(|k| !k.borrowed_stickers.is_empty()) {
+            self.borrow_stickers(Vec::new());
+        }
         if self.pre_grant_definition.is_none() {
             return;
         }
@@ -12342,7 +12497,7 @@ impl CardInstance {
         // CR 123.1 — a new object has no stickers: one built from a stickered
         // definition (a token copy of a stickered permanent) gets its
         // copiable values.
-        let definition = if definition.unstickered_name.is_some() {
+        let definition = if definition.unstickered.is_some() {
             definition.copiable()
         } else {
             definition
@@ -13136,64 +13291,16 @@ impl CardInstance {
         Some(name)
     }
 
-    /// CR 123.6 — put name sticker `sticker` on this object after `pos`
-    /// words of its name, which becomes the printed name with every sticker
-    /// on it added (CR 123.6b). The name change is a definition swap: the
-    /// definition the stickers apply over is kept in `name_sticker_base` and
-    /// the active one is a clone carrying the stickered (interned) name.
-    pub fn put_name_sticker(&mut self, sticker: crate::sticker::NameStickerId, pos: u8) {
-        let base = match self.name_sticker_base.clone() {
-            Some(b) => b,
-            None => self.definition.arc(),
-        };
-        let mut stickers = self.name_stickers.clone();
-        stickers.push((sticker, pos));
-        let name = crate::sticker::stickered_name(base.name, &stickers);
-        let mut def = (*base).clone();
-        def.unstickered_name = Some(base.name);
-        def.name = crate::static_str_serde::intern(name);
-        self.name_sticker_base = Some(base);
-        self.name_stickers = stickers;
-        self.set_definition(Arc::new(def));
-    }
-
-    /// CR 123.6c / 707.2 — give this object new copiable values `def` (it
-    /// becomes a copy, or a copy effect on it ends) and keep its own name
-    /// stickers on top: "start with the object's copiable values, then apply
-    /// each name sticker". Without stickers this is `set_definition`.
-    pub fn set_copiable_definition(&mut self, def: Arc<CardDefinition>) {
-        let def = def.copiable();
-        if self.name_stickers.is_empty() {
-            self.set_definition(def);
-            return;
-        }
-        let mut stickered = (*def).clone();
-        stickered.unstickered_name = Some(def.name);
-        stickered.name =
-            crate::static_str_serde::intern(crate::sticker::stickered_name(def.name, &self.name_stickers));
-        self.name_sticker_base = Some(def);
-        self.set_definition(Arc::new(stickered));
-    }
-
-    /// This object's copiable values — its definition without its stickers,
-    /// and without what [`Self::bake_grant`] wrote into it: a granted ability
-    /// is an effect, not a copiable value (CR 707.2).
-    pub fn copiable_definition(&self) -> Arc<CardDefinition> {
-        self.pre_grant_definition.as_ref().unwrap_or(&self.definition.arc()).copiable()
-    }
-
     /// CR 123.5 — stickers are not retained as an object moves to a hidden
-    /// zone: take them off and restore the unstickered definition. Guarded,
-    /// so an unstickered card (every card in a game without sticker cards)
-    /// pays no CoW unshare.
-    pub fn strip_name_stickers(&mut self) {
-        if self.name_stickers.is_empty() && self.name_sticker_base.is_none() {
+    /// zone. Guarded, so an unstickered card pays no CoW unshare.
+    pub fn strip_stickers(&mut self) {
+        if !self.has_stickers() {
             return;
         }
-        self.name_stickers.clear();
-        if let Some(base) = self.name_sticker_base.take() {
-            self.set_definition(base);
-        }
+        let base = self.copiable_definition();
+        self.stickers.clear();
+        self.borrowed_stickers.clear();
+        self.set_definition(base);
     }
 
     /// CR 710.2 — outside the battlefield only the unflipped characteristics
@@ -13470,6 +13577,7 @@ impl CardInstance {
     pub fn paid_granted_offspring(&self) -> bool {
         self.kicked
             && !self.kicked_options.contains(&ALT_COST_KICK_OPTION)
+            && !self.kicked_options.contains(&GRANTED_STICKER_KICKER_OPTION)
             && ((self.definition.has_kicker().is_none()
                 && self.definition.kicker_action_cost.is_none()
                 && self.definition.kicker_options.is_empty())
@@ -14173,9 +14281,11 @@ struct CardInstanceWire {
     /// for back-compat.
     #[serde(default)]
     resolve_riders: Option<(bool, bool)>,
-    /// CR 123.6 name stickers, re-applied over `name` on load.
+    /// CR 123 stickers, re-applied over `name` on load.
     #[serde(default)]
-    name_stickers: Vec<(crate::sticker::NameStickerId, u8)>,
+    stickers: Vec<(crate::sticker::StickerId, u8)>,
+    #[serde(default)]
+    borrowed_stickers: Vec<crate::sticker::StickerId>,
     /// [`CardInstance::known_to`]; absent in older snapshots (knows nothing).
     #[serde(default)]
     known_to: u8,
@@ -14207,10 +14317,11 @@ impl CardInstance {
             .as_ref()
             .or(self.front_face.as_ref())
             .or(self.unflipped_def.as_ref())
-            // CR 123.6 — the unstickered name; the stickers ride along.
-            .or(self.name_sticker_base.as_ref())
             .or(self.licid_creature_def.as_ref())
             .or(self.prototype_printed.as_ref())
+            // CR 123.6 — the unstickered card; the stickers ride along.
+            .map(|d| d.unstickered.as_ref().map_or(d, |(d, _)| d))
+            .or(self.definition.unstickered.as_ref().map(|(d, _)| d))
     }
 
     /// The wire form, with the definitions a restore by name would lose: the
@@ -14371,7 +14482,8 @@ impl CardInstance {
             created_by: self.created_by,
             protected_by: self.protected_by,
             resolve_riders: self.resolve_riders,
-            name_stickers: self.name_stickers.clone(),
+            stickers: self.stickers.clone(),
+            borrowed_stickers: self.borrowed_stickers.clone(),
             known_to: self.known_to,
             hand_evidence: self.hand_evidence,
             base_def: None,
@@ -14575,13 +14687,19 @@ impl CardInstance {
         c.created_by = wire.created_by;
         c.protected_by = wire.protected_by;
         c.resolve_riders = wire.resolve_riders;
-        for (sticker, pos) in wire.name_stickers {
-            c.put_name_sticker(sticker, pos);
+        if !wire.stickers.is_empty() || !wire.borrowed_stickers.is_empty() {
+            c.stickers = wire.stickers;
+            c.borrow_stickers(wire.borrowed_stickers);
         }
         c.known_to = wire.known_to;
         c.hand_evidence = wire.hand_evidence;
         if let Some(d) = wire.live_def {
-            c.set_definition(d.0);
+            // Already stickered: only what is under the stickers was skipped.
+            let mut def = d.0;
+            if c.definition.unstickered.is_some() {
+                Arc::make_mut(&mut def).unstickered = c.definition.unstickered.clone();
+            }
+            c.swap_definition(def);
         }
         wire.rest.restore(&mut c);
         Ok(c)

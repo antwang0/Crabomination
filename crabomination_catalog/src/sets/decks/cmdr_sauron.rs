@@ -1,16 +1,6 @@
 //! Commander: the cards the **The Hosts of Mordor** precon (LTC, Sauron, Lord
 //! of the Rings) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_sauron.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Moria Scavenger** — its one ability is two: "discard a creature card:
-//!   draw, amass Orcs 1" and "discard a card: draw". A creature discarded
-//!   through the second one amasses nothing.
-//! - **Shelob, Dread Weaver** — "put a creature card exiled with Shelob into
-//!   its owner's graveyard" is paid on resolution, gated on one being there;
-//!   the X ability's card is the engine's pick rather than a target.
-//! - **Summons of Saruman** — flashback pays its X in mana rather than by
-//!   exiling X cards from your graveyard.
 
 use std::sync::Arc;
 

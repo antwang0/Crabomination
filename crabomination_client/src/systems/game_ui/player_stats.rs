@@ -113,7 +113,7 @@ impl StatChipKind {
         match self {
             K::Name | K::Team | K::WinChance | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
             | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord | K::Seat => F::Info,
-            K::Energy | K::Experience | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
+            K::Energy | K::Experience | K::Tickets | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
             | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
             K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime => F::Threat,
             K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
@@ -153,6 +153,7 @@ pub(super) enum StatChipKind {
     Devotion,
     Energy,
     Experience,
+    Tickets,
     Rad,
     /// Taii Wakeen's {X} — this seat's noncombat damage is running hot for the
     /// rest of the turn.
@@ -247,6 +248,7 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::Devotion => "Devotion: coloured mana symbols among the mana costs of this player's permanents",
         K::Energy => "Energy counters",
         K::Experience => "Experience counters",
+        K::Tickets => "Tickets — they pay for stickers",
         K::Rad => "Rad counters: at their precombat main phase, mill that many; each nonland card milled costs 1 life and a rad counter",
         K::DamageBonus => "Noncombat damage this player deals is increased this turn",
         K::DrawCap => "A limit on the cards this player can draw this turn",
@@ -1092,6 +1094,9 @@ pub fn update_player_stats_chips(
         if p.experience > 0 {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Experience, format!("✦ {}", p.experience));
         }
+        if p.tickets > 0 {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Tickets, format!("TK {}", p.tickets));
+        }
         // CR 702.179 speed — surface once "Start your engines!" has started it.
         if p.speed > 0 {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Speed, speed_chip_label(p.speed, p.at_max_speed));
@@ -1821,6 +1826,9 @@ pub fn update_opponent_stats_rows(
                 }
                 if p.experience > 0 {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::Experience, format!("✦ {}", p.experience));
+                }
+                if p.tickets > 0 {
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::Tickets, format!("TK {}", p.tickets));
                 }
                 if p.speed > 0 {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::Speed, speed_chip_label(p.speed, p.at_max_speed));

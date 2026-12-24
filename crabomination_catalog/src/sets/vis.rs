@@ -739,7 +739,7 @@ pub fn kaerveks_spite() -> CardDefinition {
     CardDefinition {
         additional_cast_cost: vec![
             AdditionalCastCost::SacrificeAll { filter: R::Permanent },
-            AdditionalCastCost::Discard { count: 7, filter: None },
+            AdditionalCastCost::DiscardHand,
         ],
         ..instant(
             "Kaervek's Spite",
@@ -1767,8 +1767,8 @@ pub fn brood_of_cockroaches() -> CardDefinition {
     }
 }
 
-/// Vampirism — {1}{B} Aura. The host grows per other creature you control while
-/// the rest of your team shrinks. (The delayed ETB draw is dropped.)
+/// Vampirism — {1}{B} Aura. The host grows per other creature you control while the rest of
+/// your team shrinks.
 pub fn vampirism() -> CardDefinition {
     CardDefinition {
         // "When this Aura enters, draw a card at the beginning of the next

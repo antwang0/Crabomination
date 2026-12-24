@@ -12,42 +12,6 @@
 //! * `SpendRestriction::ColoredSpellWithoutX` (Titans' Nest).
 //! * `StaticEffect::GraveyardCardsHaveEscapeMatching` — a filtered,
 //!   optionally your-turn-only Underworld Breach (Kotis, Sibsig Champion).
-//!
-//! Residuals (approximated or omitted clauses — each also on its card):
-//! * Syr Konrad — "from anywhere other than the battlefield" reads as "not put
-//!   into a graveyard from the battlefield earlier this turn".
-//! * The Scarab God — the token is a Zombie *in addition to* its copied
-//!   creature types (the printed "except it's a 4/4 black Zombie" replaces them).
-//! * Shigeki — the "rest into your graveyard" is modelled as milling all four and
-//!   then moving the land, so the land briefly passes through the graveyard
-//!   (a "cards leave your graveyard" payoff sees it).
-//! * River Kelpie — "casts a spell from a graveyard" also fires on exile casts
-//!   (`SpellNotCastFromHand`).
-//! * Lost Monarch of Ifnir — the second-main trigger reads "a Zombie *you
-//!   control* dealt combat damage to a player".
-//! * Lethal Scheme — the convoking creatures don't connive (the engine doesn't
-//!   remember which creatures convoked a spell).
-//! * Welcome the Dead — a surveil isn't counted toward X.
-//! * Necromantic Selection — any other creature you reanimated earlier that turn
-//!   also becomes a black Zombie.
-//! * Agadeem's Awakening — the returns are picked at resolution, not targeted.
-//! * Palantír of Orthanc / Midnight Clock — influence and hour counters are
-//!   charge counters.
-//! * Reflections of Littjara — the creature type is chosen by an ETB trigger,
-//!   not "as this enters".
-//! * Rogue Class — cards exiled before level 3 don't become playable when it
-//!   reaches level 3 (only exiles made at level 3 are playable).
-//! * Ashiok, Wicked Manipulator — the life-payment replacement covers the
-//!   engine's cost funnels (Phyrexian mana, "pay N life" activation / alt /
-//!   additional costs, "you may pay N life"); fetchlands model their life as a
-//!   resolution-time life loss rather than a cost, so Ashiok doesn't see them,
-//!   nor the "pay any amount of life" choosers (Toxic Deluge-style X life).
-//! * Scavenger Grounds — "Sacrifice a Desert" sacrifices Scavenger Grounds itself.
-//! * Witch's Clinic — "target commander" is "target legendary creature".
-//! * The Black Gate — the creature can't be blocked at all this turn, gated on an
-//!   opponent having the most life, rather than "by that player's creatures".
-//! * Stonespeaker Crystal — exiles every opponent's graveyard (not "any number
-//!   of target players'").
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType,

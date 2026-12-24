@@ -1,9 +1,6 @@
 //! Commander: the cards the **Death Toll** precon (DSC, Winter, Cynical
 //! Opportunist) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Into the Pit** — the sacrifice is paid as the cast completes.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,

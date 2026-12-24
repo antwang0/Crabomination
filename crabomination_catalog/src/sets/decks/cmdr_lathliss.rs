@@ -183,6 +183,7 @@ pub fn leyline_tyrant() -> CardDefinition {
         }],
         triggered_abilities: vec![on_dies(Effect::MayPayXOfColor {
             color: Color::Red,
+            cap: None,
             description: "Pay any amount of {R} to deal that much damage?".into(),
             // CR 603.12 — "When you do": the target is chosen after the payment.
             body: Box::new(Effect::ReflexiveTrigger {

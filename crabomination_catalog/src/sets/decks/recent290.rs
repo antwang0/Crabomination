@@ -157,10 +157,9 @@ pub fn zoyowa_lava_tongue() -> CardDefinition {
     }
 }
 
-/// Discerning Financier — {2}{W} 2/3 Human Noble. At your upkeep, if an opponent
-/// controls more lands than you, create a Treasure. {2}{W}: another player gains
-/// control of target Treasure you control; you draw a card. (The recipient is an
-/// opponent — exact in 1v1.)
+/// Discerning Financier — {2}{W} 2/4. Your upkeep: a Treasure if an opponent controls more lands than
+/// you. {2}{W}: choose another player; they gain control of target Treasure you control, and you
+/// draw a card.
 pub fn discerning_financier() -> CardDefinition {
     CardDefinition {
         name: "Discerning Financier",
@@ -186,20 +185,20 @@ pub fn discerning_financier() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
-            effect: Effect::Seq(vec![
+            effect: Effect::ChooseOpponentThen { then: Box::new(Effect::Seq(vec![
                 Effect::GainControl {
                     what: target_filtered(
                         R::HasArtifactSubtype(crate::card::ArtifactSubtype::Treasure)
                             .and(R::ControlledByYou),
                     ),
-                    to: Some(PlayerRef::HostileOpponent),
+                    to: Some(PlayerRef::ChosenPlayerOfSource),
                     duration: Duration::Permanent,
                 },
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::ONE,
                 },
-            ]),
+            ])) },
             ..Default::default()
         }],
         ..Default::default()

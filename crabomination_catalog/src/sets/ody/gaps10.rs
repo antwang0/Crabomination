@@ -221,11 +221,9 @@ pub fn cultural_exchange() -> CardDefinition {
     sorcery(
         "Cultural Exchange",
         cost(&[generic(4), u(), u()]),
-        // Approximation: one creature of yours for one target opponent's
-        // creature ("any number", between two target players, is not modelled).
-        Effect::ExchangeControlChoosing {
-            filter: R::Creature,
-            with: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+        Effect::ExchangeCreaturesBetween {
+            a: target_filtered(R::Player),
+            b: Selector::TargetFiltered { slot: 1, filter: R::Player.and(R::OtherThanTargetSlot(0)) },
         },
     )
 }
@@ -415,16 +413,7 @@ pub fn aegis_of_honor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
-            effect: Effect::PreventNextDamageFromChosenSource {
-                filter: R::IsSpellOnStack
-                    .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
-                reflect: true,
-                to: None,
-                gain_life: false,
-                redirect_to: None,
-                whole_turn: false,
-                exile_top_per_prevented: false,
-            },
+            effect: Effect::ReflectNextSpellDamage,
             ..Default::default()
         }],
         ..enchantment("Aegis of Honor", cost(&[w()]))

@@ -519,7 +519,7 @@ pub fn flaring_pain() -> CardDefinition {
         ..instant(
             "Flaring Pain",
             cost(&[generic(1), r()]),
-            Effect::TurnOffDamagePreventionThisTurn { what: Selector::None },
+            Effect::DamageCantBePreventedThisTurn,
         )
     }
 }

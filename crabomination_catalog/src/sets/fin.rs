@@ -6496,10 +6496,8 @@ pub fn bartz_and_boko() -> CardDefinition {
     }
 }
 
-/// Magitek Scythe — {4} Equipment. When it enters, attach it to target creature
-/// you control; that creature gains first strike and must be blocked this turn.
-/// Equipped creature gets +2/+1. Equip {2}. (The "you may" attach is modeled as
-/// a required target — no-op if you control no creature.)
+/// Magitek Scythe — {4} Equipment. When it enters, you may attach it to target creature you
+/// control; that creature gains first strike and must be blocked this turn. +2/+1. Equip {2}.
 pub fn magitek_scythe() -> CardDefinition {
     CardDefinition {
         name: "Magitek Scythe",
@@ -6510,7 +6508,7 @@ pub fn magitek_scythe() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
             Effect::Attach {
                 what: Selector::This,
                 to: target_filtered(
@@ -6527,7 +6525,7 @@ pub fn magitek_scythe() -> CardDefinition {
                 keyword: Keyword::MustBeBlocked,
                 duration: Duration::EndOfTurn,
             },
-        ]))],
+        ])) })],
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 1,

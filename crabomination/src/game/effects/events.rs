@@ -260,7 +260,7 @@ fn event_payload_matches(
         }
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, tap_cost, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -277,6 +277,7 @@ fn event_payload_matches(
                 T::Embalm => *embalm,
                 T::TreasureMana => *treasure,
                 T::Boast => *boast,
+                T::NonManaTap => *tap_cost,
             }
         }
         (EventKind::LandPutIntoGraveyard, GameEvent::CardPutIntoGraveyard { is_land, .. }) => {
@@ -333,7 +334,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::SpellCausedLifeGain, GameEvent::SpellCausedLifeGain { .. }) => true,
         (A::EchoPaid, GameEvent::EchoPaid { .. }) => true,
         (A::CumulativeUpkeepPaid, GameEvent::CumulativeUpkeepPaid { .. }) => true,
-        (A::StickerPlaced, GameEvent::StickerPlaced { .. }) => true,
+        (A::StickerPlaced(kinds), GameEvent::StickerPlaced { kind, .. }) => kinds.meets(*kind),
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
@@ -456,7 +457,7 @@ fn reference_event_kind_matches(
         (EventKind::AbilityActivated, GameEvent::AbilityActivated { mana, .. }) => !mana,
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, tap_cost, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -473,6 +474,7 @@ fn reference_event_kind_matches(
                 T::Embalm => *embalm,
                 T::TreasureMana => *treasure,
                 T::Boast => *boast,
+                T::NonManaTap => *tap_cost,
             }
         }
         (EventKind::CardLeftGraveyard, GameEvent::CardLeftGraveyard { .. }) => true,
@@ -850,6 +852,7 @@ fn event_matches_spec_rest(
         // CR 608.2h — a dealer that has left by now (a resolved burn spell, a
         // creature that died in the same combat) is read as it last existed.
         let gone = state.battlefield_find(*from).is_none();
+        let dealer = &*state.as_damage_source(dealer, *from);
         let matched = match gone.then(|| state.leaves_bf_lki.get(from).or_else(|| state.find_card_anywhere(*from))) {
             // The card walker has no source, so "the chosen color" is fixed first.
             Some(Some(last)) => state.evaluate_requirement_on_card(
@@ -896,6 +899,12 @@ fn event_matches_spec_rest(
         }) {
             return false;
         }
+    }
+
+    if spec.by_backup_ability
+        && !matches!(event, GameEvent::BecameTarget { target, by: Some(by), .. } if state.backup_from_targets(*by, *target))
+    {
+        return false;
     }
 
     // "…causes its controller to shuffle" (Widespread Panic).
@@ -2242,7 +2251,7 @@ mod tests {
             E::SpellCausedLifeGain { player: 0, spell: c, amount: 1 },
             E::EchoPaid { card_id: c, controller: 0 },
             E::CumulativeUpkeepPaid { card_id: c, controller: 0 },
-            E::StickerPlaced { card_id: c, player: 0 },
+            E::StickerPlaced { card_id: c, player: 0, kind: crate::sticker::StickerKinds::ART },
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },
             E::DidAtRandom { player: 0 },
@@ -2445,7 +2454,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::SpellCausedLifeGain),
             K::Performed(crate::effect::KeywordAct::EchoPaid),
             K::Performed(crate::effect::KeywordAct::CumulativeUpkeepPaid),
-            K::Performed(crate::effect::KeywordAct::StickerPlaced),
+            K::Performed(crate::effect::KeywordAct::StickerPlaced(crate::sticker::StickerKinds::ANY)),
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),

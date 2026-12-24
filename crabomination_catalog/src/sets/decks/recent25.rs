@@ -76,9 +76,8 @@ pub fn fear_of_being_hunted() -> CardDefinition {
     }
 }
 
-/// Fear of Immobility — {4}{W} 4/4 Nightmare. ETB: tap target creature; if an
-/// opponent controls it, stun it. (The "up to one" optionality is approximated
-/// to a required target.)
+/// Fear of Immobility — {4}{W} 4/4 Nightmare. ETB: tap target creature; if an opponent
+/// controls it, stun it.
 pub fn fear_of_immobility() -> CardDefinition {
     CardDefinition {
         name: "Fear of Immobility",

@@ -702,12 +702,16 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | AuraOrEquipmentSpells | KnightOrEquipmentSpells | DwarfEquipmentOrSagaSpells | CreatureSpellWithNoAbilities | MountOrVehicleSpells | PilotOrVehicleSpells | CreatureCastCounter | NonHumanCreatureCastCounter | MulticoloredCreatureCastCounter | CreatureGainsRiot
                 | CreatureOfEitherTypeOrItsAbility(..) | CreatureOfTypeOrLegendaryCreature(_)
                 | SpellsOnly | TypeSpellOrItsAbility(_) | ColorlessTypeSpellOrItsAbility(_) | KickedSpellsOnly | PowerUpOnly | NotSpellsFromHand
-                | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX | ElementalOrChandraPlaneswalker => {}
+                | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX | ElementalOrChandraPlaneswalker
+                | EnchantmentDoorOrFaceUp | InstantSorceryOrDisturb
+                | FlashbackSpellFromGraveyard | OnlyCard(_) => {}
             }
         }
         use SpendRestriction::*;
         vec![
             InstantSorceryOnly,
+            InstantSorceryOrDisturb,
+            EnchantmentDoorOrFaceUp,
             InstantSorceryOrClassLevel,
             InstantSorceryOrKicked,
             KickedSpellsOnly,
@@ -717,6 +721,8 @@ fn cr_106_6_every_rider_allows_every_payment() {
             ArtifactOrCreatureSpells,
             CreatureSpellMv4OrX,
             ElementalOrChandraPlaneswalker,
+            FlashbackSpellFromGraveyard,
+            OnlyCard(1),
             ArtifactOnly,
             ArtifactSpellsOnly,
             ArtifactAbilitiesOnly,

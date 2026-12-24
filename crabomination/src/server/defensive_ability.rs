@@ -34,7 +34,7 @@ fn removes_target(state: &GameState, e: &Effect, ctx: &EffectContext) -> bool {
 fn neutralizes_target(e: &Effect) -> bool {
     let targeted = |w: &Selector| matches!(w, Selector::Target(_) | Selector::TargetFiltered { .. });
     match e {
-        Effect::PreventAllCombatDamageInvolving { target } | Effect::PreventCombatDamageByTargetThisTurn { target } => {
+        Effect::PreventAllCombatDamageInvolving { target, .. } | Effect::PreventCombatDamageByTargetThisTurn { target } => {
             targeted(target)
         }
         Effect::Seq(v) => v.iter().any(neutralizes_target),

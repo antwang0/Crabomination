@@ -570,3 +570,18 @@ fn prison_barricade_kicked_can_attack() {
     connect(&mut g, kicked);
     assert_eq!(g.players[1].life, 18, "the kicked 2/4 Wall connected");
 }
+
+/// Crosis strips the colour it names, and nothing else.
+#[test]
+fn crosis_discards_every_card_of_the_chosen_color() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = main_phase();
+    let crosis = g.add_card_to_battlefield(0, catalog::crosis_the_purger());
+    g.clear_sickness(crosis);
+    let greens = [0; 2].map(|_| g.add_card_to_hand(1, catalog::grizzly_bears()));
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Color(Color::Green)]));
+    connect(&mut g, crosis);
+    assert!(greens.iter().all(|c| g.players[1].graveyard.iter().any(|x| x.id == *c)), "both green cards");
+    assert!(g.players[1].hand.iter().any(|c| c.id == bolt), "the red one stays");
+}

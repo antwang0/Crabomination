@@ -468,7 +468,7 @@ pub fn turf_war() -> CardDefinition {
             etb(Effect::ForEachPlayerTarget {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 8,
-                    min_targets: 0,
+                    min_targets: 1,
                     filter: R::Land,
                     effect: Box::new(Effect::AddCounter {
                         what: Selector::Target(0),

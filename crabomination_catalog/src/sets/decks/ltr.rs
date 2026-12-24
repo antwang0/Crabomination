@@ -497,9 +497,8 @@ pub fn haradrim_spearmaster() -> CardDefinition {
     }
 }
 
-/// Fog on the Barrow-Downs — {2}{W} Aura. Enchanted creature can't attack or
-/// block. (Modeled as the can't-attack/can't-block grant; the "becomes a
-/// Spirit, loses other types" rider is cosmetic.)
+/// Fog on the Barrow-Downs — {2}{W} Aura. Enchanted creature is a Spirit (it loses all other
+/// creature types) and can't attack or block.
 pub fn fog_on_the_barrow_downs() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     CardDefinition {
@@ -518,6 +517,7 @@ pub fn fog_on_the_barrow_downs() -> CardDefinition {
             },
         },
         equipped_bonus: Some(EquipBonus {
+            set_creature_types: Some(vec![CreatureType::Spirit]),
             keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
             ..Default::default()
         }),

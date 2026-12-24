@@ -756,17 +756,22 @@ pub fn elfhame_sanctuary() -> CardDefinition {
     }
 }
 
-/// Addle — {1}{B}. Reveal their hand and take a card. (The printed colour is
-/// named before the reveal; a hand-zone filter can't read the source's chosen
-/// colour yet — see TODO.md — so the caster's pick stands in for it.)
+/// Addle — {1}{B} Sorcery. Choose a color. Target player reveals their hand and you choose a
+/// card of that color from it for them to discard.
 pub fn addle() -> CardDefinition {
     sorcery(
         "Addle",
         cost(&[generic(1), b()]),
-        Effect::DiscardChosen {
-            from: Selector::Target(0),
-            count: Value::ONE,
-            filter: R::Any,
+        Effect::TargetPlayerThen {
+            filter: R::Player,
+            then: Box::new(Effect::Seq(vec![
+                Effect::ChooseColorForSelf,
+                Effect::DiscardChosen {
+                    from: Selector::Target(0),
+                    count: Value::ONE,
+                    filter: R::HasChosenColorOfSource,
+                },
+            ])),
         },
     )
 }

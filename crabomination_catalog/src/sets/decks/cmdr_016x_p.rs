@@ -292,7 +292,6 @@ pub fn blizzard_strix() -> CardDefinition {
 /// its controller may pay {1} or {2}: paying neither destroys it at end of
 /// combat, paying only {1} prevents all combat damage to and by it. The
 /// payment is asked as "pay {2}?" then "pay {1}?" — the same three outcomes.
-/// Residual: the prevention lasts the turn, not only this combat.
 pub fn winters_chill() -> CardDefinition {
     CardDefinition {
         name: "Winter's Chill",
@@ -319,7 +318,7 @@ pub fn winters_chill() -> CardDefinition {
                             capture: Selector::Target(0),
                             body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
                         }),
-                        if_paid: Some(Box::new(Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) })),
+                        if_paid: Some(Box::new(Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: true })),
                     }),
                     if_paid: None,
                 }),

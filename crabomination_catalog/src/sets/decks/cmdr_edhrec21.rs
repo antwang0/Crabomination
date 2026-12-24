@@ -355,28 +355,29 @@ pub fn monster_manual() -> CardDefinition {
     }
 }
 
-/// Tranquil Frillback — {2}{G} 3/3 Dinosaur. ETB: pay {G} up to three times,
-/// then choose up to that many of: destroy target artifact or enchantment;
-/// exile target player's graveyard; gain 4 life. Each payment buys one mode.
+/// Tranquil Frillback — {2}{G} 3/3 Dinosaur. ETB: pay {G} up to three times;
+/// when you do, choose up to that many of: destroy target artifact or
+/// enchantment; exile target player's graveyard; gain 4 life.
 pub fn tranquil_frillback() -> CardDefinition {
-    let pay = |description: &str, body: Effect| Effect::MayPay {
-        description: description.into(),
-        mana_cost: cost(&[g()]),
-        body: Box::new(Effect::ReflexiveTrigger { body: Box::new(body) }),
-        else_: None,
-    };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            pay(
-                "Pay {G}: destroy target artifact or enchantment?",
-                Effect::Destroy { what: target_filtered(R::Artifact.or(R::Enchantment)) },
-            ),
-            pay(
-                "Pay {G}: exile target player's graveyard?",
-                Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None },
-            ),
-            pay("Pay {G}: gain 4 life?", Effect::GainLife { who: Selector::You, amount: Value::Const(4) }),
-        ]))],
+        // CR 603.12 / 700.2b — one reflexive trigger, its modes and targets
+        // chosen as it goes on the stack.
+        triggered_abilities: vec![etb(Effect::MayPayXOfColor {
+            color: crate::mana::Color::Green,
+            cap: Some(Value::Const(3)),
+            description: "Pay {G} up to three times?".into(),
+            body: Box::new(Effect::Reflexive {
+                body: Box::new(Effect::ChooseN {
+                    picks: vec![0, 2, 1],
+                    modes: vec![
+                        Effect::Destroy { what: target_filtered(R::Artifact.or(R::Enchantment)) },
+                        Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None },
+                        Effect::GainLife { who: Selector::You, amount: Value::Const(4) },
+                    ],
+                    up_to: Some(std::sync::Arc::new(Value::XFromCost)),
+                }),
+            }),
+        })],
         ..creature("Tranquil Frillback", cost(&[generic(2), g()]), vec![CreatureType::Dinosaur], 3, 3)
     }
 }

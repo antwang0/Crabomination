@@ -926,7 +926,7 @@ mod recent166 {
         g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(art))]));
         g.move_card_to_battlefield_for_test(0, catalog::guidelight_pathmaker());
         drain_stack(&mut g);
-        assert!(g.players[0].hand.iter().any(|c| c.id == art), "tutored an artifact");
+        assert!(g.battlefield_find(art).is_some(), "mana value 2 or less goes onto the battlefield");
     }
 
     /// Voyager Glidecar's tap-three ability animates it with flying + a counter.
@@ -2585,10 +2585,7 @@ mod recent175 {
         // opponent (`EvalWeights::default()`); a bare test seat does not.
         g.players[0].hostile_player_targets = true;
         let hulk = g.add_card_to_battlefield(0, catalog::oildeep_gearhulk());
-        // "You may choose a card from it" — yes.
-        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-            crabomination::decision::DecisionAnswer::Bool(true),
-        ]));
+        // "You may choose a card from it": a seat nobody asks takes one.
         g.add_card_to_hand(1, catalog::lightning_bolt());
         g.add_card_to_library(1, catalog::forest());
         let hand_before = g.players[1].hand.len();

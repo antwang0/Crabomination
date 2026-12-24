@@ -1,11 +1,6 @@
 //! Commander: the cards the **Lorehold Spirit** precon (SOC, Quintorius,
 //! History Chaser) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_quintorius.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Quintorius, Loremaster** — the exiled card is cast as the ability
-//!   resolves (not any time this turn), and goes to the graveyard, not the
-//!   bottom of the library.
 
 use std::sync::Arc;
 

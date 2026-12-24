@@ -356,6 +356,17 @@ pub(crate) fn block_partners(kws: &[Keyword]) -> usize {
 }
 
 impl GameState {
+    /// "Prevent all combat damage … this combat" ends with it (CR 511.3).
+    pub(crate) fn end_this_combat_prevention(&mut self) {
+        if self.combat_damage_prevented_this_combat.is_empty() {
+            return;
+        }
+        let done = std::mem::take(&mut self.combat_damage_prevented_this_combat);
+        self.combat_damage_prevented_creatures.retain(|c| !done.contains(c));
+    }
+}
+
+impl GameState {
     /// CR 702.22d/j — the qualities named by "bands with other [quality]" on
     /// any of `ids`, read from the computed keyword set so granted instances
     /// (Adventurers' Guildhouse) count.
@@ -2002,6 +2013,7 @@ impl GameState {
         // Serpents need two.
         {
             let mut spent: Vec<CardId> = Vec::new();
+            let mut costs: Vec<(CardId, crate::card::SelectionRequirement, u32)> = Vec::new();
             for atk in &attacks {
                 // The `collect` only ends the keyword borrow before `&mut
                 // self`; almost no attacker has the keyword and an empty
@@ -2023,22 +2035,10 @@ impl GameState {
                         })
                         .collect()
                 };
-                for f in filters {
-                    let pick = self.battlefield.iter().find(|c| {
-                        c.controller == p
-                            && !spent.contains(&c.id)
-                            && self.evaluate_requirement_static(
-                                &f,
-                                &crate::game::types::Target::Permanent(c.id),
-                                p,
-                                Some(atk.attacker),
-                            )
-                    });
-                    match pick {
-                        Some(c) => spent.push(c.id),
-                        None => return Err(GameError::CannotAttack(atk.attacker)),
-                    }
-                }
+                costs.extend(filters.into_iter().map(|f| (atk.attacker, f, 1)));
+            }
+            for (attacker, f, n) in costs {
+                self.pick_attack_cost(p, attacker, &f, n, "Return which permanent to attack?", &mut spent)?;
             }
             let mut events = Vec::new();
             let ctx = crate::game::effects::EffectContext::for_ability(CardId(0), p, None);
@@ -2058,6 +2058,7 @@ impl GameState {
         // Islands.
         {
             let mut spent: Vec<CardId> = Vec::new();
+            let mut owed: Vec<(CardId, crate::card::SelectionRequirement, u32)> = Vec::new();
             for atk in &attacks {
                 let costs: Vec<(crate::card::SelectionRequirement, u32)> = if !computed_kw(
                     atk.attacker,
@@ -2075,24 +2076,10 @@ impl GameState {
                         })
                         .collect()
                 };
-                for (f, n) in costs {
-                    for _ in 0..n {
-                        let pick = self.battlefield.iter().find(|c| {
-                            c.controller == p
-                                && !spent.contains(&c.id)
-                                && self.evaluate_requirement_static(
-                                    &f,
-                                    &crate::game::types::Target::Permanent(c.id),
-                                    p,
-                                    Some(atk.attacker),
-                                )
-                        });
-                        match pick {
-                            Some(c) => spent.push(c.id),
-                            None => return Err(GameError::CannotAttack(atk.attacker)),
-                        }
-                    }
-                }
+                owed.extend(costs.into_iter().map(|(f, n)| (atk.attacker, f, n)));
+            }
+            for (attacker, f, n) in owed {
+                self.pick_attack_cost(p, attacker, &f, n, "Sacrifice which permanents to attack?", &mut spent)?;
             }
             let mut events = Vec::new();
             self.sacrifice_group(spent, p, &mut events);
@@ -3081,6 +3068,19 @@ impl GameState {
         &mut self,
         assignments: Vec<(CardId, CardId)>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        if self.turn.blocks_in_piles && self.step == TurnStep::DeclareBlockers && !assignments.is_empty() {
+            return self.declare_block_piles(assignments);
+        }
+        self.declare_blockers_checked(assignments, true)
+    }
+
+    /// [`declare_blockers`](Self::declare_blockers) proper. `bound`: the CR 509.1c requirements hold (nobody declares
+    /// under Camouflage, so nothing asks them there).
+    pub(super) fn declare_blockers_checked(
+        &mut self,
+        assignments: Vec<(CardId, CardId)>,
+        bound: bool,
+    ) -> Result<Vec<GameEvent>, GameError> {
         if self.step != TurnStep::DeclareBlockers {
             return Err(block_reject(line!(), GameError::WrongStep { actual: self.step }));
         }
@@ -3117,14 +3117,14 @@ impl GameState {
         // the participants. See `board_keyword_in_scope` for why `false` is
         // authoritative.
         let (computed, block_requirement) = self.with_frozen_layers(|g| {
-            let requirement = g.battlefield.iter().any(|c| c.must_block.is_some())
+            let requirement = bound && (g.battlefield.iter().any(|c| c.must_block.is_some())
                 || g.board_keyword_in_scope(&[
                     Keyword::MustBlock,
                     Keyword::MustAttackOrBlock,
                     Keyword::MustBeBlocked,
                     Keyword::AllMustBlock,
                     Keyword::CantBeBlockedUnlessAllBlock,
-                ]);
+                ]));
             if requirement {
                 return (g.compute_battlefield(), requirement);
             }
@@ -4003,6 +4003,9 @@ impl GameState {
         &mut self,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
+        if !self.masked.is_empty() {
+            self.unmask_for_combat(true, events);
+        }
         let computed = self.combat_damage_computed();
         // CR 510.4: in the first-strike combat damage step, only creatures
         // with first strike or double strike deal combat damage. The same
@@ -4037,6 +4040,9 @@ impl GameState {
     pub fn resolve_combat_into(&mut self, events: &mut Vec<GameEvent>) -> Result<(), GameError> {
         if self.combat_damage_dealt() {
             return Ok(());
+        }
+        if !self.masked.is_empty() {
+            self.unmask_for_combat(false, events);
         }
         let computed = self.combat_damage_computed();
         // CR 510.5: in the regular step, everyone who didn't deal first-strike
@@ -6471,8 +6477,8 @@ impl GameState {
     }
 
     /// CR 614.9 — the untapped creature `p` controls that absorbs an unblocked
-    /// attacker's combat damage to them (Weathered Bodyguards), if any.
-    fn unblocked_combat_damage_absorber(&self, p: usize, attacker: CardId) -> Option<CardId> {
+    /// attacker's combat damage to them (Weathered and Veteran Bodyguards), if any.
+    pub(crate) fn unblocked_combat_damage_absorber(&self, p: usize, attacker: CardId) -> Option<CardId> {
         if self.attacker_is_blocked(attacker) {
             return None;
         }
@@ -6488,8 +6494,34 @@ impl GameState {
             .filter(|c| c.controller == p && !c.tapped && !c.face_down)
             .find(|c| {
                 self.live_statics(c).iter().any(|s| {
-                    matches!(s.effect, crate::effect::StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped)
+                    matches!(
+                        s.effect,
+                        crate::effect::StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped
+                            | crate::effect::StaticEffect::AbsorbUnblockedDamageWhileUntapped
+                    )
                 })
+            })
+            .map(|c| c.id)
+    }
+
+    /// CR 614.9 / 509.1h — [`Self::unblocked_combat_damage_absorber`] for noncombat
+    /// damage from an unblocked creature: "all damage" (Veteran Bodyguard).
+    pub(crate) fn unblocked_damage_absorber(&self, p: usize, source: CardId) -> Option<CardId> {
+        if !matches!(
+            self.step,
+            TurnStep::DeclareBlockers | TurnStep::FirstStrikeDamage | TurnStep::CombatDamage | TurnStep::EndCombat
+        ) || !self.attacking.iter().any(|a| a.attacker == source)
+            || self.attacker_is_blocked(source)
+        {
+            return None;
+        }
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p && !c.tapped && !c.face_down)
+            .find(|c| {
+                self.live_statics(c)
+                    .iter()
+                    .any(|s| matches!(s.effect, crate::effect::StaticEffect::AbsorbUnblockedDamageWhileUntapped))
             })
             .map(|c| c.id)
     }

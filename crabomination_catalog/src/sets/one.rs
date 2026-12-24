@@ -8036,9 +8036,8 @@ pub fn blade_of_shared_souls() -> CardDefinition {
     }
 }
 
-/// Rhuk, Hexgold Nabber — {2}{R} 2/2, trample, haste. When another equipped
-/// creature of yours attacks, you may move all its Equipment to Rhuk. (The
-/// printed dies-half is elided.)
+/// Rhuk, Hexgold Nabber — {2}{R} 2/2 trample, haste. Whenever an equipped creature you
+/// control other than Rhuk attacks or dies, you may attach all its Equipment to Rhuk.
 pub fn rhuk_hexgold_nabber() -> CardDefinition {
     CardDefinition {
         name: "Rhuk, Hexgold Nabber",
@@ -8052,7 +8051,8 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Trample, Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![
+            TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
@@ -8066,7 +8066,26 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
                     to: Selector::This,
                 }),
             },
-        }],
+            },
+            // CR 603.10a — what the creature wore as it died.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
+                    Predicate::ValueAtLeast(
+                        Value::AttachmentsOnDyingSubject {
+                            filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
+                        },
+                        Value::Const(1),
+                    ),
+                ),
+                effect: Effect::MayDo {
+                    description: "Attach that creature's Equipment to Rhuk?".into(),
+                    body: Box::new(Effect::ReturnDyingSubjectAttachmentsTo {
+                        host: Selector::This,
+                        equipment_only: true,
+                    }),
+                },
+            },
+        ],
         ..Default::default()
     }
 }

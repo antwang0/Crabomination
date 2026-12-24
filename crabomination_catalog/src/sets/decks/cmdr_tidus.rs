@@ -1,14 +1,6 @@
 //! Commander: the cards the **Counter Blitz** precon (FIC, Tidus, Yuna's
 //! Guardian) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_tidus.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Endless Detour** — the kind of target (spell, permanent, graveyard
-//!   card) is chosen as a mode.
-//! - **Lulu, Stern Guardian** — the stunned attacker is chosen on
-//!   resolution.
-//! - **Rikku, Resourceful Guardian** — "can't be blocked by creatures your
-//!   opponents control" is unblockable (the same in free-for-all).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,

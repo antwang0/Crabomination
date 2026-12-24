@@ -609,7 +609,7 @@ pub fn veteran_bodyguard() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![stat(
             "As long as this creature is untapped, all damage that would be dealt to you by unblocked creatures is dealt to this creature instead.",
-            StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped,
+            StaticEffect::AbsorbUnblockedDamageWhileUntapped,
         )],
         ..creature(
             "Veteran Bodyguard",

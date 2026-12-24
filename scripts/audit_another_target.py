@@ -149,13 +149,6 @@ SLOT_ALLOWLIST = {
         "`OtherThanSource`. The paragraph split cannot see the nesting: the "
         "earlier \"target creatures\" is the strive spell's own slot"
     ),
-    "cultural_exchange": (
-        "printed \"target player\" / \"another target player\", modelled as "
-        "`ExchangeControlChoosing` between **you** and an opponent, so there "
-        "are no two player slots to hang the atom on. ⚠ That is a narrowing "
-        "with teeth at N seats — the printed card can swap two *opponents'* "
-        "creatures and this cannot; INCOMPLETE_CARDS carries it"
-    ),
     "stiltzkin_moogle_merchant": (
         "slot 0 is a **player** and slot 1 a permanent, so they are never the "
         "same object; the printed 'another' is source-relative and the filter "

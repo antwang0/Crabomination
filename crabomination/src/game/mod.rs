@@ -122,7 +122,12 @@ mod etb_keyword_counters;
 #[doc(hidden)]
 pub mod combat;
 mod combat_history;
+mod camouflage;
 mod mana_from;
+mod lingering_song;
+mod masks;
+mod one_spell_any_type;
+mod planeswalker_costs;
 mod random_target;
 // CR 508.1d — "attack [this] if able" during a player's next turn.
 mod attack_lure;
@@ -191,6 +196,7 @@ mod attack_lock;
 mod draw_skip_shield;
 mod loyalty_copy;
 mod gate_mana;
+mod ghostly_flame;
 mod eldrazi;
 mod fateshift;
 mod spree_targets;
@@ -254,6 +260,7 @@ mod draw_batch;
 mod library_arrivals;
 mod crew_loyalty;
 mod activation_locks;
+pub(crate) mod ability_strip;
 mod keyword_stack;
 mod exiled_ticks;
 mod keyword_ticks;
@@ -297,7 +304,9 @@ mod library_top_alt;
 mod live_pt;
 mod pt_sources;
 pub use pt_sources::PtShare;
+mod odd_costs;
 mod offspring;
+mod stickers;
 // "As this becomes attached, choose …" (Sanctuary Blade).
 mod as_attached;
 // CR 613 layer 6 — "[filter] have '[static]'" (a Background's grant).
@@ -1646,6 +1655,16 @@ pub struct TurnRegistries {
     /// of those sorcery spells". Cleared at cleanup.
     #[serde(default)]
     pub sorcery_damage_this_turn: Vec<(CardId, usize, u32)>,
+    /// `(victim, controller)` — who controlled the last red instant or sorcery spell that dealt
+    /// damage to each seat this turn (Suffocation). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) last_red_spell_damager: Vec<(usize, usize)>,
+    /// Seats that may tap lands they don't control for mana (Piracy). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) pirates: Vec<usize>,
+    /// Blockers are declared as piles this turn (Camouflage). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) blocks_in_piles: bool,
     /// `(seat, filter, cost)` — "each [filter] card in your graveyard gains
     /// unearth {cost} until end of turn" (Ghost Ark). Read beside the
     /// `GraveyardCardsHaveUnearth` static; cleared at cleanup.
@@ -2080,6 +2099,15 @@ pub struct ColdState {
     /// `SelectionRequirement::SharesCreatureTypeWithTapped` (Cryptic Gateway).
     #[serde(default)]
     pub(crate) tapped_for_cost: Vec<CardId>,
+    /// What each Ice Cauldron remembers (`effects/ice_cauldron.rs`).
+    #[serde(default)]
+    pub(crate) iced: Vec<effects::ice_cauldron::Iced>,
+    /// Face-down spells and creatures Illusionary Mask made (`game/masks.rs`).
+    #[serde(default)]
+    pub(crate) masked: Vec<CardId>,
+    /// The Word of Command being carried out (`effects/word_of_command.rs`).
+    #[serde(default)]
+    pub(crate) commanded: Option<effects::word_of_command::Command>,
     /// Seats whose library top has been revealed to everyone by a one-shot
     /// effect (Aven Windreader). Cleared whenever that seat draws or the top
     /// otherwise changes; see `reveal_library_top_for`.
@@ -2140,6 +2168,9 @@ pub struct ColdState {
     /// in this set. Cleared at cleanup.
     #[serde(default)]
     pub(crate) combat_damage_prevented_creatures: Vec<CardId>,
+    /// The ones of these a "this combat" effect put there (Winter's Chill).
+    #[serde(default)]
+    pub(crate) combat_damage_prevented_this_combat: Vec<CardId>,
     /// CR 615 — creatures that prevent all combat damage dealt *to* them this
     /// turn (incoming only; they still deal their own). The turn-scoped sibling
     /// of the `PreventAllCombatDamageToThis` static (Fog Bank), granted by a
@@ -2558,7 +2589,7 @@ pub struct ColdState {
     #[serde(default)]
     pub(crate) sticker_sheets: Vec<(usize, [u8; crate::sticker::SHEETS_PER_PLAYER])>,
     /// CR 123.6e — the unique vowels on the name sticker the most recent
-    /// `Effect::PutNameSticker` put on something (0 when it put none), read
+    /// `Effect::PutSticker` put on something (0 when it put none), read
     /// by `Value::NameStickerUniqueVowels`. Here rather than on `GameState`
     /// (`game_state_stays_small`); only a sticker resolution writes it, and
     /// only when the value changes.
@@ -2658,6 +2689,14 @@ pub struct ResolutionScratch {
     /// it stays combat damage (CR 614.9). Written only on a reroute.
     #[serde(skip)]
     pub(crate) in_combat_redirect: bool,
+    /// CR 707.9a — the color every spell copy made just now is
+    /// (`Effect::CopiesAreColor`); written only around its body.
+    #[serde(skip)]
+    pub(crate) spell_copies_are: Option<crate::mana::Color>,
+    /// What the instant or sorcery resolving now had chosen for it
+    /// (`source_choices_mut`), under its own id; written only by such a choice.
+    #[serde(default)]
+    pub(crate) spell_choices: Option<Box<CardInstance>>,
     /// Set while a cost discards (`discard_card_not_effect`): Library of Leng
     /// replaces only an effect's discard (2004-10-04 ruling: costs aren't effects).
     #[serde(skip)]
@@ -2949,6 +2988,10 @@ pub struct ResolutionScratch {
     /// for `Predicate::SacrificedWasSuspected`; written only once one was.
     #[serde(default)]
     pub(crate) sacrificed_was_suspected: Option<bool>,
+    /// The last cost-sacrificed permanent was modified (CR 700.9); written only
+    /// when the answer changes.
+    #[serde(default)]
+    pub(crate) sacrificed_was_modified: bool,
     /// The creature types named by an `EachPlayerChoosesCreatureTypeThen`
     /// resolution, read by `SelectionRequirement::IsTypeChosenThisWay`
     /// (Harsh Mercy, Patriarch's Bidding). Cleared when the body finishes.
@@ -3069,6 +3112,10 @@ pub struct ResolutionScratch {
     /// The action under way at a person's table (`rehearsal.rs`).
     #[serde(skip)]
     pub(crate) rehearsal: Option<Box<rehearsal::Rehearsal>>,
+    /// `(controller, seat)`: the opponent a person named for this resolution's
+    /// `PlayerRef::HostileOpponent` (`name_the_opponent`). Never snapshots.
+    #[serde(skip)]
+    pub(crate) named_opponent: Option<(usize, usize)>,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.
@@ -4541,6 +4588,11 @@ pub(crate) mod gather_partial {
 
     pub(crate) fn put(v: Partial) {
         PARTIAL.with(|p| *p.borrow_mut() = Some(v));
+    }
+
+    /// Whether the installed set strips abilities; an empty slot reads as printed.
+    pub(crate) fn strips() -> bool {
+        PARTIAL.with(|p| p.borrow().as_ref().is_some_and(|(_, gates)| gates.strips()))
     }
 
     /// Is a partial set installed *right now*? Read by the mid-gather fast
@@ -7818,66 +7870,6 @@ impl GameState {
             .collect()
     }
 
-    /// CR 123.2a/c — the three sticker sheets `seat` has this game, chosen at
-    /// random from `sticker::DEFAULT_STICKER_SHEETS`. Drawn lazily on first need,
-    /// not at game start, so a game without sticker cards stores nothing and
-    /// spends no RNG draw (same distribution; only the reveal moves).
-    pub fn sticker_sheets_of(&mut self, seat: usize) -> [u8; crate::sticker::SHEETS_PER_PLAYER] {
-        if let Some((_, sheets)) = self.sticker_sheets.iter().find(|(s, _)| *s == seat) {
-            return *sheets;
-        }
-        use rand::seq::SliceRandom;
-        let mut all: Vec<u8> = (0..crate::sticker::DEFAULT_STICKER_SHEETS.len() as u8).collect();
-        all.shuffle(&mut self.rng.draw());
-        let mut sheets = [0u8; crate::sticker::SHEETS_PER_PLAYER];
-        sheets.copy_from_slice(&all[..crate::sticker::SHEETS_PER_PLAYER]);
-        self.sticker_sheets.push((seat, sheets));
-        sheets
-    }
-
-    /// Fix `seat`'s sticker sheets (CR 123.2b's limited-play choice; tests
-    /// and scripted setups). Replaces any earlier draw.
-    pub fn set_sticker_sheets(
-        &mut self,
-        seat: usize,
-        sheets: [u8; crate::sticker::SHEETS_PER_PLAYER],
-    ) {
-        self.sticker_sheets.retain(|(s, _)| *s != seat);
-        self.sticker_sheets.push((seat, sheets));
-    }
-
-    /// CR 123.3 — the name stickers `seat` could put on an object now: those
-    /// on their sheets that aren't currently on any object they own. Only
-    /// public zones can hold a stickered object (CR 123.5 strips stickers
-    /// on the way into a hidden one), so those are the zones scanned.
-    pub fn available_name_stickers(&mut self, seat: usize) -> Vec<crate::sticker::NameStickerId> {
-        let sheets = self.sticker_sheets_of(seat);
-        let mut in_use: Vec<crate::sticker::NameStickerId> = Vec::new();
-        {
-            let mut note = |c: &CardInstance| {
-                if c.owner == seat {
-                    in_use.extend(c.name_stickers.iter().map(|(id, _)| *id));
-                }
-            };
-            self.battlefield.iter().for_each(&mut note);
-            self.exile.iter().for_each(&mut note);
-            for si in &self.stack {
-                if let crate::game::types::StackItem::Spell { card, .. } = si {
-                    note(card);
-                }
-            }
-            for p in &self.players {
-                p.graveyard.iter().for_each(&mut note);
-                p.command.iter().for_each(&mut note);
-            }
-        }
-        sheets
-            .iter()
-            .flat_map(|&s| crate::sticker::name_stickers_on_sheet(s))
-            .filter(|id| !in_use.contains(id))
-            .collect()
-    }
-
     /// The face-up scheme cards in `seat`'s command zone (CR 904.4).
     pub fn face_up_schemes(&self, seat: usize) -> Vec<&CardInstance> {
         self.players[seat].command.iter().filter(|c| c.definition.is_scheme()).collect()
@@ -10249,7 +10241,7 @@ impl GameState {
             .any(|k| match k {
                 crate::card::Keyword::PreventDamageFromMatching(f) => self
                     .evaluate_requirement_static(
-                        f,
+                        &self.as_damage_source(f, src),
                         &crate::game::types::Target::Permanent(src),
                         controller,
                         Some(src),
@@ -10291,12 +10283,12 @@ impl GameState {
             return self
                 .all_damage_prevented_by_matching_this_turn
                 .iter()
-                .any(|(seat, f)| self.evaluate_requirement_on_card(f, &card, *seat));
+                .any(|(seat, f)| self.evaluate_requirement_on_card(&self.as_damage_source(f, src), &card, *seat));
         }
         let target = crate::game::types::Target::Permanent(src);
         self.all_damage_prevented_by_matching_this_turn
             .iter()
-            .any(|(seat, f)| self.evaluate_requirement_static(f, &target, *seat, Some(src)))
+            .any(|(seat, f)| self.evaluate_requirement_static(&self.as_damage_source(f, src), &target, *seat, Some(src)))
     }
 
     /// CR 615 — true when all combat damage `dealer` would *deal* is prevented
@@ -10470,6 +10462,7 @@ impl GameState {
                         self.resolving_ability_card(s).map(|c| c.definition.printed_colors()),
                     ),
                 })
+                .map(|(seat, colors)| if self.ghostly_source(s) { (seat, Vec::new()) } else { (seat, colors) })
         });
         let mut amount = amount;
         let mut d = self.damage_doublers();
@@ -12442,7 +12435,7 @@ impl GameState {
         self.spend_mana_as_any_color_active_for(None)
     }
 
-    /// The seat-aware form: also true when `seat` has this turn's North Star
+    /// The seat-aware form: also true when `seat` has this turn's
     /// permission.
     pub fn spend_mana_as_any_color_active_for(&self, seat: Option<usize>) -> bool {
         use crate::effect::StaticEffect;
@@ -12532,7 +12525,7 @@ impl GameState {
     /// what can pay its pips.
     /// [`spend_mana_as_any_color_for_spell`]: Self::spend_mana_as_any_color_for_spell
     pub fn spend_mana_as_any_color_possible_for(&self, seat: usize) -> bool {
-        if self.players[seat].may_spend_any_color_this_turn
+        if self.players[seat].may_spend_any_color()
             || !self.colored_mana_becomes_this_turn.is_empty()
         {
             return true;
@@ -13355,26 +13348,27 @@ impl GameState {
         }
         // Mid-gather a computed read is the printed (or partial) view; keep it.
         if self.in_layer_gather.load(std::sync::atomic::Ordering::Relaxed) {
-            return self.computed_permanent(id).is_some_and(|c| c.lost_all_abilities);
+            return gather_partial::strips() && self.computed_permanent(id).is_some_and(|c| c.lost_all_abilities);
         }
         self.stripped_now(id)
     }
 
-    /// Is `id` stripped. The gathered set (the state-level gather memo: tiny,
-    /// a hit is a key compare) is scanned for a strip; only a board with one
-    /// pays a layer pass, for this card, cached per thread on (`gather_key`,
-    /// the set's `Arc`) — the memo holds the `Arc`, so its address can't be
+    /// Is `id` stripped. The gathered set's gates say whether anything strips;
+    /// only a card a strip may reach pays a layer pass, cached per thread on
+    /// (`gather_key`, the set's `Arc`) — the memo holds the `Arc`, so its address can't be
     /// reused, and a `GameState` field would break its size cap. Asking
     /// `computed_permanent` per read cost a Commander pod ~10 % of its Ir.
     fn stripped_now(&self, id: CardId) -> bool {
         struct Memo {
             key: GatherKey,
             fx: std::sync::Arc<Vec<ContinuousEffect>>,
+            reach: ability_strip::Reach,
             cards: SmallVec<[(CardId, bool); 16]>,
         }
         thread_local!(static STRIP: std::cell::RefCell<Option<Memo>> = const { std::cell::RefCell::new(None) });
         let (fx, gates) = self.gathered_effects_and_gates_shared();
-        if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
+        debug_assert_eq!(gates.strips(), fx.iter().any(ability_strip::is_strip));
+        if !gates.strips() {
             return false;
         }
         let Some(card) = self.battlefield.find_by_id(id) else { return false };
@@ -13385,7 +13379,7 @@ impl GameState {
         }
         let cached = STRIP.with(|m| match &*m.borrow() {
             Some(m) if m.key == key && std::sync::Arc::ptr_eq(&m.fx, &fx) => {
-                m.cards.iter().find(|(c, _)| *c == id).map(|&(_, b)| b)
+                if m.reach.may_reach(id) { m.cards.iter().find(|(c, _)| *c == id).map(|&(_, b)| b) } else { Some(false) }
             }
             _ => None,
         });
@@ -13402,7 +13396,10 @@ impl GameState {
             let mut m = m.borrow_mut();
             match &mut *m {
                 Some(memo) if memo.key == key && std::sync::Arc::ptr_eq(&memo.fx, &fx) => memo.cards.push((id, b)),
-                slot => *slot = Some(Memo { key, fx, cards: smallvec::smallvec![(id, b)] }),
+                slot => {
+                    let reach = ability_strip::Reach::of(&fx);
+                    *slot = Some(Memo { key, fx, reach, cards: smallvec::smallvec![(id, b)] });
+                }
             }
         });
         b
@@ -13410,14 +13407,7 @@ impl GameState {
 
     /// The battlefield permanents `fx` strips of every ability.
     fn stripped_by(&self, fx: &[ContinuousEffect]) -> Vec<CardId> {
-        if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
-            return Vec::new();
-        }
-        crate::game::layers::apply_layers(&self.battlefield, fx)
-            .into_iter()
-            .filter(|c| c.lost_all_abilities)
-            .map(|c| c.id)
-            .collect()
+        ability_strip::stripped_by(self.battlefield.iter(), fx)
     }
 
     /// CR 113.10b — the permanents whose printed triggered abilities are gone
@@ -18033,15 +18023,8 @@ impl GameState {
         // Samut kept giving the team haste (8 illegal attacks in one game).
         // Gated on a strip being present: one scan of the gathered set
         // otherwise.
-        if all_effects
-            .iter()
-            .any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana))
-        {
-            let stripped: SmallVec<[CardId; 4]> = crate::game::layers::apply_layers(&self.battlefield, &all_effects)
-                .into_iter()
-                .filter(|c| c.lost_all_abilities)
-                .map(|c| c.id)
-                .collect();
+        if all_effects.iter().any(ability_strip::is_strip) {
+            let stripped = ability_strip::stripped_by(self.battlefield.iter(), &all_effects);
             if !stripped.is_empty() {
                 // CR 613.6 — an effect that started in an earlier layer keeps
                 // applying in layers 6-7: a stripped Bello's "is a 4/4 creature"
@@ -18533,7 +18516,7 @@ impl GameState {
     /// protection / color-setting effects count. Backs damage prevention
     /// (702.16e) and equip/attach legality (702.16f).
     pub(crate) fn is_protected_from(&self, source: CardId, target: CardId) -> bool {
-        self.damage_prevented_by_protection(source, target)
+        self.with_frozen_layers(|g| g.protected_by_keyword(source, target, false))
     }
 
     /// **The empty pool, answered at the call site**: the body's early return
@@ -19133,10 +19116,11 @@ impl GameState {
     /// through the layer system.
     pub fn damage_prevented_by_protection(&self, source: CardId, target: CardId) -> bool {
         // Both sides read through the layer system — share one gather.
-        self.with_frozen_layers(|g| g.damage_prevented_by_protection_inner(source, target))
+        self.with_frozen_layers(|g| g.protected_by_keyword(source, target, true))
     }
 
-    fn damage_prevented_by_protection_inner(&self, source: CardId, target: CardId) -> bool {
+    /// `as_damage`: `source` is judged as a source of damage (`ghostly_flame.rs`), not as an object.
+    fn protected_by_keyword(&self, source: CardId, target: CardId, as_damage: bool) -> bool {
         // Gated on the target carrying a protection keyword, which almost nothing
         // does; proving that took a whole-game gather per damage event, so the
         // presence gate answers from printed shapes. Except once the gather has
@@ -19156,7 +19140,8 @@ impl GameState {
         if !Self::view_has_protection(&tgt) {
             return false;
         }
-        self.protection_prevents_views(source, self.computed_permanent(source).as_deref(), &tgt)
+        let colorless = as_damage && self.ghostly_source(source);
+        self.protection_prevents_src(source, self.computed_permanent(source).as_deref(), None, &tgt, colorless)
     }
 
     /// [`damage_prevented_by_protection`](Self::damage_prevented_by_protection)
@@ -19170,7 +19155,7 @@ impl GameState {
         src_cp: Option<&crate::game::layers::ComputedPermanent>,
         tgt: &crate::game::layers::ComputedPermanent,
     ) -> bool {
-        self.protection_prevents_src(source, src_cp, None, tgt)
+        self.protection_prevents_src(source, src_cp, None, tgt, false)
     }
 
     /// CR 702.16c / 303.4f — would `host`'s protection stop `card` (an Aura or
@@ -19179,7 +19164,7 @@ impl GameState {
     /// the CR 702.16k keepers), asked of the card's printed qualities.
     pub(crate) fn protection_bars_attaching(&self, card: &crate::card::CardInstance, p: usize, host: CardId) -> bool {
         let Some(tgt) = self.computed_permanent(host) else { return false };
-        if !Self::view_has_protection(&tgt) || !self.protection_prevents_src(card.id, None, Some((&*card.definition, p)), &tgt) {
+        if !Self::view_has_protection(&tgt) || !self.protection_prevents_src(card.id, None, Some((&*card.definition, p)), &tgt, false) {
             return false;
         }
         let bonus = card.definition.equipped_bonus.as_ref();
@@ -19202,6 +19187,7 @@ impl GameState {
         src_cp: Option<&crate::game::layers::ComputedPermanent>,
         hint: Option<(&crate::card::CardDefinition, usize)>,
         tgt: &crate::game::layers::ComputedPermanent,
+        colorless: bool,
     ) -> bool {
         if !Self::view_has_protection(tgt) {
             return false;
@@ -19221,6 +19207,7 @@ impl GameState {
             // CR 105.2c / 702.114a — the printed colors (devoid, an indicator),
             // not the cost's pips.
             .unwrap_or_else(|| src_def.map(|d| d.printed_color_set()).unwrap_or_default());
+        let src_colors = if colorless { Default::default() } else { src_colors };
         let src_is_creature = src_cp
             .map(|c| c.card_types().contains(&crate::card::CardType::Creature))
             .unwrap_or_else(|| match src_printed {
@@ -19243,6 +19230,7 @@ impl GameState {
             Some(c) => c.card_types(),
             None => src_def.map_or(&[], |d| &d.card_types),
         };
+        let mut faded = None;
         tgt.keywords().iter().filter_map(ProtectionKind::of).any(|kind| match kind {
             ProtectionKind::Color(color) => src_colors.contains(color),
             // CR 702.16 — "protection from its colors" (Earnest Fellowship).
@@ -19260,7 +19248,7 @@ impl GameState {
             ProtectionKind::Creatures => src_is_creature,
             ProtectionKind::CreatureType(ty) => src_creature_types.contains(ty),
             ProtectionKind::Matching(f) => self.evaluate_requirement_static(
-                f,
+                if colorless { faded.insert(f.as_if_colorless()) } else { f },
                 &Target::Permanent(source),
                 tgt.controller,
                 None,
@@ -19749,7 +19737,7 @@ impl GameState {
         // The oldest entry holds the original printed definition.
         if let Some(pos) = self.temporary_copies.iter().position(|tc| tc.card == card.id) {
             if let Some(def) = self.temporary_copies[pos].original_def() {
-                card.set_copiable_definition(def);
+                card.set_definition(def);
             }
             retain_cold!(self.temporary_copies, |tc| tc.card != card.id);
         }
@@ -19806,7 +19794,7 @@ impl GameState {
                 if let Some(def) = tc.original_def()
                     && let Some(c) = self.battlefield.find_by_id_mut(tc.card)
                 {
-                    c.set_copiable_definition(def);
+                    c.set_definition(def);
                 }
             } else {
                 kept.push(tc);
@@ -20674,24 +20662,24 @@ impl GameState {
                 // CR 702.15 — plain landwalk, unless a `LandwalkIgnored`
                 // static blanks that flavour (Great Wall and friends).
                 Keyword::Landwalk(lt) => {
-                    self.defender_controls_land_type(defender, lt) && !self.landwalk_ignored(*lt)
+                    !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.defender_controls_land_type(defender, lt) && !self.landwalk_ignored(*lt)
                 }
                 // CR 702.14c — filtered landwalk (artifact / nonbasic / snow).
                 Keyword::LandwalkFiltered(f) => {
-                    self.battlefield.iter().any(|c| {
+                    !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.battlefield.iter().any(|c| {
                         c.controller == defender
                             && self.evaluate_requirement_static_on(f.as_ref(), c, defender, None)
                     }) && !self.all_landwalk_ignored()
                 }
                 // CR 702.14 — legendary landwalk (Livonya Silone).
-                Keyword::LegendaryLandwalk => self.battlefield.iter().any(|c| {
+                Keyword::LegendaryLandwalk => !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.battlefield.iter().any(|c| {
                     c.controller == defender
                         && self.is_land_now(c)
                         && c.definition.supertypes.contains(&crate::card::Supertype::Legendary)
                 }) && !self.all_landwalk_ignored(),
                 // CR 702.43 — domain landwalk: one landwalk per basic land
                 // type among the attacker's controller's lands.
-                Keyword::DomainLandwalk => crate::card::LandType::BASICS.iter().any(|lt| {
+                Keyword::DomainLandwalk => !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && crate::card::LandType::BASICS.iter().any(|lt| {
                     self.battlefield
                         .iter()
                         .any(|c| c.controller == attacker.controller && self.permanent_has_land_type(c, *lt))
@@ -20782,6 +20770,16 @@ impl GameState {
                 // sites cannot drift on what the filter means.
                 Keyword::CantBlockMatching(f)
                     if self.cant_block_matching_bars(blocker, f, attacker_id) =>
+                {
+                    return Some((line!(), GameError::CannotBlock(blocker.id)));
+                }
+                // Spectral Grasp — the creatures of an attached Aura's controller.
+                Keyword::CantBlockAuraControllers
+                    if self.battlefield.iter().any(|a| {
+                        a.attached_to == Some(blocker.id)
+                            && a.controller == attacker.controller
+                            && a.definition.equipped_bonus.as_ref().is_some_and(|b| b.keywords.contains(k))
+                    }) =>
                 {
                     return Some((line!(), GameError::CannotBlock(blocker.id)));
                 }
@@ -20966,6 +20964,9 @@ impl GameState {
 
     /// [`perform_action`](Self::perform_action) past its rejections.
     pub(crate) fn perform_action_now(&mut self, action: GameAction) -> Result<Vec<GameEvent>, GameError> {
+        if self.commanded.is_some() {
+            self.command_lets_go();
+        }
         // The mid-round priority pass needs no checkpoint: it cannot fail and
         // writes two integers, and every `return Err` before
         // `perform_action_inner`'s dispatch is a pure validation guard. It is a
@@ -25018,7 +25019,7 @@ impl GameState {
         if !self.computed_is_creature(card) {
             return;
         }
-        let partner = self
+        let mut partners: Vec<CardId> = self
             .battlefield
             .iter()
             .filter(|c| {
@@ -25030,7 +25031,18 @@ impl GameState {
                         || c.definition.keywords.has_kw(&Keyword::Soulbond))
             })
             .map(|c| c.id)
-            .min_by_key(|id| id.0);
+            .collect();
+        partners.sort_unstable_by_key(|id| id.0);
+        // CR 702.95a — "you may pair": a person's pick, or nobody.
+        let asked = self.person_picks(
+            controller,
+            Some(entered),
+            "Soulbond: pair it with which creature?",
+            &partners,
+            (0, 1),
+            crate::decision::PickValue::Gain,
+        );
+        let partner = asked.as_ref().unwrap_or(&partners).first().copied();
         let Some(p) = partner else { return };
         if let Some(c) = self.battlefield.find_by_id_mut(entered) {
             c.soulbond_partner = Some(p);
@@ -25621,6 +25633,9 @@ impl GameState {
     #[inline(always)]
     pub fn dispatch_triggers_for_events(&mut self, events: &[GameEvent]) {
         self.note_damage_dealers(events);
+        if !self.masked.is_empty() {
+            self.unmask_tapped(events);
+        }
         if events.is_empty()
             && self.scratch.pending_cost_events.is_empty()
             && self.scratch.pending_cost_triggers.is_empty()
@@ -25890,6 +25905,9 @@ impl GameState {
             if i < KEPT_BITS {
                 event_bits[i] = b;
             }
+        }
+        if batch_bits & crate::effect::EventKind::SpellCast.bit() != 0 {
+            self.fire_sticker_kickers(events);
         }
         // "Whenever one or more cards leave your graveyard" fires once per
         // simultaneous batch (every catalog `CardLeftGraveyard` listener is
@@ -29946,6 +29964,7 @@ impl GameState {
         {
             return Err(GameError::InvalidTarget);
         }
+        let answer = self.checked_card_pick(answer)?;
         let out = self.submit_decision_inner(answer);
         // Census, not a net: the one-shot resume channels below are each
         // documented as living only across a synchronous resume → cast /
@@ -30965,6 +30984,15 @@ impl GameState {
         state: PendingEffectState,
         answer: &DecisionAnswer,
     ) -> Result<Vec<GameEvent>, GameError> {
+        // A person asked `ChooseCards` where the arm poses a `Discard` (`may_pick.rs`).
+        let as_discard;
+        let answer = match answer {
+            DecisionAnswer::Cards(ids) if state.picks_from_a_hand() => {
+                as_discard = DecisionAnswer::Discard(ids.clone());
+                &as_discard
+            }
+            _ => answer,
+        };
         match state {
             PendingEffectState::Seated { inner, .. } => self.apply_pending_effect_answer_inner(*inner, answer),
             PendingEffectState::ScryPeeked { count, player }
@@ -32745,6 +32773,7 @@ impl GameState {
             return Ok(events);
         }
         if let Some((decision, in_progress, remaining)) = self.suspend_signal.take().map(|b| *b) {
+            let decision = self.without_hidden_names(decision, in_progress.answering_player().unwrap_or(caster));
             self.pending_decision = Some(Box::new(PendingDecision {
                 decision,
                 resume: ResumeContext::Spell {
@@ -33229,10 +33258,17 @@ impl GameState {
         // A printed "still resolves if its target becomes illegal" (Gilded
         // Drake) turns every fizzle below into a hole; asked only on a fizzle.
         let still_resolves = |g: &Self| !resuming && g.trigger_resolves_if_target_illegal(source);
+        // "That player" of the firing event isn't a target: an ability whose
+        // combat damage finished them off still does the rest (Toski's draw).
+        let that_player = |t: &Target| {
+            matches!(t, Target::Player(_))
+                && (gone & new_object::BOUND != 0
+                    || (effect.target_filter_for_slot_in_mode(0, Some(mode)).is_none() && !effect.requires_target()))
+        };
         if (!resuming || matches!(target, Some(Target::Player(_))))
-            && target
-                .as_ref()
-                .is_some_and(|t| crate::game::target_hole::target_departed(self, &effect, mode, bf_slots, 0, t))
+            && target.as_ref().is_some_and(|t| {
+                crate::game::target_hole::target_departed(self, &effect, mode, bf_slots, 0, t) && !that_player(t)
+            })
         {
             if !rest_legal && !still_resolves(self) {
                 self.drop_resume_channels_on_fizzle(resuming);
@@ -33355,6 +33391,7 @@ impl GameState {
             return Ok(());
         }
         if let Some((decision, in_progress, remaining)) = self.suspend_signal.take().map(|b| *b) {
+            let decision = self.without_hidden_names(decision, in_progress.answering_player().unwrap_or(controller));
             self.pending_decision = Some(Box::new(PendingDecision {
                 decision,
                 resume: ResumeContext::Trigger {
@@ -33408,6 +33445,7 @@ impl GameState {
             return Ok(());
         }
         if let Some((decision, in_progress, remaining)) = self.suspend_signal.take().map(|b| *b) {
+            let decision = self.without_hidden_names(decision, in_progress.answering_player().unwrap_or(controller));
             self.pending_decision = Some(Box::new(PendingDecision {
                 decision,
                 resume: ResumeContext::Ability {
@@ -36019,6 +36057,8 @@ fn static_effect_to_effects(
             | StaticEffect::CyclingFreeWhileHandAtLeast(_)
             | StaticEffect::CastFromGraveyardMatching { .. }
             | StaticEffect::CastSelfFromGraveyard
+            | StaticEffect::BorrowsAbilityStickers { .. }
+            | StaticEffect::CreatureSpellsHaveStickerKicker { .. }
             | StaticEffect::CastSelfFromGraveyardWithCost(_)
             | StaticEffect::CastSelfFromGraveyardForMore { .. }
             | StaticEffect::ExileOwnCyclingCardsUnlessCycled
@@ -36227,6 +36267,8 @@ fn static_effect_to_effects(
             // NamedSpellCantBeCast — consulted in cast_spell_with_convoke
             // (Meddling Mage); no layer effect.
             | StaticEffect::NamedSpellCantBeCast
+            | StaticEffect::ChosenNamesCantBePlayed
+            | StaticEffect::BlackAndRedDamageIsColorless
             // OpponentsCantCastNamed (Ashiok's Erasure) — cast-legality gate,
             // no layer effect.
             | StaticEffect::OpponentsCantCastNamed
@@ -36676,6 +36718,8 @@ fn static_effect_to_effects(
             // DamageCantBePrevented — consulted in `apply_prevention_shields`
             // via `damage_cant_be_prevented_now` (Sulfuric Vortex); no layer.
             | StaticEffect::DamageCantBePrevented
+            // The damage funnel reads it (Soul-Scar Mage).
+            | StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters
             // AllDamageDealtAsThoughWither — consulted by the damage funnel and
             // combat damage via `all_damage_is_wither_now`; no layer.
             | StaticEffect::AllDamageDealtAsThoughWither
@@ -36988,6 +37032,8 @@ fn static_effect_to_effects(
             // CR 615 — read by the combat-damage-to-player path (Thunderstaff).
             | StaticEffect::ReduceCombatDamageToControllerWhileUntapped(_)
             | StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped
+            // … and by the noncombat funnel (`unblocked_damage_absorber`).
+            | StaticEffect::AbsorbUnblockedDamageWhileUntapped
             // Consulted in `apply_prevention_shields` (Sphere of Purity, Cover of Winter).
             | StaticEffect::ReduceDamageToControllerFromSource { .. }
             | StaticEffect::ReduceCreatureCombatDamageToYouAndYoursByCounters { .. }
@@ -37691,6 +37737,7 @@ pub fn blocker_block_bar_kw(k: &Keyword) -> bool {
         // `blocker_pair_block`'s blocker loop.
         Keyword::CantBlockUnlessMoreCreaturesThanAttacker
             | Keyword::CantBlockMatching(_)
+            | Keyword::CantBlockAuraControllers
             | Keyword::CantBlockCreatureType(_)
             | Keyword::CantBlockPowerAtLeastOwnToughness
             | Keyword::CantBlockUnlessMoreLandsThanAttacker

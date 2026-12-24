@@ -1023,6 +1023,9 @@ pub struct PlayerView {
     /// an experience chip (Mizzix/Ezuri decks).
     #[serde(default)]
     pub experience: u32,
+    /// CR 107.17 — ticket counters ({TK}), which pay for stickers.
+    #[serde(default)]
+    pub tickets: u32,
     /// CR 702.179 — this player's speed (0–4). Surfaced so the client HUD can
     /// show a speed chip for "Start your engines!" decks.
     #[serde(default)]
@@ -1934,6 +1937,14 @@ pub struct PermanentView {
     /// card inspector's breakdown. Empty when only counters (or nothing) do.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pt_shares: Vec<crate::game::PtShare>,
+    /// CR 123 — what the stickers on it (and the ability stickers it borrows)
+    /// say, in the order they went on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stickers: Vec<String>,
+    /// The name under its name stickers, when `name` has one: what to look its
+    /// art up by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unstickered_name: Option<String>,
     /// Effective keywords (after layer effects).
     pub keywords: Vec<Keyword>,
     pub counters: Vec<(CounterType, u32)>,
@@ -3301,7 +3312,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::CumulativeUpkeepPaid { card_id, controller } => {
                 GameEventWire::CumulativeUpkeepPaid { card_id: *card_id, controller: *controller }
             }
-            GameEvent::StickerPlaced { card_id, player } => {
+            GameEvent::StickerPlaced { card_id, player, .. } => {
                 GameEventWire::StickerPlaced { card_id: *card_id, player: *player }
             }
             GameEvent::CardsPutIntoLibrary { player, count } => {

@@ -1074,6 +1074,7 @@ pub fn soratami_cloud_chariot() -> CardDefinition {
                 mana_cost: cost(&[generic(2)]),
                 effect: Effect::PreventAllCombatDamageInvolving {
                     target: target_filtered(R::Creature.and(R::ControlledByYou)),
+                    this_combat: false,
                 },
                 ..Default::default()
             },

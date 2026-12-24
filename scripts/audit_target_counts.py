@@ -28,10 +28,8 @@ WORDS = {**{str(n): n for n in range(1, 11)}, "one": 1, "two": 2, "three": 3, "f
 # approximation (the card's own doc names it).
 REVIEWED = {
     "Volcanic Offering": "two of its four targets are an opponent's choice",
-    "Cytoshape": "'choose a nonlegendary creature' is modelled as a second slot",
     "Enchantment Alteration": "'another permanent of that type' is modelled as a second slot",
     "Backdraft": "'choose a player who cast …' is the one player slot",
-    "Clear the Stage": "the conditional 'may return up to one target' is a resolution pick",
     "Rapid Decay": "'up to three target cards from a single graveyard': one-slot approximation",
     "Serene Remembrance": "'up to three target cards from a single graveyard': one-slot approximation",
     "Rite of Renewal": "two- and four-card graveyard targets collapsed: documented approximation",

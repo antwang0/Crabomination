@@ -379,7 +379,7 @@ fn reckoner_shakedown_discards_or_grows() {
         let mut g = pod(2);
         let bear = ready(&mut g, 0, catalog::grizzly_bears());
         let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
-        script(&mut g, [DecisionAnswer::Bool(take)]);
+        script(&mut g, [DecisionAnswer::Discard(if take { vec![bolt] } else { vec![] })]);
         cast(&mut g, catalog::reckoner_shakedown(), &[Target::Player(1)]);
         assert_eq!((zone(&g, bolt) == Some(Zone::Graveyard), pt(&g, bear)), (take, if take { (2, 2) } else { (4, 4) }));
     }

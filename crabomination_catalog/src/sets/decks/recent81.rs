@@ -115,8 +115,7 @@ pub fn blood_divination() -> CardDefinition {
 // ── Curiosity aura family ──────────────────────────────────────────────────────
 
 /// "Whenever enchanted creature deals combat damage to a player, you may draw a
-/// card." (The printed "deals damage to an opponent" on Curiosity/Ophidian
-/// Eye/Keen Sense is modeled as combat damage — the common case.)
+/// card" (Curious Obsession; Snake Umbra swaps the event for any damage to an opponent).
 fn combat_damage_draw() -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),

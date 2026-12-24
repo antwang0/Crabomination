@@ -1,12 +1,6 @@
 //! Commander: the cards the **Squirreled Away** precon (BLC, Hazel of the
 //! Rootbloom) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_hazel.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Hazel of the Rootbloom** — "tap X untapped tokens" taps every other
-//!   untapped token you control (X is all of them); the mana is any colors.
-//! - **Sword of the Squeak** — "base power or toughness 1" reads the printed
-//!   power and toughness.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

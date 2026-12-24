@@ -1,11 +1,6 @@
 //! Commander: the cards the **Timey-Wimey** precon (WHO, The Tenth Doctor +
 //! Rose Tyler) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_tenth.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Clockspinning** — keyword counters can't be chosen.
-//! - **The Day of the Doctor** — chapter IV keeps your own greatest-power
-//!   Doctors; you can't keep an opponent's.
 
 use std::sync::Arc;
 

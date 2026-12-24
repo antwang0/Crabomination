@@ -20,16 +20,23 @@ pub fn searing_wind() -> CardDefinition {
     }
 }
 
-/// Lava Burst — {X}{R} Sorcery. Deals X damage to any target. (The "damage
-/// can't be prevented" rider is dropped.)
+/// Lava Burst — {X}{R} Sorcery. X damage to any target; to a creature it can't be prevented.
+/// ("Or dealt instead to another permanent or player" isn't enforced.)
 pub fn lava_burst() -> CardDefinition {
     CardDefinition {
         name: "Lava Burst",
         cost: cost(&[x(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::DealDamage {
-            to: crate::effect::shortcut::target_any(),
-            amount: Value::XFromCost,
+        effect: {
+            let burn = Effect::DealDamage {
+                to: crate::effect::shortcut::target_any(),
+                amount: Value::XFromCost,
+            };
+            Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::Creature },
+                then: Box::new(Effect::DamageCantBePrevented { body: Box::new(burn.clone()) }),
+                else_: Box::new(burn),
+            }
         },
         ..Default::default()
     }

@@ -37,7 +37,6 @@ RANDOM = "not a choice: a die or coin the decider scripts for tests"
 OFF_STACK = "OPEN: an opponent named for a cost or a state-based action, or before an unlogged ask; `name_seat` is the asking form"
 REVIEWED = {
     "roll_one_die": RANDOM,
-    "paid_die_reroll": RANDOM,
     "choose_seat_at_once": OFF_STACK,
     "ChooseUnchosenMode": "`unchosen_trigger_ask` parks a prompting seat's before this runs",
     "ChooseSector": "no Commander card (Space Beleren)",

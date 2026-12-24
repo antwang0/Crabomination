@@ -717,10 +717,12 @@ pub fn invoke_prejudice() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
-                Predicate::Not(Box::new(Predicate::TargetSharesColorWithControlled {
-                    slot: 0,
-                    filter: R::Creature.and(R::ControlledByYou),
-                })),
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::Creature.and(
+                        R::SharesColorWithYourPermanentMatching(std::sync::Arc::new(R::Creature)).negate(),
+                    ),
+                },
             ),
             effect: Effect::CounterUnlessPaid {
                 what: Selector::TriggerSource,
@@ -859,26 +861,32 @@ pub fn infinite_authority() -> CardDefinition {
     }
 }
 
-/// Spectral Cloak's black cousin: Imprison's simplified half — the host can't
-/// attack or block. (The printed pay-{1}-or-destroy-the-Aura clauses have no
-/// engine analog.)
+/// Imprison — {B} Aura. Whenever its host's {T} ability (not a mana one) is activated, you may
+/// pay {1}: counter it. Whenever its host attacks or blocks, you may pay {1}: tap it and
+/// remove it from combat, unblocking what it alone blocked. Unpaid, Imprison is destroyed.
 pub fn imprison() -> CardDefinition {
+    let pay = |then: Effect| Effect::MayPay {
+        description: "Pay {1}? If you don't, Imprison is destroyed.".into(),
+        mana_cost: cost(&[generic(1)]),
+        body: Box::new(then),
+        else_: Some(Box::new(Effect::Destroy { what: Selector::This })),
+    };
+    let stop = || pay(Effect::Seq(vec![
+        Effect::Tap { what: Selector::TriggerSource },
+        Effect::RemoveFromCombatUnblocking { what: Selector::TriggerSource },
+    ]));
+    let on_host = |kind: EventKind, effect: Effect| TriggeredAbility {
+        event: EventSpec::new(kind, EventScope::EnchantedBySource),
+        effect,
+    };
     CardDefinition {
-        static_abilities: vec![
-            StaticAbility {
-                description: "Enchanted creature can't attack.",
-                effect: StaticEffect::GrantKeyword {
-                    applies_to: host(),
-                    keyword: Keyword::CantAttack,
-                },
-            },
-            StaticAbility {
-                description: "Enchanted creature can't block.",
-                effect: StaticEffect::GrantKeyword {
-                    applies_to: host(),
-                    keyword: Keyword::CantBlock,
-                },
-            },
+        triggered_abilities: vec![
+            on_host(
+                EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::NonManaTap),
+                pay(Effect::CounterAbility { what: Selector::TriggerSource }),
+            ),
+            on_host(EventKind::Attacks, stop()),
+            on_host(EventKind::Blocks, stop()),
         ],
         ..aura("Imprison", cost(&[b()]), R::Creature)
     }
@@ -993,9 +1001,7 @@ pub fn forethought_amulet() -> CardDefinition {
     }
 }
 
-/// North Star — your spells ignore their colours for the turn. (The printed
-/// "for one spell this turn" narrowing isn't modelled; the permission runs to
-/// cleanup.)
+/// North Star — {4}, {T}: for one spell this turn, mana of any type pays its mana cost.
 pub fn north_star() -> CardDefinition {
     artifact(
         "North Star",
@@ -1003,7 +1009,7 @@ pub fn north_star() -> CardDefinition {
         vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(4)]),
-            effect: Effect::MaySpendManaAsAnyColorThisTurn { who: PlayerRef::You },
+            effect: Effect::MaySpendManaAsAnyTypeOnOneSpell { who: PlayerRef::You },
             ..Default::default()
         }],
     )
@@ -1207,6 +1213,7 @@ pub fn feint() -> CardDefinition {
                 Effect::Tap { what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::Target(0))) },
                 Effect::PreventAllCombatDamageInvolving {
                     target: target_filtered(R::Creature.and(R::IsAttacking)),
+                    this_combat: false,
                 },
             ]),
         )

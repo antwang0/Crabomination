@@ -231,6 +231,7 @@ fn bucolic_ranch_bottoming_is_a_may() {
 fn traumatic_revelation_can_decline_the_pick_for_an_incubator() {
     let mut g = game(false, 0);
     g.add_card_to_hand(1, catalog::grizzly_bears());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Discard(vec![])]));
     resolve(&mut g, &catalog::traumatic_revelation().effect, &EffectContext::for_spell(0, Some(Target::Player(1)), 0, 0));
     assert_eq!(g.players[1].hand.len(), 1, "nothing discarded");
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Incubator"));

@@ -1,14 +1,6 @@
 //! Commander: the cards the **Faceless Menace** precon (C19, Kadena,
 //! Slinking Sorcerer) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_kadena.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Gift of Doom** — turned face up it isn't attached as it turns (the
-//!   "as" replacement), so it attaches by a trigger if it survives.
-//! - **Rayami, First of the Fallen** — protection isn't among the shared
-//!   keywords.
-//! - **Vesuvan Shapeshifter** — it copies only as it enters (not as it's
-//!   turned face up), and has no upkeep turn-face-down ability.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EntersAsCopy,

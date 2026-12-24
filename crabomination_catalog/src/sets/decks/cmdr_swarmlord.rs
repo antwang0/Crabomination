@@ -1,17 +1,6 @@
 //! Commander: the cards the **Tyranid Swarm** precon (40K, The Swarmlord)
 //! needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_swarmlord.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Ghyrson Starn, Kelermorph**, **The Red Terror** — only a permanent
-//!   source's damage is seen (not an instant's or sorcery's).
-//! - **Hierophant Bio-Titan** — the caster always removes the counters that
-//!   buy the most discount (up to five), from the creatures carrying the
-//!   most; it doesn't choose.
-//! - **Magus Lucea Kane** — only the next spell with {X} is copied, not an
-//!   ability with {X}.
-//! - **The First Tyrannic War** — chapter I's counters are put on after the
-//!   creature enters, not as it enters.
 
 use std::sync::Arc;
 

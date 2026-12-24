@@ -1,13 +1,6 @@
 //! Commander: the cards the **Necron Dynasties** Warhammer 40,000 Commander
 //! deck (40K, Szarekh, the Silent King) needed beyond what the catalog had.
 //! Tests in `tests/recent_b/cmdr_szarekh.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Biotransference** — creature spells and creature cards off the
-//!   battlefield aren't artifacts (only permanents are); its own cast trigger
-//!   reads "artifact or creature spell", which is the same set.
-//! - **Canoptek Wraith** — each fetched basic shares a name with a permanent,
-//!   not necessarily the chosen land.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

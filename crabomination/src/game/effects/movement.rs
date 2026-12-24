@@ -93,6 +93,8 @@ pub(crate) mod prevent_static {
     pub const ALL_SPELL: u32 = 1 << 16;
     /// `ReduceCreatureCombatDamageToYouAndYoursByCounters` (Cover of Winter).
     pub const COMBAT_FROM_CREATURES: u32 = 1 << 17;
+    /// Soul-Scar Mage's -1/-1 counters in place of noncombat damage.
+    pub const DAMAGE_AS_COUNTERS: u32 = 1 << 18;
 }
 
 /// `statics` without the combat-only "can't be prevented" family (Questing
@@ -137,6 +139,7 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
                 SE::PreventDamageToThisRedirect => prevent_static::THIS_REDIRECT,
                 SE::PreventAllDamageToControllerFromOthersSources => prevent_static::FROM_OTHERS,
                 SE::AllDamageDealtAsThoughWither => prevent_static::ALL_WITHER,
+                SE::YourNoncombatDamageToOpposingCreaturesIsCounters => prevent_static::DAMAGE_AS_COUNTERS,
                 SE::PreventSpellDamageToYouAndYourOtherPermanents => prevent_static::SPELL_SHIELD,
                 SE::PreventAllButOneDamageToYouAndYourHeroes => prevent_static::ALL_BUT_ONE,
                 SE::PreventDamageToYouAndYoursFromNamed => prevent_static::NAMED_SHIELD,
@@ -445,6 +448,20 @@ impl GameState {
     /// wither right now? One lane read on a board without it.
     pub(crate) fn all_damage_is_wither_now(&self) -> bool {
         prevent_static_scan(self) & prevent_static::ALL_WITHER != 0
+    }
+
+    /// CR 614.1a — `seat` controls a Soul-Scar Mage and `victim` is an opposing creature.
+    fn noncombat_damage_is_counters(&self, seat: usize, victim: crate::card::CardId) -> bool {
+        prevent_static_scan(self) & prevent_static::DAMAGE_AS_COUNTERS != 0
+            && self.battlefield.iter().any(|c| {
+                c.controller == seat
+                    && self.live_statics(c).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters)
+                    })
+            })
+            && self
+                .battlefield_find(victim)
+                .is_some_and(|v| !self.same_team(v.controller, seat) && self.computed_is_creature(v))
     }
 
     /// CR 614.9 — the standing turn-scoped redirect registered for `cid`
@@ -979,6 +996,7 @@ impl GameState {
         if let (EntityRef::Player(p), Some(src)) = (ent, source)
             && !self.players[p].protection_colors_eot.is_empty()
             && self.source_colors(src).iter().any(|c| self.players[p].protection_colors_eot.contains(c))
+            && !self.ghostly_source(src)
         {
             if amount > 0 {
                 events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
@@ -1008,6 +1026,7 @@ impl GameState {
                     _ => None,
                 })
                 .filter(|(filter, _)| {
+                    let filter = &*self.as_damage_source(filter, src);
                     // A spell source (Lightning Bolt) is off the battlefield
                     // by the time it deals damage; read the card wherever it
                     // is so "a source an opponent controls" sees it.
@@ -1457,7 +1476,10 @@ impl GameState {
         let mut destroy_after: Option<crate::card::CardId> = None;
         // CR 615.7 — colors of the damage source, resolved before the loop
         // borrows the shield list (Avacyn's chosen-color shields).
-        let src_colors = source.map(|id| self.card_colors_anywhere(id)).unwrap_or_default();
+        let src_colors = source
+            .filter(|id| !self.ghostly_source(*id))
+            .map(|id| self.card_colors_anywhere(id))
+            .unwrap_or_default();
         // CR 609.7b — a source that has left every zone keeps its last known
         // characteristics; with nothing observable, the colour recheck can't
         // disprove a match. A resolving spell is known (its snapshot).
@@ -1469,6 +1491,10 @@ impl GameState {
                 Some(c) => self.computed_is_creature(c),
                 None => self.find_card_anywhere(id).is_some_and(|c| c.definition.is_creature() && self.find_card_zone(id) != Some(crate::card::Zone::Stack)),
             });
+        let src_spell = self.turn.prevention_shields.iter().any(|s| s.from_spells)
+            && source
+                .and_then(|id| self.resolving_spell_def(id).or_else(|| self.find_card_anywhere(id).map(|c| &**c.definition)))
+                .is_some_and(|d| d.is_instant() || d.is_sorcery());
         let src_flying = self.turn.prevention_shields.iter().any(|s| s.from_flying)
             && source.is_some_and(|id| self.source_is_flying_creature(id));
         // Judgment of Alexander asks whether the soaked damage came from a creature still here to be answered.
@@ -1502,6 +1528,7 @@ impl GameState {
                     || s.target == PreventionTarget::Anything)
                     && (s.source.is_none() || s.source == source)
                     && (!s.from_creatures || src_creature)
+                    && (!s.from_spells || src_spell)
                     && (!s.from_flying || src_flying)
                     && (!src_known || s.source_color.is_none_or(|c| src_colors.contains(&c)))
                     && s.not_from_controller.is_none_or(|p| src_ctrl.is_some_and(|c| c != p))
@@ -1737,7 +1764,7 @@ impl GameState {
             .filter_map(|c| self.computed_permanent(c.id).map(|cp| cp.power.max(0) as u32))
             .max();
         match (power, source) {
-            (Some(p), Some(src)) if p > amount && self.source_has_color(src, crate::mana::Color::Red) => p,
+            (Some(p), Some(src)) if p > amount && self.source_has_color(src, crate::mana::Color::Red) && !self.ghostly_source(src) => p,
             _ => amount,
         }
     }
@@ -1772,6 +1799,9 @@ impl GameState {
         source: Option<crate::card::CardId>,
         events: &mut Vec<GameEvent>,
     ) {
+        if !self.masked.is_empty() && amount > 0 {
+            self.unmask_for_damage(ent, source, events);
+        }
         // CR 615.12 — a source whose damage can't be prevented (Malignus,
         // Excruciator; Questing Beast's creatures in combat) switches every
         // prevention site below off for this one event. Written only when
@@ -1888,7 +1918,7 @@ impl GameState {
                 .flat_map(|cp| cp.keywords().iter())
                 .any(|k| match k {
                     crate::card::Keyword::PreventDamageFromMatching(f) => self
-                        .evaluate_requirement_static(f, &crate::game::types::Target::Permanent(src), self.battlefield_find(tgt).map_or(0, |c| c.controller), Some(src)),
+                        .evaluate_requirement_static(&self.as_damage_source(f, src), &crate::game::types::Target::Permanent(src), self.battlefield_find(tgt).map_or(0, |c| c.controller), Some(src)),
                     _ => false,
                 })
         {
@@ -1939,7 +1969,8 @@ impl GameState {
         // aimed at its controller lands on it instead.
         if !self.in_damage_redirect
             && let EntityRef::Player(victim) = ent
-            && let Some(to) = source.and_then(|s| self.artifact_damage_martyr(victim, s))
+            && let Some(to) = source
+                .and_then(|s| self.artifact_damage_martyr(victim, s).or_else(|| self.unblocked_damage_absorber(victim, s)))
         {
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Permanent(to), amount, source, events);
@@ -2232,10 +2263,24 @@ impl GameState {
         if !combat
             && let (Some(src), Some(seat)) = (source, from_controller)
             && self.source_has_color(src, crate::mana::Color::Red)
+            && !self.ghostly_source(src)
         {
             match self.turn.red_noncombat_damage_this_turn.iter_mut().find(|(s, _)| *s == seat) {
                 Some(entry) => entry.1 = entry.1.saturating_add(amount),
                 None => self.turn.red_noncombat_damage_this_turn.push((seat, amount)),
+            }
+        }
+        // Suffocation — the last red instant or sorcery spell to have hurt each player.
+        if let (EntityRef::Player(victim), Some(src)) = (ent, source)
+            && let Some(caster) = self.scratch.resolving_source.as_ref().and_then(|(rid, caster, _, types)| {
+                use crate::card::CardType as T;
+                (*rid == src && (types.contains(&T::Instant) || types.contains(&T::Sorcery))).then_some(*caster)
+            })
+            && self.source_has_color(src, crate::mana::Color::Red)
+        {
+            match self.turn.last_red_spell_damager.iter_mut().find(|(v, _)| *v == victim) {
+                Some(entry) => entry.1 = caster,
+                None => self.turn.last_red_spell_damager.push((victim, caster)),
             }
         }
         // Backdraft — tally the damage each sorcery spell deals as it resolves.
@@ -2518,6 +2563,25 @@ impl GameState {
                         cp.keywords().has_kw(&crate::card::Keyword::DamageBecomesMinusCounters)
                     });
                     let placer = self.resolution_causer;
+                    // CR 614.1a — Soul-Scar Mage: counters, and no damage.
+                    if !combat
+                        && let Some(mage) = from_controller
+                        && self.noncombat_damage_is_counters(mage, cid)
+                    {
+                        let n = self.scaled_counter_count_on(cid, CounterType::MinusOneMinusOne, amount);
+                        if n > 0
+                            && let Some(c) = self.battlefield_find_mut(cid)
+                        {
+                            c.add_counters(CounterType::MinusOneMinusOne, n);
+                            events.push(GameEvent::CounterAdded {
+                                card_id: cid,
+                                counter_type: CounterType::MinusOneMinusOne,
+                                count: n,
+                                placer,
+                            });
+                        }
+                        return;
+                    }
                     // CR 614.16 / 122.1 — wither's counters are a placement:
                     // scaled (Vizier, doublers) and locked (Solemnity), read
                     // before the mutable borrow.
@@ -3571,7 +3635,7 @@ impl GameState {
         // CR 123.5 — stickers are not retained into a hidden zone (and the
         // sticker is free again, CR 123.3). Guarded inside.
         if matches!(intended, crate::card::Zone::Hand | crate::card::Zone::Library) {
-            card.strip_name_stickers();
+            card.strip_stickers();
         }
         match dest {
             // CR 400.3 — a card bound for a hand or library other than its
@@ -4016,7 +4080,13 @@ impl GameState {
         // per-object activation limits (CR 602.5f "only once each turn",
         // CR 702.177a exhaust's "activate only once") start over.
         let mut fold = None;
+        let mut sings = false;
         if let Some(c) = self.find_card_anywhere_mut(id) {
+            sings = c
+                .definition
+                .static_abilities
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::NoncreatureArtifactsLoseAbilities));
             fold = Some((c.owner, c.max_damage_from_single_source()));
             // All four are `CardCold` fields; clearing unconditionally would
             // unshare the group for every permanent that leaves the
@@ -4061,6 +4131,9 @@ impl GameState {
             && hit > self.players.get(owner).map_or(u32::MAX, |p| p.greatest_hit_this_turn)
         {
             self.players[owner].greatest_hit_this_turn = hit;
+        }
+        if sings {
+            self.linger_artifact_song(id);
         }
         self.drop_self_scoped_effects(id);
         self.forget_object_registries(id);
