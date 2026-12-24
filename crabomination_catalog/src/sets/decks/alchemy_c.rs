@@ -1036,7 +1036,7 @@ pub fn heir_to_dragonfire() -> CardDefinition {
 /// perpetually gets +2/+0.
 pub fn hurkyls_prodigy() -> CardDefinition {
     let stone = crate::card::TokenDefinition {
-        static_abilities: vec![enters_tapped()],
+        tapped: true,
         ..crabomination_base::tokens::powerstone_token()
     };
     CardDefinition {

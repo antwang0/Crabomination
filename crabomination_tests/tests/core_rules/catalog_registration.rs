@@ -1301,7 +1301,7 @@ fn a_land_type_setting_aura_takes_the_lands_abilities() {
 #[test]
 fn a_card_that_prints_losing_all_abilities_strips_them() {
     /// Everything that reaches `Modification::RemoveAllAbilities`.
-    const STRIPPERS: [&str; 11] = [
+    const STRIPPERS: [&str; 12] = [
         "remove_abilities: true",
         "RemoveAllAbilities",
         "LoseAllAbilities",
@@ -1319,6 +1319,8 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
         "LandsLoseNonManaAbilities",
         // Yixlid Jailer: cards in graveyards.
         "GraveyardCardsLoseAbilities",
+        // Arena's "perpetually loses all abilities" (`Perpetual`).
+        "loses_abilities: true",
     ];
     let cache_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/.scryfall_cache.json");

@@ -14,7 +14,7 @@ use crate::card::{
     Subtypes, Supertype, TriggeredAbility, WardCost,
 };
 use crate::effect::shortcut::{
-    choose_one_then, chosen_one, etb, on_attack, on_dies, prowess, repartee, unearth, warp,
+    choose_one_then, chosen_one, etb, on_attack, on_dies, repartee, unearth, warp,
 };
 use crate::effect::{
     ActivatedAbility, Conjured, DelayedTriggerKind, Effect, KeywordAct, LibraryPosition, LoyaltyAbility,
@@ -437,8 +437,8 @@ pub fn mitotic_ultimus() -> CardDefinition {
 /// instant or sorcery card in your graveyard gains flashback.
 pub fn sapphire_collector() -> CardDefinition {
     CardDefinition {
+        keywords: vec![Keyword::Prowess],
         triggered_abilities: vec![
-            prowess(),
             only_once(filtered(
                 on(EventKind::SpellCast, EventScope::YourControl, conjure("Mox Sapphire", to_your_hand())),
                 Predicate::All(vec![
@@ -476,8 +476,8 @@ pub fn seatower_imprisonment() -> CardDefinition {
 /// battlefield.
 pub fn lam_storm_crane_elder() -> CardDefinition {
     CardDefinition {
+        keywords: vec![Keyword::Prowess],
         triggered_abilities: vec![
-            prowess(),
             you_cast(R::Noncreature, conjure("Monastery Mentor", onto_battlefield(false))),
         ],
         ..legend(creature(
@@ -1278,8 +1278,8 @@ pub fn salacinder_and_soot_rascals() -> CardDefinition {
         ])
     };
     CardDefinition {
-        keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![prowess(), etb(either()), you_cast(kind(C::Elemental), either())],
+        keywords: vec![Keyword::Prowess, Keyword::Trample],
+        triggered_abilities: vec![etb(either()), you_cast(kind(C::Elemental), either())],
         ..legend(creature(
             "Salacinder and Soot, Rascals",
             cost(&[generic(2), u(), r()]),

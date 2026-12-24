@@ -11,7 +11,7 @@ use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType as C, EntersAsCopy, EquipBonus, EventKind,
     EventScope, Keyword, LandType, Predicate, SelectionRequirement as R, Subtypes, Supertype, TriggeredAbility,
 };
-use crate::effect::shortcut::{etb, investigate, landfall, on_attack, on_dies, prowess_trigger, warp};
+use crate::effect::shortcut::{etb, investigate, landfall, on_attack, on_dies, warp};
 use crate::effect::{
     ActivatedAbility, DelayedTriggerKind, Duration, Effect, EventSpec, KeywordAct, ManaPayload, PlayerRef, Selector,
     StaticEffect, Value,
@@ -224,11 +224,11 @@ pub fn compound_fracture() -> CardDefinition {
 pub fn asymmetry_sage() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![crate::effect::shortcut::magecraft(Effect::SetBasePower {
+        triggered_abilities: vec![crate::effect::shortcut::with_copies(crate::effect::shortcut::magecraft(Effect::SetBasePower {
             what: tgt(yours(R::Creature)),
             power: n(3),
             duration: Duration::EndOfTurn,
-        })],
+        }))],
         ..creature("Asymmetry Sage", cost(&[u()]), vec![C::Human, C::Wizard], 0, 2)
     }
 }
@@ -1100,8 +1100,8 @@ pub fn artillery_enthusiast() -> CardDefinition {
 pub fn frenzied_geistblaster() -> CardDefinition {
     let count = |s| Value::CountOf(arc(s));
     CardDefinition {
+        keywords: vec![Keyword::Prowess],
         triggered_abilities: vec![
-            prowess_trigger(),
             etb_if(
                 Predicate::ValueAtLeast(
                     Value::Sum(vec![

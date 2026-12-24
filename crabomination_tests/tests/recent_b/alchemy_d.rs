@@ -59,6 +59,7 @@ fn trapfinder_finds_a_doomed_creature() {
 fn kardum_banks_cards() {
     let mut g = pod(2);
     on_top(&mut g, 0, catalog::grizzly_bears());
+    on_top(&mut g, 0, catalog::forest());
     on_top(&mut g, 0, catalog::opt());
     let kardum = ready(&mut g, 0, catalog::kardum_patron_of_flames());
     for turn in 1..=2 {
@@ -128,18 +129,21 @@ fn creatures_are_traded_for_conjured_ones() {
     assert_eq!(copies.count(), 2);
 
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
-    let fear = enters(&mut g, 0, catalog::fear_of_change());
+    enters(&mut g, 0, catalog::fear_of_change());
     assert!(exiled(&g, bear));
-    let new = g.battlefield.iter().find(|c| c.owner == 0 && c.id != fear && c.definition.is_creature()).unwrap();
-    assert_eq!(new.definition.cost.cmc(), 4);
+    // A conjured Clone may copy the Fear and trade again: four either way.
+    let mine = g.battlefield.iter().filter(|c| c.owner == 0 && c.definition.is_creature());
+    assert!(mine.map(|c| c.definition.cost.cmc()).any(|mv| mv == 4));
 }
 
 /// The table: what one entrance leaves behind.
 #[test]
 fn entrances() {
     let mut g = pod(2);
+    let second = hand(&mut g, 0, catalog::chittering_skullspeaker());
     enters(&mut g, 0, catalog::chittering_skullspeaker());
-    enters(&mut g, 0, catalog::chittering_skullspeaker());
+    assert_eq!((cards(&g, 0), life(&g, 0)), (2, 19));
+    assert!(cast_x(&mut g, second, &[], None, None));
     assert_eq!((cards(&g, 0), life(&g, 0)), (3, 17), "one, then two");
 
     let mut g = pod(2);
@@ -195,7 +199,6 @@ fn ongoing_triggers() {
     let ainok = ready(&mut g, 0, catalog::amber_plate_ainok());
     assert!(attack(&mut g, ainok, 1));
     assert_eq!(held(&g, 0), ["Amber-Plate Ainok"]);
-    script(&mut g, [yes()]);
     until(&mut g, 0, TurnStep::PostCombatMain);
     drain_stack(&mut g);
     assert_eq!(count(&g, ainok, CounterType::PlusOnePlusOne), 1);

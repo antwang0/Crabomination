@@ -360,21 +360,21 @@ pub fn fear_of_change() -> CardDefinition {
     let change = || {
         when(
             control(R::Creature.and(R::OtherThanSource)),
-            seq(vec![
-                choose_one_then(
-                    each(yours(R::Creature.and(R::OtherThanSource))),
-                    PlayerRef::You,
-                    Effect::Exile { what: chosen_one() },
-                ),
+            choose_one_then(
+                each(yours(R::Creature.and(R::OtherThanSource))),
+                PlayerRef::You,
                 Effect::WithX {
-                    x: Value::Sum(vec![Value::LastExiledManaValue, n(2)]),
-                    body: Box::new(conjures(
-                        Conjured::RandomMatching(R::Creature.and(R::ManaValueExactlyXFromCost)),
-                        n(1),
-                        onto_battlefield(false),
-                    )),
+                    x: Value::Sum(vec![Value::ManaValueOf(arc(chosen_one())), n(2)]),
+                    body: Box::new(seq(vec![
+                        Effect::Exile { what: chosen_one() },
+                        conjures(
+                            Conjured::RandomMatching(R::Creature.and(R::ManaValueExactlyXFromCost)),
+                            n(1),
+                            onto_battlefield(false),
+                        ),
+                    ])),
                 },
-            ]),
+            ),
         )
     };
     CardDefinition {

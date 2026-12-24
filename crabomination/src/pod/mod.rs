@@ -39950,6 +39950,12 @@ pub(crate) fn play_pod_game_observed(
                         && !g.is_game_over()
                     {
                         use crate::game::layers::EffectDuration;
+                        // Uthgardt Fury keeps it on a Vehicle that was a creature as cleanup ran.
+                        let granted = g.battlefield.iter().flat_map(|c| &c.definition.static_abilities).any(|sa| {
+                            use crate::effect::StaticEffect as S;
+                            matches!(&sa.effect, S::GrantStaticAbility { ability, .. }
+                                if matches!(ability.effect, S::KeepsDamageThroughCleanup))
+                        });
                         if let Some(c) = g
                             .battlefield
                             .iter()
@@ -39959,7 +39965,7 @@ pub(crate) fn play_pod_game_observed(
                                 let keeps = c.definition.static_abilities.iter().any(|sa| {
                                     matches!(sa.effect, crate::effect::StaticEffect::KeepsDamageThroughCleanup)
                                 });
-                                (c.damage != 0 && !keeps) || !c.end_of_turn_effects_are_clear()
+                                (c.damage != 0 && !keeps && !granted) || !c.end_of_turn_effects_are_clear()
                             })
                         {
                             panic!(
