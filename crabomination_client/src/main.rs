@@ -989,7 +989,7 @@ fn main() {
             Update,
             (
                 handle_export_keypress,
-                handle_planar_die_keypress,
+                (handle_planar_die_keypress, systems::game_ui::update_roll_button).chain(),
                 handle_reveal_conspiracy_keypress,
                 (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
                 systems::export_prompt::handle_export_prompt_input,

@@ -5623,7 +5623,8 @@ Remaining known approximations (each noted on its factory doc):
 
 ## Planechase — shipped, with the corners left open
 
-CR 311 / 312 / 901 ship (`sets::ohop`, 15 cards). Deliberately not modelled:
+CR 311 / 312 / 901 ship (`sets::ohop`, 41 cards), and the menu plays them
+(`crabomination::variant`). Deliberately not modelled:
 
 - **Grand Melee multi-plane** (CR 901.14) — `planeswalk` assumes at most one
   face-up plane per planar controller.

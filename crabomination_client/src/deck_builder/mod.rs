@@ -11,9 +11,11 @@
 //! What can be done is an [`Act`]: buttons carry one, keys stand for one, and
 //! [`act`] does it to the [`Bench`]. `screen` draws the bench.
 
+mod art;
 mod cards;
 mod deck;
 mod net;
+mod query;
 mod screen;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
@@ -24,6 +26,7 @@ use crabomination::bracket::Verdict;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
 use crabomination::format::CardPool;
+use crabomination::printings::Rarity;
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
 
 use crate::deck_import::import_deck;
@@ -45,7 +48,8 @@ impl Plugin for DeckBuilderPlugin {
         app.init_resource::<ToBuild>()
             .init_resource::<Bench>()
             .init_resource::<Unfinished>()
-            .init_resource::<net::Net>()
+            .init_resource::<net::Thoughts>()
+            .init_resource::<art::Arts>()
             .add_message::<Do>()
             .add_systems(OnEnter(AppState::DeckBuilder), (enter, screen::spawn))
             .add_systems(OnExit(AppState::DeckBuilder), screen::despawn)
@@ -55,7 +59,8 @@ impl Plugin for DeckBuilderPlugin {
                 (
                     keys.before(TypingSet),
                     (
-                        (typed, load, press, act, hear_server, paste, judge, net::think, share, search).chain(),
+                        (typed, load, press, screen::enter_set, act, hear_server, paste, judge, net::think, share, search)
+                            .chain(),
                         (
                             screen::fill_fields,
                             screen::draw_cards,
@@ -66,6 +71,8 @@ impl Plugin for DeckBuilderPlugin {
                             screen::draw_stats,
                             screen::draw_verdict,
                             screen::draw_over,
+                            screen::draw_sets,
+                            (art::act, art::look_up, art::draw, art::show_chips).chain(),
                         ),
                     )
                         .chain()
@@ -165,8 +172,10 @@ struct Bench {
     /// Keep to the pool of cards the deck is built from, if it has one: they
     /// go from its sideboard to it and back.
     pool: bool,
-    /// The deck net, where it knows the cards.
+    /// Who can help with it.
     advisor: Option<net::Advisor>,
+    /// The cards that they had it take.
+    tried: Vec<&'static str>,
     /// Its help has been asked for, and it is thinking of some.
     help: bool,
     thinking: bool,
@@ -241,13 +250,16 @@ enum Over {
     Pool,
     /// Which cards to play with.
     Cards,
+    /// Which set to show the cards of.
+    Sets,
+    /// How to search.
+    Tips,
+    /// Which picture a card has.
+    Art(&'static str),
     /// What makes the deck's bracket, and how likely it is to win a game with
     /// so many stock decks at the table, once it can be played.
     Strength { bracket: Verdict, wins: Option<f32> },
 }
-
-/// How many play in the game that is about.
-const POD: usize = 4;
 
 const HAND: usize = 7;
 
@@ -289,13 +301,22 @@ impl Bench {
 
     /// What there is to say about it in Commander.
     fn strength(&self, cards: &Cards) -> Option<Over> {
+        Some(Over::Strength { bracket: self.bracket.clone()?, wins: self.wins(cards) })
+    }
+
+    /// Its chance in a Commander game against stock decks, once it can be
+    /// played.
+    fn wins(&self, cards: &Cards) -> Option<f32> {
         use crabomination::{cube::card_def, deck_odds};
-        let wins = self.ruling.is_ready().then(|| {
+        self.ruling.is_ready().then(|| {
             let [commanders, main] = [Part::Commander, Part::Main].map(|part| self.deck.makes(part, cards));
             let [commanders, main] = [&commanders, &main].map(|makes| makes.iter().map(|make| card_def(*make)));
-            deck_odds::against_stock(deck_odds::pod_score(commanders, main), POD)
-        });
-        Some(Over::Strength { bracket: self.bracket.clone()?, wins })
+            deck_odds::against_stock(deck_odds::pod_score(commanders, main), net::POD)
+        })
+    }
+
+    fn net(&self) -> Option<&net::Net> {
+        self.advisor.as_ref()?.net()
     }
 
     /// Where the deck's cards come from.
@@ -407,6 +428,19 @@ enum Act {
     Colorless,
     Kind(Kind),
     Value(usize),
+    Rarity(Rarity),
+    /// Choose a set to show the cards of; just that one's, or all.
+    ChooseSet,
+    OfSet(Option<&'static str>),
+    /// Show how to search, and search for one of the examples.
+    Tips,
+    Try(&'static str),
+    /// Choose a card's picture: that of the printing at this place, or the
+    /// usual one. [`art::act`] does the rest.
+    ChooseArt(&'static str),
+    Art(usize),
+    UsualArt,
+    TurnArt(i32),
     Order(Order),
     Legal,
     Pool,
@@ -605,9 +639,10 @@ fn typed(fields: Query<(&TextField, &Field), Changed<TextField>>, mut bench: Res
 }
 
 /// A click does what the button says. A right-click on a card is the way back
-/// from a click on it.
+/// from a click on it, and the wheel's shows its pictures.
 fn press(mouse: Res<ButtonInput<MouseButton>>, buttons: Query<(Ref<Interaction>, &Act)>, mut todo: MessageWriter<Do>) {
     let right = mouse.just_pressed(MouseButton::Right);
+    let middle = cfg!(not(target_arch = "wasm32")) && mouse.just_pressed(MouseButton::Middle);
     for (interaction, act) in &buttons {
         if *interaction == Interaction::Pressed && interaction.is_changed() {
             todo.write(Do(*act));
@@ -617,6 +652,8 @@ fn press(mouse: Res<ButtonInput<MouseButton>>, buttons: Query<(Ref<Interaction>,
                 Act::More(part, name) => _ = todo.write(Do(Act::Less(part, name))),
                 _ => {}
             }
+        } else if middle && *interaction != Interaction::None && let Act::Add(name) | Act::More(_, name) = *act {
+            todo.write(Do(Act::ChooseArt(name)));
         }
     }
 }
@@ -870,6 +907,13 @@ fn do_one(
         Act::Colorless => bench.filter.colorless ^= true,
         Act::Kind(kind) => bench.filter.kinds ^= kind.bit(),
         Act::Value(v) => bench.filter.values ^= 1 << v,
+        Act::Rarity(rarity) => bench.filter.rarities ^= cards::rarity_bit(rarity),
+        Act::ChooseSet => bench.over = Some(Over::Sets),
+        Act::OfSet(set) => (bench.filter.set, bench.over) = (set, None),
+        Act::Tips => bench.over = Some(Over::Tips),
+        Act::ChooseArt(name) => bench.over = Some(Over::Art(name)),
+        Act::Art(_) | Act::UsualArt | Act::TurnArt(_) => {}
+        Act::Try(search) => (bench.filter.text, bench.over) = (search.into(), None),
         Act::Order(order) => bench.filter.order = order,
         Act::Legal => bench.legal ^= true,
         Act::Pool => bench.pool ^= true,
@@ -1029,7 +1073,7 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         leader: leaders.first().map(|(name, _)| *name).filter(|_| bench.seek == Seek::Partner),
         identity: bench.deck.identity(cards).filter(|_| pod && bench.legal && bench.seek == Seek::Cards),
         pool: bench.pooled(format).then(|| bench.deck.pool(bench.supply(format) == Supply::Sideboard)),
-        advised: (bench.filter.order == Order::Net && bench.advisor.is_some()).then(|| bench.deck.clone()),
+        advised: (bench.filter.order == Order::Net && bench.net().is_some()).then(|| bench.deck.clone()),
     };
     if bench.asked.as_ref() == Some(&asked) {
         return;
@@ -1073,8 +1117,8 @@ fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
     bench.ruling = bench.deck.ruling(format);
     let commander = format == MatchFormat::Commander && !bench.deck.is_empty();
     bench.bracket = commander.then(|| crabomination::bracket::check(bench.deck.names()));
-    bench.advisor = net::Advisor::of(&bench.deck, format, pooled, cards);
-    if bench.advisor.is_none() && bench.filter.order == Order::Net {
+    bench.advisor = net::Advisor::of(&bench.deck, format, pooled, bench.ruling.is_ready(), cards);
+    if bench.net().is_none() && bench.filter.order == Order::Net {
         bench.filter.order = Order::Value;
     }
     bench.judged = Some((bench.deck.clone(), format, pooled));
@@ -1101,7 +1145,7 @@ mod tests {
                 .insert_resource(deck)
                 .init_resource::<Bench>()
                 .init_resource::<Unfinished>()
-                .init_resource::<net::Net>()
+                .init_resource::<net::Thoughts>()
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
@@ -1237,9 +1281,47 @@ mod tests {
         let Some(Over::Strength { wins: Some(wins), .. }) = b.bench().over else { panic!() };
         assert!((0.0..0.15).contains(&wins), "one goblin and 97 lands: {wins}");
         b.act(Act::CloseOver);
+
+        // A better card, in the deck's color and bracket; the next one if it
+        // isn't wanted.
+        assert_eq!(b.bench().rating, Some(net::Rating::Wins((100.0 * wins).round() as u8)));
+        let before = b.bench().deck.clone();
+        let into = |b: &mut Builder| {
+            b.help();
+            let (deck, said) = (&b.bench().deck, &b.bench().said);
+            let new: Vec<_> = deck.names().filter(|name| before.copies_in_all(name) == 0).collect();
+            assert!(said.contains(" is in for ") && said.contains("bots would win"), "{said}");
+            assert!(deck.size() == 100 && b.bench().ruling.is_ready() && new.len() == 1, "{new:?}");
+            assert!(b.bench().bracket.as_ref().unwrap().bracket <= 4);
+            new[0]
+        };
+        let first = into(&mut b);
+        b.act(Act::Undo);
+        assert_ne!(into(&mut b), first);
+
         b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::default();
         b.app.update();
         assert_eq!(b.bench().bracket, None);
+        assert!(b.bench().advisor.is_none(), "a deck of a hundred can't be played there");
+    }
+
+    /// Sixty cards trade up to a playset at once.
+    #[test]
+    fn a_deck_of_sixty_gets_better_cards() {
+        let list = "4 Goblin Guide\n4 Goblin Chieftain\n4 Goblin Matron\n4 Goblin Ringleader\n4 Mogg Fanatic\n\
+                    4 Goblin Piledriver\n4 Goblin Warchief\n4 Raging Goblin\n4 Hill Giant\n24 Mountain";
+        let modern = MatchFormat::Constructed(CardPool::Any);
+        let mut b = Builder::open(modern, ToBuild::List { name: None, text: list.into() });
+        assert!(b.bench().ruling.is_ready(), "{:?}", b.bench().ruling);
+        assert_eq!(b.bench().rating, None);
+        let before = b.bench().deck.clone();
+        b.help();
+        let (deck, said) = (&b.bench().deck, &b.bench().said);
+        assert!(said.contains(" in for ") && said.contains("against the deck as it was"), "{said}");
+        let new: Vec<_> = deck.names().filter(|name| before.copies_in_all(name) == 0).collect();
+        let [new] = new[..] else { panic!("{new:?}") };
+        assert!(deck.size() == 60 && b.bench().ruling.is_ready() && deck.copies_in_all(new) <= 4);
+        assert_eq!(deck.copies_in_all("Mountain"), 24);
     }
 
     /// A saved deck opens as it was, is saved over under its new name, and is
@@ -1504,7 +1586,7 @@ mod tests {
         assert_eq!((b.bench().deck.size(), b.bench().said.as_str()), (0, "You opened 84 cards."));
         assert_eq!(b.bench().between.as_ref().map(|b| b.line.as_str()), Some("Your packs"));
         // The net knows the set, and says what to begin with.
-        assert!(b.bench().advisor.is_some() && b.bench().filter.order == Order::Net);
+        assert!(b.bench().net().is_some() && b.bench().filter.order == Order::Net);
         let first = b.bench().found[0].name;
         b.act(Act::Add(first));
         // What the server says is there until something is done.
@@ -1661,7 +1743,7 @@ mod tests {
             (MatchFormat::default(), "1 Memory Trap", false),
         ] {
             let b = Builder::open(format, ToBuild::List { name: None, text: list.into() });
-            assert_eq!(b.bench().advisor.is_some(), there, "{format:?} {list}");
+            assert_eq!(b.bench().net().is_some(), there, "{format:?} {list}");
         }
     }
 }

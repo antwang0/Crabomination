@@ -12,6 +12,9 @@
 //!   The files hold every hand and library. `0` = matches end with the server.
 //! - `CRAB_DISCOVERY=0` — lobby mode: don't answer clients looking for servers
 //!   on this network (UDP 7779-7782). `CRAB_SERVER_NAME` is what they see.
+//! - `CRAB_UPNP=1` — have the router let players in from the internet, if it
+//!   does UPnP: it passes these ports on to this machine while the server runs.
+//!   The address to give them is printed.
 //! - `CRAB_BOT=1` — seat each client against a `HeuristicBot` instead of
 //!   pairing two clients.
 //! - `CRAB_FORMAT` — what is played without lobbies: `cube`, `sos`, `commander`
@@ -60,7 +63,7 @@ use crabomination::net::{LobbyFormat, TableSettings};
 use crabomination::server::lobby::LobbyActivity;
 use crabomination::server::net_eval;
 use crabomination::server::{
-    discovery, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
+    discovery, port_map, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
     MatchOptions, MatchOutcome, SeatOccupant, SnapshotSink,
 };
 
@@ -149,6 +152,9 @@ fn main() {
         slots.per_ip_cap,
     );
 
+    if !lobby_mode {
+        open_router(&listener, None);
+    }
     if lobby_mode {
         // WebSocket listener for browser clients: `CRAB_WS_BIND` (default port
         // 7778); "0"/"off" disables it. A bind failure is non-fatal.
@@ -174,6 +180,7 @@ fn main() {
             "lobby bot seats: server runs them={}, players may run them={}",
             bots.server, bots.volunteers
         );
+        open_router(&listener, ws_listener.as_ref());
         run_lobby_server(&listener, ws_listener, &slots);
     } else if bot_mode {
         loop {
@@ -276,6 +283,45 @@ fn main() {
             if spawned.is_err() {
                 eprintln!("match {a_peer} ↔ {b_peer}: could not spawn match thread");
             }
+        }
+    }
+}
+
+/// With `CRAB_UPNP=1`, have the router send players on the internet here, for
+/// as long as this runs.
+fn open_router(listener: &TcpListener, browsers: Option<&TcpListener>) {
+    if env::var("CRAB_UPNP").ok().as_deref() != Some("1") {
+        return;
+    }
+    let port = |listener: &TcpListener| listener.local_addr().map(|a| a.port()).ok();
+    let (port, browsers) = (port(listener), browsers.and_then(port));
+    // A browser looks for the port after the other one.
+    let next_to = browsers.is_some() && browsers == port.and_then(|port| port.checked_add(1));
+    let separate = browsers.filter(|_| !next_to).map(|port| (port, 1, "browsers"));
+    let ports = port.map(|port| (port, if next_to { 2 } else { 1 }, "players"));
+    for (port, count, who) in ports.into_iter().chain(separate) {
+        let keep_open = move || {
+            let opened = match port_map::open(port, count) {
+                Ok(opened) => opened,
+                Err(e) => return eprintln!("warning: can't ask the router for port {port}: {e}"),
+            };
+            loop {
+                match opened.state() {
+                    port_map::State::Asking => thread::sleep(Duration::from_millis(200)),
+                    port_map::State::Open(at) => {
+                        eprintln!("{who} on the internet can connect to {at}");
+                        break;
+                    }
+                    port_map::State::Refused(why) => return eprintln!("warning: nobody on the internet can connect. {why}"),
+                }
+            }
+            // The router closes the port when `opened` goes.
+            loop {
+                thread::park();
+            }
+        };
+        if let Err(e) = thread::Builder::new().name("crab-router-wait".into()).spawn(keep_open) {
+            eprintln!("warning: can't ask the router for port {port}: {e}");
         }
     }
 }

@@ -143,6 +143,9 @@ pub struct GameplayConfig {
     /// The server last typed into the menu's join field, or invited to. Empty =
     /// default.
     pub join_addr: String,
+    /// Have the router let players from the internet into a hosted game.
+    /// Default: false.
+    pub host_online: bool,
     /// Last-used decklist path for the menu's "Open File". Empty = default.
     pub deck_path: String,
     /// Play best of three against a bot, not single games. Default: false.
@@ -191,6 +194,7 @@ impl Default for GameplayConfig {
             join_addr: String::new(),
             deck_path: String::new(),
             best_of_three: false,
+            host_online: false,
             animation_speed: 1.0,
             stops_my: Default::default(),
             stops_opp: Default::default(),

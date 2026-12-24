@@ -14,9 +14,12 @@ use crabomination::cube::CardFactory;
 use crabomination::decklist::fold_name;
 use crabomination::format::is_legal_commander;
 use crabomination::mana::ColorSet;
+use crabomination::printings::{self, Printed, Rarity};
 
 use crate::card::oracle;
 use crate::menu::MatchFormat;
+
+use super::query::Search;
 
 /// What the type filter tells apart. A card can be several.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -112,16 +115,33 @@ pub(super) struct Card {
     /// [`Cards::find`] finds it. The rest are here for the lists that have
     /// them all the same.
     offered: bool,
-    legendary: bool,
-    /// [`fold_name`]d.
-    key: String,
-    /// The type line, stats and rules text, lowercase.
-    words: String,
+    pub(super) legendary: bool,
+    /// A creature's or a vehicle's power and toughness; a star is 0.
+    pub(super) size: Option<(i32, i32)>,
+    pub(super) loyalty: Option<i32>,
+    printed: Option<Printed>,
+    /// [`fold_name`]d, as are the rest.
+    pub(super) key: String,
+    /// The type lines of its faces.
+    pub(super) types: String,
+    pub(super) rules: String,
+    /// Its faces' names and stats.
+    other: String,
 }
 
 impl Card {
     pub(super) fn is(&self, kind: Kind) -> bool {
         self.kinds & kind.bit() != 0
+    }
+
+    /// Whether `words` are in its name, types, rules text or stats.
+    pub(super) fn says(&self, words: &str) -> bool {
+        [&self.key, &self.types, &self.rules, &self.other].into_iter().any(|text| text.contains(words))
+    }
+
+    /// The sets it is in, by code, and how rare it is there.
+    pub(super) fn printings(&self) -> impl Iterator<Item = (&'static str, Rarity)> {
+        self.printed.into_iter().flat_map(Printed::sets)
     }
 
     /// Where a deck list has it.
@@ -165,14 +185,14 @@ impl Card {
         } else {
             faces.iter().map(|f| f.cost).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(" // ")
         };
-        let mut words = String::new();
-        for part in faces.iter().flat_map(|f| [f.name, f.type_line, f.stats].into_iter().chain(f.paragraphs())) {
-            words.push_str(part);
-            words.push('\n');
-        }
+        let lines = |of: fn(&oracle::OracleFace) -> Vec<&'static str>| {
+            fold_name(&faces.iter().flat_map(of).collect::<Vec<_>>().join("\n"))
+        };
+        let mut types = lines(|f| vec![f.type_line]);
         if faces.is_empty() {
-            words = def.card_types.iter().map(|t| format!("{t:?} ")).collect();
+            types = fold_name(&def.card_types.iter().map(|t| format!("{t:?} ")).collect::<String>());
         }
+        let sized = def.card_types.contains(&CardType::Creature) || types.contains("vehicle");
         Card {
             name: def.name,
             make,
@@ -186,8 +206,13 @@ impl Card {
             leads: is_legal_commander(&def),
             offered: goes_in_a_deck(&def),
             legendary: def.is_legendary(),
+            size: sized.then_some((def.power, def.toughness)),
+            loyalty: def.card_types.contains(&CardType::Planeswalker).then_some(def.base_loyalty as i32),
+            printed: printings::printed(def.name),
             key: fold_name(def.name),
-            words: fold_name(&words),
+            types,
+            rules: lines(|f| f.paragraphs().collect()),
+            other: lines(|f| vec![f.name, f.stats]),
         }
     }
 }
@@ -266,9 +291,25 @@ impl Cards {
         Cards::of(&list.main)
     }
 
+    /// Those that go in decks.
+    pub(super) fn offered(&self) -> impl Iterator<Item = &Card> {
+        self.list.iter().filter(|card| card.offered)
+    }
+
     /// Whether anyone may stand beside `leader`.
     pub(super) fn has_partner(&self, leader: &Card) -> bool {
         self.list.iter().any(|card| card.offered && may_partner(leader, card))
+    }
+
+    /// The sets one looks for cards by, the newest first, each with how many
+    /// cards of it there are.
+    pub(super) fn sets(&self) -> Vec<(&'static printings::Set, usize)> {
+        let mut has: HashMap<&'static str, usize> = HashMap::new();
+        for (code, _) in self.list.iter().filter(|card| card.offered).flat_map(Card::printings) {
+            *has.entry(code).or_default() += 1;
+        }
+        let main = printings::sets().iter().rev().filter(|set| set.main);
+        main.filter_map(|set| Some((set, *has.get(set.code)?))).collect()
     }
 
     pub(super) fn get(&self, name: &str) -> Option<&Card> {
@@ -278,14 +319,13 @@ impl Cards {
     /// What `filter` lets through and `also` agrees to, best match first and
     /// then in the order asked for.
     pub(super) fn find(&self, filter: &Filter, also: impl Fn(&Card) -> bool) -> Vec<&Card> {
-        let text = fold_name(&filter.text);
-        let terms: Vec<&str> = text.split_whitespace().collect();
+        let query = Search::read(&filter.text);
+        let terms: Vec<&str> = query.words.split_whitespace().collect();
         let mut found: Vec<(u8, &Card)> = self
             .list
             .iter()
-            .filter(|c| c.offered && filter.lets(c))
-            .filter_map(|c| Some((closeness(c, &text, &terms)?, c)))
-            .filter(|(_, c)| also(c))
+            .filter(|c| c.offered && filter.lets(c) && query.finds(c) && also(c))
+            .map(|c| (closeness(c, &query.words, &terms), c))
             .collect();
         // Stable, over a list that is by name already.
         match filter.order {
@@ -381,6 +421,10 @@ pub(super) struct Filter {
     pub(super) kinds: u8,
     /// A bit for each of [`VALUES`].
     pub(super) values: u8,
+    /// [`rarity_bit`]s.
+    pub(super) rarities: u8,
+    /// The code of the one it is in.
+    pub(super) set: Option<&'static str>,
     pub(super) order: Order,
 }
 
@@ -394,6 +438,15 @@ impl Filter {
         (self.kinds == 0 || self.kinds & card.kinds != 0)
             && (self.values == 0 || !card.is(Kind::Land) && self.values & 1 << card.bucket() != 0)
             && self.lets_colors(card)
+            && self.lets_printings(card)
+    }
+
+    /// The set and the rarity are of one printing.
+    fn lets_printings(&self, card: &Card) -> bool {
+        let lets = |set, rarity| {
+            self.set.is_none_or(|asked| asked == set) && (self.rarities == 0 || self.rarities & rarity_bit(rarity) != 0)
+        };
+        self.set.is_none() && self.rarities == 0 || card.printings().any(|(set, rarity)| lets(set, rarity))
     }
 
     /// The cards those colours can cast: red and green shows red cards, green
@@ -407,19 +460,23 @@ impl Filter {
     }
 }
 
-/// How well the search describes the card, 0 the best, or `None` for not at
-/// all: every word of it has to be in the name, the types or the rules text.
-fn closeness(card: &Card, text: &str, terms: &[&str]) -> Option<u8> {
+/// The rarities a card is looked for by.
+pub(super) const RARITIES: [Rarity; 4] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Mythic];
+
+pub(super) fn rarity_bit(rarity: Rarity) -> u8 {
+    1 << rarity as u8
+}
+
+/// How well the words searched for, which are those `terms`, describe a card
+/// they were found on: 0 the best.
+fn closeness(card: &Card, text: &str, terms: &[&str]) -> u8 {
     if terms.is_empty() {
-        return Some(0);
+        return 0;
     }
     let in_name = |t: &&str| card.key.contains(*t);
-    if !terms.iter().all(|t| in_name(t) || card.words.contains(t)) {
-        return None;
-    }
     // "Krenko" is Krenko, Mob Boss before he is Krenko's Command.
     let named = card.key.strip_prefix(text).is_some_and(|rest| rest.is_empty() || rest.starts_with(','));
-    Some(if named {
+    if named {
         0
     } else if card.key.starts_with(text) {
         1
@@ -431,7 +488,7 @@ fn closeness(card: &Card, text: &str, terms: &[&str]) -> Option<u8> {
         4
     } else {
         5
-    })
+    }
 }
 
 /// White to green, then gold, colourless, and lands.
@@ -508,6 +565,23 @@ mod tests {
         let big = Filter { values: 1 << 7, order: Order::Name, ..Filter::default() };
         assert_eq!(found(&cards, big), ["Emrakul, the Aeons Torn", "Ulamog, the Ceaseless Hunger"]);
         assert!(found(&cards, Filter { colorless: true, ..colors(&[Blue]) }).contains(&"Counterspell"));
+    }
+
+    /// Rare and in that set means a rare of that set.
+    #[test]
+    fn a_set_and_rarities_narrow_it_down() {
+        let cards = some();
+        let of = |set, rarities: &[Rarity]| {
+            let rarities = rarities.iter().fold(0, |all, one| all | rarity_bit(*one));
+            found(&cards, Filter { set, rarities, order: Order::Name, ..Filter::default() })
+        };
+        assert_eq!(of(Some("rav"), &[]), ["Forest", "Lightning Helix", "Mountain"]);
+        assert_eq!(of(Some("rav"), &[Rarity::Rare]), [""; 0]);
+        assert_eq!(of(Some("zen"), &[Rarity::Rare, Rarity::Mythic]), ["Goblin Guide"]);
+        assert!(of(None, &[Rarity::Mythic]).contains(&"Emrakul, the Aeons Torn"));
+        let sets = cards.sets();
+        assert!(sets.iter().any(|(set, n)| (set.code, *n) == ("rav", 3)), "{sets:?}");
+        assert!(sets[0].0.released > sets.last().unwrap().0.released);
     }
 
     #[test]

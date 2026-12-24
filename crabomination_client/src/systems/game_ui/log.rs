@@ -68,6 +68,9 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
         E::CoinFlipWon { .. }
         | E::CoinFlipLost { .. }
         | E::DiceRolled { .. }
+        | E::PlanarDieRolled { .. }
+        | E::Planeswalked { .. }
+        | E::SchemeSetInMotion { .. }
         | E::Voted { .. }
         | E::VotingFinished
         | E::InitiativeTaken { .. }
@@ -90,7 +93,7 @@ pub(super) fn event_glyph(ev: &crabomination::net::GameEventWire) -> &'static st
         E::PlayerLost { .. } | E::PlayerConceded { .. } => "☠ ",
         E::LifeGained { .. } | E::DamagePrevented { .. } => "▲ ",
         // Coin flips and die rolls — a die glyph flags randomization outcomes.
-        E::CoinFlipWon { .. } | E::CoinFlipLost { .. } | E::DiceRolled { .. } => "⚄ ",
+        E::CoinFlipWon { .. } | E::CoinFlipLost { .. } | E::DiceRolled { .. } | E::PlanarDieRolled { .. } => "⚄ ",
         E::EnergyGained { .. } => "⚡ ",
         // CR 701.38 — each vote on a ballot gets a ticked-box glyph; the
         // tally that closes it gets a filled one.

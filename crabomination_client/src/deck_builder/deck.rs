@@ -298,6 +298,12 @@ impl Deck {
         Some(leaders.fold(ColorSet::empty(), |all, c| all.union(c.identity)))
     }
 
+    /// The colors of its spells.
+    pub(super) fn colors(&self, cards: &Cards) -> ColorSet {
+        let spells = self.main.iter().filter_map(|(name, _)| cards.get(name)).filter(|card| !card.is(Kind::Land));
+        spells.fold(ColorSet::empty(), |all, card| all.union(card.identity))
+    }
+
     /// Give it the basic lands it wants: enough for the usual share of lands,
     /// or as many as there is room for, split between the colours by how much
     /// mana of each its spells ask for.

@@ -783,8 +783,9 @@ Each a small targeted feature; sweep batch by batch.
   invite only, a ban on Universes Beyond, a Commander table's seats (2-4) and
   highest bracket, a timer; and they can take someone off the table. After a
   match its players can go back to the table
-  (`ClientMsg::PlayAgain`). Remaining ⏳: quick-match; hosting over the internet without
-  forwarding a port (UPnP, or a relay).
+  (`ClientMsg::PlayAgain`). A host can have the router let players in
+  (`server::port_map`, UPnP; `CRAB_UPNP=1` for the standalone server).
+  Remaining ⏳: quick-match; a relay, for hosts whose router can't.
 - ✅ **The wire** (`server::wire`) — a version handshake (peers from before it
   still play, on the plain stream), zstd against the last 256 KB of the stream
   (0.1-0.2 % of the JSON's size), a ping each way every 5 s that ends a
@@ -829,18 +830,22 @@ Each a small targeted feature; sweep batch by batch.
   (`crabomination::series`, 2026-12-23).
 - 🟡 **Deck legality validation** — size/copy/singleton/Commander-identity ✅,
   ban + restricted lists ✅ (`format::validate_deck`), companion deck
-  restrictions ✅ (`format::companion_restriction_met`, CR 702.139c). Remaining:
-  per-set legality pools (Standard rotation), Pauper rarity.
-- ⏳ **More 60-card formats** (Modern/Pioneer/Legacy/Vintage/Pauper — mostly
-  banlist/pool config).
+  restrictions ✅ (`format::companion_restriction_met`, CR 702.139c), the cards
+  each format has ✅ (`crabomination::printings`: every printing's set and rarity,
+  and Scryfall's word on what is legal, 2026-12-24).
+- ✅ **60-card formats** — Standard, Pioneer, Modern, Legacy, Vintage, Pauper, or
+  any card there is (`format::CardPool`), against bots and at a table, with decks
+  of the game's own for each (`crabomination::stock_decks`).
 - ⏳ **Limited match rules** (40-card, basic-land access).
-- ⏳ **Multiplayer variants** (Planechase, Archenemy, Oathbreaker, Star, Emperor).
+- 🟡 **Multiplayer variants** — ✅ Planechase, Archenemy and Emperor in the menu and
+  at a table (`crabomination::variant`). ⏳ Oathbreaker, Star.
 - ⏳ **Casual toggles** (free mulligans, vanguard).
 
 ## Tier 11 — Limited (draft / sealed)
 
 - ✅/🟡 **Draft, cube and sealed** exist, against bots and at an online table for
-  2 to 4 (`server/draft_table.rs`). Extend with:
+  2 to 4 (`server/draft_table.rs`). ✅ **Your own cube** — a pasted list
+  (`crabomination::own_cube`), drafted alone or at a table. Extend with:
 - ⏳ **bot drafters** (signal/pick heuristics), ⏳ **draft variants**
   (Winston/Rochester/Grid/…), ⏳ **set-based draft**, ⏳ **draft replay / pick
   history**. ✅ **Deck export** — the deckbuilding screen's "Save Deck" writes
@@ -860,17 +865,22 @@ Each a small targeted feature; sweep batch by batch.
   unknown card with the names it probably meant ("Lightnig Bolt", "Atraxa"),
   where the status line used to name four. Commander: the menu's deck
   picker (`deck_picker.rs`) chooses your stock deck and each bot's from the
-  183 stock lists, with search and each deck's power tier (its measured win
-  share under bot play, `pod::power`); a bot left on Random is dealt near
-  your deck's power. Export is the deck builder's Copy. Remaining ⏳:
+  183 stock lists, with search, each deck's bracket and the odds of the table
+  as picked; a bot left on Random is dealt near your deck's power. Export is the deck builder's Copy. Remaining ⏳:
   .dec/.cod, a warning
   for cards whose implementation is partial (no runtime list —
   INCOMPLETE_CARDS is prose).
 - ✅ **Deck stats** (curve, pips, type breakdown), in the deck builder; for a
   Commander deck its bracket and estimated chance to win too.
-- ⏳ **Collection tracking**; 🟡 **Scryfall-like card search** over the catalog:
-  the deck builder searches names, types and rules text by plain words, and
-  filters by colour, type and mana value. ⏳ Query syntax (`o:`, `pow>3`).
+- ✅ **Better cards for a deck** — a swap at a time, by the deck net for a limited
+  deck of the sets it knows and by how bots do (`crabomination::deck_upgrade`) for
+  Commander and 60 cards.
+- ✅ **Which art a card has** — any of its printings', from the deck builder
+  (`crabomination_art::choose`; not in a browser).
+- ✅ **Scryfall-like card search** in the deck builder (`deck_builder/query.rs`):
+  `t:goblin pow>2`, `o:`, `c:`, `id:`, `mv`, `s:`, `r:`, `f:`, `is:`, `-` and `or`,
+  beside plain words and the filters for colour, type, mana value, set and rarity.
+- ⏳ **Collection tracking**.
 
 ## Tier 13 — AI
 
@@ -891,7 +901,7 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
   `crabomination_server::history`); `CRAB_MATCH_LOG_MAX_BYTES` caps the live
   file and rotates it to `<path>.1`.
 - ⏳ **Export game to shareable file** (formalize the audit-snapshot workflow).
-- ⏳ **In-game "what happened" log filtering** (by player/zone/type).
+- ✅ **Log filtering** — by kind of event, by words, and copied as text.
 
 ## Tier 15 — Accessibility
 
@@ -939,12 +949,10 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
    open.
 2. **Card-zoom + stops/auto-yield + combat-math preview** (Tier-7 #1–3) — the trio
    that most closes the Arena "feel" gap.
-3. **Deck legality** (Tier 10) — makes constructed competitive. (Best of three
-   ships, against a bot and online.)
-4. **Static-ability framework** — broad correctness wins. (Mana provenance
+3. **Static-ability framework** — broad correctness wins. (Mana provenance
    shipped; see "Already shipped".)
-5. **Smarter AI blocking** (Tier 13) — biggest single-player upgrade.
-6. Then the **Tier-4 mechanic sweep** and **Tier-3 object-model** features, batch
+4. **Smarter AI blocking** (Tier 13) — biggest single-player upgrade.
+5. Then the **Tier-4 mechanic sweep** and **Tier-3 object-model** features, batch
    by batch.
 7. **Social, accessibility** as the product matures. (Replays and watching a
    match shipped.)

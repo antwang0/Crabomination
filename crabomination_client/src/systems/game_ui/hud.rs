@@ -615,6 +615,23 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     ));
                 });
 
+                // Planechase, while the die may be rolled (`update_roll_button`).
+                p.spawn((
+                    Node {
+                        padding: UiRect::all(Val::Px(8.0)),
+                        display: Display::None,
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        ..default()
+                    },
+                    BackgroundColor(theme::BUTTON_PRIMARY_BG),
+                    HoverTint::new(theme::BUTTON_PRIMARY_BG),
+                    Button,
+                    super::buttons::RollButton,
+                ))
+                .with_children(|p| {
+                    p.spawn((crate::mana_text::mana_text("", 13.0, theme::TEXT_PRIMARY), super::buttons::RollLabel));
+                });
+
                 p.spawn((
                     Node {
                         padding: UiRect::all(Val::Px(8.0)),

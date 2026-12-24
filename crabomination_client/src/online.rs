@@ -15,7 +15,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use crabomination::invite;
 #[cfg(not(target_arch = "wasm32"))]
-use crabomination::server::{discovery, host::{HostOptions, LobbyHost}, lobby::left_a_game, tcp_client, ClientChannel};
+use crabomination::server::{discovery, host::{HostOptions, LobbyHost}, lobby::left_a_game, port_map, tcp_client, ClientChannel};
 
 use crate::net_plugin::ServerLink;
 #[cfg(not(target_arch = "wasm32"))]
@@ -137,19 +137,56 @@ fn connect(addr: &str) -> std::io::Result<TcpStream> {
 
 // ── Hosting ──────────────────────────────────────────────────────────────────
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use port_map::State as Router;
+#[cfg(target_arch = "wasm32")]
+pub(crate) type Router = std::convert::Infallible;
+
 /// The server this client runs for its network, if any. It outlives the match
 /// and the lobby: others may still be playing on it. "Stop Hosting" or
 /// quitting ends it.
 #[derive(Resource, Default)]
-pub(crate) struct Hosting(#[cfg(not(target_arch = "wasm32"))] Option<(LobbyHost, u16)>);
+pub(crate) struct Hosting(#[cfg(not(target_arch = "wasm32"))] Option<Hosted>);
+
+#[cfg(not(target_arch = "wasm32"))]
+struct Hosted {
+    host: LobbyHost,
+    port: u16,
+    /// The router, if it is to let players from the internet in.
+    router: Option<port_map::Opened>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Hosted {
+    /// Have the router let players in, or not any more. One that said no is
+    /// asked again. A host who forwards the port themselves needs no help.
+    fn let_in(&mut self, online: bool) {
+        let refused = |router: &port_map::Opened| matches!(router.state(), port_map::State::Refused(_));
+        if !online || public_addr().is_some() {
+            self.router = None;
+        } else if self.router.as_ref().is_none_or(refused) {
+            // Browsers use the next port up, if it was free.
+            let ports = if self.host.ws_port().is_some() { 2 } else { 1 };
+            self.router = port_map::open(self.port, ports).inspect_err(|e| eprintln!("host: {e}")).ok();
+        }
+    }
+}
+
+/// `CRAB_PUBLIC_ADDR`: what a host whose router forwards the port is reached by.
+#[cfg(not(target_arch = "wasm32"))]
+fn public_addr() -> Option<String> {
+    std::env::var("CRAB_PUBLIC_ADDR").ok().filter(|a| !a.trim().is_empty())
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Hosting {
-    /// Host on `port` as `player`'s game, or carry on if already doing so.
-    /// Returns where this client connects.
-    pub(crate) fn start(&mut self, port: u16, player: &str) -> Result<String, String> {
-        if let Some((host, _)) = self.0.as_ref().filter(|(_, p)| *p == port) {
-            return Ok(host.local_addr().to_string());
+    /// Host on `port` as `player`'s game, or carry on if already doing so, for
+    /// this network or for the internet too. Returns where this client
+    /// connects.
+    pub(crate) fn start(&mut self, port: u16, player: &str, online: bool) -> Result<String, String> {
+        if let Some(hosted) = self.0.as_mut().filter(|hosted| hosted.port == port) {
+            hosted.let_in(online);
+            return Ok(hosted.host.local_addr().to_string());
         }
         self.0 = None;
         let options = HostOptions {
@@ -171,17 +208,19 @@ impl Hosting {
             _ => format!("Can't host on port {port}: {e}"),
         })?;
         let addr = host.local_addr().to_string();
-        self.0 = Some((host, port));
+        let mut hosted = Hosted { host, port, router: None };
+        hosted.let_in(online);
+        self.0 = Some(hosted);
         Ok(addr)
     }
 
     /// Before going back to a match or a table at `addr`: if this client was its
     /// server and went down with it, host again, which picks it up where it was.
-    pub(crate) fn host_again(&mut self, addr: &str, player: &str) {
+    pub(crate) fn host_again(&mut self, addr: &str, player: &str, online: bool) {
         let Ok(at) = addr.parse::<std::net::SocketAddr>() else { return };
         if !self.is_on() && at.ip().is_loopback() && hosted_matches().is_some_and(|d| left_a_game(&d)) {
             // An error is a server already on that port: the one to rejoin.
-            if let Err(e) = self.start(at.port(), player) {
+            if let Err(e) = self.start(at.port(), player, online) {
                 eprintln!("host: {e}");
             }
         }
@@ -193,18 +232,29 @@ impl Hosting {
 
     /// "Hosting on port 7777, 1 match being played", for the menu.
     pub(crate) fn summary(&self) -> Option<String> {
-        let (_, port) = self.0.as_ref()?;
+        let port = self.0.as_ref()?.port;
         let playing = match self.playing() {
             0 => String::new(),
             1 => ", 1 match being played".to_string(),
             n => format!(", {n} matches being played"),
         };
-        Some(format!("Hosting on port {port}{playing}"))
+        let online = match self.router() {
+            None => String::new(),
+            Some(Router::Asking) => ". Asking your router to let players in".to_string(),
+            Some(Router::Open(_)) => ", open to the internet".to_string(),
+            Some(Router::Refused(why)) => format!(", for your network only. {why}"),
+        };
+        Some(format!("Hosting on port {port}{playing}{online}"))
+    }
+
+    /// How it goes with the router, if it was asked.
+    pub(crate) fn router(&self) -> Option<Router> {
+        self.0.as_ref()?.router.as_ref().map(port_map::Opened::state)
     }
 
     /// Matches being played on it right now.
     pub(crate) fn playing(&self) -> usize {
-        self.0.as_ref().map_or(0, |(host, _)| host.playing())
+        self.0.as_ref().map_or(0, |hosted| hosted.host.playing())
     }
 
     fn is_on(&self) -> bool {
@@ -222,12 +272,15 @@ fn hosted_matches() -> Option<std::path::PathBuf> {
 /// A browser can't listen for connections.
 #[cfg(target_arch = "wasm32")]
 impl Hosting {
-    pub(crate) fn start(&mut self, _port: u16, _player: &str) -> Result<String, String> {
+    pub(crate) fn start(&mut self, _port: u16, _player: &str, _online: bool) -> Result<String, String> {
         Err("Hosting isn't available in the browser version.".into())
     }
-    pub(crate) fn host_again(&mut self, _addr: &str, _player: &str) {}
+    pub(crate) fn host_again(&mut self, _addr: &str, _player: &str, _online: bool) {}
     pub(crate) fn stop(&mut self) {}
     pub(crate) fn summary(&self) -> Option<String> {
+        None
+    }
+    pub(crate) fn router(&self) -> Option<Router> {
         None
     }
     pub(crate) fn playing(&self) -> usize {
@@ -335,17 +388,38 @@ pub(crate) fn is_here(addr: &str) -> bool {
     ip.map_or_else(|_| addr.split(':').next() == Some("localhost"), |ip| ip.is_loopback())
 }
 
+/// Whom an invite is good for.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Reach {
+    /// Anyone who can reach the server it names.
+    Anyone,
+    /// Only sure to work on this network.
+    Network,
+    /// As that, and the router hasn't said yet whether it lets others in.
+    Asking,
+    /// As that, since the router doesn't: why.
+    Refused(String),
+}
+
 /// The invite to lobby `code` on the server this client reached at
-/// `server_addr`, and whether it is only sure to work on this network.
-pub(crate) fn invite_to(server_addr: &str, code: &str, hosting: &Hosting) -> (String, bool) {
+/// `server_addr`, and whom it is good for. `router` is [`Hosting::router`].
+pub(crate) fn invite_to(server_addr: &str, code: &str, router: Option<&Router>) -> (String, Reach) {
     let addr = with_port(server_addr);
     #[cfg(target_arch = "wasm32")]
-    let (addr, here, _) = (invite::server_addr(&addr), false, hosting);
+    let (addr, here, network) = (invite::server_addr(&addr), false, router.map_or(Reach::Network, |never| match *never {}));
     #[cfg(not(target_arch = "wasm32"))]
-    let (addr, here) = {
-        // A host whose router forwards the port says so with this.
-        let public = std::env::var("CRAB_PUBLIC_ADDR").ok().filter(|a| hosting.is_on() && !a.trim().is_empty());
-        match (public, addr.parse::<std::net::SocketAddr>()) {
+    let (addr, here, network) = {
+        let ours = is_here(&addr);
+        let public = match router {
+            Some(Router::Open(at)) if ours => Some(at.to_string()),
+            _ => public_addr().filter(|_| ours),
+        };
+        let network = match router {
+            Some(Router::Asking) => Reach::Asking,
+            Some(Router::Refused(why)) => Reach::Refused(why.to_string()),
+            _ => Reach::Network,
+        };
+        let (addr, here) = match (public, addr.parse::<std::net::SocketAddr>()) {
             (Some(public), at) => (on_port(&public, at.map_or(DEFAULT_PORT, |sa| sa.port())), false),
             // "This computer" means another one to whoever gets the invite.
             (None, Ok(sa)) if sa.ip().is_loopback() => match discovery::local_ip() {
@@ -353,12 +427,13 @@ pub(crate) fn invite_to(server_addr: &str, code: &str, hosting: &Hosting) -> (St
                 None => (addr, true),
             },
             _ => (addr, false),
-        }
+        };
+        (addr, here, network)
     };
     let private = addr.parse::<std::net::SocketAddrV4>().is_ok_and(|a| {
         a.ip().is_private() || a.ip().is_loopback() || a.ip().is_link_local()
     });
-    (invite::invite(&addr, code), here || private)
+    (invite::invite(&addr, code), if here || private { network } else { Reach::Anyone })
 }
 
 #[cfg(test)]
@@ -386,18 +461,31 @@ mod tests {
     /// address.
     #[test]
     fn an_invite_says_whether_it_leaves_the_network() {
-        let off = Hosting::default();
-        let (text, local) = invite_to("203.0.113.7:7777", "K7QF2", &off);
-        assert!(!local);
+        let (text, reach) = invite_to("203.0.113.7:7777", "K7QF2", None);
+        assert_eq!(reach, Reach::Anyone);
         let Some(invite::JoinTarget::Invite { addr, code }) = invite::parse(&text) else { panic!("{text}") };
         assert_eq!((addr.as_str(), code.as_str()), ("203.0.113.7:7777", "K7QF2"));
 
         // Whatever address this machine has, it may not be one the internet
         // can reach.
-        let (text, local) = invite_to("127.0.0.1:7777", "K7QF2", &off);
-        assert!(local);
+        let (text, reach) = invite_to("127.0.0.1:7777", "K7QF2", None);
+        assert_eq!(reach, Reach::Network);
         let Some(invite::JoinTarget::Invite { addr, .. }) = invite::parse(&text) else { panic!("{text}") };
         assert_eq!(addr.starts_with("127."), discovery::local_ip().is_none(), "{addr}");
         assert!(addr.ends_with(":7777"));
+    }
+
+    /// Once the router has opened a port, the invite to a game hosted here
+    /// names it, and that to someone else's server stays as it was.
+    #[test]
+    fn an_open_router_is_what_an_invite_names() {
+        let open = Router::Open("203.0.113.7:27777".parse().unwrap());
+        for (server, invited) in [("127.0.0.1:7777", "203.0.113.7:27777"), ("198.51.100.1:7777", "198.51.100.1:7777")] {
+            let (text, reach) = invite_to(server, "K7QF2", Some(&open));
+            assert_eq!((text, reach), (invite::invite(invited, "K7QF2"), Reach::Anyone));
+        }
+        let ask = |router| invite_to("127.0.0.1:7777", "K7QF2", Some(&router)).1;
+        assert_eq!(ask(Router::Asking), Reach::Asking);
+        assert!(matches!(ask(Router::Refused(port_map::Refusal::NoRouter)), Reach::Refused(why) if why.contains("UPnP")));
     }
 }

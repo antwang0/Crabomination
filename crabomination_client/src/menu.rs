@@ -665,6 +665,8 @@ fn parse_color_identity(spec: &str) -> Result<ColorSet, String> {
 pub(crate) struct MenuFields {
     pub(crate) player_name: String,
     pub(crate) host_port: String,
+    /// Whether the router is asked to let players from the internet in.
+    pub(crate) host_online: bool,
     pub(crate) join_addr: String,
     /// Path to a plain-text decklist (Arena / MTGO format) for the
     /// "Open File" button; a Commander lobby submits this list too.
@@ -715,6 +717,7 @@ impl Default for MenuFields {
             // binary uses, so a remote client can run the standalone server
             // on the same port and these defaults work out-of-the-box.
             host_port: DEFAULT_HOST_PORT.to_string(),
+            host_online: saved.host_online,
             join_addr,
             deck_path,
             format: MatchFormat::default(),
@@ -922,8 +925,9 @@ pub fn start_net_session_from_menu(world: &mut World) {
         // No session to spawn — arm the reconnect loop with the persisted
         // token and let `maybe_reconnect` claim the seat.
         NetMode::Rejoin { addr, token } => {
-            let player = sanitize_name(&world.resource::<MenuFields>().player_name);
-            world.resource_mut::<Hosting>().host_again(&addr, &player);
+            let fields = world.resource::<MenuFields>();
+            let (player, online) = (sanitize_name(&fields.player_name), fields.host_online);
+            world.resource_mut::<Hosting>().host_again(&addr, &player, online);
             let mut resume = world.resource_mut::<crate::net_plugin::ResumeInfo>();
             resume.server_addr = Some(addr);
             resume.token = Some(token);

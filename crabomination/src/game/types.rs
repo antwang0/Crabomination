@@ -3026,6 +3026,13 @@ pub enum GameEvent {
     /// (Barbarian Class). `high` is the greatest modified result, for
     /// "roll a 5 or higher" filters.
     DiceRolled { player: usize, count: u32, high: u8 },
+    /// CR 901.9: the face the planar die came up with. For the log: the roll
+    /// itself is a [`Self::DiceRolled`] without a result.
+    PlanarDieRolled { player: usize, face: PlanarFace },
+    /// CR 901.11: `player` planeswalked to this plane or phenomenon.
+    Planeswalked { player: usize, card_id: CardId },
+    /// CR 904.9: `player` set this scheme in motion.
+    SchemeSetInMotion { player: usize, card_id: CardId },
     /// CR 706.2 — one die `player` rolled showed its highest *natural* face.
     /// One event per such die (Netherese Puzzle-Ward).
     RolledNaturalMax { player: usize },

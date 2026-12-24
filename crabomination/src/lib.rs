@@ -34,6 +34,7 @@ pub mod decklist;
 pub mod deck_helper;
 pub mod deck_value;
 pub mod deck_odds;
+pub mod deck_upgrade;
 pub mod deck_policy;
 pub mod decision;
 pub mod demo;

@@ -172,6 +172,8 @@ enum Setting {
     Pool(CardPool),
     Players(usize),
     BestOfThree(bool),
+    /// Host for the internet, not just for this network.
+    Online(bool),
     Variant(Variant),
     Lead(Lead),
 }
@@ -203,6 +205,9 @@ enum MenuField {
 struct HostingRow;
 #[derive(Component)]
 struct HostingText;
+/// Who gets into a hosted game, as it is set.
+#[derive(Component)]
+struct HostNote;
 /// The games found on this network ([`LanGames`]).
 #[derive(Component)]
 struct LanGamesPanel;
@@ -514,7 +519,15 @@ fn host_panel(h: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
         button(r, f, "Stop Hosting", Look::Plain, MenuAction::StopHosting);
     });
     h.spawn(Node { flex_grow: 1.0, ..default() });
-    h.spawn(note(f, "Players on your network see your game in their menu. For anyone else, you get an invite to send."));
+    h.spawn(row(8.0)).with_children(|r| {
+        r.spawn(note(f, "Open to"));
+        for (label, online) in [("Your Network", false), ("The Internet", true)] {
+            with_node(ui::pick(r, f, label, None, Setting::Online(online)), |mut n| {
+                n.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0));
+            });
+        }
+    });
+    h.spawn((note(f, ""), HostNote));
     h.spawn(row(8.0)).with_children(|r| {
         r.spawn(note(f, "Port"));
         r.spawn(Node { width: Val::Px(90.0), ..default() })
@@ -855,6 +868,7 @@ impl Setting {
             Setting::Pool(pool) => fields.format == MatchFormat::Constructed(pool),
             Setting::Players(n) => fields.seats_in(fields.format) == n,
             Setting::BestOfThree(on) => fields.best_of_three == on,
+            Setting::Online(on) => fields.host_online == on,
             Setting::Variant(variant) => fields.variant_in(fields.format) == variant,
             Setting::Lead(lead) => fields.lead == lead,
         }
@@ -865,6 +879,7 @@ impl Setting {
             Setting::Pool(pool) => (fields.pool, fields.format) = (pool, MatchFormat::Constructed(pool)),
             Setting::Players(n) => fields.pod_size = n,
             Setting::BestOfThree(on) => fields.best_of_three = on,
+            Setting::Online(on) => fields.host_online = on,
             Setting::Variant(variant) => fields.variant = variant,
             Setting::Lead(lead) => fields.lead = lead,
         }
@@ -892,8 +907,10 @@ fn pick_options(
     setting.set(&mut fields);
     // Such as why a decklist isn't legal with the last one.
     status.0.clear();
-    if let Setting::BestOfThree(on) = *setting {
-        crate::config::update_store(&mut config, |c| c.gameplay.best_of_three = on);
+    match *setting {
+        Setting::BestOfThree(on) => crate::config::update_store(&mut config, |c| c.gameplay.best_of_three = on),
+        Setting::Online(on) => crate::config::update_store(&mut config, |c| c.gameplay.host_online = on),
+        _ => {}
     }
 }
 
@@ -965,7 +982,16 @@ fn refresh_hosting(
     hosting: Res<Hosting>,
     mut rows: Query<&mut Node, With<HostingRow>>,
     mut texts: Query<&mut Text, With<HostingText>>,
+    fields: Res<MenuFields>,
+    mut notes: Query<&mut Text, (With<HostNote>, Without<HostingText>)>,
 ) {
+    for mut text in &mut notes {
+        set_text(&mut text, if fields.host_online {
+            "Your router is asked to let players in (UPnP), for as long as you host. You get an invite to send."
+        } else {
+            "Players on your network see your game in their menu."
+        });
+    }
     let summary = hosting.summary();
     for mut node in &mut rows {
         show(&mut node, summary.is_some());
@@ -1072,7 +1098,7 @@ impl GoOnline<'_> {
         let name = sanitize_name(&fields.player_name);
         let port = if fields.host_port.is_empty() { DEFAULT_HOST_PORT } else { &fields.host_port };
         let hosted = match port.parse::<u16>() {
-            Ok(port) if port > 0 => self.hosting.start(port, &name),
+            Ok(port) if port > 0 => self.hosting.start(port, &name, fields.host_online),
             _ => Err(format!("{port} isn't a port. Use a number from 1 to 65535.")),
         };
         self.go(fields, hosted.map(|addr| (addr, Arrival::Create(fields.format))));
@@ -1165,7 +1191,7 @@ fn menu_actions(
         }
         MenuAction::Rejoin => match SavedSeat::load() {
             Some(SavedSeat { addr, token, at_table: true, .. }) => {
-                online.hosting.host_again(&addr, &sanitize_name(&fields.player_name));
+                online.hosting.host_again(&addr, &sanitize_name(&fields.player_name), fields.host_online);
                 return online.go(&fields, Ok((addr, Arrival::PlayAgain(token))));
             }
             Some(SavedSeat { addr, token, format, .. }) => {

@@ -305,9 +305,13 @@ fn spawn_text_chip(
 }
 
 /// "Team A", "Team B", … for `seat` in a team format (Two-Headed Giant,
-/// Star): teammates share the label. `None` in free-for-all, where every
-/// team is one seat and a label would only repeat the seat.
+/// Star, Emperor): teammates share the label. `None` in free-for-all, where
+/// every team is one seat and a label would only repeat the seat. There is
+/// just one archenemy, whom everyone else is against.
 pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
+    if let Some(archenemy) = &cv.archenemy {
+        return (archenemy.seat == seat).then(|| "Archenemy".to_string());
+    }
     let mut teams: Vec<usize> = cv.players.iter().map(|p| p.team).collect();
     teams.sort_unstable();
     let shared = teams.windows(2).any(|w| w[0] == w[1]);
@@ -315,9 +319,10 @@ pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
     if !shared {
         return None;
     }
-    let team = cv.players.iter().find(|p| p.seat == seat)?.team;
-    let index = teams.iter().position(|&t| t == team)?;
-    Some(format!("Team {}", (b'A' + (index % 26) as u8) as char))
+    let player = cv.players.iter().find(|p| p.seat == seat)?;
+    let index = teams.iter().position(|&t| t == player.team)?;
+    let emperor = if player.emperor { " emperor" } else { "" };
+    Some(format!("Team {}{emperor}", (b'A' + (index % 26) as u8) as char))
 }
 
 fn spawn_seat_avatar(

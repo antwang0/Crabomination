@@ -189,6 +189,8 @@ pub mod view;
 pub mod discovery;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod host;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod port_map;
 pub mod wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ws;

@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::card::{CardId, CardType, CounterType, CreatureType, Keyword};
 use crate::decision::Decision;
 use crate::format::CardPool;
+use crate::game::types::PlanarFace;
 use crate::game::{GameAction, GameEvent, Target, TurnStep};
 use crate::mana::{Color, ManaCost, ManaPool};
 use crate::series::Standing;
@@ -1892,6 +1893,9 @@ pub struct PlayerView {
     /// everywhere, and the client then falls back to seat-order seating.
     #[serde(default)]
     pub team: usize,
+    /// CR 809: the emperor of that team, which is out of the game with them.
+    #[serde(default)]
+    pub emperor: bool,
     /// CR 309 — the dungeon this player is currently in, as
     /// `(dungeon name, current room name)`. `None` between dungeons.
     /// Surfaced so the client can show a venture chip.
@@ -3562,6 +3566,12 @@ pub enum GameEventWire {
     /// Wire mirror of `GameEvent::DiceRolled` (CR 706.6). `high` is the
     /// greatest result rolled, surfaced so the log can show what was rolled.
     DiceRolled { player: usize, count: u32, #[serde(default)] high: u8 },
+    /// CR 901.9: what the planar die came up with.
+    PlanarDieRolled { player: usize, face: PlanarFace },
+    /// CR 901.11.
+    Planeswalked { player: usize, card_id: CardId },
+    /// CR 904.9.
+    SchemeSetInMotion { player: usize, card_id: CardId },
     RolledNaturalMax { player: usize },
     CreatureDied { card_id: CardId },
     /// Wire mirror of `GameEvent::PermanentDied` (CR 700.4). An internal
@@ -3917,6 +3927,15 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::CoinFlipLost { player } => GameEventWire::CoinFlipLost { player: *player },
             GameEvent::DiceRolled { player, count, high } => {
                 GameEventWire::DiceRolled { player: *player, count: *count, high: *high }
+            }
+            GameEvent::PlanarDieRolled { player, face } => {
+                GameEventWire::PlanarDieRolled { player: *player, face: *face }
+            }
+            GameEvent::Planeswalked { player, card_id } => {
+                GameEventWire::Planeswalked { player: *player, card_id: *card_id }
+            }
+            GameEvent::SchemeSetInMotion { player, card_id } => {
+                GameEventWire::SchemeSetInMotion { player: *player, card_id: *card_id }
             }
             GameEvent::RolledNaturalMax { player } => GameEventWire::RolledNaturalMax { player: *player },
             GameEvent::CreatureDied { card_id } => {
@@ -4333,6 +4352,18 @@ impl GameEventWire {
             E::DungeonCompleted { player } => format!("{} completed a dungeon", pn(*player)),
             E::CoinFlipLost { player } => format!("{} lost a coin flip", pn(*player)),
             E::RolledNaturalMax { player } => format!("{} rolled a die's highest natural result", pn(*player)),
+            E::PlanarDieRolled { player, face } => {
+                let came_up = match face {
+                    PlanarFace::Blank => "nothing",
+                    PlanarFace::Chaos => "chaos",
+                    PlanarFace::Planeswalker => "the planeswalker symbol",
+                };
+                format!("{} rolled the planar die: {came_up}", pn(*player))
+            }
+            E::Planeswalked { player, card_id } => format!("{} planeswalked to {}", pn(*player), name(*card_id)),
+            E::SchemeSetInMotion { player, card_id } => format!("{} set {} in motion", pn(*player), name(*card_id)),
+            // The planar die, which says so itself.
+            E::DiceRolled { count: 1, high: 0, .. } => String::new(),
             E::DiceRolled { player, count, high } => {
                 if *count == 1 {
                     format!("{} rolled a {high}", pn(*player))

@@ -23,7 +23,7 @@ use crabomination::variant::Variant;
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
-use crate::online::Dial;
+use crate::online::{Dial, Reach, Router};
 use crate::saved_decks::{SavedDeck, suggested_name};
 use crate::systems::draft::draft_is_online;
 use crate::systems::match_history::PlayedDeck;
@@ -115,8 +115,9 @@ struct Visit {
 struct Invite {
     code: String,
     text: String,
-    /// Only sure to work on this network.
-    local: bool,
+    reach: Reach,
+    /// How it went with the router by then.
+    router: Option<Router>,
 }
 
 /// On the way to what the player came for.
@@ -494,12 +495,13 @@ fn find_invite(
     hosting: Res<crate::online::Hosting>,
 ) {
     let (Some((info, _)), Some(server)) = (&lobby.joined, &resume.server_addr) else { return };
-    if info.code.is_empty() || visit.invite.as_ref().is_some_and(|i| i.code == info.code) {
+    let router = hosting.router();
+    if info.code.is_empty() || visit.invite.as_ref().is_some_and(|i| i.code == info.code && i.router == router) {
         return;
     }
-    let (text, local) = crate::online::invite_to(server, &info.code, &hosting);
+    let (text, reach) = crate::online::invite_to(server, &info.code, router.as_ref());
     eprintln!("lobby: invite others with {text}");
-    visit.invite = Some(Invite { code: info.code.clone(), text, local });
+    visit.invite = Some(Invite { code: info.code.clone(), text, reach, router });
 }
 
 /// Bring the cube that is picked to the table we host, when that is a Cube game

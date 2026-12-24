@@ -1677,6 +1677,9 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::SpellCountered { player, .. }
         | GameEvent::CoinFlipLost { player }
         | GameEvent::DiceRolled { player, .. }
+        | GameEvent::PlanarDieRolled { player, .. }
+        | GameEvent::Planeswalked { player, .. }
+        | GameEvent::SchemeSetInMotion { player, .. }
         | GameEvent::DieResult { player, .. }
         | GameEvent::RolledToVisitAttractions { player, .. }
         | GameEvent::RolledNaturalMax { player }
@@ -1856,6 +1859,9 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         | GameEvent::ClashWon { player }
         | GameEvent::CoinFlipLost { player }
         | GameEvent::DiceRolled { player, .. }
+        | GameEvent::PlanarDieRolled { player, .. }
+        | GameEvent::Planeswalked { player, .. }
+        | GameEvent::SchemeSetInMotion { player, .. }
         | GameEvent::DieResult { player, .. }
         | GameEvent::RolledToVisitAttractions { player, .. }
         | GameEvent::RolledNaturalMax { player }
@@ -2250,6 +2256,9 @@ mod tests {
             E::DungeonCompleted { player: 0 },
             E::CoinFlipLost { player: 0 },
             E::DiceRolled { player: 0, count: 1, high: 6 },
+            E::PlanarDieRolled { player: 0, face: crate::game::types::PlanarFace::Chaos },
+            E::Planeswalked { player: 0, card_id: c },
+            E::SchemeSetInMotion { player: 0, card_id: c },
             E::DieResult { player: 0, result: 6 },
             E::RolledNaturalMax { player: 0 },
             E::CreatureDied { card_id: c },

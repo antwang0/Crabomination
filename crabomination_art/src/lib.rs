@@ -56,6 +56,11 @@ use std::time::Duration;
 use crabomination_base::card::CardDefinition;
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod choose;
+#[cfg(target_arch = "wasm32")]
+#[path = "choose_browser.rs"]
+pub mod choose;
+#[cfg(not(target_arch = "wasm32"))]
 mod embedded_assets;
 mod synthesized_cards;
 
@@ -496,7 +501,11 @@ fn fetch_one(
     manifest: &std::sync::Mutex<()>,
 ) -> bool {
     let path = cards_dir.join(spec.filename());
-    match download_card_image(spec, bulk) {
+    let image = match choose::fetch_chosen(cards_dir, spec) {
+        Some(bytes) => Ok((bytes, None)),
+        None => download_card_image(spec, bulk),
+    };
+    match image {
         Ok((bytes, face)) => match write_whole(&path, &bytes) {
             Ok(()) => {
                 if let (Some(face), CardImage::Token { name }) = (&face, spec) {
@@ -870,6 +879,14 @@ impl Images {
 struct Printing {
     name: String,
     layout: String,
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    set_name: String,
+    #[serde(default)]
+    collector_number: String,
+    #[serde(default)]
+    released_at: String,
     image_uris: Option<ImageUris>,
     #[serde(default)]
     card_faces: Vec<PrintedFace>,
@@ -932,6 +949,12 @@ impl Printing {
             || self.flavor_name.is_some()
             || !matches!(self.border_color.as_str(), "black" | "white")
             || self.frame_effects.iter().any(|e| SHOWY.contains(&e.as_str()))
+    }
+
+    /// Its picture, as large as a row of them needs.
+    fn small(&self) -> Option<String> {
+        let uris = self.image_uris.as_ref().or_else(|| self.card_faces.first()?.image_uris.as_ref())?;
+        uris.normal.clone().or_else(|| uris.large.clone())
     }
 
     fn images(self) -> Images {
@@ -1022,8 +1045,8 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
     };
     if images.crossover {
         // It is still the card if there is no other after all.
-        images = match printings(&format!("!\"{name}\"")) {
-            Ok(all) => own_printing(all, name).map(Printing::images).filter(|own| own.url(spec).is_some()).unwrap_or(images),
+        images = match printings(&format!("!\"{name}\""), 1) {
+            Ok(all) => own_printing(all.data, name).map(Printing::images).filter(|own| own.url(spec).is_some()).unwrap_or(images),
             Err(LookupError::NotFound | LookupError::Unavailable) => images,
             Err(e) => return Err(e),
         };
@@ -1032,18 +1055,22 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
     Ok((as_jpeg(scryfall_get_bytes(url)?).map_err(LookupError::Other)?, None))
 }
 
-/// The printings that Scryfall finds for `query`, the newest first: 175 at
-/// most.
+/// A page of what a search finds: 175 at most.
 #[cfg(not(target_arch = "wasm32"))]
-fn printings(query: &str) -> Result<Vec<Printing>, LookupError> {
-    #[derive(serde::Deserialize)]
-    struct Found {
-        data: Vec<Printing>,
-    }
-    let url = format!("https://api.scryfall.com/cards/search?unique=prints&order=released&q={}", urlenccode(query));
-    let found: Found =
-        serde_json::from_slice(&scryfall_get_bytes(&url)?).map_err(|e| LookupError::Other(e.to_string()))?;
-    Ok(found.data)
+#[derive(serde::Deserialize)]
+struct FoundPrintings {
+    data: Vec<Printing>,
+    #[serde(default)]
+    has_more: bool,
+}
+
+/// The printings that Scryfall finds for `query`, the newest first, by the
+/// page.
+#[cfg(not(target_arch = "wasm32"))]
+fn printings(query: &str, page: usize) -> Result<FoundPrintings, LookupError> {
+    let query = urlenccode(query);
+    let url = format!("https://api.scryfall.com/cards/search?unique=prints&order=released&page={page}&q={query}");
+    serde_json::from_slice(&scryfall_get_bytes(&url)?).map_err(|e| LookupError::Other(e.to_string()))
 }
 
 /// Which of the printings of `name`, the newest first, to show: the newest
@@ -1075,7 +1102,7 @@ fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
 ///    download the actual image bytes.
 #[cfg(not(target_arch = "wasm32"))]
 fn download_token_image(token_name: &str) -> Result<(Vec<u8>, TokenArtFace), LookupError> {
-    let token = token_printing(printings(&format!("is:token !\"{token_name}\""))?, token_name).ok_or(LookupError::Unavailable)?;
+    let token = token_printing(printings(&format!("is:token !\"{token_name}\""), 1)?.data, token_name).ok_or(LookupError::Unavailable)?;
     let face = TokenArtFace {
         colors: token.colors.concat(),
         power: token.power.clone(),

@@ -255,6 +255,7 @@ mod tests {
                 in_your_range: true,
                 commander_damage_taken: vec![],
                 team: 0,
+                emperor: false,
                 dungeon: None,
                 dungeons_completed: 0,
                 coven_active: false,

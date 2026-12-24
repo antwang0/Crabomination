@@ -19,7 +19,7 @@ use crate::menu::{AppState, MatchFormat, MenuFields, packs_of};
 use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
 use crate::systems::reactions::{Muted, mute_label};
 use crate::systems::scroll::KeepEnd;
-use crate::online::Hosting;
+use crate::online::{Hosting, Reach, Router};
 use crate::theme::{self, UiFonts};
 use crate::ui_kit::{self as ui, Look, TextField, body, button, column, note, panel, row, text, with_node};
 
@@ -898,7 +898,14 @@ fn bot_seat(
 fn invite_box(p: &mut ChildSpawnerCommands, f: &UiFonts, code: &str, invite: &super::Invite, copied: bool) {
     // Big enough to read out.
     p.spawn(text(f, invite.text.clone(), 21.0, theme::TEXT_PRIMARY));
-    let reach = if invite.local { "It works on your network." } else { "It works for anyone who can reach this server." };
+    let reach = match &invite.reach {
+        // The menus of those on the network list it.
+        Reach::Anyone if matches!(invite.router, Some(Router::Open(_))) => "It works over the internet.".to_string(),
+        Reach::Anyone => "It works for anyone who can reach this server.".to_string(),
+        Reach::Network => "It works on your network.".to_string(),
+        Reach::Asking => "It works on your network. Asking your router to let others in…".to_string(),
+        Reach::Refused(why) => format!("It works on your network only. {why}."),
+    };
     p.spawn(note(f, format!("{reach} Players already on this server only need the code {code}.")));
     button(p, f, if copied { "Copied" } else { "Copy Invite" }, Look::Primary, Act::CopyInvite);
 }

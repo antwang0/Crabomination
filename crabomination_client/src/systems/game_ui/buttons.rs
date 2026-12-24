@@ -362,18 +362,45 @@ pub fn handle_export_keypress(
 
 // ── Planar die ───────────────────────────────────────────────────────────────
 
-/// CR 901.9 — pressing `P` (`Action::PlanarDie`) rolls the planar die in a Planechase game. The
-/// action is a special action, so it needs no target UI; the HUD's planar chip
-/// shows the roll's current {N} cost, and the key is inert when the engine
-/// wouldn't accept the roll.
+/// Rolls the planar die, and says for how much. There while it may be rolled.
+#[derive(Component)]
+pub struct RollButton;
+#[derive(Component)]
+pub struct RollLabel;
+
+pub fn update_roll_button(
+    view: Res<CurrentView>,
+    binds: Res<crate::keybinds::Keybinds>,
+    mut buttons: Query<&mut Node, With<RollButton>>,
+    mut labels: Query<&mut crate::mana_text::ManaText, With<RollLabel>>,
+) {
+    let cost = view.0.as_ref().and_then(|cv| cv.planar.as_ref()).filter(|p| p.can_roll).map(|p| p.roll_cost);
+    for mut node in &mut buttons {
+        crate::ui_kit::show(&mut node, cost.is_some());
+    }
+    let Some(cost) = cost else { return };
+    let key = binds.label(crate::keybinds::Action::PlanarDie);
+    let label = if cost == 0 { format!("Roll Planar Die ({key})") } else { format!("Roll Planar Die ({key}) {{{cost}}}") };
+    for mut text in &mut labels {
+        if text.text() != label {
+            text.set(&label);
+        }
+    }
+}
+
+/// CR 901.9 — the button or `P` (`Action::PlanarDie`) rolls the planar die in a
+/// Planechase game. A special action, so it needs no target UI; the key is
+/// inert when the engine wouldn't accept the roll.
 pub fn handle_planar_die_keypress(
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
+    pressed: Query<&Interaction, (Changed<Interaction>, With<RollButton>)>,
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
     text_input: crate::systems::input_guard::TextInputGuard,
 ) {
-    if text_input.typing() || !binds.just_pressed(&keyboard, crate::keybinds::Action::PlanarDie) {
+    let key = !text_input.typing() && binds.just_pressed(&keyboard, crate::keybinds::Action::PlanarDie);
+    if !key && !pressed.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
     let Some(outbox) = &outbox else { return };

@@ -104,7 +104,7 @@ fn one_of_each(cards: &Cards, worth: impl Fn(&CardDefinition) -> Option<f32>) ->
 }
 
 /// Whether a deck runs on `card`: it leaves its Moxen in.
-fn makes_mana(card: &CardDefinition) -> bool {
+pub(crate) fn makes_mana(card: &CardDefinition) -> bool {
     let adds = |effect: &Effect| effect.any_nested(&|e| matches!(e, Effect::AddMana { .. }));
     adds(&card.effect) || card.activated_abilities.iter().any(|a| adds(&a.effect))
 }

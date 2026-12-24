@@ -186,8 +186,7 @@ pub(super) enum StatChipKind {
     /// CR 506.2 / 509.1b — "no more than N creatures can attack/block each
     /// combat" (Silent Arbiter).
     CombatCap,
-    /// CR 901 — the Planechase planar die: the face-up plane and what the next
-    /// roll would cost.
+    /// CR 901 / 904 — the plane that a Planechase game is on, or a scheme.
     Planar,
     TopCard,
     RevealedHand,
@@ -250,7 +249,7 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
     use StatChipKind as K;
     Some(match kind {
         K::Name => return None,
-        K::Team => "This player's team",
+        K::Team => "Whose side this player is on. Emperor: their team is out when they are. Archenemy: alone against all the others, who share their life",
         K::PlayOrder => "On the play: took the game's first turn, without its draw. On the draw: went after",
         K::Priority => "The game is waiting for this player to act or pass",
         K::WinChance => "The value net's estimate of your chance to win (Settings: Win-chance meter)",
@@ -280,7 +279,7 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::NoLifegain => "This player can't gain life",
         K::Fog => "Combat damage is prevented this turn",
         K::CombatCap => "A limit on how many creatures can attack or block each combat",
-        K::Planar => "Planechase: the face-up plane and what the next planar die roll costs",
+        K::Planar => "Archenemy: one is set in motion each turn",
         K::TopCard => "The top card of this library is revealed",
         K::RevealedHand => "This player's hand is revealed",
         K::Controlled => "Another player controls this player's turn",
@@ -630,6 +629,25 @@ pub(super) fn spawn_stat_chip(
                 chip.spawn((Text::new(text), ui_fonts.tf(12.0), TextColor(fg), Pickable::IGNORE));
             }
         });
+}
+
+/// A chip that names a card, which shows it on hover: a plane or a scheme has
+/// rules of its own, and lies nowhere on the table.
+fn spawn_card_chip(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, kind: StatChipKind, text: String, card: &str) {
+    let (bg, fg) = stat_chip_style(kind);
+    parent
+        .spawn((
+            crate::ui_button::Button,
+            Node {
+                padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(Val::Px(3.0)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            crate::systems::ui_card_hover::UiCardHover::card(card, None),
+        ))
+        .with_child((Text::new(text), ui_fonts.tf(12.0), TextColor(fg), Pickable::IGNORE));
 }
 
 // ── Avatar + prominent life ───────────────────────────────────────────────────
@@ -1517,18 +1535,23 @@ pub fn update_player_stats_chips(
                 spawn_stat_chip(row, &ui_fonts, StatChipKind::CombatCap, label);
             }
         }
-        // CR 901 — the Planechase state, on the viewer's own row: which plane
-        // is out and what the next planar-die roll would cost them.
+        // CR 901 — which plane the game is on, on the viewer's own row. The
+        // die has a button of its own ([`super::buttons::RollButton`]).
         if p.seat == cv.your_seat
             && let Some(planar) = &cv.planar
         {
-            let plane = planar.face_up.first().map(String::as_str).unwrap_or("no plane");
-            let label = if planar.can_roll {
-                format!("🎲 {plane} · roll {{{}}}", planar.roll_cost)
-            } else {
-                format!("🎲 {plane}")
-            };
-            spawn_stat_chip(row, &ui_fonts, StatChipKind::Planar, label);
+            for plane in &planar.face_up {
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("🎲 {plane}"), plane);
+            }
+        }
+        // CR 904 — the archenemy's face-up schemes: the ongoing ones and the
+        // last one set in motion.
+        if let Some(them) = cv.archenemy.as_ref().filter(|them| them.seat == p.seat) {
+            for scheme in &them.schemes {
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("★ {scheme}"), scheme);
+            }
+            let left = crate::ui_kit::count(them.deck_size, "scheme");
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Planar, format!("{left} left"));
         }
         // CR 508.1 / 509.1d — a turn-scoped symmetric combat toll; surface it
         // once, on the active player's row, so neither seat plans a
