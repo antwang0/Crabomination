@@ -12733,3 +12733,16 @@ scored bot and so is the check, so this flatters it. `+pf:team` on the client's 
 changed. On the scored bot, where it is reached (exploratory, 24 FRA decks, 2,400 pairs a seed): seeds 6723 / 6735 / 6741 won 20 / 0 / 7
 pairs and lost 35 / 0 / 15, 49.7 +- 0.3 and 49.8 +- 0.2. **The team boost after blocks stays off:** one combat reads better with it, but
 the card is worth more held, or in its counter mode. `TEAM_TRICK` is not to be adopted without a price on the card.
+
+**x78: the duel fixes help in Commander (12-24).** One seat of the table with the fixes, the others on `dflt`, four new decks a deal:
+
+| hero | seats | games | share of what is due |
+|---|---|---|---|
+| `dflt+pf:adopted` | 4 | 4,000 | 0.99x [0.98, 1.01] |
+| `fra-fixes+pf:adopted` | 4 | 4,000 | 1.09x [1.05, 1.13] |
+| `fra-fixes` | 4 | 4,000 | 1.10x [1.05, 1.14] |
+| **`fra-fixes`, gate** | 4 | 12,000 | **1.08x [1.06, 1.11]** |
+| **`fra-fixes`, gate** | 6 | 6,000 | **1.06x [1.01, 1.10]** |
+
+**PROPOSED**, by the rule: every pod seat on `with_fra_fixes`. It changes what "Medium" is in a pod, the lobby's pod bots and the Commander
+goldens, so it is the user's call. The play fixes do nothing in a pod: most of them return at more than two players.
