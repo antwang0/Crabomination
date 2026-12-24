@@ -1,12 +1,13 @@
 //! Bring your own deck to a local match, and say in full why one can't play.
 //!
-//! The menu's decklist buttons: "From File" reads the file named in its Deck
-//! file field; "From Clipboard" reads the clipboard, so a list copied off Moxfield,
+//! The menu's decklist buttons: "Open File" reads the file named in the field
+//! beside it; "Paste a Decklist" reads the clipboard, so a list copied off Moxfield,
 //! Archidekt or an Arena export needs no file. Either way the deck has to be
 //! all catalog cards and legal for the menu's format ([`import_deck`]). When
 //! it isn't, the status line says so in brief and the import report lists
 //! every problem — each unknown card with the names it probably meant — with
-//! a button that copies the list. The status line used to name four unknown
+//! a button that copies the list, and one that opens the deck in the deck
+//! builder to put it right. The status line used to name four unknown
 //! cards and stop, so a list with forty had to be fixed four at a time.
 //! A list that imports is kept for next time ([`crate::saved_decks`]).
 
@@ -14,6 +15,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
+use crate::deck_builder::ToBuild;
 use crate::menu::{
     AppState, ImportedDeck, MatchFormat, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode,
 };
@@ -64,20 +66,25 @@ pub(crate) fn import_deck(text: &str, format: MatchFormat) -> Result<ImportedDec
         // CR 903 — the commander section, pair, identity and 100-card
         // singleton rules, all checked by the engine.
         return match parsed.commander_list() {
-            Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders }),
+            Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders, side: Vec::new() }),
             Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
         };
     }
-    let rules = match format {
-        MatchFormat::Modern => crabomination::format::Format::Modern,
-        MatchFormat::Commander => crabomination::format::Format::Commander,
-        // Cube / SoS pools and sealed lists play limited-style 40-card rules.
-        MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => crabomination::format::Format::Draft,
-    };
     let main: Vec<_> = parsed.main.iter().map(|f| f()).collect();
-    match crabomination::format::validate_deck(&main, rules) {
-        Ok(()) => Ok(ImportedDeck { main: parsed.main, commanders: Vec::new() }),
+    match crabomination::format::validate_deck(&main, rules(format)) {
+        Ok(()) => Ok(ImportedDeck { main: parsed.main, commanders: Vec::new(), side: parsed.sideboard }),
         Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
+    }
+}
+
+/// The deck-building rules `format` goes by.
+pub(crate) fn rules(format: MatchFormat) -> crabomination::format::Format {
+    use crabomination::format::Format;
+    match format {
+        MatchFormat::Modern => Format::Modern,
+        MatchFormat::Commander => Format::Commander,
+        // Cube / SoS pools and sealed lists play limited-style 40-card rules.
+        MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => Format::Draft,
     }
 }
 
@@ -85,18 +92,26 @@ fn illegal(format: MatchFormat) -> String {
     format!("It isn't a legal {} deck:", format.label())
 }
 
-/// Decklist "From File" — reads the decklist file named in the Deck file
-/// field and starts a local-bot match with it.
+/// "Open File" — reads the decklist file named in the field beside it and
+/// starts a local-bot match with it.
 #[derive(Component)]
 pub(crate) struct ImportDeckButton;
 
-/// Decklist "From Clipboard" — the same, reading the clipboard.
+/// "Paste a Decklist" — the same, reading the clipboard.
 #[derive(Component)]
 pub(crate) struct PasteDeckButton;
 
-/// The import report on screen, if any.
+/// The import report on screen, if any, and the deck it is about.
 #[derive(Resource, Default)]
-pub(crate) struct ImportReport(pub(crate) Option<ImportProblems>);
+pub(crate) struct ImportReport(Option<(ImportProblems, ToBuild)>);
+
+impl ImportReport {
+    /// Show what is wrong with `deck`, if there is more to it than the status
+    /// line says.
+    pub(crate) fn show(&mut self, problems: ImportProblems, deck: ToBuild) {
+        self.0 = (!problems.lines.is_empty()).then_some((problems, deck));
+    }
+}
 
 #[derive(Component)]
 pub(crate) struct ImportReportRoot;
@@ -109,6 +124,29 @@ pub(crate) struct CopyReportText;
 
 #[derive(Component)]
 pub(crate) struct CloseReportButton;
+
+/// Opens the deck in the deck builder.
+#[derive(Component)]
+pub(crate) struct FixDeckButton;
+
+/// The decklist in the file at `path`, or why there isn't one.
+pub(crate) fn read_deck_file(path: &str) -> Result<String, String> {
+    use std::io::ErrorKind;
+    if path.is_empty() {
+        return Err("Name the file your decklist is in.".into());
+    }
+    let path = crate::menu::resolve_deck_path(path.into());
+    let path = &*path.to_string_lossy();
+    std::fs::read_to_string(path).map_err(|e| match e.kind() {
+        // A bare name is looked for wherever the game was started from.
+        ErrorKind::NotFound => {
+            let full = std::path::absolute(path).unwrap_or_else(|_| path.into());
+            format!("There's no file at {}.", full.display())
+        }
+        ErrorKind::InvalidData => format!("{path} isn't a text file."),
+        _ => format!("Can't read {path}: {e}."),
+    })
+}
 
 /// Read the deck a button asks for and start the match, or report why not.
 #[allow(clippy::too_many_arguments)]
@@ -126,12 +164,11 @@ pub(crate) fn handle_import_buttons(
     let mut file = None;
     let text = if import_q.iter().any(|i| *i == Interaction::Pressed) {
         let path = fields.deck_path.trim();
-        let resolved = crate::menu::resolve_deck_path(std::path::PathBuf::from(path));
-        file = Some(resolved.clone());
-        match std::fs::read_to_string(&resolved) {
+        file = Some(std::path::PathBuf::from(path));
+        match read_deck_file(path) {
             Ok(text) => text,
-            Err(e) => {
-                status.0 = format!("Can't read {path}: {e}");
+            Err(why) => {
+                status.0 = why;
                 return;
             }
         }
@@ -161,7 +198,8 @@ pub(crate) fn handle_import_buttons(
         }
         Err(problems) => {
             status.0 = problems.summary.clone();
-            report.0 = (!problems.lines.is_empty()).then_some(problems);
+            let name = file.as_deref().map(|f| crate::saved_decks::suggested_name(&text, Some(f)));
+            report.show(problems, ToBuild::List { name, text });
         }
     }
 }
@@ -179,8 +217,8 @@ pub(crate) fn sync_import_report(
     for e in &roots {
         commands.entity(e).despawn();
     }
-    if let Some(problems) = report.0.as_ref() {
-        spawn_report(&mut commands, &|size| ui_fonts.tf(size), problems);
+    if let Some((problems, _)) = report.0.as_ref() {
+        spawn_report(&mut commands, &ui_fonts, problems);
     }
 }
 
@@ -189,7 +227,8 @@ pub(crate) fn close_import_report(mut report: ResMut<ImportReport>) {
     report.0 = None;
 }
 
-fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems: &ImportProblems) {
+fn spawn_report(commands: &mut Commands, ui_fonts: &UiFonts, problems: &ImportProblems) {
+    let tf = &|size: f32| ui_fonts.tf(size);
     commands
         .spawn((
             Node {
@@ -220,8 +259,8 @@ fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems
                 BorderColor::all(theme::ACCENT_ORANGE),
             ))
             .with_children(|p| {
-                p.spawn((Text::new("This deck can't be played"), tf(22.0), TextColor(theme::ACCENT_ORANGE)));
-                p.spawn((Text::new(problems.heading.clone()), tf(14.0), TextColor(theme::TEXT_BODY)));
+                p.spawn((Text::new("This deck can't be played"), ui_fonts.title(22.0), TextColor(theme::ACCENT_ORANGE)));
+                p.spawn((Text::new(problems.heading.clone()), tf(14.0), TextColor(theme::text_body())));
                 p.spawn((
                     Node {
                         flex_direction: FlexDirection::Column,
@@ -252,14 +291,15 @@ fn spawn_report(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, problems
                 })
                 .with_children(|row| {
                     row.spawn((
-                        Text::new("Fix the list and import it again · Esc closes"),
-                        tf(11.0),
-                        TextColor(theme::TEXT_MUTED),
+                        Text::new("Esc closes"),
+                        tf(12.0),
+                        TextColor(theme::text_muted()),
                     ));
                     row.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(8.0), ..default() })
                         .with_children(|buttons| {
                             report_button(buttons, tf, "Copy list", BUTTON_NEUTRAL_BG, CopyReportButton, Some(CopyReportText));
-                            report_button(buttons, tf, "Close", BUTTON_INFO_BG, CloseReportButton, None::<CopyReportText>);
+                            report_button(buttons, tf, "Close", BUTTON_NEUTRAL_BG, CloseReportButton, None::<CopyReportText>);
+                            report_button(buttons, tf, "Fix It in the Deck Builder", BUTTON_INFO_BG, FixDeckButton, None::<CopyReportText>);
                         });
                 });
             });
@@ -295,17 +335,26 @@ fn report_button<M: Component, T: Component>(
 }
 
 /// Copy puts the list on the clipboard (heading first, one problem a line);
-/// Close or Esc dismisses the report.
+/// Close or Esc dismisses the report, and the other goes to the deck builder.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_import_report(
     mut report: ResMut<ImportReport>,
+    mut build: ResMut<ToBuild>,
+    mut next_state: ResMut<NextState<AppState>>,
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
     mut keys: MessageReader<KeyboardInput>,
     copy_q: Query<&Interaction, (Changed<Interaction>, With<CopyReportButton>)>,
     close_q: Query<&Interaction, (Changed<Interaction>, With<CloseReportButton>)>,
+    fix_q: Query<&Interaction, (Changed<Interaction>, With<FixDeckButton>)>,
     mut copy_text: Query<&mut Text, With<CopyReportText>>,
 ) {
     let esc = keys.read().any(|k| k.state.is_pressed() && k.logical_key == Key::Escape);
-    let Some(problems) = report.0.as_ref() else { return };
+    let Some((problems, deck)) = report.0.as_ref() else { return };
+    if fix_q.iter().any(|i| *i == Interaction::Pressed) {
+        *build = deck.clone();
+        next_state.set(AppState::DeckBuilder);
+        return;
+    }
     if copy_q.iter().any(|i| *i == Interaction::Pressed) {
         let body = std::iter::once(problems.heading.as_str())
             .chain(problems.lines.iter().map(String::as_str))
@@ -324,6 +373,16 @@ pub(crate) fn handle_import_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "No such file or directory (os error 2)" doesn't say where the game
+    /// looked.
+    #[test]
+    fn a_missing_deck_file_says_where_it_was_looked_for() {
+        let why = read_deck_file("no-such-deck.txt").unwrap_err();
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(why, format!("There's no file at {}.", here.join("no-such-deck.txt").display()));
+        assert!(read_deck_file("").is_err());
+    }
 
     /// Every unknown card is listed, each with what it probably meant — not
     /// the first four and "+N more".

@@ -158,6 +158,8 @@ mod land_mana_swap;
 mod filter_reads;
 mod same_defender;
 mod source_scoped_effects;
+mod spoken_for;
+mod surplus_discard;
 mod leave_registries;
 mod blight_cost;
 mod object_locks;
@@ -303,9 +305,13 @@ mod attached_rename;
 mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
 mod library_top_alt;
+mod live_mana;
+/// What a seat could really pay toward an amount asked as something resolves.
+mod most_payable;
 mod live_pt;
 mod pt_sources;
 pub use pt_sources::PtShare;
+mod off_board_pt;
 mod odd_costs;
 mod offspring;
 mod stickers;
@@ -1736,6 +1742,10 @@ pub struct TurnRegistries {
     /// their own controller instead (Goblin Psychopath). Cleared at cleanup.
     #[serde(default)]
     pub next_combat_damage_to_controller: Vec<CardId>,
+    /// Creatures whose damage can't be prevented or redirected
+    /// (`Effect::DamageToStands`).
+    #[serde(default)]
+    pub standing_damage: Vec<CardId>,
     /// CR 614 — "the next time this would deal combat damage to an opponent
     /// this turn, it deals that damage to [creature] instead" (Soltari
     /// Guerrillas). Consumed on the first unblocked hit; cleared at cleanup.
@@ -2668,6 +2678,30 @@ pub struct ResolutionScratch {
     /// written only inside one.
     #[serde(skip)]
     pub(crate) exile_batch: Option<Vec<CardInstance>>,
+    /// CR 603.10a — "triggers an additional time" permanents that died in this
+    /// step (snapshots): they still count for what died with them
+    /// (`simultaneous_deaths.rs`). Written only as one dies.
+    #[serde(skip)]
+    pub(crate) departed_doublers: Vec<CardInstance>,
+    /// A run of damage steps is being dealt: no sweep yet (`damage_run.rs`).
+    #[serde(skip)]
+    pub(crate) damage_run: bool,
+    /// The permanents one effect destroys, none indestructible as it began.
+    #[serde(skip)]
+    pub(crate) doomed: Vec<CardId>,
+    /// Several permanents are dying as one event (`death_governors_last` ..
+    /// `close_death_group`), and what waits for the last of them: their own dies
+    /// triggers, and Ravenous Slime's counters.
+    #[serde(skip)]
+    pub(crate) death_group_open: bool,
+    /// Last known information of permanents leaving as one event, taken before
+    /// the first of them left (`open_leave_group`); read by `lki_clone`.
+    #[serde(skip)]
+    pub(crate) group_lki: Vec<CardInstance>,
+    #[serde(skip)]
+    pub(crate) held_death_triggers: Vec<PendingTriggerPush>,
+    #[serde(skip)]
+    pub(crate) held_death_growth: Vec<(CardId, u32)>,
     /// Cards surveils left on top within the current resolution
     /// (`Value::SurveilKeptOnTopThisEffect`). Here rather than on
     /// `GameState`, whose size is capped (`cow::tests::game_state_stays_small`);
@@ -7387,11 +7421,7 @@ impl GameState {
         // CR 614 — Bloodletter of Aclazotz: an opponent losing life during the
         // Bloodletter controller's turn loses twice that much instead. Applied
         // after the cannot-lose drop so a locked player still loses nothing.
-        let delta = if delta < 0 && self.life_loss_doubled_now(seat) {
-            delta.saturating_mul(2)
-        } else {
-            delta
-        };
+        let delta = if delta < 0 { delta.saturating_mul(self.life_loss_doublings_now(seat)) } else { delta };
         let delta = if delta < 0 { delta.saturating_mul(self.life_loss_multiplier_now(seat)) } else { delta };
         // CR 614 — Enduring Angel replaces a reduction to 0 or less.
         let delta = if delta < 0 && self.battlefield.has_life_static() {
@@ -7958,6 +7988,14 @@ impl GameState {
         self.starting_player = seat;
         self.priority.player_with_priority = seat;
         self.skip_first_draw = self.starting_side_skips_first_draw();
+    }
+
+    /// CR 103.1 — a random seat takes the first turn: the winner of the die
+    /// roll, going first. As [`Self::set_starting_player`].
+    pub fn roll_for_first_turn(&mut self) {
+        use rand::RngExt;
+        let seat = self.rng.draw().random_range(0..self.players.len());
+        self.set_starting_player(seat);
     }
 
     /// CR 315.5a — "You are the starting player" (Power Play). Call before
@@ -11113,10 +11151,19 @@ impl GameState {
         if tax == 0 {
             return true;
         }
-        if self.players[seat].mana_pool.total() < tax {
+        // A special action, taken any time the player has priority (its ruling):
+        // a pod seat's search is the player saying they paid in time.
+        let paid = if self.commander_game() {
+            self.try_pay_with_auto_tap_queued(seat, &crate::mana::cost(&[crate::mana::generic(tax)])).is_ok()
+        } else {
+            self.players[seat].mana_pool.total() >= tax && {
+                self.players[seat].mana_pool.spend_generic(tax);
+                true
+            }
+        };
+        if !paid {
             return false;
         }
-        self.players[seat].mana_pool.spend_generic(tax);
         self.search_tax_paid_this_turn.push(seat);
         true
     }
@@ -11267,7 +11314,7 @@ impl GameState {
     /// them).
     pub(crate) fn graveyard_library_locked(&self) -> bool {
         use crate::effect::StaticEffect;
-        self.battlefield.iter().any(|c| {
+        self.settled_permanents().any(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::GraveyardLibraryLockdown))
@@ -11277,7 +11324,7 @@ impl GameState {
     /// Weathered Runestone — the nonland-permanent Cage.
     pub(crate) fn nonland_graveyard_library_locked(&self) -> bool {
         use crate::effect::StaticEffect;
-        self.battlefield.iter().any(|c| {
+        self.settled_permanents().any(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::NonlandPermanentGraveyardLibraryLockdown))
@@ -11289,7 +11336,7 @@ impl GameState {
     pub(crate) fn graveyard_locked(&self) -> bool {
         use crate::effect::StaticEffect;
         self.graveyard_library_locked()
-            || self.battlefield.iter().any(|c| {
+            || self.settled_permanents().any(|c| {
                 self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::GraveyardLockdown))
@@ -12306,25 +12353,26 @@ impl GameState {
         })
     }
 
-    /// CR 614 — True if `seat`'s life loss should be doubled right now: it's an
-    /// opponent of a player who controls an `OpponentLifeLossDoubledDuringYourTurn`
-    /// permanent and it's that controller's turn (Bloodletter of Aclazotz).
-    pub fn life_loss_doubled_now(&self, seat: usize) -> bool {
+    /// CR 614 / 616.1 — what Bloodletters of Aclazotz multiply `seat`'s life loss
+    /// by: two for each `OpponentLifeLossDoubledDuringYourTurn` permanent an
+    /// opponent of `seat` controls on their own turn.
+    pub fn life_loss_doublings_now(&self, seat: usize) -> i32 {
         use crate::effect::StaticEffect;
         // The controller test pins `src.controller` to the active seat, so the
         // team question has one answer for every permanent visited — hoisted, it is
         // asked once instead of once per own permanent (it was most of
         // `adjust_life`'s `same_team` calls on `cube`).
-        let active = self.active_player_idx;
-        if self.same_team(seat, active) {
-            return false;
+        if self.same_team(seat, self.active_player_idx) || !self.battlefield.has_life_static() {
+            return 1;
         }
-        self.battlefield.has_life_static() && self.battlefield.iter().any(|src| {
-            self.on_active_team(src.controller)
-                && self.live_statics(src).iter().any(|sa| {
-                    matches!(sa.effect, StaticEffect::OpponentLifeLossDoubledDuringYourTurn)
-                })
-        })
+        let n = self
+            .battlefield
+            .iter()
+            .filter(|src| self.on_active_team(src.controller))
+            .flat_map(|src| self.live_statics(src))
+            .filter(|sa| matches!(sa.effect, StaticEffect::OpponentLifeLossDoubledDuringYourTurn))
+            .count();
+        1 << n.min(16)
     }
 
     /// CR 119.8 — True if `seat` cannot lose life right now. Mirror of
@@ -18439,6 +18487,9 @@ impl GameState {
     /// so `power()` answers what the permanent was. `c` must be the battlefield
     /// instance. LKI only — nothing returns a snapshot to play.
     pub(crate) fn lki_clone(&self, c: &CardInstance) -> CardInstance {
+        if let Some(as_it_began) = self.scratch.group_lki.iter().find(|s| s.id == c.id) {
+            return as_it_began.clone();
+        }
         let mut snap = c.clone();
         // CR 113.10b / 603.10a — a stripped permanent looks back with no
         // printed triggers.
@@ -26657,6 +26708,8 @@ impl GameState {
                     // CR 603.2c — "attack a player": one fire per defender.
                     let defender = if per_defender {
                         match ev {
+                            // "A player mills one or more": one fire per player.
+                            GameEvent::CardMilled { player, .. } => Some(AttackTarget::Player(*player)),
                             GameEvent::AttackerDeclared(id) => {
                                 self.attacking.iter().find(|a| a.attacker == *id).map(|a| a.target)
                             }
@@ -27717,10 +27770,13 @@ impl GameState {
     /// How many times a dying permanent's own collected death trigger fires —
     /// `1` plus Katara-style ally doublers, plus Drivnod-style death doublers
     /// for a creature's death. Both death funnels read this one sum.
-    pub(crate) fn self_death_trigger_fires(&self, controller: usize, source: CardId, creature: bool) -> usize {
+    /// `source` is the dead `died`, or the Equipment whose "equipped creature
+    /// dies" it is.
+    pub(crate) fn self_death_trigger_fires(&self, controller: usize, source: CardId, died: CardId, creature: bool) -> usize {
         1 + crate::game::actions::ally_trigger_extra_fires(self, controller, source)
             + if creature { self.death_trigger_extra_fires(controller, source) } else { 0 }
-            + self.leave_trigger_extra_fires(controller, source)
+            + self.leave_trigger_extra_fires(controller, died)
+            + self.departed_doubler_extra_fires(source, died, creature)
     }
 
     /// Gandalf the White — extra fires for a trigger of `controller`'s that
@@ -27792,6 +27848,32 @@ impl GameState {
             None
         };
         host.is_some_and(|h| self.attached_equipment_count(h) > 0) as usize
+    }
+
+    /// CR 603.2d — how many times one trigger of `source`'s, controlled by
+    /// `controller`, fires for whose it is ("a triggered ability of a [Wizard]
+    /// you control triggers an additional time"). Every push site that doesn't
+    /// go through `push_ordered_trigger_candidates` asks this or
+    /// [`Self::attack_caused_fires`].
+    pub(crate) fn trigger_fires(&self, controller: usize, source: CardId) -> usize {
+        1 + crate::game::actions::ally_trigger_extra_fires(self, controller, source) + self.source_trigger_extra_fires(source)
+    }
+
+    /// `triggers` with each repeated as often as it fires, by the (controller,
+    /// source) `of` names.
+    pub(crate) fn repeat_fires<T: Clone>(&self, triggers: Vec<T>, of: impl Fn(&T) -> (usize, CardId)) -> Vec<T> {
+        let mut out = Vec::with_capacity(triggers.len());
+        for t in triggers {
+            let (controller, source) = of(&t);
+            out.extend(std::iter::repeat_n(t, self.trigger_fires(controller, source)));
+        }
+        out
+    }
+
+    /// [`Self::trigger_fires`] for a trigger a creature attacking caused (Isshin,
+    /// Windcrag Siege).
+    pub(crate) fn attack_caused_fires(&self, controller: usize, source: CardId) -> usize {
+        self.trigger_fires(controller, source) + self.attack_trigger_extra_fires(controller)
     }
 
     /// Count active Isshin-style attack-trigger doublers a player controls
@@ -28140,6 +28222,7 @@ impl GameState {
             && !self.died_card_snapshots.is_empty()
         {
             self.died_card_snapshots.clear();
+            clear_scratch!(self.departed_doublers);
         }
     }
 
@@ -33876,6 +33959,7 @@ impl GameState {
             && !card.definition.static_abilities.iter().any(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::SelfBasePtFromValue { .. })
             })
+            && self.off_board_pt_bonus(card) == 0
         {
             return None;
         }
@@ -36117,6 +36201,8 @@ fn static_effect_to_effects(
             | StaticEffect::GrantConvokeToSpells { .. }
             | StaticEffect::GrantAssistToSpells { .. }
             | StaticEffect::EquippedMustBeBlockedByIfAble { .. }
+            | StaticEffect::LuresOnly { .. }
+            | StaticEffect::OffBoardCreaturesGet { .. }
             | StaticEffect::GrantStaticAbility { .. }
             | StaticEffect::ControlEnchanted
             | StaticEffect::CreatureSpellsGainOffspring { .. }
@@ -36748,7 +36834,7 @@ fn static_effect_to_effects(
             | StaticEffect::ControllerCreaturesCombatDamageCantBePrevented
             // Frenzied Baloth — consulted in `apply_prevention_shields`; no layer.
             | StaticEffect::CombatDamageCantBePrevented
-            // Bloodletter — consulted in `adjust_life` via `life_loss_doubled_now`;
+            // Bloodletter — consulted in `adjust_life` via `life_loss_doublings_now`;
             // no layer effect.
             | StaticEffect::OpponentLifeLossDoubledDuringYourTurn
             // ManaProductionDoubled / Tripled — consulted at mana-ability
@@ -36777,6 +36863,7 @@ fn static_effect_to_effects(
             // `remove_from_battlefield_to_graveyard_raw`; no layer effect.
             | StaticEffect::DiesToLibraryTopInstead { .. }
             | StaticEffect::DiesToOwnersHandInstead { .. }
+            | StaticEffect::SelfDiesToHandLocked
             | StaticEffect::DiesToExileInstead { .. }
             | StaticEffect::SelfDiesToExileWithCounters { .. }
             // OpponentsCantCastChosenColor (Iona) — gated at the cast

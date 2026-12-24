@@ -196,11 +196,6 @@ fn run_leaf_pairs() {
     }
 }
 
-/// The client's FRA leaf (`crabomination_client`'s `FRA_NET`), the
-/// `--certain` default for `SLOT_FRA`.
-const FRA_LEAF: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
-nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
-
 /// `--certain [--cards plain|sos|fra|all]`: `blunder::certain_items` — boards
 /// whose result is forced for seat 0 (decking, lethal on board, poison) and
 /// open controls — read by the value nets raw (`CRAB_NET` in `SLOT_BEST`,
@@ -211,7 +206,7 @@ nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
 fn run_certain() {
     use crabomination::server::blunder::{Cards, certain_items};
     use crabomination::server::net_eval::{self, SLOT_BEST, SLOT_FRA, viewer_win_prob, win_prob};
-    let fra_path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| FRA_LEAF.to_string());
+    let fra_path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
     if let Err(e) = net_eval::load_slot(SLOT_FRA, std::path::Path::new(&fra_path)) {
         eprintln!("FRA net {fra_path}: {e}; the fra column is empty and FRA games read the champion");
     }

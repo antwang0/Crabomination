@@ -24,19 +24,25 @@ use bevy::{anti_alias::smaa::Smaa, prelude::*};
 mod audit;
 mod bot_runner;
 mod card;
+mod colors;
 mod config;
 mod debug_export;
+mod deck_builder;
 mod deck_import;
 mod deck_picker;
 mod game;
 mod keybinds;
 mod layout_harness;
+mod lesson;
 mod mana_text;
 mod menu;
 mod net_plugin;
+mod online;
 mod render_quality;
+mod replay;
 mod saved_decks;
 mod scryfall;
+mod series;
 mod storage;
 #[cfg(target_arch = "wasm32")]
 mod ws_client;
@@ -44,13 +50,14 @@ mod systems;
 mod text;
 mod theme;
 mod ui_button;
+mod ui_kit;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
 use net_plugin::SinglePlayerPlugin;
 
 use card::{
     init_shared_assets, CardHighlightAssets, CardMeshAssets, HandZoom,
-    CARD_HEIGHT, CARD_WIDTH, create_border_mesh, create_rounded_rect_mesh, BORDER_WIDTH, CORNER_RADIUS,
+    CARD_HEIGHT, CARD_WIDTH, create_rounded_rect_mesh, CORNER_RADIUS,
 };
 use render_quality::{ChangeQuality, RenderQuality};
 use config::GraphicsConfig;
@@ -171,10 +178,11 @@ fn main() {
     // Every game you play is kept, replayable action by action, under
     // `<config dir>/crabomination/games` (the newest 100, ~0.5 MB each):
     // attach one to a bug report and it replays exactly
-    // (`bot_ladder --replay`, `server::game_record`).
+    // (`bot_ladder --replay`, `server::game_record`). The client replays them
+    // too (`replay`).
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(dir) = dirs::config_dir() {
-        crabomination::server::game_record::record_games_in(dir.join("crabomination").join("games"), 100);
+    if let Some(dir) = storage::games() {
+        crabomination::server::game_record::record_games_in(dir, 100);
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -205,7 +213,7 @@ fn main() {
     }
 
     let gfx = cfg.graphics;
-    let gameplay = cfg.gameplay;
+    let mut gameplay = cfg.gameplay;
     // Whole-config resource for the persistence systems (settings writes
     // rewrite the file without losing other sections). Cloned before the
     // sections move into their own resources below.
@@ -230,6 +238,11 @@ fn main() {
     if let Some(percent) = harness.ui_size {
         cfg_store.0.graphics.ui_size = percent;
     }
+    // `--color-blind` and `--high-contrast` likewise.
+    gameplay.color_blind |= harness.color_blind;
+    gameplay.high_contrast |= harness.high_contrast;
+    // Before anything is drawn; from here `colors::apply_color_mode` has it.
+    colors::ColorMode::of(&gameplay).set();
     // `--window WxH` pins the size (and skips `maximize_window`) so the
     // layout harness can render one aspect ratio after another.
     let (cfg_window_w, cfg_window_h) = harness.window.unwrap_or((gfx.window_width, gfx.window_height));
@@ -285,6 +298,7 @@ fn main() {
                 // that the corner panels overlap and the hand clips.
                 .set(WindowPlugin {
                     primary_window: Some(Window {
+                        title: systems::attention::TITLE.into(),
                         mode: match cfg_window_mode {
                             config::WindowModeCfg::Windowed => bevy::window::WindowMode::Windowed,
                             config::WindowModeCfg::Borderless =>
@@ -325,10 +339,15 @@ fn main() {
         .add_plugins((
             SinglePlayerPlugin,
             MenuPlugin,
+            ui_kit::UiKitPlugin,
+            systems::attention::AttentionPlugin,
             theme::UiFontsPlugin,
+            colors::ColorsPlugin,
             ui_button::UiButtonPlugin,
             systems::scroll::ScrollPlugin,
             systems::draft::DraftPlugin,
+            deck_builder::DeckBuilderPlugin,
+            series::SeriesPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))
@@ -392,6 +411,8 @@ fn main() {
             systems::shadows::ShadowsPlugin,
             systems::AudioCuesPlugin,
             systems::gamepad::GamepadKeysPlugin,
+            replay::ReplayPlugin,
+            lesson::LessonPlugin,
         ))
         .init_resource::<layout_harness::ScreenshotClock>()
         .add_systems(
@@ -404,7 +425,12 @@ fn main() {
                 layout_harness::open_keymap_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::start_puzzle_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::start_draft_for_screenshot.run_if(in_state(AppState::Menu)),
-                layout_harness::import_for_screenshot.run_if(in_state(AppState::Menu)),
+                layout_harness::go_online_for_screenshot
+                    .after(layout_harness::open_deck_picker_for_screenshot)
+                    .run_if(in_state(AppState::Menu)),
+                (layout_harness::import_for_screenshot, layout_harness::open_deck_builder_for_screenshot)
+                    .after(layout_harness::open_deck_picker_for_screenshot)
+                    .run_if(in_state(AppState::Menu)),
                 layout_harness::capture_screenshot,
                 layout_harness::spawn_mana_gallery.run_if(in_state(AppState::InGame)),
                 layout_harness::hover_card_for_screenshot.run_if(in_state(AppState::InGame)),
@@ -435,7 +461,6 @@ fn main() {
         // tooltip closing), and before the UI lays the new rows out.
         .init_resource::<mana_text::PipImages>()
         .add_systems(PostUpdate, mana_text::sync_mana_text.before(bevy::ui::UiSystems::Prepare))
-        .add_systems(PostUpdate, keybinds::sync_key_hints.before(bevy::ui::UiSystems::Prepare))
         // A card focus dims fades its overlays with it, after their own
         // systems have painted them (`systems::focus`).
         .add_systems(PostUpdate, systems::focus::fade_card_overlays.before(bevy::ui::UiSystems::Prepare))
@@ -483,10 +508,13 @@ fn main() {
         .init_resource::<systems::keymap_panel::KeymapPanel>()
         .insert_resource(systems::match_history::MatchHistory::load())
         .init_resource::<systems::match_history::HistoryOpen>()
-        .init_resource::<systems::match_history::MatchFiled>()
         .add_systems(
             Update,
-            (systems::match_history::handle_history_open, systems::match_history::sync_history_panel)
+            (
+                systems::match_history::handle_history_open,
+                systems::match_history::watch_game,
+                systems::match_history::sync_history_panel,
+            )
                 .chain()
                 .run_if(in_state(AppState::Menu)),
         )
@@ -515,7 +543,7 @@ fn main() {
         // Audit-mode card picker.
         .add_systems(OnEnter(AppState::Audit), audit::spawn_audit_picker)
         .add_systems(OnExit(AppState::Audit), audit::despawn_audit_picker)
-        .add_systems(OnEnter(AppState::Menu), audit::clear_audit_target)
+        .add_systems(OnEnter(AppState::Menu), (audit::clear_audit_target, systems::game_over::forget_auto_rematch))
         .add_systems(
             Update,
             audit::handle_audit_picker.run_if(in_state(AppState::Audit)),
@@ -529,6 +557,8 @@ fn main() {
                 handle_audit_buttons,
                 handle_surrender_button,
                 crate::systems::game_ui::hide_actions_when_out,
+                crate::systems::watching::sync_watching,
+                crate::systems::watching::sync_watch_pace,
             )
                 .run_if(in_state(AppState::InGame)),
         )
@@ -556,9 +586,12 @@ fn main() {
         // act a frame late, or on a press that had already been handled.
         .add_systems(
             PreUpdate,
-            systems::esc::compute_esc_focus
-                .after(bevy::input::InputSystems)
-                .after(systems::gamepad::PadKeys),
+            (
+                systems::esc::compute_esc_focus
+                    .after(bevy::input::InputSystems)
+                    .after(systems::gamepad::PadKeys),
+                systems::reactions::hold_the_keys,
+            ),
         )
         // The pause menu sits at both ends of the precedence: it closes
         // ahead of everything, and opens only on a press no open surface
@@ -591,8 +624,7 @@ fn main() {
         // panicked). The Undo button and `Z` ask for one.
         .add_systems(
             PreUpdate,
-            (systems::takeback::apply_rewinds, systems::match_reset::drop_stale_pickers)
-                .chain()
+            systems::takeback::apply_rewinds
                 .after(crate::net_plugin::poll_net)
                 .run_if(in_state(AppState::InGame)),
         )
@@ -605,6 +637,8 @@ fn main() {
                 systems::takeback::handle_undo_history_rows,
                 systems::takeback::sync_asked_banner,
                 systems::takeback::answer_take_backs,
+                systems::stand_in::sync_away_panel,
+                systems::stand_in::vote_for_a_bot,
                 systems::takeback::snap_rebuilt_table.after(sync_game_visuals),
             )
                 .run_if(in_state(AppState::InGame)),
@@ -615,6 +649,7 @@ fn main() {
             (
                 auto_advance_p0.in_set(GameLogicSet),
                 handle_game_input.in_set(GameLogicSet).after(auto_advance_p0),
+                systems::game_ui::press_turn_buttons.in_set(GameLogicSet).after(handle_game_input),
             )
                 // Ordering against `poll_action_buttons` alone was not enough:
                 // `.chain()` orders the two pollers against each other, but
@@ -632,7 +667,7 @@ fn main() {
         // Visual sync (after game logic)
         .add_systems(
             Update,
-            (crate::card::sync_seat_scaffolding, sync_game_visuals, systems::game_ui::sync_permanent_faces)
+            (card::sync_seat_piles, sync_game_visuals)
                 .chain()
                 .after(GameLogicSet)
                 .run_if(in_state(AppState::InGame)),
@@ -963,7 +998,7 @@ fn main() {
                 handle_export_keypress,
                 handle_planar_die_keypress,
                 handle_reveal_conspiracy_keypress,
-                handle_auto_pass_toggle,
+                (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
                 systems::export_prompt::handle_export_prompt_input,
                 systems::export_prompt::sync_export_prompt_ui,
             )
@@ -971,12 +1006,21 @@ fn main() {
                 .run_if(in_state(AppState::InGame)),
         )
         .init_resource::<systems::chat::ChatInputState>()
+        .init_resource::<systems::reactions::Bubbles>()
+        .init_resource::<systems::reactions::ReactionMenu>()
+        .add_systems(OnEnter(AppState::Menu), systems::reactions::hear_everyone_again)
         .add_systems(
             Update,
             (
                 systems::chat::drain_chat_inbox,
+                // Before the chat's own keys, which it closes for.
+                systems::reactions::use_reaction_menu,
+                systems::reactions::chat_button,
                 systems::chat::handle_chat_input,
                 systems::chat::sync_chat_ui,
+                systems::reactions::sync_talk_corner,
+                systems::reactions::sync_reaction_panel,
+                systems::reactions::sync_bubbles,
             )
                 .chain()
                 .run_if(in_state(AppState::InGame)),
@@ -1005,6 +1049,7 @@ fn main() {
         .init_resource::<systems::hint_button::SuggestedMove>()
         .init_resource::<systems::win_swings::WinSwings>()
         .init_resource::<systems::modal_keys::ModalFocus>()
+        .add_systems(Update, keybinds::update_key_labels)
         .add_systems(
             PreUpdate,
             systems::modal_keys::modal_keyboard_nav
@@ -1031,19 +1076,24 @@ fn main() {
             Update,
             (systems::intro::show_intro_once, systems::intro::close_intro).run_if(in_state(AppState::InGame)),
         )
-        // One-line tips on HUD chips (`systems::hover_tip`); none outlives
-        // the match. Holding J hides a decision prompt to show the board; a
+        // One-line tips on HUD chips and in the menu's History
+        // (`systems::hover_tip`); none outlives its screen. Holding J hides a decision prompt to show the board; a
         // prompt names the card that asks.
         .add_systems(
             Update,
             (
-                systems::hover_tip::show_hover_tips,
-                systems::modal_keys::peek_under_decision_modals,
-                systems::decision_ui::add_decision_source_header,
-            )
-                .run_if(in_state(AppState::InGame)),
+                systems::hover_tip::show_hover_tips.run_if(|state: Res<State<AppState>>| {
+                    matches!(state.get(), AppState::InGame | AppState::Menu)
+                }),
+                (
+                    systems::modal_keys::peek_under_decision_modals,
+                    systems::decision_ui::add_decision_source_header,
+                )
+                    .run_if(in_state(AppState::InGame)),
+            ),
         )
         .add_systems(OnExit(AppState::InGame), systems::hover_tip::clear_hover_tips)
+        .add_systems(OnExit(AppState::Menu), systems::hover_tip::clear_hover_tips)
         .add_systems(
             Update,
             (
@@ -1073,13 +1123,17 @@ fn main() {
                 systems::match_history::record_finished_match,
                 systems::win_swings::record_win_swings,
                 game::clear_attack_plan_on_step_change,
-                systems::game_over::sync_game_over_modal,
+                (series::follow_game, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,
                 systems::game_over::handle_auto_rematch_keys,
                 systems::game_over::handle_auto_rematch_set,
                 systems::game_over::refresh_auto_rematch_text,
                 systems::game_over::handle_rematch_button,
-                systems::game_over::handle_new_game_button,
+                (
+                    systems::game_over::handle_new_game_button,
+                    systems::game_over::handle_play_again_button,
+                    systems::game_over::handle_watch_replay_button,
+                ),
                 systems::game_over::handle_export_state_button,
                 systems::game_over::apply_auto_rematch_on_game_over,
             )
@@ -1089,21 +1143,18 @@ fn main() {
         .add_systems(
             OnExit(AppState::InGame),
             (
-                systems::match_history::file_on_leave,
-                (
-                    systems::game_over::cleanup_in_game_entities,
-                    net_plugin::teardown_net_session,
-                    systems::match_reset::reset_match_state,
-                ),
-            )
-                .chain(),
+                systems::game_over::cleanup_in_game_entities,
+                net_plugin::teardown_net_session,
+                systems::fresh_match::forget_match,
+            ),
         )
         // Run after sync_game_visuals so SwapFrontMaterial markers
         // queued during the hand→battlefield transition land before
         // the next frame's render.
         .add_systems(
             Update,
-            apply_swap_front_material
+            (systems::game_ui::sync_battlefield_faces, apply_swap_front_material)
+                .chain()
                 .after(sync_game_visuals)
                 .run_if(in_state(AppState::InGame)),
         )
@@ -1159,7 +1210,7 @@ fn main() {
         // frame resolve as the click.
         .add_systems(
             Update,
-            cancel_pickers_on_escape
+            (cancel_pickers_on_escape, systems::game_ui::close_stale_pickers)
                 .after(handle_game_input)
                 .run_if(in_state(AppState::InGame)),
         )
@@ -1219,7 +1270,7 @@ fn main() {
         // UI size button beside the quality row.
         .add_systems(
             Update,
-            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button)
+            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button, systems::quality::handle_color_toggles)
                 .run_if(in_state(AppState::InGame)),
         )
         // Animation-speed slider: drag to set, label/fill mirror state.
@@ -1250,11 +1301,10 @@ fn setup(
     asset_server: Res<AssetServer>,
     gfx: Res<GraphicsConfig>,
     quality: Res<RenderQuality>,
+    smoothing: render_quality::MsaaSupport,
 ) {
-    // Cards are spawned by `sync_game_visuals` from the first ClientView that
-    // arrives, and each seat's pile and target marker by
-    // `sync_seat_scaffolding`. Here we just initialize the shared mesh and
-    // material assets.
+    // What a match puts on the table comes with its first ClientView
+    // (`card::sync_seat_piles`, `sync_game_visuals`).
     init_shared_assets(
         &mut commands,
         &mut meshes,
@@ -1303,12 +1353,11 @@ fn setup(
     // (lit) cards read as the brightest thing on the table. Felt, under a
     // pool of light over a duel's boards (`table_cloth`); a game's seat
     // tints lie over it with the pool fitted to their table.
-    const TABLE_COLOR: Color = Color::srgb(0.20, 0.20, 0.23);
     let cloth = systems::table_cloth::ClothTexture(images.add(systems::table_cloth::cloth_texture()));
     let ground = Rect::from_center_size(Vec2::ZERO, Vec2::splat(90.0));
     commands.spawn((
         Mesh3d(meshes.add(systems::table_cloth::table_mesh(ground, systems::table_cloth::play_area(0, 2, &Default::default())))),
-        MeshMaterial3d(materials.add(systems::table_cloth::cloth_material(TABLE_COLOR, &cloth))),
+        MeshMaterial3d(materials.add(systems::table_cloth::cloth_material(colors::Tone::Felt.color(), &cloth))),
         GroundPlane,
         // It lies flat under everything; see `systems::shadows`.
         bevy::light::NotShadowCaster,
@@ -1321,7 +1370,7 @@ fn setup(
     let cam = commands.spawn((
         Camera3d::default(),
         Transform::from_xyz(0.0, 32.0, 14.0).looking_at(Vec3::ZERO, Vec3::Y),
-        quality.msaa(),
+        smoothing.msaa(*quality),
         // Card art shows as authored; see `SCENE_TONEMAPPING`.
         SCENE_TONEMAPPING,
         // Sample textures half a mip level sharper. A creature on the table
@@ -1380,6 +1429,7 @@ fn apply_render_quality_change(
     mut meshes: ResMut<Assets<Mesh>>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
     camera_query: Query<Entity, With<MainCamera>>,
+    smoothing: render_quality::MsaaSupport,
     mut commands: Commands,
 ) {
     let Some(msg) = messages.read().last() else { return };
@@ -1397,21 +1447,13 @@ fn apply_render_quality_change(
         }
 
     if let Some(assets) = &highlight_assets {
-        for (handle, width) in [
-            (&assets.border_mesh, BORDER_WIDTH),
-            (&assets.hover_border_mesh, card::HOVER_BORDER_WIDTH),
-            (&assets.dying_border_mesh, card::DYING_BORDER_WIDTH),
-        ] {
-            if let Some(mut mesh) = meshes.get_mut(handle) {
-                *mesh = create_border_mesh(CARD_WIDTH, CARD_HEIGHT, CORNER_RADIUS, width, segments);
-            }
-        }
+        assets.reshape(&mut meshes, segments);
     }
 
     shadow_map.size = new_quality.shadow_map_size();
 
     if let Ok(cam) = camera_query.single() {
-        commands.entity(cam).insert(new_quality.msaa());
+        commands.entity(cam).insert(smoothing.msaa(new_quality));
         match new_quality.smaa_preset() {
             Some(preset) => { commands.entity(cam).insert(Smaa { preset }); }
             None => { commands.entity(cam).remove::<Smaa>(); }

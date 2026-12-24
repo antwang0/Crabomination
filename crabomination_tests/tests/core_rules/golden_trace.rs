@@ -588,7 +588,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-23: 1803 -> 1776 actions — the attacked seats declare blocks
     // before anyone has priority (CR 509.1, `declare_first.rs`): fewer passes,
     // the same game.
-    (3, 0x903_0001, Some(0), 1776, 257, 52),
+    // 2026-12-24: 1776 -> 2008 actions, 257 -> 311 plays, 52 -> 58 turns — a pod's
+    // payment and mana estimate count what each source makes (CR 601.2g,
+    // `game/live_mana.rs`): a Sol Ring pays two, a Signet counts at all.
+    (3, 0x903_0001, Some(0), 2008, 311, 58),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
@@ -616,7 +619,8 @@ const POD_DIGESTS: &[PodDigest] = &[
     // Judith's Balefire Dragon as printed; not bisected, winner and turns unchanged.
     // 2026-12-24: a "deals combat damage to a player" trigger resolves though the
     // blow put that player out (CR 608.2b: "that player" isn't a target).
-    (4, 0x903_0002, Some(1), 3660, 419, 74),
+    // 2026-12-24: 3660 -> 3244 actions, 419 -> 345 plays, 74 -> 72 turns — the same payments.
+    (4, 0x903_0002, Some(1), 3244, 345, 72),
 ];
 
 #[test]

@@ -43,8 +43,8 @@ impl MatchStats {
         let mut line = format!(
             "{label} — {} drawn · {} · {} · {} dmg taken · {} life gained",
             get(&self.drawn),
-            crate::text::count(get(&self.spells) as usize, "spell"),
-            crate::text::count(get(&self.lands_played) as usize, "land"),
+            crate::ui_kit::count(get(&self.spells) as usize, "spell"),
+            crate::ui_kit::count(get(&self.lands_played) as usize, "land"),
             get(&self.damage_taken),
             get(&self.life_gained),
         );

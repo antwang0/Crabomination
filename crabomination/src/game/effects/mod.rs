@@ -42,6 +42,7 @@ mod combat_damage_watch;
 mod connive;
 mod distribute;
 mod seat_mode;
+mod damage_run;
 pub(crate) mod commander;
 mod attach_choice;
 mod aura_search;
@@ -114,6 +115,7 @@ mod opponent_choice;
 mod choose_player;
 mod player_scope;
 mod reselect;
+mod reanimate_for_life;
 mod reveal_cast;
 mod blight;
 mod player_auras;
@@ -4177,7 +4179,9 @@ impl GameState {
             indestructible.unwrap_or_else(|| c.is_indestructible())
                 || c.counter_count(crate::card::CounterType::Indestructible) > 0
         });
-        if indestructible {
+        // One of a group asked as the event began: what has died of it so far
+        // makes nothing indestructible (Gimli, Mournful Avenger).
+        if indestructible && !(self.scratch.doomed.contains(&cid) && self.battlefield_find(cid).is_some()) {
             return false;
         }
         // CR 122.1c — a Shield counter replaces destruction, removing itself.
@@ -6434,11 +6438,20 @@ impl GameState {
             }
 
             Effect::Seq(steps) => {
+                let mut run = false;
                 for (idx, step) in steps.iter().enumerate() {
                     let before = events.len();
-                    self.run_effect(step, ctx, events)?;
+                    // "… to each creature and each player": one event.
+                    let more = damage_run::is_damage_step(step) && steps.get(idx + 1).is_some_and(damage_run::is_damage_step);
+                    run |= more && self.open_damage_run();
+                    let done = self.run_effect(step, ctx, events);
+                    if run && (!more || done.is_err() || self.suspend_signal.is_some()) {
+                        self.close_damage_run(run, events);
+                        run = false;
+                    }
+                    done?;
                     if idx + 1 < steps.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // A child effect signalled suspension — append the rest of
                     // this Seq after whatever remaining effects it already
@@ -6472,6 +6485,12 @@ impl GameState {
                 self.for_each_chosen(from, body, headless_takes.as_ref(), effect, ctx, events)
             }
             Effect::ForEach { selector, body } => {
+                // "Return all creatures to their owners' hands": one event.
+                if self.commander_game()
+                    && let Some(all) = damage_run::one_removal(selector, body)
+                {
+                    return self.run_effect(&all, ctx, events);
+                }
                 let mut entities = self.resolve_selector(selector, ctx);
                 // CR 614.13 — "choose any number of tokens with different
                 // names; copy each" skips a copy that compounds (a token or
@@ -6487,6 +6506,7 @@ impl GameState {
                 // CR 614.13 / 111.1 — "for each …, create a token" is one
                 // event: the doublings are the ones in place before it.
                 let freeze = self.freeze_token_doublers_for(body, entities.len());
+                let run = entities.len() > 1 && damage_run::is_damage_step(body) && self.open_damage_run();
                 let r = (|| -> Result<(), crate::game::GameError> {
                     for (i, ent) in entities.iter().copied().enumerate() {
                         let mut sub_ctx = ctx.clone();
@@ -6520,6 +6540,7 @@ impl GameState {
                 if freeze {
                     self.scratch.token_doubler_freeze = None;
                 }
+                self.close_damage_run(run, events);
                 r
             }
 
@@ -8315,7 +8336,7 @@ impl GameState {
                         self.run_effect(m, ctx, events)?;
                     }
                     if k + 1 < run.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -8389,7 +8410,7 @@ impl GameState {
                     let before = events.len();
                     self.run_effect(m, ctx, events)?;
                     if k + 1 < run.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -8503,7 +8524,7 @@ impl GameState {
                         self.run_effect(m, ctx, events)?;
                     }
                     if k + 1 < run.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — a mode that asks (a discard, a sacrifice, a
                     // search) suspends, and the modes after it were dropped.
@@ -8554,7 +8575,7 @@ impl GameState {
                         self.run_effect(&m.effect, ctx, events)?;
                     }
                     if k + 1 < chosen.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -8615,7 +8636,7 @@ impl GameState {
                         self.run_effect(m, ctx, events)?;
                     }
                     if k + 1 < chosen.len() {
-                        crate::game::simultaneous_deaths::mark_death_step(events, before);
+                        self.end_death_step(events, before);
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -9021,16 +9042,36 @@ impl GameState {
                 // body as `ctx.x_value`.
                 use crate::decision::{Decision, DecisionAnswer};
                 let source = ctx.source.unwrap_or(CardId(0));
-                // The most X could be: the pool plus one per untapped source
-                // (a bound — a source adding two is under-counted; the payment
-                // below is the truth and a failed one runs nothing).
-                let pool_max = (self.players[ctx.controller].mana_pool.total()
-                    + self.mana_source_candidates(ctx.controller).len() as u32)
-                    .saturating_sub(reserved)
-                    / times;
-                let pool_max = match effect {
-                    Effect::MayPayXUpTo { cap, .. } | Effect::MayPayXOfColor { cap: Some(cap), .. } => pool_max.min(self.evaluate_value(cap, ctx).max(0) as u32),
-                    _ => pool_max,
+                let cost_of_x = |n: u32| match effect {
+                    Effect::MayPayXOfColor { color, .. } => {
+                        crate::mana::ManaCost::new(vec![crate::mana::colored(*color); n as usize])
+                    }
+                    _ => {
+                        let mut symbols = vec![crate::mana::generic(n * times)];
+                        if let Some(e) = extra {
+                            symbols.extend(e.symbols.iter().cloned());
+                        }
+                        crate::mana::ManaCost::new(symbols)
+                    }
+                };
+                let cap = match effect {
+                    Effect::MayPayXUpTo { cap, .. } | Effect::MayPayXOfColor { cap: Some(cap), .. } => {
+                        self.evaluate_value(cap, ctx).max(0) as u32
+                    }
+                    _ => crate::game::most_payable::MOST_ASKED,
+                };
+                let answered = self.scratch.stashed_resolution_answer.is_some();
+                let pool_max = if self.weighs_mana_sources(ctx.controller) {
+                    // Answered already: the payment below is the check.
+                    if answered { cap } else { self.most_payable(ctx.controller, cap, cost_of_x) }
+                } else {
+                    // The pool plus one per untapped source (a bound — the
+                    // payment below is the truth and a failed one runs nothing).
+                    ((self.players[ctx.controller].mana_pool.total()
+                        + self.mana_source_candidates(ctx.controller).len() as u32)
+                        .saturating_sub(reserved)
+                        / times)
+                        .min(cap)
                 };
                 if pool_max == 0 {
                     return Ok(());
@@ -9060,18 +9101,7 @@ impl GameState {
                 if n == 0 {
                     return Ok(());
                 }
-                let x_cost = match effect {
-                    Effect::MayPayXOfColor { color, .. } => {
-                        crate::mana::ManaCost::new(vec![crate::mana::colored(*color); n as usize])
-                    }
-                    _ => {
-                        let mut symbols = vec![crate::mana::generic(n * times)];
-                        if let Some(e) = extra {
-                            symbols.extend(e.symbols.iter().cloned());
-                        }
-                        crate::mana::ManaCost::new(symbols)
-                    }
-                };
+                let x_cost = cost_of_x(n);
                 if !self.pay_mana_cost_with_picks(ctx.controller, &x_cost, None, events) {
                     return Ok(());
                 }
@@ -9132,8 +9162,13 @@ impl GameState {
                 use crate::decision::{Decision, DecisionAnswer};
                 let cap = self.evaluate_value(max, ctx).max(0) as u32;
                 let pool = self.players[ctx.controller].mana_pool.total();
-                let reach = pool + self.mana_source_candidates(ctx.controller).len() as u32;
-                let cap = cap.min(reach);
+                let cap = if !self.weighs_mana_sources(ctx.controller) {
+                    cap.min(pool + self.mana_source_candidates(ctx.controller).len() as u32)
+                } else if self.scratch.stashed_resolution_answer.is_some() {
+                    cap
+                } else {
+                    self.most_payable_generic(ctx.controller, cap)
+                };
                 if cap == 0 {
                     return Ok(());
                 }
@@ -11439,7 +11474,11 @@ impl GameState {
             }
 
             Effect::GainControlAndReattachAura { what } => {
-                self.gain_control_and_reattach_aura(what, ctx, events, effect);
+                self.reattach_aura(what, true, ctx, events, effect);
+                Ok(())
+            }
+            Effect::ReattachAuraSameController { what } => {
+                self.reattach_aura(what, false, ctx, events, effect);
                 Ok(())
             }
 
@@ -13707,7 +13746,15 @@ impl GameState {
                         self.let_a_person_decline_the_pick();
                         return Ok(());
                     }
-                    let answer = self.decider.decide(&decision);
+                    let surplus = match &decision {
+                        Decision::Discard { hand, .. } => self.surplus_discards(p, hand, cap),
+                        _ => Vec::new(),
+                    };
+                    let answer = if surplus.is_empty() {
+                        self.decider.decide(&decision)
+                    } else {
+                        DecisionAnswer::Discard(surplus)
+                    };
                     let mut applied = self.apply_pending_effect_answer(pending, &answer)?;
                     events.append(&mut applied);
                 }
@@ -15474,26 +15521,8 @@ impl GameState {
                         }
                     }
                     ManaPayload::AnyColorAmongLegendaries => {
-                        // Mox Amber — union of colors among legendary
-                        // creatures/planeswalkers you control; no mana if none.
-                        // Colors and supertypes are the layer-computed ones.
-                        use crate::card::{CardType, Supertype};
-                        let mut legal: Vec<Color> = Vec::new();
-                        let ids: Vec<_> = self.battlefield.iter().filter(|c| c.controller == p).map(|c| c.id).collect();
-                        for id in ids {
-                            let Some(cp) = self.computed_permanent(id) else { continue };
-                            if !cp.supertypes().contains(&Supertype::Legendary)
-                                || !(cp.card_types().contains(&CardType::Creature)
-                                    || cp.card_types().contains(&CardType::Planeswalker))
-                            {
-                                continue;
-                            }
-                            for col in cp.colors.iter() {
-                                if !legal.contains(&col) {
-                                    legal.push(col);
-                                }
-                            }
-                        }
+                        // Mox Amber — no mana with no legend.
+                        let legal: Vec<Color> = self.legendary_mana_colors(p);
                         if !legal.is_empty() {
                             // The one "add one mana of a colour of your choice"
                             // chooser. This branch was the last `AddMana` site
@@ -15510,21 +15539,8 @@ impl GameState {
                     }
                     ManaPayload::AnyColorAmongLegendaryCreatureCardsInYourGraveyard
                     | ManaPayload::AnyColorAmongCardsInYourGraveyard => {
-                        // The Grey Havens — printed colors of the legendary
-                        // creature cards in the controller's graveyard;
-                        // Corrupted Grafstone — of any card there.
                         let any = matches!(pool, ManaPayload::AnyColorAmongCardsInYourGraveyard);
-                        let mut legal: Vec<Color> = Vec::new();
-                        for c in self.players[p].graveyard.iter().filter(|c| {
-                            any || (c.definition.supertypes.contains(&crate::card::Supertype::Legendary)
-                                && self.computed_is_creature(c))
-                        }) {
-                            for col in c.definition.printed_colors() {
-                                if !legal.contains(&col) {
-                                    legal.push(col);
-                                }
-                            }
-                        }
+                        let legal: Vec<Color> = self.graveyard_mana_colors(p, any);
                         if !legal.is_empty() {
                             let color = if legal.len() == 1 {
                                 legal[0]
@@ -18475,83 +18491,6 @@ impl GameState {
                     }
                     total += mv;
                     self.move_card_to(cid, &ZoneDest::Hand(PlayerRef::You), ctx, events);
-                }
-                Ok(())
-            }
-
-            Effect::CommandTheDreadhorde => {
-                
-                use crate::effect::ZoneDest;
-                let p = ctx.controller;
-                // Creature / planeswalker cards across every graveyard.
-                let candidates: Vec<(CardId, String)> = self
-                    .players
-                    .iter()
-                    .flat_map(|pl| pl.graveyard.iter())
-                    .filter(|c| self.computed_is_creature(c) || self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
-                    .map(|c| (c.id, c.definition.name.to_string()))
-                    .collect();
-                if candidates.is_empty() { return Ok(()); }
-                // Auto default: reanimate greedily, biggest first, while the
-                // self-damage stays survivable (life buffer of 5).
-                let mut by_mv: Vec<(CardId, i32)> = candidates
-                    .iter()
-                    .filter_map(|(cid, _)| {
-                        self.players
-                            .iter()
-                            .flat_map(|pl| pl.graveyard.iter())
-                            .find(|c| c.id == *cid)
-                            .map(|c| (*cid, c.definition.cost.cmc() as i32))
-                    })
-                    .collect();
-                by_mv.sort_by_key(|(_, mv)| std::cmp::Reverse(*mv));
-                let mut budget = (self.players[p].life - 5).max(0);
-                let auto_default: Vec<CardId> = by_mv
-                    .into_iter()
-                    .filter(|(_, mv)| {
-                        if *mv <= budget {
-                            budget -= mv;
-                            true
-                        } else {
-                            false
-                        }
-                    })
-                    .map(|(cid, _)| cid)
-                    .collect();
-                let n_cands = candidates.len() as u32;
-                let Some(chosen) = self.choose_up_to_cards(
-                    p,
-                    "Choose any number of creature/planeswalker cards in graveyards".to_string(),
-                    ctx.source.unwrap_or(CardId(0)),
-                    candidates,
-                    n_cands,
-                    PickValue::Gain,
-                    effect,
-                    auto_default,
-                ) else {
-                    return Ok(());
-                };
-                // CR 608 order: total mana value → self-damage → reanimate.
-                let total: i32 = chosen
-                    .iter()
-                    .filter_map(|cid| {
-                        self.players
-                            .iter()
-                            .flat_map(|pl| pl.graveyard.iter())
-                            .find(|c| c.id == *cid)
-                            .map(|c| c.definition.cost.cmc() as i32)
-                    })
-                    .sum();
-                if total > 0 {
-                    self.deal_damage_to_from(EntityRef::Player(p), total as u32, ctx.source, events);
-                }
-                for cid in chosen {
-                    self.move_card_to(
-                        cid,
-                        &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                        ctx,
-                        events,
-                    );
                 }
                 Ok(())
             }
@@ -22124,6 +22063,7 @@ impl GameState {
                             .collect();
                         // Prepared is a designation, not a counter (CR 723);
                         // Fear of Sleep Paralysis keeps stun counters.
+                        c.remove_counters(CounterType::Exalted, u32::MAX);
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
                         c.counters.clear();
@@ -28075,6 +28015,8 @@ impl GameState {
                     }
                     self.clear_answer_log();
                 }
+                // Upheaval: one event (CR 603.10a).
+                self.open_leave_group(&ents.iter().filter_map(|e| e.as_permanent_id()).collect::<Vec<_>>());
                 for ent in ents {
                     let cid = match ent {
                         EntityRef::Permanent(c) | EntityRef::Card(c) => c,
@@ -28136,6 +28078,7 @@ impl GameState {
                     // chain).
                     self.scratch.last_moved_cards.push(cid);
                 }
+                self.close_leave_group();
                 Ok(())
             }
 
@@ -30531,8 +30474,8 @@ impl GameState {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let keep_stun = self.stun_locked_on(cid);
                     if let Some(c) = self.battlefield_find_mut(cid) {
-                        removed += c.counter_sum();
-                        removed += c.keyword_counters.len() as u32;
+                        removed = removed.saturating_add(c.total_counters());
+                        c.remove_counters(CounterType::Exalted, u32::MAX);
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
                         removed -= stun.unwrap_or(0);
@@ -30588,12 +30531,15 @@ impl GameState {
                 let mut cursor = 0;
                 let mut pledges: Vec<(usize, u32)> = Vec::new();
                 for seat in seats {
-                    // The bound is what that seat could actually spend: the
-                    // floating pool plus its untapped mana sources.
-                    let max = self.players[seat]
-                        .mana_pool
-                        .total()
-                        .saturating_add(self.untapped_mana_colors(seat).len() as u32);
+                    // The bound is what that seat could actually spend.
+                    let max = if self.weighs_mana_sources(seat) {
+                        self.most_payable_generic(seat, crate::game::most_payable::MOST_ASKED)
+                    } else {
+                        self.players[seat]
+                            .mana_pool
+                            .total()
+                            .saturating_add(self.untapped_mana_colors(seat).len() as u32)
+                    };
                     if !self.logged_gate(&mut cursor, |g| g.players[seat].is_alive() && max > 0) {
                         continue;
                     }
@@ -30616,10 +30562,10 @@ impl GameState {
                 let mut total = 0u32;
                 for (seat, n) in pledges {
                     let cost = crate::mana::cost(&[crate::mana::generic(n)]);
-                    let forced_only = self.players[seat].manual_mana;
                     // A pledge the seat turns out not to be able to pay adds
-                    // nothing; CR 601.2h's "can't pay" is the same shape.
-                    if let Ok(receipt) = self.try_pay_with_auto_tap_mode(seat, &cost, forced_only) {
+                    // nothing; CR 601.2h's "can't pay" is the same shape. Nobody
+                    // taps a land mid-resolution, so a person's is tapped for too.
+                    if let Ok(receipt) = self.try_pay_with_auto_tap_mode(seat, &cost, false) {
                         events.extend(receipt.auto_events);
                         total = total.saturating_add(n);
                     }
@@ -33011,6 +32957,11 @@ impl GameState {
                 {
                     self.run_effect(then, ctx, events)?;
                 }
+                Ok(())
+            }
+
+            Effect::ReanimateTargetsForLife { .. } => {
+                self.reanimate_targets_for_life(ctx, events);
                 Ok(())
             }
 
@@ -38143,6 +38094,21 @@ impl GameState {
                 r
             }
 
+            Effect::DamageToStands { what, body } => {
+                let ids: Vec<CardId> =
+                    self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_permanent_id()).collect();
+                let before = self.turn.standing_damage.len();
+                if !ids.is_empty() {
+                    self.turn.standing_damage.extend(ids);
+                }
+                let Some(body) = body else { return Ok(()) };
+                let r = self.run_effect(body, ctx, events);
+                if self.turn.standing_damage.len() > before {
+                    self.turn.standing_damage.truncate(before);
+                }
+                r
+            }
+
             Effect::WhenTargetAttacksOpponentThisTurn { body, slot } => {
                 if let Some(crate::game::Target::Permanent(cid)) = ctx.targets.get(*slot).cloned() {
                     self.delayed_triggers.push(DelayedTrigger {
@@ -40073,32 +40039,22 @@ impl GameState {
 
             Effect::PayOrLoseGame { mana_cost, life_cost } => {
                 let p = ctx.controller;
-                // Try to pay mana via auto-tap, then deduct life. If any of
-                // those fail, the controller loses the game. Roll back any
-                // partial payment on failure.
+                // The mana, then the life; short of either, the controller loses
+                // the game and nothing is paid.
                 let cost_subbed = if mana_cost.has_x() {
                     mana_cost.with_x_value(0)
                 } else {
                     mana_cost.clone()
                 };
-                // We can't go through `try_pay_with_auto_tap` directly:
-                // even on a successful pay, we may need to roll back if
-                // `life_cost` would lose the game. Snapshot manually,
-                // commit on success, restore on either failure path.
-                let snapshot = self.snapshot_payment_state(p);
-                let mut paid_events = self.auto_tap_for_cost(p, &cost_subbed);
-                let mana_paid = self.players[p].mana_pool.pay(&cost_subbed).is_ok();
                 let life_ok = self.players[p].life > *life_cost as i32;
-                if mana_paid && life_ok {
+                if life_ok && self.pay_mana_cost_with_picks(p, &cost_subbed, None, events) {
                     if *life_cost > 0 {
                         let applied = self.adjust_life_applied(p, -crate::game::life_amount(*life_cost));
                         if applied < 0 {
-                            paid_events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
+                            events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
                         }
                     }
-                    events.append(&mut paid_events);
                 } else {
-                    self.restore_payment_state(p, snapshot);
                     // CR 104.3d — a Pact's "you lose the game" does nothing
                     // to a player who can't lose.
                     if !self.player_cant_lose_game(p) {
@@ -42612,16 +42568,12 @@ impl GameState {
                     pips.extend(per.symbols.iter().cloned());
                 }
                 let due = crate::mana::ManaCost::new(pips);
-                match self.try_pay_with_auto_tap(p, &due) {
-                    Ok(receipt) => {
-                        events.extend(receipt.auto_events);
-                        self.run_effect(then, ctx, events)
-                    }
-                    Err(_) => {
-                        self.sacrifice_by(ctx, id, p, events);
-                        Ok(())
-                    }
+                let Some(paid) = self.pays_to_keep(id, p, &due, events, effect) else { return Ok(()) };
+                if paid {
+                    return self.run_effect(then, ctx, events);
                 }
+                self.sacrifice_by(ctx, id, p, events);
+                Ok(())
             }
 
             // Cuombajj Witches — the opponent to the controller's left aims
@@ -42677,11 +42629,9 @@ impl GameState {
                 let p = card.controller;
                 let n = self.evaluate_value(generic, ctx).max(0) as u32;
                 let cost = crate::mana::ManaCost::new(vec![crate::mana::generic(n)]);
-                match self.try_pay_with_auto_tap(p, &cost) {
-                    Ok(receipt) => events.extend(receipt.auto_events),
-                    Err(_) => {
-                        self.destroy_permanent(id, false, events);
-                    }
+                let Some(paid) = self.pays_to_keep(id, p, &cost, events, effect) else { return Ok(()) };
+                if !paid {
+                    self.destroy_permanent(id, false, events);
                 }
                 Ok(())
             }
@@ -42693,17 +42643,7 @@ impl GameState {
                 let p = card.controller;
                 let n = self.evaluate_value(generic, ctx).max(0) as u32;
                 let cost = crate::mana::ManaCost::new(vec![crate::mana::generic(n)]);
-                let paid = match self.try_pay_with_auto_tap(p, &cost) {
-                    Ok(receipt) => {
-                        events.extend(receipt.auto_events);
-                        true
-                    }
-                    Err(_) => false,
-                };
-                if !paid {
-                    self.sacrifice_by(ctx, id, p, events);
-                }
-                Ok(())
+                self.run_pay_or_sacrifice_source(id, p, &cost, ctx, events, effect)
             }
 
             Effect::PreventAllCombatDamageInvolving { target, this_combat } => {
@@ -43019,6 +42959,12 @@ impl GameState {
                     // everything"; only a live seat is offered the choice.
                     let max = candidates.len() as u32;
                     let min = if self.seat_prompts(p) { 0 } else { max };
+                    // CR 605.3b — for mana, only a person tapping it by hand is
+                    // asked: a payment under way can't stop for the answer.
+                    if crate::game::actions::effect_could_add_mana(then) && !self.poses_to_person(p) {
+                        self.cards_revealed_this_resolution = max;
+                        return self.run_effect(then, ctx, events);
+                    }
                     let Some(v) = self.ask_seat_cards(
                         p,
                         "Reveal any number of cards".to_string(),
@@ -51601,37 +51547,46 @@ impl GameState {
         events: &mut Vec<GameEvent>,
         effect: &Effect,
     ) -> Result<(), GameError> {
+        let Some(paid) = self.pays_to_keep(source, payer, cost, events, effect) else { return Ok(()) };
+        if !paid {
+            self.sacrifice_by(ctx, source, payer, events);
+        }
+        Ok(())
+    }
+
+    /// The payment half of [`Self::run_pay_or_sacrifice_source`]: did `payer` pay
+    /// `cost` to keep `source`? `None` while a live seat is asked.
+    fn pays_to_keep(
+        &mut self,
+        source: CardId,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        events: &mut Vec<GameEvent>,
+        effect: &Effect,
+    ) -> Option<bool> {
+        if cost.cmc() == 0 {
+            return Some(true);
+        }
         let mut cursor = 0;
         let willing = if self.seat_suspends(payer) {
-            match self.ask_seat_bool(
+            self.ask_seat_bool(
                 &mut cursor,
                 payer,
                 format!("Pay {} to keep this permanent?", cost.summary()),
                 source,
                 effect,
                 OptionalKind::PayMana { cost: Some(cost.clone()), purpose: PayFor::KeepSource },
-            ) {
-                Some(b) => b,
-                None => return Ok(()),
-            }
+            )?
         } else {
             true
         };
         let picks = if willing {
-            match self.ask_mana_sources(&mut cursor, payer, cost, source, effect) {
-                Some(p) => p,
-                None => return Ok(()),
-            }
+            self.ask_mana_sources(&mut cursor, payer, cost, source, effect)?
         } else {
             None
         };
         self.clear_answer_log();
-        let paid =
-            willing && self.pay_mana_cost_with_picks(payer, cost, picks.as_deref(), events);
-        if !paid {
-            self.sacrifice_by(ctx, source, payer, events);
-        }
-        Ok(())
+        Some(willing && self.pay_mana_cost_with_picks(payer, cost, picks.as_deref(), events))
     }
 
     /// Ask `payer` which permanents to tap for a mana cost they're offered the

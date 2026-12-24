@@ -22,7 +22,7 @@ use super::{
     AttackAllButton, AttackAllPanel, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
     AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ExportStateButton,
     FastForward, NextTurnButton, PassButtonLabel, PassButtonUrgent,
-    PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm,
+    PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm, TurnButtonLabel,
 };
 
 /// How long (seconds) an armed Surrender stays armed waiting for the confirm
@@ -99,11 +99,7 @@ pub fn update_attack_all_visibility(
         show(false);
         return;
     }
-    // The server's list (the engine's own gate), not a guess from the
-    // board: a guess offered the button for a lone "can't attack" creature
-    // and hid it for a stolen hasty one.
-    let has_attackers = !cv.legal_attackers.is_empty();
-    show(has_attackers);
+    show(super::input::attack_all(cv).next().is_some());
 }
 
 /// Swap the attack-button label depending on whether the viewer has
@@ -266,6 +262,39 @@ pub fn handle_audit_buttons(
     next_state.set(crate::menu::AppState::Audit);
 }
 
+// ── End Turn / Next Turn ─────────────────────────────────────────────────────
+
+/// Light End Turn or Next Turn, and caption it "on", while it is passing for
+/// the player: pressed before their window comes, nothing else shows that
+/// it took.
+pub fn update_turn_buttons(
+    ff: Res<FastForward>,
+    view: Res<CurrentView>,
+    binds: Res<crate::keybinds::Keybinds>,
+    mut labels: Query<(&mut Text, &TurnButtonLabel, &ChildOf)>,
+    mut buttons: Query<(&mut HoverTint, &mut BackgroundColor)>,
+) {
+    use crate::keybinds::Action;
+    let turn = view.0.as_ref().map(|cv| cv.turn);
+    for (mut text, which, parent) in &mut labels {
+        let (name, action, on) = match which {
+            TurnButtonLabel::EndTurn => ("End Turn", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
+            TurnButtonLabel::NextTurn => ("Next Turn", Action::NextTurn, ff.next_turn.is_some()),
+        };
+        let want = format!("{name}{} ({})", if on { ": on" } else { "" }, binds.label(action));
+        if text.0 != want {
+            text.0 = want;
+        }
+        let idle = if on { theme::BUTTON_PRIMARY_BG } else { theme::BUTTON_INFO_BG };
+        if let Ok((mut tint, mut bg)) = buttons.get_mut(parent.parent())
+            && tint.idle != idle
+        {
+            *tint = HoverTint::new(idle);
+            bg.0 = idle;
+        }
+    }
+}
+
 // ── Auto-pass toggle ─────────────────────────────────────────────────────────
 
 /// Toggle `FastForward::manual_priority` from the toolbar button or the `H`
@@ -278,8 +307,12 @@ pub fn handle_auto_pass_toggle(
     mut ff: ResMut<FastForward>,
     btn: Query<&Interaction, (Changed<Interaction>, With<AutoPassButton>)>,
     mut label_q: Query<&mut Text, With<AutoPassButtonLabel>>,
+    replay: Option<Res<crate::replay::Replay>>,
 ) {
-    let key = !text_input.typing() && binds.just_pressed(&keyboard, crate::keybinds::Action::HoldPriority);
+    // `H` is for the hands in a replay.
+    let key = replay.is_none()
+        && !text_input.typing()
+        && binds.just_pressed(&keyboard, crate::keybinds::Action::HoldPriority);
     let pressed = btn.iter().any(|i| *i == Interaction::Pressed);
     if key || pressed {
         ff.manual_priority = !ff.manual_priority;

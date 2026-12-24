@@ -1145,6 +1145,10 @@ pub fn suqata_assassin() -> CardDefinition {
 pub fn talruum_piper() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::AllMustBlock],
+        static_abilities: vec![StaticAbility {
+            description: "All creatures with flying able to block this creature do so.",
+            effect: StaticEffect::LuresOnly { filter: R::HasKeyword(Keyword::Flying) },
+        }],
         ..creature("Talruum Piper", cost(&[generic(4), r()]), vec![CreatureType::Minotaur], 3, 3)
     }
 }

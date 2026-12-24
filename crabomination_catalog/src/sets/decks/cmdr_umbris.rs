@@ -443,7 +443,7 @@ pub fn zellix_sanity_flayer() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Milled, EventScope::AnyPlayer)
                 .with_filter(trigger_matches(R::Creature))
-                .once_per_batch(),
+                .once_per_batch_per_player(),
             effect: mint(black_horror(), 1),
         }],
         activated_abilities: vec![ActivatedAbility {

@@ -3183,6 +3183,25 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-24 (Commander run, `modern_decks` two-hundred-fourteenth `01WRuXc4hV`) — guardrail
+
+```text
+release-fast, base 4dad1569 (the run's start) -> closing engine (the two-hundred-twelfth's work included)
+  callgrind          --bench --decks X --games 6 --threads 1: fixed 1,280,790,440 -> 1,283,082,171 (+0.18 %), cube 3,750,253,757 -> 3,752,661,106 (+0.06 %)
+  games/s            182 / 175 / 203 -> 171 / 185 / 188, three interleaved pairs on a busy host: noise
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+```
+
+### 2026-12-24 (Commander run, `modern_decks` two-hundred-twelfth `01WRuXc2M3`) — guardrail
+
+```text
+release-fast, the run's start -> closing engine (the two-hundred-thirteenth's work included), three interleaved --bench pairs
+  games/s            218.6 / 216.8 / 221.1 -> 214.8 / 215.0 / 214.8 (-1.9 %)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+```
+
 ### 2026-12-24 (Commander run, `modern_decks` two-hundred-tenth `01WRuXc5VV`) — guardrail; two checks run only where they can matter
 
 ```text

@@ -1,0 +1,3342 @@
+Aatchik, Emerald Radian	Esix, Fractal Bloom
+Abdel Adrian, Gorion's Ward	Animate Dead
+Abdel Adrian, Gorion's Ward	Dance of the Dead
+Abdel Adrian, Gorion's Ward	Deadeye Navigator
+Abdel Adrian, Gorion's Ward	Eldrazi Displacer
+Abdel Adrian, Gorion's Ward	Emiel the Blessed
+Abdel Adrian, Gorion's Ward	Last Voyage of the _____
+Abdel Adrian, Gorion's Ward	Necromancy
+Absorb Identity	Biovisionary
+Absorb Identity	Mirror-Mad Phantasm
+Academy Ruins	Mindslaver
+Accomplished Alchemist	Aggravated Assault
+Accomplished Alchemist	Crab Umbra
+Accomplished Alchemist	Freed from the Real
+Accomplished Alchemist	Pemmin's Aura
+Accomplished Alchemist	Ringing Strike Mastery
+Accomplished Alchemist	Staff of Domination
+Accomplished Alchemist	Sword of the Paruns
+Accomplished Alchemist	Umbral Mantle
+Acererak the Archlich	Aluren
+Acererak the Archlich	Rooftop Storm
+Acrobatic Maneuver	Dualcaster Mage
+Acrobatic Maneuver	Naru Meha, Master Wizard
+Ad Nauseam	Cloudsteel Kirin
+Ad Nauseam	Flare of Fortitude
+Ad Nauseam	Gideon of the Trials
+Ad Nauseam	Lich
+Ad Nauseam	Perch Protection
+Ad Nauseam	Phyrexian Unlife
+Ad Nauseam	Platinum Angel
+Ad Nauseam	Platinum Emperion
+Ad Nauseam	Soul Echo
+Ad Nauseam	Teferi's Protection
+Ad Nauseam	Triskaidekaphile
+Adaptive Sporesinger	Myojin of Cryptic Dreams
+Adric, Mathematical Genius	The Fifth Doctor
+Aegis Angel	Worms of the Earth
+Aerid Konstrari	Agatha of the Vile Cauldron
+Aerie Ouphes	Cathars' Crusade
+Aether Flash	Godhead of Awe
+Aether Flash	Living Plane
+Aether Flash	Nature's Revolt
+Aether Flash	Polyraptor
+Aether Snap	Celestial Convergence
+Aether Storm	Angel of Jubilation
+Aether Storm	Avacyn, Angel of Hope
+Aether Storm	Karn's Sylex
+Aether Storm	Phyrexian Revoker
+Aether Storm	Pithing Needle
+Aether Storm	Sorcerous Spyglass
+Aether Storm	Yasharn, Implacable Earth
+Aetherflux Reservoir	Animate Artifact
+Aetherflux Reservoir	Bloodthirsty Conqueror
+Aetherflux Reservoir	Brash Taunter
+Aetherflux Reservoir	Cyberdrive Awakener
+Aetherflux Reservoir	Exquisite Blood
+Aetherflux Reservoir	Karn's Touch
+Aetherflux Reservoir	Karn, Silver Golem
+Aetherflux Reservoir	Karn, the Great Creator
+Aetherflux Reservoir	Katsumasa, the Animator
+Aetherflux Reservoir	March of the Machines
+Aetherflux Reservoir	Mishra, Eminent One
+Aetherflux Reservoir	Myr Welder
+Aetherflux Reservoir	Skilled Animator
+Aetherflux Reservoir	Sydri, Galvanic Genius
+Aetherflux Reservoir	Tainted Sigil
+Aetherflux Reservoir	Tamanoa
+Aetherflux Reservoir	Tezzeret, Agent of Bolas
+Aetherflux Reservoir	Tezzeret, Betrayer of Flesh
+Aetherflux Reservoir	Toymaker
+Aetherflux Reservoir	Trazyn the Infinite
+Aetherflux Reservoir	Xenic Poltergeist
+Aetherflux Reservoir	Yotia Declares War
+Aetheric Amplifier	Magistrate's Scepter
+Aetheric Amplifier	Teferi, Master of Time
+Aethersnipe	Intruder Alarm
+Aetherwind Basker	Lightning Runner
+Aettir and Priwen	Defiling Daemogoth
+Aeve, Progenitor Ooze	Food Chain
+Agatha of the Vile Cauldron	Spawnsire of Ulamog
+Aggravated Assault	Alena, Kessig Trapper
+Aggravated Assault	Ancient Copper Dragon
+Aggravated Assault	Arbor Adherent
+Aggravated Assault	Axebane Guardian
+Aggravated Assault	Baylen, the Haymaker
+Aggravated Assault	Bear Umbra
+Aggravated Assault	Cavern-Hoard Dragon
+Aggravated Assault	Cryptolith Rite
+Aggravated Assault	Cyclonus, the Saboteur
+Aggravated Assault	Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter
+Aggravated Assault	Deathbloom Ritualist
+Aggravated Assault	Doc Samson, Super Psychiatrist
+Aggravated Assault	Druids' Repository
+Aggravated Assault	Elven Chorus
+Aggravated Assault	Enduring Vitality
+Aggravated Assault	Esika, God of the Tree
+Aggravated Assault	Esika, God of the Tree // The Prismatic Bridge
+Aggravated Assault	Grand Warlord Radha
+Aggravated Assault	Harabaz Druid
+Aggravated Assault	Heronblade Elite
+Aggravated Assault	Hoard Hauler
+Aggravated Assault	Howlsquad Heavy
+Aggravated Assault	J. Jonah Jameson
+Aggravated Assault	Jolrael, Empress of Beasts
+Aggravated Assault	Kamahl's Will
+Aggravated Assault	Kami of Whispered Hopes
+Aggravated Assault	Life
+Aggravated Assault	Life // Death
+Aggravated Assault	Living Plane
+Aggravated Assault	Loot, the Nexus
+Aggravated Assault	Luxurious Locomotive
+Aggravated Assault	Magda, Brazen Outlaw
+Aggravated Assault	Mona Lisa, Science Geek
+Aggravated Assault	Natural Affinity
+Aggravated Assault	Nature's Revolt
+Aggravated Assault	Nature's Will
+Aggravated Assault	Neheb, Dreadhorde Champion
+Aggravated Assault	Neheb, the Eternal
+Aggravated Assault	Old Gnawbone
+Aggravated Assault	Poetic Ingenuity
+Aggravated Assault	Preston Garvey, Minuteman
+Aggravated Assault	Primal Adversary
+Aggravated Assault	Redshift, Rocketeer Chief
+Aggravated Assault	Rude Awakening
+Aggravated Assault	Sanctum Weaver
+Aggravated Assault	Savage Ventmaw
+Aggravated Assault	Selvala, Eager Trailblazer
+Aggravated Assault	Selvala, Heart of the Wilds
+Aggravated Assault	Shadow of the Second Sun
+Aggravated Assault	Shriekwood Devourer
+Aggravated Assault	Sphinx of the Second Sun
+Aggravated Assault	Sword of Feast and Famine
+Aggravated Assault	Sylvan Awakening
+Aggravated Assault	The Legend of Kyoshi
+Aggravated Assault	The Legend of Kyoshi // Avatar Kyoshi
+Aggravated Assault	The Reaver Cleaver
+Aggravated Assault	Thorin, Company's Leader
+Aggravated Assault	Wirewood Channeler
+Aggressive Biomancy	Biovisionary
+Ajani's Chosen	Enchanted Evening
+Ajani's Chosen	Secret Arcade
+Ajani's Chosen	Secret Arcade // Dusty Parlor
+Akki Battle Squad	Brago, King Eternal
+Akki Battle Squad	Helm of the Host
+Akki Battle Squad	Irma, Part-Time Mutant
+Akki Battle Squad	Kiki-Jiki, Mirror Breaker
+Akki Battle Squad	Rionya, Fire Dancer
+Akki Battle Squad	Sword of Hearth and Home
+Akki Battle Squad	The Neutrinos
+Akki Battle Squad	Volrath, the Shapestealer
+Alena, Kessig Trapper	Ringing Strike Mastery
+Alena, Kessig Trapper	Singing Bell Strike
+Alena, Kessig Trapper	Staff of Domination
+Alena, Kessig Trapper	Sword of the Paruns
+Alena, Kessig Trapper	Umbral Mantle
+Alesha, Who Smiles at Death	Master of Cruelties
+Alien Invasion	Breath of Fury
+All Will Be One	Body of Research
+All Will Be One	Eternity Vessel
+All Will Be One	Everlasting Torment
+All Will Be One	Night Dealings
+All Will Be One	Ob Nixilis, Captive Kingpin
+All Will Be One	Phyrexian Devourer
+All Will Be One	Quest for Pure Flame
+All Will Be One	Soul-Scar Mage
+All Will Be One	Talon of Pain
+All Will Be One	The Red Terror
+All Will Be One	War Elemental
+All-Out Assault	Appa, Loyal Sky Bison
+Alpharael, Stonechosen	Archfiend of Despair
+Alpharael, Stonechosen	Astarion, the Decadent
+Alpharael, Stonechosen	Blitzwing, Cruel Tormentor
+Alpharael, Stonechosen	Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant
+Alpharael, Stonechosen	Bloodletter of Aclazotz
+Alpharael, Stonechosen	Warlock Class
+Alpharael, Stonechosen	Wound Reflection
+Alrund's Epiphany	Panoptic Mirror
+Altar Golem	Elemental Mastery
+Altar of Dementia	Body of Research
+Altar of Dementia	Jumbo Cactuar
+Altar of Dementia	Kroxa and Kunoros
+Altar of Dementia	Young Necromancer
+Altered Ego	Enduring Scalelord
+Altered Ego	Mirror-Mad Phantasm
+Aluren	Grinning Ignus
+Amalia Benavides Aguirre	Wildgrowth Walker
+Anara, Wolvid Familiar	Anzrag, the Quake-Mole
+Ancestral Statue	Animar, Soul of Elements
+Ancestral Statue	Intruder Alarm
+Ancestral Statue	Mana Echoes
+Ancient Adamantoise	Arcbond
+Ancient Gold Dragon	Dragon Tempest
+Ancient Imperiosaur	Mayael's Aria
+Ancient Ooze	Mayael's Aria
+Angel of Destiny	Augmenter Pugilist
+Angel of Destiny	Augmenter Pugilist // Echoing Equation
+Angel of Destiny	Brudiclad, Telchor Engineer
+Angel of Destiny	Loki, Lord of Misrule
+Angel of Destiny	March from Velis Vel
+Angel of Destiny	Mirrorform
+Angel of Destiny	Mirrorweave
+Angel of Destiny	Naga Fleshcrafter
+Angel of Destiny	Nanogene Conversion
+Angel of Destiny	Sakashima's Will
+Angel's Grace	Transcendence
+Angelfire Ignition	Ill-Tempered Loner
+Angelfire Ignition	Ill-Tempered Loner // Howlpack Avenger
+Angelfire Ignition	Spitemare
+Angrath's Marauders	Heartless Hidetsugu
+Animar, Soul of Elements	Hullbreaker Horror
+Animar, Soul of Elements	Palinchron
+Animar, Soul of Elements	Primordial Mist
+Animate Dead	Kederekt Leviathan
+Animate Dead	Worldgorger Dragon
+Anointed Procession	Replication Technique
+Ant Queen	Possessed Portal
+Ant-Man, Elusive Avenger	Mechanized Production
+Ant-Man, Elusive Avenger	Time Sieve
+Anti-Venom, Horrifying Healer	Gideon's Sacrifice
+Anti-Venom, Horrifying Healer	Pariah
+Anti-Venom, Horrifying Healer	Pariah's Shield
+Anti-Venom, Horrifying Healer	With Great Power . . .
+Anzrag's Rampage	Mycosynth Lattice
+Aphelia, Viper Whisperer	Archfiend of Despair
+Aphelia, Viper Whisperer	Astarion, the Decadent
+Aphelia, Viper Whisperer	Blitzwing, Cruel Tormentor
+Aphelia, Viper Whisperer	Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant
+Aphelia, Viper Whisperer	Bloodletter of Aclazotz
+Aphelia, Viper Whisperer	Warlock Class
+Aphelia, Viper Whisperer	Wound Reflection
+Aphetto Alchemist	Crackdown Construct
+Aphetto Alchemist	Ertha Jo, Frontier Mentor
+Aphetto Alchemist	Hangar Scrounger
+Aphetto Alchemist	Hawkeye's Bow
+Aphetto Alchemist	Illusionist's Bracers
+Aphetto Alchemist	Kiki-Jiki, Mirror Breaker
+Aphetto Alchemist	Mesmeric Orb
+Aphetto Alchemist	The Enigma Jewel
+Aphetto Alchemist	The Enigma Jewel // Locus of Enlightenment
+Aphetto Alchemist	Unctus, Grand Metatect
+Aphetto Alchemist	Wake Thrasher
+Apocalypse	Teferi's Protection
+Approach of the Second Sun	Demonic Consultation
+Approach of the Second Sun	Demonic Tutor
+Approach of the Second Sun	Mystical Tutor
+Approach of the Second Sun	Necropotence
+Approach of the Second Sun	Tainted Pact
+Approach of the Second Sun	Vampiric Tutor
+Arbor Adherent	Crab Umbra
+Arbor Adherent	Ringing Strike Mastery
+Arbor Adherent	Staff of Domination
+Arbor Adherent	Sword of the Paruns
+Arcane Adaptation	Turntimber Ranger
+Arcane Laboratory	Eye of the Storm
+Arcane Laboratory	Knowledge Pool
+Arcane Laboratory	Possibility Storm
+Arcane Teachings	Bruce Banner
+Arcane Teachings	Bruce Banner // The Incredible Hulk
+Arcane Teachings	Eater of the Dead
+Arcane Teachings	Famished Paladin
+Arcane Teachings	Lurking Roper
+Arcane Teachings	Tephraderm
+Arcanis the Omnipotent	Mind Over Matter
+Arcbond	Martyrdom
+Arcbond	Palisade Giant
+Arcbond	Pariah
+Arcbond	Pariah's Shield
+Arcbond	Protector of the Crown
+Arcbond	With Great Power . . .
+Archangel of Thune	Casey Jones, Back Alley Brute
+Archangel of Thune	Deathbringer Thoctar
+Archangel of Thune	Shalai and Hallar
+Archangel of Thune	Spike Feeder
+Archangel of Thune	The Great Goblin
+Archangel of Thune	Triskelion
+Archangel of Thune	Walking Ballista
+Archetype of Finality	Deathbringer Thoctar
+Archetype of Imagination	Form of the Dragon
+Archetype of Imagination	Island Sanctuary
+Archetype of Imagination	Magus of the Moat
+Archetype of Imagination	Moat
+Archetype of Imagination	Stormtide Leviathan
+Archfiend of Despair	Betor, Kin to All
+Archfiend of Despair	Blood Tribute
+Archfiend of Despair	Fraying Omnipotence
+Archfiend of Despair	Grievous Wound
+Archfiend of Despair	Havoc Festival
+Archfiend of Despair	Heartless Hidetsugu
+Archfiend of Despair	Peer into the Abyss
+Archfiend of Despair	Pox Plague
+Archfiend of Despair	Quietus Spike
+Archfiend of Despair	Raving Dead
+Archfiend of Despair	Revival
+Archfiend of Despair	Revival // Revenge
+Archfiend of Despair	Rush of Dread
+Archfiend of Despair	Scourge of the Skyclaves
+Archfiend of Despair	Scytheclaw
+Archfiend of Despair	Shard of the Nightbringer
+Archfiend of Despair	Shredder, Shadow Master
+Archfiend of Despair	Torgaar, Famine Incarnate
+Archfiend of Despair	Tree of Perdition
+Archfiend of Despair	Unstoppable Slasher
+Archfiend of Despair	Virtus the Veiled
+Archfiend of the Dross	Exchange of Words
+Archipelagore	Kiki-Jiki, Mirror Breaker
+Archivist	Mind Over Matter
+Archmage Ascension	Beacon of Tomorrows
+Archmage Ascension	Nexus of Fate
+Archmage Emeritus	Chain of Acid
+Archmage Emeritus	Fury Storm
+Archon of Emeria	Eye of the Storm
+Archon of Emeria	Knowledge Pool
+Archon of Emeria	Possibility Storm
+Archon of Sun's Grace	Enchanted Evening
+Archon of Sun's Grace	Secret Arcade
+Archon of Sun's Grace	Secret Arcade // Dusty Parlor
+Arco-Flagellant	Greven, Predator Captain
+Ardent Electromancer	Emiel the Blessed
+Arena of the Ancients	Leyline of Singularity
+Argothian Elder	Ashaya, Soul of the Wild
+Argothian Elder	Freed from the Real
+Argothian Elder	Maze of Ith
+Argothian Elder	Pemmin's Aura
+Arixmethes, Slumbering Isle	Freed from the Real
+Arixmethes, Slumbering Isle	Pemmin's Aura
+Arm-Mounted Anchor	Cephalid Aristocrat
+Arm-Mounted Anchor	Cephalid Illusionist
+Arm-Mounted Anchor	Crackdown Construct
+Ascendant Evincar	Godhead of Awe
+Ashaya, Soul of the Wild	Bumi, Unleashed
+Ashaya, Soul of the Wild	Gandalf, Shadow's Foe
+Ashaya, Soul of the Wild	Krosan Restorer
+Ashaya, Soul of the Wild	Ley Weaver
+Ashaya, Soul of the Wild	Realm Razer
+Ashiok, Wicked Manipulator	Necropotence
+Ashiok, Wicked Manipulator	Wall of Blood
+Ashnod's Altar	Enduring Renewal
+Assault Suit	Barbarian Outcast
+Assault Suit	Bog Serpent
+Assault Suit	Bronze Bombshell
+Assault Suit	Dandan
+Assault Suit	Dandân
+Assault Suit	Emperor Crocodile
+Assault Suit	Endrek Sahr, Master Breeder
+Assault Suit	Giant Shark
+Assault Suit	Gorilla Pack
+Assault Suit	Island Fish Jasconius
+Assault Suit	Kukemssa Serpent
+Assault Suit	Lurebound Scarecrow
+Assault Suit	Manta Ray
+Assault Suit	Marjhan
+Assault Suit	Merchant Ship
+Assault Suit	Nikya of the Old Ways
+Assault Suit	Phylactery Lich
+Assault Suit	Phyrexian Devourer
+Assault Suit	Pirate Ship
+Assault Suit	Ronom Serpent
+Assault Suit	Sea Serpent
+Assault Suit	Seasinger
+Assault Suit	Serendib Djinn
+Assault Suit	Skeleton Ship
+Assault Suit	Slipstream Serpent
+Assault Suit	Tethered Griffin
+Assault Suit	Vodalian Knights
+Astarion, the Decadent	Betor, Kin to All
+Astarion, the Decadent	Blood Tribute
+Astarion, the Decadent	Fraying Omnipotence
+Astarion, the Decadent	Grievous Wound
+Astarion, the Decadent	Peer into the Abyss
+Astarion, the Decadent	Pox Plague
+Astarion, the Decadent	Quietus Spike
+Astarion, the Decadent	Raving Dead
+Astarion, the Decadent	Revival
+Astarion, the Decadent	Revival // Revenge
+Astarion, the Decadent	Rush of Dread
+Astarion, the Decadent	Scytheclaw
+Astarion, the Decadent	Shard of the Nightbringer
+Astarion, the Decadent	Tree of Perdition
+Astarion, the Decadent	Unstoppable Slasher
+Astarion, the Decadent	Virtus the Veiled
+Astral Cornucopia	Filigree Sages
+Astral Dragon	Dance of Many
+Astral Dragon	Journey to Nowhere
+Astral Dragon	Machine God's Effigy
+Astral Dragon	Myrkul, Lord of Bones
+Astral Dragon	Oblivion Ring
+Astral Dragon	Parallax Wave
+Atemsis, All-Seeing	Black Mage's Rod
+Atemsis, All-Seeing	Conflux
+Atemsis, All-Seeing	Weird Harvest
+Atreus, Impulsive Son	Mind Over Matter
+Augmenter Pugilist	Biovisionary
+Augmenter Pugilist	Etrata, the Silencer
+Augmenter Pugilist	Kiki-Jiki, Mirror Breaker
+Augmenter Pugilist // Echoing Equation	Biovisionary
+Augmenter Pugilist // Echoing Equation	Etrata, the Silencer
+Augmenter Pugilist // Echoing Equation	Kiki-Jiki, Mirror Breaker
+Auntie Blyte, Bad Influence	Volcano Hellion
+Aura Thief	Enchanted Evening
+Aura of Dominion	King Macar, the Gold-Cursed
+Aurelia, the Warleader	Brago, King Eternal
+Aurelia, the Warleader	Gilraen, Dunedain Protector
+Aurelia, the Warleader	Gilraen, Dúnedain Protector
+Aurelia, the Warleader	Helm of the Host
+Aurelia, the Warleader	Impostor Syndrome
+Aurelia, the Warleader	Meneldor, Swift Savior
+Aurelia, the Warleader	Rionya, Fire Dancer
+Aurelia, the Warleader	Sandstorm Crasher
+Aurelia, the Warleader	Shaun, Father of Synths
+Aurelia, the Warleader	Sword of Hearth and Home
+Aurelia, the Warleader	The Mighty Thor, Jane Foster
+Aurelia, the Warleader	The Neutrinos
+Auriok Salvagers	Lion's Eye Diamond
+Auspicious Starrix	Kiki-Jiki, Mirror Breaker
+Auton Soldier	Mirror-Mad Phantasm
+Auton Soldier	Pramikon, Sky Rampart
+Avacyn, Angel of Hope	Boros Reckoner
+Avacyn, Angel of Hope	Lethal Vapors
+Avacyn, Angel of Hope	Obliterate
+Avacyn, Angel of Hope	Worldslayer
+Avacyn, Angel of Hope	Worms of the Earth
+Avatar Aang	Clockspinning
+Avatar Aang	Elvish Fury
+Avatar Aang	Haze of Rage
+Avatar Aang	Lab Rats
+Avatar Aang	Mystic Speculation
+Avatar Aang	Recruit the Worthy
+Avatar Aang	Searing Touch
+Avatar Aang	Seething Anger
+Avatar Aang	Sparkcaster
+Avatar Aang	Sprout Swarm
+Avatar Aang // Aang, Master of Elements	Clockspinning
+Avatar Aang // Aang, Master of Elements	Elvish Fury
+Avatar Aang // Aang, Master of Elements	Haze of Rage
+Avatar Aang // Aang, Master of Elements	Lab Rats
+Avatar Aang // Aang, Master of Elements	Mystic Speculation
+Avatar Aang // Aang, Master of Elements	Recruit the Worthy
+Avatar Aang // Aang, Master of Elements	Searing Touch
+Avatar Aang // Aang, Master of Elements	Seething Anger
+Avatar Aang // Aang, Master of Elements	Sparkcaster
+Avatar Aang // Aang, Master of Elements	Sprout Swarm
+Avatar of Growth	Springheart Nantuko
+Avatar of Woe	Thornbite Staff
+Awakening	Sands of Time
+Awakening	Weaver of Harmony
+Axebane Guardian	Crab Umbra
+Axebane Guardian	Freed from the Real
+Axebane Guardian	Gauntlets of Light
+Axebane Guardian	High Alert
+Axebane Guardian	Pemmin's Aura
+Axebane Guardian	Ringing Strike Mastery
+Axebane Guardian	Singing Bell Strike
+Axebane Guardian	Staff of Domination
+Axebane Guardian	Sword of the Paruns
+Axebane Guardian	Umbral Mantle
+Axis of Mortality	Form of the Dragon
+Axis of Mortality	Lich
+Ayara, Widow of the Realm	Breath of Fury
+Ayara, Widow of the Realm // Ayara, Furnace Queen	Breath of Fury
+Azami, Lady of Scrolls	Mind Over Matter
+Azor's Elocutors	Obeka, Splitter of Seconds
+Azor, the Lawbringer	Conjurer's Closet
+Azor, the Lawbringer	Deadeye Navigator
+Azor, the Lawbringer	Delina, Wild Mage
+Azor, the Lawbringer	Eldrazi Displacer
+Azor, the Lawbringer	Emiel the Blessed
+Azor, the Lawbringer	Helm of the Host
+Azor, the Lawbringer	Meticulous Excavation
+Azor, the Lawbringer	Rionya, Fire Dancer
+Azor, the Lawbringer	Sakashima the Impostor
+Azor, the Lawbringer	Soulherder
+Azor, the Lawbringer	Teleportation Circle
+Azor, the Lawbringer	Temur Sabertooth
+Azor, the Lawbringer	Thassa, Deep-Dwelling
+Badgermole Cub	Freed from the Real
+Badgermole Cub	Pemmin's Aura
+Bag End Banquet	Chrome Dome
+Balancing Act	Perch Protection
+Balancing Act	Teferi's Protection
+Ballista Charger	Bruce Banner
+Ballista Charger	Bruce Banner // The Incredible Hulk
+Banishing Knack	Intruder Alarm
+Barbarian Outcast	Jon Irenicus, Shattered One
+Barbed Servitor	Blazing Sunsteel
+Barbed Servitor	Dawnsire, Sunstar Dreadnought
+Barbed Servitor	Volcano Hellion
+Barren Glory	Decree of Annihilation
+Barren Glory	Renounce
+Barrenton Medic	Machine God's Effigy
+Barrenton Medic	Myrkul, Lord of Bones
+Barrenton Medic	Swift Reconfiguration
+Basalt Monolith	Crackdown Construct
+Basalt Monolith	Forensic Gadgeteer
+Basalt Monolith	Forsaken Monument
+Basalt Monolith	Kinnan, Bonder Prodigy
+Basalt Monolith	Mana Reflection
+Basalt Monolith	Mesmeric Orb
+Basalt Monolith	Nyxbloom Ancient
+Basalt Monolith	Power Artifact
+Basalt Monolith	Rings of Brighthearth
+Basalt Monolith	The Enigma Jewel
+Basalt Monolith	The Enigma Jewel // Locus of Enlightenment
+Basalt Monolith	Wake Thrasher
+Basalt Monolith	Zirda, the Dawnwaker
+Basilisk Collar	Deathbringer Thoctar
+Basilisk Collar	Goblin Sharpshooter
+Basking Broodscale	Battle of Hoover Dam
+Basking Broodscale	Blade of the Bloodchief
+Basking Broodscale	Cathars' Crusade
+Basking Broodscale	Donatello, the Brains
+Basking Broodscale	Ghost Lantern
+Basking Broodscale	Ghost Lantern // Bind Spirit
+Basking Broodscale	Long Feng, Grand Secretariat
+Basking Broodscale	Mabel, Valley Hero
+Basking Broodscale	Mazirek, Kraul Death Priest
+Basking Broodscale	Mighty Mutanimals
+Basking Broodscale	Necrosynthesis
+Basking Broodscale	Rosie Cotton of South Lane
+Basking Broodscale	Sadistic Glee
+Basking Broodscale	Tarrian's Soulcleaver
+Battered Golem	Ghired, Mirror of the Wilds
+Battered Golem	Splinter Twin
+Baylen, the Haymaker	The Unbeatable Squirrel Girl
+Beacon of Immortality	Defiling Daemogoth
+Beacon of Immortality	Enduring Tenacity
+Beacon of Immortality	False Cure
+Beacon of Immortality	Plague Drone
+Beacon of Immortality	Sanguine Bond
+Beacon of Immortality	Sorin of House Markov
+Beacon of Immortality	Sorin of House Markov // Sorin, Ravenous Neonate
+Beacon of Immortality	Tainted Remedy
+Beacon of Immortality	The Archimandrite
+Beacon of Immortality	Vito, Thorn of the Dusk Rose
+Beacon of Tomorrows	Hermit Druid
+Beacon of Tomorrows	Leveler
+Beacon of Tomorrows	Panoptic Mirror
+Beacon of Tomorrows	Phyrexian Devourer
+Beacon of Tomorrows	Planar Portal
+Beacon of Tomorrows	Proteus Staff
+Beacon of Tomorrows	Varragoth, Bloodsky Sire
+Bear Umbra	Hellkite Charger
+Bear Umbra	Najeela, the Blade-Blossom
+Bearer of the Heavens	Gift of Immortality
+Bearer of the Heavens	Worldgorger Dragon
+Beck	The Locust God
+Beck // Call	The Locust God
+Beifong's Bounty Hunters	Pawn of Ulamog
+Belisarius Cawl	Intruder Alarm
+Bellowing Aegisaur	Triskelion
+Bellowing Aegisaur	Walking Ballista
+Belt of Giant Strength	Crackdown Construct
+Belt of Giant Strength	Rafiq of the Many
+Benthic Biomancer	Lyla, Holographic Assistant
+Benthic Biomancer	Vodalian Wave-Knight
+Benthic Biomancer	Wizard Class
+Berta, Wise Extrapolator	Intruder Alarm
+Betor, Ancestor's Voice	Sage of Hours
+Betor, Kin to All	Bloodletter of Aclazotz
+Betor, Kin to All	Warlock Class
+Betor, Kin to All	Wound Reflection
+Bigger on the Inside	Farmstead Gleaner
+Bigger on the Inside	Freed from the Real
+Bigger on the Inside	Pemmin's Aura
+Bigger on the Inside	Pili-Pala
+Bigger on the Inside	Soliton
+Bigger on the Inside	Staff of Domination
+Bighorner Rancher	Jumbo Cactuar
+Bighorner Rancher	Ringing Strike Mastery
+Bighorner Rancher	Staff of Domination
+Bighorner Rancher	Sword of the Paruns
+Bilbo, Luckwearer	Demonic Pact
+Bilbo, Luckwearer	Kobayashi Maru Scenario
+Bilbo, Luckwearer // Burglar's Plot	Demonic Pact
+Bilbo, Luckwearer // Burglar's Plot	Kobayashi Maru Scenario
+Biogenic Ooze	Intruder Alarm
+Biovisionary	Devastating Onslaught
+Biovisionary	Infinite Reflection
+Biovisionary	Loki, Lord of Misrule
+Biovisionary	March from Velis Vel
+Biovisionary	Mirrorform
+Biovisionary	Mirrorweave
+Biovisionary	Myojin of Cryptic Dreams
+Biovisionary	Naga Fleshcrafter
+Biovisionary	Nanogene Conversion
+Biovisionary	Rionya, Fire Dancer
+Biovisionary	Sakashima's Will
+Bitter Feud	Heartless Hidetsugu
+Black Carriage	Elemental Mastery
+Black Panther, Most Dangerous	Dawnsire, Sunstar Dreadnought
+Black Panther, Most Dangerous	Fire Covenant
+Blade of Selves	Blightsteel Colossus
+Blade of Selves	Eomer, Marshal of Rohan
+Blade of Selves	Mirror-Mad Phantasm
+Blade of Selves	Éomer, Marshal of Rohan
+Blade of Shared Souls	Enduring Angel
+Blade of Shared Souls	Enduring Angel // Angelic Enforcer
+Blasphemous Act	Expedited Inheritance
+Blasphemous Act	Fall of Cair Andros
+Blasphemous Act	Repercussion
+Blasphemous Act	Soulfire Grand Master
+Blasphemous Act	Toralf, God of Fury
+Blasphemous Act	Toralf, God of Fury // Toralf's Hammer
+Blasting Station	Sporeweb Weaver
+Blazing Firesinger	Displacer Kitten
+Blazing Firesinger // Seething Song	Displacer Kitten
+Blazing Sunsteel	Clever Impersonator
+Blazing Sunsteel	Copy Artifact
+Blazing Sunsteel	Dawnsire, Sunstar Dreadnought
+Blazing Sunsteel	Metropolis Reformer
+Blazing Sunsteel	Mirage Mirror
+Blazing Sunsteel	Mirrormade
+Blazing Sunsteel	Overgrown Armasaur
+Blazing Sunsteel	Phyrexian Metamorph
+Blazing Sunsteel	Polyraptor
+Blazing Sunsteel	Raphael, Ninja Destroyer
+Blazing Sunsteel	Raptor Hatchling
+Blazing Sunsteel	Sculpting Steel
+Blazing Sunsteel	Sporeweb Weaver
+Blazing Sunsteel	The Mycosynth Gardens
+Blazing Sunsteel	Vrondiss, Rage of Ancients
+Blazing Sunsteel	Wayta, Trainer Prodigy
+Blazing Sunsteel	Zalto, Fire Giant Duke
+Blightsteel Colossus	Chandra's Ignition
+Blightsteel Colossus	Cybermen Squadron
+Blightsteel Colossus	Duke Ulder Ravengard
+Blightsteel Colossus	Legion Loyalty
+Blim, Comedic Genius	Demonic Pact
+Blim, Comedic Genius	Kobayashi Maru Scenario
+Blinking Spirit	Crackdown Construct
+Blinking Spirit	Intruder Alarm
+Blinkmoth Infusion	Lithoform Engine
+Blinkmoth Infusion	Reiterate
+Blitzwing, Cruel Tormentor	Blood Tribute
+Blitzwing, Cruel Tormentor	Fraying Omnipotence
+Blitzwing, Cruel Tormentor	Grievous Wound
+Blitzwing, Cruel Tormentor	Peer into the Abyss
+Blitzwing, Cruel Tormentor	Pox Plague
+Blitzwing, Cruel Tormentor	Quietus Spike
+Blitzwing, Cruel Tormentor	Raving Dead
+Blitzwing, Cruel Tormentor	Revival
+Blitzwing, Cruel Tormentor	Revival // Revenge
+Blitzwing, Cruel Tormentor	Rush of Dread
+Blitzwing, Cruel Tormentor	Scytheclaw
+Blitzwing, Cruel Tormentor	Shard of the Nightbringer
+Blitzwing, Cruel Tormentor	Tree of Perdition
+Blitzwing, Cruel Tormentor	Unstoppable Slasher
+Blitzwing, Cruel Tormentor	Virtus the Veiled
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Blood Tribute
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Fraying Omnipotence
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Grievous Wound
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Peer into the Abyss
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Pox Plague
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Quietus Spike
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Raving Dead
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Revival
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Revival // Revenge
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Rush of Dread
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Scytheclaw
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Shard of the Nightbringer
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Tree of Perdition
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Unstoppable Slasher
+Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant	Virtus the Veiled
+Blood Artist	Tombstone Stairwell
+Blood Celebrant	Greven, Predator Captain
+Blood Celebrant	Near-Death Experience
+Blood Clock	The One Ring
+Blood Tribute	Gul Dukat, Colonial Prefect
+Blood Tribute	Selenia, the Cursed Heart
+Blood Tribute	Vito, Thorn of the Dusk Rose
+Blood Tribute	Warlock Class
+Blood Tribute	Wound Reflection
+Bloodchief Ascension	Mindcrank
+Bloodchief Ascension	The Master of Lake-town
+Bloodchief Ascension	Zur's Weirding
+Bloodletter of Aclazotz	Ebonblade Reaper
+Bloodletter of Aclazotz	Grievous Wound
+Bloodletter of Aclazotz	Pox Plague
+Bloodletter of Aclazotz	Scytheclaw
+Bloodletter of Aclazotz	Shredder, Shadow Master
+Bloodletter of Aclazotz	Torgaar, Famine Incarnate
+Bloodletter of Aclazotz	Tree of Perdition
+Bloodletter of Aclazotz	Virtus the Veiled
+Bloodline Keeper	Intruder Alarm
+Bloodline Keeper // Lord of Lineage	Intruder Alarm
+Bloodline Pretender	Invisible Woman, Sue Storm
+Bloodthirster	Koh, the Face Stealer
+Bloodthirster	Mirage Phalanx
+Bloodthirster	Rionya, Fire Dancer
+Bloodthirsty Conqueror	Cliffhaven Vampire
+Bloodthirsty Conqueror	Defiant Bloodlord
+Bloodthirsty Conqueror	Dina, Soul Steeper
+Bloodthirsty Conqueror	Enduring Tenacity
+Bloodthirsty Conqueror	Epicure of Blood
+Bloodthirsty Conqueror	Marauding Blight-Priest
+Bloodthirsty Conqueror	Professor Dellian Fel
+Bloodthirsty Conqueror	Sanguine Bond
+Bloodthirsty Conqueror	South Wind Avatar
+Bloodthirsty Conqueror	Starscape Cleric
+Bloodthirsty Conqueror	Vito, Thorn of the Dusk Rose
+Bloodthirsty Conqueror	Vizkopa Guildmage
+Bloom Hulk	Myojin of Cryptic Dreams
+Bloom Tender	Chain Stasis
+Bloom Tender	Freed from the Real
+Bloom Tender	Gauntlets of Light
+Bloom Tender	High Alert
+Bloom Tender	Pemmin's Aura
+Bloom Tender	Staff of Domination
+Bloom Tender	Sword of the Paruns
+Bloom Tender	Vigean Graftmage
+Blur	Dualcaster Mage
+Blur	Naru Meha, Master Wizard
+Body of Knowledge	Niv-Mizzet, Parun
+Body of Knowledge	Niv-Mizzet, the Firemind
+Body of Research	Disciple of Freyalise
+Body of Research	Disciple of Freyalise // Garden of Freyalise
+Body of Research	Doom Weaver
+Body of Research	Garruk, Primal Hunter
+Body of Research	Greater Good
+Body of Research	Mayael's Aria
+Body of Research	Peema Trailblazer
+Body of Research	Simic Ascendancy
+Body of Research	Terrasymbiosis
+Body of Research	The Mindskinner
+Body of Research	Tom, Bert, and William
+Bog Serpent	Jon Irenicus, Shattered One
+Boneyard Lurker	Kiki-Jiki, Mirror Breaker
+Bootleggers' Stash	Mechanized Production
+Bootleggers' Stash	Revel in Riches
+Bootleggers' Stash	Time Sieve
+Boromir, Warden of the Tower	Knowledge Pool
+Boromir, Warden of the Tower	Possibility Storm
+Boros Charm	Boros Reckoner
+Boros Reckoner	Break of Day
+Boros Reckoner	Dawnsire, Sunstar Dreadnought
+Boros Reckoner	Donna Noble
+Boros Reckoner	Eldrazi Monument
+Boros Reckoner	Fire Covenant
+Boros Reckoner	Ghyrson Starn, Kelermorph
+Boros Reckoner	Gift of Doom
+Boros Reckoner	Indestructibility
+Boros Reckoner	Neriv, Heart of the Storm
+Boros Reckoner	Rush of Vitality
+Boros Reckoner	Shielded by Faith
+Boros Reckoner	Soul Link
+Boros Reckoner	Take Up the Shield
+Boros Reckoner	Wayta, Trainer Prodigy
+Bounding Krasis	Ghired, Mirror of the Wilds
+Bounding Krasis	Kiki-Jiki, Mirror Breaker
+Bounding Krasis	Splinter Twin
+Brago, King Eternal	Port Razer
+Brago, King Eternal	Strionic Resonator
+Brallin, Skyshark Rider	Curiosity
+Brallin, Skyshark Rider	Keen Sense
+Brallin, Skyshark Rider	Ophidian Eye
+Brallin, Skyshark Rider	Tandem Lookout
+Bramble Sovereign	Palinchron
+Brash Taunter	Dawnsire, Sunstar Dreadnought
+Brash Taunter	Fire Covenant
+Breach the Multiverse	Doomsday Excruciator
+Breaching Hippocamp	Ghired, Mirror of the Wilds
+Breaching Hippocamp	Kiki-Jiki, Mirror Breaker
+Breaching Hippocamp	Splinter Twin
+Breath of Fury	Brudiclad, Telchor Engineer
+Breath of Fury	Caesar, Legion's Emperor
+Breath of Fury	Carmen, Cruel Skymarcher
+Breath of Fury	Daring Piracy
+Breath of Fury	Desert Warfare
+Breath of Fury	Determined Iteration
+Breath of Fury	Edea, Possessed Sorceress
+Breath of Fury	Eowyn, Shieldmaiden
+Breath of Fury	Goblin Rabblemaster
+Breath of Fury	Goro-Goro and Satoru
+Breath of Fury	Grub, Storied Matriarch
+Breath of Fury	Grub, Storied Matriarch // Grub, Notorious Auntie
+Breath of Fury	Harried Dronesmith
+Breath of Fury	Helm of the Host
+Breath of Fury	Impostor Syndrome
+Breath of Fury	Kiki-Jiki, Mirror Breaker
+Breath of Fury	Lagomos, Hand of Hatred
+Breath of Fury	Legion Warboss
+Breath of Fury	Living Laser
+Breath of Fury	Loyal Apprentice
+Breath of Fury	Mishra, Eminent One
+Breath of Fury	Moira, Urborg Haunt
+Breath of Fury	Olivia, Crimson Bride
+Breath of Fury	Rionya, Fire Dancer
+Breath of Fury	Rootha, Mastering the Moment
+Breath of Fury	Satya, Aetherflux Genius
+Breath of Fury	Siege-Gang Lieutenant
+Breath of Fury	Splinter Twin
+Breath of Fury	Urabrask's Forge
+Breath of Fury	Valduk, Keeper of the Flame
+Breath of Fury	Éowyn, Shieldmaiden
+Briar Hydra	Sage of Hours
+Brightmare	Jumbo Cactuar
+Brigid, Clachan's Heart	Gauntlets of Light
+Brigid, Clachan's Heart	Ringing Strike Mastery
+Brigid, Clachan's Heart	Singing Bell Strike
+Brigid, Clachan's Heart	Staff of Domination
+Brigid, Clachan's Heart	Sword of the Paruns
+Brigid, Clachan's Heart // Brigid, Doun's Mind	Gauntlets of Light
+Brigid, Clachan's Heart // Brigid, Doun's Mind	Ringing Strike Mastery
+Brigid, Clachan's Heart // Brigid, Doun's Mind	Singing Bell Strike
+Brigid, Clachan's Heart // Brigid, Doun's Mind	Staff of Domination
+Brigid, Clachan's Heart // Brigid, Doun's Mind	Sword of the Paruns
+Brine Elemental	Vesuvan Shapeshifter
+Brion Stoutarm	Enduring Angel
+Brion Stoutarm	Enduring Angel // Angelic Enforcer
+Brion Stoutarm	Serra Avatar
+Brion Stoutarm	Soul of Eternity
+Bristly Bill, Spine Sower	Crystalline Crawler
+Bristly Bill, Spine Sower	Devoted Druid
+Bronze Bombshell	Jon Irenicus, Shattered One
+Broodhatch Nantuko	Terror of the Peaks
+Broodhatch Nantuko	Warstorm Surge
+Bruce Banner	Burning Anger
+Bruce Banner	Caltrops
+Bruce Banner	Fire Whip
+Bruce Banner	Hermetic Study
+Bruce Banner	Hypervolt Grasp
+Bruce Banner	Lavamancer's Skill
+Bruce Banner	Legolas's Quick Reflexes
+Bruce Banner	Lightning Prowess
+Bruce Banner	Power of Fire
+Bruce Banner	Psionic Gift
+Bruce Banner	Raging Regisaur
+Bruce Banner	Smaug the Magnificent
+Bruce Banner	Thorncaster Sliver
+Bruce Banner	Viridian Longbow
+Bruce Banner	Volatile Arsonist
+Bruce Banner	Volatile Arsonist // Dire-Strain Anarchist
+Bruce Banner	Wolfhunter's Quiver
+Bruce Banner // The Incredible Hulk	Burning Anger
+Bruce Banner // The Incredible Hulk	Caltrops
+Bruce Banner // The Incredible Hulk	Fire Whip
+Bruce Banner // The Incredible Hulk	Hermetic Study
+Bruce Banner // The Incredible Hulk	Hypervolt Grasp
+Bruce Banner // The Incredible Hulk	Lavamancer's Skill
+Bruce Banner // The Incredible Hulk	Legolas's Quick Reflexes
+Bruce Banner // The Incredible Hulk	Lightning Prowess
+Bruce Banner // The Incredible Hulk	Power of Fire
+Bruce Banner // The Incredible Hulk	Psionic Gift
+Bruce Banner // The Incredible Hulk	Raging Regisaur
+Bruce Banner // The Incredible Hulk	Smaug the Magnificent
+Bruce Banner // The Incredible Hulk	Thorncaster Sliver
+Bruce Banner // The Incredible Hulk	Viridian Longbow
+Bruce Banner // The Incredible Hulk	Volatile Arsonist
+Bruce Banner // The Incredible Hulk	Volatile Arsonist // Dire-Strain Anarchist
+Bruce Banner // The Incredible Hulk	Wolfhunter's Quiver
+Bruvac the Grandiloquent	Cut Your Losses
+Bruvac the Grandiloquent	Fleet Swallower
+Bruvac the Grandiloquent	Jidoor, Aristocratic Capital
+Bruvac the Grandiloquent	Jidoor, Aristocratic Capital // Overture
+Bruvac the Grandiloquent	Kitsune's Technique
+Bruvac the Grandiloquent	Lord Xander, the Collector
+Bruvac the Grandiloquent	Maddening Cacophony
+Bruvac the Grandiloquent	Singularity Rupture
+Bruvac the Grandiloquent	Terisian Mindbreaker
+Bruvac the Grandiloquent	Traumatize
+Builder's Talent	Lonis, Genetics Expert
+Burning Anger	Eater of the Dead
+Burning Anger	Famished Paladin
+Burning Anger	Lurking Roper
+Burning Anger	Tephraderm
+Cache Raiders	The One Ring
+Cackling Counterpart	Dualcaster Mage
+Cackling Counterpart	Enduring Scalelord
+Cackling Counterpart	Mirror-Mad Phantasm
+Caduceus, Staff of Hermes	Palisade Giant
+Caduceus, Staff of Hermes	Pariah
+Caduceus, Staff of Hermes	Pariah's Shield
+Caduceus, Staff of Hermes	With Great Power . . .
+Caged Sun	Toph, the First Metalbender
+Calamity, Galloping Inferno	Port Razer
+Call to Glory	Elite Arcanist
+Call to Glory	Kitsa, Otterball Elite
+Calming Verse	Enchanted Evening
+Capsize	Doubling Cube
+Captain Rex Nebula	Devoted Druid
+Captain of the Mists	Splinter Twin
+Capture of Jingzhou	Charmbreaker Devils
+Capture of Jingzhou	Charnelhoard Wurm
+Capture of Jingzhou	Conqueror's Galleon
+Capture of Jingzhou	Conqueror's Galleon // Conqueror's Foothold
+Capture of Jingzhou	Emeritus of Abundance
+Capture of Jingzhou	Emeritus of Abundance // Regrowth
+Capture of Jingzhou	Exalted Flamer of Tzeentch
+Capture of Jingzhou	Magar of the Magic Strings
+Capture of Jingzhou	Panoptic Mirror
+Capture of Jingzhou	Soulfire Grand Master
+Careful Cultivation	Farmstead Gleaner
+Careful Cultivation	Pili-Pala
+Carrion Howler	Greven, Predator Captain
+Casey & Raph, Hotheads	Deadeye Navigator
+Casey Jones, Asphalt Hooligan	Mayael's Aria
+Casey Jones, Back Alley Brute	Cleric Class
+Casey Jones, Back Alley Brute	Heliod, Sun-Crowned
+Casey Jones, Back Alley Brute	Heroic Feast
+Casey Jones, Back Alley Brute	Light of Promise
+Casey Jones, Back Alley Brute	Ob Nixilis, Captive Kingpin
+Casey Jones, Back Alley Brute	Phyrexian Devourer
+Casey Jones, Back Alley Brute	Spider-Man, Peter Parker
+Casey Jones, Back Alley Brute	Sunbond
+Casey Jones, Back Alley Brute	The Destined White Mage
+Casey Jones, Back Alley Brute	The Red Terror
+Catapult Fodder	Enduring Angel
+Catapult Fodder	Enduring Angel // Angelic Enforcer
+Catapult Fodder	Serra Avatar
+Catapult Fodder	Soul of Eternity
+Catapult Fodder // Catapult Captain	Enduring Angel
+Catapult Fodder // Catapult Captain	Enduring Angel // Angelic Enforcer
+Catapult Fodder // Catapult Captain	Serra Avatar
+Catapult Fodder // Catapult Captain	Soul of Eternity
+Cathars' Crusade	Herd Baloth
+Cathars' Crusade	Murderous Redcap
+Cathars' Crusade	Scurry Oak
+Cavern Whisperer	Kiki-Jiki, Mirror Breaker
+Cavern-Hoard Dragon	Time Sieve
+Cayth, Famed Mechanist	Intruder Alarm
+Celes, Rune Knight	Murderous Redcap
+Celestial Convergence	Hex Parasite
+Celestial Convergence	Solemnity
+Celestial Convergence	Thief of Blood
+Celestial Convergence	Vampire Hexmage
+Celestial Mantle	Defiling Daemogoth
+Celestial Mantle	Sorin of House Markov
+Celestial Mantle	Sorin of House Markov // Sorin, Ravenous Neonate
+Cephalid Aristocrat	Grafted Wargear
+Cephalid Aristocrat	Lancers en-Kor
+Cephalid Aristocrat	Lightning Greaves
+Cephalid Aristocrat	Nomads en-Kor
+Cephalid Aristocrat	Outrider en-Kor
+Cephalid Aristocrat	Plate Armor
+Cephalid Aristocrat	Puresteel Paladin
+Cephalid Aristocrat	Reconnaissance
+Cephalid Aristocrat	Shaman en-Kor
+Cephalid Aristocrat	Shuko
+Cephalid Aristocrat	Soltari Guerrillas
+Cephalid Aristocrat	Spirit en-Kor
+Cephalid Aristocrat	Warrior en-Kor
+Cephalid Facetaker	Mirror-Mad Phantasm
+Cephalid Illusionist	Grafted Wargear
+Cephalid Illusionist	Lancers en-Kor
+Cephalid Illusionist	Lightning Greaves
+Cephalid Illusionist	Nomads en-Kor
+Cephalid Illusionist	Outrider en-Kor
+Cephalid Illusionist	Plate Armor
+Cephalid Illusionist	Puresteel Paladin
+Cephalid Illusionist	Reconnaissance
+Cephalid Illusionist	Shaman en-Kor
+Cephalid Illusionist	Shuko
+Cephalid Illusionist	Soltari Guerrillas
+Cephalid Illusionist	Spirit en-Kor
+Cephalid Illusionist	Warrior en-Kor
+Chain Lightning	Raphael, Ninja Destroyer
+Chain Lightning	Smaug the Impenetrable
+Chain Stasis	Faeburrow Elder
+Chain of Acid	Clever Lumimancer
+Chain of Acid	Deekah, Fractal Theorist
+Chain of Acid	Dragonsguard Elite
+Chain of Acid	Karok Wrangler
+Chain of Acid	Leonin Lightscribe
+Chain of Acid	Professor Onyx
+Chain of Acid	Quandrix Pledgemage
+Chain of Acid	Ral, Storm Conduit
+Chain of Acid	Sedgemoor Witch
+Chain of Acid	Silverquill Apprentice
+Chain of Acid	Storm-Kiln Artist
+Chain of Acid	Veyran, Voice of Duality
+Chain of Acid	Witherbloom Apprentice
+Chain of Acid	Witherbloom Pledgemage
+Chain of Plasma	Swans of Bryn Argoll
+Chain of Smog	Clever Lumimancer
+Chain of Smog	Deekah, Fractal Theorist
+Chain of Smog	Dragonsguard Elite
+Chain of Smog	Karok Wrangler
+Chain of Smog	Leonin Lightscribe
+Chain of Smog	Professor Onyx
+Chain of Smog	Quandrix Pledgemage
+Chain of Smog	Ral, Storm Conduit
+Chain of Smog	Sedgemoor Witch
+Chain of Smog	Silverquill Apprentice
+Chain of Smog	Storm-Kiln Artist
+Chain of Smog	Veyran, Voice of Duality
+Chain of Smog	Witherbloom Apprentice
+Chain of Smog	Witherbloom Pledgemage
+Chakram Retriever	Shrieking Drake
+Chameleon Colossus	Mayael's Aria
+Chameleon, Master of Disguise	Mirror-Mad Phantasm
+Chameleon, Master of Disguise	Pramikon, Sky Rampart
+Chance Encounter	Frenetic Efreet
+Chancellor of the Spires	Displacer Kitten
+Chandra's Ignition	Enduring Angel
+Chandra's Ignition	Enduring Angel // Angelic Enforcer
+Chandra's Ignition	Hidetsugu Consumes All
+Chandra's Ignition	Hidetsugu Consumes All // Vessel of the All-Consuming
+Chandra's Ignition	Jumbo Cactuar
+Chandra's Ignition	Serra Avatar
+Chandra's Ignition	Soul of Eternity
+Chandra's Incinerator	Repercussion
+Channel the Suns	Nivix Guildmage
+Charismatic Conqueror	Fractured Identity
+Charismatic Conqueror	Silverquill Lecturer
+Charmbreaker Devils	Temporal Manipulation
+Charmbreaker Devils	Time Warp
+Charmbreaker Devils	Walk the Aeons
+Charnelhoard Wurm	Second Chance
+Charnelhoard Wurm	Temporal Manipulation
+Charnelhoard Wurm	Time Warp
+Charnelhoard Wurm	Walk the Aeons
+Chastise	Jumbo Cactuar
+Chatterfang, Squirrel General	Pitiless Plunderer
+Chatterfang, Squirrel General	Shilgengar, Sire of Famine
+Chimeric Idol	Crackdown Construct
+Chimeric Staff	Crackdown Construct
+Chira, All In	Frenetic Efreet
+Chittering Harvester	Kiki-Jiki, Mirror Breaker
+Cho-Arrim Alchemist	Wheel of Misfortune
+Cho-Manno, Revolutionary	Pariah
+Cho-Manno, Revolutionary	Pariah's Shield
+Cho-Manno, Revolutionary	With Great Power . . .
+Choke	Harbinger of the Seas
+Choke	Stormtide Leviathan
+Chromatic Orrery	Filigree Sages
+Chromatic Orrery	Mind Over Matter
+Chrome Dome	Mana Echoes
+Chrome Dome	Metalworker
+Chrome Dome	Powerstone Shard
+Chronomantic Escape	The Tenth Doctor
+Chulane, Teller of Tales	Intruder Alarm
+Cinderhaze Wretch	Machine God's Effigy
+Circle of Dreams Druid	Ringing Strike Mastery
+Circle of Dreams Druid	Singing Bell Strike
+Circle of Dreams Druid	Staff of Domination
+Circle of Dreams Druid	Sword of the Paruns
+Circle of Dreams Druid	Umbral Mantle
+Clarion Conqueror	Mycosynth Lattice
+Cleric Class	Deathbringer Thoctar
+Cleric Class	Shalai and Hallar
+Cleric Class	Spike Feeder
+Cleric Class	The Great Goblin
+Cleric Class	Triskelion
+Cleric Class	Walking Ballista
+Clever Impersonator	Garruk Relentless
+Clever Impersonator	Garruk Relentless // Garruk, the Veil-Cursed
+Clever Impersonator	Mirror-Mad Phantasm
+Clever Impersonator	Mystic Barrier
+Cliffhaven Vampire	Exquisite Blood
+Clock of Omens	Magistrate's Scepter
+Clockspinning	Sage of Hours
+Clone	Mirror-Mad Phantasm
+Cloud, Planet's Champion	Crackdown Construct
+Cloudpiercer	Kiki-Jiki, Mirror Breaker
+Cloudsteel Kirin	Transcendence
+Coalhauler Swine	Dawnsire, Sunstar Dreadnought
+Coalhauler Swine	Pariah
+Coalhauler Swine	Pariah's Shield
+Coalhauler Swine	With Great Power . . .
+Coat of Arms	Scurry Oak
+Coercive Recruiter	Ghired, Mirror of the Wilds
+Coercive Recruiter	Kiki-Jiki, Mirror Breaker
+Coercive Recruiter	Splinter Twin
+Coercive Recruiter	The Jolly Balloon Man
+Cogwork Assembler	Mana Echoes
+Cogwork Assembler	Metalworker
+Cogwork Assembler	Powerstone Shard
+Collector Ouphe	Mycosynth Lattice
+Colossification	Mayael's Aria
+Colossification	Sovereigns of Lost Alara
+Colossus Hammer	Rafiq of the Many
+Combat Celebrant	Helm of the Host
+Combat Celebrant	Kiki-Jiki, Mirror Breaker
+Combat Celebrant	Mirage Phalanx
+Combat Celebrant	Rionya, Fire Dancer
+Combat Celebrant	Saheeli, the Sun's Brilliance
+Combat Celebrant	Splinter Twin
+Comet Storm	Yavimaya Bloomsage
+Comet Storm	Yavimaya Bloomsage // Channel
+Composite Golem	Nim Deathmantle
+Conclave Sledge-Captain	Mayael's Aria
+Conclave Sledge-Captain	Simic Ascendancy
+Conduit of Worlds	Second Chance
+Confessor	Drogskol Reaver
+Confiscate	Radiant Performer
+Congregate	False Cure
+Conqueror's Galleon	Notorious Throng
+Conqueror's Galleon	Reset
+Conqueror's Galleon	Rude Awakening
+Conqueror's Galleon	Temporal Manipulation
+Conqueror's Galleon	Time Stretch
+Conqueror's Galleon	Time Warp
+Conqueror's Galleon	Turnabout
+Conqueror's Galleon	Walk the Aeons
+Conqueror's Galleon // Conqueror's Foothold	Notorious Throng
+Conqueror's Galleon // Conqueror's Foothold	Reset
+Conqueror's Galleon // Conqueror's Foothold	Rude Awakening
+Conqueror's Galleon // Conqueror's Foothold	Temporal Manipulation
+Conqueror's Galleon // Conqueror's Foothold	Time Stretch
+Conqueror's Galleon // Conqueror's Foothold	Time Warp
+Conqueror's Galleon // Conqueror's Foothold	Turnabout
+Conqueror's Galleon // Conqueror's Foothold	Walk the Aeons
+Consecrated Sphinx	Wedding Ring
+Conspiracy	Turntimber Ranger
+Conspiracy	Wick, the Whorled Mind
+Consulate Crackdown	Mycosynth Lattice
+Contagious Vorrac	Myojin of Cryptic Dreams
+Containment Priest	Mirror of Life Trapping
+Cool but Rude	Necropotence
+Copy Enchantment	Mystic Barrier
+Copy Enchantment	Terra, Magical Adept
+Copy Enchantment	Terra, Magical Adept // Esper Terra
+Corridor Monitor	Ghired, Mirror of the Wilds
+Corridor Monitor	Kiki-Jiki, Mirror Breaker
+Corridor Monitor	Splinter Twin
+Corrupted Conscience	Heartless Hidetsugu
+Corrupted Conscience	Hydra Omnivore
+Corrupted Conscience	Kediss, Emberclaw Familiar
+Corrupted Conscience	Lord of Tresserhorn
+Corrupted Conscience	Super State
+Court of Vantress	Mystic Barrier
+Court of Vantress	Second Chance
+Coveted Falcon	Demonic Pact
+Coveted Falcon	Kobayashi Maru Scenario
+Covetous Dragon	Jon Irenicus, Shattered One
+Crab Umbra	Deathbloom Ritualist
+Crab Umbra	Doc Samson, Super Psychiatrist
+Crab Umbra	Harabaz Druid
+Crab Umbra	Heronblade Elite
+Crab Umbra	Kami of Whispered Hopes
+Crab Umbra	Loot, the Nexus
+Crab Umbra	Mona Lisa, Science Geek
+Crab Umbra	Redshift, Rocketeer Chief
+Crab Umbra	Sanctum Weaver
+Crab Umbra	Selvala, Eager Trailblazer
+Crab Umbra	Selvala, Heart of the Wilds
+Crab Umbra	The Legend of Kyoshi
+Crab Umbra	The Legend of Kyoshi // Avatar Kyoshi
+Crab Umbra	Wirewood Channeler
+Crackdown Construct	Crypt Rats
+Crackdown Construct	Dark Maze
+Crackdown Construct	Demonspine Whip
+Crackdown Construct	Dragonfire Blade
+Crackdown Construct	Eater of the Dead
+Crackdown Construct	Flowstone Hellion
+Crackdown Construct	Frenetic Efreet
+Crackdown Construct	Frenetic Sliver
+Crackdown Construct	Gigantoplasm
+Crackdown Construct	Grafted Wargear
+Crackdown Construct	Hopping Automaton
+Crackdown Construct	Hyalopterous Lemure
+Crackdown Construct	Illusionary Mask
+Crackdown Construct	Jodah's Avenger
+Crackdown Construct	Kazuul's Toll Collector
+Crackdown Construct	Knowledge Vault
+Crackdown Construct	Lancers en-Kor
+Crackdown Construct	Lavaclaw Reaches
+Crackdown Construct	Lightning Greaves
+Crackdown Construct	Martyrdom
+Crackdown Construct	Mirror Entity
+Crackdown Construct	Mist Dragon
+Crackdown Construct	Mobilized District
+Crackdown Construct	Nomads en-Kor
+Crackdown Construct	Outrider en-Kor
+Crackdown Construct	Personal Incarnation
+Crackdown Construct	Plate Armor
+Crackdown Construct	Puresteel Paladin
+Crackdown Construct	Shaman en-Kor
+Crackdown Construct	Shuko
+Crackdown Construct	Soltari Guerrillas
+Crackdown Construct	Spirit en-Kor
+Crackdown Construct	Syr Gwyn, Hero of Ashvale
+Crackdown Construct	Umbral Mantle
+Crackdown Construct	Urza's Avenger
+Crackdown Construct	Valki, God of Lies
+Crackdown Construct	Valki, God of Lies // Tibalt, Cosmic Impostor
+Crackdown Construct	Varchild's Crusader
+Crackdown Construct	Vengeful Archon
+Crackdown Construct	Viscid Lemures
+Crackdown Construct	Vish Kal, Blood Arbiter
+Crackdown Construct	Wandering Fumarole
+Crackdown Construct	Warrior en-Kor
+Crackle with Power	Yavimaya Bloomsage
+Crackle with Power	Yavimaya Bloomsage // Channel
+Crackleburr	Cryptolith Rite
+Crackleburr	Song of Freyalise
+Crackleburr	Tazri, Stalwart Survivor
+Cradle Clearcutter	Ringing Strike Mastery
+Cradle Clearcutter	Staff of Domination
+Cradle Clearcutter	Sword of the Paruns
+Cradle Clearcutter	Umbral Mantle
+Cradle Clearcutter	Voltaic Construct
+Croaking Counterpart	Dualcaster Mage
+Croaking Counterpart	Enduring Scalelord
+Croaking Counterpart	Mirror-Mad Phantasm
+Crovax, Ascendant Hero	Godhead of Awe
+Crovax, Ascendant Hero	Maha, Its Feathers Night
+Crypt Rats	Smaug the Impenetrable
+Cryptcaller Chariot	Greater Good
+Cryptcaller Chariot	Kindred Discovery
+Cryptcaller Chariot	Sage of the Falls
+Cryptic Gateway	Stormfront Riders
+Cubwarden	Kiki-Jiki, Mirror Breaker
+Curiosity	Glint-Horn Buccaneer
+Curiosity	Magmakin Artillerist
+Curiosity	Niv-Mizzet, Parun
+Curiosity	Niv-Mizzet, the Firemind
+Curse of Bloodletting	Heartless Hidetsugu
+Curse of Bounty	Weaver of Harmony
+Curse of Exhaustion	Knowledge Pool
+Curse of Fool's Wisdom	Drogskol Reaver
+Curse of Fool's Wisdom	Vilis, Broker of Blood
+Curse of Marit Lage	Harbinger of the Seas
+Curse of Marit Lage	Stormtide Leviathan
+Cursed Mirror	Mirror-Mad Phantasm
+Cut	Lord of the Forsaken
+Cut	Yavimaya Bloomsage
+Cut	Yavimaya Bloomsage // Channel
+Cut // Ribbons	Lord of the Forsaken
+Cut // Ribbons	Yavimaya Bloomsage
+Cut // Ribbons	Yavimaya Bloomsage // Channel
+Cut Your Losses	Fraying Sanity
+Cybermen Squadron	Time Sieve
+Cybernetica Datasmith	Intruder Alarm
+Cyclonus, the Saboteur	Najeela, the Blade-Blossom
+Cyclonus, the Saboteur // Cyclonus, Cybertronian Fighter	Najeela, the Blade-Blossom
+Dack's Duplicate	Mirror-Mad Phantasm
+Dakmor Salvage	The Gitrog Monster
+Dance of Many	Mirror-Mad Phantasm
+Dance of the Dead	Kederekt Leviathan
+Dance of the Dead	Worldgorger Dragon
+Dance with Calamity	Jace, Wielder of Mysteries
+Dance with Calamity	Thassa's Oracle
+Dance with Calamity	The War Doctor
+Dandan	Jon Irenicus, Shattered One
+Dandân	Jon Irenicus, Shattered One
+Dargo, the Shipwrecker	Phyrexian Altar
+Dargo, the Shipwrecker	Thermopod
+Daring Thief	Demonic Pact
+Daring Thief	Kobayashi Maru Scenario
+Darksteel Angel	Transcendence
+Dauthi Voidwalker	Helm of Obedience
+Dawnsire, Sunstar Dreadnought	Donna Noble
+Dawnsire, Sunstar Dreadnought	Ill-Tempered Loner
+Dawnsire, Sunstar Dreadnought	Ill-Tempered Loner // Howlpack Avenger
+Dawnsire, Sunstar Dreadnought	Mayael's Aria
+Dawnsire, Sunstar Dreadnought	Mogg Maniac
+Dawnsire, Sunstar Dreadnought	Pain for All
+Dawnsire, Sunstar Dreadnought	Phyrexian Vindicator
+Dawnsire, Sunstar Dreadnought	Raphael, Ninja Destroyer
+Dawnsire, Sunstar Dreadnought	Requiem Monolith
+Dawnsire, Sunstar Dreadnought	Screaming Nemesis
+Dawnsire, Sunstar Dreadnought	Spiteful Sliver
+Dawnsire, Sunstar Dreadnought	Spitemare
+Dawnsire, Sunstar Dreadnought	Stuffy Doll
+Dawnsire, Sunstar Dreadnought	Toralf, God of Fury
+Dawnsire, Sunstar Dreadnought	Toralf, God of Fury // Toralf's Hammer
+Dawnsire, Sunstar Dreadnought	Truefire Captain
+Dawnsire, Sunstar Dreadnought	Wrathful Raptors
+Dawnsire, Sunstar Dreadnought	Wrathful Red Dragon
+Day of the Dragons	Opalescence
+Dazzling Reflection	Jumbo Cactuar
+Deadeye Navigator	Great Whale
+Deadeye Navigator	Intruder Alarm
+Deadeye Navigator	Palinchron
+Deadeye Navigator	Peregrine Drake
+Deadeye Navigator	Sky Hussar
+Deadeye Navigator	Tivit, Seller of Secrets
+Deadeye Navigator	Village Bell-Ringer
+Deadeye Navigator	Vivi Ornitier
+Deafening Silence	Eye of the Storm
+Deafening Silence	Knowledge Pool
+Deafening Silence	Possibility Storm
+Death Baron	Deathbringer Thoctar
+Deathbloom Ritualist	Freed from the Real
+Deathbloom Ritualist	Pemmin's Aura
+Deathbloom Ritualist	Ringing Strike Mastery
+Deathbloom Ritualist	Staff of Domination
+Deathbloom Ritualist	Sword of the Paruns
+Deathbloom Ritualist	Umbral Mantle
+Deathbringer Thoctar	Dismiss into Dream
+Deathbringer Thoctar	Gift of Doom
+Deathbringer Thoctar	Heliod, Sun-Crowned
+Deathbringer Thoctar	Heroic Feast
+Deathbringer Thoctar	Horobi, Death's Wail
+Deathbringer Thoctar	Light of Promise
+Deathbringer Thoctar	Quietus Spike
+Deathbringer Thoctar	Spider-Man, Peter Parker
+Deathbringer Thoctar	Sunbond
+Deathbringer Thoctar	The Destined White Mage
+Deathbringer Thoctar	Urban Daggertooth
+Deathbringer Thoctar	Vorpal Sword
+Debt to the Deathless	Yavimaya Bloomsage
+Debt to the Deathless	Yavimaya Bloomsage // Channel
+Deceiver Exarch	Ghired, Mirror of the Wilds
+Deceiver Exarch	Kiki-Jiki, Mirror Breaker
+Deceiver Exarch	Splinter Twin
+Deceptive Frostkite	Mirror-Mad Phantasm
+Decree of Silence	Solemnity
+Deekah, Fractal Theorist	Fury Storm
+Deepglow Skate	Myojin of Cryptic Dreams
+Deeproot Pilgrimage	Wanderwine Prophets
+Deepwood Ghoul	Greven, Predator Captain
+Defiant Bloodlord	Enduring Angel
+Defiant Bloodlord	Enduring Angel // Angelic Enforcer
+Defiant Bloodlord	Exquisite Blood
+Defiling Daemogoth	Enduring Angel
+Defiling Daemogoth	Enduring Angel // Angelic Enforcer
+Defiling Daemogoth	Revival
+Defiling Daemogoth	Revival // Revenge
+Defiling Daemogoth	Serra Avatar
+Defiling Daemogoth	Soul of Eternity
+Delaying Shield	Phyrexian Unlife
+Delaying Shield	Resourceful Defense
+Delaying Shield	Solemnity
+Delina, Wild Mage	Kiki-Jiki, Mirror Breaker
+Delina, Wild Mage	Medomai the Ageless
+Delina, Wild Mage	Port Razer
+Demonic Consultation	Fblthp, Impossibly Lost
+Demonic Consultation	Jace, Wielder of Mysteries
+Demonic Consultation	Laboratory Maniac
+Demonic Consultation	Thassa's Oracle
+Demonic Consultation	Timestream Navigator
+Demonic Pact	Donate
+Demonic Pact	Harmless Offering
+Demonic Pact	Iroh, Tea Master
+Demonic Pact	Puca's Mischief
+Demonic Pact	Role Reversal
+Demonic Pact	Rules of Acquisition
+Demonic Pact	Shifting Grift
+Demonic Pact	Shifting Loyalties
+Demonic Pact	Stiltzkin, Moogle Merchant
+Demonic Pact	The Trickster-God's Heist
+Demonic Pact	Zedruu the Greathearted
+Demonmail Hauberk	Guardian of the Forgotten
+Derevi, Empyrial Tactician	Najeela, the Blade-Blossom
+Derevi, Empyrial Tactician	Splinter Twin
+Dermotaxi	Mirror-Mad Phantasm
+Descent into Avernus	Obeka, Splitter of Seconds
+Devastating Onslaught	Dualcaster Mage
+Devastating Onslaught	Exalted Sunborn
+Devoted Druid	Haldir, Lorien Lieutenant
+Devoted Druid	Haldir, Lórien Lieutenant
+Devoted Druid	Hazel's Brewmaster
+Devoted Druid	Hexavus
+Devoted Druid	Lieutenant Commander Data
+Devoted Druid	Luxior, Giada's Gift
+Devoted Druid	Machine God's Effigy
+Devoted Druid	Myrkul, Lord of Bones
+Devoted Druid	One with the Stars
+Devoted Druid	Quillspike
+Devoted Druid	Swift Reconfiguration
+Devoted Druid	Tayam, Luminous Enigma
+Devoted Druid	Tyvar, the Pummeler
+Devoted Druid	Vizier of Remedies
+Diary of Dreams	Mind Over Matter
+Dictate of Karametra	Palinchron
+Dina, Essence Brewer	Jumbo Cactuar
+Dina, Soul Steeper	Exquisite Blood
+Dino DNA	Great Whale
+Dino DNA	Mana Echoes
+Dino DNA	Palinchron
+Dionus, Elvish Archdruid	Emiel the Blessed
+Dionus, Elvish Archdruid	Temur Sabertooth
+Dire Undercurrents	The Locust God
+Dire Undercurrents	The Watcher in the Water
+Dirge Bat	Kiki-Jiki, Mirror Breaker
+Dismiss into Dream	Goblin Sharpshooter
+Displacer Kitten	Goblin Glasswright
+Displacer Kitten	Goblin Glasswright // Craft with Pride
+Displacer Kitten	Neera, Wild Mage
+Dissection Tools	Guardian of the Forgotten
+Dissection Tools	One with the Kami
+Divining Witch	Fblthp, Impossibly Lost
+Divining Witch	Jace, Wielder of Mysteries
+Divining Witch	Laboratory Maniac
+Divining Witch	Nexus of Fate
+Divining Witch	Thassa's Oracle
+Doc Samson, Super Psychiatrist	Freed from the Real
+Doc Samson, Super Psychiatrist	Gauntlets of Light
+Doc Samson, Super Psychiatrist	High Alert
+Doc Samson, Super Psychiatrist	Pemmin's Aura
+Doc Samson, Super Psychiatrist	Ringing Strike Mastery
+Doc Samson, Super Psychiatrist	Seedcradle Witch
+Doc Samson, Super Psychiatrist	Singing Bell Strike
+Doc Samson, Super Psychiatrist	Staff of Domination
+Doc Samson, Super Psychiatrist	Sword of the Paruns
+Doc Samson, Super Psychiatrist	Umbral Mantle
+Doctor Doom, Unrivaled	Leveler
+Dominating Vampire	Kiki-Jiki, Mirror Breaker
+Dominating Vampire	Splinter Twin
+Dominion Saboteur	Mirror-Mad Phantasm
+Dominion Saboteur	Pramikon, Sky Rampart
+Dominion Saboteur	Terra, Magical Adept
+Dominion Saboteur	Terra, Magical Adept // Esper Terra
+Donate	Kobayashi Maru Scenario
+Donna Noble	Fire Covenant
+Donna Noble	Ill-Tempered Loner
+Donna Noble	Ill-Tempered Loner // Howlpack Avenger
+Donna Noble	Spitemare
+Doom Whisperer	Greven, Predator Captain
+Doom Whisperer	Near-Death Experience
+Doom's Time Platform	Time Stretch
+Doomsday	Thassa's Oracle
+Doomsday Excruciator	Memory Vessel
+Doomsday Excruciator	One Ring to Rule Them All
+Doomsday Excruciator	Phenax, God of Deception
+Doomsday Excruciator	Rakdos, the Muscle
+Doomsday Excruciator	Shared Trauma
+Doomsday Excruciator	Thassa's Oracle
+Doomwake Giant	Living Plane
+Doppelgang	Dualcaster Mage
+Doppelgang	Mirror-Mad Phantasm
+Double Major	Kiki-Jiki, Mirror Breaker
+Double Major	Omarthis, Ghostfire Initiate
+Double Major	Vadrok, Apex of Thunder
+Doubling Cube	Filigree Sages
+Doubling Season	Jace, Cunning Castaway
+Doubling Season	Replication Technique
+Dovescape	Guile
+Dowsing Shaman	Second Chance
+Draconic Visitor	Ganax, Astral Hunter
+Drafna, Founder of Lat-Nam	The One Ring
+Drafna, Founder of Lat-Nam	Ugin's Nexus
+Dramatic Reversal	Elite Arcanist
+Dramatic Reversal	Isochron Scepter
+Dramatic Reversal	Izzet Guildmage
+Dramatic Reversal	Kitsa, Otterball Elite
+Dramatic Reversal	League Guildmage
+Dramatic Reversal	Lithoform Engine
+Dramatic Reversal	Meletis Charlatan
+Dramatic Reversal	Nivix Guildmage
+Dramatic Reversal	Sigil Tracer
+Dramatic Reversal	Soulfire Grand Master
+Dramatist's Puppet	Myojin of Cryptic Dreams
+Drana and Linvala	Living Plane
+Drana and Linvala	Nature's Revolt
+Drana's Chosen	Intruder Alarm
+Drannith Magistrate	Eye of the Storm
+Drannith Magistrate	Knowledge Pool
+Drannith Magistrate	Omen Machine
+Drannith Magistrate	Possibility Storm
+Drannith Magistrate	Shared Fate
+Drannith Magistrate	Uba Mask
+Drannith Magistrate	Urabrask, Heretic Praetor
+Dream Stalker	Intruder Alarm
+Dreamtail Heron	Kiki-Jiki, Mirror Breaker
+Drogskol Reaver	Feast of Sanity
+Drogskol Reaver	Horizon Chimera
+Drogskol Reaver	Queza, Augur of Agonies
+Drogskol Reaver	Shabraz, the Skyshark
+Drogskol Reaver	Sheoldred, the Apocalypse
+Drogskol Reaver	Starving Revenant
+Drown in Dreams	Triskaidekaphile
+Druids' Repository	Hellkite Charger
+Druids' Repository	Najeela, the Blade-Blossom
+Dual Casting	Traitorous Greed
+Dual Nature	Felidar Guardian
+Dualcaster Mage	Electroduplicate
+Dualcaster Mage	Fated Infatuation
+Dualcaster Mage	Ghostly Flicker
+Dualcaster Mage	Heat Shimmer
+Dualcaster Mage	Illusionist's Stratagem
+Dualcaster Mage	Invasion of Alara
+Dualcaster Mage	Invasion of Alara // Awaken the Maelstrom
+Dualcaster Mage	Irenicus's Vile Duplication
+Dualcaster Mage	Mirage Mockery
+Dualcaster Mage	Molten Duplication
+Dualcaster Mage	Mythos of Illuna
+Dualcaster Mage	Quantum Misalignment
+Dualcaster Mage	Quasiduplicate
+Dualcaster Mage	Relm's Sketching
+Dualcaster Mage	Replication Technique
+Dualcaster Mage	Repudiate
+Dualcaster Mage	Repudiate // Replicate
+Dualcaster Mage	Rite of Replication
+Dualcaster Mage	Saheeli's Artistry
+Dualcaster Mage	Saw in Half
+Dualcaster Mage	Scrollshift
+Dualcaster Mage	Self-Reflection
+Dualcaster Mage	Snap
+Dualcaster Mage	Starfall Invocation
+Dualcaster Mage	Stolen Identity
+Dualcaster Mage	Sublime Epiphany
+Dualcaster Mage	Twinflame
+Dualcaster Mage	Will of the Temur
+Duke Ulder Ravengard	Eomer, Marshal of Rohan
+Duke Ulder Ravengard	Port Razer
+Duke Ulder Ravengard	Éomer, Marshal of Rohan
+Duskmantle Guildmage	Mindcrank
+Duskmantle Guildmage	The Master of Lake-town
+Dyfed, the Guiding Hand	Queen's Diamond
+Eagle of Deliverance	Myojin of Cryptic Dreams
+Early Harvest	Reiterate
+Earthcraft	Patrol Signaler
+Earthcraft	Spawning Grounds
+Earthcraft	Squirrel Nest
+Earthcraft	The Unbeatable Squirrel Girl
+Eater of the Dead	Fire Whip
+Eater of the Dead	Heavy Arbalest
+Eater of the Dead	Hermetic Study
+Eater of the Dead	Hypervolt Grasp
+Eater of the Dead	Lavamancer's Skill
+Eater of the Dead	Lightning Prowess
+Eater of the Dead	Phenax, God of Deception
+Eater of the Dead	Power of Fire
+Eater of the Dead	Psionic Gift
+Eater of the Dead	Viridian Longbow
+Eater of the Dead	Wolfhunter's Quiver
+Echo Mage	Reins of Power
+Echocasting Symposium	Phage the Untouchable
+Echocasting Symposium	Timestream Navigator
+Edward Kenway	Time Sieve
+Eidolon of Rhetoric	Knowledge Pool
+Eidolon of Rhetoric	Possibility Storm
+Eiganjo Dynastorian	Second Chance
+Eiganjo Dynastorian // Replenish	Second Chance
+Eirdu, Carrier of Dawn	Triskelion
+Eirdu, Carrier of Dawn	Workhorse
+Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight	Triskelion
+Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight	Workhorse
+Elda, Conjurer of Spectacle	Leveler
+Eldrazi Conscription	Rafiq of the Many
+Eldrazi Displacer	Great Whale
+Eldrazi Displacer	Intruder Alarm
+Eldrazi Displacer	Mana Echoes
+Eldrazi Displacer	Palinchron
+Eldrazi Displacer	Peregrine Drake
+Eldrazi Displacer	Rasputin Dreamweaver
+Eldrazi Displacer	Sky Hussar
+Eldrazi Displacer	Village Bell-Ringer
+Electroduplicate	Mirror-Mad Phantasm
+Elemental Mastery	Grimgrin, Corpse-Born
+Elemental Mastery	Intruder Alarm
+Elemental Mastery	Midnight Guard
+Elemental Mastery	Sunstrike Legionnaire
+Elesh Norn, Grand Cenobite	Godhead of Awe
+Elesh Norn, Grand Cenobite	Kudo, King Among Bears
+Elesh Norn, Grand Cenobite	Living Plane
+Elesh Norn, Grand Cenobite	Maha, Its Feathers Night
+Elesh Norn, Grand Cenobite	Nature's Revolt
+Elesh Norn, Mother of Machines	Palinchron
+Elite Arcanist	Energy Arc
+Elite Arcanist	Flying Crane Technique
+Elite Arcanist	Great Train Heist
+Elite Arcanist	Join Shields
+Elite Arcanist	Nexus of Fate
+Elite Arcanist	Rally of Wings
+Elite Arcanist	Ready
+Elite Arcanist	Ready // Willing
+Elite Arcanist	Roar of the Kha
+Elite Arcanist	Rustler Rampage
+Elite Arcanist	Thoughtweft Gambit
+Elite Arcanist	To Arms!
+Elite Arcanist	Vitalize
+Eloise, Nephalia Sleuth	March of the Machines
+Elvish Aberration	Umbral Mantle
+Elvish Archdruid	Ringing Strike Mastery
+Elvish Archdruid	Staff of Domination
+Elvish Archdruid	Sword of the Paruns
+Elvish Archdruid	Umbral Mantle
+Elvish Refueler	The Legend of Kuruk
+Elvish Refueler	The Legend of Kuruk // Avatar Kuruk
+Ember Island Production	Mirror-Mad Phantasm
+Ember Island Production	Terra, Magical Adept
+Ember Island Production	Terra, Magical Adept // Esper Terra
+Emeritus of Abundance	Notorious Throng
+Emeritus of Abundance	Temporal Manipulation
+Emeritus of Abundance	Time Stretch
+Emeritus of Abundance	Time Warp
+Emeritus of Abundance	Walk the Aeons
+Emeritus of Abundance // Regrowth	Notorious Throng
+Emeritus of Abundance // Regrowth	Temporal Manipulation
+Emeritus of Abundance // Regrowth	Time Stretch
+Emeritus of Abundance // Regrowth	Time Warp
+Emeritus of Abundance // Regrowth	Walk the Aeons
+Emiel the Blessed	Great Whale
+Emiel the Blessed	Intruder Alarm
+Emiel the Blessed	Mana Echoes
+Emiel the Blessed	Palinchron
+Emiel the Blessed	Peregrine Drake
+Emiel the Blessed	Rasputin Dreamweaver
+Emiel the Blessed	Sky Hussar
+Emiel the Blessed	Village Bell-Ringer
+Emiel the Blessed	Vivi Ornitier
+Emperor Crocodile	Jon Irenicus, Shattered One
+Empowered Autogenerator	Filigree Sages
+Empyrial Archangel	Rune-Tail, Kitsune Ascendant
+Empyrial Archangel	Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence
+Emrakul, the Exigent Doom	Monk Gyatso
+Emrakul, the Exigent Doom	Sanctum of Eternity
+Emry, Lurker of the Loch	Mindslaver
+Enchanted Evening	Ghostly Dancers
+Enchanted Evening	Gremlin Tamer
+Enchanted Evening	Ondu Spiritdancer
+Enchanted Evening	Opalescence
+Endbringer	Thornbite Staff
+Endless Evil	Timestream Navigator
+Endless Whispers	Phage the Untouchable
+Enduring Angel	Enduring Tenacity
+Enduring Angel	Fling
+Enduring Angel	Grab the Reins
+Enduring Angel	Jarad, Golgari Lich Lord
+Enduring Angel	Kazuul's Fury
+Enduring Angel	Kazuul's Fury // Kazuul's Cliffs
+Enduring Angel	Ludevic, Necrogenius
+Enduring Angel	Ludevic, Necrogenius // Olag, Ludevic's Hubris
+Enduring Angel	Mayael's Aria
+Enduring Angel	Minsc & Boo, Timeless Heroes
+Enduring Angel	Mirrorhall Mimic
+Enduring Angel	Mirrorhall Mimic // Ghastly Mimicry
+Enduring Angel	Professor Dellian Fel
+Enduring Angel	Sanguine Bond
+Enduring Angel	Thud
+Enduring Angel	Vito, Thorn of the Dusk Rose
+Enduring Angel	Vizkopa Guildmage
+Enduring Angel	Xathrid Demon
+Enduring Angel // Angelic Enforcer	Enduring Tenacity
+Enduring Angel // Angelic Enforcer	Fling
+Enduring Angel // Angelic Enforcer	Grab the Reins
+Enduring Angel // Angelic Enforcer	Jarad, Golgari Lich Lord
+Enduring Angel // Angelic Enforcer	Kazuul's Fury
+Enduring Angel // Angelic Enforcer	Kazuul's Fury // Kazuul's Cliffs
+Enduring Angel // Angelic Enforcer	Ludevic, Necrogenius
+Enduring Angel // Angelic Enforcer	Ludevic, Necrogenius // Olag, Ludevic's Hubris
+Enduring Angel // Angelic Enforcer	Mayael's Aria
+Enduring Angel // Angelic Enforcer	Minsc & Boo, Timeless Heroes
+Enduring Angel // Angelic Enforcer	Mirrorhall Mimic
+Enduring Angel // Angelic Enforcer	Mirrorhall Mimic // Ghastly Mimicry
+Enduring Angel // Angelic Enforcer	Professor Dellian Fel
+Enduring Angel // Angelic Enforcer	Sanguine Bond
+Enduring Angel // Angelic Enforcer	Thud
+Enduring Angel // Angelic Enforcer	Vito, Thorn of the Dusk Rose
+Enduring Angel // Angelic Enforcer	Vizkopa Guildmage
+Enduring Angel // Angelic Enforcer	Xathrid Demon
+Enduring Scalelord	Helm of the Host
+Enduring Scalelord	Kiki-Jiki, Mirror Breaker
+Enduring Scalelord	Moritte of the Frost
+Enduring Scalelord	Quasiduplicate
+Enduring Scalelord	Spark Double
+Enduring Scalelord	Splinter Twin
+Enduring Scalelord	Wildwood Scourge
+Enduring Tenacity	Exquisite Blood
+Enduring Tenacity	Revival
+Enduring Tenacity	Revival // Revenge
+Enduring Tenacity	Shard of the Nightbringer
+Energy Arc	Kitsa, Otterball Elite
+Energy Field	Rest in Peace
+Enter the Infinite	Jace, Wielder of Mysteries
+Enter the Infinite	Thassa's Oracle
+Eomer, Marshal of Rohan	Legion Loyalty
+Eomer, Marshal of Rohan	Mardu Siegebreaker
+Eon Hub	Stasis
+Epicure of Blood	Exquisite Blood
+Ertha Jo, Frontier Mentor	Seeker of Skybreak
+Ertha Jo, Frontier Mentor	Tidewater Minion
+Esika, God of the Tree	Najeela, the Blade-Blossom
+Esika, God of the Tree // The Prismatic Bridge	Najeela, the Blade-Blossom
+Esoteric Duplicator	Mindslaver
+Esperzoa	The One Ring
+Essence Reliquary	The One Ring
+Estrid's Invocation	Mystic Barrier
+Estrid's Invocation	Terra, Magical Adept
+Estrid's Invocation	Terra, Magical Adept // Esper Terra
+Estrid, the Masked	Sanctum of Eternity
+Estrid, the Masked	The Chain Veil
+Estrid, the Masked	The Peregrine Dynamo
+Eternal Scourge	Food Chain
+Ethereal Absolution	Godhead of Awe
+Ethereal Absolution	Living Plane
+Ethereal Champion	Near-Death Experience
+Etrata, the Silencer	Gogo, Master of Mimicry
+Everlasting Torment	Transcendence
+Everquill Phoenix	Kiki-Jiki, Mirror Breaker
+Evil Twin	Mirror-Mad Phantasm
+Evolution Witness	Hardened Academic
+Evra, Halcyon Witness	Mayael's Aria
+Exalted Flamer of Tzeentch	Temporal Manipulation
+Exalted Flamer of Tzeentch	Time Warp
+Exalted Flamer of Tzeentch	Walk the Aeons
+Exchange of Words	Scute Swarm
+Expansion	Kalamax, the Stormsire
+Expansion // Explosion	Kalamax, the Stormsire
+Expansion Algorithm	Peace in Our Time
+Experiment Kraj	Ioreth of the Healing House
+Experimental Confectioner	Peregrin Took
+Expropriate	Panoptic Mirror
+Exquisite Blood	Marauding Blight-Priest
+Exquisite Blood	Professor Dellian Fel
+Exquisite Blood	Sanguine Bond
+Exquisite Blood	South Wind Avatar
+Exquisite Blood	Starscape Cleric
+Exquisite Blood	Vito, Thorn of the Dusk Rose
+Exquisite Blood	Vizkopa Guildmage
+Exsanguinate	Yavimaya Bloomsage
+Exsanguinate	Yavimaya Bloomsage // Channel
+Exsanguinator Cavalry	Time Sieve
+Extravagant Replication	Second Chance
+Extravagant Replication	Timestream Navigator
+Extravagant Replication	Wanderwine Prophets
+Extruder	Lonis, Genetics Expert
+Eye of Singularity	Faerie Artisans
+Eye of the Storm	Lavinia, Azorius Renegade
+Eye of the Storm	Soulless Jailer
+Eye of the Storm	Spellshift
+Eye of the Storm	Vexing Bauble
+Eye of the Storm	Void Mirror
+Ezio Auditore da Firenze	Sorin Markov
+Ezio Auditore da Firenze	Tree of Perdition
+Ezuri's Predation	Natural Affinity
+Ezuri, Claw of Progress	Sage of Hours
+Fable of the Mirror-Breaker	Intruder Alarm
+Fable of the Mirror-Breaker	Timestream Navigator
+Fable of the Mirror-Breaker	Village Bell-Ringer
+Fable of the Mirror-Breaker // Reflection of Kiki-Jiki	Intruder Alarm
+Fable of the Mirror-Breaker // Reflection of Kiki-Jiki	Timestream Navigator
+Fable of the Mirror-Breaker // Reflection of Kiki-Jiki	Village Bell-Ringer
+Faces of the Past	Marrow-Gnawer
+Faeburrow Elder	Freed from the Real
+Faeburrow Elder	Gauntlets of Light
+Faeburrow Elder	High Alert
+Faeburrow Elder	Najeela, the Blade-Blossom
+Faeburrow Elder	Pemmin's Aura
+Faeburrow Elder	Staff of Domination
+Faeburrow Elder	Sword of the Paruns
+Faeburrow Elder	Vigean Graftmage
+Falkenrath Noble	Tombstone Stairwell
+Famished Paladin	Fire Whip
+Famished Paladin	Heavy Arbalest
+Famished Paladin	Hermetic Study
+Famished Paladin	Hypervolt Grasp
+Famished Paladin	Lightning Prowess
+Famished Paladin	Porcuparrot
+Famished Paladin	Power of Fire
+Famished Paladin	Psionic Gift
+Famished Paladin	Quicksilver Dagger
+Famished Paladin	Resplendent Mentor
+Famished Paladin	Sorcerer's Wand
+Famished Paladin	Viridian Longbow
+Famished Paladin	Wolfhunter's Quiver
+Fanatic of Rhonas	Umbral Mantle
+Fanning the Flames	Molten-Core Maestro
+Fated Infatuation	Mirror-Mad Phantasm
+Fated Infatuation	Naru Meha, Master Wizard
+Fatestitcher	Kiki-Jiki, Mirror Breaker
+Fathom Mage	Iron Man, Armored Avenger
+Fathom Mage	Lyla, Holographic Assistant
+Fathom Mage	Stark's Ingenuity
+Fathom Mage	Wizard Class
+Fblthp, Impossibly Lost	Leveler
+Fblthp, Impossibly Lost	Mirror of Fate
+Fblthp, Impossibly Lost	Phyrexian Devourer
+Fblthp, Impossibly Lost	Thought Lash
+Fear of Burning Alive	Repercussion
+Fear of Missing Out	Helm of the Host
+Fear of Missing Out	Kiki-Jiki, Mirror Breaker
+Fear of Missing Out	Splinter Twin
+Feast of Sanity	Flumph
+Feast of Sanity	Illusory Ambusher
+Feast of Sanity	Kefka, Court Mage
+Feast of Sanity	Kefka, Court Mage // Kefka, Ruler of Ruin
+Feast of Sanity	Lich's Mastery
+Feast of Sanity	Marina Vendrell's Grimoire
+Feast of Sanity	Ripjaw Raptor
+Feldon of the Third Path	Timestream Navigator
+Felhide Spiritbinder	Ondu Spiritdancer
+Felidar Guardian	Flameshadow Conjuring
+Felidar Guardian	Kiki-Jiki, Mirror Breaker
+Felidar Guardian	Machine God's Effigy
+Felidar Guardian	Molten Echoes
+Felidar Guardian	Saheeli Rai
+Fiendish Duo	Heartless Hidetsugu
+Filigree Sages	Five Hundred Year Diary
+Filigree Sages	Nyx Lotus
+Filigree Sages	Prismatic Geoscope
+Filigree Sages	The Eternity Elevator
+Filigree Sages	Timeless Lotus
+Fire Covenant	Greven, Predator Captain
+Fire Covenant	Ill-Tempered Loner
+Fire Covenant	Ill-Tempered Loner // Howlpack Avenger
+Fire Covenant	Imodane, the Pyrohammer
+Fire Covenant	Mogg Maniac
+Fire Covenant	Pain for All
+Fire Covenant	Screaming Nemesis
+Fire Covenant	Spiteful Sliver
+Fire Covenant	Spitemare
+Fire Covenant	Stuffy Doll
+Fire Covenant	Truefire Captain
+Fire Covenant	Wrathful Raptors
+Fire Covenant	Wrathful Red Dragon
+Fire Lord Ozai	Jumbo Cactuar
+Fire Lord Zuko	Hellkite Charger
+Fire Whip	Lurking Roper
+Fire Whip	Tephraderm
+Fireball	Yavimaya Bloomsage
+Fireball	Yavimaya Bloomsage // Channel
+Firebending Student	Hellkite Charger
+Firedrinker Satyr	Pariah
+Firedrinker Satyr	Pariah's Shield
+Firedrinker Satyr	With Great Power . . .
+Flameshadow Conjuring	Worldgorger Dragon
+Flamewright	Intruder Alarm
+Flare of Duplication	Kalamax, the Stormsire
+Fleet Swallower	Fraying Sanity
+Fleet Swallower	Keening Stone
+Fleet Swallower	Riverchurn Monument
+Flesh Duplicate	Mirror-Mad Phantasm
+Fling	Serra Avatar
+Fling	Soul of Eternity
+Flourishing Defenses	High Perfect Morcant
+Flumph	Orcish Bowmasters
+Flying Crane Technique	Kitsa, Otterball Elite
+Followed Footsteps	Timestream Navigator
+Followed Footsteps	Wanderwine Prophets
+Food Chain	Khan, Vengeful Heart
+Food Chain	Misthollow Griffin
+Food Chain	Nadier, Agent of the Duskenel
+Food Chain	Prossh, Skyraider of Kher
+Food Chain	Squee, the Immortal
+Food Chain	Thrasta, Tempest's Roar
+Force Bubble	Solemnity
+Forerunner of the Empire	Polyraptor
+Fork	Kalamax, the Stormsire
+Form of the Dragon	Gravity Sphere
+Form of the Dragon	Mystic Decree
+Form of the Dragon	Sandwurm Convergence
+Form of the Dragon	Soul Conduit
+Forsaken City	Stasis
+Forsaken Wastes	Transcendence
+Fortune Teller's Talent	Sensei's Divining Top
+Fractured Identity	Leveler
+Fractured Identity	Phage the Untouchable
+Fractured Identity	Transcendence
+Fraying Omnipotence	Warlock Class
+Fraying Omnipotence	Wound Reflection
+Fraying Sanity	Jidoor, Aristocratic Capital
+Fraying Sanity	Jidoor, Aristocratic Capital // Overture
+Fraying Sanity	Kitsune's Technique
+Fraying Sanity	Lord Xander, the Collector
+Fraying Sanity	Terisian Mindbreaker
+Fraying Sanity	Traumatize
+Freed from the Real	Gyre Engineer
+Freed from the Real	Incubation Druid
+Freed from the Real	Jegantha, the Wellspring
+Freed from the Real	Kami of Whispered Hopes
+Freed from the Real	Kelpie Guide
+Freed from the Real	Krosan Restorer
+Freed from the Real	Ley Weaver
+Freed from the Real	Loot, the Nexus
+Freed from the Real	Mana Reflection
+Freed from the Real	Mona Lisa, Science Geek
+Freed from the Real	Mul Daya Channelers
+Freed from the Real	Nyxbloom Ancient
+Freed from the Real	Oasis Ritualist
+Freed from the Real	Omen Hawker
+Freed from the Real	Redshift, Rocketeer Chief
+Freed from the Real	Sage of the Maze
+Freed from the Real	Sanctum Weaver
+Freed from the Real	Selvala, Eager Trailblazer
+Freed from the Real	Selvala, Heart of the Wilds
+Freed from the Real	The Legend of Kyoshi
+Freed from the Real	The Legend of Kyoshi // Avatar Kyoshi
+Freed from the Real	Twitching Doll
+Freed from the Real	Unctus, Grand Metatect
+Freed from the Real	Weaver of Blossoms
+Freed from the Real	Weaver of Blossoms // Blossom-Clad Werewolf
+Freed from the Real	Yuna, Grand Summoner
+Freed from the Real	Zaxara, the Exemplary
+Frenetic Efreet	Okaun, Eye of Chaos
+Frenetic Efreet	Tavern Scoundrel
+Fury Storm	Kalamax, the Stormsire
+Fury Storm	Professor Onyx
+Fury Storm	Ral, Storm Conduit
+Fury Storm	Sedgemoor Witch
+Fury Storm	Storm-Kiln Artist
+Fury Storm	Twinning Staff
+Fury Storm	Witherbloom Apprentice
+Fury Storm	Witherbloom Pledgemage
+Gaea's Cradle	Silvanus's Invoker
+Gaea's Cradle	Wakeroot Elemental
+Garruk Relentless	Moritte of the Frost
+Garruk Relentless	Spark Double
+Garruk Relentless // Garruk, the Veil-Cursed	Moritte of the Frost
+Garruk Relentless // Garruk, the Veil-Cursed	Spark Double
+Gauntlet of Power	Palinchron
+Gauntlets of Light	Kami of Whispered Hopes
+Gauntlets of Light	Loot, the Nexus
+Gauntlets of Light	Mona Lisa, Science Geek
+Gauntlets of Light	Redshift, Rocketeer Chief
+Gauntlets of Light	Sanctum Weaver
+Gauntlets of Light	Selvala, Heart of the Wilds
+Gauntlets of Light	The Legend of Kyoshi
+Gauntlets of Light	The Legend of Kyoshi // Avatar Kyoshi
+Gemrazer	Kiki-Jiki, Mirror Breaker
+Generous Patron	Iron Man, Armored Avenger
+Generous Patron	Lyla, Holographic Assistant
+Generous Plunderer	Stasis
+Ghave, Guru of Spores	Mana Echoes
+Ghired, Mirror of the Wilds	Giant-Sized Flying Ant
+Ghired, Mirror of the Wilds	Glamermite
+Ghired, Mirror of the Wilds	Great Oak Guardian
+Ghired, Mirror of the Wilds	Grimgrin, Corpse-Born
+Ghired, Mirror of the Wilds	Hyrax Tower Scout
+Ghired, Mirror of the Wilds	Intruder Alarm
+Ghired, Mirror of the Wilds	Little Bear
+Ghired, Mirror of the Wilds	Midnight Guard
+Ghired, Mirror of the Wilds	Pestermite
+Ghired, Mirror of the Wilds	Sky Hussar
+Ghired, Mirror of the Wilds	Sparring Mummy
+Ghired, Mirror of the Wilds	Steelfin Whale
+Ghired, Mirror of the Wilds	Sunstrike Legionnaire
+Ghired, Mirror of the Wilds	Village Bell-Ringer
+Ghired, Mirror of the Wilds	Zealous Conscripts
+Ghostly Dancers	Secret Arcade
+Ghostly Dancers	Secret Arcade // Dusty Parlor
+Ghostly Flicker	Naru Meha, Master Wizard
+Ghoulcaller Gisa	Intruder Alarm
+Ghyrson Starn, Kelermorph	Spitemare
+Giant Shark	Jon Irenicus, Shattered One
+Giant-Sized Flying Ant	Kiki-Jiki, Mirror Breaker
+Gideon of the Trials	Transcendence
+Gideon's Sacrifice	Vigor
+Gideon, Martial Paragon	The Peregrine Dynamo
+Gigantoplasm	Mirror-Mad Phantasm
+Gilraen, Dunedain Protector	Village Bell-Ringer
+Gilraen, Dúnedain Protector	Village Bell-Ringer
+Gisela, Blade of Goldnight	Heartless Hidetsugu
+Gitaxian Anatomist	Myojin of Cryptic Dreams
+Glacial Chasm	Icetill Explorer
+Glacial Chasm	Nog, Ambitious Cadet
+Glacial Chasm	Solemnity
+Glamermite	Kiki-Jiki, Mirror Breaker
+Glamermite	Splinter Twin
+Glasspool Mimic	Mirror-Mad Phantasm
+Glasspool Mimic // Glasspool Shore	Mirror-Mad Phantasm
+Glint-Horn Buccaneer	Keen Sense
+Glint-Horn Buccaneer	Kefka, Court Mage
+Glint-Horn Buccaneer	Kefka, Court Mage // Kefka, Ruler of Ruin
+Glint-Horn Buccaneer	Malcolm, Keen-Eyed Navigator
+Glint-Horn Buccaneer	Ophidian Eye
+Glint-Horn Buccaneer	Tandem Lookout
+Glistening Oil	Heartless Hidetsugu
+Glistening Oil	Hydra Omnivore
+Glistening Oil	Kediss, Emberclaw Familiar
+Glistening Oil	Lord of Tresserhorn
+Glistening Oil	Super State
+Glistening Sphere	Myojin of Cryptic Dreams
+Glowstone Recluse	Kiki-Jiki, Mirror Breaker
+Go-Shintai of Life's Origin	Second Chance
+Goblin Bombardment	Sporeweb Weaver
+Goblin Charbelcher	Mana Severance
+Goblin Goliath	Heartless Hidetsugu
+Goblin Sharpshooter	Godhead of Awe
+Goblin Sharpshooter	Gorgon Flail
+Goblin Sharpshooter	Gorgon's Head
+Goblin Sharpshooter	Living Plane
+Goblin Sharpshooter	Maha, Its Feathers Night
+Goblin Sharpshooter	Overwhelming Splendor
+Goblin Sharpshooter	Quietus Spike
+Goblin Sharpshooter	Saryth, the Viper's Fang
+Goblin Welder	Intruder Alarm
+Goblin Welder	Sewer-veillance Cam
+Godhead of Awe	Kaervek, the Spiteful
+Godhead of Awe	Night of Souls' Betrayal
+Godhead of Awe	Reverence
+Godo, Bandit Warlord	Helm of the Host
+Godo, Bandit Warlord	Rionya, Fire Dancer
+Godsire	Intruder Alarm
+Gogo, Master of Mimicry	Magistrate's Scepter
+Gogo, Master of Mimicry	Magosi, the Waterveil
+Gogo, Master of Mimicry	The Fifth Doctor
+Gogo, Master of Mimicry	The Thirteenth Doctor
+Gogo, Master of Mimicry	Unstoppable Plan
+Gogo, Mysterious Mime	Ioreth of the Healing House
+Gonti's Aether Heart	Toph, the First Metalbender
+Gorilla Pack	Jon Irenicus, Shattered One
+Grab the Reins	Serra Avatar
+Grab the Reins	Soul of Eternity
+Grafted Exoskeleton	Heartless Hidetsugu
+Grafted Exoskeleton	Hydra Omnivore
+Grafted Exoskeleton	Kediss, Emberclaw Familiar
+Grafted Exoskeleton	Lord of Tresserhorn
+Grafted Exoskeleton	Super State
+Grand Architect	Pili-Pala
+Grand Warlord Radha	Hellkite Charger
+Gravity Sphere	Island Sanctuary
+Gravity Sphere	Magus of the Moat
+Gravity Sphere	Moat
+Great Oak Guardian	Kiki-Jiki, Mirror Breaker
+Great Oak Guardian	Orthion, Hero of Lavabrink
+Great Oak Guardian	Splinter Twin
+Great Train Heist	Kitsa, Otterball Elite
+Great Train Heist	Spellbinder
+Great Whale	Lilysplash Mentor
+Greater Good	Ominous Seas
+Greater Good	The Watcher in the Water
+Gremlin Tamer	Secret Arcade
+Gremlin Tamer	Secret Arcade // Dusty Parlor
+Grenzo, Dungeon Warden	Timestream Navigator
+Greven, Predator Captain	Hex Parasite
+Greven, Predator Captain	Immolating Souleater
+Greven, Predator Captain	Koh, the Face Stealer
+Greven, Predator Captain	Kuro, Pitlord
+Greven, Predator Captain	Lord of the Forsaken
+Greven, Predator Captain	M.O.D.O.K.
+Greven, Predator Captain	Marrow Bats
+Greven, Predator Captain	Mischievous Poltergeist
+Greven, Predator Captain	Moltensteel Dragon
+Greven, Predator Captain	Necropotence
+Greven, Predator Captain	Phyrexian Colossus
+Greven, Predator Captain	Shadowcloak Vampire
+Greven, Predator Captain	Soul Channeling
+Greven, Predator Captain	Souldrinker
+Greven, Predator Captain	Treasonous Ogre
+Greven, Predator Captain	Unspeakable Symbol
+Greven, Predator Captain	Wall of Blood
+Grievous Wound	Gul Dukat, Colonial Prefect
+Grievous Wound	Selenia, the Cursed Heart
+Grievous Wound	Warlock Class
+Grievous Wound	Wound Reflection
+Grim Hireling	Najeela, the Blade-Blossom
+Grim Monolith	Mana Reflection
+Grim Monolith	Nyxbloom Ancient
+Grim Monolith	Power Artifact
+Grim Monolith	The Enigma Jewel
+Grim Monolith	The Enigma Jewel // Locus of Enlightenment
+Grim Monolith	Tidespout Tyrant
+Grim Monolith	Zirda, the Dawnwaker
+Grimgrin, Corpse-Born	Presence of Gond
+Grindstone	Painter's Servant
+Grinning Ignus	The Vision and Scarlet Witch
+Griselbrand	Horizon Chimera
+Griselbrand	Jace, Wielder of Mysteries
+Griselbrand	Laboratory Maniac
+Griselbrand	Queza, Augur of Agonies
+Griselbrand	Shabraz, the Skyshark
+Griselbrand	Sheoldred, the Apocalypse
+Griselbrand	Starving Revenant
+Groundchuck & Dirtbag	Palinchron
+Growing Rites of Itlimoc	Silvanus's Invoker
+Growing Rites of Itlimoc	Wakeroot Elemental
+Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun	Silvanus's Invoker
+Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun	Wakeroot Elemental
+Guilty Conscience	Phyrexian Vindicator
+Gul Dukat, Colonial Prefect	Peer into the Abyss
+Gul Dukat, Colonial Prefect	Quietus Spike
+Gul Dukat, Colonial Prefect	Revival
+Gul Dukat, Colonial Prefect	Revival // Revenge
+Gul Dukat, Colonial Prefect	Rush of Dread
+Gul Dukat, Colonial Prefect	Shard of the Nightbringer
+Gul Dukat, Colonial Prefect	Unstoppable Slasher
+Gulping Scraptrap	Myojin of Cryptic Dreams
+Gumato	Umbral Mantle
+Gyre Engineer	Pemmin's Aura
+Gyre Sage	Ringing Strike Mastery
+Gyre Sage	Staff of Domination
+Gyre Sage	Sword of the Paruns
+Gyre Sage	Umbral Mantle
+Halana and Alena, Partners	Sage of Hours
+Hall of Heliod's Generosity	Second Chance
+Hallow	Wheel of Misfortune
+Hangar Scrounger	Seeker of Skybreak
+Hanna, Ship's Navigator	Second Chance
+Hansk, Slayer Zealot	Thornbite Staff
+Harabaz Druid	Pemmin's Aura
+Harabaz Druid	Ringing Strike Mastery
+Harabaz Druid	Staff of Domination
+Harabaz Druid	Sword of the Paruns
+Harabaz Druid	Umbral Mantle
+Harmless Offering	Kobayashi Maru Scenario
+Harmonious Archon	Meekstone
+Harnessed Snubhorn	Second Chance
+Hatred	Kediss, Emberclaw Familiar
+Hatred	Mayael's Aria
+Havoc Festival	Wound Reflection
+Havoc Jester	Magmatic Galleon
+Havoc Jester	Smaug the Impenetrable
+Hawkeye's Bow	Seeker of Skybreak
+Hawkeye's Bow	Tidewater Minion
+Haze of Rage	Storm-Kiln Artist
+Hazel's Brewmaster	Kiki-Jiki, Mirror Breaker
+Heartless Hidetsugu	Isengard Unleashed
+Heartless Hidetsugu	Phyresis
+Heartless Hidetsugu	Solphim, Mayhem Dominus
+Heartless Hidetsugu	Tainted Strike
+Heartless Hidetsugu	Triumph of the Hordes
+Heartless Hidetsugu	Twinflame Tyrant
+Heartless Hidetsugu	Vizkopa Guildmage
+Heartless Hidetsugu	Warlock Class
+Heartless Hidetsugu	Wound Reflection
+Heat Shimmer	Mirror-Mad Phantasm
+Heavy Arbalest	Lurking Roper
+Heavy Arbalest	Tephraderm
+Hedge Shredder	Homer, the Hermit
+Heidar, Rimewind Master	Stasis
+Heidar, Rimewind Master	The One Ring
+Heliod, Sun-Crowned	Shalai and Hallar
+Heliod, Sun-Crowned	Spike Feeder
+Heliod, Sun-Crowned	The Great Goblin
+Heliod, Sun-Crowned	Triskelion
+Heliod, Sun-Crowned	Volcano Hellion
+Heliod, Sun-Crowned	Walking Ballista
+Hell's Caretaker	Intruder Alarm
+Hellkite Charger	Luxurious Locomotive
+Hellkite Charger	Nature's Will
+Hellkite Charger	Preston Garvey, Minuteman
+Hellkite Charger	Shriekwood Devourer
+Hellkite Charger	Sozin's Comet
+Hellkite Charger	Sun Warriors
+Hellkite Charger	Sword of Feast and Famine
+Hellkite Charger	Tesak, Judith's Hellhound
+Hellkite Charger	Zuko, Firebending Master
+Hellkite Tyrant	Mycosynth Lattice
+Helm of Obedience	Leyline of the Void
+Helm of Obedience	Rest in Peace
+Helm of Obedience	Wheel of Sun and Moon
+Helm of the Ghastlord	Niv-Mizzet, Parun
+Helm of the Ghastlord	Niv-Mizzet, the Firemind
+Helm of the Host	Kiki-Jiki, Mirror Breaker
+Helm of the Host	Port Razer
+Helm of the Host	Scourge of the Throne
+Helm of the Host	Timestream Navigator
+Herald of Eternal Dawn	Transcendence
+Herd Baloth	Ivy Lane Denizen
+Herd Baloth	Mabel, Valley Hero
+Herd Baloth	Mighty Mutanimals
+Herd Baloth	Rosie Cotton of South Lane
+Hermetic Study	Lurking Roper
+Hermetic Study	Tephraderm
+Hermit Druid	Jace, Wielder of Mysteries
+Hermit Druid	Laboratory Maniac
+Hermit Druid	Nexus of Fate
+Hermit Druid	Thassa's Oracle
+Heroic Feast	Shalai and Hallar
+Heroic Feast	Spike Feeder
+Heroic Feast	Triskelion
+Heroic Feast	Walking Ballista
+Heronblade Elite	Ringing Strike Mastery
+Heronblade Elite	Singing Bell Strike
+Heronblade Elite	Staff of Domination
+Heronblade Elite	Sword of the Paruns
+Heronblade Elite	Umbral Mantle
+Hidetsugu's Second Rite	Sorin Markov
+High Alert	Kami of Whispered Hopes
+High Alert	Loot, the Nexus
+High Alert	Mona Lisa, Science Geek
+High Alert	Redshift, Rocketeer Chief
+High Alert	Sanctum Weaver
+High Alert	Selvala, Heart of the Wilds
+High Alert	The Legend of Kyoshi
+High Alert	The Legend of Kyoshi // Avatar Kyoshi
+High Priest of Penance	Ill-Tempered Loner
+High Priest of Penance	Ill-Tempered Loner // Howlpack Avenger
+Hoard Hauler	Najeela, the Blade-Blossom
+Hoard Hauler	Time Sieve
+Horizon Chimera	Lich's Mastery
+Horizon Chimera	Marina Vendrell's Grimoire
+Horizon Chimera	Niv-Mizzet, Ghost Counsel
+Hornet Nest	Terror of the Peaks
+Hornet Nest	Warstorm Surge
+Horobi, Death's Wail	Soltari Guerrillas
+Howlsquad Heavy	Ringing Strike Mastery
+Howlsquad Heavy	Staff of Domination
+Howlsquad Heavy	Sword of the Paruns
+Howlsquad Heavy	Umbral Mantle
+Huatli's Raptor	Myojin of Cryptic Dreams
+Huatli, Radiant Champion	The Locust God
+Hulking Metamorph	Mirror-Mad Phantasm
+Hullbreaker Horror	Intruder Alarm
+Hullbreaker Horror	Mox Amber
+Humility	Living Plane
+Huntmaster Liger	Kiki-Jiki, Mirror Breaker
+Hushbringer	Intruder Alarm
+Hushwing Gryff	Intruder Alarm
+Hyalopterous Lemure	Jaws of Defeat
+Hydra Omnivore	Phyresis
+Hydra Omnivore	Tainted Strike
+Hydra Omnivore	Triumph of the Hordes
+Hypervolt Grasp	Lurking Roper
+Hypervolt Grasp	Tephraderm
+Hyrax Tower Scout	Kiki-Jiki, Mirror Breaker
+Hyrax Tower Scout	Splinter Twin
+Icewind Stalwart	Kiki-Jiki, Mirror Breaker
+Ichormoon Gauntlet	Magistrate's Scepter
+Idol of Oblivion	Mind Over Matter
+Ilharg, the Raze-Boar	Medomai the Ageless
+Ill-Tempered Loner	Neriv, Heart of the Storm
+Ill-Tempered Loner	Pain for All
+Ill-Tempered Loner	Smaug the Impenetrable
+Ill-Tempered Loner	Soul Link
+Ill-Tempered Loner	Stuffy Doll
+Ill-Tempered Loner	Wayta, Trainer Prodigy
+Ill-Tempered Loner // Howlpack Avenger	Neriv, Heart of the Storm
+Ill-Tempered Loner // Howlpack Avenger	Pain for All
+Ill-Tempered Loner // Howlpack Avenger	Smaug the Impenetrable
+Ill-Tempered Loner // Howlpack Avenger	Soul Link
+Ill-Tempered Loner // Howlpack Avenger	Stuffy Doll
+Ill-Tempered Loner // Howlpack Avenger	Wayta, Trainer Prodigy
+Illusionist's Bracers	Seeker of Skybreak
+Illusionist's Bracers	Tidewater Minion
+Illusionist's Stratagem	Naru Meha, Master Wizard
+Illusions of Grandeur	The Archimandrite
+Immaculate Magistrate	Sage of Hours
+Imperious Perfect	Intruder Alarm
+Inalla, Archmage Ritualist	Wanderwine Prophets
+Iname, Death Aspect	Mortal Combat
+Iname, Death Aspect	Myojin of Grim Betrayal
+Increasing Vengeance	Kalamax, the Stormsire
+Increasing Vengeance	The Twelfth Doctor
+Incubation Druid	Pemmin's Aura
+Incubation Druid	Umbral Mantle
+Incubation Druid	Vigean Graftmage
+Indestructibility	Lethal Vapors
+Indestructibility	Worms of the Earth
+Infested Thrinax	Jumbo Cactuar
+Infinite Reflection	Lightning Runner
+Infinite Reflection	Mechanized Production
+Ingris Stingerquill	Mana Echoes
+Innkeeper's Talent	Jace, Cunning Castaway
+Innkeeper's Talent	Vraska, Betrayal's Sting
+Inquisitor Eisenhorn	Time Sieve
+Insatiable Hemophage	Kiki-Jiki, Mirror Breaker
+Inside Out	Tireless Tribe
+Insidious Will	Kalamax, the Stormsire
+Insight Engine	Mind Over Matter
+Intervention Pact	Wheel of Misfortune
+Intruder Alarm	Jade Mage
+Intruder Alarm	Jan Jansen, Chaos Crafter
+Intruder Alarm	Joo Dee, One of Many
+Intruder Alarm	Jund Battlemage
+Intruder Alarm	Jungle Patrol
+Intruder Alarm	Kazandu Tuskcaller
+Intruder Alarm	Kianne, Dean of Substance
+Intruder Alarm	Kianne, Dean of Substance // Imbraham, Dean of Theory
+Intruder Alarm	Kiki-Jiki, Mirror Breaker
+Intruder Alarm	Kor Skyfisher
+Intruder Alarm	Krenko, Mob Boss
+Intruder Alarm	Lich Lord of Unx
+Intruder Alarm	Lilysplash Mentor
+Intruder Alarm	Livio, Oathsworn Sentinel
+Intruder Alarm	Lullmage Mentor
+Intruder Alarm	Man-o'-War
+Intruder Alarm	Marrow-Gnawer
+Intruder Alarm	Merieke Ri Berit
+Intruder Alarm	Myr Matrix
+Intruder Alarm	Myr Propagator
+Intruder Alarm	Nemata, Grove Guardian
+Intruder Alarm	Orthion, Hero of Lavabrink
+Intruder Alarm	Oviya Pashiri, Sage Lifecrafter
+Intruder Alarm	Phelddagrif
+Intruder Alarm	Presence of Gond
+Intruder Alarm	Puppet Conjurer
+Intruder Alarm	Questing Phelddagrif
+Intruder Alarm	Rakka Mar
+Intruder Alarm	Retraction Helix
+Intruder Alarm	Rhys the Redeemed
+Intruder Alarm	Romana II
+Intruder Alarm	Rukarumel, Biologist
+Intruder Alarm	Saheeli, the Sun's Brilliance
+Intruder Alarm	Satoru Umezawa
+Intruder Alarm	Selesnya Evangel
+Intruder Alarm	Shorikai, Genesis Engine
+Intruder Alarm	Shrieking Drake
+Intruder Alarm	Skirsdag High Priest
+Intruder Alarm	Sliver Queen
+Intruder Alarm	Speaker of the Heavens
+Intruder Alarm	Splinter Twin
+Intruder Alarm	Sprout Swarm
+Intruder Alarm	Steward of Solidarity
+Intruder Alarm	Stonecloaker
+Intruder Alarm	Tariel, Reckoner of Souls
+Intruder Alarm	The Jolly Balloon Man
+Intruder Alarm	Thraben Doomsayer
+Intruder Alarm	Tocatli Honor Guard
+Intruder Alarm	Tolsimir Wolfblood
+Intruder Alarm	Torpor Orb
+Intruder Alarm	Ulamog's Dreadsire
+Intruder Alarm	Vedalken Mastermind
+Intruder Alarm	Venser, Shaper Savant
+Intruder Alarm	Voice of the Woods
+Intruder Alarm	Wall of Kelp
+Intruder Alarm	Weaver of Harmony
+Intruder Alarm	Whitemane Lion
+Intruder Alarm	Xerex Strobe-Knight
+Invasion of Alara	Mirror-Mad Phantasm
+Invasion of Alara	Naru Meha, Master Wizard
+Invasion of Alara // Awaken the Maelstrom	Mirror-Mad Phantasm
+Invasion of Alara // Awaken the Maelstrom	Naru Meha, Master Wizard
+Inviolability	Pariah
+Inviolability	Pariah's Shield
+Inviolability	With Great Power . . .
+Ioreth of the Healing House	Ith, High Arcanist
+Ioreth of the Healing House	Marvin, Murderous Mimic
+Ioreth of the Healing House	Robaran Mercenaries
+Ioreth of the Healing House	Sakashima of a Thousand Faces
+Irenicus's Vile Duplication	Mirror-Mad Phantasm
+Irenicus's Vile Duplication	Naru Meha, Master Wizard
+Irma, Part-Time Mutant	Omarthis, Ghostfire Initiate
+Iroh, Tea Master	Kobayashi Maru Scenario
+Iron Man, Armored Avenger	Pensive Professor
+Island Fish Jasconius	Jon Irenicus, Shattered One
+Island Sanctuary	Mystic Decree
+Ith, High Arcanist	Mesmeric Orb
+Ith, High Arcanist	Unctus, Grand Metatect
+Ith, High Arcanist	Wake Thrasher
+Ivy Lane Denizen	Scurry Oak
+Izzet Generatorium	Mind Over Matter
+Izzet Guildmage	Reset
+Jace's Archivist	Mind Over Matter
+Jace, Cunning Castaway	Vorinclex, Monstrous Raider
+Jace, Wielder of Mysteries	Leveler
+Jace, Wielder of Mysteries	Mirror of Fate
+Jace, Wielder of Mysteries	Oath of Druids
+Jace, Wielder of Mysteries	Paradigm Shift
+Jace, Wielder of Mysteries	Phyrexian Devourer
+Jace, Wielder of Mysteries	Sacred Guide
+Jace, Wielder of Mysteries	Tainted Pact
+Jace, Wielder of Mysteries	Thought Lash
+Jackal Pup	Pariah
+Jackal Pup	Pariah's Shield
+Jackal Pup	With Great Power . . .
+James, Wandering Dad	Mechanized Production
+James, Wandering Dad // Follow Him	Mechanized Production
+Janjeet Sentry	Kiki-Jiki, Mirror Breaker
+Jarad, Golgari Lich Lord	Jumbo Cactuar
+Jarad, Golgari Lich Lord	Phyrexian Devourer
+Jarad, Golgari Lich Lord	Serra Avatar
+Jarad, Golgari Lich Lord	Soul of Eternity
+Jarad, Golgari Lich Lord	Wall of Blood
+Jaws of Defeat	Overkill
+Jaws of Defeat	Viscid Lemures
+Jaya's Immolating Inferno	Yavimaya Bloomsage
+Jaya's Immolating Inferno	Yavimaya Bloomsage // Channel
+Jegantha, the Wellspring	Pemmin's Aura
+Jennifer Walters	Volcano Hellion
+Jennifer Walters // The Sensational She-Hulk	Volcano Hellion
+Jenova, Ancient Calamity	Sage of Hours
+Jeska's Will	Reiterate
+Jeska's Will	Soulfire Grand Master
+Jeskai Ascendancy	Sprout Swarm
+Jodah's Codex	Mind Over Matter
+Join Shields	Kitsa, Otterball Elite
+Jon Irenicus, Shattered One	Kukemssa Serpent
+Jon Irenicus, Shattered One	Lurebound Scarecrow
+Jon Irenicus, Shattered One	Manta Ray
+Jon Irenicus, Shattered One	Marjhan
+Jon Irenicus, Shattered One	Merchant Ship
+Jon Irenicus, Shattered One	Phylactery Lich
+Jon Irenicus, Shattered One	Pirate Ship
+Jon Irenicus, Shattered One	Ronom Serpent
+Jon Irenicus, Shattered One	Sea Serpent
+Jon Irenicus, Shattered One	Seasinger
+Jon Irenicus, Shattered One	Serendib Djinn
+Jon Irenicus, Shattered One	Skeleton Ship
+Jon Irenicus, Shattered One	Slipstream Serpent
+Jon Irenicus, Shattered One	Tethered Griffin
+Jon Irenicus, Shattered One	Vodalian Knights
+Jorn, God of Winter	Stasis
+Jorn, God of Winter // Kaldring, the Rimestaff	Stasis
+Jumbo Cactuar	Predator's Rapport
+Jumbo Cactuar	Ruthless Technomancer
+Jumbo Cactuar	Selvala, Heart of the Wilds
+Jumbo Cactuar	Soul's Grace
+Jumbo Cactuar	Swords to Plowshares
+Jumbo Cactuar	The Last Agni Kai
+Jumbo Cactuar	Wall of Reverence
+Jumbo Cactuar	Windswift Slice
+Juniper Order Ranger	Murderous Redcap
+Junk Jet	Mayael's Aria
+Kaalia of the Vast	Master of Cruelties
+Kalamax, the Stormsire	Refuse
+Kalamax, the Stormsire	Refuse // Cooperate
+Kalamax, the Stormsire	Reiterate
+Kalamax, the Stormsire	Return the Favor
+Kalamax, the Stormsire	Reverberate
+Kalamax, the Stormsire	Twincast
+Kalamax, the Stormsire	Wild Ricochet
+Kami of Whispered Hopes	Pemmin's Aura
+Kami of Whispered Hopes	Ringing Strike Mastery
+Kami of Whispered Hopes	Singing Bell Strike
+Kami of Whispered Hopes	Staff of Domination
+Kami of Whispered Hopes	Sword of the Paruns
+Kami of Whispered Hopes	Umbral Mantle
+Kami of Whispered Hopes	Vigean Graftmage
+Karametra's Acolyte	Ringing Strike Mastery
+Karametra's Acolyte	Staff of Domination
+Karametra's Acolyte	Sword of the Paruns
+Karametra's Acolyte	Umbral Mantle
+Karn's Temporal Sundering	Panoptic Mirror
+Karn, the Great Creator	Mycosynth Lattice
+Kate Stewart	Soultether Golem
+Kazuul's Fury	Serra Avatar
+Kazuul's Fury	Soul of Eternity
+Kazuul's Fury // Kazuul's Cliffs	Serra Avatar
+Kazuul's Fury // Kazuul's Cliffs	Soul of Eternity
+Kederekt Leviathan	Last Voyage of the _____
+Kederekt Leviathan	Necromancy
+Kediss, Emberclaw Familiar	Phyresis
+Kediss, Emberclaw Familiar	Tainted Strike
+Kediss, Emberclaw Familiar	Triumph of the Hordes
+Keen Sense	Magmakin Artillerist
+Keen Sense	Niv-Mizzet, Parun
+Keen Sense	Niv-Mizzet, the Firemind
+Keening Stone	Lord Xander, the Collector
+Keening Stone	Terisian Mindbreaker
+Keeper of the Nine Gales	Stasis
+Keeper of the Nine Gales	The One Ring
+Kefka, Court Mage	Magmakin Artillerist
+Kefka, Court Mage	Niv-Mizzet, Parun
+Kefka, Court Mage	Niv-Mizzet, the Firemind
+Kefka, Court Mage	Psychosis Crawler
+Kefka, Court Mage	Queza, Augur of Agonies
+Kefka, Court Mage	Starving Revenant
+Kefka, Court Mage // Kefka, Ruler of Ruin	Magmakin Artillerist
+Kefka, Court Mage // Kefka, Ruler of Ruin	Niv-Mizzet, Parun
+Kefka, Court Mage // Kefka, Ruler of Ruin	Niv-Mizzet, the Firemind
+Kefka, Court Mage // Kefka, Ruler of Ruin	Psychosis Crawler
+Kefka, Court Mage // Kefka, Ruler of Ruin	Queza, Augur of Agonies
+Kefka, Court Mage // Kefka, Ruler of Ruin	Starving Revenant
+Kelpie Guide	Kiki-Jiki, Mirror Breaker
+Kelpie Guide	Pemmin's Aura
+Kelsien, the Plague	Thornbite Staff
+Kiki-Jiki, Mirror Breaker	Kiora's Follower
+Kiki-Jiki, Mirror Breaker	Little Bear
+Kiki-Jiki, Mirror Breaker	Lore Drakkis
+Kiki-Jiki, Mirror Breaker	Majestic Auricorn
+Kiki-Jiki, Mirror Breaker	Migratory Greathorn
+Kiki-Jiki, Mirror Breaker	Mindleecher
+Kiki-Jiki, Mirror Breaker	Necropanther
+Kiki-Jiki, Mirror Breaker	Necrotic Ooze
+Kiki-Jiki, Mirror Breaker	Parcelbeast
+Kiki-Jiki, Mirror Breaker	Pestermite
+Kiki-Jiki, Mirror Breaker	Porcuparrot
+Kiki-Jiki, Mirror Breaker	Port Razer
+Kiki-Jiki, Mirror Breaker	Pouncing Shoreshark
+Kiki-Jiki, Mirror Breaker	Ratadrabik of Urborg
+Kiki-Jiki, Mirror Breaker	Regal Leosaur
+Kiki-Jiki, Mirror Breaker	Restoration Angel
+Kiki-Jiki, Mirror Breaker	Robaran Mercenaries
+Kiki-Jiki, Mirror Breaker	Sawtusk Demolisher
+Kiki-Jiki, Mirror Breaker	Sea-Dasher Octopus
+Kiki-Jiki, Mirror Breaker	Seeker of Skybreak
+Kiki-Jiki, Mirror Breaker	Sky Hussar
+Kiki-Jiki, Mirror Breaker	Souvenir Snatcher
+Kiki-Jiki, Mirror Breaker	Sparring Mummy
+Kiki-Jiki, Mirror Breaker	Tidewater Minion
+Kiki-Jiki, Mirror Breaker	Timestream Navigator
+Kiki-Jiki, Mirror Breaker	Trumpeting Gnarr
+Kiki-Jiki, Mirror Breaker	Village Bell-Ringer
+Kiki-Jiki, Mirror Breaker	Vizier of Tumbling Sands
+Kiki-Jiki, Mirror Breaker	Vulpikeet
+Kiki-Jiki, Mirror Breaker	Wispweaver Angel
+Kiki-Jiki, Mirror Breaker	Worldgorger Dragon
+Kiki-Jiki, Mirror Breaker	Zealous Conscripts
+Kindle the Inner Flame	Mirror-Mad Phantasm
+Kindred Discovery	The Locust God
+Kindred Discovery	The Watcher in the Water
+Kiora's Dambreaker	Myojin of Cryptic Dreams
+Kitsa, Otterball Elite	Mobilize
+Kitsa, Otterball Elite	Rally of Wings
+Kitsa, Otterball Elite	Ready
+Kitsa, Otterball Elite	Ready // Willing
+Kitsa, Otterball Elite	Roar of the Kha
+Kitsa, Otterball Elite	Rustler Rampage
+Kitsa, Otterball Elite	Thoughtweft Gambit
+Kitsa, Otterball Elite	To Arms!
+Kitsa, Otterball Elite	Vitalize
+Knowledge Pool	Lavinia, Azorius Renegade
+Knowledge Pool	Rule of Law
+Knowledge Pool	Soulless Jailer
+Knowledge Pool	Teferi, Mage of Zhalfir
+Knowledge Pool	Teferi, Time Raveler
+Knowledge Pool	Vexing Bauble
+Knowledge Pool	Void Mirror
+Kobayashi Maru Scenario	Puca's Mischief
+Kobayashi Maru Scenario	Role Reversal
+Kobayashi Maru Scenario	Rules of Acquisition
+Kobayashi Maru Scenario	Shifting Grift
+Kobayashi Maru Scenario	Shifting Loyalties
+Kobayashi Maru Scenario	Stiltzkin, Moogle Merchant
+Kobayashi Maru Scenario	The Trickster-God's Heist
+Kobayashi Maru Scenario	Zedruu the Greathearted
+Kodama of the East Tree	Meloku the Clouded Mirror
+Koh, the Face Stealer	Medomai the Ageless
+Koh, the Face Stealer	Port Razer
+Kratos, Stoic Father	Sage of Hours
+Krosan Restorer	Maze of Ith
+Krosan Restorer	Pemmin's Aura
+Krosan Restorer	Vigean Graftmage
+Kroxa, Titan of Death's Hunger	Worldfire
+Kwain, Itinerant Meddler	Mind Over Matter
+Kydele, Chosen of Kruphix	Ringing Strike Mastery
+Kydele, Chosen of Kruphix	Staff of Domination
+Kydele, Chosen of Kruphix	Sword of the Paruns
+Laboratory Maniac	Leveler
+Laboratory Maniac	Mirror of Fate
+Laboratory Maniac	Oath of Druids
+Laboratory Maniac	Paradigm Shift
+Laboratory Maniac	Phyrexian Devourer
+Laboratory Maniac	Sacred Guide
+Laboratory Maniac	Tainted Pact
+Laboratory Maniac	Thought Lash
+Last Laugh	Smaug the Impenetrable
+Last Voyage of the _____	Worldgorger Dragon
+Lathiel, the Bounteous Dawn	Mayael's Aria
+Lavamancer's Skill	Tephraderm
+Lavinia, Azorius Renegade	Omen Machine
+Lavinia, Azorius Renegade	Possibility Storm
+Lay Claim	Radiant Performer
+Lazav, the Multifarious	Mirror-Mad Phantasm
+Leafkin Avenger	Ringing Strike Mastery
+Leafkin Avenger	Staff of Domination
+Leafkin Avenger	Sword of the Paruns
+Legion Loyalty	Mirror-Mad Phantasm
+Legion Loyalty	Time Sieve
+Legion Loyalty	Éomer, Marshal of Rohan
+Lethal Vapors	Phyrexian Revoker
+Lethal Vapors	Pithing Needle
+Lethal Vapors	Sorcerous Spyglass
+Leveler	Nexus of Fate
+Leveler	Thassa's Oracle
+Leveler	Timestream Navigator
+Ley Weaver	Maze of Ith
+Ley Weaver	Pemmin's Aura
+Leyline of Transformation	Turntimber Ranger
+Lich	Queza, Augur of Agonies
+Lich	Shabraz, the Skyshark
+Lich	Sheoldred, the Apocalypse
+Lich	Soul Conduit
+Lich's Mastery	Queza, Augur of Agonies
+Lich's Mastery	Shabraz, the Skyshark
+Lich's Mastery	Sheoldred, the Apocalypse
+Lich's Mastery	Transcendence
+Lich's Mirror	Zedruu the Greathearted
+Life and Limb	Sporemound
+Light of Day	Painter's Servant
+Light of Day	Shifting Sky
+Light of Promise	Shalai and Hallar
+Light of Promise	Spike Feeder
+Light of Promise	The Great Goblin
+Light of Promise	Triskelion
+Light of Promise	Walking Ballista
+Lightning Crafter	Molten Echoes
+Lightning Prowess	Lurking Roper
+Lightning Prowess	Tephraderm
+Lightning Runner	Rionya, Fire Dancer
+Lightning Runner	Satya, Aetherflux Genius
+Lightning Runner	Stone Idol Generator
+Lilysplash Mentor	Palinchron
+Lilysplash Mentor	Peregrine Drake
+Linvala, Keeper of Silence	Living Plane
+Linvala, Keeper of Silence	Nature's Revolt
+Lita, Mechanical Engineer	The Peregrine Dynamo
+Lithoform Engine	Sands of Time
+Lithoform Engine	Teferi, Temporal Archmage
+Lithoform Engine	Teferi, Who Slows the Sunset
+Lithoform Engine	Unstoppable Plan
+Little Bear	Splinter Twin
+Living Plane	Massacre Wurm
+Livio, Oathsworn Sentinel	Village Bell-Ringer
+Llanowar Tribe	Umbral Mantle
+Llawan, Cephalid Empress	Painter's Servant
+Lonis, Genetics Expert	Mm'menon, Uthros Exile
+Lonis, Genetics Expert	Rosie Cotton of South Lane
+Lonis, Genetics Expert	Yotian Dissident
+Loot, the Nexus	Pemmin's Aura
+Loot, the Nexus	Ringing Strike Mastery
+Loot, the Nexus	Seedcradle Witch
+Loot, the Nexus	Singing Bell Strike
+Loot, the Nexus	Staff of Domination
+Loot, the Nexus	Sword of the Paruns
+Loot, the Nexus	Umbral Mantle
+Loran of the Third Path	Mind Over Matter
+Lord Xander, the Collector	Riverchurn Monument
+Lord of Extinction	Mayael's Aria
+Lord of Tresserhorn	Phyresis
+Lord of Tresserhorn	Tainted Strike
+Lord of the Forsaken	Near-Death Experience
+Loxodon Lifechanter	Mayael's Aria
+Lu Su, Wu Advisor	Mind Over Matter
+Ludevic, Necrogenius	Mirror-Mad Phantasm
+Ludevic, Necrogenius // Olag, Ludevic's Hubris	Mirror-Mad Phantasm
+Lulu, Stern Guardian	Magistrate's Scepter
+Lurking Roper	Porcuparrot
+Lurking Roper	Power of Fire
+Lurking Roper	Psionic Gift
+Lurking Roper	Quicksilver Dagger
+Lurking Roper	Sorcerer's Wand
+Lurking Roper	Viridian Longbow
+Lurking Roper	Wolfhunter's Quiver
+Lutri, the Spellchaser	Snap
+Luxurious Locomotive	Najeela, the Blade-Blossom
+Luxurious Locomotive	Time Sieve
+Lyla, Holographic Assistant	Pensive Professor
+M.O.D.O.K.	Maha, Its Feathers Night
+Mabel, Valley Hero	Scurry Oak
+Machine God's Effigy	Mirror-Mad Phantasm
+Maester Seymour	Sage of Hours
+Magar of the Magic Strings	Savage Beating
+Magar of the Magic Strings	Temporal Manipulation
+Magar of the Magic Strings	Time Stretch
+Magar of the Magic Strings	Time Warp
+Magar of the Magic Strings	Walk the Aeons
+Magistrate's Scepter	Merfolk Skydiver
+Magistrate's Scepter	Viral Drake
+Magistrate's Scepter	Vorel of the Hull Clade
+Magmakin Artillerist	Ophidian Eye
+Magmakin Artillerist	Snake Umbra
+Magmakin Artillerist	Tandem Lookout
+Magmatic Galleon	Mayhem Devil
+Magus of the Coffers	Staff of Domination
+Magus of the Coffers	Sword of the Paruns
+Magus of the Library	Mind Over Matter
+Magus of the Moat	Mystic Decree
+Magus of the Moat	Sandwurm Convergence
+Mairsil, the Pretender	Mirror-Mad Phantasm
+Malignus	Mayael's Aria
+Mana Echoes	Marneus Calgar
+Mana Echoes	Myr Matrix
+Mana Echoes	Pentavus
+Mana Echoes	Retrofitter Foundry
+Mana Echoes	Slimefoot, the Stowaway
+Mana Echoes	Sliver Queen
+Mana Echoes	Spawnsire of Ulamog
+Mana Echoes	Sprout Swarm
+Mana Reflection	Palinchron
+Mana Reflection	Pemmin's Aura
+Mana Vault	Tidespout Tyrant
+Maralen of the Mornsong	Mindlock Orb
+Maralen of the Mornsong	Opposition Agent
+Maralen of the Mornsong	Stranglehold
+Marath, Will of the Wild	Worldfire
+Marauding Raptor	Polyraptor
+March of the Machines	Mycosynth Lattice
+March of the Machines	Pitiless Plunderer
+Mardu Siegebreaker	Port Razer
+Mardu Siegebreaker	Éomer, Marshal of Rohan
+Marina Vendrell's Grimoire	Queza, Augur of Agonies
+Marina Vendrell's Grimoire	Shabraz, the Skyshark
+Marina Vendrell's Grimoire	Sheoldred, the Apocalypse
+Marina Vendrell's Grimoire	Starving Revenant
+Marneus Calgar	The Locust God
+Marneus Calgar	The Watcher in the Water
+Marrow-Gnawer	Thornbite Staff
+Marwyn, the Nurturer	Ringing Strike Mastery
+Marwyn, the Nurturer	Singing Bell Strike
+Marwyn, the Nurturer	Staff of Domination
+Marwyn, the Nurturer	Sword of the Paruns
+Marwyn, the Nurturer	Umbral Mantle
+Maskwood Nexus	Turntimber Ranger
+Maskwood Nexus	Wanderwine Prophets
+Massacre Wurm	Natural Affinity
+Massacre Wurm	Nature's Revolt
+Master Transmuter	The One Ring
+Master of Cruelties	Satoru Umezawa
+Masterful Replication	Mechanized Production
+Masterful Replication	Ugin's Nexus
+Maulfist Revolutionary	Myojin of Cryptic Dreams
+Mayael's Aria	Minion of the Wastes
+Mayael's Aria	Mossbridge Troll
+Mayael's Aria	Rootwire Amalgam
+Mayael's Aria	Serra Avatar
+Mayael's Aria	Soul of Eternity
+Mayael's Aria	Super-Skrull
+Mayael's Aria	Targ Nar, Demon-Fang Gnoll
+Mayael's Aria	Tyvar, the Pummeler
+Mayael's Aria	Wall of Blood
+Mayael's Aria	Willowdusk, Essence Seer
+Mayhem Devil	Silverclad Ferocidons
+Mayhem Devil	Smaug the Impenetrable
+Mechanized Production	Mutagen Man, Living Ooze
+Mechanized Production	Obeka, Splitter of Seconds
+Mechanized Production	Officious Interrogation
+Mechanized Production	Old Gnawbone
+Mechanized Production	Olivia's Attendants
+Medomai the Ageless	Phantom Steed
+Medomai the Ageless	Satoru Umezawa
+Medomai the Ageless	The Neutrinos
+Melira, Sylvok Outcast	Phyrexian Unlife
+Mephidross Vampire	Triskelion
+Mephidross Vampire	Walking Ballista
+Mercurial Pretender	Mirror-Mad Phantasm
+Merieke Ri Berit	Thornbite Staff
+Mesmeric Orb	Seeker of Skybreak
+Mesmeric Orb	Tidewater Minion
+Metalworker	Ringing Strike Mastery
+Metalworker	Staff of Domination
+Metalworker	Sword of the Paruns
+Metalworker	Umbral Mantle
+Metalworker	Voltaic Construct
+Metamorphic Alteration	Mirror-Mad Phantasm
+Meticulous Excavation	The One Ring
+Midnight Guard	Presence of Gond
+Midnight Guard	Splinter Twin
+Mighty Mutanimals	Scurry Oak
+Miirym, Sentinel Wyrm	Worldgorger Dragon
+Mikaeus, the Unhallowed	Triskelion
+Mind Over Matter	Misty Knight, Hero for Hire
+Mind Over Matter	Niv-Mizzet, Ghost Counsel
+Mind Over Matter	Niv-Mizzet, the Firemind
+Mind Over Matter	Ocular Halo
+Mind Over Matter	Oracle's Insight
+Mind Over Matter	Otherworld Atlas
+Mind Over Matter	Quicksilver Dagger
+Mind Over Matter	Sea Gate Loremaster
+Mind Over Matter	Selvala, Explorer Returned
+Mind Over Matter	Shaman of the Great Hunt
+Mind Over Matter	Spock, Logical Choice
+Mind Over Matter	Staff of Eden, Vault's Key
+Mind Over Matter	Talas Researcher
+Mind Over Matter	Temple Bell
+Mind Over Matter	The One Ring
+Mind Over Matter	Urza's Blueprints
+Mind Over Matter	Volo, Itinerant Scholar
+Mind Over Matter	Whtz, the Bibliophile
+Mindlock Orb	Mornsong Aria
+Mindslaver	Muldrotha, the Gravetide
+Mindslaver	Prototype Portal
+Mindslaver	Tameshi, Reality Architect
+Mindslaver	Tasigur, the Golden Fang
+Mindslaver	Tidal Control
+Mindslaver	Toph, the First Metalbender
+Minsc & Boo, Timeless Heroes	Serra Avatar
+Minsc & Boo, Timeless Heroes	Soul of Eternity
+Mirage Mirror	Mirror-Mad Phantasm
+Mirage Mockery	Mirror-Mad Phantasm
+Mirage Mockery	Naru Meha, Master Wizard
+Mirage Phalanx	Port Razer
+Mirari's Wake	Palinchron
+Mirror Image	Mirror-Mad Phantasm
+Mirror Room	Palinchron
+Mirror Room // Fractured Realm	Palinchron
+Mirror Sheen	Turnabout
+Mirror of Fate	Thassa's Oracle
+Mirror of the Forebears	Mirror-Mad Phantasm
+Mirror-Mad Phantasm	Mirrorhall Mimic
+Mirror-Mad Phantasm	Mirrorhall Mimic // Ghastly Mimicry
+Mirror-Mad Phantasm	Molten Duplication
+Mirror-Mad Phantasm	Moritte of the Frost
+Mirror-Mad Phantasm	Mythos of Illuna
+Mirror-Mad Phantasm	Naga Fleshcrafter
+Mirror-Mad Phantasm	Necrotic Ooze
+Mirror-Mad Phantasm	Omni-Changeling
+Mirror-Mad Phantasm	Patchwork Crawler
+Mirror-Mad Phantasm	Phantasmal Image
+Mirror-Mad Phantasm	Phyrexian Metamorph
+Mirror-Mad Phantasm	Pirated Copy
+Mirror-Mad Phantasm	Polymorphous Rush
+Mirror-Mad Phantasm	Progenitor Mimic
+Mirror-Mad Phantasm	Quantum Misalignment
+Mirror-Mad Phantasm	Quasiduplicate
+Mirror-Mad Phantasm	Quicksilver Gargantuan
+Mirror-Mad Phantasm	Relm's Sketching
+Mirror-Mad Phantasm	Renegade Doppelganger
+Mirror-Mad Phantasm	Replication Technique
+Mirror-Mad Phantasm	Repudiate
+Mirror-Mad Phantasm	Repudiate // Replicate
+Mirror-Mad Phantasm	Rite of Replication
+Mirror-Mad Phantasm	Saheeli's Artistry
+Mirror-Mad Phantasm	Sakashima of a Thousand Faces
+Mirror-Mad Phantasm	Sakashima the Impostor
+Mirror-Mad Phantasm	Sakashima's Student
+Mirror-Mad Phantasm	Sakashima's Will
+Mirror-Mad Phantasm	See Double
+Mirror-Mad Phantasm	Self-Reflection
+Mirror-Mad Phantasm	Shameless Charlatan
+Mirror-Mad Phantasm	Spark Double
+Mirror-Mad Phantasm	Stolen Identity
+Mirror-Mad Phantasm	Stunt Double
+Mirror-Mad Phantasm	Sublime Epiphany
+Mirror-Mad Phantasm	Synth Infiltrator
+Mirror-Mad Phantasm	The Scarab God
+Mirror-Mad Phantasm	Three Steps Ahead
+Mirror-Mad Phantasm	Twinflame
+Mirror-Mad Phantasm	Undercover Operative
+Mirror-Mad Phantasm	Unstable Shapeshifter
+Mirror-Mad Phantasm	Vesuvan Doppelganger
+Mirror-Mad Phantasm	Vesuvan Shapeshifter
+Mirror-Mad Phantasm	Vizier of Many Faces
+Mirror-Mad Phantasm	Will of the Temur
+Mirrorform	Omnath, Locus of Rage
+Mirrorform	Vela the Night-Clad
+Mirrorhall Mimic	Timestream Navigator
+Mirrorhall Mimic // Ghastly Mimicry	Timestream Navigator
+Mirrormade	Mystic Barrier
+Mirrormade	Terra, Magical Adept
+Mirrormade	Terra, Magical Adept // Esper Terra
+Mirrorweave	Virulent Silencer
+Mischievous Quanar	Reset
+Mischievous Quanar	Rude Awakening
+Mischievous Quanar	Turnabout
+Mishra, Eminent One	The Stasis Coffin
+Mister Fantastic	Unstoppable Plan
+Mister Fantastic, Reed Richards	The Locust God
+Moat	Mystic Decree
+Moat	Sandwurm Convergence
+Mogis, God of Slaughter	Worldfire
+Molten Echoes	Wanderwine Prophets
+Molten Echoes	Wispweaver Angel
+Molten Echoes	Worldgorger Dragon
+Molten-Core Maestro	Reiterate
+Molten-Core Maestro	Searing Touch
+Mona Lisa, Science Geek	Pemmin's Aura
+Mona Lisa, Science Geek	Ringing Strike Mastery
+Mona Lisa, Science Geek	Seedcradle Witch
+Mona Lisa, Science Geek	Singing Bell Strike
+Mona Lisa, Science Geek	Staff of Domination
+Mona Lisa, Science Geek	Sword of the Paruns
+Mona Lisa, Science Geek	Umbral Mantle
+Monk Gyatso	Zacama, Primal Calamity
+Mornsong Aria	Opposition Agent
+Mornsong Aria	Stranglehold
+Mox Amber	Tidespout Tyrant
+Mox Opal	Tidespout Tyrant
+Muldrotha, the Gravetide	Second Chance
+Multiversal Incursion	Naru Meha, Master Wizard
+Murderous Redcap	The Great Henge
+Mycosynth Lattice	Null Rod
+Mycosynth Lattice	Stony Silence
+Mycosynth Lattice	Vandalblast
+Myojin of Cryptic Dreams	Pollenbright Druid
+Myojin of Cryptic Dreams	Proud Pack-Rhino
+Myojin of Cryptic Dreams	Quarry Hauler
+Myojin of Cryptic Dreams	Throne of Geth
+Myrel, Shield of Argive	Time Sieve
+Mystic Barrier	Yenna, Redtooth Regent
+Mystic Decree	Stormtide Leviathan
+Nadier's Nightblade	Sway of the Stars
+Nadier's Nightblade	Tombstone Stairwell
+Najeela, the Blade-Blossom	Nature's Will
+Najeela, the Blade-Blossom	Old Gnawbone
+Najeela, the Blade-Blossom	Preston Garvey, Minuteman
+Najeela, the Blade-Blossom	Selvala, Heart of the Wilds
+Najeela, the Blade-Blossom	Shriekwood Devourer
+Najeela, the Blade-Blossom	Sword of Feast and Famine
+Najeela, the Blade-Blossom	The Reaver Cleaver
+Najeela, the Blade-Blossom	Thorin, Company's Leader
+Narset, Parter of Veils	Teferi's Puzzle Box
+Naru Meha, Master Wizard	Quantum Misalignment
+Naru Meha, Master Wizard	Saheeli's Artistry
+Naru Meha, Master Wizard	Scrollshift
+Naru Meha, Master Wizard	Snap
+Naru Meha, Master Wizard	Sublime Epiphany
+Naru Meha, Master Wizard	Three Steps Ahead
+Naru Meha, Master Wizard	Will of the Temur
+Nath of the Gilt-Leaf	Sadistic Hypnotist
+Near-Death Experience	Necropotence
+Near-Death Experience	Plunge into Darkness
+Near-Death Experience	Selenia, Dark Angel
+Near-Death Experience	Wall of Blood
+Necromancy	Worldgorger Dragon
+Nefarious Lich	Queza, Augur of Agonies
+Nefarious Lich	Shabraz, the Skyshark
+Nefarious Lich	Sheoldred, the Apocalypse
+Nekusar, the Mindrazer	Peer into the Abyss
+Nekusar, the Mindrazer	Worldfire
+Neriv, Heart of the Storm	Spitemare
+Nested Ghoul	Pandemonium
+Nested Ghoul	Terror of the Peaks
+Nested Ghoul	Warstorm Surge
+Nevinyrral, Urborg Tyrant	Phyrexian Altar
+Nexus of Fate	Panoptic Mirror
+Nexus of Fate	Phyrexian Devourer
+Nexus of Fate	Planar Portal
+Nexus of Fate	Proteus Staff
+Nexus of Fate	Spellbinder
+Nexus of Fate	Thought Lash
+Nexus of Fate	Varragoth, Bloodsky Sire
+Nine Lives	Solemnity
+Nissa, Who Shakes the World	Springheart Nantuko
+Niv-Mizzet, Ghost Counsel	Queza, Augur of Agonies
+Niv-Mizzet, Ghost Counsel	Shabraz, the Skyshark
+Niv-Mizzet, Ghost Counsel	Sheoldred, the Apocalypse
+Niv-Mizzet, Ghost Counsel	Starving Revenant
+Niv-Mizzet, Parun	Niv-Mizzet, Visionary
+Niv-Mizzet, Parun	Ophidian Eye
+Niv-Mizzet, Parun	Snake Umbra
+Niv-Mizzet, Parun	Swans of Bryn Argoll
+Niv-Mizzet, Parun	Tandem Lookout
+Niv-Mizzet, Visionary	Niv-Mizzet, the Firemind
+Niv-Mizzet, the Firemind	Ophidian Eye
+Niv-Mizzet, the Firemind	Snake Umbra
+Niv-Mizzet, the Firemind	Swans of Bryn Argoll
+Niv-Mizzet, the Firemind	Tandem Lookout
+Niv-Mizzet, the Firemind	Thornbite Staff
+Nivix Guildmage	Reset
+Nivix Guildmage	Turnabout
+Norika Yamazaki, the Poet	Second Chance
+Norritt	Unctus, Grand Metatect
+Notion Thief	Teferi's Puzzle Box
+Notion Thief	Wedding Ring
+Nuka-Cola Vending Machine	Peregrin Took
+Nykthos, Shrine to Nyx	Silvanus's Invoker
+Nykthos, Shrine to Nyx	Wakeroot Elemental
+Nyxbloom Ancient	Pemmin's Aura
+Oasis Ritualist	Pemmin's Aura
+Ob Nixilis, Captive Kingpin	Shalai and Hallar
+Obelisk of Undoing	The One Ring
+Obliterate	Teferi's Protection
+Ognis, the Dragon's Lash	Time Sieve
+Ojer Axonil, Deepest Might	Pyrohemia
+Ojer Axonil, Deepest Might	Warmonger
+Ojer Axonil, Deepest Might // Temple of Power	Pyrohemia
+Ojer Axonil, Deepest Might // Temple of Power	Warmonger
+Ojer Taq, Deepest Foundation	Spawnsire of Ulamog
+Ojer Taq, Deepest Foundation	Tooth and Claw
+Ojer Taq, Deepest Foundation // Temple of Civilization	Spawnsire of Ulamog
+Ojer Taq, Deepest Foundation // Temple of Civilization	Tooth and Claw
+Old Gnawbone	Revel in Riches
+Old Gnawbone	Time Sieve
+Olivia's Attendants	Time Sieve
+Omarthis, Ghostfire Initiate	Spark Double
+Omen Hawker	Pemmin's Aura
+Omen Machine	Soulless Jailer
+Omen Machine	Teferi, Mage of Zhalfir
+Omen Machine	Teferi, Time Raveler
+Omen Machine	Vexing Bauble
+Omen Machine	Void Mirror
+Ondu Spiritdancer	Secret Arcade
+Ondu Spiritdancer	Secret Arcade // Dusty Parlor
+Opalescence	Out of Time
+Orcish Bowmasters	Peer into the Abyss
+Orcish Bowmasters	Requiem Monolith
+Orthion, Hero of Lavabrink	Sky Hussar
+Orthion, Hero of Lavabrink	Timestream Navigator
+Orthion, Hero of Lavabrink	Village Bell-Ringer
+Ouroboroid	Sage of Hours
+Outpost Siege	Worldfire
+Overgrown Armasaur	Terror of the Peaks
+Overgrown Armasaur	Warstorm Surge
+Overgrown Battlement	Ringing Strike Mastery
+Overgrown Battlement	Singing Bell Strike
+Overgrown Battlement	Staff of Domination
+Overgrown Battlement	Sword of the Paruns
+Overgrown Battlement	Umbral Mantle
+Pain for All	Volcano Hellion
+Painter's Servant	Wrath of Marit Lage
+Palinchron	Panharmonicon
+Palinchron	Phantasmal Image
+Palinchron	Reflections of Littjara
+Palinchron	Sneak Attack
+Palinchron	The Master, Formed Anew
+Palinchron	Volo, Guide to Monsters
+Palinchron	Yarok, the Desecrated
+Palinchron	Zendikar Resurgent
+Palinchron	Zinnia, Valley's Voice
+Palisade Giant	Rune-Tail, Kitsune Ascendant
+Palisade Giant	Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence
+Pandemonium	Sekki, Seasons' Guide
+Pandemonium	Sporeweb Weaver
+Panoptic Mirror	Part the Waterveil
+Panoptic Mirror	Rise of the Eldrazi
+Panoptic Mirror	Temporal Manipulation
+Panoptic Mirror	Temporal Mastery
+Panoptic Mirror	Temporal Trespass
+Panoptic Mirror	Time Stretch
+Panoptic Mirror	Time Warp
+Panoptic Mirror	Twice Upon a Time
+Panoptic Mirror	Twice Upon a Time // Unlikely Meeting
+Panoptic Mirror	Walk the Aeons
+Paradigm Shift	Thassa's Oracle
+Parallel Lives	Replication Technique
+Pariah	Rune-Tail, Kitsune Ascendant
+Pariah	Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence
+Pariah	Stuffy Doll
+Pariah	Vigor
+Pariah's Shield	Rune-Tail, Kitsune Ascendant
+Pariah's Shield	Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence
+Pariah's Shield	Stuffy Doll
+Pariah's Shield	Vigor
+Part the Waterveil	Radiate
+Path of the Pyromancer	Underworld Breach
+Patron of the Orochi	Volrath, the Shapestealer
+Peer into the Abyss	Psychosis Crawler
+Peer into the Abyss	Razorkin Needlehead
+Peer into the Abyss	Warlock Class
+Peer into the Abyss	Wound Reflection
+Pemmin's Aura	Redshift, Rocketeer Chief
+Pemmin's Aura	Sage of the Maze
+Pemmin's Aura	Sanctum Weaver
+Pemmin's Aura	Selvala, Eager Trailblazer
+Pemmin's Aura	Selvala, Heart of the Wilds
+Pemmin's Aura	The Legend of Kyoshi
+Pemmin's Aura	The Legend of Kyoshi // Avatar Kyoshi
+Pemmin's Aura	Twitching Doll
+Pemmin's Aura	Unctus, Grand Metatect
+Pemmin's Aura	Weaver of Blossoms
+Pemmin's Aura	Weaver of Blossoms // Blossom-Clad Werewolf
+Pemmin's Aura	Yuna, Grand Summoner
+Pemmin's Aura	Zaxara, the Exemplary
+Pensive Professor	Stark's Ingenuity
+Pensive Professor	Wizard Class
+Peregrin Took	Summoning Station
+Pestermite	Splinter Twin
+Pestilence	Smaug the Impenetrable
+Pestilence Demon	Smaug the Impenetrable
+Phantom Steed	Port Razer
+Phenomenon Investigators	The One Ring
+Phyresis	Super State
+Phyrexian Altar	The Unbeatable Squirrel Girl
+Phyrexian Devourer	Shalai and Hallar
+Phyrexian Devourer	Thassa's Oracle
+Phyrexian Devourer	Timestream Navigator
+Phyrexian Unlife	Solemnity
+Piper Wright, Publick Reporter	Sage of Hours
+Piper Wright, Publick Reporter	Time Sieve
+Pirate Ship	Thornbite Staff
+Pitiless Plunderer	Titania's Song
+Planar Bridge	Timestream Navigator
+Planar Portal	Timestream Navigator
+Plargg, Dean of Chaos	The Peregrine Dynamo
+Plargg, Dean of Chaos // Augusta, Dean of Order	The Peregrine Dynamo
+Platinum Angel	Transcendence
+Poison-Tip Archer	Tombstone Stairwell
+Port Razer	Rionya, Fire Dancer
+Port Razer	Satya, Aetherflux Genius
+Port Razer	Splinter Twin
+Port Razer	The Neutrinos
+Portcullis	Ranar the Ever-Watchful
+Possibility Storm	Rule of Law
+Possibility Storm	Soulless Jailer
+Possibility Storm	Teferi, Mage of Zhalfir
+Possibility Storm	Teferi, Time Raveler
+Possibility Storm	Vexing Bauble
+Possibility Storm	Void Mirror
+Power of Fire	Tephraderm
+Pox Plague	Warlock Class
+Pox Plague	Wound Reflection
+Pramikon, Sky Rampart	Sakashima of a Thousand Faces
+Pramikon, Sky Rampart	Sakashima the Impostor
+Pramikon, Sky Rampart	Spark Double
+Presence of Gond	Sunstrike Legionnaire
+Priest of Titania	Ringing Strike Mastery
+Priest of Titania	Staff of Domination
+Priest of Titania	Sword of the Paruns
+Priest of Titania	Umbral Mantle
+Primal Vigor	Replication Technique
+Progenitor Mimic	Timestream Navigator
+Protector of the Crown	Rune-Tail, Kitsune Ascendant
+Protector of the Crown	Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence
+Psionic Gift	Tephraderm
+Psychic Possession	Wedding Ring
+Purity	Wheel of Misfortune
+Pyrohemia	Raphael, Ninja Destroyer
+Pyrohemia	Smaug the Impenetrable
+Quicksilver Elemental	The Legend of Kuruk
+Quicksilver Elemental	The Legend of Kuruk // Avatar Kuruk
+Quicksilver Elemental	Vivi Ornitier
+Quietus Spike	Selenia, the Cursed Heart
+Quietus Spike	Warlock Class
+Quietus Spike	Wound Reflection
+Quilled Greatwurm	Sage of Hours
+Quina, Qu Gourmet	Shilgengar, Sire of Famine
+Radiant Performer	Volition Reins
+Rafiq of the Many	The Ur-Dragon
+Rain of Gore	Transcendence
+Rainveil Rejuvenator	Ringing Strike Mastery
+Rainveil Rejuvenator	Staff of Domination
+Rainveil Rejuvenator	Sword of the Paruns
+Raphael, Tag Team Tough	Shaun, Father of Synths
+Raphael, Tag Team Tough	The Neutrinos
+Raptor Hatchling	Warstorm Surge
+Raving Dead	Warlock Class
+Raving Dead	Wound Reflection
+Redshift, Rocketeer Chief	Ringing Strike Mastery
+Redshift, Rocketeer Chief	Seedcradle Witch
+Redshift, Rocketeer Chief	Singing Bell Strike
+Redshift, Rocketeer Chief	Staff of Domination
+Redshift, Rocketeer Chief	Sword of the Paruns
+Redshift, Rocketeer Chief	Umbral Mantle
+Reins of Power	Sigil Tracer
+Reset	Soulfire Grand Master
+Rest in Peace	Web of Inertia
+Reverse Damage	Wheel of Misfortune
+Revival	Sanguine Bond
+Revival	Selenia, the Cursed Heart
+Revival	Sorin of House Markov
+Revival	Sorin of House Markov // Sorin, Ravenous Neonate
+Revival	Vito, Thorn of the Dusk Rose
+Revival	Warlock Class
+Revival	Wound Reflection
+Revival // Revenge	Sanguine Bond
+Revival // Revenge	Selenia, the Cursed Heart
+Revival // Revenge	Sorin of House Markov
+Revival // Revenge	Sorin of House Markov // Sorin, Ravenous Neonate
+Revival // Revenge	Vito, Thorn of the Dusk Rose
+Revival // Revenge	Warlock Class
+Revival // Revenge	Wound Reflection
+Ria Ivor, Bane of Bladehold	Time Sieve
+Rift Elemental	Rousing Refrain
+Riku of Two Reflections	Worldgorger Dragon
+Ring of Unity	Staff of Domination
+Ringing Strike Mastery	Sanctum Weaver
+Ringing Strike Mastery	Selvala, Eager Trailblazer
+Ringing Strike Mastery	Selvala, Heart of the Wilds
+Ringing Strike Mastery	The Legend of Kyoshi
+Ringing Strike Mastery	The Legend of Kyoshi // Avatar Kyoshi
+Ringing Strike Mastery	The Notary Hobbits
+Ringing Strike Mastery	Topiary Lecturer
+Ringing Strike Mastery	Undermountain Adventurer
+Ringing Strike Mastery	Vhal, Candlekeep Researcher
+Ringing Strike Mastery	Viridian Joiner
+Ringing Strike Mastery	Wirewood Channeler
+Rionya, Fire Dancer	Scourge of the Throne
+Rionya, Fire Dancer	Terror of the Peaks
+Rite of Harmony	The Locust God
+River Song	Timestream Navigator
+Riverchurn Monument	Terisian Mindbreaker
+Rosie Cotton of South Lane	Scurry Oak
+Rune-Tail, Kitsune Ascendant	With Great Power . . .
+Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence	With Great Power . . .
+Rush of Dread	Selenia, the Cursed Heart
+Rush of Dread	Warlock Class
+Rush of Dread	Wound Reflection
+Saber Ants	Terror of the Peaks
+Saber Ants	Warstorm Surge
+Sacred Guide	Thassa's Oracle
+Sage of Hours	Sovereign Okinec Ahau
+Sage of the Falls	The Locust God
+Sage of the Falls	The Watcher in the Water
+Saheeli, Radiant Creator	Timestream Navigator
+Saheeli, the Sun's Brilliance	Timestream Navigator
+Salvage Scuttler	The One Ring
+Samite Ministration	Wheel of Misfortune
+Samut, the Driving Force	Sprout Swarm
+Sanctum Weaver	Seedcradle Witch
+Sanctum Weaver	Staff of Domination
+Sanctum Weaver	Sword of the Paruns
+Sanctum Weaver	Thassa's Ire
+Sanctum Weaver	Umbral Mantle
+Sanctum of Eternity	Zacama, Primal Calamity
+Sands of Time	Strionic Resonator
+Sands of Time	Tawnos, Urza's Apprentice
+Sanguine Bond	Shard of the Nightbringer
+Sasaya, Orochi Ascendant	Wakeroot Elemental
+Sasaya, Orochi Ascendant // Sasaya's Essence	Wakeroot Elemental
+Savage Beating	Spellbinder
+Savage Beating	Surge to Victory
+Savage Beating	Zethi, Arcane Blademaster
+Scourge of the Skyclaves	Wound Reflection
+Scytheclaw	Warlock Class
+Scytheclaw	Wound Reflection
+Second Chance	Silent Sentinel
+Second Chance	Skull of Orm
+Second Chance	Sun Titan
+Second Chance	Tameshi, Reality Architect
+Second Chance	Treasury Thrull
+Seedcradle Witch	Selvala, Heart of the Wilds
+Seedcradle Witch	The Legend of Kyoshi
+Seedcradle Witch	The Legend of Kyoshi // Avatar Kyoshi
+Seedcradle Witch	Topiary Lecturer
+Seedcradle Witch	Wirewood Channeler
+Seedcradle Witch	Woodland Weavemaster
+Seeker of Skybreak	The Enigma Jewel
+Seeker of Skybreak	The Enigma Jewel // Locus of Enlightenment
+Seeker of Skybreak	Wake Thrasher
+Sekki, Seasons' Guide	Terror of the Peaks
+Sekki, Seasons' Guide	Warstorm Surge
+Selenia, the Cursed Heart	Unstoppable Slasher
+Selvala, Eager Trailblazer	Staff of Domination
+Selvala, Eager Trailblazer	Sword of the Paruns
+Selvala, Eager Trailblazer	Umbral Mantle
+Selvala, Explorer Returned	Tolarian Kraken
+Selvala, Heart of the Wilds	Singing Bell Strike
+Selvala, Heart of the Wilds	Staff of Domination
+Selvala, Heart of the Wilds	Sword of the Paruns
+Selvala, Heart of the Wilds	Umbral Mantle
+Sephiroth, Fabled SOLDIER	Tombstone Stairwell
+Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel	Tombstone Stairwell
+Serra Avatar	Thud
+Serra Avatar	Xathrid Demon
+Serra's Sanctum	Silvanus's Invoker
+Shalai and Hallar	Spider-Man, Peter Parker
+Shalai and Hallar	Sunbond
+Shalai and Hallar	The Destined White Mage
+Shalai and Hallar	The Red Terror
+Shalai and Hallar	War Elemental
+Shard of the Nightbringer	Vito, Thorn of the Dusk Rose
+Shard of the Nightbringer	Warlock Class
+Shard of the Nightbringer	Wound Reflection
+Shi'ar Soldier	The One Ring
+Shielded by Faith	Siona, Captain of the Pyleas
+Shilgengar, Sire of Famine	Stridehangar Automaton
+Shredder, Shadow Master	Warlock Class
+Shredder, Shadow Master	Wound Reflection
+Sifa Grent	Tombstone Stairwell
+Sigil Tracer	Turnabout
+Silvanus's Invoker	Storm the Vault
+Silvanus's Invoker	Storm the Vault // Vault of Catlacan
+Singing Bell Strike	The Legend of Kyoshi
+Singing Bell Strike	The Legend of Kyoshi // Avatar Kyoshi
+Singing Bell Strike	The Notary Hobbits
+Singing Bell Strike	Topiary Lecturer
+Singing Bell Strike	Vhal, Candlekeep Researcher
+Singing Bell Strike	Viridian Joiner
+Sky Hussar	Splinter Twin
+Smaug the Impenetrable	Thrashing Wumpus
+Smothering Tithe	Stasis
+Sol Ring	Tidespout Tyrant
+Soltari Guerrillas	Willbreaker
+Sophina, Spearsage Deserter	Time Sieve
+Sorin, Vengeful Bloodlord	Volcano Hellion
+Soul Immolation	Tree of Perdition
+Soul Link	Spitemare
+Soul of Eternity	Thud
+Soul of Eternity	Xathrid Demon
+Soul of New Phyrexia	Worldslayer
+Soulfire Grand Master	Star of Extinction
+Soulfire Grand Master	Temporal Manipulation
+Soulfire Grand Master	Time Warp
+Soulfire Grand Master	Walk the Aeons
+Spark Double	Terra, Magical Adept
+Spark Double	Terra, Magical Adept // Esper Terra
+Sparring Mummy	Splinter Twin
+Spellbinder	Teferi's Protection
+Spider-Man, Peter Parker	Spike Feeder
+Spider-Man, Peter Parker	The Great Goblin
+Spider-Man, Peter Parker	Triskelion
+Spider-Man, Peter Parker	Walking Ballista
+Spike Feeder	Sunbond
+Spike Feeder	The Destined White Mage
+Spirit of the Labyrinth	Teferi's Puzzle Box
+Spiteful Sliver	Star of Extinction
+Spitemare	Wayta, Trainer Prodigy
+Splinter Twin	Sunstrike Legionnaire
+Splinter Twin	Village Bell-Ringer
+Splinter Twin	Zealous Conscripts
+Sporeweb Weaver	Terror of the Peaks
+Sporeweb Weaver	Warstorm Surge
+Sprout Swarm	Stormsplitter
+Sprout Swarm	Thousand-Year Storm
+Sprout Swarm	Witherbloom, the Balancer
+Staff of Domination	The Notary Hobbits
+Staff of Domination	Topiary Lecturer
+Staff of Domination	Undermountain Adventurer
+Staff of Domination	Vhal, Candlekeep Researcher
+Staff of Domination	Viridian Joiner
+Staff of Domination	Wirewood Channeler
+Star of Extinction	Toralf, God of Fury
+Star of Extinction	Toralf, God of Fury // Toralf's Hammer
+Star of Extinction	Wrathful Red Dragon
+Stasis	Temporal Adept
+Stasis	Time Elemental
+Stasis	Unstoppable Plan
+Stasis	Vedalken Mastermind
+Stensian Sanguinist	Yavimaya Bloomsage
+Stensian Sanguinist	Yavimaya Bloomsage // Channel
+Stensian Sanguinist // Exsanguinate	Yavimaya Bloomsage
+Stensian Sanguinist // Exsanguinate	Yavimaya Bloomsage // Channel
+Stonybrook Schoolmaster	Wanderwine Prophets
+Stormfront Riders	Zacama, Primal Calamity
+Strionic Resonator	Unstoppable Plan
+Stroke of Genius	Triskaidekaphile
+Stuffy Doll	With Great Power . . .
+Sulfuric Vortex	Transcendence
+Sunbond	The Great Goblin
+Sunbond	Triskelion
+Sunbond	Walking Ballista
+Sunspine Lynx	Transcendence
+Super State	Tainted Strike
+Super State	Triumph of the Hordes
+Supportive Parents	The Unbeatable Squirrel Girl
+Sway of the Stars	Syr Konrad, the Grim
+Sway of the Stars	Vela the Night-Clad
+Sway of the Stars	Zurgo Stormrender
+Sword of the Paruns	The Notary Hobbits
+Sword of the Paruns	Topiary Lecturer
+Sword of the Paruns	Vhal, Candlekeep Researcher
+Sword of the Paruns	Viridian Joiner
+Sword of the Paruns	Wirewood Channeler
+Syr Konrad, the Grim	The Mindskinner
+Tainted Pact	Thassa's Oracle
+Teferi's Protection	Worldfire
+Teferi's Protection	Zethi, Arcane Blademaster
+Teferi, Temporal Archmage	The Chain Veil
+Teferi, Who Slows the Sunset	The Chain Veil
+Teferi, Who Slows the Sunset	The Peregrine Dynamo
+Temporal Adept	The One Ring
+Temur Sabertooth	Village Bell-Ringer
+Temur Sabertooth	Zacama, Primal Calamity
+Tephraderm	Viridian Longbow
+Tephraderm	Wolfhunter's Quiver
+Terra, Magical Adept	The Apprentice's Folly
+Terra, Magical Adept	Yenna, Redtooth Regent
+Terra, Magical Adept // Esper Terra	The Apprentice's Folly
+Terra, Magical Adept // Esper Terra	Yenna, Redtooth Regent
+Thassa's Oracle	Thought Lash
+That Which Was Taken	Worms of the Earth
+The Book of Exalted Deeds	Transcendence
+The Destined White Mage	The Great Goblin
+The Destined White Mage	Triskelion
+The Destined White Mage	Walking Ballista
+The Fire Crystal	Timestream Navigator
+The Gitrog Monster	The Necrobloom
+The Jolly Balloon Man	Timestream Navigator
+The Notary Hobbits	Umbral Mantle
+The One Ring	Time Elemental
+The One Ring	Tolarian Sentinel
+The One Ring	Tradewind Rider
+The One Ring	Umbilicus
+The One Ring	Vedalken Mastermind
+The Reaver Cleaver	Time Sieve
+The Stasis Coffin	Toph, the First Metalbender
+The Temporal Anchor	Timestream Navigator
+There and Back Again	Vitu-Ghazi Guildmage
+Thopter Assembly	Time Sieve
+Thorin, Company's Leader	Time Sieve
+Thornbite Staff	Visara the Dreadful
+Tidewater Minion	Unctus, Grand Metatect
+Time Sieve	Tivit, Seller of Secrets
+Tolarian Kraken	Unctus, Grand Metatect
+Tombstone Stairwell	Vein Ripper
+Topiary Lecturer	Umbral Mantle
+Torgaar, Famine Incarnate	Warlock Class
+Torgaar, Famine Incarnate	Wound Reflection
+Torment of Hailfire	Yavimaya Bloomsage
+Torment of Hailfire	Yavimaya Bloomsage // Channel
+Transcendence	Zedruu the Greathearted
+Tree of Perdition	Triskaidekaphobia
+Tree of Perdition	Warlock Class
+Tree of Perdition	Wound Reflection
+Triskelion	Urban Daggertooth
+Triskelion	Vraska, Swarm's Eminence
+True Conviction	Volcano Hellion
+Turntimber Ranger	Xenograft
+Umbral Mantle	Vhal, Candlekeep Researcher
+Umbral Mantle	Viridian Joiner
+Umbral Mantle	Wirewood Channeler
+Unstoppable Slasher	Warlock Class
+Unstoppable Slasher	Wound Reflection
+Urban Daggertooth	Walking Ballista
+Vault of the Archangel	Volcano Hellion
+Vela the Night-Clad	Worldfire
+Vigor	With Great Power . . .
+Virtue of Loyalty	Weaver of Harmony
+Virtue of Loyalty // Ardenvale Fealty	Weaver of Harmony
+Virtus the Veiled	Warlock Class
+Virtus the Veiled	Wound Reflection
+Vivi Ornitier	Volrath, the Shapestealer
+Volcano Hellion	Whip of Erebos
+Vorinclex, Monstrous Raider	Vraska, Betrayal's Sting
+Vraska, Swarm's Eminence	Walking Ballista
+Worldfire	Worldgorger Dragon

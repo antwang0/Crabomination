@@ -2268,6 +2268,19 @@ fn cr_107_3a_the_x_prompt_offers_only_what_can_be_paid_or_named() {
         };
         assert_eq!(*max, forests / 2, "{forests} Forests");
     }
+
+    // Fiend Artisan asks which creature is sacrificed before its mana is paid: it offered X = 1,023.
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let artisan = g.add_card_to_battlefield(0, catalog::fiend_artisan());
+    g.clear_sickness(artisan);
+    for def in [catalog::grizzly_bears(), catalog::grizzly_bears(), catalog::forest(), catalog::forest(), catalog::forest()] {
+        g.add_card_to_battlefield(0, def);
+    }
+    g.perform_action(activate(artisan, 0, None)).expect("asks");
+    let Some(Decision::ChooseAmount { max, .. }) = g.pending_decision.as_ref().map(|d| &d.decision) else { panic!("an X prompt") };
+    assert_eq!(*max, 2, "three Forests, one for the hybrid pip");
 }
 
 /// CR 115.3 — one instance of "target" names distinct objects, wherever the

@@ -403,6 +403,7 @@ pub fn whippoorwill() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::CantBeRegeneratedThisTurn { what: target_filtered(R::Creature) },
+                Effect::DamageToStands { what: Selector::Target(0), body: None },
                 Effect::WhenTargetDiesThisTurn {
                     body: Box::new(Effect::Exile { what: Selector::TriggerSource }),
                     slot: 0,

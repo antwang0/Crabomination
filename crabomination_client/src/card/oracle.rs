@@ -127,13 +127,15 @@ mod tests {
             .expect("scripts/.scryfall_cache.json");
         let cache: serde_json::Map<String, Value> = serde_json::from_str(&raw).expect("cache is a JSON object");
         // A name the cache could not resolve is stored as a string, not an
-        // object; those are skipped. Cache keys first, then each entry's own
+        // object; those are skipped, and so are the theme cards of Jumpstart
+        // packs, one of which is the "Bounty Hunter" it found. Cache keys first, then each entry's own
         // name and its faces' names, so a face never shadows a card.
         let mut by_name: HashMap<String, &Value> = HashMap::new();
-        for (key, card) in cache.iter().filter(|(_, v)| v.is_object()) {
+        let is_card = |v: &Value| v.is_object() && v.get("type_line").and_then(Value::as_str) != Some("Card");
+        for (key, card) in cache.iter().filter(|(_, v)| is_card(v)) {
             by_name.insert(key.to_lowercase(), card);
         }
-        for card in cache.values().filter(|v| v.is_object()) {
+        for card in cache.values().filter(|v| is_card(v)) {
             let faces = card.get("card_faces").and_then(Value::as_array).into_iter().flatten();
             for name in std::iter::once(card).chain(faces).filter_map(|o| o.get("name")?.as_str()) {
                 by_name.entry(name.to_lowercase()).or_insert(card);

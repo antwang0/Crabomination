@@ -10682,8 +10682,9 @@ impl GameState {
     /// graveyard) or `SelfBasePtFromValue` (Dodgy Jalopy's scavenge from exile).
     pub(crate) fn off_battlefield_pt(&self, cid: CardId, power: bool) -> Option<i32> {
         let c = self.find_card_anywhere(cid)?;
+        let bonus = self.off_board_pt_bonus(c);
         if let Some((p, t)) = self.dynamic_pt_now(c) {
-            return Some(if power { p } else { t });
+            return Some(if power { p } else { t } + bonus);
         }
         let cda = c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
             crate::effect::StaticEffect::SelfBasePtFromValue { power: p, toughness: t } => {
@@ -10695,7 +10696,7 @@ impl GameState {
             Some(v) => self.evaluate_value(v, &EffectContext::for_ability(cid, c.owner, None)),
             None if power => c.definition.power,
             None => c.definition.toughness,
-        })
+        } + bonus)
     }
 
     /// `card`'s power (`power`) or toughness where it sits off the battlefield

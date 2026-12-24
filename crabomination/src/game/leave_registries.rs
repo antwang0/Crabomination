@@ -42,6 +42,9 @@ impl GameState {
         if self.turn.next_combat_damage_to_controller.contains(&id) {
             self.turn.next_combat_damage_to_controller.retain(|c| *c != id);
         }
+        if self.turn.standing_damage.contains(&id) {
+            self.turn.standing_damage.retain(|c| *c != id);
+        }
         if self.turn.next_combat_damage_redirect.iter().any(|(c, to)| names(*c, Some(*to))) {
             self.turn.next_combat_damage_redirect.retain(|(c, to)| !names(*c, Some(*to)));
         }

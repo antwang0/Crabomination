@@ -1,7 +1,8 @@
 //! In-match chat. `T` opens an input bar above the hand; Enter sends the
 //! line as [`ClientMsg::Chat`] (the server relays it to every seat and
 //! spectator), Escape cancels. Incoming [`ServerMsg::Chat`] lines land in
-//! the game log tinted with the info color.
+//! the game log tinted with the info color, and in a bubble at the speaker's
+//! seat (`systems::reactions`, which also has what is said without typing).
 
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
@@ -10,6 +11,7 @@ use crabomination::net::ClientMsg;
 
 use crate::game::GameLog;
 use crate::net_plugin::{ChatInbox, NetOutbox};
+use crate::systems::reactions::{Bubbles, Muted};
 
 const MAX_CHAT_LEN: usize = 200;
 
@@ -28,9 +30,20 @@ pub struct ChatInputBar;
 #[derive(Component)]
 pub struct ChatInputText;
 
-/// Drain relayed chat lines into the game log.
-pub fn drain_chat_inbox(mut inbox: ResMut<ChatInbox>, mut log: ResMut<GameLog>) {
-    for (_seat, name, text) in inbox.0.drain(..) {
+/// Drain relayed chat lines into the game log and the bubbles, but for those
+/// of a muted player.
+pub fn drain_chat_inbox(
+    mut inbox: ResMut<ChatInbox>,
+    mut log: ResMut<GameLog>,
+    mut bubbles: ResMut<Bubbles>,
+    muted: Res<Muted>,
+    time: Res<Time>,
+) {
+    if inbox.0.is_empty() {
+        return;
+    }
+    for (seat, name, text) in inbox.0.drain(..).filter(|(seat, name, _)| !muted.is(*seat, name)) {
+        bubbles.say(seat, &text, time.elapsed_secs_f64());
         log.push_colored(format!("💬 {name}: {text}"), crate::theme::TEXT_INFO);
     }
 }
@@ -55,9 +68,9 @@ pub fn handle_chat_input(
             && !export_prompt.active
             && !auto_rematch.focused
         {
-            // The server takes no line from a spectator.
-            if view.0.as_ref().is_some_and(|cv| cv.your_seat == crabomination::net::SPECTATOR_SEAT) {
-                log.push("Spectators can't chat");
+            // The server drops what a watcher says: only the players talk.
+            if view.0.as_ref().is_some_and(crate::systems::watching::is_watching) {
+                log.push("Only the players can chat");
             } else {
                 state.open = true;
                 state.buffer.clear();
@@ -143,7 +156,7 @@ pub fn sync_chat_ui(
                         ChatInputText,
                         fonts.tf(16.0),
                         TextColor(crate::theme::TEXT_INFO),
-                        BackgroundColor(crate::theme::HUD_BG),
+                        BackgroundColor(crate::theme::hud_bg()),
                         Node {
                             padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                             border_radius: BorderRadius::all(Val::Px(6.0)),
@@ -172,8 +185,8 @@ mod tests {
     use super::*;
     use crate::net_plugin::CurrentView;
 
-    /// A spectator's line is dropped by the server, so the bar says why
-    /// instead of taking one.
+    /// A watcher's line is dropped by the server, so the log says why and no
+    /// bar opens.
     #[test]
     fn a_spectator_is_told_it_cant_chat() {
         for (seat, opens) in [(0, true), (crabomination::net::SPECTATOR_SEAT, false)] {

@@ -163,7 +163,8 @@ fn goad_tooltip_line(goaders: &[String]) -> String {
 /// permanent for [`build_tooltip_body`] to name.
 fn enchanted_player_line(p: &crabomination::net::PermanentView, cv: &crabomination::net::ClientView) -> Option<String> {
     let seat = p.attached_to_player.filter(|_| p.attached_to_name.is_none())?;
-    Some(format!("Enchanting: {}", crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, seat)))
+    let who = crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, seat);
+    Some(format!("Enchanting: {}", if who == "You" { "you" } else { &who }))
 }
 
 /// "(blocking Grizzly Bears)" for a declared blocker.
@@ -193,7 +194,7 @@ fn attack_target_line(
                 .iter()
                 .find(|c| c.id == id)
                 .map(|c| c.name.clone())
-                .unwrap_or_else(|| format!("#{}", id.0));
+                .unwrap_or_else(|| "a permanent that left".into());
             match p.defending_player {
                 Some(d) => format!("{name} ({})", seat(d)),
                 None => name,
@@ -462,7 +463,6 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
             format!("{}: {}", cost, a.effect_label)
         })
         .collect();
-    // (`activated_ability_labels` is the printed part of the same list.)
     if !ability_lines.is_empty() {
         if !lines.is_empty() {
             lines.push(String::from("─────────"));
@@ -501,6 +501,23 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
         for l in &p.static_ability_labels {
             lines.push(l.clone());
         }
+    }
+
+    // The server's labels for the same abilities, when it sent no list of them
+    // to print above; beside it they said everything twice.
+    if p.abilities.iter().all(|a| a.is_mana) && !p.activated_ability_labels.is_empty() {
+        if !lines.is_empty() {
+            lines.push(String::from("─────────"));
+        }
+        for l in &p.activated_ability_labels {
+            lines.push(l.clone());
+        }
+    }
+
+    // The keyword list above prints ward with its real cost; this is its mana
+    // value, for a view that has only that.
+    if p.ward_cost > 0 && !p.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Ward(_))) {
+        lines.push(format!("Ward {{{}}}", p.ward_cost));
     }
 
     // Counter-state highlights — surface the high-signal CR 122.1
@@ -1064,9 +1081,9 @@ fn describe_count_filter(req: &crabomination::card::SelectionRequirement) -> Str
         R::Noncreature => "noncreature permanents".into(),
         R::IsBasicLand => "basic lands".into(),
         R::IsNonbasicLand => "nonbasic lands".into(),
-        R::HasCreatureType(t) => format!("{t:?}s"),
-        R::HasArtifactSubtype(a) => format!("{a:?}s"),
-        R::HasLandType(l) => format!("{l:?}s"),
+        R::HasCreatureType(t) => plural(&t.label()),
+        R::HasArtifactSubtype(a) => plural(&format!("{a:?}")),
+        R::HasLandType(l) => plural(&format!("{l:?}")),
         R::PowerAtLeast(n) => format!("creatures with power {n} or greater"),
         R::And(a, b) => match (&**a, &**b) {
             // The common "creature with power N or greater" pairing.
@@ -1078,6 +1095,28 @@ fn describe_count_filter(req: &crabomination::card::SelectionRequirement) -> Str
         R::Or(a, b) => format!("{} or {}", describe_count_filter(a), describe_count_filter(b)),
         _ => "matching permanents".into(),
     }
+}
+
+/// "Goblins", "Elves", "Merfolk": a type word for more than one of them.
+fn plural(word: &str) -> String {
+    let same = ["folk", "Plains", "Urza"];
+    if same.iter().any(|s| word.ends_with(s)) {
+        return word.to_string();
+    }
+    match word {
+        "sorcery" => return "sorceries".into(),
+        "Ox" => return "Oxen".into(),
+        "Mouse" => return "Mice".into(),
+        _ => {}
+    }
+    for (one, many) in [("lf", "lves"), ("arf", "arves"), ("man", "men"), ("s", "ses"), ("x", "xes"), ("ch", "ches"), ("y", "ies")] {
+        // "Human", "Wolf", "Harpy"; a vowel before the y keeps it ("Monkey").
+        let vowel_y = one == "y" && ["ay", "ey", "oy"].iter().any(|v| word.ends_with(v));
+        if !vowel_y && word != "Human" && let Some(stem) = word.strip_suffix(one) {
+            return format!("{stem}{many}");
+        }
+    }
+    format!("{word}s")
 }
 
 /// Render a `Keyword` as a short human string for the tooltip. Keeps the
@@ -1110,8 +1149,11 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
         K::Decayed => "Decayed".into(),
         K::Indestructible => "Indestructible".into(),
         K::Hexproof => "Hexproof".into(),
-        K::HexproofFromColor(c) => format!("Hexproof from {c:?}"),
-        K::HexproofExceptColors(colors) => format!("Hexproof except from {colors:?}"),
+        K::HexproofFromColor(c) => format!("Hexproof from {}", c.word()),
+        K::HexproofExceptColors(colors) => {
+            let colors: Vec<&str> = colors.iter().map(|c| c.word()).collect();
+            format!("Hexproof except from {}", colors.join(" and "))
+        }
         K::Flash => "Flash".into(),
         K::Shroud => "Shroud".into(),
         // Surface Ward's cost as "Ward {2}" or "Ward—pay 2 life"
@@ -1125,10 +1167,10 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
             }
             crabomination::card::WardCost::GenericXFromCost => "Ward—{X}".to_string(),
             crabomination::card::WardCost::GenericCountersOnSource(k) => {
-                format!("Ward—{{X}} ({k:?} counters)")
+                format!("Ward—{{X}} ({} counters)", k.label())
             }
             crabomination::card::WardCost::GenericPerCounterOnSource(k, n) => {
-                format!("{{{n}}} for each {k:?} counter")
+                format!("{{{n}}} for each {} counter", k.label())
             }
             crabomination::card::WardCost::GenericControllerExperience => {
                 "Ward—{X} (your experience counters)".to_string()
@@ -1410,7 +1452,7 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
         K::ProtectionFromColoredSpells => "Protection from colored spells".into(),
         K::ProtectionFromSpells => "Protection from spells".into(),
         K::ProtectionFromCreatures => "Protection from creatures".into(),
-        K::ProtectionFromCreatureType(t) => format!("Protection from {t:?}"),
+        K::ProtectionFromCreatureType(t) => format!("Protection from {}", plural(&t.label())),
         K::ProtectionFromMatching(f) => {
             format!("Protection from {}", describe_count_filter(f))
         }
@@ -1456,10 +1498,10 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
         // Payload/static keywords that used to render their raw `{:?}` debug shape.
         K::TrampleOverPlaneswalkers => "Trample over planeswalkers".into(),
         K::Compleated => "Compleated".into(),
-        K::ProtectionFromCardType(t) => format!("Protection from {t:?}s"),
+        K::ProtectionFromCardType(t) => format!("Protection from {}", plural(&format!("{t:?}").to_lowercase())),
         K::HexproofFromMonocolored => "Hexproof from monocolored".into(),
         K::EchoDiscard => "Echo—Discard".into(),
-        K::DoesntUntapWhileCounter(k) => format!("Doesn't untap with a {k:?} counter"),
+        K::DoesntUntapWhileCounter(k) => format!("Doesn't untap with a {} counter", k.label()),
         // Any keyword without a hand-written label reads as a humanized variant
         // name ("Split second") rather than a raw Rust debug shape
         // ("SplitSecond(2)") — a readable floor for future keywords.
@@ -1502,228 +1544,7 @@ pub(crate) fn sort_key(kind: CounterType) -> u8 {
 }
 
 pub(crate) fn counter_label(kind: CounterType) -> &'static str {
-    match kind {
-        CounterType::PlusOnePlusOne => "+1/+1",
-        CounterType::MinusOneMinusOne => "-1/-1",
-        CounterType::MinusZeroMinusOne => "-0/-1",
-        CounterType::MinusOneMinusZero => "-1/-0",
-        CounterType::PlusOnePlusZero => "+1/+0",
-        CounterType::PlusZeroPlusOne => "+0/+1",
-        CounterType::PlusTwoPlusZero => "+2/+0",
-        CounterType::PlusZeroPlusTwo => "+0/+2",
-        CounterType::PlusTwoPlusTwo => "+2/+2",
-        CounterType::PlusOnePlusTwo => "+1/+2",
-        CounterType::MinusTwoMinusOne => "-2/-1",
-        CounterType::MinusTwoMinusTwo => "-2/-2",
-        CounterType::Currency => "Currency",
-        CounterType::MinusZeroMinusTwo => "-0/-2",
-        CounterType::Glyph => "Glyph",
-        CounterType::Sleep => "Sleep",
-        CounterType::Matrix => "Matrix",
-        CounterType::Hatchling => "Hatchling",
-        CounterType::Intervention => "Intervention",
-        CounterType::Scream => "Scream",
-        CounterType::Doom => "Doom",
-        CounterType::Task => "Task",
-        CounterType::Invasion => "Invasion",
-        CounterType::Flame => "Flame",
-        CounterType::Healing => "Healing",
-        CounterType::Velocity => "Velocity",
-        CounterType::Vitality => "Vitality",
-        CounterType::Mannequin => "Mannequin",
-        CounterType::Reprieve => "Reprieve",
-        CounterType::Vortex => "Vortex",
-        CounterType::Wage => "Wage",
-        CounterType::Sleight => "Sleight",
-        CounterType::Pupa => "Pupa",
-        CounterType::Dream => "Dream",
-        CounterType::Pin => "Pin",
-        CounterType::Loyalty => "Loyalty",
-        CounterType::Charge => "Charge",
-        CounterType::Manifestation => "Manifestation",
-        CounterType::Mine => "Mine",
-        CounterType::Delay => "Delay",
-        CounterType::Shred => "Shred",
-        CounterType::Carrion => "Carrion",
-        CounterType::Stun => "Stun",
-        CounterType::Time => "Time",
-        CounterType::Poison => "Poison",
-        CounterType::Lore => "Lore",
-        CounterType::Fade => "Fade",
-        CounterType::Blood => "Blood",
-        CounterType::Plague => "Plague",
-        CounterType::Fuse => "Fuse",
-        CounterType::Cube => "Cube",
-        CounterType::Despair => "Despair",
-        CounterType::Paralyzation => "Paralyzation",
-        CounterType::Omen => "Omen",
-        CounterType::Age => "Age",
-        CounterType::Level => "Level",
-        CounterType::Energy => "Energy",
-        CounterType::Experience => "Experience",
-        CounterType::Verse => "Verse",
-        CounterType::Impostor => "Impostor",
-        CounterType::Bloodstain => "Bloodstain",
-        CounterType::Shield => "Shield",
-        CounterType::Wish => "Wish",
-        CounterType::Petrification => "Petrification",
-        CounterType::Dread => "Dread",
-        CounterType::Skewer => "Skewer",
-        CounterType::Odor => "Odor",
-        CounterType::Music => "Music",
-        CounterType::Collection => "Collection",
-        CounterType::Intel => "Intel",
-        CounterType::Hatching => "Hatching",
-        CounterType::Ember => "Ember",
-        CounterType::Rope => "Rope",
-        CounterType::Invitation => "Invitation",
-        CounterType::Page => "Page",
-        CounterType::Plot => "Plot",
-        CounterType::Growth => "Growth",
-        CounterType::Prepared => "Prepared",
-        CounterType::Finality => "Finality",
-        CounterType::Indestructible => "Indestructible",
-        CounterType::Silver => "Silver",
-        CounterType::Luck => "Luck",
-        CounterType::Quest => "Quest",
-        CounterType::Study => "Study",
-        CounterType::Book => "Book",
-        CounterType::Gem => "Gem",
-        CounterType::Net => "Net",
-        CounterType::Echo => "Echo",
-        CounterType::Midway => "Midway",
-        CounterType::Promotion => "Promotion",
-        CounterType::Peace => "Peace",
-        CounterType::Point => "Point",
-        CounterType::Influence => "Influence",
-        CounterType::Hone => "Hone",
-        CounterType::Burden => "Burden",
-        CounterType::Fate => "Fate",
-        CounterType::Ice => "Ice",
-        CounterType::Soot => "Soot",
-        CounterType::Void => "Void",
-        CounterType::Ki => "Ki",
-        CounterType::Coin => "Coin",
-        CounterType::Fetch => "Fetch",
-        CounterType::Chorus => "Chorus",
-        CounterType::Spore => "Spore",
-        CounterType::Bore => "Bore",
-        CounterType::Tide => "Tide",
-        CounterType::Flood => "Flood",
-        CounterType::Mire => "Mire",
-        CounterType::Bounty => "Bounty",
-        CounterType::Oil => "Oil",
-        CounterType::Blight => "Blight",
-        CounterType::Valor => "Valor",
-        CounterType::Defense => "Defense",
-        CounterType::Possession => "Possession",
-        CounterType::Nest => "Nest",
-        CounterType::Fire => "Fire",
-        CounterType::Conqueror => "Conqueror",
-        CounterType::Muster => "Muster",
-        CounterType::Acorn => "Acorn",
-        CounterType::Incubation => "Incubation",
-        CounterType::Revival => "Revival",
-        CounterType::Stash => "Stash",
-        CounterType::Croak => "Croak",
-        CounterType::Credit => "Credit",
-        CounterType::Rev => "Rev",
-        CounterType::Divinity => "Divinity",
-        CounterType::Devotion => "Devotion",
-        CounterType::Aim => "Aim",
-        CounterType::Theft => "Theft",
-        CounterType::Training => "Training",
-        CounterType::Fellowship => "Fellowship",
-        CounterType::Bait => "Bait",
-        CounterType::Supply => "Supply",
-        CounterType::Unlock => "Unlock",
-        CounterType::Palliation => "Palliation",
-        CounterType::Eon => "Eon",
-        CounterType::Blaze => "Blaze",
-        CounterType::Phylactery => "Phylactery",
-        CounterType::Filibuster => "Filibuster",
-        CounterType::Petal => "Petal",
-        CounterType::Arrow => "Arrow",
-        CounterType::Infection => "Infection",
-        CounterType::Fungus => "Fungus",
-        CounterType::Storage => "Storage",
-        CounterType::Depletion => "Depletion",
-        CounterType::Shell => "Shell",
-        CounterType::Hourglass => "Hourglass",
-        CounterType::Feather => "Feather",
-        CounterType::Gold => "Gold",
-        CounterType::Trap => "Trap",
-        CounterType::Polyp => "Polyp",
-        CounterType::Ore => "Ore",
-        CounterType::Death => "Death",
-        CounterType::Rust => "Rust",
-        CounterType::Corruption => "Corruption",
-        CounterType::Bloodline => "Bloodline",
-        CounterType::Slime => "Slime",
-        CounterType::Descent => "Descent",
-        CounterType::Corpse => "Corpse",
-        CounterType::Rally => "Rally",
-        CounterType::Enlightened => "Enlightened",
-        CounterType::Spite => "Spite",
-        CounterType::Strife => "Strife",
-        CounterType::Fury => "Fury",
-        CounterType::Night => "Night",
-        CounterType::Bribery => "Bribery",
-        CounterType::Hoofprint => "Hoofprint",
-        CounterType::Soul => "Soul",
-        CounterType::Voyage => "Voyage",
-        CounterType::Ritual => "Ritual",
-        CounterType::Hour => "Hour",
-        CounterType::Cage => "Cage",
-        CounterType::Blessing => "Blessing",
-        CounterType::Component => "Component",
-        CounterType::Ingredient => "Ingredient",
-        CounterType::Landmark => "Landmark",
-        CounterType::Plan => "Plan",
-        CounterType::Takeover => "Takeover",
-        CounterType::Necrodermis => "Necrodermis",
-        CounterType::Vow => "Vow",
-        CounterType::Duty => "Duty",
-        CounterType::Memory => "Memory",
-        CounterType::Ingenuity => "Ingenuity",
-        CounterType::Discovery => "Discovery",
-        CounterType::Prey => "Prey",
-        CounterType::Incarnation => "Incarnation",
-        CounterType::Film => "Film",
-        CounterType::Knowledge => "Knowledge",
-        CounterType::Kick => "Kick",
-        CounterType::Rejection => "Rejection",
-        CounterType::Ghostform => "Ghostform",
-        CounterType::Awakening => "Awakening",
-        CounterType::Hope => "Hope",
-        CounterType::Feeding => "Feeding",
-        CounterType::Harmony => "Harmony",
-        CounterType::Saurian => "Saurian",
-        CounterType::Sin => "Sin",
-        CounterType::Slumber => "Slumber",
-        CounterType::Story => "Story",
-        CounterType::Winch => "Winch",
-        CounterType::Wind => "Wind",
-        CounterType::Pressure => "Pressure",
-        CounterType::Hunger => "Hunger",
-        CounterType::Elixir => "Elixir",
-        CounterType::Pain => "Pain",
-        CounterType::Magnet => "Magnet",
-        CounterType::Suspect => "Suspect",
-        CounterType::Hit => "Hit",
-        CounterType::Everything => "Everything",
-        CounterType::Contested => "Contested",
-        CounterType::Eyeball => "Eyeball",
-        CounterType::Brick => "Brick",
-        CounterType::Cell => "Cell",
-        CounterType::Unity => "Unity",
-        CounterType::Ribbon => "Ribbon",
-        CounterType::Brain => "Brain",
-        CounterType::Aegis => "Aegis",
-        CounterType::Egg => "Egg",
-        CounterType::Judgment => "Judgment",
-        CounterType::Phyresis => "Phyresis",
-    }
+    kind.label()
 }
 
 /// Short reminder text for counters whose effect isn't obvious from the
@@ -1805,6 +1626,7 @@ fn counter_reminder(kind: CounterType) -> Option<&'static str> {
         CounterType::Descent => "Descent into Avernus gains two a turn; the tally is the Treasure each player makes and the damage each player takes.",
         CounterType::Corpse => "From the Catacombs marks what it reanimated.",
         CounterType::Rally => "Aligned Heart's flurry tally — one more Monk for each counter.",
+        CounterType::Exalted => "An instance of exalted: a creature of its controller's attacking alone gets +1/+1 for each.",
         CounterType::Enlightened => "The Book of Exalted Deeds' memory aid; the Angel keeps its ability without it.",
         CounterType::Hoofprint => "Hoofprints of the Stag's draw tally — four make a 4/4 flying Elemental on your turn.",
         CounterType::Bribery => "Gwafa Hazid's mark — a creature carrying one can't attack or block while Gwafa is out.",
@@ -2076,7 +1898,7 @@ pub(crate) mod tests {
         assert_eq!(keyword_label(&K::EchoDiscard), "Echo—Discard");
         assert_eq!(
             keyword_label(&K::ProtectionFromCardType(CardType::Artifact)),
-            "Protection from Artifacts",
+            "Protection from artifacts",
         );
         assert_eq!(
             keyword_label(&K::DoesntUntapWhileCounter(CounterType::Stun)),
@@ -2255,6 +2077,8 @@ pub(crate) mod tests {
         assert_eq!(blocking_line(&p, &cv).as_deref(), Some("(blocking Grizzly Bears)"));
         p.attached_to_player = Some(1);
         assert_eq!(enchanted_player_line(&p, &cv), Some(format!("Enchanting: {}", cv.players[1].name)));
+        p.attached_to_player = Some(0);
+        assert_eq!(enchanted_player_line(&p, &cv).as_deref(), Some("Enchanting: you"));
     }
 
     /// An ability, a ward and the token equip cost each read once, at their

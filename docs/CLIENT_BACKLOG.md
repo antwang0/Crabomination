@@ -17,8 +17,21 @@ cargo clippy -p crabomination_client --all-targets
 a stale index. A full debug build of the client is ~2.5 GB of `target/` and
 can exhaust the session's disk allowance — `cargo clean -p
 crabomination_client` afterwards.) So client code and its unit tests compile
-and test here; what still can't happen headlessly is *running* the GUI (no
-GPU, no display — see the `verifier-client` skill). Without those libs the
+and test here. Since 2026-12-22 it runs here too, software-rendered: slow, but
+enough for screenshots and for clicking through a match:
+
+```sh
+apt-get install -y mesa-vulkan-drivers libxkbcommon-x11-0 xdotool
+Xvfb :21 -screen 0 1600x900x24 &
+# config.toml: render_quality = "low" (llvmpipe has no 2x MSAA, and the
+# default Medium quits on it)
+DISPLAY=:21 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
+    target/debug/crabomination_client --window 1600x900 --host-lobby
+```
+
+`xdotool` needs `windowfocus` before keys (no window manager), and `import
+-window root` takes the picture; `--screenshot` ignores the mouse. Two clients
+want an `XDG_CONFIG_HOME` / `XDG_DATA_HOME` each. Without those libs the
 crate silently rots: it had been broken since `CounterType::Fungus` landed,
 because two exhaustive counter-label matches were never updated. (It
 happened again with `CounterType::Task`, fixed 2026-12-13: a new counter
@@ -218,17 +231,17 @@ screenshot, "read" = in the code; nothing here was played by hand.
   above: no space, ':' or '~'). Bevy's `FileDragAndDrop`; no hits today.
 - **Continue.** Leaving a local game loses it. The state export / load the
   dev row has ("Load Latest Debug State") as an autosave + "Continue".
-- **The menu shows no cards.** Seen: a 600 px text panel on black at every
-  window size, with the card art already on disk.
+- ✅ **The menu shows no cards.** Three of the format's cards are fanned beside
+  the menu, where the window is wide enough (2026-12-22).
 
 **D. Learning and review**
 - **Puzzles keep score.** Read: nothing is stored; seen: the banner is the
   benchmark's id ("vanilla 0/4 vs a 2/2"). Solved ticks, Next / Retry,
   written titles, groups by theme (lethal, hold the answer, blocks).
-- **Win chance over the game.** The game-over screen lists turning points as
-  text; `life_graph` draws life. The same graph for `win_estimate`, each
-  turning point a dot — and the way into the Replay scrubber ⏳.
-- **Spectate controls.** Bot vs Bot has no pause, step or speed (grep).
+- ✅ **Win chance over the game** is the strip in a replay's panel (see
+  "Replays"), with the turning points under it.
+- **Spectate controls.** A bots-only match follows the Settings speed slider
+  (`systems::watching`); it still has no pause or step. Its replay has both.
 - **Log: copy / save / search.** None; with the event filter ⏳.
 - **Draft.** Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
@@ -236,11 +249,9 @@ screenshot, "read" = in the code; nothing here was played by hand.
 
 **E. Polish**
 - **One settings panel.** Seen: the in-game Esc panel has speed, quality,
-  UI size, take-backs; sound volume, reduced motion, the win meter and the
+  UI size, colors, take-backs; sound volume, reduced motion, the win meter and the
   shortcuts list are main-menu only.
-- **Body text.** Seen: Mirano Extended Light at 12-14 px for the log, hints
-  and prompts, and inactive phase names in dim grey on dark. A regular-weight
-  text face for body copy; Mirano for titles.
+- ✅ **Body text** — see "Text font" below.
 - **Small windows.** Seen at 1280x720: the hint panel's last line runs off
   the bottom edge; a duel hand shows its top half only; in a pod the P/T
   chips are as big as the cards (chips don't scale with card size).
@@ -248,183 +259,583 @@ screenshot, "read" = in the code; nothing here was played by hand.
   spells and say play or draw.
 - **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
 
-## Code audit, ten areas (2026-11-23) — closed 2026-12-23
+## Code audit, ten areas (2026-11-23) — fixed (the last of it 2026-12-22)
 
-✅ Fixed the same day: the trample split, the keyboard selection eating
-mouse clicks (`kb_cursor::drop_kb_selection_on_mouse` + `PointerHovered`),
-choose-N mode repaint, the stuck pass-until (`FastForward::
-pass_until_overshot`; Untap / Cleanup refused, step names in its log
-lines), and the sticky `AuditTarget` (`audit::clear_audit_target` on
-entering the menu). The checklist is TODO's "Client — defects from the
-2026-11-23 code audit".
+Ten read-only auditors, one per client area, ~70 findings. The five that
+changed game actions were fixed the same day (the trample split, the keyboard
+selection eating mouse clicks, choose-N repaint, the stuck pass-until, the
+sticky `AuditTarget`); the rest on 2026-12-22. What was wrong, and where the
+answer lives now; paths are `crabomination_client/src/` unless they start with
+`crabomination/`.
 
-Ten read-only auditors, one per client area, ~70 findings after merging
-duplicates. **(V)** = re-read and confirmed in the code by the session that
-ran the audit; the rest were traced end to end by an auditor but not
-re-checked. Nothing here has been run; paths are `crabomination_client/src/`
-unless they start with `crabomination/`.
+**A. The client made, or blocked, the wrong game action**
+- ✅ A picker (alternative cost, times to pay, split half, modes, helpers) or a
+  card's menu has the keyboard to itself, closes when the turn moves on
+  without it, and goes with the match (`popups::Pickers`). Enter and Space also
+  cast the hovered card or passed, and an old picker outlived the game.
+- ✅ Attack All sends `cv.legal_attackers` (`input.rs::attack_all`), which is
+  empty once the attack is declared. It decided by itself: one "can't attack"
+  creature got the whole batch rejected; a stolen hasty creature was never
+  included.
+- ✅ Pods: only a seat that is attacked is asked for blocks
+  (`ClientView::declares_blocks`, `may_declare_blocker`; CR 509.1a).
+- ✅ End Turn and Next Turn can be pressed at any time. A press made too early
+  waits, the button says "on", and a second press calls it off
+  (`FastForward::end_turn` / `next_turn`, `press_turn_buttons`).
+- ✅ Rematch starts the same game again, whatever it was: a puzzle, a draft, a
+  sealed or imported deck (`menu::MatchStart::again`).
 
-**A. The client makes, or blocks, the wrong game action**
-- **(V)** Trample damage lost: the damage-assign modal seeds the leftover onto
-  the last blocker (`decision_ui/mod.rs:507`); the engine's default
-  (`crabomination/src/game/combat.rs` `default_damage_split`) leaves it to
-  trample over. Confirm as offered = no damage to the player.
-- **(V)** A keyboard-selected card stays `CardHovered` (`kb_cursor.rs`
-  `sync_kb_hover_marker`; cleared only by Esc), and `activate` is any left
-  click (`game_ui/input.rs:236`): Tab to a land, then mouse-click Pass → the
-  land is played too. In declare-attackers the click toggles that creature
-  instead of attacking.
-- ✅ 2026-12-20: Enter / Space in the alt-cost modal also cast the hovered
-  card / pass (`handle_game_input` doesn't stand down for it). It now
-  returns while `AltCastState::pending` is set.
-- **(V)** "Choose N" modes: the repaint query has `Without<Interaction>`, which
-  every `ui_button::Button` has, so a dropped mode stays lit and the answer
-  silently differs (`decision_ui/mod.rs:2050`).
-- **(V)** Right-click "pass until" on a step that won't come (Untap, Cleanup,
-  Blockers with no attack) never disarms: every later priority window,
-  the viewer's own turns included, auto-passes (`phase_bar.rs:97`,
-  `auto_advance.rs:74`).
-- ✅ 2026-12-20: Attack All decides attackers itself, not from
-  `cv.legal_attackers`: one "can't attack" creature gets the whole batch
-  rejected; a stolen hasty creature is never included. Now
-  `input::attack_all_batch` = `legal_attackers`; the button and the
-  per-creature click use the same list.
-- ✅ 2026-12-20: Pods: a seat nobody attacked is stopped to declare blocks
-  (`ClientView::declares_blocks` is the duel rule; engine's
-  `may_declare_blocks` was fixed). It now mirrors the engine via each
-  attacker's `defending_player` and the seats' teams.
-- ✅ 2026-12-23: Next Turn / End Turn presses are dropped unless the viewer
-  holds priority and isn't blocking (`input.rs:418`, `:300`). Now
-  `FastForward::queue` keeps them for the viewer's next window (End Turn only
-  on their own turn).
-- **(V)** `AuditTarget` survives Leave Game: every later Play vs Bot / Rematch
-  replays the audited card (`menu.rs:1954`).
-- ✅ 2026-12-23: Rematch knows only HumanVsBot / SpectateBotVsBot: after a lobby or LAN
-  match it silently starts an offline bot game (and `std::thread::spawn` on
-  wasm); after a puzzle, a Modern match under the old verdict banner; after
-  a draft under Modern / Commander, the menu format (`game_over.rs:654`).
-  Now `menu::restart_match` deals the same match or puzzle again; a lobby,
-  LAN or restored match has no Rematch button.
-- ✅ 2026-12-23: Cast pickers (ability menu, alt-cast, pay-times, split, spree, helpers)
-  aren't `InGameRoot` and outlive the rope, game over, even the match. Every
-  picker and modal root now requires `InGameRoot`; `systems/match_reset.rs`
-  closes a picker whose window is gone and clears match state on leaving.
-- ✅ 2026-12-23: A take-back request open across a disconnect stays forever after the
-  reconnect; auto-pass stops for the rest of the game (`takeback.rs`).
-- ✅ 2026-12-23: A rejected resume token leaves "reconnecting (attempt 1 of 8)" up forever
-  and keeps offering the dead Rejoin (`net_plugin.rs:607`). It now goes back
-  to the menu with the reason and forgets the token.
+**B. The board or a panel showed the wrong state**
+- ✅ Everything one match left for the next goes in one place on the way out
+  (`systems::fresh_match`): life history and ticker, match stats, clocks, a
+  hint still being thought about, the puzzle's verdict. A new per-match
+  resource belongs in its list.
+- ✅ Battlefield rows, clicks and the abilities menu go by `controller`; every
+  seat has a graveyard pile and a target zone (`card::sync_seat_piles`); a
+  crewed Vehicle or animated land stands with the creatures.
+- ✅ A card that transforms, turns face up or becomes a copy is repainted
+  (`visual_sync::sync_battlefield_faces`), and a back face finds its art
+  (`scryfall::card_asset_path`: the prefetch saves it as `<back>_back.jpg`).
+- ✅ A card that leaves flies to where it went: graveyard, exile, command zone
+  or library (`visual_sync::gone_to`).
+- ✅ The combat preview is of the damage still to come (server
+  `view::combat_preview`); so is the lethal-commander banner
+  (`commander_ui::strikes_left`).
+- ✅ Once blocks are declared an attacker is no longer called "unblocked"; the
+  hint line says what comes next, for attacks and blocks.
+- ✅ "Zzz" shows on a creature only in its controller's turn.
+- ✅ The low-life alarm asks what the worst single opponent could do
+  (`player_stats::viewer_threatened`), not all of them together.
+- ✅ The Alt peek and the zone browsers follow the game while open, the
+  browsers at the same scroll. A double-faced card shows its other face.
+- ✅ The chess clock starts with the match and stops with it, and a seat is not
+  billed for the bots' thinking (`server::bill_clock`). The rope stays up while
+  you tap mana by hand; the server sends what is left of it.
+- ✅ A spell on the stack that targets a spell names it (`ClientView::name_of`).
+- ✅ The turn-order strip turns round with Aeon Engine
+  (`ClientView::turn_order_reversed`).
+- ✅ Match history keeps a pod game from the moment you are out of it, and a
+  lobby's game under its own format. Puzzles, saved boards and cards on test
+  are not games.
+- ✅ Moving a card in the draft's deckbuilder leaves a splash's lands alone,
+  and a split you set yourself; every draft screen has Leave draft (it asks
+  once).
 
-**B. The board or a panel shows the wrong state**
-- ✅ 2026-12-20: **(V)** Battlefield rows are laid out by `owner`, not
-  `controller` (`card/layout.rs:1078,1148,1188`): a stolen creature stays on
-  its owner's side; clicks to attack / block and the abilities menu also key
-  on owner. Layout, spawn, rebalance (moves a permanent that changes hands;
-  `CardOwner` now = the seat it sits at), input, chips, piles, threat alarm
-  all read `controller`; leaving cards fly to the graveyard that has them.
-- ✅ 2026-12-23: **(V)** Graveyard piles and player target zones are spawned once at startup
-  for the 2-seat demo state (`main.rs:1205`): pod seats 2+ have none, and the
-  keyboard cursor can't select those players. `card::sync_seat_scaffolding` now
-  follows the view's seats.
-- ✅ 2026-12-23: A crewed Vehicle / animated land keeps its spawn-time row and never shows
-  tapped (`visual_sync.rs:1186`).
-- ✅ 2026-12-23: A permanent that transforms or turns face up keeps its old art; a back-face
-  MDFC loads `<back>.jpg`, which the prefetch saves as `<back>_back.jpg`.
-- ✅ 2026-12-23: Cards going to exile fly to the library or graveyard pile
-  (`visual_sync::gone_to` now looks the card up).
-- ✅ 2026-12-23: Spectating a duel puts both boards on the far side (`layout.rs:168`).
-- ✅ 2026-12-23: Opponents' face-down hand cards leak into the next match.
-- ✅ Combat preview now stops after regular damage. In the first-strike
-  priority window it projects only the remaining regular damage step
-  (`f44428c60`); the client batch's regression test
-  `combat_preview_drops_damage_already_dealt` (core_rules) pins it.
-- ✅ 2026-12-20: **(V)** After blocks are declared every attacker's chip
-  turns red "unblocked" (`combat_badge.rs:96` ignores `blocking.declared`).
-  The picker roles now need `!blocking.declared` (a client cause, not the
-  preview's).
-- ✅ 2026-12-23: **(V)** "Zzz" shows through the opponent's turn on creatures that can block
-  (`keyword_label.rs:596`; the inspector already checks the active player).
-- ✅ 2026-12-23: Pods: the "threatened" alarm sums every opponent's power, by owner, so it's
-  on at 40 life on turn 6 (`player_stats.rs:854`).
-- ✅ 2026-12-23: **(V)** Spectators see "Defeat." for any result (`game_over.rs:123`).
-- ✅ 2026-12-23: Alt peek never refreshes while held; an MDFC on its back face shows that
-  face twice (`ui.rs:738`). Zone browsers don't refresh while open.
-- ✅ 2026-12-23: Rematch carries the life history and life ticker over ("+20" floaters);
-  `MatchStats` leaks into a puzzle's game-over screen.
-- ✅ 2026-12-23: Chess clock never reset, ticks on the game-over screen; the
-  server bills a human for a bot's think time (`server::stop_clock`). Rope toast
-  vanishes after a manual-mana suspend.
-- ✅ 2026-12-23: Stack panel / hint show "→ target" for a spell that targets a spell.
-- ✅ 2026-12-23: Combat hints don't change after attacks / blocks are declared; Attack All
-  reappears for held-back creatures.
-- ✅ 2026-12-23: First-strike commander damage counted twice for the lethal banner.
-- ✅ 2026-12-23: Turn-order strip ignores reversed turn order (now on the wire,
-  `ClientView::turn_order_reversed`). Hint button dead for the session if you
-  leave while it's thinking.
-- ✅ 2026-12-23: Match history: pod games lost if you leave after elimination;
-  puzzles and lobby games filed as Modern; a spectated lobby game filed as a
-  loss. Also: a teammate's win was filed as a loss, and audit boards were kept.
-- ✅ 2026-12-23: Draft: moving any card re-splits the basics (a splash is lost);
-  no way out of a draft before the deck is built. The basics now stay as they
-  are, and every draft screen has a leave button that asks once.
-
-**C. Keyboard / pad dead ends**
-- ✅ 2026-12-23: Hand-card picks (discard, Brainstorm, mulligan bottom) can't be done by
-  keyboard. `ModalRoots` lacks the mode picker, ability menu, hand menu and
-  the cast pickers. Focus starts on the modal's invisible full-screen root
-  and returns there after every move (`modal_keys.rs:37`). Focus now walks
-  the buttons, then the hand cards the pick may take.
-- ✅ 2026-12-23: Pad presses injected in `PreUpdate` unordered against `compute_esc_focus` /
-  `modal_keyboard_nav` (may be missed). Remapping onto fixed keys
-  (W/A/S/D, Enter, digits) gives no clash warning; Done is dead while
-  capturing; the cursor's A exemption is hard-coded. (`gamepad::PadKeys`,
-  `Keybinds::fixed_clash`.)
-- ✅ 2026-12-23: Auto-rematch field isn't a text field (digits move the camera, Esc opens
-  pause). X opens the bug prompt with "x" typed. An empty right-click hand
-  menu counts as open and eats the next Esc.
-- ✅ 2026-12-23: **(V)** Menu text fields drop the space bar (no `Key::Space` arm) and refuse
-  ':' in paths; `~` isn't expanded. A focused field keeps typing under the
-  Settings / History / Puzzles overlays.
+**C. Keyboard and pad dead ends**
+- ✅ Every prompt, picker and menu is walked with the arrows
+  (`modal_keys::ModalRoots`), from its first real button. Cards to pick from
+  your hand come before the buttons: arrows to one, Enter picks it.
+- ✅ Pad presses are in before anything reads the keys. A shortcut moved to
+  W A S D or a digit takes that key over; one on Enter or Tab says what else
+  fires. Done works while a key is being asked for.
+- ✅ The auto-rematch count is a text field like the others
+  (`TextInputGuard`). X opens an empty bug prompt.
+- ✅ `~` works in a deck path.
 
 **D. Wrong or raw text**
-- ✅ 2026-12-20: **(V)** Server rejections reach the log raw: "Card
-  CardId(42) is tapped". `server::player_facing_error` names cards the seat
-  may see ("that card" otherwise) and the step.
-- ✅ 2026-12-20: **(V)** Debug enums in the log: "Step → PreCombatMain", "+1
-  PlusOnePlusOne on …" (`crabomination/src/net.rs` `fmt_for_log`; now
-  `net::step_label` / `counter_label`); "Now a Elf" / "TimeLord" in the
-  inspector (now "Now an Elf" / "Now a Time Lord"). The phase-chart log
-  lines already used `step_name`.
-- ✅ 2026-12-20: Brainstorm's prompt says "bottom" (it's top; told apart from
-  the mulligan by `source_name`); OrderBottom tiles captioned "Top" (now
-  "Bottom"). ✅ 2026-12-23: search wording reused for hand / graveyard /
-  top-N picks (`card_pick::search_wording`, from where the cards are).
-- ✅ 2026-12-23: Seat placeholders: "May play (P1)", "⛓ seat 1", "draws → P2",
-  "Enchanting: player 2", "(blocking #7)".
-- ✅ 2026-12-20: **(V)** Draft and sealed matches name seat 0 "You"
-  (`menu.rs:435`): "You loses 3 life", "You's graveyard", "Victory! You
-  wins.". Already unreachable at the audit (every local path renames seat 0
-  via `name_seats`; the draft path passes the menu name); the placeholder is
-  now "Player" anyway.
-- ✅ 2026-12-20: Plurals: **(V)** "1 land drops", **(V)** "Picked 1 cards",
-  "1 picks", "(1 cards)", "1 spells · 1 lands", "+ 2 bot" (`crate::text`
-  helpers). ✅ 2026-12-23: land-drop chip shows on opponents' turns.
-- ✅ 2026-12-23: Lobby: counts bots twice ("3/4 + 2 bot"), ignores the menu's format, offers a
-  Sealed that is SOS.
-- ✅ 2026-12-23: Labels that don't follow a rebind (`keybinds::KeyHint`): "Space" in two hints, "Keep (K)",
-  "Mulligan (M)", "Press V", "Export State (X)", "Life history (I)".
-- ✅ 2026-12-23: "▶ on the play" / "→ your priority" chips use the Danger colour.
-- ✅ 2026-12-23: Alt tooltip lists activated abilities twice, the equip-token block twice,
-  ward twice with the mana value ("Ward {2}" for {1}{U}). Recast badges
-  print "Flashback {3}" for {1}{R}{R}.
-- ✅ 2026-12-23: Legend-rule choice buttons are indistinguishable ("#1 — Thalia").
-  Each names its size, counters, attachments and whether it is tapped or new.
-- ✅ 2026-12-23: Draft opponent colours differ between the picker and the match;
-  "Pick 17/15" after a Lore Seeker. The bots' decks are built once, on the way
-  to the picker.
-- ✅ 2026-12-23: Host LAN on a busy port silently becomes a bot game; port 0 accepted.
-  In-game render-quality changes aren't saved. Spectator chat is dropped
-  silently. Also: leaving before an opponent joined kept the port busy.
+- ✅ Refusals say why in words and name the card (`GameError`'s messages,
+  `net_plugin::name_cards`), and the log speaks of steps, counters and mana by
+  their names (`net::fmt_for_log`, `TurnStep::label`, `CounterType::label`,
+  `CreatureType::label`).
+- ✅ Prompts name the right pile: Brainstorm's cards go on top, a look at the
+  top of a library isn't a search, a card from the hand is picked in the hand,
+  and ordering the bottom says so (`DecisionWire`'s `bottom`, `library_of`,
+  `from_top`; `server/view.rs::decision_wire`).
+- ✅ Names where there were seat and card numbers: who may play an exiled card,
+  who plays a controlled turn, who draws, whom a curse is on, what a blocker
+  blocks. Seat 0 of a draft or sealed match has your name, not "You".
+- ✅ Plurals (`ui_kit::count`); the land-drop chip only on its player's turn.
+- ✅ Labels with a key in them follow a remap (`keybinds::key_text`).
+- ✅ "On the play" and "your priority" aren't danger-red.
+- ✅ The Alt tooltip says each ability, equip cost and ward once, with its real
+  cost; so do the recast badges.
+- ✅ The legend rule's buttons tell the copies apart: size, counters, what is
+  attached, tapped or not. The draft's picker shows the colors the opponent
+  will play, and a round with a Lore Seeker booster counts its picks.
+- ✅ Render quality changed in a match is saved.
+
+**E. Found while checking the above in the running game**
+- ✅ An ability paid by tapping lands yourself was used twice: it was sent
+  again whenever the pool changed, and paying for it changes the pool. It is
+  sent once for each source tapped, and never while an answer is out
+  (`net_plugin::PendingCast`).
+- ✅ Surrendering a puzzle whose answer is to hold back "solved" it
+  (`ActivePuzzle::missed`).
+- ✅ An opponent's draw is "drew a card", not "drew #66"; an exile is logged
+  once (`net::wire_events`).
+
+## Playing together, and again (2026-12-22) — shipped, with residuals
+
+The server's half is `server/lobby.rs` (protocol 2 and later); an older server's lobby
+leaves the new controls out (`ServerLink::has_table_rules`).
+
+- ✅ **Play Again** on the end screen of a server's match goes back to its
+  table: same invite, rules, seats, decks and bots. The first one back sets it
+  up again; the others' seats are held for 3 minutes, in which nobody else can
+  take them, and starting gives them to bots. The server keeps a table for 10
+  minutes after its match.
+- ✅ **Two, three or four seats** at a Commander table. A Commander duel's
+  Standard bot is the heuristic, as in a local one.
+- ✅ **Your own deck in Modern**, checked by the format's rules. The others
+  only see that you brought one, not its name.
+- ✅ **A timer for each move** (off, 30 s to 5 min), which was the server
+  owner's to set (`CRAB_ACTION_TIMEOUT_SECS`, still the default for every
+  table there). After it runs out twice in a row on someone, they get 3 s at
+  a time until they do something.
+- ✅ **The host can take someone off the table**, and any bot, not only the
+  last one added.
+- ✅ **The game calls you back** (`systems::attention`) when it has waited on
+  you for a second, or someone sits down at your table, while you are in
+  another window: the taskbar entry flashes and the title says why. A browser
+  tab changes its title.
+- ⏳ A player taken off a table can come back under a new connection. A match
+  picked up after a server restart has no Play Again (`TableRecord` doesn't
+  keep the lobby's name, code and decks). The
+  flashing was checked as an X11 hint only, and the browser's title only
+  type-checked.
+
+## The deck builder (2026-12-22) — shipped, with residuals
+
+`deck_builder`: every card on the left, the deck on the right. From the menu's
+Build a Deck, a row's Edit under Your Decks, or the report on a list that
+wouldn't import. Checked live under Xvfb at 1024x640, 1280x720 and 1600x900:
+searching, clicking, commanders and partners, mending a list, saving, leaving,
+playing. Not checked: a real GPU, a browser (type-checked only), or real card
+art, which this container can't download.
+
+- ✅ **Finding cards.** `cards.rs` reads the catalog once, on threads (2.4 s in
+  a debug build): search over names, types and rules text, best match first;
+  filters by colour, type and mana value. It leaves out what doesn't go in a
+  deck (planes, back faces) and the 3,735 made-up Strixhaven fillers. Typing
+  searches from anywhere, Enter takes the first card, and a wheel notch turns
+  the page.
+- ✅ **The deck** (`deck.rs`): a click adds, a right-click takes out, Undo goes
+  back 200 steps. Curve, colours, average mana value, suggested basics, sample
+  hands. "Legal only" (on by default) hides banned cards and those outside the
+  commander's colours, and stops at the copy limit. What is wrong with a deck
+  is told apart from what it hasn't got yet.
+- ✅ **Commander** starts with choosing one, and offers a partner to those that
+  can have one.
+- ✅ **Saved decks can be changed** (`saved_decks::save_as`): saved over,
+  renamed, never over another deck. A browser keeps them too, for its lobby's
+  deck list; a draft's Save goes to the same place.
+- ✅ `oracle.tsv` was a third short of the catalog: 22,144 names, now 29,513.
+  The hover text shows for those cards everywhere.
+- ⏳ **Modern is a ban list.** `Format::Modern` doesn't know what sets a card is
+  in, so the builder offers Black Lotus.
+- ✅ **Sealed pools and the deck net** (2026-12-23, `net.rs`,
+  `crabomination::deck_helper`). Open a Sealed Pool (menu or builder) deals six
+  packs of Secrets of Strixhaven or Reality Fracture as the deck's sideboard;
+  a limited deck with more than 15 cards there is built from that pool alone.
+  The net knows those two sets, and is there for SoS and Sealed decks of them:
+  "Net's picks" sorts by what it would add next, Finish builds the rest around
+  the cards that are in, Improve makes its best single swap. With a pool it
+  also rates the deck against its own build of the same pool, in words: its
+  percentages are too sure of themselves (ML_NOTES 2026-12-23).
+- ⏳ The net has no say in cube or constructed decks, nor in a draft's own
+  deckbuilding screen beyond its suggestion. It thinks on a thread (about 6 s
+  for a pool in a debug build); in a browser it stalls the page instead.
+- ⏳ No query syntax, no sets or rarities, no printing choice, no drag and drop.
+
+`--deck-builder [PATH]` opens it from the command line, on the list at PATH.
+
+## Best of three (2026-12-23) — shipped, with residuals
+
+The rules of a match are the engine's (`crabomination::series`), for both kinds.
+Against a bot it is the client's `series`: the menu's Match row (One Game / Best
+of Three, kept between launches) and every deck played from there: stock,
+drafted, sealed, your own. Online it is a switch among a table's rules, for the
+two-player formats. Checked live under Xvfb at 1024x640 and 1600x900, online
+with two clients, by surrendering games. Not checked: a match played out card by
+card, or one between browsers.
+
+- ✅ **The same two decks until a side has won two.** A draw counts for
+  nobody. The game-over screen has the score; the opening hand's prompt too.
+- ✅ **The loser chooses who goes first** (CR 103.1); a bot always goes first.
+- ✅ **Sideboarding** is the deck builder with nothing but the deck and its
+  sideboard: a limited deck's is the rest of its pool, with basic lands for
+  the taking, a drafted deck's what was left out. A rematch starts from the
+  deck as it was registered.
+- ✅ A decklist's sideboard is outside the game in single games too, for a
+  companion and what a wish finds. In Modern it takes the place of the stock
+  Lessons.
+- ✅ **Fixed: the first seat always went first**, in local games and in a
+  lobby's (its host). `GameState::roll_for_first_turn`.
+- ✅ Fixed: ten symbols written as `\u{…}` had no glyph and drew as boxes (the
+  ◀ of "on the draw", which showed up once a player could be). The font test
+  and `scripts/ui_fallback_fonts.py` read escapes now.
+- ✅ Fixed: a Secrets of Strixhaven or cube decklist met the stock Modern combo
+  deck, and a Reality Fracture one a Strixhaven deck (`menu::opponent_of`).
+- ✅ **Online, the table is where a match goes on** (`server/lobby.rs`
+  `Between`, protocol 3). After a game both go back to it: the score, who goes
+  first (the loser's to say), Sideboard, Ready. The next game starts once both
+  are ready. The server deals the decks it was brought and takes only the same
+  cards back, divided another way; the other player doesn't see that you did.
+- ✅ **A dropped connection doesn't cost the match.** Between games the seat is
+  held for 3 minutes, as it is after a game, and the client dials back in by
+  itself, every 2 s. A player who leaves, or isn't back in time, ends the match
+  and the other is told; the host needn't wait (End Match).
+- ✅ An illegal sideboard (more than 15 cards, or a fifth copy) is refused at
+  the table, and a Modern game online uses the sideboard you brought.
+- ✅ Fixed: a second game with the same seats had a bare table, without the
+  players' colours and the outlines of their boards; and the dark cover over
+  whoever was out stayed on the table behind the menu.
+- ⏳ The bot doesn't sideboard. History lists games, not matches. Leaving in
+  the middle forgets the match.
+- ⏳ A client from before protocol 3 can host a match and
+  start its next games, but as a guest can't say it's ready. Dropping while in
+  the deck builder loses the changes made there. The list of matches to watch
+  doesn't say the score.
+
+## Brackets, win odds, and matches that survive (2026-12-24) — shipped, with residuals
+
+`crabomination::bracket`, `crabomination::deck_odds`, `series.rs` (`SavedSeries`),
+`server/lobby.rs` (`SavedTable`, `brackets`, `odds`), `systems/lobby_ui/screen.rs`,
+`deck_builder/screen.rs` (`strength`), protocol 9.
+Checked with two clients: a Commander table (both seats' brackets, the limit
+refusing a deck, the odds with a bot and an open seat), the deck builder's panel,
+and a Modern match whose host closed the game in game one and again before game two.
+
+- ✅ **A Commander deck's bracket**, 2 to 5, by Wizards' rules of December 14, 2026:
+  Game Changers and how many of them are fast mana, two-card combos, extra turns,
+  mass land denial. At a table everyone sees each seat's with the reasons, and
+  only its player which cards they are. In the deck builder it changes with the
+  deck, and **Why, and Win Odds** lists the cards.
+- ✅ **Highest bracket**, a rule of the host's (2, 3, 4 or any): it refuses decks
+  above it, takes back those already chosen, and deals the bots only decks that fit.
+- ✅ The lists are `crabomination/src/bracket/*.txt`, by `scripts/brackets.py`: the Game
+  Changers, extra turns and land denial from Scryfall, and 3,082 two-card combos from
+  Commander Spellbook (what it calls casual is left out).
+- ✅ **Show Win Odds** in a lobby, in every format once there are decks: a percentage
+  on each seat, only for whoever asked. In the deck builder a Commander deck's chance
+  at a table with three stock decks. By a model of bot games (ML_NOTES "Deck odds").
+- ✅ **A best-of-three match survives its server** with the score, who goes first, the
+  decks and the sideboarding: between two games, and in the middle of one. The menu's
+  **Back to the Table** leads there after closing the game too.
+- ⏳ The rules change about four times a year: run the script again then (the next
+  dates are in it) and compare the table in `bracket.rs`.
+- ⏳ A deck can't say that it is meant for bracket 1, nor that it is stronger than its
+  list looks. Combos of three cards don't count, nor does a card that only finds
+  the other half.
+- ⏳ The odds know neither who plays nor who goes first. The menu's own deck picker
+  shows its power tiers, not brackets.
+
+## Without Universes Beyond (2026-12-24) — shipped, with residuals
+
+`crabomination_base::universes_beyond`, `server/lobby.rs`,
+`systems/lobby_ui/screen.rs`, `crabomination_art`, protocol 8. The switch was
+checked live under Xvfb with two clients at a Modern table, the pictures against
+the real Scryfall: 90 cards and tokens, 20 of them asked for one by one and 70
+through the bulk file. Not checked live: a Cube or Commander table with the ban
+(they have a test), a browser.
+
+- ✅ **What it is**: a card that every printing of is Universes Beyond, by
+  Scryfall's marks (`scripts/universes_beyond.py`, 3,741 cards). A reprint with
+  Marvel art on it is still the card, and so is one Arena has in Magic's own world
+  under the same name. Dungeons & Dragons isn't Universes Beyond.
+- ✅ **Ban Universes Beyond**, a switch of the host's at a Modern, Commander or
+  Cube table: for the decks players bring (commanders and sideboards too), the
+  Commander decks the table deals (about 1,000 of 6,400 are left), a dealt Cube deck and
+  a Cube draft. The others are told by a line in the rules and in the list of
+  games. Turning it on takes back the decks that have such cards, and says which
+  cards those are. Strixhaven and Sealed packs have none, so there is no switch.
+- ✅ **A card's picture** is of Magic's own world if it has been printed there:
+  the newest printing that looks like most, before promos, showcases and
+  Arena's. Older pictures of the cards that have both, and of all tokens, are
+  fetched again the first time a match needs them.
+- ⏳ New sets need the script run again. Until then their cards aren't banned.
+
+## A deck you can come back to (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs` (`Built::begun`, `TableDraft::save`, `restore`),
+`server/lobby.rs` (`SavedTable`, `SaveDir::keep_tables`), `deck_builder/mod.rs` (`Unfinished`,
+`share`), `systems/lobby_ui.rs` (`watch_draft`, `get_back`). Still protocol 7:
+`DraftStage::Built::begun` is new, and an older peer does without. Checked live under
+Xvfb with two clients at 1024x640 and 1600x900 at a Sealed table, with a limit and
+without: either player closed the game in the middle of a deck and came back to it.
+After a Cube draft too, with the change kept, then discarded, and into the game.
+Not checked live: a browser, a gamepad.
+
+- ✅ **The server keeps every deck in progress**, with a time limit or without, and
+  gives it only to its player. The deck builder sends it as it changes.
+- ✅ **Coming back opens the deck builder** with it, after closing the game (**Back
+  to the Table** in the menu) and after a dropped connection.
+- ✅ **The table outlives its server.** While decks are built or cards are picked it
+  is written to `table-<code>.json` beside the running matches, within a quarter of a
+  second of a change. The host going back to the table hosts it again, with the same invite, and
+  the clock goes on; the others get back by themselves for three minutes. The file
+  is gone once the game starts or nobody has come back for ten minutes.
+- ✅ **Discard** in the deck builder means it: then neither side has it any more.
+- ✅ **So does a draft that is still going on**, with every pack and pick, and who has
+  said what they take. Checked live too: the host closed the game at pick 6 of a Cube
+  draft for two with only their own card chosen, and both were back at it.
+- ⏳ A table that only waits for players to join isn't kept.
+
+## A time limit for building decks (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs` (`Built::keep_time`), `deck_helper::finish_deck`,
+`deck_builder/mod.rs` (`share`), `systems/lobby_ui/screen.rs` (`DeckClock`),
+protocol 7. Checked live under Xvfb with two clients at 1024x640 and 1600x900 at a
+Sealed table: a five-minute limit that ran out with seven cards in one deck and
+none in the other, through to the opening hands, and the host changing the limit
+while the other player built. After a Cube draft with picks in all colors too: 38
+cards were filled up to 40, and a bot played the deck of a player who had dropped.
+Not checked live: a browser, a gamepad.
+
+- ✅ **Minutes to build**: 5, 10, 15 or 30, or off as before, at a table that drafts
+  or opens packs. The host can still change it while the decks are built; there is
+  always a minute left after that, and after coming back to a table where nobody
+  was.
+- ✅ **The clock** is on the table's page and in the deck builder, orange for the
+  last minute.
+- ✅ **When it runs out** the server finishes what isn't done and starts the game.
+  It has each deck as far as it has come, because the client sends it as it
+  changes. The deck net finishes it, or a rule of thumb for a cube it doesn't
+  know. A deck with 40 cards and enough lands stays as it is, and one with too
+  many spells is cut to the best. Someone who dropped has half a minute more to
+  come back, and then a bot plays their deck.
+- ✅ Fixed on the way: of a Cube draft with picks in all colors the suggested deck
+  and the bots' could have fewer than 40 cards, which the bots then played with.
+- ⏳ The limit is for the first deck only, not for sideboarding or for changing it
+  between games. A client from before protocol 7 shows no clock: it is told in words
+  at the start and the end, and its player gets a bot's deck unless they gave the
+  table one.
+
+## Talking over a draft and a deck (2026-12-23) — shipped, with residuals
+
+`systems/lobby_ui/talk.rs`. The table's chat on the two screens it takes its
+players to. No new protocol. Checked live under Xvfb with two clients at 1024x640
+and 1600x900 in a Cube draft and with opened Sealed packs. Not checked live: a
+browser, a gamepad, more than two people.
+
+- ✅ **Chat** at the bottom left (`T` in a draft; in the deck builder typing finds
+  cards) opens a panel over the cards, only as high as what was said, with the
+  eight reactions and Mute for each player. Esc, or Enter with nothing typed,
+  closes it. It is there only with other people at the table.
+- ✅ **What comes in while it is closed** shows over the button for 4 to 7 seconds,
+  three lines at most, and the button counts it until it is read.
+- ✅ **A line being typed goes along** when the table moves on to the draft or the
+  deck builder, and so does the keyboard: the rest of the sentence was a search
+  for cards.
+- ✅ The deck builder says what the server has to say: who left, or that that was
+  too much chat at once. None of its shortcuts work while the chat has the
+  keyboard.
+- ⏳ The chat shows its last eight lines or so and can't be scrolled. What was said
+  at the table isn't in the match's log. The card shown large under the pointer
+  can cover the panel.
+
+## Sealed with friends (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs` (`Opening`, `Built`), `systems/lobby_ui.rs`,
+`deck_builder/mod.rs` (`Unfinished`), protocol 6. Checked live under Xvfb with two
+clients at 1024x640 and 1600x900: hosting, the rules, a Reality Fracture pool for
+each, a half-built deck kept over a look at the table, the net finishing both and
+the start of a best of three; then one player and three bots at four seats. Not
+checked live: a browser, a gamepad, a whole match, the way back after it (that is
+in `friends_open_packs_and_play_the_decks`).
+
+- ✅ **A format of its own** in the menu and on a server. The host sets the seats
+  (2 to 4), whose packs (Strixhaven or Reality Fracture) and, for two, best of
+  three.
+- ✅ **Open Packs** gives everyone 84 cards of their own, bots too, and the deck
+  builder opens on them, sorted by the net's picks. Nobody is ready before their
+  deck is one. To the Table keeps an unfinished deck, and gives the table a finished
+  one.
+- ✅ **After the game** it is the same decks again, changed ones, or New Packs
+  (the host's), and the set can be another one then.
+- ✅ A bot makes a deck of every pool while the packs are opened, so whoever
+  leaves or doesn't come back is replaced without a wait.
+- ✅ Fixed on the way: bots on a server hosted from the client played without the
+  nets, unlike the ones on the Play page.
+- ⏳ A client from before protocol 6 isn't shown Sealed games, and is told to update
+  when it has an invite to one.
+
+## Drafting with friends (2026-12-23) — shipped, with residuals
+
+`server/draft_table.rs`, `systems/lobby_ui.rs`, `systems/draft.rs`, protocol 5.
+A switch among the rules of a Cube or Strixhaven table. Checked live under Xvfb
+with three clients at 1024x640 and 1600x900: a whole draft for two, the decks,
+a game and the way back; then three players, of whom one left and one's game was
+killed. Not checked live: a browser, a gamepad, a match of three drafted games,
+four players.
+
+- ✅ **A pod of eight** for 2 to 4 players, who sit apart, and bots. The server
+  has the packs and shows each player only their own. Everyone picks at the
+  same time, and until all have, you can take another card. Pick help and the
+  sorting are the ones from a draft against bots; a pack's last card is yours
+  without asking.
+- ✅ **The table's timer** is for each pick too. When it runs out you get the
+  card you had marked, or else the bots' choice.
+- ✅ **The deck builder** opens on your picks with the deck a bot would play of
+  them. Ready sends it; To the Table keeps it for later. The server takes only
+  the cards you drafted, and basic lands.
+- ✅ **After the game** it is the same decks again, changed ones, or New Draft
+  (the host's). For two it can be best of three.
+- ✅ **A player who drops** has a bot pick for them after 30 s, and their seat is
+  a bot's after three minutes, theirs whenever they are back. If their game was
+  closed, the menu has Back to the Table (also between two games of a match).
+  Who leaves is replaced for good.
+- ✅ Fixed on the way: in a small window the first row of a pack was behind the
+  header and couldn't be scrolled to, and the chips of your own row at the top
+  of the table were squeezed rather than wrapped.
+- ⏳ Someone with a client from before protocol 5 has to update it before the draft
+  can start, which the table says.
+
+## A bot for a player who dropped (2026-12-23) — shipped, with residuals
+
+`server/stand_in.rs`, `systems/stand_in.rs`, protocol 4.
+
+- ✅ **The vote.** At the top of the table: "Bob lost the connection. They concede
+  in 48 s." and Let a Bot Play. More than half of the players still in the game
+  have to want one (in a duel that is the opponent alone), and it sits down no
+  sooner than ten seconds after the drop, as most are back by then. Without the
+  votes the seat concedes, as before. Time with nobody at the table counts
+  against no one.
+- ✅ **Their seat stays theirs.** Whenever they are back, they play on from
+  where the bot has got to, and the log says since when it played. Until then
+  their row says Bot playing.
+- ✅ **Take-backs** stop at the point where the bot sat down, until the player
+  is there to be asked.
+- ✅ The record has each change of hands (`game_record::Line::Seat`): a person
+  taps their own lands and a bot has settings, which changes what an action
+  does. So a replay and a restarted server follow the game.
+- The bot always runs on the server, also where the server runs no others: on a
+  player's machine it would show them the hand.
+- ✅ Fixed on the way: hosting a Commander game, or changing its seats, could
+  crash the client. The lobby's thread deals the decks itself, and some cards
+  overflowed its 2 MB of stack (`lobby::spawn_lobbies`). The standalone server
+  had it too.
+- ⏳ After a server restart the seat waits for its player again, and a bot needs
+  a new vote. A client from before protocol 4 reads of it in the log and has no
+  vote, but counts as one of those asked.
+- ⏳ A player who is there but doesn't move can't be voted out; the host's turn
+  timer is for that.
+
+## Reactions and mute (2026-12-23) — shipped, with residuals
+
+`systems/reactions.rs`, `server/talk.rs`. No new protocol: a reaction is a chat
+line, so an older client or server takes part. Checked live under Xvfb with
+three clients, at 1024x640 and 1600x900, one of them watching. Not checked live:
+a browser, a gamepad.
+
+- ✅ **Reactions**: `Y` or React in the bottom right corner, then `1` to `8`, a
+  click, or the arrows and Enter (the right stick on a gamepad). The corner is
+  there only in a game online with other people in it.
+- ✅ **Bubbles**: what a player says, typed or not, shows over their deck for 4
+  to 7 seconds, and still goes in the log.
+- ✅ **Mute** for each player, in the same menu and beside them in the lobby,
+  with a Muted tag on their row. By seat and name, until you are back in the
+  menu. The muted player isn't told. A watcher's menu has only this.
+- ✅ **Talking after a match**: the connection used to close with the last
+  action, so nobody could say "Good game!". The players now have two minutes,
+  or until only one is left. They still count toward the server's limit on
+  connections.
+- ✅ **A limit on how fast**: six lines in ten seconds, in a match and at a
+  lobby's table; past it nobody gets the line and the sender is told.
+- ⏳ The eight reactions are fixed, and in English. Those watching can't talk,
+  and don't hear what is said after the match. In a small window a bubble can
+  cover the title of the end screen while it is up.
+
+## Replays (2026-12-23) — shipped, with residuals
+
+`replay/`: a finished game, played again on the table it was played on. History
+has Watch beside each game that was kept, the end screen Watch Replay. It is an
+`InGame` with no match behind it: `player` puts one moment of the `film` after
+another where `net_plugin::poll_net` puts what a server sends, and its views are
+`ClientView::read_only`. Checked live under Xvfb at 1024x640 and 1600x900: a
+32-turn Cube game, a four-player Commander game, and an online game from both
+seats. Not checked live: a browser, a draft's games.
+
+- ✅ **Two sources.** A match against bots on this machine has an action record
+  (`server::game_record`, `<config dir>/games/game-*.jsonl`), which
+  `server::film::develop` plays again: every hand can be shown, and Play From
+  Here starts a match from any moment. Everything else is what this client saw
+  (`replay::seen`, `seen-*.jsonl.zst`), where hidden cards stay hidden. The
+  newest 100 of each are on disk; a browser keeps four in memory until the
+  page closes.
+- ✅ **A step is something worth stopping at**: a spell, an ability, a land, an
+  attack, a new turn. Passes and mana go with the next one, and what was taken
+  back is left out.
+- ✅ **Panel** in the left column: turn, win-chance strip (click to jump) with
+  turn ticks, first / back / play / forward / last, speed, Show Hands, up to
+  three turning points. Keys: Space, arrows, Shift+arrows by turns, Home, End,
+  H. F1 lists only the keys that work where you are.
+- ✅ Leaving goes back to where it was opened: History, the menu, or the table
+  in the lobby, where the other player's seat is as they left it.
+- ✅ Fixed on the way, in live games too: the log and the stack called an
+  ability whose source had left the battlefield "Triggered ability".
+- ⏳ A record from another version of the engine stops where an action no longer
+  applies; the panel says the game was played in another version. A server's
+  match has a win chance only if the server found the value net, and no Play
+  From Here. A best of three is a replay per game. No sharing a replay as a
+  file. A bots-only match can be watched again from its end screen, but isn't
+  in History.
+- ⏳ In a four-player game at 1024x640 the other players' rows cover the end of
+  your own status line, in a replay as in a match.
+
+## Watching a match (2026-12-22) — shipped, with residuals
+
+`systems::watching`; a lobby's Watch and the menu's Watch Bots Play. Checked
+with live clients under Xvfb: a bots' duel and pod at 1280x720 and 1600x900
+(and at 125 % UI size), and a hosted pod and duel watched from a second
+client. No card art and no real GPU here.
+
+- ✅ **The table has two sides.** Seat 0 is the near one for a watcher
+  (`card::layout::near_seat`), its hand face down beside its deck; a duel had
+  both boards on the far edge. The camera fits a watcher's own HUD
+  (`card::framing::Seating`), so cards are about the size a player sees, and
+  larger in a wide window.
+- ✅ **Nothing asks a watcher to act.** The turn buttons, prompt, step stops,
+  Hint, chat, Surrender, Take-backs and the first-game welcome are players'
+  only; "Watching" and Stop Watching take the buttons' place, not a banner
+  over the turn order.
+- ✅ **Names on the table are short** (`short_name`), for players too: "Bot 2",
+  not its whole deck, with the full name on hover.
+- ✅ **Bots alone play at a pace to follow** (`WatchPace`): a beat per play and
+  a longer one per spell on the stack, times the Settings speed. They stop
+  when the watcher leaves.
+- ✅ **The end is the players'**: "Bot 1 wins.", in gold, and no game in your
+  History. A server's match offers Back to Menu and no Rematch, which used to
+  start a game against bots here. (Its players have Play Again since.)
+- ✅ Leaving a match clears its decks, hidden hands and piles off the table;
+  they lay behind the menu, and in the next match.
+- ⏳ A hosted match's bots still play at full speed for who watches it (the
+  server paces them, not the client). No pause or step, no hands shown.
+
+## The menu and the lobby, redone (2026-12-22) — shipped, with residuals
+
+Checked with two and three live clients under Xvfb (host, join from the
+network list, by address and by invite, rules, bots, decks, chat, start,
+watch, leave), at 1024x640 to 1920x1080. Not checked: a real GPU, a browser
+(type-checked only), or real card art, which this container can't download:
+the fan was looked at with stand-in pictures.
+
+- ✅ **The menu has two pages**, Play and Online (`menu::screen`). Play lists
+  the formats with what each one is; the buttons beside it are only the ones
+  that format has. Online has your name, joining (the network's games, or an
+  invite or address) and hosting. An unfinished match is a banner on both.
+  One `MenuAction` system does what the buttons say.
+- ✅ **Joining skips the steps with one answer.** A game picked from the
+  network list, or an invite, goes straight to the table; "Connecting" stays
+  up until the server's answer is in instead of flashing its list
+  (`lobby_ui::settle`). A bare address shows the server's games.
+- ✅ **The lobby is a table** (`lobby_ui::screen`): a row for every seat, with
+  who is in it, what they play and, on a bot, the host's buttons; the invite;
+  the rules as switches the host flips and others read; saved decks to pick
+  from; chat. The bar at the foot says why the game can't start, or what
+  starting now does. In a short window the middle scrolls and that bar stays.
+- ✅ **Leave goes back where you came from**: the server's list if you were on
+  it, else the menu.
+- ✅ **`ui_kit`** has the parts both screens share: panels, buttons by look,
+  switches, picks, and text fields with a caret, Tab, paste and a limit on
+  what they accept. New screens should use it.
+- ✅ Bugs found on the way: **copy and paste never left the program** (the
+  client built Bevy's clipboard without `system_clipboard`, so Copy Invite put
+  nothing on the real one); **watching a match crashed a debug client** (the
+  seat arithmetic added to `SPECTATOR_SEAT`, `card::layout::clockwise_from`);
+  a deck's error vanished when anyone else at the table did anything; the
+  lobby offered a Sealed that dealt Strixhaven decks.
+- ✅ The spectator's screen was a player's: next section.
 
 ## Seven bugs from a screenshot audit (2026-11-23) — shipped
 
@@ -458,8 +869,85 @@ and reading them; each checked again on screen after the fix.
 a card, read one, pass, attack, get unstuck, find the rest), keys named as
 bound now; "Got it" (or Enter / a pad's A — it is keyboard-walkable)
 dismisses it for good (`GameplayConfig::seen_intro`). Skipped in harness
-screenshots unless `--intro`. ⏳ A guided first game (scripted board,
-step-by-step prompts) is the bigger onboarding project.
+screenshots unless `--intro`. Not shown in the guided game below, which
+says all of it, and not needed after it.
+
+## Guided first game (2026-12-23) — shipped
+
+Main menu → **Learn to Play** (`crate::lesson`), offered in a banner until a
+first game has been played or "Not Now" is pressed
+(`GameplayConfig::lesson_declined`). A real local match with a coach.
+
+- `lesson::table`: both decks in a fixed order (the lesson plan is the table
+  in its header), one color each so that paying is never a choice, the Bot at
+  10 life. `PracticeBot` plays the other side: it pauses before each move,
+  blocks only with what lives through it, and makes one attack that is there
+  to be blocked.
+- `lesson::coach::advise`: a pure function from the `ClientView`, what the
+  player has begun (aiming, attackers, blocks) and what was explained before,
+  to one instruction. No script: someone who does something else is advised
+  from where that leaves them. A topic's long words come once
+  (`Advice::key`).
+- `lesson::panel`: the panel stands in the game log's place, and a gold frame
+  closes in on the card or button meant (`Ask`). It holds still between, for
+  `frame_pacing`. "Play on without tips" gives the log and the prompt line
+  back.
+- While it speaks, steps with nothing to teach pass by themselves whatever
+  stops are set (`Lesson::stop_mode`), and the intro stays away.
+- The tests play the game by doing exactly what the coach says (won on turn
+  9, all seven topics shown) and with a pupil who wanders.
+
+Native only: it is a local match. Not recorded in History. Harness:
+`--lesson`. ⏳ Keys are named as on a keyboard, also with a pad in hand. ⏳
+Choosing whether to keep an opening hand is only mentioned at the end.
+
+## Color blind friendly colors and high contrast (2026-12-23) — shipped
+
+Two switches, in Settings and in the Esc menu (`GameplayConfig::color_blind`,
+`high_contrast`), which take effect at once.
+
+- `crate::colors`: every color that tells two states apart is a `Tone`, a row
+  with its standard color and, where it differs, its color blind friendly and
+  its high contrast one. The theme's changeable colors are functions over it;
+  its constants look the same in every mode. A new color that means something
+  goes in that table, not in the code that draws it.
+- One friendly set for all three kinds of color blindness: blue is yes, orange
+  careful, yellow the one picked, pale cyan the other way. The tests simulate
+  each kind (Machado 2009) and measure every group of tones that can be on
+  screen together; the standard set's playable green and target gold come out
+  3 apart, where the friendly frames are at least 12. "Will die" and "castable
+  another way" frames are dashed besides (`card::mesh::frame_mesh`).
+- High contrast: words at 7:1 on panels, solid panels, an edge on every button,
+  wider frames, a darker table with stronger mats, and cards that aren't
+  choices dim less (`systems::focus`).
+- Changing a switch repaints what is on screen (`apply_color_mode`).
+
+The standard look is unchanged. Harness: `--color-blind`, `--high-contrast`.
+
+## Text font (2026-12-23) — shipped
+
+Everything that is read is Inter Medium (`UiFonts::tf`), P/T, life, damage and
+counts are Inter Bold (`UiFonts::number`), and headings stay in Mirano
+(`UiFonts::title`: gold headings of a screen, a panel or a dialog, the phase
+banner). Card names and text on drawn faces are Inter too.
+
+- Inter is about a fifth narrower than Mirano at the same size with bigger small
+  letters, so nothing in the UI is under 12 px now but a buried stack entry's
+  tag (11) and labels sized to a card on the table.
+- Digits are all one width, so a changing number doesn't move its neighbours.
+  Inter's own feature for that also widens hyphens and colons; the build script
+  cuts it down to digits.
+- `scripts/ui_fallback_fonts.py --text DIR` builds both files (npm `inter-ui`,
+  SIL OFL 1.1, `assets/fonts/Inter-OFL.txt`): Latin with accents, Greek,
+  Cyrillic, and the symbols the source uses that Inter has. The rest still come
+  from the Noto subsets.
+- The F1 list scrolls in a window too short for it.
+- ⏳ In a window 640 high, the hint under the buttons runs off the bottom (it did
+  before).
+
+Found on the way and fixed: **Medium quality, the default, quit at the first
+frame on a driver without 2x MSAA** (a software renderer; browsers promise only
+1x and 4x). It takes 4x there (`render_quality::MsaaSupport`).
 
 ## Draft pick help (2026-11-15) — shipped
 
@@ -534,7 +1022,7 @@ per-move win rates beside the pick (the menu search has them).
 is kept — format, opponents, result, turns, finishing place in a pod — in
 client storage (`match_history`, the newest 200). Main menu → **History**
 shows your record per format (won / lost / drawn, win %) and the latest 15
-games.
+games, with Watch on those that were kept ("Replays").
 
 ## Sound (2026-11-15) — shipped, not yet heard
 
@@ -824,7 +1312,7 @@ hand card too, the fixture hand carries a kicker card and an MDFC, and
   1 more") and submits `CastSpellConspire`, arming the targeting cursor
   first for a targeted spell. Closes "Conspire cast UI (follow-up)".
 - ✅ **Imported decks are kept, and the menu lists them.** Every list that
-  imports From File or From Clipboard is saved as text under
+  imports (Open File, Paste a Decklist) is saved as text under
   `<config>/crabomination/decks/` (`saved_decks`), named for the name an
   Arena export's `About` header gives it, its commanders, the file it came
   from, or its most-played spell — once, however often the same cards come
@@ -1099,7 +1587,8 @@ eye; `framing::tests::budget` gates the table sizes.
     measured widths exceed the cap. The "(no mana)" placeholder is gone: an
     empty pool, the usual state, took a line of its own when the row
     wrapped.
-- ✅ **The main menu is two sections** — Play (vs bot, draft, spectate,
+- ✅ **The main menu is two sections** (replaced 2026-12-22, see "The menu and
+  the lobby, redone") — Play (vs bot, draft, spectate,
   your own decklist) and Online (name, host, join) side by side under the
   format selector, with Settings and the developer tools (Audit Cards, Load
   Latest Debug State) in a small neutral row at the foot. It was one
@@ -1690,8 +2179,8 @@ Cross-references the detailed entries below where one exists.
   ✅ Sound volume (Settings → Sound, 2026-11-15).
 - 🟡 **Deck library** — Commander's deck picker (2026-09-26,
   `deck_picker.rs`) picks your stock deck and each bot's from the 183 stock
-  lists, with search. Paste-from-clipboard import ✅ (menu decklist "From
-  Clipboard", lobby "Paste Deck"). Power tiers ✅ (2026-09-27, `pod::power`):
+  lists, with search. Paste-from-clipboard import ✅ ("Paste a
+  Decklist", in the menu and the lobby). Power tiers ✅ (2026-09-27, `pod::power`):
   each row shows the deck's tier 1-5 from its measured six-seat win share
   under bot play (`scripts/pod_power.sh` regenerates the table), and a bot
   seat left on Random is dealt a deck within one tier of yours — the same
@@ -1728,17 +2217,18 @@ Cross-references the detailed entries below where one exists.
 - ✅ **A player drops from a network game** (2026-09-26) — the log says so
   ("Ana disconnected — 60 s to reconnect before they concede", then
   "reconnected" or "didn't reconnect" + the concession) and the table plays
-  on; before, every other seat waited on the empty chair for good.
-- ⏳ **Bo3 + sideboarding UI** — Learn/Lessons sideboard plumbing exists
-  engine-side.
-- ⏳ **Replay viewer** — see "Replay scrubber" (Tier 3 below).
+  on; before, every other seat waited on the empty chair for good. Since
+  2026-12-23 the table can have a bot play for them, see above.
+- ✅ **Bo3 + sideboarding UI** — see "Best of three" above.
+- ✅ **Replay viewer** — see "Replays" above.
 - 🟡 **Accessibility pass** — ✅ rings differ in shape, not only colour
   (`arrows::RingStyle`: solid = a legal target / ping / defender, dashed =
   the auto-tap preview, double = the permanent a decision waits on);
   ✅ Settings → "Reduced motion" (`GameplayConfig::reduced_motion`,
   `animate::ReducedMotion`): no impact bursts, hit flash, card jolt or mana
   motes, and rings / arrow light / the active-seat glow hold still — card
-  moves and damage numerals stay (2026-11-15). ✅ Keyboard in prompts
+  moves and damage numerals stay (2026-11-15). ✅ Color blind friendly colors
+  and high contrast (2026-12-23), see their section above. ✅ Keyboard in prompts
   (`systems::modal_keys`): while a decision prompt, the alt-cost picker or
   the game-over screen is up, Tab / arrows move a focus ring across its
   buttons and Enter / Space presses the focused one (its own
@@ -1790,11 +2280,11 @@ indicator + click target. Slims the 2-D chip strip.
   (`systems::focus`, 2026-09-28); legal targets carry pulsing rings.
 - Card-name → log preview ⏳ — hover region pops Scryfall image. See
   Hover-Dwell Card Preview.
-- Theme variants ⏳ — light / high-contrast / colorblind palette in
-  `theme.rs`.
+- Theme variants 🟡 — ✅ high contrast and color blind friendly (`crate::colors`,
+  2026-12-23); a light one ⏳.
 
 **Tier 3**
-- Replay scrubber ⏳ — `GameSnapshot` recorder + Menu→Replay scrub UI.
+- Replay scrubber ✅ — see "Replays" above.
 - Controller ✅ (2026-11-15) — `systems::gamepad`: each pad button
   presses the key it stands for (D-pad arrows, A Enter, B Esc, X pass,
   Y hint, RB attack, LB end turn, Select ability menu, Start help — the

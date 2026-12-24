@@ -11,21 +11,13 @@ pub struct GameInputResources<'w> {
     pub blocking: ResMut<'w, BlockingState>,
     pub attacking: ResMut<'w, crate::game::AttackingState>,
     pub reveal: ResMut<'w, RevealPopupState>,
-    pub menu_state: ResMut<'w, AbilityMenuState>,
-    pub ff: ResMut<'w, FastForward>,
-    pub alt_cast: ResMut<'w, crate::game::AltCastState>,
+    pub pickers: Pickers<'w>,
     pub flipped_hand: ResMut<'w, crate::game::FlippedHandCards>,
     pub card_names: ResMut<'w, crate::game::CardNames>,
     pub export_prompt: ResMut<'w, crate::systems::export_prompt::ExportPromptState>,
     pub debug_console: ResMut<'w, crate::systems::debug_console::DebugConsoleState>,
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
     pub legal_targets: ResMut<'w, crate::game::LegalTargets>,
-    pub modal_cast: ResMut<'w, crate::game::PendingModalCast>,
-    pub pay_times: ResMut<'w, crate::game::PayTimesState>,
-    pub split_cast: ResMut<'w, crate::game::SplitCastState>,
-    pub spree_cast: ResMut<'w, crate::game::SpreeCastState>,
-    pub helper_tap: ResMut<'w, crate::game::HelperTapState>,
-    pub hand_menu: ResMut<'w, hand_menu::HandMenuState>,
     pub auto_rematch: Res<'w, crate::systems::game_over::AutoRematchState>,
     /// Arbitrated Escape ownership, read at the three Esc sites below
     /// (blocker plan, attacker plan, targeting) so one press cancels one
@@ -54,18 +46,11 @@ pub(crate) fn default_attack_target_seat(cv: &crabomination::net::ClientView) ->
         .unwrap_or(cv.your_seat)
 }
 
-/// "Attack All": every creature the server lists as able to attack right
-/// now (`ClientView::legal_attackers`, the engine's own per-creature gate),
-/// at [`default_attack_target_seat`]. The client used to guess the list
-/// from the board (untapped, not summoning sick, no Defender, owned by the
-/// viewer), so one creature under a "can't attack" effect got the whole
-/// declaration rejected, and a stolen hasty creature was never included.
+/// The batch "Attack All" submits: everyone [`attack_all`] names, at
+/// [`default_attack_target_seat`].
 pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabomination::game::Attack> {
     let target = crabomination::game::AttackTarget::Player(default_attack_target_seat(cv));
-    cv.legal_attackers
-        .iter()
-        .map(|&attacker| crabomination::game::Attack { attacker, target })
-        .collect()
+    attack_all(cv).map(|attacker| crabomination::game::Attack { attacker, target }).collect()
 }
 
 /// Scan wire events for `TopCardRevealed` and arm the reveal popup if found.
@@ -89,103 +74,37 @@ pub fn handle_game_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     hovered_hand: Query<&GameCardId, (With<CardHovered>, With<HandCard>)>,
-    hovered_bf: Query<&GameCardId, (With<CardHovered>, With<BattlefieldCard>)>,
+    hovered_bf: Query<(&GameCardId, &CardController), (With<CardHovered>, With<BattlefieldCard>)>,
     hovered_stack: Query<&GameCardId, (With<CardHovered>, With<StackCard>, Without<HandCard>)>,
     hovered_target_zone: Query<&PlayerTargetZone, With<CardHovered>>,
     hovered_command_zone: Query<
         (&GameCardId, &crate::card::CommandZoneCard),
         With<CardHovered>,
     >,
-    btns: Res<ButtonState>,
+    mut btns: ResMut<ButtonState>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    menus: Query<(), crate::systems::modal_keys::MenuRoots>,
 ) {
     let log = &mut *r.log;
     let targeting = &mut *r.targeting;
     let blocking = &mut *r.blocking;
     let attacking = &mut *r.attacking;
     let reveal = &mut *r.reveal;
-    let menu_state = &mut *r.menu_state;
-    let ff = &mut *r.ff;
     let card_names = &mut *r.card_names;
     let legal_targets = &mut *r.legal_targets;
-    let modal_cast = &mut *r.modal_cast;
     let esc = &*r.esc;
     let binds = &*r.binds;
+    btns.equip_took_key = false;
 
-    // Refresh the card-name lookup from the current view so the event
-    // formatter can resolve any CardId it sees. Hand / battlefield /
-    // graveyard / stack are all included; opponent face-down hand
-    // entries stay anonymous.
-    if let Some(cv) = view.0.as_ref() {
-        for player in &cv.players {
-            for h in &player.hand {
-                if let crabomination::net::HandCardView::Known(k) = h {
-                    card_names.by_id.insert(k.id, k.name.clone());
-                }
-            }
-            for g in &player.graveyard {
-                card_names.by_id.insert(g.id, g.name.clone());
-            }
+    // The log and the reveal popup follow the server's events. A replay's
+    // log is the film's (`replay::player`).
+    if !view.0.as_ref().is_some_and(|cv| cv.read_only) {
+        if let Some(cv) = view.0.as_ref() {
+            card_names.learn(cv);
         }
-        for c in &cv.battlefield {
-            card_names.by_id.insert(c.id, c.name.clone());
+        check_reveal_wire(&server_events.0, reveal);
+        for line in log_lines(&server_events.0, card_names, view.0.as_ref()) {
+            log.push_line(line);
         }
-        for item in &cv.stack {
-            if let crabomination::net::StackItemView::Known(k) = item {
-                card_names.by_id.insert(k.source, k.name.clone());
-            }
-        }
-    }
-
-    // Update game log from server events. A `TurnStarted` becomes a
-    // turn-divider row (#5); every other event coalesces consecutive
-    // duplicates via `push_event` (#7).
-    let view_ref = view.0.as_ref();
-    for ev in &server_events.0 {
-        check_reveal_wire(std::slice::from_ref(ev), reveal);
-        if let crabomination::net::GameEventWire::TurnStarted { player, turn } = ev {
-            let who = view_ref
-                .map(|cv| player_name(cv, *player))
-                .unwrap_or_else(|| format!("P{player}"));
-            log.push_divider(format!("──  Turn {turn} · {who}  ──"));
-            // CR 103.5 — name the die-roll winner once, at the top of the
-            // log, where the player is already looking.
-            if *turn == 1
-                && let Some(cv) = view_ref
-            {
-                let starter = player_name(cv, cv.starting_player);
-                let you = cv.starting_player == cv.your_seat;
-                // A game line, like the divider above it: a take-back of the
-                // mulligan takes both out.
-                log.push_event(
-                    if you {
-                        "You are on the play.".to_string()
-                    } else {
-                        format!("{starter} is on the play — you are on the draw.")
-                    },
-                    crate::theme::TEXT_BODY,
-                );
-            }
-            continue;
-        }
-        // Internal/no-display events format to an empty body — skip them
-        // rather than emitting a blank log row.
-        let body = format_event(ev, card_names, view_ref);
-        if body.is_empty() {
-            continue;
-        }
-        let card = event_primary_card(ev)
-            .map(|id| (id, card_names.get(id)))
-            // "#N" placeholders mean the id never resolved to a real name
-            // (hidden zones) — nothing to preview.
-            .filter(|(_, n)| !n.starts_with('#'))
-            .map(|(id, n)| crate::systems::ui_card_hover::UiCardHover::card(&n, Some(id)));
-        log.push_event_with_card(
-            format!("{}{}", event_glyph(ev), body),
-            event_color(ev),
-            card,
-        );
     }
 
     let Some(cv) = &view.0 else { return };
@@ -196,13 +115,6 @@ pub fn handle_game_input(
     if your_seat >= cv.players.len() {
         return;
     }
-
-    // Whose side a hovered permanent is on: its *controller* (a stolen
-    // creature attacks, blocks and opens its ability menu for the seat that
-    // controls it, not its owner). `usize::MAX` for an id not on the board.
-    let controller_of = |id: CardId| -> usize {
-        cv.battlefield.iter().find(|c| c.id == id).map_or(usize::MAX, |c| c.controller)
-    };
 
     // Blocking mode is a once-per-combat declaration: it ends as soon as
     // this seat's blocks are in. Reset the flag the moment the step moves
@@ -231,32 +143,6 @@ pub fn handle_game_input(
         return;
     }
 
-    // And while a cast picker is up: it is a keyboard-walkable modal
-    // (`modal_keys`), whose Enter / Space press the focused button. Falling
-    // through here let the same keys also cast the hovered card (Enter is
-    // `activate`) or pass priority (Space), and a click on the picker also
-    // reached the card under it.
-    if r.alt_cast.pending.is_some()
-        || r.pay_times.pending.is_some()
-        || r.split_cast.pending.is_some()
-        || r.spree_cast.pending.is_some()
-        || r.helper_tap.pending.is_some()
-        || modal_cast.card_id.is_some()
-    {
-        return;
-    }
-
-    // End Turn / Next Turn while someone else acts or chooses, or while the
-    // viewer's blocks aren't in: kept, and passed on from the next window
-    // (the handlers at the bottom take a press the viewer can pass on now).
-    let blocks_owed = cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(your_seat) && !blocking.declared;
-    let can_pass = cv.priority == your_seat && cv.pending_decision.is_none() && !blocks_owed;
-    let end_pressed = binds.just_pressed(&keyboard, crate::keybinds::Action::EndTurn) || btns.end_turn;
-    let next_pressed = binds.just_pressed(&keyboard, crate::keybinds::Action::NextTurn) || btns.next_turn;
-    if !can_pass && (end_pressed || next_pressed) {
-        ff.queue(cv, end_pressed, next_pressed);
-    }
-
     // While a decision is pending for this viewer (mulligan, scry, search,
     // put-on-library, …), drop into decision-handling mode: the dedicated
     // decision UI systems own input — including 3D hand-card clicks for
@@ -277,16 +163,24 @@ pub fn handle_game_input(
             return;
         }
     }
+
+    // A picker over the table has every key and click until it is answered
+    // (`modal_keys` works its buttons). A menu at the cursor has the keys,
+    // and the mouse still reaches the table, where a click closes it.
+    if r.pickers.covers_table() {
+        return;
+    }
+    let no_keys = ButtonInput::<KeyCode>::default();
+    let keyboard: &ButtonInput<KeyCode> = if r.pickers.menu_has_keys() { &no_keys } else { &keyboard };
+
     {
         // Click-or-Enter: a single boolean that captures either a
         // mouse-left click or the keyboard "activate" key. Used at
         // every `mouse.just_pressed(MouseButton::Left)` site so the
         // keyboard cursor (see `systems::kb_cursor`) drives the same
         // gameplay paths as the mouse.
-        // With an ability or hand menu open, Enter is its row's
-        // (`modal_keys`), not the card's under it.
         let activate = mouse.just_pressed(MouseButton::Left)
-            || (menus.is_empty() && keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]))
+            || keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
             || r.drag.release_click;
 
         // ── Blocking (defending against any opponent's attack) ──────────────
@@ -299,7 +193,7 @@ pub fn handle_game_input(
             && cv.priority == your_seat
             && !blocking.declared
         {
-            let pass = binds.just_pressed(&keyboard, crate::keybinds::Action::Pass) || btns.pass;
+            let pass = binds.just_pressed(keyboard, crate::keybinds::Action::Pass) || btns.pass;
             if mouse.just_pressed(MouseButton::Right)
                 || esc.owns(crate::systems::esc::EscSurface::BlockerPlan)
             {
@@ -307,9 +201,9 @@ pub fn handle_game_input(
                 return;
             }
             if activate
-                && let Some(game_id) = hovered_bf.iter().next()
+                && let Some((game_id, controller)) = hovered_bf.iter().next()
             {
-                if cv.may_declare_blocker(your_seat, controller_of(game_id.0)) {
+                if cv.may_declare_blocker(your_seat, controller.0) {
                     let already_assigned = blocking.assignments.iter().any(|(b, _)| *b == game_id.0);
                     let is_creature = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature());
                     if is_creature && !already_assigned {
@@ -382,13 +276,10 @@ pub fn handle_game_input(
                 let next_opp = default_attack_target_seat(cv);
 
                 let mut consumed = false;
-                if let Some(game_id) = hovered_bf.iter().next() {
+                if let Some((game_id, controller)) = hovered_bf.iter().next() {
                     let bf = cv.battlefield.iter().find(|c| c.id == game_id.0);
-                    if cv.may_declare_attacker(your_seat, controller_of(game_id.0)) {
-                        // The server's per-creature gate, as Attack All and
-                        // the drag (`drag_act`) use.
-                        let eligible = cv.legal_attackers.contains(&game_id.0);
-                        if eligible {
+                    if cv.may_declare_attacker(your_seat, controller.0) {
+                        if attack_all(cv).any(|id| id == game_id.0) {
                             if attacking.contains(game_id.0) {
                                 attacking.remove(game_id.0);
                             } else {
@@ -542,7 +433,7 @@ pub fn handle_game_input(
                     cancel_targeting(targeting, legal_targets);
                     return;
                 }
-                for game_id in &hovered_bf {
+                for (game_id, _) in &hovered_bf {
                     let target = Target::Permanent(game_id.0);
                     // Equip (CR 702.6) takes precedence: the pending session
                     // is moving an Equipment onto the clicked creature.
@@ -763,9 +654,9 @@ pub fn handle_game_input(
         //   F = flip MDFC face         (was: right-click hand)
         //   L = open alt-cost modal    (was: right-click hand)
         //   M = open ability menu      (was: right-click bf)
-        let kb_flip = binds.just_pressed(&keyboard, crate::keybinds::Action::Flip);
-        let kb_alt = binds.just_pressed(&keyboard, crate::keybinds::Action::AltCost);
-        let kb_menu = binds.just_pressed(&keyboard, crate::keybinds::Action::AbilityMenu);
+        let kb_flip = binds.just_pressed(keyboard, crate::keybinds::Action::Flip);
+        let kb_alt = binds.just_pressed(keyboard, crate::keybinds::Action::AltCost);
+        let kb_menu = binds.just_pressed(keyboard, crate::keybinds::Action::AbilityMenu);
         let any_right = mouse.just_pressed(MouseButton::Right);
         // Right-click is "do whatever's most useful for this card": the
         // first quick-play shape `hand_menu::right_click` finds for a hand
@@ -774,6 +665,7 @@ pub fn handle_game_input(
         // distinct keys (F / L / M) so the user can target whichever they
         // actually want — the right-click branch keeps its cascade.
         if any_right {
+            r.pickers.close_menus();
             if let Some(game_id) = hovered_hand.iter().next() {
                 let card_id = game_id.0;
                 let known: Option<crabomination::net::KnownCard> =
@@ -800,21 +692,21 @@ pub fn handle_game_input(
                             });
                         }
                         RightClick::AltCost => {
-                            r.alt_cast.pending = Some(card_id);
-                            r.alt_cast.from_command_zone = false;
+                            r.pickers.alt_cast.pending = Some(card_id);
+                            r.pickers.alt_cast.from_command_zone = false;
                         }
                         RightClick::PayTimes(mechanic) => {
-                            r.pay_times.pending = Some((card_id, mechanic));
-                            r.pay_times.times = 1;
+                            r.pickers.pay_times.pending = Some((card_id, mechanic));
+                            r.pickers.pay_times.times = 1;
                         }
                         RightClick::Spree => {
                             // Confirm casts via CastSpellSpree.
-                            r.spree_cast.pending = Some(card_id);
-                            r.spree_cast.labels = k.spree_mode_labels.clone();
-                            r.spree_cast.selected = vec![false; k.spree_mode_labels.len()];
-                            r.spree_cast.single_mode = k.spree_single_mode;
+                            r.pickers.spree_cast.pending = Some(card_id);
+                            r.pickers.spree_cast.labels = k.spree_mode_labels.clone();
+                            r.pickers.spree_cast.selected = vec![false; k.spree_mode_labels.len()];
+                            r.pickers.spree_cast.single_mode = k.spree_single_mode;
                         }
-                        RightClick::SplitRight => r.split_cast.pending = Some(card_id),
+                        RightClick::SplitRight => r.pickers.split_cast.pending = Some(card_id),
                         // Arm targeting first when the gifted effect needs a
                         // target; otherwise fire now.
                         RightClick::Gift if k.gift_needs_target => {
@@ -856,7 +748,7 @@ pub fn handle_game_input(
                                     })
                                 })
                                 .collect();
-                            r.helper_tap.open(card_id, crate::game::HelperMechanic::Splice, candidates, None);
+                            r.pickers.helper_tap.open(card_id, crate::game::HelperMechanic::Splice, candidates, None);
                         }
                         RightClick::Helpers(mechanic) => {
                             // Tick untapped creatures (convoke / waterbend) or
@@ -870,11 +762,11 @@ pub fn handle_game_input(
                             });
                             let cap = k.waterbend_amount
                                 .filter(|_| mechanic == crate::game::HelperMechanic::Waterbend);
-                            r.helper_tap.open(card_id, mechanic, candidates, cap);
+                            r.pickers.helper_tap.open(card_id, mechanic, candidates, cap);
                         }
                         RightClick::Conspire => {
                             let candidates = conspire_candidates(cv, &k);
-                            r.helper_tap.open(card_id, crate::game::HelperMechanic::Conspire, candidates, Some(2));
+                            r.pickers.helper_tap.open(card_id, crate::game::HelperMechanic::Conspire, candidates, Some(2));
                         }
                         RightClick::KickerOptions => {
                             // Pay the largest affordable "and/or" kicker subset
@@ -910,39 +802,39 @@ pub fn handle_game_input(
                                 r.flipped_hand.flipped.remove(&card_id);
                             }
                         }
-                        // Nothing to list is no menu: an empty one drew
-                        // nothing and still took the next Esc.
+                        // Nothing the engine says is legal: no menu, rather
+                        // than an empty one that eats the next Esc.
                         RightClick::Menu if hand_menu::hand_play_options(cv, card_id).is_empty() => {}
                         RightClick::Menu => {
                             // No quick-play shape fits. Rather than doing
                             // nothing — which is what Foretell, Plot, Suspend,
                             // Bestow, Reinforce, morph and the Room doors used
                             // to do — offer every play the engine says is legal.
-                            r.hand_menu.card_id = Some(card_id);
-                            r.hand_menu.spawn_pos = windows.single().ok()
+                            r.pickers.hand_menu.card_id = Some(card_id);
+                            r.pickers.hand_menu.spawn_pos = windows.single().ok()
                                 .and_then(|w| w.cursor_position())
                                 .unwrap_or(Vec2::new(400.0, 300.0));
                         }
                     }
                 }
-            } else if let Some(game_id) = hovered_bf.iter().next() {
-                if controller_of(game_id.0) == your_seat {
+            } else if let Some((game_id, controller)) = hovered_bf.iter().next() {
+                if controller.0 == your_seat {
                     let card_id = game_id.0;
                     let has_menu_entry = cv.battlefield.iter().find(|c| c.id == card_id)
                         .is_some_and(has_ability_menu_entry);
                     if has_menu_entry {
-                        menu_state.card_id = Some(card_id);
-                        menu_state.spawn_pos = windows.single().ok()
+                        r.pickers.ability_menu.card_id = Some(card_id);
+                        r.pickers.ability_menu.spawn_pos = windows.single().ok()
                             .and_then(|w| w.cursor_position())
                             .unwrap_or(Vec2::new(400.0, 300.0));
                     } else {
-                        menu_state.card_id = None;
+                        r.pickers.ability_menu.card_id = None;
                     }
                 } else {
-                    menu_state.card_id = None;
+                    r.pickers.ability_menu.card_id = None;
                 }
             } else {
-                menu_state.card_id = None;
+                r.pickers.ability_menu.card_id = None;
             }
         }
 
@@ -973,8 +865,8 @@ pub fn handle_game_input(
                     if k.id == card_id && k.has_alternative_cost && k.alt_cost_available)
             });
             if has_alt {
-                r.alt_cast.pending = Some(card_id);
-                r.alt_cast.from_command_zone = false;
+                r.pickers.alt_cast.pending = Some(card_id);
+                r.pickers.alt_cast.from_command_zone = false;
             }
         }
 
@@ -990,15 +882,15 @@ pub fn handle_game_input(
                     if k.id == game_id.0 && k.has_alternative_cost && k.alt_cost_available)
             })
         {
-            r.alt_cast.pending = Some(game_id.0);
-            r.alt_cast.from_command_zone = true;
+            r.pickers.alt_cast.pending = Some(game_id.0);
+            r.pickers.alt_cast.from_command_zone = true;
         }
 
         // Keyboard-specific: C activates Cycling on the selected hand
         // card (CR 702.29). Submits `GameAction::Cycle` directly — the
         // server pays the cycling cost from the floated mana pool,
         // discards the card to graveyard, and draws.
-        if binds.just_pressed(&keyboard, crate::keybinds::Action::Cycle)
+        if binds.just_pressed(keyboard, crate::keybinds::Action::Cycle)
             && let Some(game_id) = hovered_hand.iter().next()
         {
             let card_id = game_id.0;
@@ -1037,8 +929,8 @@ pub fn handle_game_input(
                 .is_some_and(|p| p.hand.iter().any(|h| h.id() == card_id))
                 && !hand_menu::hand_play_options(cv, card_id).is_empty();
             if playable {
-                r.hand_menu.card_id = Some(card_id);
-                r.hand_menu.spawn_pos = windows.single().ok()
+                r.pickers.hand_menu.card_id = Some(card_id);
+                r.pickers.hand_menu.spawn_pos = windows.single().ok()
                     .and_then(|w| w.cursor_position())
                     .unwrap_or(Vec2::new(400.0, 300.0));
             }
@@ -1047,16 +939,16 @@ pub fn handle_game_input(
         // Keyboard-specific: M opens the ability menu for the selected
         // viewer-controlled battlefield card.
         if kb_menu
-            && let Some(game_id) = hovered_bf.iter().next()
-            && controller_of(game_id.0) == your_seat
+            && let Some((game_id, controller)) = hovered_bf.iter().next()
+            && controller.0 == your_seat
         {
             let card_id = game_id.0;
             let has_non_mana = cv.battlefield.iter().find(|c| c.id == card_id)
                 .is_some_and(has_ability_menu_entry);
             if has_non_mana {
-                menu_state.card_id = Some(card_id);
+                r.pickers.ability_menu.card_id = Some(card_id);
                 // Centre on the window if there's no cursor position.
-                menu_state.spawn_pos = windows.single().ok()
+                r.pickers.ability_menu.spawn_pos = windows.single().ok()
                     .map(|w| Vec2::new(w.width() * 0.5, w.height() * 0.5))
                     .unwrap_or(Vec2::new(400.0, 300.0));
             }
@@ -1068,10 +960,9 @@ pub fn handle_game_input(
         // submits `GameAction::Equip { equipment, target }`. Equip shares
         // End Turn's default key, and a press that starts equipping must not
         // also end the turn (`equip_took_key` below).
-        let mut equip_took_key = false;
-        if binds.just_pressed(&keyboard, crate::keybinds::Action::Equip)
-            && let Some(game_id) = hovered_bf.iter().next()
-            && controller_of(game_id.0) == your_seat
+        if binds.just_pressed(keyboard, crate::keybinds::Action::Equip)
+            && let Some((game_id, controller)) = hovered_bf.iter().next()
+            && controller.0 == your_seat
         {
             let card_id = game_id.0;
             let is_equippable = cv
@@ -1082,15 +973,15 @@ pub fn handle_game_input(
             if is_equippable {
                 targeting.active = true;
                 targeting.pending_equip_source = Some(card_id);
-                equip_took_key = binds.key(crate::keybinds::Action::Equip)
+                btns.equip_took_key = binds.key(crate::keybinds::Action::Equip)
                     == binds.key(crate::keybinds::Action::EndTurn);
             }
         }
 
-        // Close the ability menu when the user clicks anywhere else.
-        // Not on Enter: that presses the menu's focused row.
-        if mouse.just_pressed(MouseButton::Left) && menu_state.card_id.is_some() {
-            menu_state.card_id = None;
+        // A click anywhere closes an open menu (a click on one of its rows
+        // is handled after this, by the row).
+        if mouse.just_pressed(MouseButton::Left) {
+            r.pickers.close_menus();
         }
 
         let in_main = matches!(cv.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain);
@@ -1138,9 +1029,9 @@ pub fn handle_game_input(
                     } else if !card.modal_descriptions.is_empty() {
                         // Modal "Choose one —" spell: pop the mode-pick modal
                         // and defer the cast until a mode is selected.
-                        modal_cast.card_id = Some(card.id);
-                        modal_cast.card_name = card.name.clone();
-                        modal_cast.modes = card
+                        r.pickers.modal_cast.card_id = Some(card.id);
+                        r.pickers.modal_cast.card_name = card.name.clone();
+                        r.pickers.modal_cast.modes = card
                             .modal_descriptions
                             .iter()
                             .zip(card.modal_needs_target.iter().chain(std::iter::repeat(&false)))
@@ -1192,10 +1083,10 @@ pub fn handle_game_input(
         // menu for those). Skips tapped permanents — there's nothing to
         // activate.
         if activate
-            && menu_state.card_id.is_none()
+            && r.pickers.ability_menu.card_id.is_none()
             && !targeting.active
-            && let Some(game_id) = hovered_bf.iter().next()
-            && controller_of(game_id.0) == your_seat
+            && let Some((game_id, controller)) = hovered_bf.iter().next()
+            && controller.0 == your_seat
             && let Some(perm) = mana_tap_pick(cv, game_id.0)
         {
             let mana_abilities: Vec<&crabomination::net::AbilityView> = perm
@@ -1214,8 +1105,8 @@ pub fn handle_game_input(
                     });
                 }
                 n if n > 1 => {
-                    menu_state.card_id = Some(perm.id);
-                    menu_state.spawn_pos = windows.single().ok()
+                    r.pickers.ability_menu.card_id = Some(perm.id);
+                    r.pickers.ability_menu.spawn_pos = windows.single().ok()
                         .and_then(|w| w.cursor_position())
                         .unwrap_or(Vec2::new(400.0, 300.0));
                 }
@@ -1291,7 +1182,7 @@ pub fn handle_game_input(
         // attackers via the per-creature click flow, submit *that* plan;
         // otherwise fall back to "attack all eligible at the next opponent"
         // so the one-key shortcut still works for single-opponent games.
-        let attack = binds.just_pressed(&keyboard, crate::keybinds::Action::Attack) || btns.attack;
+        let attack = binds.just_pressed(keyboard, crate::keybinds::Action::Attack) || btns.attack;
         if attack && super::table_awareness::planning_attack(cv) {
             use crabomination::game::Attack;
             let mut attacks: Vec<Attack> = if !attacking.plan.is_empty() {
@@ -1318,24 +1209,12 @@ pub fn handle_game_input(
         }
 
         // Pass Priority (Space)
-        let pass = binds.just_pressed(&keyboard, crate::keybinds::Action::Pass) || btns.pass;
+        let pass = binds.just_pressed(keyboard, crate::keybinds::Action::Pass) || btns.pass;
         if pass {
             outbox.submit(GameAction::PassPriority);
         }
 
-        // End Turn (E) — set fast-forward to skip to opponent's turn
-        let end_turn = can_pass && end_pressed && (btns.end_turn || !equip_took_key);
-        if end_turn {
-            ff.end_turn = true;
-            outbox.submit(GameAction::PassPriority);
-        }
-
-        // Next Turn (N) — fast-forward through opponent's turn to our next main
-        if can_pass && next_pressed {
-            ff.arm_next_turn(cv.turn, cv.step);
-            outbox.submit(GameAction::PassPriority);
-        }
-
+        // End Turn and Next Turn: `auto_advance::press_turn_buttons`.
     }
 }
 
@@ -1416,6 +1295,34 @@ fn build_pending_cast(
             card_id, target, additional_targets: vec![], mode, x_value: None,
         },
     }
+}
+
+/// Who "Attack All" sends: everyone the server lets attack. Going by keywords
+/// here put a creature under a "can't attack" effect in the batch, and the
+/// engine turned the whole batch down. A [`combat_chooser`] declaring for the
+/// active player isn't sent that list, so there keywords have to do.
+///
+/// [`combat_chooser`]: crabomination::net::ClientView::combat_chooser
+pub(crate) fn attack_all(cv: &crabomination::net::ClientView) -> impl Iterator<Item = CardId> + '_ {
+    use crabomination::card::Keyword;
+    let own = cv.active_player == cv.your_seat;
+    // Attacks are declared once a combat (CR 508.1): with them in, the rest
+    // of the step is an ordinary window.
+    let declared = cv.battlefield.iter().any(|c| c.attacking);
+    cv.battlefield
+        .iter()
+        .filter(move |c| {
+            if own {
+                return cv.legal_attackers.contains(&c.id);
+            }
+            !declared
+                && cv.may_declare_attacker(cv.your_seat, c.controller)
+                && c.is_creature()
+                && !c.tapped
+                && (!c.summoning_sick || c.keywords.contains(&Keyword::Haste))
+                && (!c.keywords.contains(&Keyword::Defender) || c.can_attack_despite_defender)
+        })
+        .map(|c| c.id)
 }
 
 /// The permanent a click on `clicked` taps for mana: `clicked` itself when
@@ -1552,7 +1459,7 @@ fn ability_target_action(
     }
 }
 
-fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate::game::LegalTargets) {
+pub(super) fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate::game::LegalTargets) {
     targeting.active = false;
     targeting.pending_card_id = None;
     targeting.pending_ability_source = None;
@@ -1740,5 +1647,24 @@ mod attack_all_tests {
         duel.clear_sickness(bear);
         let cv = crabomination::server::view::project(&duel, 1);
         assert!(cv.declares_blocks(1) && !cv.declares_blocks(0));
+    }
+
+    /// Attack All goes by the server's list: a creature that "can't attack"
+    /// had the whole batch refused, and a stolen one was left at home.
+    #[test]
+    fn it_sends_who_the_server_lets_attack() {
+        let mut g = crabomination::game::two_player_game();
+        for (seat, card) in [(0, crabomination::catalog::grizzly_bears()), (1, crabomination::catalog::serra_angel())] {
+            g.add_card_to_battlefield(seat, card);
+        }
+        let mut cv = crabomination::server::view::project(&g, 0);
+        cv.active_player = 0;
+        let stolen = cv.battlefield.iter_mut().find(|c| c.owner == 1).unwrap();
+        stolen.controller = 0;
+        let stolen = stolen.id;
+        cv.legal_attackers = vec![stolen];
+        assert_eq!(attack_all(&cv).collect::<Vec<_>>(), [stolen]);
+        cv.legal_attackers.clear();
+        assert_eq!(attack_all(&cv).count(), 0);
     }
 }

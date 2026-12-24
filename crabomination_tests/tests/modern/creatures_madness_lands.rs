@@ -376,7 +376,7 @@ fn crop_rotation_sacrifices_land_and_searches_for_one() {
 #[test]
 fn crop_rotation_ui_player_picks_which_land_to_sacrifice() {
     let mut g = two_player_game();
-    // A human seat sets both, as `run_match_inner` does. The CR 601.2b
+    // A human seat sets both, as `run_match_with` does. The CR 601.2b
     // additional-cost prompt is gated on `manual_mana`, not `wants_ui`:
     // bot seats set `wants_ui` to get their decisions surfaced, and
     // prompting them for a *cost* livelocked games.

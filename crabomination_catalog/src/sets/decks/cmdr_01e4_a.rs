@@ -6154,32 +6154,25 @@ pub fn aggressive_instinct() -> CardDefinition {
 /// Graceful Takedown — {1}{G} sorcery. Any number of target enchanted
 /// creatures you control and up to one other target creature you control each
 /// deal damage equal to their power to target creature you don't control.
-/// (Every enchanted creature you control deals its damage untargeted —
-/// INCOMPLETE_CARDS.)
+/// (Slot 1 takes any creature of yours, the later ones enchanted ones: the same
+/// sets of targets, nine at the most.)
 pub fn graceful_takedown() -> CardDefinition {
-    let enchanted = R::Creature.and(R::ControlledByYou).and(R::IsEnchanted);
+    let hit = |slot: u8| {
+        let mut filter = R::Creature.and(R::ControlledByYou);
+        if slot > 1 {
+            filter = filter.and(R::IsEnchanted);
+        }
+        for s in 1..slot {
+            filter = filter.and(R::OtherThanTargetSlot(s));
+        }
+        Effect::DealDamageFrom {
+            source: Selector::TargetFiltered { slot, filter },
+            to: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByYou.negate()) },
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(slot))),
+        }
+    };
     CardDefinition {
-        effect: Effect::OptionalTargets {
-            min: 1,
-            body: Box::new(Effect::Seq(vec![
-                Effect::ForEach {
-                    selector: Selector::EachPermanent(enchanted),
-                    body: Box::new(Effect::DealDamageFrom {
-                        source: Selector::TriggerSource,
-                        to: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByYou.negate()) },
-                        amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                    }),
-                },
-                Effect::DealDamageFrom {
-                    source: Selector::TargetFiltered {
-                        slot: 1,
-                        filter: R::Creature.and(R::ControlledByYou).and(R::IsEnchanted.negate()),
-                    },
-                    to: Selector::Target(0),
-                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(1))),
-                },
-            ])),
-        },
+        effect: Effect::OptionalTargets { min: 1, body: Box::new(Effect::Seq((1..=9).map(hit).collect())) },
         ..spell("Graceful Takedown", cost(&[generic(1), g()]), CardType::Sorcery, Effect::Noop)
     }
 }
@@ -6745,22 +6738,17 @@ pub fn memorial_to_unity() -> CardDefinition {
 }
 
 /// Sacellum Godspeaker — {2}{G} 2/2 Elf Druid. {T}: reveal any number of
-/// creature cards with power 5 or greater from your hand; add {G} for each
-/// (it always reveals them all: the payer reads the amount off the mana)
+/// creature cards with power 5 or greater from your hand; add {G} for each.
 pub fn sacellum_godspeaker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::AddMana {
-                who: PlayerRef::You,
-                pool: ManaPayload::OfColor(
-                    Color::Green,
-                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: Zone::Hand,
-                        filter: R::Creature.and(R::PowerAtLeast(5)),
-                    })),
-                ),
+            effect: Effect::RevealAnyNumberFromHand {
+                filter: R::Creature.and(R::PowerAtLeast(5)),
+                then: Box::new(Effect::AddMana {
+                    who: PlayerRef::You,
+                    pool: ManaPayload::OfColor(Color::Green, Value::CardsRevealedThisEffect),
+                }),
             },
             ..Default::default()
         }],

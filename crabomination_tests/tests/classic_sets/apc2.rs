@@ -514,14 +514,15 @@ fn emblazoned_golem_enters_with_x_counters() {
     let golem = g.add_card_to_hand(0, catalog::emblazoned_golem());
     mana(&mut g, 0);
     g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::CastSpellKicked {
-        card_id: golem,
-        target: None,
-        additional_targets: vec![],
-        mode: None,
-        x_value: Some(3),
-    })
-    .expect("cast");
+    // "No more than one mana of each color": one option a color, colorless pays none of them.
+    let kick = |kickers| GameAction::CastSpellKickers {
+        card_id: golem, kickers, target: None, additional_targets: vec![], mode: None, x_value: None,
+    };
+    let mut poor = g.clone();
+    poor.players[0].mana_pool.empty();
+    poor.players[0].mana_pool.add_colorless(9);
+    assert!(poor.perform_action(kick(vec![0])).is_err(), "colorless mana");
+    g.perform_action(kick(vec![0, 2, 4, 4])).expect("cast");
     drain_stack(&mut g);
     assert_eq!(power_of(&g, golem), 4);
 }

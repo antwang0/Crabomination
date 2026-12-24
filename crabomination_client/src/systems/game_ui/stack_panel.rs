@@ -14,27 +14,9 @@ pub(super) fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) 
         Target::Player(s) => {
             if *s == cv.your_seat { "you".into() } else { player_name(cv, *s) }
         }
-        Target::Permanent(id) => cv
-            .battlefield
-            .iter()
-            .find(|p| p.id == *id)
-            .map(|p| p.name.clone())
-            .or_else(|| {
-                cv.stack.iter().find_map(|item| match item {
-                    StackItemView::Known(k) if k.source == *id => Some(k.name.clone()),
-                    _ => None,
-                })
-            })
-            // A graveyard (e.g. Goryo's Vengeance).
-            .or_else(|| cv.players.iter().flat_map(|p| &p.graveyard).find(|g| g.id == *id).map(|g| g.name.clone()))
-            .or_else(|| cv.exile.iter().find(|c| c.id == *id).map(|c| c.name.clone()))
-            .or_else(|| {
-                cv.players.iter().flat_map(|p| &p.hand).find_map(|c| match c {
-                    crabomination::net::HandCardView::Known(k) if k.id == *id => Some(k.name.clone()),
-                    _ => None,
-                })
-            })
-            .unwrap_or_else(|| "a hidden card".into()),
+        // A permanent, a spell on the stack (Counterspell), or a card in a
+        // graveyard (Goryo's Vengeance) or exile.
+        Target::Permanent(id) => cv.name_of(*id).unwrap_or_else(|| "a card you can't see".into()),
     }
 }
 
@@ -123,7 +105,7 @@ pub fn update_stack_panel(
         p.spawn((
             Text::new(header),
             tf(12.0),
-            TextColor(theme::TEXT_BODY),
+            TextColor(theme::text_body()),
         ));
         // Divider
         p.spawn(Node {
@@ -176,7 +158,7 @@ pub fn update_stack_panel(
                     }
                     StackItemView::Hidden { controller, .. } => (
                         "?",
-                        theme::TEXT_MUTED,
+                        theme::text_muted(),
                         "Hidden card".to_string(),
                         *controller,
                         String::new(),
@@ -187,7 +169,7 @@ pub fn update_stack_panel(
             let mine = ctrl_seat == cv.your_seat;
             let ctrl_str =
                 if mine { "You".to_string() } else { player_name(cv, ctrl_seat) };
-            let edge = if mine { theme::ACCENT_GREEN } else { theme::ACCENT_ORANGE };
+            let edge = if mine { theme::accent_green() } else { theme::ACCENT_ORANGE };
             let name_color = if is_trigger { theme::ACCENT_BLUE } else { theme::TEXT_PRIMARY };
             // The rows carry no art: the 3-D stack lane beside the panel
             // shows the cards, and a row's hover opens the full one.
@@ -271,7 +253,7 @@ pub fn update_stack_panel(
                             .with_children(|badge| {
                                 badge.spawn((
                                     Text::new(format!("{}  {kind_str}", offset + 1)),
-                                    tf(if is_top { 11.0 } else { 9.0 }),
+                                    tf(if is_top { 12.0 } else { 11.0 }),
                                     TextColor(kind_color),
                                 ));
                             });
@@ -292,8 +274,8 @@ pub fn update_stack_panel(
                     };
                     col.spawn((
                         Text::new(sub),
-                        tf(if is_top { 11.0 } else { 10.0 }),
-                        TextColor(if is_top { theme::ACCENT_GOLD } else { theme::TEXT_SECONDARY }),
+                        tf(12.0),
+                        TextColor(if is_top { theme::ACCENT_GOLD } else { theme::text_secondary() }),
                     ));
                 });
             });
@@ -303,8 +285,8 @@ pub fn update_stack_panel(
         if older > 0 {
             p.spawn((
                 Text::new(format!("+ {older} older (in the pile beside)")),
-                tf(11.0),
-                TextColor(theme::TEXT_MUTED),
+                tf(12.0),
+                TextColor(theme::text_muted()),
             ));
         }
     });

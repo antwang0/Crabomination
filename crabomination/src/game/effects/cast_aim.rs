@@ -330,7 +330,7 @@ impl GameState {
     }
 
     /// CR 601.2d — a divided amount known now, and a paid X, cap the slots.
-    fn past_cap(&self, group: &Effect, slot: usize, x: u32, spell: CardId, player: usize) -> bool {
+    pub(crate) fn past_cap(&self, group: &Effect, slot: usize, x: u32, spell: CardId, player: usize) -> bool {
         group.slot_past_x_cap(slot as u8, x)
             || group.divided_total().is_some_and(|v| {
                 let ctx = crate::game::EffectContext::for_ability(spell, player, None);

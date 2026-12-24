@@ -314,9 +314,10 @@ pub const FRA_SHEET: &[(&str, Rarity)] = &[
 ];
 
 /// Which set a sealed pool opens. See the module docs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum SealedSet {
     /// Secrets of Strixhaven — the default, and every recorded reference's.
+    #[default]
     Sos,
     /// Reality Fracture.
     Fra,

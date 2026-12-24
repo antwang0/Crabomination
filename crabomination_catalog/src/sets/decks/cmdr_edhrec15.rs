@@ -1900,7 +1900,7 @@ pub fn lo_and_li_royal_advisors() -> CardDefinition {
             TriggeredAbility { event: EventSpec::new(EventKind::CardDiscarded, EventScope::OpponentControl), effect: grow() },
             // "mills one or more cards" — once per mill, not per card.
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Milled, EventScope::OpponentControl).once_per_batch(),
+                event: EventSpec::new(EventKind::Milled, EventScope::OpponentControl).once_per_batch_per_player(),
                 effect: grow(),
             },
         ],

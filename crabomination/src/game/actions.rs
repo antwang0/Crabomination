@@ -1039,6 +1039,10 @@ pub fn effect_could_add_mana(e: &Effect) -> bool {
         }
         // A declared target slot around the mana (Witch Engine's "target opponent").
         Effect::ApplyToTargets { effect, .. } => effect_could_add_mana(effect),
+        // Metalworker's reveal; Yurlok's "each player adds".
+        Effect::RevealAnyNumberFromHand { then: body, .. } | Effect::EachPlayerDoes { body, .. } => {
+            effect_could_add_mana(body)
+        }
         _ => false,
     }
 }
@@ -1378,7 +1382,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
     // So is a graveyard-exile cost: whether it can be paid is the graveyard's
     // business (`exile_other_cost_unpayable`).
     if def.activated_abilities.iter().any(|a| {
-        (a.condition.is_some() || a.exile_other_filter.is_some() || crate::game::mana_shape::is_x_sized_mana_ability(a))
+        (a.condition.is_some() || a.exile_other_filter.is_some() || a.forage_cost || crate::game::mana_shape::is_x_sized_mana_ability(a))
             && is_mana_ability(&a.effect)
     }) {
         return None;
@@ -1388,12 +1392,8 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
     // states neither, so a memoized row claimed no colour and the pip loops
     // never tapped it (a white-set Room of Refuge left {2}{W} unpayable,
     // 2026-11-23 FRA audit). The live walk reads both.
-    if def.activated_abilities.iter().any(|a| {
-        matches!(
-            a.effect,
-            Effect::AddMana { pool: ManaPayload::ChosenColorOfSource | ManaPayload::AnyColorOfSource, .. }
-        )
-    }) {
+    // Bloom Tender and Mox Amber the board's.
+    if def.activated_abilities.iter().any(|a| crate::game::mana_shape::palette_is_live(&a.effect)) {
         return None;
     }
     let mut first: Option<(usize, &crate::effect::ActivatedAbility)> = None;
@@ -1467,6 +1467,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::ExileOtherDyingCreaturesWithThis
             | SE::DiesToLibraryTopInstead { .. }
             | SE::DiesToOwnersHandInstead { .. }
+            | SE::SelfDiesToHandLocked
             | SE::DiesToExileInstead { .. }
             | SE::ExileCardsBoundForGraveyard { .. }
             | SE::EnchantedPlayersGraveyardCardsGoToLibraryBottom
@@ -1500,7 +1501,8 @@ fn available_mana_bits(def: &crate::card::CardDefinition) -> u64 {
     let mut best = 0u32;
     for a in &def.activated_abilities {
         if !is_countable_mana_ability(a) {
-            if !effect_produced_colors(&a.effect).is_empty() {
+            // Coloured, or one a pod's walk weighs (a Signet, a Treasure, a Spawn).
+            if is_mana_ability(&a.effect) || !effect_produced_colors(&a.effect).is_empty() {
                 return 0;
             }
             continue;
@@ -3756,10 +3758,9 @@ fn static_trigger_extra_fires(
     }) {
         return 0;
     }
-    // A source off the battlefield counts against the
-    // `DoubleControllerTriggersMatching` filters only: a permanent that has
-    // just left, by last known information (CR 603.10a), and a spell its
-    // controller cast where the doubler says "spell" (Echoes of Eternity).
+    // A source off the battlefield: a permanent that has just left, by last
+    // known information (CR 603.10a), or a spell its controller cast where the
+    // doubler says "spell" (Echoes of Eternity).
     if state.battlefield_find(source).is_none() {
         let cast_by_controller = state.stack.iter().any(|si| {
             matches!(si, crate::game::types::StackItem::Spell { card, caster, .. }
@@ -3779,21 +3780,14 @@ fn static_trigger_extra_fires(
             .flat_map(|c| {
                 c.definition.static_abilities.iter().filter_map(move |sa| state.active_static(&sa.effect, c).map(|e| (c.id, e)))
             })
-            .filter(|(id, effect)| match effect {
-                StaticEffect::DoubleControllerTriggersMatching { filter, include_spells } => match lki {
-                    Some(snapshot) if !cast_by_controller => {
-                        state.evaluate_requirement_on_card(filter, snapshot, controller)
-                    }
-                    _ => {
-                        *include_spells
-                            && state.evaluate_requirement_static(
-                                filter,
-                                &Target::Permanent(source),
-                                controller,
-                                Some(*id),
-                            )
-                    }
-                },
+            .filter(|(id, effect)| match (effect, lki) {
+                (_, Some(snapshot)) if !cast_by_controller => {
+                    state.doubles_triggers_of_card(effect, *id, snapshot, controller)
+                }
+                (StaticEffect::DoubleControllerTriggersMatching { filter, include_spells }, _) => {
+                    *include_spells
+                        && state.evaluate_requirement_static(filter, &Target::Permanent(source), controller, Some(*id))
+                }
                 _ => false,
             })
             .count();
@@ -5329,7 +5323,9 @@ pub(crate) fn effect_produced_colors(effect: &Effect) -> crate::mana::ColorSet {
         // The two recursive arms are this function's only `call` sites and
         // they fire on 20 % of asks; out of line the other 80 % pay no frame.
         // See `(-136)`.
-        Effect::Seq(_) | Effect::If { .. } => effect_produced_colors_nested(effect),
+        Effect::Seq(_) | Effect::If { .. } | Effect::RevealAnyNumberFromHand { .. } | Effect::EachPlayerDoes { .. } => {
+            effect_produced_colors_nested(effect)
+        }
         _ => ColorSet::empty(),
     }
 }
@@ -5357,8 +5353,8 @@ pub(crate) fn payload_produced_colors(pool: &ManaPayload) -> crate::mana::ColorS
         | ManaPayload::AnyColorAGateYouControlCouldProduce
         | ManaPayload::AnyTypeALandYouControlCouldProduce(_)
         | ManaPayload::AnyTypeAGateYouControlCouldProduce => ColorSet::all(),
-        // Color set depends on live board state — not auto-tapped. (The
-        // source table reads `AnyColorOfSource` off its source instead.)
+        // Color set depends on live board state: the source table asks
+        // `GameState::live_palette`.
         ManaPayload::AnyColorAmongLegendaries
         | ManaPayload::AnyColorAmongLegendaryCreatureCardsInYourGraveyard
         | ManaPayload::AnyColorAmongCardsInYourGraveyard
@@ -5417,6 +5413,9 @@ fn effect_produced_colors_nested(effect: &Effect) -> crate::mana::ColorSet {
             .fold(ColorSet::empty(), |acc, s| acc.union(effect_produced_colors(s))),
         Effect::If { then, else_, .. } => {
             effect_produced_colors(then).union(effect_produced_colors(else_))
+        }
+        Effect::RevealAnyNumberFromHand { then: body, .. } | Effect::EachPlayerDoes { body, .. } => {
+            effect_produced_colors(body)
         }
         _ => ColorSet::empty(),
     }
@@ -6446,7 +6445,7 @@ impl GameState {
             // reanimated or blinked creature's ETB, a land drop's). Probing
             // Telepathy copiers keep the direct push, which they ride on.
             if multiplier > 0
-                && self.trigger_asks_targets(controller, view)
+                && (self.trigger_asks_targets(controller, view) || multiplier > 1 && view.requires_target())
                 && entering_trigger_copiers(self, controller, card_id).is_empty()
             {
                 for _ in 0..multiplier {
@@ -9208,7 +9207,7 @@ impl GameState {
                     .collect()
             })
             .unwrap_or_default();
-        for effect in unlock_triggers {
+        for effect in self.repeat_fires(unlock_triggers, |_| (controller, card_id)) {
             // CR 603.3d — a prompting controller names the targets.
             if self.trigger_asks_targets(controller, &effect) {
                 let mode = self.pick_trigger_mode(&effect, card_id, controller);
@@ -11334,8 +11333,16 @@ impl GameState {
         } else {
             let beside = self.granted_offspring_beside_own(p, &card.definition).is_some();
             let sticker = self.granted_sticker_kicker(p, &card.definition).is_some();
+            // CR 702.33b — each is paid at most once.
+            let mut seen = 0u64;
             std::mem::take(&mut self.cast_kicker_options)
                 .into_iter()
+                .filter(|i| {
+                    let bit = 1u64 << (*i % 64);
+                    let first = seen & bit == 0;
+                    seen |= bit;
+                    first
+                })
                 .filter(|i| {
                     (*i as usize) < card.definition.kicker_options.len()
                         || (beside && *i == crate::card::GRANTED_OFFSPRING_OPTION)
@@ -14236,7 +14243,7 @@ impl GameState {
                 _ => continue,
             };
 
-            for ward_cost in ward_costs {
+            for ward_cost in self.repeat_fires(ward_costs, |_| (ward_controller, perm_id)) {
                 let effect = Effect::CounterUnless {
                     what: Selector::Target(0),
                     cost: ward_cost,
@@ -14271,7 +14278,7 @@ impl GameState {
                 }
             }
         }
-        for (source, cost) in wards {
+        for (source, cost) in self.repeat_fires(wards, |w| (pl, w.0)) {
             self.push_stack(
                 TriggerPush::new(source, pl, Effect::CounterUnless { what: Selector::Target(0), cost })
                     .target(Some(Target::Permanent(target_for_trigger)))
@@ -14636,7 +14643,7 @@ impl GameState {
                 // Total: a slot count past `u8` is past every printed cap
                 // (an unbounded slot run once overflowed here).
                 let slot = u8::try_from(1 + additional_targets.len()).ok()?;
-                if card.definition.effect.slot_past_x_cap(slot, x_value.unwrap_or(0)) {
+                if self.past_cap(&card.definition.effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
                     return None;
                 }
                 card.definition
@@ -17658,7 +17665,7 @@ impl GameState {
     /// (Worms of the Earth).
     pub(crate) fn lands_cant_enter_the_battlefield(&self) -> bool {
         use crate::effect::StaticEffect;
-        self.battlefield.iter().any(|c| {
+        self.settled_permanents().any(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::LandsCantEnterTheBattlefield))
@@ -18962,7 +18969,7 @@ impl GameState {
             } else {
                 0
             };
-            let fires = 1 + ally_trigger_extra_fires(self, listener_controller, source) + veyran;
+            let fires = self.trigger_fires(listener_controller, source) + veyran;
             // "Whenever you cast a spell with {X} …" reads that spell's X
             // (Zaxara, Geometer's Arthropod) — it's still on the stack.
             let spell_x = self
@@ -18973,8 +18980,9 @@ impl GameState {
                     _ => None,
                 })
                 .unwrap_or(0);
-            // CR 603.3d — a prompting listener names the targets.
-            if self.trigger_asks_targets(listener_controller, view) {
+            // CR 603.3d — a prompting listener names the targets; the queue picks
+            // anew for each additional time it triggers.
+            if self.trigger_asks_targets(listener_controller, view) || fires > 1 && view.requires_target() {
                 for _ in 0..fires {
                     self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
                         source,
@@ -19762,6 +19770,7 @@ impl GameState {
                 Effect::AddMana { .. } | Effect::Noop => false,
                 Effect::Seq(v) => v.iter().any(rider),
                 Effect::If { then, else_, .. } => rider(then) || rider(else_),
+                Effect::RevealAnyNumberFromHand { then, .. } => rider(then),
                 _ => true,
             }
         }
@@ -19851,7 +19860,7 @@ impl GameState {
             for (idx, a) in c.definition.activated_abilities.iter().enumerate() {
                 let costs_mana = !a.mana_cost.symbols.is_empty();
                 let countable = if costs_mana {
-                    matches!(a.effect, Effect::AddMana { .. })
+                    matches!(crate::game::mana_shape::mana_body(&a.effect), Effect::AddMana { .. })
                         && crate::game::mana_shape::is_countable_mana_ability(
                             &crate::effect::ActivatedAbility {
                                 mana_cost: crate::mana::ManaCost::default(),
@@ -19864,7 +19873,7 @@ impl GameState {
                 if !countable {
                     continue;
                 }
-                let Effect::AddMana { pool, .. } = &a.effect else { continue };
+                let Effect::AddMana { pool, .. } = crate::game::mana_shape::mana_body(&a.effect) else { continue };
                 let (inner, allowed) = match pool {
                     // `NotGeneric` funds colored pips of any payment.
                     ManaPayload::Restricted(inner, r) if !r.is_rider() => {
@@ -20566,7 +20575,8 @@ impl GameState {
                 // abilities produce nothing.
                 let sick = c.summoning_sick && self.tap_ability_summoning_sick(c, player);
                 abilities.iter().any(|(_, a)| {
-                    !(sick && (a.tap_cost || a.untap_self_cost)) && effect_produces_color(&a.effect, color)
+                    !(sick && (a.tap_cost || a.untap_self_cost))
+                        && self.live_palette(c, &a.effect).unwrap_or_else(|| effect_produced_colors(&a.effect)).contains(color)
                 })
             })
             .count() as u32
@@ -20646,13 +20656,14 @@ impl GameState {
     /// "Sacrifice a creature: Add one mana" is held back with the one-shots:
     /// ranked with the lands, an altar played before them ate the board to pay
     /// {2}. Tapping a helper (Jaspera Sentinel) waits like a point of life.
-    fn mana_source_cost_rank(a: &crate::effect::ActivatedAbility) -> u8 {
+    pub(super) fn mana_source_cost_rank(a: &crate::effect::ActivatedAbility) -> u8 {
         if a.sac_cost
             || a.exile_self_cost
             || a.discard_cost.is_some()
             || a.sac_other_filter.is_some()
             || a.exile_permanent_cost.is_some()
             || a.return_permanent_cost.is_some()
+            || a.forage_cost
         {
             2
         } else if a.life_cost > 0 || a.energy_cost > 0 || taps_helpers(a) {
@@ -20775,7 +20786,7 @@ impl GameState {
             // (Rubble Rouser with an empty graveyard): listed, the pip loop
             // picked it, its activation failed and the payment gave up with
             // Islands untapped (2026-11-14).
-            abilities.retain(|(_, a)| !self.exile_other_cost_unpayable(c.id, a, player));
+            abilities.retain(|(_, a)| !self.exile_other_cost_unpayable(c.id, a, player) && (!a.forage_cost || self.can_forage(player)));
             // CR 119.4b / 701.21 — a self-sacrifice source Yasharn / Angel of Jubilation (or an
             // unsacrificeable permanent) forbids: activation refuses it, so castability can't count it.
             abilities.retain(|(_, a)| !a.sac_cost || self.sacrificeable_for_cost(c));
@@ -20827,14 +20838,8 @@ impl GameState {
                     }
                 }
                 let amount = crate::game::mana_shape::mana_ability_output(&a.effect).0;
-                let produced = if matches!(a.effect, Effect::AddMana { pool: ManaPayload::AnyColorOfSource, .. }) {
-                    self.computed_permanent(c.id).map_or(crate::mana::ColorSet::empty(), |cp| cp.colors)
-                } else if matches!(a.effect, Effect::AddMana { pool: ManaPayload::ChosenColorOfSource, .. }) {
-                    // "Add one mana of the chosen color" (`mana_summary_of`'s note).
-                    c.chosen_color.map_or(crate::mana::ColorSet::empty(), crate::mana::ColorSet::single)
-                } else {
-                    effect_produced_colors(&a.effect)
-                };
+                let produced =
+                    self.live_palette(c, &a.effect).unwrap_or_else(|| effect_produced_colors(&a.effect));
                 for col in produced.iter() {
                     let k = color_index(col);
                     if !colors.contains(col) {
@@ -20916,6 +20921,20 @@ impl GameState {
     }
 
 
+    /// Narrow `s` to its abilities without a mana cost, `false` with none. A filter
+    /// source paying for a filter source stops there: each retried the whole rest of
+    /// the board, factorial in its Signets.
+    fn taps_for_free(&self, s: &mut ManaSourceInfo) -> bool {
+        let Some(c) = self.source_card(s) else { return false };
+        let free = |i: usize| c.definition.activated_abilities.get(i).is_some_and(|a| a.mana_cost.symbols.is_empty());
+        let mut colors = crate::mana::ColorSet::empty();
+        for col in s.colors.iter().filter(|col| free(s.color_idx[color_index(*col)])) {
+            colors.insert(col);
+        }
+        s.colors = colors;
+        free(s.first_idx) && self.mana_source_tax(s.id) == 0
+    }
+
     /// `activate_ability_into` for a mana source the auto-tapper picked. A
     /// source whose ability costs mana (or is granted, so unread here) is
     /// marked as paying (`mana_sources_paying`) so its own cost's auto-tap
@@ -20951,7 +20970,8 @@ impl GameState {
         let costly = self
             .battlefield_find(id)
             .and_then(|c| c.definition.activated_abilities.get(idx))
-            .is_none_or(|a| !a.mana_cost.symbols.is_empty());
+            .is_none_or(|a| !a.mana_cost.symbols.is_empty())
+            || self.mana_source_tax(id) > 0;
         if !costly {
             return self.activate_ability_into(id, idx, None, Vec::new(), x_value, None, events);
         }
@@ -21063,6 +21083,11 @@ impl GameState {
         // generic pip, but from a snow source while the pool's snow mana
         // falls short.
         let mut snow_pips: u32 = 0;
+        let mut colorless_short: u32 = 0;
+        // {C/W} pips the pool doesn't cover.
+        let mut colorless_or: SmallVec<[ManaColor; 5]> = SmallVec::new();
+        // A duel's bots can't pay a {C} pip until their nets retrain.
+        let weighs = self.weighs_mana_sources(player);
 
         for sym in &cost.symbols {
             match sym {
@@ -21099,15 +21124,21 @@ impl GameState {
                         avail_colorless -= 1;
                     } else {
                         let have = &mut avail[color_index(*c)];
-                        if *have > 0 { *have -= 1; } else { generic += 1; }
+                        if *have > 0 {
+                            *have -= 1;
+                        } else if weighs {
+                            colorless_or.push(*c);
+                        } else {
+                            generic += 1;
+                        }
                     }
                 }
                 ManaSymbol::Generic(n) => generic += n,
                 ManaSymbol::Colorless(n) => {
-                    // {C} must be paid from the colorless bucket.
+                    // {C} must be paid from the colorless bucket; what it lacks
+                    // is tapped for below.
+                    colorless_short += n.saturating_sub(avail_colorless);
                     avail_colorless = avail_colorless.saturating_sub(*n);
-                    // If colorless bucket can't cover it fully, we'd need to tap a colorless
-                    // source — skip that complexity for now (generic fallback handles it).
                 }
                 ManaSymbol::Snow => {
                     generic += 1;
@@ -21173,7 +21204,10 @@ impl GameState {
         // Nothing to tap: the loops below are no-ops, so return before
         // building the source table (a layer pass per untapped permanent,
         // which callers whose pool covers the cost were paying for).
-        if still_need_colors.is_empty() && generic_to_tap == 0 {
+        if !weighs {
+            colorless_short = 0;
+        }
+        if still_need_colors.is_empty() && generic_to_tap == 0 && colorless_short == 0 && colorless_or.is_empty() {
             crate::game::pay_census::record_tap(1, 1);
             return events;
         }
@@ -21202,6 +21236,9 @@ impl GameState {
         }
         if !self.mana_sources_paying.is_empty() {
             sources.0.retain(|s| !self.mana_sources_paying.contains(&s.id));
+            if weighs && self.mana_sources_paying.len() >= 2 {
+                sources.0.retain_mut(|s| self.taps_for_free(s));
+            }
         }
 
         // Converge (`diverse`): colors already certain to be spent — the
@@ -21226,7 +21263,36 @@ impl GameState {
         // `AnyOneColor` source (Black Lotus, Birds of Paradise) asks the
         // `Decider` for its colour, so swap in a `OneColorDecider` answering
         // `color` (the default `AutoDecider` would always pick White).
-        for color in still_need_colors {
+        let start = if weighs { self.spendable_mana(player) } else { Default::default() };
+        // CR 107.4e — a {C/W} pip takes colorless while some is to spare, else its colour.
+        if !colorless_or.is_empty() {
+            let spare: u32 = sources
+                .iter()
+                .filter_map(|s| self.source_card(s))
+                .filter_map(|c| self.colorless_tap(c).map(|i| self.tap_yield(c, i, None)))
+                .sum();
+            // Colorless goes to the colours fewest sources make.
+            colorless_or.sort_by_cached_key(|c| std::cmp::Reverse(self.untapped_producers_of(player, *c)));
+            let by_color = colorless_or.len().saturating_sub(spare.saturating_sub(colorless_short) as usize);
+            still_need_colors.extend(colorless_or.drain(..by_color));
+            colorless_short += colorless_or.len() as u32;
+        }
+        // CR 107.4c — {C} pips first: fewest sources make them.
+        if colorless_short > 0 {
+            self.tap_for_colorless(player, colorless_short, &sources, &mut events);
+        }
+        let owed_colored = colorless_short + still_need_colors.len() as u32;
+        let mut pips_met = [0u32; 5];
+        for (pip, color) in still_need_colors.into_iter().enumerate() {
+            // A source tapped for an earlier pip made this one too.
+            if weighs {
+                let k = color_index(color);
+                pips_met[k] += 1;
+                if self.spendable_mana(player).0[k].saturating_sub(start.0[k]) >= pips_met[k] {
+                    continue;
+                }
+            }
+            let owed = (owed_colored - colorless_short + generic_to_tap).saturating_sub(pip as u32);
             // Hybrid-resolved pips aren't `Colored` symbols in the cost,
             // so their color joins the covered set here.
             if diverse {
@@ -21247,11 +21313,23 @@ impl GameState {
                     let costly = self
                         .source_card(s)
                         .and_then(|c| c.definition.activated_abilities.get(idx))
-                        .is_some_and(|a| !a.mana_cost.symbols.is_empty());
-                    Some((costly, s.rank, breadth, s.id, idx))
+                        .is_some_and(|a| !a.mana_cost.symbols.is_empty())
+                        || weighs && self.mana_source_tax(s.id) > 0;
+                    // What it makes past what is owed, and never a dry one (a
+                    // Cradle with no creatures).
+                    let waste = if weighs {
+                        let makes = self.source_card(s).map_or(0, |c| self.tap_yield(c, idx, Some(color)));
+                        if makes == 0 {
+                            return None;
+                        }
+                        (makes.saturating_sub(owed), std::cmp::Reverse(makes.min(owed)))
+                    } else {
+                        (0, std::cmp::Reverse(0))
+                    };
+                    Some((costly, s.rank, breadth, waste, s.id, idx))
                 })
-                .min_by_key(|&(costly, rank, breadth, ..)| (costly, rank, breadth))
-                .map(|(_, _, _, id, idx)| (id, idx));
+                .min_by_key(|&(costly, rank, breadth, waste, ..)| (costly, rank, breadth, waste))
+                .map(|(_, _, _, _, id, idx)| (id, idx));
             if let Some((id, idx)) = source {
                 let mut b = scripted_slot
                     .take()
@@ -21277,6 +21355,15 @@ impl GameState {
                 crate::game::pay_census::record_tap(3, 1);
                 scripted_slot = Some(std::mem::replace(&mut self.decider, prev_decider));
                 self.players[player].wants_ui = prev_wants_ui;
+            }
+        }
+
+        // A coloured pip nothing can make: the payment fails whatever else is tapped.
+        if weighs && !sources.iter().any(|s| s.x_idx.is_some()) {
+            let made = self.spendable_mana(player).0;
+            if (0..5).any(|k| made[k].saturating_sub(start.0[k]) < pips_met[k]) {
+                decider_pool::park(scripted_slot.take());
+                return events;
             }
         }
 
@@ -21341,7 +21428,21 @@ impl GameState {
             SmallVec::new()
         };
         let hand_need = if castable_only { crate::mana::ColorSet::empty() } else { hand_need };
-        for _ in 0..generic_to_tap {
+        let mut dead: SmallVec<[CardId; 4]> = SmallVec::new();
+        // One that nets less than its pip (a Signet) leaves more taps to make.
+        let tries = if weighs && !diverse && generic_to_tap > 0 { sources.len() as u32 } else { generic_to_tap };
+        for _ in 0..tries {
+            // What the taps so far leave owed: a Sol Ring pays two.
+            let left = if weighs && !diverse {
+                let made = self.spendable_mana(player).1.saturating_sub(start.1);
+                let left = (owed_colored + generic_to_tap).saturating_sub(made);
+                if left == 0 && snow_short == 0 {
+                    break;
+                }
+                left
+            } else {
+                0
+            };
             // Controller, not owner, as in the coloured-pip loop. Under
             // `diverse`, a source that can make a colour not yet spent
             // outranks everything (converge value), and the fresh colour is
@@ -21366,8 +21467,10 @@ impl GameState {
             let source = sources
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| s.x_idx.is_none() && self.source_card(s).is_some_and(|c| !c.tapped))
-                .map(|(i, s)| {
+                .filter(|(_, s)| {
+                    s.x_idx.is_none() && !dead.contains(&s.id) && self.source_card(s).is_some_and(|c| !c.tapped)
+                })
+                .filter_map(|(i, s)| {
                     let keep = if smart { keep_by_idx[i] } else { 0 };
                     let fresh = if diverse && rarest {
                         ManaColor::ALL
@@ -21385,7 +21488,7 @@ impl GameState {
                         Some(c) if rarest => supply[color_index(c)],
                         _ => 0,
                     };
-                    let idx = match fresh {
+                    let mut idx = match fresh {
                         Some(c) => s.color_idx[color_index(c)],
                         None => s.first_idx,
                     };
@@ -21405,10 +21508,24 @@ impl GameState {
                                     j != i && o.colors.intersects(*need) && self.source_card(o).is_some_and(|c| !c.tapped)
                                 })
                         });
-                    (unsnowy, fresh.is_none(), rarity, last_of_needed, s.rank, std::cmp::Reverse(keep), s.id, idx, fresh)
+                    // The most that still fits, else the least past it; a dry
+                    // source never.
+                    let mut name = fresh;
+                    let misfit = if weighs && !diverse {
+                        let others = s.colors.iter().map(|col| (s.color_idx[color_index(col)], col));
+                        let (miss, i, col) = self.generic_tap(self.source_card(s)?, idx, others, left)?;
+                        (idx, name) = (i, col);
+                        miss
+                    } else if weighs && self.source_card(s).is_none_or(|c| self.tap_yield(c, idx, fresh) == 0) {
+                        return None;
+                    } else {
+                        (false, 0, false)
+                    };
+                    let key = (unsnowy, fresh.is_none(), rarity, last_of_needed, s.rank, misfit, std::cmp::Reverse(keep));
+                    Some((key, s.id, idx, name))
                 })
-                .min_by_key(|&(unsnowy, stale, rarity, last, rank, keep, ..)| (unsnowy, stale, rarity, last, rank, keep))
-                .map(|(unsnowy, _, _, _, _, _, id, idx, fresh)| (unsnowy, id, idx, fresh));
+                .min_by_key(|&(key, ..)| key)
+                .map(|(key, id, idx, fresh)| (key.0, id, idx, fresh));
             let Some((unsnowy, id, idx, fresh)) = source else { break };
             if !unsnowy {
                 snow_short = snow_short.saturating_sub(1);
@@ -21418,7 +21535,7 @@ impl GameState {
             if events.is_empty() {
                 events.reserve(16);
             }
-            if let Some(color) = fresh {
+            if let Some(color) = fresh.filter(|_| diverse) {
                 covered[color_index(color)] = true;
             }
             // A prompting seat's any-color source (Command Tower) would
@@ -21451,6 +21568,9 @@ impl GameState {
             };
             if result.is_ok() {
                 crate::game::pay_census::record_tap(3, 1);
+            } else if weighs {
+                // Its own cost couldn't be paid (a Signet alone): try the next.
+                dead.push(id);
             } else {
                 break;
             }
@@ -21471,6 +21591,35 @@ impl GameState {
             self.auto_tap_x_sized_sources(player, cost, &xs, &mut events);
         }
         events
+    }
+
+    /// CR 107.4c — tap sources of {C} until the pool has made `short` more.
+    fn tap_for_colorless(&mut self, player: usize, short: u32, sources: &PooledSources, events: &mut Vec<GameEvent>) {
+        let had = self.players[player].mana_pool.colorless_amount();
+        let mut dead: SmallVec<[CardId; 4]> = SmallVec::new();
+        for _ in 0..sources.len() {
+            let made = self.players[player].mana_pool.colorless_amount().saturating_sub(had);
+            let left = short.saturating_sub(made);
+            if left == 0 {
+                return;
+            }
+            let pick = sources
+                .iter()
+                .filter(|s| !dead.contains(&s.id))
+                .filter_map(|s| {
+                    let c = self.source_card(s).filter(|c| !c.tapped)?;
+                    let idx = self.colorless_tap(c)?;
+                    let a = c.definition.activated_abilities.get(idx)?;
+                    let makes = self.tap_yield(c, idx, None);
+                    let cost = (a.mana_cost.cmc(), Self::mana_source_cost_rank(a), s.colors.len());
+                    (makes > 0).then_some(((cost, makes > left, makes.abs_diff(left)), s.id, idx))
+                })
+                .min_by_key(|&(key, ..)| key);
+            let Some((_, id, idx)) = pick else { return };
+            if self.activate_mana_source_into(id, idx, None, events).is_err() {
+                dead.push(id);
+            }
+        }
     }
 
     /// CR 107.3 / 605.3 — the shortfall pass over X-sized mana sources
@@ -21494,7 +21643,9 @@ impl GameState {
             let Some(card) = self.battlefield_find(id).filter(|c| !c.tapped) else { continue };
             let Some(ab) = card.definition.activated_abilities.get(x_idx).cloned() else { continue };
             let max_x = self.x_sized_mana_capacity(player, id, &ab);
-            if colored == 0 && generic == 1 && plain.is_some() || max_x == 0 {
+            // A storage land's {1} comes out of the pool the X tops up.
+            let own_cost = ab.mana_cost.cmc();
+            if colored == 0 && generic == 1 && plain.is_some() || max_x <= own_cost {
                 if colored == 0 && let Some(i) = plain {
                     let _ = self.activate_mana_source_into(id, i, None, events);
                 }
@@ -21509,14 +21660,14 @@ impl GameState {
             let x = if one_color {
                 let c = top.unwrap_or(ManaColor::White);
                 script.push(crate::decision::DecisionAnswer::Color(c));
-                (need[color_index(c)] + generic).min(max_x)
+                (need[color_index(c)] + generic + own_cost).min(max_x)
             } else {
                 for c in ManaColor::ALL {
                     for _ in 0..need[color_index(c)] {
                         script.push(crate::decision::DecisionAnswer::Color(c));
                     }
                 }
-                (colored + generic).min(max_x)
+                (colored + generic + own_cost).min(max_x)
             };
             let prev = std::mem::replace(&mut self.decider, Box::new(crate::decision::ScriptedDecider::new(script)));
             let prev_wants_ui = self.players[player].wants_ui;
@@ -21538,6 +21689,9 @@ impl GameState {
                 .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
                 .count() as u32
         };
+        if let Some(kind) = ab.remove_counter_x {
+            return self.battlefield_find(id).map_or(0, |c| c.counter_count(kind));
+        }
         match (&ab.sac_other_filter, &ab.tap_n_filter) {
             (Some((f, _)), _) if ab.sac_other_x => count(f, false, ab.sac_other_may_be_source),
             (_, Some((f, _))) if ab.tap_n_x => count(f, true, !ab.tap_cost),
@@ -24416,6 +24570,9 @@ impl GameState {
         {
             return Err(GameError::SelectionRequirementViolated);
         }
+        if ability.forage_cost && !self.can_forage(p) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
 
         // Pre-flight exile-other-from-gy gate: need `count` matching graveyard
         // cards (excluding a graveyard source), or reject before tap/mana are
@@ -25846,20 +26003,8 @@ impl GameState {
         // Skyseer's Chariot — abilities of sources with the named card name
         // cost {N} more. A non-mana ability reads it in `nonmana_activation_tax`
         // below; a mana ability here, behind the mana-static lane.
-        if ability_is_mana
-            && self.board_has_mana_static()
-            && let Some(name) = self.battlefield_find(card_id).map(|c| c.battlefield_name())
-        {
-            let tax: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::NamedSourcesActivationTax { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
+        if ability_is_mana {
+            let tax = self.mana_source_tax(card_id);
             if tax > 0 {
                 effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
             }
@@ -26428,6 +26573,16 @@ impl GameState {
         // committed; the pre-flight gate guaranteed the graveyard can afford it.
         if let Some(amount) = ability.collect_evidence_cost {
             let mut ev = self.collect_evidence_from_graveyard(p, amount);
+            auto_mana_events.append(&mut ev);
+        }
+        // CR 701.61a — the activator picks what the forage takes.
+        if ability.forage_cost {
+            let name = self.find_card_anywhere(card_id).map_or("", |c| c.definition.name);
+            let picks = self.forage_pick_decision(p, CardId(0), name).and_then(|ask| match self.rehearsed_answer(p, &ask)? {
+                crate::decision::DecisionAnswer::Cards(ids) => Some(ids),
+                _ => None,
+            });
+            let mut ev = self.pay_forage_picked(p, picks);
             auto_mana_events.append(&mut ev);
         }
 

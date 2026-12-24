@@ -300,7 +300,8 @@ fn a_clear_any_grant_bit_is_authoritative_for_every_predicate() {
 /// licensing the next one.
 #[test]
 fn every_ability_that_could_add_mana_is_a_mana_ability() {
-    use crabomination::game::actions::{effect_could_add_mana, is_mana_ability_public};
+    use crabomination::effect::Effect;
+    use crabomination::game::actions::is_mana_ability_public;
     /// Mana-adding abilities that legitimately are NOT mana abilities,
     /// because they target (CR 605.1a). Deathrite Shaman exiles target land
     /// card from a graveyard; Priest of Forgotten Gods makes target players
@@ -316,6 +317,9 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Radiant Lotus",
         // Alluring Eyes goads a target creature, then adds {R} (CR 605.1a).
         "Red Death, Shipwrecker",
+        // The third resolution's mana, behind a targeted trample grant.
+        "Soulbright Flamekin",
+        "Soulbright Seeker",
         "Witch Engine",
     ];
 
@@ -330,12 +334,22 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Millikin",
         "Mossfire Egg",
         "Prismari Painter",
+        // Its parley ends in "then each player draws a card".
+        "Selvala, Explorer Returned",
         "Shadowblood Egg",
         "Skycloud Egg",
         "Sungrass Egg",
         "The Warring Triad",
     ];
 
+    /// "Unless any player pays {1}": a payment under way can't stop to ask the
+    /// table, so it keeps the stack (INCOMPLETE_CARDS).
+    const REVIEWED_ASKS_THE_TABLE: &[&str] = &["Rhystic Cave"];
+
+    // Mana anywhere in the tree, not `effect_could_add_mana`: asked itself, a
+    // wrapper it can't see (a `ChooseMode` around two snow taplands' colours,
+    // Metalworker's reveal) read as "adds no mana" and passed (2026-12-24).
+    let adds = |e: &Effect| e.any_nested(&|e| matches!(e, Effect::AddMana { .. }));
     let mut seen: HashSet<&'static str> = HashSet::new();
     let mut bad: Vec<String> = Vec::new();
     let mut hit: HashSet<&'static str> = HashSet::new();
@@ -345,11 +359,12 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
             continue;
         }
         for (i, a) in def.activated_abilities.iter().enumerate() {
-            if !effect_could_add_mana(&a.effect) || is_mana_ability_public(&a.effect) {
+            if !adds(&a.effect) || is_mana_ability_public(&a.effect) {
                 continue;
             }
             if REVIEWED_TARGETING_MANA.contains(&def.name)
                 || REVIEWED_LIBRARY_MANA.contains(&def.name)
+                || REVIEWED_ASKS_THE_TABLE.contains(&def.name)
             {
                 hit.insert(def.name);
                 continue;
@@ -370,6 +385,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     let stale: Vec<&str> = REVIEWED_TARGETING_MANA
         .iter()
         .chain(REVIEWED_LIBRARY_MANA)
+        .chain(REVIEWED_ASKS_THE_TABLE)
         .copied()
         .filter(|n| !hit.contains(n))
         .collect();

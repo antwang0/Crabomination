@@ -19,17 +19,21 @@ pub mod catalog {
 
 mod card_registry;
 pub mod audit;
+pub mod bracket;
 pub mod card_ratings;
 pub mod color_identity;
 
 /// `CopyVec` — a `SmallVec` whose `Clone` is a memcpy; see the module.
 pub use crabomination_base::copyvec;
 pub use crabomination_base::oftenempty;
+pub use crabomination_base::universes_beyond::is_universes_beyond;
 pub mod cow;
 pub mod crossplay;
 pub mod cube;
 pub mod decklist;
+pub mod deck_helper;
 pub mod deck_value;
+pub mod deck_odds;
 pub mod deck_policy;
 pub mod deck_race;
 pub mod decision;
@@ -41,11 +45,13 @@ pub mod format;
 pub mod fra_mode;
 pub mod fxhash;
 pub mod game;
+pub mod invite;
 pub mod net;
 pub mod player;
 pub mod pod;
 pub mod replacement;
 pub mod selfplay;
+pub mod series;
 pub mod server;
 pub mod snapshot;
 pub mod sos_mode;

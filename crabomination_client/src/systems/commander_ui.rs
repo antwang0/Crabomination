@@ -154,6 +154,20 @@ pub struct LethalCommanderThreat {
     pub total: u32,
 }
 
+/// How many more times an attacker deals its damage this combat: twice with
+/// double strike, and in the first-strike step — whose damage the tallies
+/// already count — once more, or not at all for a plain first striker
+/// (CR 510.4). None once combat damage is dealt, when the forecast is gone.
+fn strikes_left(cv: &ClientView, p: &crabomination::net::PermanentView) -> u32 {
+    use crabomination::card::Keyword;
+    let double = p.keywords.contains(&Keyword::DoubleStrike);
+    match cv.step {
+        _ if cv.combat_preview.is_none() => 0,
+        TurnStep::FirstStrikeDamage => (double || !p.keywords.contains(&Keyword::FirstStrike)) as u32,
+        _ => 1 + double as u32,
+    }
+}
+
 /// CR 903.10a — every attacking commander that is (so far) unblocked and
 /// whose power, added to what it has already dealt the player it attacks,
 /// reaches 21. Only attacks on a *player* count: damage to a planeswalker or
@@ -167,7 +181,7 @@ pub fn lethal_commander_threats(cv: &ClientView) -> Vec<LethalCommanderThreat> {
         .collect();
     cv.battlefield
         .iter()
-        .filter(|p| p.attacking && p.power > 0 && !blocked.contains(&p.id))
+        .filter(|p| p.attacking && p.power > 0 && !blocked.contains(&p.id) && strikes_left(cv, p) > 0)
         .filter(|p| commander_owner(cv, p.id).is_some())
         .filter_map(|p| {
             // Commander damage counts against a player hit directly, not a
@@ -182,11 +196,7 @@ pub fn lethal_commander_threats(cv: &ClientView) -> Vec<LethalCommanderThreat> {
                 .find(|e| entry_is_from(e, p.id, &p.name))
                 .map(|e| e.amount)
                 .unwrap_or(0);
-            let total = already + p.power as u32 * hits_to_come(cv.step, &p.keywords);
-            // Nothing more to come: the tally says what it did.
-            if total == already {
-                return None;
-            }
+            let total = already + p.power as u32 * strikes_left(cv, p);
             (total >= COMMANDER_DAMAGE_LETHAL).then(|| LethalCommanderThreat {
                 attacker: p.id,
                 attacker_name: p.name.clone(),
@@ -195,19 +205,6 @@ pub fn lethal_commander_threats(cv: &ClientView) -> Vec<LethalCommanderThreat> {
             })
         })
         .collect()
-}
-
-/// How many of this combat's two damage steps an attacker with `keywords`
-/// still has ahead of it at `step`. In the window after first-strike damage a
-/// first striker is done — its hit is in the tally already — and a double
-/// striker has one left of its two (CR 510.4).
-fn hits_to_come(step: TurnStep, keywords: &[crabomination::card::Keyword]) -> u32 {
-    use crabomination::card::Keyword as K;
-    let double = keywords.contains(&K::DoubleStrike);
-    match step {
-        TurnStep::FirstStrikeDamage => (double || !keywords.contains(&K::FirstStrike)) as u32,
-        _ => 1 + double as u32,
-    }
 }
 
 /// Identity of one HUD commander-damage chip's source: id when the view
@@ -638,7 +635,7 @@ fn mix(a: Color, b: Color, t: f32) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crabomination::card::{CardDefinition, CardType, Supertype};
+    use crabomination::card::{CardDefinition, CardType, Keyword, Supertype};
     use crabomination::format::Format;
     use crabomination::game::{Attack, AttackTarget, GameState, game_with_format};
     use crabomination::mana::{Color as ManaColor, cost, g, generic};
@@ -738,6 +735,15 @@ mod tests {
 
         // 17 + 3 = 20 → not yet.
         st.commander_damage.insert((2, id), 17);
+        assert!(lethal_commander_threats(&project(&st, 2)).is_empty());
+
+        // CR 510.4 — first-strike damage already dealt is in the tally, not
+        // still to come.
+        st.commander_damage.insert((2, id), 18);
+        let def = st.battlefield_find_mut(id).unwrap().definition_mut();
+        std::sync::Arc::make_mut(def).keywords = vec![Keyword::FirstStrike];
+        assert_eq!(lethal_commander_threats(&project(&st, 2)).len(), 1);
+        st.step = TurnStep::FirstStrikeDamage;
         assert!(lethal_commander_threats(&project(&st, 2)).is_empty());
 
         // A fresh 21-power commander is lethal on its own.

@@ -447,7 +447,7 @@ fn req_short(req: &crabomination::card::SelectionRequirement) -> Option<String> 
     use crabomination::card::SelectionRequirement as R;
     Some(match req {
         R::HasKeyword(k) => keyword_tag(k)?.to_string(),
-        R::HasCreatureType(t) => format!("{t:?}"),
+        R::HasCreatureType(t) => t.label(),
         R::HasColor(c) => format!("{c:?}"),
         R::Artifact => "Art".to_string(),
         R::Enchantment => "Ench".to_string(),
@@ -501,7 +501,7 @@ fn keyword_value_suffix(kw: &Keyword) -> Option<String> {
     // Protection from a creature type names the type ("ProCT·Coyote"): which
     // type it dodges is the whole board read (who can block it / damage it).
     if let ProtectionFromCreatureType(t) = kw {
-        return Some(format!("·{t:?}"));
+        return Some(format!("·{}", t.label()));
     }
     // The filtered form names what it dodges when the filter is simple enough
     // to render — Harbinger of Spring reads "ProF·!Spirit".

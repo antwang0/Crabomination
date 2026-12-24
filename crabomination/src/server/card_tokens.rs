@@ -17,8 +17,9 @@
 //! * `true` under its field (`loyalty_twice_each_turn=true`).
 //!
 //! Skipped: string literals (name, reminder text), and what every card
-//! carries — `None`, a zero under any field, and the wrapper structs every
-//! definition prints (`CardDefinition`, `ManaCost`, `Subtypes`). Tokens are
+//! carries — `None`, a zero under any field, a field's default that has a name
+//! (`sac_other_mv: Any`), and the wrapper structs every definition prints
+//! (`CardDefinition`, `ManaCost`, `Subtypes`). Tokens are
 //! FNV-1a hashed into `1..DESC_BUCKETS` and deduplicated, so a descriptor is
 //! a sorted set.
 //!
@@ -143,7 +144,9 @@ pub fn definition_tokens(def: &CardDefinition) -> Vec<u16> {
                         word.push_str("=true");
                         out.insert(bucket(&word));
                     }
-                } else if !matches!(ident, "None" | "CardDefinition" | "ManaCost" | "Subtypes") {
+                } else if !matches!(ident, "None" | "CardDefinition" | "ManaCost" | "Subtypes")
+                    && (field, ident) != ("sac_other_mv", "Any")
+                {
                     out.insert(bucket(ident));
                     if !field.is_empty() {
                         word.clear();
@@ -256,6 +259,25 @@ mod tests {
         assert!(bolt.contains(&bucket("card_types.Instant")));
         // The card's own name is a string literal and never becomes a word.
         assert!(!bolt.contains(&bucket("Lightning")));
+    }
+
+    fn buckets(words: &[&str]) -> Vec<u16> {
+        words.iter().map(|w| bucket(w)).collect::<BTreeSet<_>>().into_iter().collect()
+    }
+
+    /// A field at its default says nothing about a card. A new one whose
+    /// default has a name (`sac_other_mv: Any`) gave every card with an
+    /// ability two more words, and moved the score of every deck.
+    #[test]
+    fn defaults_have_no_words() {
+        let blank = CardDefinition::default();
+        assert_eq!(definition_tokens(&blank), buckets(&["Noop", "effect.Noop"]));
+        let ability = CardDefinition {
+            activated_abilities: vec![Default::default()],
+            ..Default::default()
+        };
+        let words = ["Noop", "effect.Noop", "ActivatedAbility", "activated_abilities.ActivatedAbility"];
+        assert_eq!(definition_tokens(&ability), buckets(&words));
     }
 
     #[test]

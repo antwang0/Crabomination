@@ -413,7 +413,7 @@ fn build_picker_ui(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             AuditPickerRoot,
         ))
         .with_children(|root| {
@@ -428,7 +428,7 @@ fn build_picker_ui(
                     border_radius: BorderRadius::all(RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 // Header row: title + verified counter.
@@ -441,13 +441,13 @@ fn build_picker_ui(
                 .with_children(|hdr| {
                     hdr.spawn((
                         Text::new("Card Audit"),
-                        tf(22.0),
+                        ui_fonts.title(22.0),
                         TextColor(theme::ACCENT_GOLD),
                     ));
                     hdr.spawn((
                         Text::new(format!("{done}/{total} verified")),
                         tf(13.0),
-                        TextColor(theme::TEXT_SECONDARY),
+                        TextColor(theme::text_secondary()),
                     ));
                 });
 
@@ -456,7 +456,7 @@ fn build_picker_ui(
                         "Click a card to launch a tailored test match (5 of each basic in play, target in hand).",
                     ),
                     tf(12.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                 ));
 
                 // Pool filter row. "All" (None) plus one button per
@@ -473,14 +473,14 @@ fn build_picker_ui(
                     row.spawn((
                         Text::new("Set:"),
                         tf(12.0),
-                        TextColor(theme::TEXT_SECONDARY),
+                        TextColor(theme::text_secondary()),
                     ));
                     let pool_button = |row: &mut ChildSpawnerCommands,
                                        pool: Option<AuditPool>,
                                        label: &str| {
                         let active = filter.0 == pool;
                         let bg = if active {
-                            theme::BUTTON_SELECTED_GOOD_BG
+                            theme::button_selected_good_bg()
                         } else {
                             theme::BUTTON_NEUTRAL_BG
                         };
@@ -520,7 +520,7 @@ fn build_picker_ui(
                 })
                 .with_children(|row| {
                     let bg = if show_verified.0 {
-                        theme::BUTTON_SELECTED_GOOD_BG
+                        theme::button_selected_good_bg()
                     } else {
                         theme::BUTTON_NEUTRAL_BG
                     };
@@ -572,7 +572,7 @@ fn build_picker_ui(
                         let name = &entry.name;
                         let is_done = verified.0.contains(name);
                         let row_bg = if is_done {
-                            theme::BUTTON_SELECTED_GOOD_BG
+                            theme::button_selected_good_bg()
                         } else {
                             theme::PANEL_BG_RAISED
                         };

@@ -4,7 +4,8 @@
 //! bot picks and each seat's 45-card pile are plain values. The client drives
 //! the loop (the user picks interactively, `bot_pick` runs for the other 7
 //! seats), then `build_draft_match_state` builds a 2-player `GameState` from
-//! the chosen decks.
+//! the chosen decks. At a table online the server does (`server::draft_table`),
+//! with several players in the pod.
 //!
 //! Pool: the cube pool (`cube::all_cube_cards()`), sampled uniformly with
 //! replacement across packs and without duplicates inside one.
@@ -13,11 +14,13 @@
 //! the seat's picks so far, greedy, ties broken on mana value. No synergy or
 //! archetype detection.
 
+use std::sync::Arc;
+
 use crate::fxhash::HashMap;
 
 use rand::{Rng, RngExt};
 
-use crate::card::{CreatureType, Keyword};
+use crate::card::{CardDefinition, CreatureType, Keyword};
 use crate::cube::{CardFactory, all_cube_cards};
 use crate::game::GameState;
 use crate::mana::{Color, ManaSymbol};
@@ -764,29 +767,39 @@ pub fn build_draft_match_state(
     player_seat_name: String,
     opponent_seat_name: String,
 ) -> GameState {
+    let decks = [player_deck, opponent_deck].map(|deck| deck.iter().map(|f| crate::cube::card_arc(*f)).collect::<Vec<_>>());
+    let mut state = deal_limited(decks.iter().map(Vec::as_slice));
+    for (player, name) in state.players.iter_mut().zip([player_seat_name, opponent_seat_name]) {
+        player.name = name;
+    }
+    state
+}
+
+/// A game between these decks, one a seat, each with the Lessons every
+/// limited deck gets for a sideboard: with those seated, Learn does what it
+/// does in the cube and the other formats.
+pub fn deal_limited<'a>(decks: impl IntoIterator<Item = &'a [Arc<CardDefinition>]>) -> GameState {
+    let decks: Vec<_> = decks.into_iter().collect();
     let mut rng = rand::rng();
-    let mut state = GameState::new(vec![
-        Player::new(0, &player_seat_name),
-        Player::new(1, &opponent_seat_name),
-    ]);
-    for f in &player_deck {
-        state.add_card_to_library(0, crate::cube::card_arc(*f));
-    }
-    state.players[0].library.shuffle(&mut rng);
-    for f in &opponent_deck {
-        state.add_card_to_library(1, crate::cube::card_arc(*f));
-    }
-    state.players[1].library.shuffle(&mut rng);
-    state.players[0].wants_ui = true;
-    state.players[1].wants_ui = true;
-    // Seat each player's Lessons sideboard so Learn fetches resolve in
-    // drafted matches, matching the cube/format build paths.
-    for seat in 0..2 {
+    let mut state = GameState::new((0..decks.len()).map(|i| Player::new(i, format!("Player {i}"))).collect());
+    for (seat, deck) in decks.into_iter().enumerate() {
+        for card in deck {
+            state.add_card_to_library(seat, Arc::clone(card));
+        }
         for &f in &crate::cube::lessons_sideboard() {
             state.add_card_to_sideboard(seat, f());
         }
+        let player = &mut state.players[seat];
+        player.library.shuffle(&mut rng);
+        player.wants_ui = true;
     }
     state
+}
+
+/// The lands a limited deck may have any number of, whatever was drafted: the
+/// five basics, and Wastes for a deck without a colour.
+pub fn is_free_land(name: &str) -> bool {
+    matches!(name, "Plains" | "Island" | "Swamp" | "Mountain" | "Forest" | "Wastes")
 }
 
 /// Engine-invented cards with no Scryfall art. Cube play tolerates their
@@ -1042,6 +1055,17 @@ pub struct DraftPod {
     vanguards_used: Vec<u32>,
 }
 
+/// A [`DraftPod`] by the names of its cards. Not what its players noted or did
+/// with the cards that matter in a draft: at a table online they only take
+/// cards.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SavedPod {
+    pack_round: u32,
+    pick_in_round: u32,
+    packs: Vec<Vec<Vec<String>>>,
+    picks: Vec<Vec<String>>,
+}
+
 impl DraftPod {
     pub fn new(pool_kind: DraftPool) -> Self {
         let pool = pool_kind.factories();
@@ -1050,15 +1074,21 @@ impl DraftPod {
 
     pub fn with_pool(pool_kind: DraftPool, pool: Vec<CardFactory>) -> Self {
         let mut rng = rand::rng();
-        let packs = (0..POD_SIZE)
-            .map(|_| vec![pool_kind.generate_pack(&pool, &mut rng)])
-            .collect();
+        let mut pod = Self::empty(pool_kind, pool);
+        for packs in &mut pod.packs {
+            packs.push(pool_kind.generate_pack(&pod.pool, &mut rng));
+        }
+        pod
+    }
+
+    /// Before the first packs are opened.
+    fn empty(pool_kind: DraftPool, pool: Vec<CardFactory>) -> Self {
         Self {
             pool,
             pool_kind,
             pack_round: 1,
             pick_in_round: 1,
-            packs,
+            packs: vec![Vec::new(); POD_SIZE],
             picks: vec![Vec::new(); POD_SIZE],
             notes: vec![DraftNotes::default(); POD_SIZE],
             removed: vec![Vec::new(); POD_SIZE],
@@ -1136,17 +1166,64 @@ impl DraftPod {
         self.packs[seat].insert(0, pack);
     }
 
+    /// The pod as the player in seat 0 knows it, with only their own pack and
+    /// picks: what a client at a table online has to show. The server passes
+    /// the packs, so it never [advances](Self::advance).
+    pub fn seen(kind: DraftPool, view: &crate::net::DraftView) -> Self {
+        // One this build doesn't know shows as a card nobody would take, so
+        // that the others keep their places in the pack.
+        let plains = basic_land_factory(crate::mana::Color::White);
+        let known = |name: &String| crate::card_registry::factory_by_name(name).unwrap_or(plains);
+        let mut pod = Self::empty(kind, Vec::new());
+        (pod.pack_round, pod.pick_in_round) = view.round_and_pick();
+        pod.packs[0].push(view.pack.iter().map(known).collect());
+        pod.picks[0] = view.picks.iter().map(known).collect();
+        pod
+    }
+
+    /// To write down, for [`Self::restore`].
+    pub fn save(&self) -> SavedPod {
+        let names = |cards: &Vec<CardFactory>| cards.iter().map(|f| crate::cube::card_def(*f).name.into()).collect();
+        SavedPod {
+            pack_round: self.pack_round,
+            pick_in_round: self.pick_in_round,
+            packs: self.packs.iter().map(|packs| packs.iter().map(names).collect()).collect(),
+            picks: self.picks.iter().map(names).collect(),
+        }
+    }
+
+    /// The pod as it was `saved`, which drafts from `pool`. `None` if this
+    /// version of the game doesn't have all of its cards.
+    pub fn restore(kind: DraftPool, pool: Vec<CardFactory>, saved: &SavedPod) -> Option<Self> {
+        let cards = |names: &Vec<String>| -> Option<Vec<CardFactory>> {
+            names.iter().map(|name| crate::card_registry::factory_by_name(name)).collect()
+        };
+        let packs = |packs: &Vec<Vec<String>>| -> Option<Vec<_>> { packs.iter().map(cards).collect() };
+        let mut pod = Self::empty(kind, pool);
+        (pod.pack_round, pod.pick_in_round) = (saved.pack_round, saved.pick_in_round);
+        pod.packs = saved.packs.iter().map(packs).collect::<Option<_>>()?;
+        pod.picks = saved.picks.iter().map(cards).collect::<Option<_>>()?;
+        (pod.packs.len() == POD_SIZE && pod.picks.len() == POD_SIZE).then_some(pod)
+    }
+
     /// Run one full pick: `seat` takes `action`, every other seat bot-picks,
     /// then packs pass. Opens the next round (or reports the draft done)
     /// when every pack empties. Returns false once all rounds are drafted.
     pub fn advance(&mut self, seat: usize, action: PickAction) -> bool {
-        self.apply(seat, action);
-        for other in 0..POD_SIZE {
-            if other == seat {
-                continue;
-            }
-            if let Some(a) = self.bot_action(other) {
-                self.apply(other, a);
+        self.advance_all([(seat, action)])
+    }
+
+    /// [`Self::advance`] for a pod with several players in it: these seats do
+    /// this, and bots pick for the rest.
+    pub fn advance_all(&mut self, players: impl IntoIterator<Item = (usize, PickAction)>) -> bool {
+        let mut done = [false; POD_SIZE];
+        for (seat, action) in players {
+            self.apply(seat, action);
+            done[seat] = true;
+        }
+        for bot in (0..POD_SIZE).filter(|seat| !done[*seat]) {
+            if let Some(a) = self.bot_action(bot) {
+                self.apply(bot, a);
             }
         }
         if !self.round_over() {

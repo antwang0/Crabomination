@@ -78,7 +78,7 @@ impl GameLog {
     /// Push a plain log entry (default body color). Used by non-event
     /// surfaces — menu, decision modal, export prompt, rematch banner.
     pub fn push(&mut self, msg: impl Into<String>) {
-        self.push_colored(msg, theme::TEXT_BODY);
+        self.push_colored(msg, theme::text_body());
     }
 
     /// Push a log entry tinted with the given color. Plain push (no
@@ -121,12 +121,22 @@ impl GameLog {
         self.append(text, color, false, true, card);
     }
 
+    /// Push what something that happened says: a turn's divider (#5), or a
+    /// line that coalesces with its like (#7).
+    pub fn push_line(&mut self, line: crate::systems::game_ui::LogLine) {
+        use crate::systems::game_ui::LogLine;
+        match line {
+            LogLine::Turn(label) => self.push_divider(label),
+            LogLine::Event { text, color, card } => self.push_event_with_card(text, color, card),
+        }
+    }
+
     /// Insert a turn-divider row (#5). Always a fresh entry — it breaks
     /// any in-progress coalescing run, so events from different turns
     /// never merge across the boundary.
     pub fn push_divider(&mut self, label: impl Into<String>) {
         let text = label.into();
-        self.append(text, theme::TEXT_SECONDARY, true, true, None);
+        self.append(text, theme::text_secondary(), true, true, None);
     }
 
     /// A fresh entry at the back, the oldest evicted past [`GAME_LOG_CAP`].
@@ -606,12 +616,37 @@ pub struct CardNames {
 }
 
 impl CardNames {
-    /// Look up a card's name; falls back to the bare ID if unknown.
+    /// Take in every card `cv` names: hands, battlefield, graveyards and
+    /// spells on the stack. An opponent's face-down hand stays anonymous.
+    pub fn learn(&mut self, cv: &crabomination::net::ClientView) {
+        use crabomination::net::{HandCardView, StackItemKind, StackItemView};
+        for player in &cv.players {
+            for h in &player.hand {
+                if let HandCardView::Known(k) = h {
+                    self.by_id.insert(k.id, k.name.clone());
+                }
+            }
+            for g in &player.graveyard {
+                self.by_id.insert(g.id, g.name.clone());
+            }
+        }
+        for c in &cv.battlefield {
+            self.by_id.insert(c.id, c.name.clone());
+        }
+        for item in &cv.stack {
+            // An ability's source is somewhere else, under its own name.
+            if let StackItemView::Known(k) = item
+                && k.kind == StackItemKind::Spell
+            {
+                self.by_id.insert(k.source, k.name.clone());
+            }
+        }
+    }
+
+    /// Look up a card's name. One the viewer hasn't seen (the card an
+    /// opponent drew) is "a card".
     pub fn get(&self, id: CardId) -> String {
-        self.by_id
-            .get(&id)
-            .cloned()
-            .unwrap_or_else(|| format!("#{}", id.0))
+        self.by_id.get(&id).cloned().unwrap_or_else(|| "a card".into())
     }
 }
 

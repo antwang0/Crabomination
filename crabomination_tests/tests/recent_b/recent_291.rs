@@ -393,15 +393,17 @@ fn simic_guildmage_moves_a_counter_and_reattaches_an_aura() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(a).unwrap().counters.get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0), 0);
     assert_eq!(g.battlefield_find(b).unwrap().counters.get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0), 1);
-    // {1}{U}: reattach an Aura from A onto B. Put Fists of Ironwood on A first.
+    // {1}{U}: the Aura on A moves to another of the same player's permanents, never the opponent's.
+    let theirs = g.add_card_to_battlefield(1, catalog::craw_wurm());
     let aura = g.add_card_to_battlefield(0, catalog::fists_of_ironwood());
     g.battlefield_find_mut(aura).unwrap().attached_to = Some(a);
     g.perform_action(GameAction::ActivateAbility {
         card_id: gm, ability_index: 1, target: Some(Target::Permanent(aura)),
-        additional_targets: vec![Target::Permanent(b)], x_value: None, mode: None,
+        additional_targets: vec![], x_value: None, mode: None,
     }).expect("reattach aura");
     drain_stack(&mut g);
-    assert_eq!(g.battlefield_find(aura).unwrap().attached_to, Some(b), "the Aura moved to B");
+    let host = g.battlefield_find(aura).unwrap().attached_to;
+    assert!(host.is_some_and(|h| h != a && h != theirs), "a permanent with the same controller: {host:?}");
 }
 
 #[test]

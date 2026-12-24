@@ -475,6 +475,9 @@ impl GameState {
         &self,
         cid: crate::card::CardId,
     ) -> Option<crate::card::CardId> {
+        if self.damage_to_stands(cid) {
+            return None;
+        }
         self.turn.turn_damage_redirect
             .iter()
             .find(|(c, _)| *c == cid)
@@ -1809,6 +1812,26 @@ impl GameState {
             .filter(|_| self.source_is_artifact(source))
     }
 
+    /// CR 614.9 / 615.12 — can damage to creature `id` be neither prevented nor
+    /// dealt to something else (`Effect::DamageToStands`)?
+    pub(crate) fn damage_to_stands(&self, id: crate::card::CardId) -> bool {
+        !self.turn.standing_damage.is_empty()
+            && self.turn.standing_damage.contains(&id)
+            && self.permanent_is_creature(id)
+    }
+
+    /// The combat resolver's half of [`Self::damage_to_stands`]: prevention is off
+    /// while damage to `to` is worked out, on top of the batch's own `base`.
+    pub(crate) fn scope_standing_damage(&mut self, to: Option<crate::card::CardId>, base: bool) {
+        if self.turn.standing_damage.is_empty() {
+            return;
+        }
+        let off = base || to.is_some_and(|id| self.damage_to_stands(id));
+        if self.scratch.damage_unpreventable_in_effect != off {
+            self.scratch.damage_unpreventable_in_effect = off;
+        }
+    }
+
     pub fn deal_damage_to_from(
         &mut self,
         ent: EntityRef,
@@ -1823,14 +1846,20 @@ impl GameState {
         // Excruciator; Questing Beast's creatures in combat) switches every
         // prevention site below off for this one event. Written only when
         // it applies (the scratch group is copy-on-write).
-        let scoped = source.is_some()
-            && self.battlefield.has_prevent_static()
-            && !self.prevention_off()
-            && self.damage_is_unpreventable_now_for(source, self.scratch.in_combat_redirect);
+        let stands = matches!(ent, EntityRef::Permanent(id) if self.damage_to_stands(id));
+        let scoped = !self.prevention_off()
+            && (stands
+                || (source.is_some()
+                    && self.battlefield.has_prevent_static()
+                    && self.damage_is_unpreventable_now_for(source, self.scratch.in_combat_redirect)));
         if scoped {
             self.scratch.damage_unpreventable_in_effect = true;
         }
+        // CR 614.9 — nor can it be dealt to something else instead.
+        let redirecting = self.in_damage_redirect;
+        self.in_damage_redirect |= stands;
         self.deal_damage_to_from_inner(ent, amount, source, events);
+        self.in_damage_redirect = redirecting;
         if scoped {
             self.scratch.damage_unpreventable_in_effect = false;
         }
@@ -2794,6 +2823,7 @@ impl GameState {
             })
             .collect();
         if !queue.is_empty() {
+            let queue = self.repeat_fires(queue, |q| (q.controller, q.source));
             self.drain_trigger_queue(queue);
         }
     }
@@ -2833,7 +2863,7 @@ impl GameState {
             return;
         }
         self.spell_damage_trigger_fired = true;
-        for (listener, effect, controller) in listeners {
+        for (listener, effect, controller) in self.repeat_fires(listeners, |l| (l.2, l.0)) {
             // CR 603.3d — a prompting controller names the targets.
             if self.trigger_asks_targets(controller, &effect) {
                 self.queue_trigger_asking(crate::game::types::PendingTriggerPush {

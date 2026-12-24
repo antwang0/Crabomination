@@ -49,7 +49,7 @@ fn spawn_choice(
         ChoiceLook::Primary => (theme::BUTTON_PRIMARY_BG, theme::TEXT_PRIMARY),
         ChoiceLook::Info => (theme::BUTTON_INFO_BG, theme::TEXT_PRIMARY),
         ChoiceLook::Neutral => (theme::BUTTON_NEUTRAL_BG, theme::TEXT_PRIMARY),
-        ChoiceLook::Quiet => (theme::BUTTON_TERTIARY_BG, theme::TEXT_SECONDARY),
+        ChoiceLook::Quiet => (theme::BUTTON_TERTIARY_BG, theme::text_secondary()),
         ChoiceLook::Paint(bg, text) => (bg, text),
     };
     parent
@@ -86,7 +86,7 @@ fn title(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, text: &str) {
 }
 
 fn note(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, text: &str) {
-    p.spawn((Text::new(text), ui_fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
+    p.spawn((Text::new(text), ui_fonts.tf(13.0), TextColor(theme::text_secondary())));
 }
 
 /// Submit the answer a clicked [`DecisionChoice`] carries, if the decision
@@ -215,32 +215,28 @@ pub(crate) fn fill_option_ballot(
     });
 }
 
-/// What tells one copy of a legend from another on the board: its size,
-/// counters, what is attached, tapped, new this turn, a token.
-fn legend_traits(cv: &crabomination::net::ClientView, id: CardId) -> String {
-    let Some(p) = cv.battlefield.iter().find(|p| p.id == id) else { return String::new() };
-    let mut traits = Vec::new();
+/// What tells this copy of a legend from the next: its size, what is on it,
+/// and whether it can act. The buttons all had the one name on them.
+fn legend_details(p: &crabomination::net::PermanentView) -> String {
+    let mut parts = Vec::new();
     if p.is_creature() {
         let damage = if p.damage > 0 { format!(", {} damage", p.damage) } else { String::new() };
-        traits.push(format!("{}/{}{damage}", p.power, p.toughness));
+        parts.push(format!("{}/{}{damage}", p.power, p.toughness));
     }
-    let mut counters: Vec<String> = p
-        .counters
-        .iter()
-        .filter(|(_, n)| *n > 0)
-        .map(|(k, n)| format!("{n}× {}", crate::systems::counter_tooltip::counter_label(*k)))
-        .collect();
+    let mut counters: Vec<String> = p.counters.iter().filter(|(_, n)| *n > 0).map(|(kind, n)| kind.counted(*n)).collect();
     counters.sort();
-    traits.extend(counters);
+    parts.extend(counters);
     if !p.attachments.is_empty() {
-        traits.push(format!("with {}", p.attachments.join(", ")));
+        parts.push(format!("with {}", p.attachments.join(", ")));
     }
-    for (on, word) in [(p.is_token, "token"), (p.tapped, "tapped"), (p.summoning_sick, "new")] {
-        if on {
-            traits.push(word.to_string());
-        }
+    if p.is_token {
+        parts.push("token".into());
     }
-    traits.join(" · ")
+    parts.push(if p.tapped { "tapped" } else { "untapped" }.into());
+    if p.summoning_sick && p.is_creature() {
+        parts.push("came in this turn".into());
+    }
+    parts.join(", ")
 }
 
 /// CR 704.5j — which of several same-named legends survives the legend
@@ -259,9 +255,11 @@ pub(super) fn spawn_legend_keep_modal(
         note(p, ui_fonts, "The others will be put into your graveyard.");
         column(p, |c| {
             for (i, (id, label)) in duplicates.iter().enumerate() {
-                let traits = legend_traits(cv, *id);
-                let traits = if traits.is_empty() { label } else { &traits };
-                spawn_choice(c, ui_fonts, key, &format!("#{} — {traits}", i + 1), DecisionAnswer::KeptLegend(*id), ChoiceLook::Neutral);
+                let label = match cv.battlefield.iter().find(|p| p.id == *id) {
+                    Some(p) => format!("{} — {}", i + 1, legend_details(p)),
+                    None => format!("{} — {label}", i + 1),
+                };
+                spawn_choice(c, ui_fonts, key, &label, DecisionAnswer::KeptLegend(*id), ChoiceLook::Neutral);
             }
         });
     });
@@ -372,8 +370,8 @@ pub(super) fn spawn_optional_modal(
             });
             p.spawn((
                 Text::new("Always = auto-answer this prompt for the rest of the game"),
-                ui_fonts.tf(11.0),
-                TextColor(theme::TEXT_MUTED),
+                ui_fonts.tf(12.0),
+                TextColor(theme::text_muted()),
             ));
         }
     });
@@ -408,10 +406,10 @@ mod tests {
         old.tapped = true;
         old.add_counters(CounterType::PlusOnePlusOne, 2);
         let cv = crabomination::server::view::project(&g, 0);
-        let traits = ids.map(|id| legend_traits(&cv, id));
-        assert!(traits[0].contains("4/4") && traits[0].contains("tapped") && traits[0].contains("2× "), "{traits:?}");
-        assert!(traits[1].contains("2/2") && !traits[1].contains("tapped"), "{traits:?}");
-        assert_eq!(legend_traits(&cv, CardId(9999)), "");
+        let details = ids.map(|id| legend_details(cv.battlefield.iter().find(|p| p.id == id).unwrap()));
+        let counters = CounterType::PlusOnePlusOne.counted(2);
+        assert!(details[0].contains("4/4") && details[0].contains(", tapped") && details[0].contains(&counters), "{details:?}");
+        assert!(details[1].contains("2/2") && details[1].contains("untapped"), "{details:?}");
     }
 
     /// A clicked choice submits the answer it carries — and only for the

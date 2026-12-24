@@ -46,9 +46,13 @@ pub fn tier_of_share(per_mille: u16) -> u8 {
 /// `anchor` while the band holds enough, widening a tier at a time — the
 /// same rule the client's local pod deals Random seats by.
 pub fn balanced_field(seats: usize, anchor: u8, seed: u64) -> Vec<super::PodDeck> {
+    balanced_field_of(super::target_decks(), seats, anchor, seed)
+}
+
+/// [`balanced_field`] from these decks.
+pub fn balanced_field_of(field: Vec<super::PodDeck>, seats: usize, anchor: u8, seed: u64) -> Vec<super::PodDeck> {
     use rand::SeedableRng;
     use rand::seq::SliceRandom;
-    let field = super::target_decks();
     let mut order: Vec<usize> = (0..field.len()).collect();
     order.shuffle(&mut rand::rngs::StdRng::seed_from_u64(seed));
     // A stable sort keeps the shuffle inside each band.

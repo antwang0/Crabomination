@@ -39,11 +39,11 @@ pub enum Tone {
 impl Tone {
     pub fn color(self) -> Color {
         match self {
-            Tone::Plain => theme::TEXT_BODY,
-            Tone::Up => theme::TEXT_GOOD,
-            Tone::Down => theme::TEXT_DANGER,
+            Tone::Plain => theme::text_body(),
+            Tone::Up => theme::text_good(),
+            Tone::Down => theme::text_danger(),
             Tone::Ready => theme::TEXT_INFO,
-            Tone::Muted => theme::TEXT_MUTED,
+            Tone::Muted => theme::text_muted(),
         }
     }
 }
@@ -221,10 +221,7 @@ pub(crate) fn override_lines(
     let Some(def) = printed else { return out };
     // Only an actual change, so vanilla creatures stay quiet.
     if !creature_subtypes.is_empty() && creature_subtypes != def.subtypes.creature_types.as_slice() {
-        // "Now an Elf", "Now a Time Lord": the type's words, not its
-        // `Debug` name, under the article its first letter takes.
-        let types: Vec<String> =
-            creature_subtypes.iter().map(|t| crate::text::camel_words(&format!("{t:?}"))).collect();
+        let types: Vec<String> = creature_subtypes.iter().map(|t| t.label()).collect();
         let types = types.join(" ");
         out.push(line(format!("Now {} {types}", crate::text::a_or_an(&types)), Tone::Down));
     }
@@ -521,10 +518,13 @@ mod tests {
         );
         assert_eq!(texts(&lines), ["Lost all abilities", "Now a Fish", "Now blue"]);
         // The article follows the type, and a two-word type reads as words.
-        use crabomination::card::CreatureType as T;
-        let now = |t: T| texts(&override_lines(angel.as_ref(), false, &[t], &[crabomination::mana::Color::White]))[0].to_string();
-        assert_eq!(now(T::Elf), "Now an Elf");
-        assert_eq!(now(T::TimeLord), "Now a Time Lord");
+        use crabomination::card::CreatureType::{Elf, TimeLord};
+        let white = [crabomination::mana::Color::White];
+        let now = |types: &[crabomination::card::CreatureType]| {
+            texts(&override_lines(angel.as_ref(), false, types, &white)).join(" / ")
+        };
+        assert_eq!(now(&[Elf, TimeLord]), "Now an Elf Time Lord");
+        assert_eq!(now(&[TimeLord]), "Now a Time Lord");
     }
 
     #[test]

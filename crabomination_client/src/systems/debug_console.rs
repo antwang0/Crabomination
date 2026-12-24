@@ -78,11 +78,26 @@ const INPUT_BG_FOCUSED: Color = Color::srgb(0.20, 0.20, 0.34);
 
 /// Toggle the panel with `` ` ``. We watch the key directly via
 /// `ButtonInput<KeyCode>` so the toggle works regardless of input focus.
+/// At a table whose host didn't allow cheats it stays shut, and says why (the
+/// server refuses them anyway).
 pub fn toggle_debug_console(
     keys: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
+    link: Res<crate::net_plugin::ServerLink>,
     mut state: ResMut<DebugConsoleState>,
+    mut log: ResMut<crate::game::GameLog>,
 ) {
+    if !link.cheats_allowed() {
+        // Left open by the last match.
+        if state.open {
+            state.open = false;
+            state.card_input_focused = false;
+        }
+        if binds.just_pressed(&keys, crate::keybinds::Action::DebugConsole) {
+            log.push_colored("Cheats are off at this table. A lobby's host can turn them on before the match.", theme::TEXT_INFO);
+        }
+        return;
+    }
     if binds.just_pressed(&keys, crate::keybinds::Action::DebugConsole) {
         state.open = !state.open;
         if !state.open {
@@ -199,7 +214,7 @@ pub fn sync_debug_console_ui(
                     .with_children(|b| {
                         b.spawn((
                             Text::new(name),
-                            ui_fonts.tf(11.0),
+                            ui_fonts.tf(12.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
                         ));
@@ -293,7 +308,7 @@ fn spawn_panel(
                 min_width: Val::Px(280.0),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             DebugConsoleRoot,
             crate::systems::game_ui::InGameRoot,
         ))
@@ -305,7 +320,7 @@ fn spawn_panel(
             ));
 
             // ── Mana row ─────────────────────────────────────────────
-            p.spawn((Text::new("Mana (+1 to your pool)"), tf(11.0), TextColor(theme::TEXT_SECONDARY)));
+            p.spawn((Text::new("Mana (+1 to your pool)"), tf(12.0), TextColor(theme::text_secondary())));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 column_gap: Val::Px(4.0),
@@ -337,7 +352,7 @@ fn spawn_panel(
             });
 
             // ── Life row ─────────────────────────────────────────────
-            p.spawn((Text::new("Life"), tf(11.0), TextColor(theme::TEXT_SECONDARY)));
+            p.spawn((Text::new("Life"), tf(12.0), TextColor(theme::text_secondary())));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 column_gap: Val::Px(4.0),
@@ -361,7 +376,7 @@ fn spawn_panel(
             });
 
             // ── Card-name input ──────────────────────────────────────
-            p.spawn((Text::new("Add card to hand (Enter to submit)"), tf(11.0), TextColor(theme::TEXT_SECONDARY)));
+            p.spawn((Text::new("Add card to hand (Enter to submit)"), tf(12.0), TextColor(theme::text_secondary())));
             p.spawn((
                 Node {
                     padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),

@@ -3535,3 +3535,20 @@ pub fn opponent_attacking_enchanted_player() -> Predicate {
         Predicate::ValueAtLeast(Value::CreaturesAttackingPlayer(PlayerRef::EnchantedPlayer), Value::ONE),
     ])
 }
+
+/// "When you lose control of that Equipment, if it's attached to a creature you
+/// control, unattach it" (CR 603.7), for the Equipment in target slot `slot`.
+pub fn unattach_as_control_is_lost(slot: u8) -> Effect {
+    Effect::DelayUntilWithCapture {
+        kind: crate::effect::DelayedTriggerKind::WhenYouLoseControlOfTarget,
+        capture: Selector::Target(slot),
+        body: Box::new(Effect::If {
+            cond: Predicate::EntityMatches {
+                what: Selector::Target(0),
+                filter: SelectionRequirement::AttachedToCreatureYouControl,
+            },
+            then: Box::new(Effect::Unattach { what: Selector::Target(0) }),
+            else_: Box::new(Effect::Noop),
+        }),
+    }
+}

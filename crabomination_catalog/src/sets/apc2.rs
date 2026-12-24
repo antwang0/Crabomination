@@ -787,21 +787,16 @@ pub fn suppress() -> CardDefinition {
     )
 }
 
-/// Emblazoned Golem — {2} 1/2. Kicker {X} pays out in +1/+1 counters.
-/// The printed "one mana of each color" spend restriction isn't modeled.
+/// Emblazoned Golem — {2} 1/2. Kicker {X}, colored mana only and no more than
+/// one of each color: five one-pip options, X is how many were paid.
 pub fn emblazoned_golem() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
-        keywords: vec![Keyword::Kicker(cost(&[x()]))],
-        as_enters_effect: Some(Effect::If {
-            cond: Predicate::SpellWasKicked,
-            then: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::XFromCost,
-            }),
-            else_: Box::new(Effect::Noop),
-        }),
+        kicker_options: [w(), u(), b(), r(), g()].into_iter().map(|pip| cost(&[pip])).collect(),
+        enters_with_counters: Some((
+            CounterType::PlusOnePlusOne,
+            Value::Sum((0..5).map(|i| crate::sets::kicked_value(Predicate::SpellWasKickedWith(i), 1)).collect()),
+        )),
         ..creature("Emblazoned Golem", cost(&[generic(2)]), vec![CreatureType::Golem], 1, 2)
     }
 }

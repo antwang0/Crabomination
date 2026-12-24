@@ -4115,7 +4115,8 @@ pub struct EventSpec {
     #[serde(default)]
     pub batch_across_players: bool,
     /// With `once_per_batch` on `Attacks`: one fire per defending player (Neyali,
-    /// ruling), where plain "attack" fires once per declaration.
+    /// ruling), where plain "attack" fires once per declaration. On `Milled`: one
+    /// per milling player ("whenever a player mills one or more" — Zellix).
     #[serde(default)]
     pub batch_per_defender: bool,
     /// With `once_per_batch` on combat damage: the amount is the batch's total to
@@ -4359,6 +4360,10 @@ impl EventSpec {
         self.once_per_batch = true;
         self.batch_across_players = true;
         self
+    }
+    /// "Whenever a player mills one or more …" — once per milling player.
+    pub fn once_per_batch_per_player(self) -> Self {
+        self.once_per_batch_per_defender()
     }
     /// "Whenever one or more … attack a player" — once per defending player.
     pub fn once_per_batch_per_defender(mut self) -> Self {
@@ -6890,6 +6895,10 @@ pub enum Effect {
     /// `0..max_targets`). With a Bolas planeswalker all return to hand;
     /// otherwise an opponent leaves two behind.
     DeliverUntoEvil { max_targets: u8, filter: SelectionRequirement },
+    /// Command the Dreadhorde: any number of target `filter` cards in graveyards.
+    /// You're dealt damage equal to their total mana value, then put them onto
+    /// the battlefield under your control.
+    ReanimateTargetsForLife { max_targets: u8, filter: SelectionRequirement },
     /// Nicol Bolas, Dragon-God's +1 rider — "Each opponent exiles a card from
     /// their hand or a permanent they control." Each opponent chooses one
     /// object among their hand cards and permanents to exile.
@@ -7515,6 +7524,9 @@ pub enum Effect {
     /// Aura Graft: gain control of the Aura and move it to another permanent it
     /// can enchant (auto: your cheapest legal one, else any).
     GainControlAndReattachAura { what: Selector },
+    /// Simic Guildmage: attach the Aura to another permanent it can enchant with the
+    /// same controller as the one it is on; you choose it (CR 608.2d).
+    ReattachAuraSameController { what: Selector },
     /// "Mill a card. For each coloured mana symbol in the milled card's mana
     /// cost, add one mana of that colour." Charmed Pendant.
     MillAddManaForColoredSymbols { who: PlayerRef },
@@ -9081,10 +9093,6 @@ pub enum Effect {
     /// [`ReturnGraveyardCreaturesUpToTotalManaValue`] — search for creatures with
     /// total mana value ≤ `max_total`, put them onto the battlefield, shuffle.
     SearchLibraryCreaturesUpToTotalManaValue { max_total: Value },
-    /// Command the Dreadhorde: choose creature / planeswalker cards in any
-    /// graveyard (`Decision::ChooseCards`), take damage equal to their total mana
-    /// value, put them onto the battlefield under your control.
-    CommandTheDreadhorde,
     /// Swift Silence — counter every other spell on the stack, then draw a
     /// card for each spell countered this way (CR 701.5).
     CounterAllOtherSpellsDrawPer,
@@ -12249,6 +12257,10 @@ pub enum Effect {
     /// CR 615.12 — "The damage can't be prevented" scoped to the damage
     /// `body` deals (Volcano Hellion's entry), not the rest of the turn.
     DamageCantBePrevented { body: Box<Effect> },
+    /// CR 614.9 / 615.12 — damage that would be dealt to `what` "can't be
+    /// prevented or dealt instead to another permanent or player": this turn
+    /// (Whippoorwill), or while `body` runs (Lava Burst).
+    DamageToStands { what: Selector, #[serde(default)] body: Option<Box<Effect>> },
 
     /// "Players can't search libraries this turn." (Shadow of Doubt.) Sets a
     /// global flag; library searches that turn find nothing.

@@ -3463,15 +3463,18 @@ pub fn viviens_grizzly() -> CardDefinition {
     }
 }
 
-/// Command the Dreadhorde — {4}{B}{B} Sorcery. Choose any number of creature
-/// and/or planeswalker cards in graveyards; take damage equal to their total
-/// mana value, then put them onto the battlefield under your control.
+/// Command the Dreadhorde — {4}{B}{B} Sorcery. Choose any number of target
+/// creature and/or planeswalker cards in graveyards; it deals you damage equal
+/// to their total mana value, then you put them onto the battlefield.
 pub fn command_the_dreadhorde() -> CardDefinition {
     CardDefinition {
         name: "Command the Dreadhorde",
         cost: cost(&[generic(4), b(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::CommandTheDreadhorde,
+        effect: Effect::ReanimateTargetsForLife {
+            max_targets: 20,
+            filter: R::Creature.or(R::Planeswalker).and(R::InGraveyard),
+        },
         ..Default::default()
     }
 }

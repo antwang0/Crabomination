@@ -49201,12 +49201,12 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-24 — a killing blow's combat-damage triggers resolve
-        // (CR 608.2b), and per-seat targets; bisected to 112630664, all three.
+        // Latest: 2026-12-24 — a payment and the mana estimate count what each
+        // source makes (CR 601.2g, `game/live_mana.rs`), all three.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 83, 4118),
-            (43, Some(0), 74, 3779),
-            (4242, Some(1), 58, 2817),
+            (0xC0FFEE, Some(2), 74, 3957),
+            (43, Some(0), 52, 2604),
+            (4242, Some(0), 63, 3074),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

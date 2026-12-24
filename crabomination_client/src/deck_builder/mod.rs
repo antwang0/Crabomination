@@ -1,0 +1,1653 @@
+//! The deck builder: every card there is on the left, to search and narrow
+//! down, and the deck on the right, with its curve and whether its format
+//! would have it.
+//!
+//! A click on a card puts one in and a right-click takes one out; in
+//! Commander the first is the deck's commander, whose colours the cards are
+//! then held to. The deck is a plain decklist, kept with the ones the menu
+//! imports ([`crate::saved_decks`]), so everything that plays those plays
+//! what is built here, and any of them opens here.
+//!
+//! What can be done is an [`Act`]: buttons carry one, keys stand for one, and
+//! [`act`] does it to the [`Bench`]. `screen` draws the bench.
+
+mod cards;
+mod deck;
+mod net;
+mod screen;
+
+use bevy::clipboard::{Clipboard, ClipboardRead};
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::platform::time::Instant;
+use bevy::prelude::*;
+use crabomination::bracket::Verdict;
+use crabomination::fra_mode::SealedSet;
+use crabomination::mana::{Color as Mana, ColorSet};
+use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
+
+use crate::deck_import::import_deck;
+use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
+use crate::net_plugin::{LobbyState, NetOutbox, ServerLink};
+use crate::saved_decks::SavedDeck;
+use crate::series::{Series, game_line};
+use crate::systems::lobby_ui::sentence;
+use crate::ui_button::Interaction;
+use crate::ui_kit::{FieldEntered, FieldFocus, TextField, TypingSet, count};
+use cards::{Card, Cards, Filter, Kind, Order};
+use deck::{Deck, Part, Ruling};
+
+pub(crate) struct DeckBuilderPlugin;
+
+impl Plugin for DeckBuilderPlugin {
+    fn build(&self, app: &mut App) {
+        use crate::systems::ui::{hover_card_preview, peek_popup};
+        app.init_resource::<ToBuild>()
+            .init_resource::<Bench>()
+            .init_resource::<Unfinished>()
+            .init_resource::<net::Net>()
+            .add_message::<Do>()
+            .add_systems(OnEnter(AppState::DeckBuilder), (enter, screen::spawn))
+            .add_systems(OnExit(AppState::DeckBuilder), screen::despawn)
+            .add_systems(Update, start_new_deck.run_if(in_state(AppState::Menu)))
+            .add_systems(
+                Update,
+                (
+                    keys.before(TypingSet),
+                    (
+                        (typed, load, press, act, hear_server, paste, judge, net::think, share, search).chain(),
+                        (
+                            screen::fill_fields,
+                            screen::draw_cards,
+                            screen::draw_badges,
+                            screen::draw_choices,
+                            screen::draw_texts,
+                            screen::draw_list,
+                            screen::draw_stats,
+                            screen::draw_verdict,
+                            screen::draw_over,
+                        ),
+                    )
+                        .chain()
+                        .after(TypingSet),
+                    (hover_card_preview, peek_popup),
+                )
+                    .run_if(in_state(AppState::DeckBuilder)),
+            );
+    }
+}
+
+/// What the builder opens on: set this and go to [`AppState::DeckBuilder`].
+#[derive(Resource, Default, Clone, Debug)]
+pub(crate) enum ToBuild {
+    #[default]
+    New,
+    Saved(SavedDeck),
+    /// A list that isn't saved, such as one that wouldn't import.
+    List { name: Option<String>, text: String },
+    /// A new one, from a pool of cards still to be opened.
+    Pool,
+    /// The player's in the match being played, between two games of it: at
+    /// their table online, or against a bot ([`Series`]). Or what they drafted
+    /// at the table, before a game with it.
+    Sideboard,
+}
+
+/// Where a deck's cards come from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Supply {
+    #[default]
+    Any,
+    /// What it has and its sideboard has, and basic lands: a limited deck.
+    Pool,
+    /// Those alone: a constructed deck between two games.
+    Sideboard,
+}
+
+impl Supply {
+    /// Whether a card, a basic land or not, goes back and forth.
+    fn holds(self, basic: bool) -> bool {
+        match self {
+            Supply::Any => false,
+            Supply::Pool => !basic,
+            Supply::Sideboard => true,
+        }
+    }
+}
+
+/// A menu button that starts a deck.
+#[derive(Component)]
+pub(crate) enum NewDeck {
+    Empty,
+    /// For a sealed game.
+    Pool,
+}
+
+fn start_new_deck(
+    pressed: Query<(&Interaction, &NewDeck), Changed<Interaction>>,
+    mut to_build: ResMut<ToBuild>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if let Some((_, new)) = pressed.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        *to_build = match new {
+            NewDeck::Empty => ToBuild::New,
+            NewDeck::Pool => ToBuild::Pool,
+        };
+        next.set(AppState::DeckBuilder);
+    }
+}
+
+/// The deck being built, and what is on the screen beside it.
+#[derive(Resource, Default)]
+struct Bench {
+    /// Still to be opened, while the cards are being read.
+    opening: Option<ToBuild>,
+    name: String,
+    deck: Deck,
+    past: Vec<Deck>,
+    future: Vec<Deck>,
+    /// The name it is saved under.
+    saved: Option<String>,
+    /// The name and cards as last saved or opened.
+    clean: (String, Deck),
+    /// Show the sideboard, and put cards in it, rather than the deck.
+    side: bool,
+    seek: Seek,
+    filter: Filter,
+    /// A card has been taken since the search was typed: the next letter
+    /// starts another.
+    taken: bool,
+    /// Leave out what the deck can't have.
+    legal: bool,
+    /// It is between two games of a match, or a draft and one: the deck and
+    /// its sideboard are all the cards there are.
+    between: Option<Between>,
+    /// Keep to the pool of cards the deck is built from, if it has one: they
+    /// go from its sideboard to it and back.
+    pool: bool,
+    /// The deck net, where it knows the cards.
+    advisor: Option<net::Advisor>,
+    /// Its help has been asked for, and it is thinking of some.
+    help: bool,
+    thinking: bool,
+    rating: Option<net::Rating>,
+    /// What was last looked for, and what there is of it.
+    asked: Option<Asked>,
+    found: Vec<&'static Card>,
+    page: usize,
+    /// How many there is room for.
+    per_page: usize,
+    ruling: Ruling,
+    /// In Commander.
+    bracket: Option<Verdict>,
+    /// What that, and the net's advice, is of.
+    judged: Option<(Deck, MatchFormat, bool)>,
+    /// The deck as our table last had it from us, done or not.
+    shared: Deck,
+    /// How the last thing done went.
+    said: String,
+    over: Option<Over>,
+}
+
+#[derive(Default)]
+struct Between {
+    /// The game to come, and how the match stands.
+    line: String,
+    /// The match is at a table online, where the deck goes back to. One
+    /// against a bot goes on from here.
+    online: bool,
+    /// It is of what was drafted or opened there, and once it is done its
+    /// player is ready.
+    drafted: bool,
+    /// The table's code, and our deck as it has it, to change; or the pool to
+    /// build one from.
+    code: String,
+    had: String,
+    /// It is the pool: the table has no deck of ours yet, and there may be none
+    /// to give it for a while.
+    pool: bool,
+}
+
+impl Between {
+    fn is_of(&self, code: &str, had: &str) -> bool {
+        self.code == code && self.had == had
+    }
+}
+
+/// A deck for our table as we left it, after the table's code and what it had of
+/// it then ([`Between::had`]): for when we are back from a look at the table, or have the
+/// connection back. The server has one of what was drafted or opened too, for
+/// when the game was closed ([`DraftStage::Built::begun`]).
+#[derive(Resource, Default)]
+struct Unfinished(Option<(String, String, Deck)>);
+
+/// What a click on a card is for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Seek {
+    #[default]
+    Cards,
+    Commander,
+    Partner,
+}
+
+/// Over the rest of the screen.
+#[derive(Clone, PartialEq, Debug)]
+enum Over {
+    /// The first so many cards of a shuffled deck.
+    Hand { library: Vec<&'static str>, drawn: usize },
+    /// Leaving, with something unsaved.
+    Leaving,
+    /// Which set to open a pool of.
+    Pool,
+    /// What makes the deck's bracket, and how likely it is to win a game with
+    /// so many stock decks at the table, once it can be played.
+    Strength { bracket: Verdict, wins: Option<f32> },
+}
+
+/// How many play in the game that is about.
+const POD: usize = 4;
+
+const HAND: usize = 7;
+
+#[derive(PartialEq)]
+struct Asked {
+    filter: Filter,
+    seek: Seek,
+    legal: bool,
+    format: MatchFormat,
+    /// Whose partner, if it is one that is looked for.
+    leader: Option<&'static str>,
+    identity: Option<ColorSet>,
+    /// The pool to keep to.
+    pool: Option<Vec<&'static str>>,
+    /// What the net has to go by, when they are in its order.
+    advised: Option<Deck>,
+}
+
+/// How far back Undo goes.
+const PAST: usize = 200;
+
+impl Bench {
+    fn part(&self) -> Part {
+        if self.side { Part::Side } else { Part::Main }
+    }
+
+    /// Change the deck, so that it can be undone.
+    fn change(&mut self, change: impl FnOnce(&mut Deck)) {
+        let before = self.deck.clone();
+        change(&mut self.deck);
+        if self.deck != before {
+            self.past.push(before);
+            if self.past.len() > PAST {
+                self.past.remove(0);
+            }
+            self.future.clear();
+        }
+    }
+
+    /// What there is to say about it in Commander.
+    fn strength(&self, cards: &Cards) -> Option<Over> {
+        use crabomination::{cube::card_def, deck_odds};
+        let wins = self.ruling.is_ready().then(|| {
+            let [commanders, main] = [Part::Commander, Part::Main].map(|part| self.deck.makes(part, cards));
+            let [commanders, main] = [&commanders, &main].map(|makes| makes.iter().map(|make| card_def(*make)));
+            deck_odds::against_stock(deck_odds::pod_score(commanders, main), POD)
+        });
+        Some(Over::Strength { bracket: self.bracket.clone()?, wins })
+    }
+
+    /// Where the deck's cards come from.
+    fn supply(&self, format: MatchFormat) -> Supply {
+        let limited = crate::deck_import::rules(format) == crabomination::format::Format::Draft;
+        match self.between.is_some() || self.pool && self.deck.has_pool(format) {
+            false => Supply::Any,
+            true if limited => Supply::Pool,
+            true => Supply::Sideboard,
+        }
+    }
+
+    fn pooled(&self, format: MatchFormat) -> bool {
+        self.supply(format) != Supply::Any
+    }
+
+    /// One less of a card. A pool gets it back.
+    fn take_out(&mut self, parts: &[Part], name: &'static str, format: MatchFormat) {
+        let pooled = self.supply(format).holds(deck::is_basic(name));
+        let parts = if pooled { &[Part::Main] } else { parts };
+        self.change(|deck| {
+            if parts.iter().any(|part| deck.remove(*part, name)) && pooled {
+                deck.add(Part::Side, name);
+            }
+        });
+    }
+
+    /// One more of a card, if the deck may have it.
+    fn add(&mut self, part: Part, card: &Card, format: MatchFormat) {
+        let supply = self.supply(format);
+        if supply.holds(card.basic) {
+            if self.deck.copies(Part::Side, card.name) == 0 {
+                let what = if supply == Supply::Pool { "pool" } else { "sideboard" };
+                self.said = format!("Your {what} has no more of {}.", card.name);
+            }
+            return self.change(|deck| {
+                if deck.remove(Part::Side, card.name) {
+                    deck.add(Part::Main, card.name);
+                }
+            });
+        }
+        let copies = self.deck.copies_in_all(card.name);
+        if self.legal && !card.may_have(copies + 1, format) {
+            let already = if copies == 1 { "has one".into() } else { format!("already has {copies}") };
+            self.said = format!("The deck {already} {}, and can't have more.", card.name);
+            return;
+        }
+        self.change(|deck| deck.add(part, card.name));
+    }
+
+    /// There is something to lose.
+    fn unsaved(&self) -> bool {
+        let (name, deck) = &self.clean;
+        !self.deck.is_as(deck) || !self.deck.is_empty() && self.name.trim() != name
+    }
+
+    fn save(&mut self) -> Result<(), String> {
+        if self.deck.is_empty() {
+            return Err("There is nothing to save yet.".into());
+        }
+        let name = crate::saved_decks::save_as(&self.name, &self.deck.list(), self.saved.as_deref())?;
+        self.said = format!("Saved as \"{name}\".");
+        self.clean = (name.clone(), self.deck.clone());
+        self.saved = Some(name.clone());
+        self.name = name;
+        Ok(())
+    }
+
+    /// Six packs of `set`, to build a deck from.
+    fn open_pool(&mut self, set: SealedSet) {
+        use crabomination::selfplay::{SEALED_PACKS, sealed_pool_of};
+        let pool = Deck::from_pool(&sealed_pool_of(set, rand::random(), SEALED_PACKS));
+        self.said = format!("You opened {}.", count(pool.side_size(), "card"));
+        self.change(|deck| *deck = pool);
+        // Another deck than the one that was here.
+        (self.name, self.saved, self.clean) =
+            (crate::saved_decks::new_name(&format!("{} Sealed", crate::menu::packs_of(set))), None, Default::default());
+        (self.pool, self.side, self.over) = (true, false, None);
+        self.filter = Filter { order: Order::Net, ..default() };
+    }
+
+    fn pages(&self) -> usize {
+        self.found.len().div_ceil(self.per_page.max(1)).max(1)
+    }
+
+    fn draw_hand(&mut self) {
+        self.over = Some(Over::Hand { library: self.deck.shuffled(), drawn: HAND });
+    }
+}
+
+/// Something to do. Buttons carry one.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+enum Act {
+    /// Put one in the part of the deck that shows, or make it the commander
+    /// if that is what is looked for.
+    Add(&'static str),
+    /// Take one out again.
+    TakeBack(&'static str),
+    More(Part, &'static str),
+    Less(Part, &'static str),
+    /// One of them, from the deck to the sideboard or back.
+    Swap(Part, &'static str),
+    /// Read this unknown line as that card, or strike it.
+    Mend(usize, &'static str),
+    Strike(usize),
+    Seek(Seek),
+    ShowSide(bool),
+    Color(Mana),
+    Colorless,
+    Kind(Kind),
+    Value(usize),
+    Order(Order),
+    Legal,
+    Pool,
+    ClearFilter,
+    Turn(i32),
+    SuggestLands,
+    /// Have the net finish the deck, or improve on it.
+    Help,
+    /// Tell what makes the bracket, and the chance to win.
+    Strength,
+    /// Choose a pool to open, and open it.
+    ChoosePool,
+    OpenPool(SealedSet),
+    Undo,
+    Redo,
+    Copy,
+    Paste,
+    Hand,
+    DrawCard,
+    Save,
+    Play,
+    Leave,
+    SaveAndLeave,
+    LeaveAnyway,
+    CloseOver,
+}
+
+#[derive(Message)]
+struct Do(Act);
+
+/// The two fields on the screen.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+enum Field {
+    Name,
+    Search,
+}
+
+fn enter(
+    mut bench: ResMut<Bench>,
+    mut to_build: ResMut<ToBuild>,
+    mut fields: ResMut<MenuFields>,
+    series: Option<Res<Series>>,
+    lobby: Res<LobbyState>,
+) {
+    #[cfg(not(target_arch = "wasm32"))]
+    cards::start();
+    *bench = Bench { opening: Some(std::mem::take(&mut to_build)), legal: true, pool: true, ..default() };
+    if matches!(bench.opening, Some(ToBuild::Sideboard)) {
+        // The screen has other buttons then, before there are any cards.
+        let (format, between) = match (&lobby.joined, series) {
+            (Some((info, me)), _) => {
+                let line = match (&info.series, &info.draft) {
+                    (Some(now), _) => game_line(&now.standing, *me, &[]),
+                    (None, Some(DraftStage::Built { .. })) if info.format == LobbyFormat::Sealed => "Your packs".into(),
+                    (None, Some(DraftStage::Built { .. })) => "Your draft".into(),
+                    // `lobby_ui` is about to say what became of it.
+                    (None, _) => String::new(),
+                };
+                let drafted = matches!(info.draft, Some(DraftStage::Built { .. })) && info.series.is_none();
+                let had = match (&info.series, &info.draft) {
+                    (Some(now), _) => now.your_deck.clone(),
+                    (None, Some(DraftStage::Built { your_deck, .. })) => your_deck.clone(),
+                    (None, _) => String::new(),
+                };
+                let (code, pool) = (info.code.clone(), unbuilt_pool(info).is_some());
+                (info.format.into(), Between { line, online: true, drafted, code, had, pool })
+            }
+            (None, series) => {
+                let (format, line) = series.map_or((fields.format, String::new()), |s| (s.format, s.coming()));
+                (format, Between { line, ..Between::default() })
+            }
+        };
+        (fields.format, bench.between) = (format, Some(between));
+    }
+}
+
+/// The pool we opened at our table, while the table has no deck of it from us.
+pub(crate) fn unbuilt_pool(info: &LobbyInfo) -> Option<&str> {
+    match &info.draft {
+        Some(DraftStage::Built { your_deck, .. }) if info.series.is_none() => {
+            let list = crabomination::decklist::parse_decklist(your_deck);
+            (list.main.is_empty() && !list.sideboard.is_empty()).then_some(your_deck)
+        }
+        _ => None,
+    }
+}
+
+/// How far we had come with a deck when we were last at our table, if the table
+/// doesn't have it yet.
+pub(crate) fn begun(lobby: &LobbyState) -> Option<&str> {
+    match &lobby.joined.as_ref()?.0 {
+        LobbyInfo { series: None, draft: Some(DraftStage::Built { begun, .. }), .. } if !begun.is_empty() => Some(begun),
+        _ => None,
+    }
+}
+
+/// Open the deck once there are cards to open it with.
+fn load(
+    mut bench: ResMut<Bench>,
+    unfinished: Res<Unfinished>,
+    mut fields: ResMut<MenuFields>,
+    series: Option<Res<Series>>,
+    lobby: Res<LobbyState>,
+    mut waited: Local<u32>,
+) {
+    if bench.opening.is_none() {
+        *waited = 0;
+        return;
+    }
+    *waited += 1;
+    // In a browser the read holds everything up: not before the screen has
+    // been drawn, saying so.
+    if cfg!(target_arch = "wasm32") && *waited > 3 {
+        cards::read_now();
+    }
+    if cards::ready().is_none() {
+        return;
+    }
+    if matches!(bench.opening, Some(ToBuild::Sideboard)) {
+        let bench = &mut *bench;
+        let between = bench.between.as_ref().filter(|b| b.online);
+        let (drafted, pool) = between.map_or((false, false), |b| (b.drafted, b.pool));
+        bench.deck = match (between, series) {
+            (Some(between), _) => Deck::read(&between.had),
+            (None, Some(series)) => Deck::of_match(series.yours()),
+            (None, None) => Deck::default(),
+        };
+        bench.shared = bench.deck.clone();
+        if pool {
+            bench.filter.order = Order::Net;
+        }
+        // What the lobby says of it is from when the table last changed.
+        let ours = unfinished.0.as_ref().filter(|(code, had, _)| between.is_some_and(|b| b.is_of(code, had)));
+        let begun = begun(&lobby).filter(|_| drafted);
+        if let Some(begun) = begun {
+            bench.shared = Deck::read(begun);
+        }
+        if let Some((.., deck)) = ours {
+            bench.deck = deck.clone();
+        } else if begun.is_some() {
+            bench.deck = bench.shared.clone();
+            bench.said = "Here is your deck as you left it.".into();
+        } else if pool {
+            bench.said = format!("You opened {}.", count(bench.deck.side_size(), "card"));
+        }
+        bench.opening = None;
+        return;
+    }
+    let (name, saved, list) = match bench.opening.take() {
+        Some(ToBuild::Saved(deck)) => (deck.name.clone(), Some(deck.name), deck.text),
+        Some(ToBuild::List { name, text }) => (name.unwrap_or_default(), None, text),
+        Some(ToBuild::Pool) => {
+            bench.over = Some(Over::Pool);
+            Default::default()
+        }
+        Some(ToBuild::New | ToBuild::Sideboard) | None => Default::default(),
+    };
+    let deck = Deck::read(&list);
+    // What isn't saved is there to lose from the start.
+    bench.clean = if saved.is_some() { (name.clone(), deck.clone()) } else { Default::default() };
+    fields.format = format_for(&deck, fields.format);
+    if fields.format == MatchFormat::Commander && deck.is_empty() {
+        bench.seek = Seek::Commander;
+    }
+    (bench.name, bench.saved, bench.deck) = (name, saved, deck);
+}
+
+/// The format to build `deck` for: the menu's, unless it plainly is another's.
+fn format_for(deck: &Deck, menu: MatchFormat) -> MatchFormat {
+    // A browser plays Sealed only at a table, which has the pool for it.
+    let menu = if cfg!(target_arch = "wasm32") && menu == MatchFormat::Sealed { MatchFormat::Modern } else { menu };
+    if !deck.pile(Part::Commander).is_empty() {
+        MatchFormat::Commander
+    } else if menu == MatchFormat::Commander && deck.ruling(MatchFormat::Modern).is_ready() {
+        MatchFormat::Modern
+    } else {
+        menu
+    }
+}
+
+fn typed(fields: Query<(&TextField, &Field), Changed<TextField>>, mut bench: ResMut<Bench>) {
+    for (field, which) in &fields {
+        match which {
+            Field::Name if bench.name != field.text => bench.name = field.text.clone(),
+            Field::Search if bench.filter.text != field.text => bench.filter.text = field.text.clone(),
+            _ => {}
+        }
+    }
+}
+
+/// A click does what the button says. A right-click on a card is the way back
+/// from a click on it.
+fn press(mouse: Res<ButtonInput<MouseButton>>, buttons: Query<(Ref<Interaction>, &Act)>, mut todo: MessageWriter<Do>) {
+    let right = mouse.just_pressed(MouseButton::Right);
+    for (interaction, act) in &buttons {
+        if *interaction == Interaction::Pressed && interaction.is_changed() {
+            todo.write(Do(*act));
+        } else if right && *interaction != Interaction::None {
+            match *act {
+                Act::Add(name) => _ = todo.write(Do(Act::TakeBack(name))),
+                Act::More(part, name) => _ = todo.write(Do(Act::Less(part, name))),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Typing goes to the search wherever the pointer is. Before the fields read
+/// the keyboard, so that the first letter goes there too.
+fn keys(
+    mut events: MessageReader<KeyboardInput>,
+    held: Res<ButtonInput<KeyCode>>,
+    mut fields: Query<(Entity, &Field, &mut TextField)>,
+    mut focus: ResMut<FieldFocus>,
+    mut bench: ResMut<Bench>,
+    mut todo: MessageWriter<Do>,
+) {
+    // The table's chat has the keyboard.
+    if focus.0.is_some_and(|e| !fields.contains(e)) {
+        events.clear();
+        return;
+    }
+    let Some((search, _, mut text)) = fields.iter_mut().find(|(_, f, _)| **f == Field::Search) else { return };
+    let ctrl = held.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
+    let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    for key in events.read().filter(|k| k.state.is_pressed()) {
+        let typing = focus.0.is_some();
+        let act = match &key.logical_key {
+            // The field's own way out comes first.
+            Key::Escape if typing => continue,
+            Key::Escape if bench.over.is_some() => Act::CloseOver,
+            Key::Escape if bench.seek != Seek::Cards => Act::Seek(Seek::Cards),
+            Key::Escape => Act::Leave,
+            _ if bench.over.is_some() || bench.opening.is_some() => continue,
+            Key::PageDown => Act::Turn(1),
+            Key::PageUp => Act::Turn(-1),
+            Key::ArrowRight if !typing => Act::Turn(1),
+            Key::ArrowLeft if !typing => Act::Turn(-1),
+            Key::Character(c) if ctrl => match c.to_lowercase().as_str() {
+                "z" if shift => Act::Redo,
+                "z" => Act::Undo,
+                "y" => Act::Redo,
+                "s" => Act::Save,
+                "v" if !typing => Act::Paste,
+                _ => continue,
+            },
+            Key::Character(_) => {
+                let at = *focus.0.get_or_insert(search);
+                if at == search && bench.taken {
+                    text.text.clear();
+                    bench.taken = false;
+                }
+                continue;
+            }
+            Key::Backspace | Key::Space if bench.taken => {
+                bench.taken = false;
+                continue;
+            }
+            _ => continue,
+        };
+        todo.write(Do(act));
+    }
+}
+
+/// What the server has to say while we are here: who has left, or that we
+/// can't say so much at once. The table says it too, once we are back.
+fn hear_server(lobby: Res<LobbyState>, mut bench: ResMut<Bench>, mut last: Local<Option<String>>) {
+    if *last == lobby.last_error || bench.between.as_ref().is_none_or(|b| !b.online) {
+        return;
+    }
+    let was = std::mem::replace(&mut *last, lobby.last_error.clone());
+    match &lobby.last_error {
+        Some(problem) => bench.said = sentence(problem),
+        None if was.is_some_and(|was| bench.said == sentence(&was)) => bench.said.clear(),
+        None => {}
+    }
+}
+
+/// Keep the deck for our table as it is now, and let the server know, at most
+/// once a second, if it is one of what we drafted or opened: it is there to come
+/// back to, and if there is a time limit it is finished when that is up.
+fn share(
+    mut bench: ResMut<Bench>,
+    mut unfinished: ResMut<Unfinished>,
+    lobby: Res<LobbyState>,
+    link: Res<ServerLink>,
+    outbox: Option<Res<NetOutbox>>,
+    next: Res<NextState<AppState>>,
+    time: Res<Time<Real>>,
+    mut wait: Local<f32>,
+) {
+    *wait = (*wait - time.delta_secs()).max(0.0);
+    let Some(between) = bench.between.as_ref().filter(|b| b.online && bench.opening.is_none()) else { return };
+    if !unfinished.0.as_ref().is_some_and(|(code, had, deck)| between.is_of(code, had) && bench.deck.is_as(deck)) {
+        unfinished.0 = Some((between.code.clone(), between.had.clone(), bench.deck.clone()));
+    }
+    if !between.drafted || !link.has_deck_limit() || bench.deck.is_as(&bench.shared) {
+        return;
+    }
+    // The last change before time is up, or before we leave, doesn't wait.
+    let hurry = lobby.deck_seconds(Instant::now()) == Some(0) || !matches!(*next, NextState::Unchanged);
+    if let Some(outbox) = outbox.filter(|_| hurry || *wait == 0.0) {
+        outbox.submit_msg(ClientMsg::DeckSoFar { decklist: bench.deck.list() });
+        bench.shared = bench.deck.clone();
+        *wait = 1.0;
+    }
+}
+
+/// Into the game with the deck.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Leaving<'w, 's> {
+    commands: Commands<'w, 's>,
+    next: ResMut<'w, NextState<AppState>>,
+    pending: ResMut<'w, PendingNetMode>,
+    menu: ResMut<'w, MenuStatus>,
+    series: Option<ResMut<'w, Series>>,
+    lobby: Res<'w, LobbyState>,
+    outbox: Option<Res<'w, NetOutbox>>,
+}
+
+impl Leaving<'_, '_> {
+    /// Back where the player came from.
+    fn home(&mut self) {
+        self.next.set(if self.lobby.joined.is_some() { AppState::Lobby } else { AppState::Menu });
+    }
+}
+
+#[derive(Component)]
+struct Pasted(ClipboardRead);
+
+fn act(
+    mut todo: MessageReader<Do>,
+    mut entered: MessageReader<FieldEntered>,
+    fields: Query<&Field>,
+    mut focus: ResMut<FieldFocus>,
+    mut bench: ResMut<Bench>,
+    menu: Res<MenuFields>,
+    mut clipboard: ResMut<Clipboard>,
+    mut leaving: Leaving,
+) {
+    let mut acts: Vec<Act> = todo.read().map(|Do(act)| *act).collect();
+    // Enter takes the first card found, and stays for another.
+    for FieldEntered(field) in entered.read() {
+        if fields.get(*field) == Ok(&Field::Search) {
+            focus.0 = Some(*field);
+            acts.extend(bench.found.first().filter(|_| !bench.filter.text.is_empty()).map(|c| Act::Add(c.name)));
+        }
+    }
+    if acts.is_empty() {
+        return;
+    }
+    let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else {
+        if acts.contains(&Act::Leave) {
+            leaving.home();
+        }
+        return;
+    };
+    for act in acts {
+        bench.said.clear();
+        do_one(act, &mut bench, cards, &menu, &mut clipboard, &mut leaving);
+    }
+}
+
+fn do_one(
+    act: Act,
+    bench: &mut Bench,
+    cards: &Cards,
+    menu: &MenuFields,
+    clipboard: &mut Clipboard,
+    leaving: &mut Leaving,
+) {
+    if let Some(between) = &bench.between {
+        match act {
+            Act::Play => return play_on(between.online, between.drafted, bench, cards, menu, leaving),
+            Act::SaveAndLeave if between.online => return play_on(true, false, bench, cards, menu, leaving),
+            // Nothing is lost on the way to the table and back ([`share`]).
+            Act::Leave if between.pool => {
+                if import_deck(&bench.deck.list(), menu.format).is_ok() {
+                    return play_on(true, false, bench, cards, menu, leaving);
+                }
+                return leaving.home();
+            }
+            // The table is still there: only what was changed is lost.
+            Act::Leave if between.online && bench.deck.is_as(&Deck::read(&between.had)) => return leaving.home(),
+            Act::Leave => return bench.over = Some(Over::Leaving),
+            // Then there is nothing to come back to, nor to finish.
+            Act::LeaveAnyway if between.online => {
+                bench.deck = Deck::read(&between.had);
+                return leaving.home();
+            }
+            // There is no other deck to be had, nor another kind of it.
+            Act::Save | Act::Paste | Act::ChoosePool | Act::SaveAndLeave => return,
+            _ => {}
+        }
+    }
+    match act {
+        Act::Add(name) => {
+            let Some(card) = cards.get(name) else { return };
+            if bench.seek != Seek::Cards {
+                bench.change(|deck| deck.lead_with(card, cards));
+                bench.seek = Seek::Cards;
+                // It was a commander's name that was searched for.
+                bench.filter.text.clear();
+            } else {
+                let part = bench.part();
+                bench.add(part, card, menu.format);
+                bench.taken = !bench.filter.text.is_empty();
+            }
+        }
+        Act::TakeBack(name) => {
+            let parts = [bench.part(), Part::Main, Part::Side, Part::Commander];
+            bench.take_out(&parts, name, menu.format);
+        }
+        Act::More(part, name) => {
+            if let Some(card) = cards.get(name) {
+                bench.add(part, card, menu.format);
+            }
+        }
+        Act::Less(part, name) => bench.take_out(&[part], name, menu.format),
+        Act::Swap(from, name) => {
+            let to = if from == Part::Side { Part::Main } else { Part::Side };
+            bench.change(|deck| {
+                if deck.remove(from, name) {
+                    deck.add(to, name);
+                }
+            });
+        }
+        Act::Mend(i, name) => bench.change(|deck| {
+            if i < deck.unknown.len() {
+                for _ in 0..deck.unknown.remove(i).count {
+                    deck.add(Part::Main, name);
+                }
+            }
+        }),
+        Act::Strike(i) => bench.change(|deck| {
+            if i < deck.unknown.len() {
+                deck.unknown.remove(i);
+            }
+        }),
+        Act::Seek(seek) => {
+            bench.seek = seek;
+            if seek != Seek::Cards {
+                bench.filter = Filter { order: bench.filter.order, ..default() };
+            }
+        }
+        Act::ShowSide(side) => bench.side = side,
+        Act::Color(c) => {
+            let colors = &mut bench.filter.colors;
+            if colors.contains(c) { colors.remove(c) } else { colors.insert(c) }
+        }
+        Act::Colorless => bench.filter.colorless ^= true,
+        Act::Kind(kind) => bench.filter.kinds ^= kind.bit(),
+        Act::Value(v) => bench.filter.values ^= 1 << v,
+        Act::Order(order) => bench.filter.order = order,
+        Act::Legal => bench.legal ^= true,
+        Act::Pool => bench.pool ^= true,
+        Act::ClearFilter => bench.filter = Filter { order: bench.filter.order, ..default() },
+        Act::Turn(by) => {
+            let last = bench.pages() - 1;
+            bench.page = bench.page.saturating_add_signed(by as isize).min(last);
+        }
+        Act::SuggestLands => bench.change(|deck| deck.suggest_lands(cards, menu.format)),
+        Act::Help => bench.help = !bench.thinking,
+        Act::Strength => bench.over = bench.strength(cards),
+        Act::ChoosePool => bench.over = Some(Over::Pool),
+        Act::OpenPool(set) => bench.open_pool(set),
+        Act::Undo => {
+            if let Some(before) = bench.past.pop() {
+                let now = std::mem::replace(&mut bench.deck, before);
+                bench.future.push(now);
+            }
+        }
+        Act::Redo => {
+            if let Some(after) = bench.future.pop() {
+                let now = std::mem::replace(&mut bench.deck, after);
+                bench.past.push(now);
+            }
+        }
+        Act::Copy => {
+            bench.said = if bench.deck.is_empty() {
+                "There is nothing to copy yet.".into()
+            } else if clipboard.set_text(bench.deck.list()).is_ok() {
+                "Copied, for anything that takes a decklist.".into()
+            } else {
+                "Can't copy it.".into()
+            };
+        }
+        Act::Paste => _ = leaving.commands.spawn(Pasted(clipboard.fetch_text())),
+        Act::Hand if bench.deck.pile(Part::Main).is_empty() => {
+            bench.said = "There is nothing to draw yet.".into();
+        }
+        Act::Hand => bench.draw_hand(),
+        Act::DrawCard => {
+            if let Some(Over::Hand { library, drawn }) = &mut bench.over {
+                *drawn = (*drawn + 1).min(library.len());
+            }
+        }
+        Act::Save => {
+            if let Err(why) = bench.save() {
+                bench.said = why;
+            }
+        }
+        Act::Play if bench.deck.is_empty() => bench.said = "There is nothing to play yet.".into(),
+        Act::Play => match import_deck(&bench.deck.list(), menu.format) {
+            Err(why) => bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.')),
+            // It would be gone after the game otherwise.
+            Ok(deck) => match if bench.unsaved() { bench.save() } else { Ok(()) } {
+                Err(why) => bench.said = why,
+                Ok(()) => {
+                    leaving.menu.0.clear();
+                    leaving.commands.insert_resource(deck);
+                    leaving.pending.0 = Some((NetMode::LocalBot, menu.format));
+                    leaving.next.set(AppState::InGame);
+                }
+            },
+        },
+        Act::Leave if bench.unsaved() => bench.over = Some(Over::Leaving),
+        Act::SaveAndLeave => match bench.save() {
+            Ok(()) => leaving.home(),
+            Err(why) => (bench.said, bench.over) = (why, None),
+        },
+        Act::Leave | Act::LeaveAnyway => leaving.home(),
+        Act::CloseOver => bench.over = None,
+    }
+}
+
+/// Back to the match, with the deck as it is now, and `ready` to play it.
+fn play_on(online: bool, ready: bool, bench: &mut Bench, cards: &Cards, menu: &MenuFields, leaving: &mut Leaving) {
+    bench.over = None;
+    if let Err(why) = import_deck(&bench.deck.list(), menu.format) {
+        bench.said = format!("It can't be played yet: {}.", why.summary.trim_end_matches('.'));
+        return;
+    }
+    if online {
+        // The server would say so too, but the changes would be gone by then.
+        if bench.supply(menu.format) == Supply::Sideboard && bench.deck.side_size() > deck::SIDEBOARD {
+            bench.said = format!("It can't be played yet: a sideboard has up to {} cards.", deck::SIDEBOARD);
+        } else {
+            if let Some(outbox) = &leaving.outbox {
+                outbox.submit_msg(ClientMsg::Sideboard { decklist: bench.deck.list() });
+                if ready {
+                    outbox.submit_msg(ClientMsg::NextGame { ready: true, go_first: true });
+                }
+            }
+            // Not begun any more: they have it.
+            bench.shared = bench.deck.clone();
+            leaving.home();
+        }
+        return;
+    }
+    let Some(series) = &mut leaving.series else { return };
+    let [main, side] = [Part::Main, Part::Side].map(|part| bench.deck.makes(part, cards));
+    series.play_with(crabomination::series::Deck::new(&main, &side));
+    leaving.pending.0 = Some((NetMode::NextGame, menu.format));
+    leaving.next.set(AppState::InGame);
+}
+
+/// A pasted list takes the place of the deck. A browser hands it over some
+/// frames later.
+fn paste(
+    mut commands: Commands,
+    mut pasting: Query<(Entity, &mut Pasted)>,
+    mut bench: ResMut<Bench>,
+    mut fields: ResMut<MenuFields>,
+) {
+    for (entity, mut read) in &mut pasting {
+        let Some(read) = read.0.poll_result() else { continue };
+        commands.entity(entity).despawn();
+        let deck = Deck::read(&read.unwrap_or_default());
+        if deck.is_empty() {
+            bench.said = "The clipboard has no decklist.".into();
+            continue;
+        }
+        let had = !bench.deck.is_empty();
+        fields.format = format_for(&deck, fields.format);
+        bench.said = format!("Pasted {}.", count(deck.size(), "card"));
+        if had {
+            bench.said.push_str(" Undo brings back what was here.");
+        }
+        bench.seek = Seek::Cards;
+        bench.change(|old| *old = deck);
+    }
+}
+
+/// Find the cards asked for, when that changes.
+fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
+    if !bench.is_changed() && !fields.is_changed() {
+        return;
+    }
+    let Some(cards) = cards::ready().filter(|_| bench.opening.is_none()) else { return };
+    let format = fields.format;
+    let pod = format == MatchFormat::Commander;
+    if bench.seek != Seek::Cards && !pod {
+        bench.seek = Seek::Cards;
+    } else if pod
+        && bench.asked.as_ref().is_some_and(|last| last.format != format)
+        && bench.deck.pile(Part::Commander).is_empty()
+    {
+        bench.seek = Seek::Commander;
+    }
+    let leaders = bench.deck.pile(Part::Commander);
+    let asked = Asked {
+        filter: bench.filter.clone(),
+        seek: bench.seek,
+        legal: bench.legal,
+        format,
+        leader: leaders.first().map(|(name, _)| *name).filter(|_| bench.seek == Seek::Partner),
+        identity: bench.deck.identity(cards).filter(|_| pod && bench.legal && bench.seek == Seek::Cards),
+        pool: bench.pooled(format).then(|| bench.deck.pool(bench.supply(format) == Supply::Sideboard)),
+        advised: (bench.filter.order == Order::Net && bench.advisor.is_some()).then(|| bench.deck.clone()),
+    };
+    if bench.asked.as_ref() == Some(&asked) {
+        return;
+    }
+    let banned = if asked.legal { crate::deck_import::rules(format).banned_cards() } else { &[] };
+    let leader = asked.leader.and_then(|name| cards.get(name));
+    let mut found = cards.find(&asked.filter, |card| {
+        let fits = match asked.seek {
+            Seek::Cards => asked.identity.is_none_or(|identity| card.identity.is_subset_of(identity)),
+            Seek::Commander => card.leads,
+            Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card)),
+        };
+        let there = asked.pool.as_ref().is_none_or(|pool| pool.binary_search(&card.name).is_ok());
+        fits && there && !banned.contains(&card.name)
+    });
+    net::rank(&bench, cards, &mut found);
+    if asked.seek != Seek::Cards {
+        // Of a list that doesn't say who leads it, it is likely one of those.
+        found.sort_by_key(|card| bench.deck.copies_in_all(card.name) == 0);
+    }
+    // Another commander can change what there is without a new question.
+    let same = bench.asked.as_ref().is_some_and(|last| last.filter == asked.filter && last.seek == asked.seek);
+    bench.page = if same { bench.page } else { 0 };
+    bench.found = found;
+    bench.page = bench.page.min(bench.pages() - 1);
+    bench.asked = Some(asked);
+}
+
+/// Hold the deck to its format's rules, and see whether the net can help with
+/// it, when either changes.
+fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
+    if !bench.is_changed() && !fields.is_changed() || bench.opening.is_some() {
+        return;
+    }
+    let format = fields.format;
+    let Some(cards) = cards::ready() else { return };
+    let pooled = bench.pooled(format);
+    if bench.judged.as_ref().is_some_and(|(deck, was, from)| *deck == bench.deck && (*was, *from) == (format, pooled)) {
+        return;
+    }
+    bench.ruling = bench.deck.ruling(format);
+    let commander = format == MatchFormat::Commander && !bench.deck.is_empty();
+    bench.bracket = commander.then(|| crabomination::bracket::check(bench.deck.names()));
+    bench.advisor = net::Advisor::of(&bench.deck, format, pooled, cards);
+    if bench.advisor.is_none() && bench.filter.order == Order::Net {
+        bench.filter.order = Order::Value;
+    }
+    bench.judged = Some((bench.deck.clone(), format, pooled));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::saved_decks::{self, TestShelf};
+
+    /// The builder without its screen, but for the two fields.
+    struct Builder {
+        app: App,
+        search: Entity,
+    }
+
+    impl Builder {
+        fn open(format: MatchFormat, deck: ToBuild) -> Builder {
+            cards::read_now();
+            let mut app = App::new();
+            app.add_plugins(bevy::state::app::StatesPlugin)
+                .insert_state(AppState::DeckBuilder)
+                .init_resource::<MenuFields>()
+                .insert_resource(deck)
+                .init_resource::<Bench>()
+                .init_resource::<Unfinished>()
+                .init_resource::<net::Net>()
+                .init_resource::<FieldFocus>()
+                .init_resource::<MenuStatus>()
+                .init_resource::<PendingNetMode>()
+                .init_resource::<LobbyState>()
+                .init_resource::<ServerLink>()
+                .init_resource::<Time<Real>>()
+                .init_resource::<Clipboard>()
+                .add_message::<Do>()
+                .add_message::<FieldEntered>()
+                .add_systems(Startup, enter)
+                .add_systems(Update, (typed, load, act, hear_server, paste, judge, net::think, share, search, screen::fill_fields).chain());
+            app.world_mut().resource_mut::<MenuFields>().format = format;
+            let field = || TextField { text: String::new(), hint: "", max: 60, accepts: |_| true };
+            app.world_mut().spawn((field(), Field::Name));
+            let search = app.world_mut().spawn((field(), Field::Search)).id();
+            app.update();
+            Builder { app, search }
+        }
+
+        /// Come in again, for the match or the draft that is on now.
+        fn sideboard(&mut self) {
+            self.app.insert_resource(ToBuild::Sideboard);
+            self.app.world_mut().run_system_cached(enter).unwrap();
+            self.app.update();
+        }
+
+        fn act(&mut self, act: Act) {
+            self.app.world_mut().write_message(Do(act));
+            self.app.update();
+        }
+
+        fn search(&mut self, text: &str) {
+            self.app.world_mut().get_mut::<TextField>(self.search).unwrap().text = text.into();
+            self.app.update();
+        }
+
+        fn enter(&mut self) {
+            self.app.world_mut().write_message(FieldEntered(self.search));
+            self.app.update();
+            self.app.update();
+        }
+
+        /// Wait for what the net is thinking of.
+        fn help(&mut self) {
+            self.act(Act::Help);
+            for _ in 0..6000 {
+                if !self.bench().thinking {
+                    // For the ruling on what it came to.
+                    self.app.update();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                self.app.update();
+            }
+            panic!("it is still thinking");
+        }
+
+        fn bench(&self) -> &Bench {
+            self.app.world().resource()
+        }
+
+        fn goes_to(&self, state: AppState) -> bool {
+            matches!(self.app.world().resource::<NextState<AppState>>(), NextState::Pending(to) if *to == state)
+        }
+
+        fn copies(&self, name: &str) -> u32 {
+            self.bench().deck.copies(Part::Main, name)
+        }
+    }
+
+    /// A Commander deck starts with its commander, whose colours and rules
+    /// the rest is held to; what isn't saved isn't lost by leaving.
+    #[test]
+    fn a_commander_deck_from_nothing_to_saved() {
+        let _shelf = TestShelf::take();
+        let mut b = Builder::open(MatchFormat::Commander, ToBuild::New);
+        assert_eq!(b.bench().seek, Seek::Commander);
+        assert!(b.bench().found.iter().all(|c| c.leads));
+        b.search("krenko mob");
+        b.enter();
+        assert_eq!(b.bench().deck.pile(Part::Commander), &[("Krenko, Mob Boss", 1)]);
+        assert_eq!((b.bench().seek, b.bench().filter.text.as_str()), (Seek::Cards, ""));
+        assert!(b.app.world().get::<TextField>(b.search).unwrap().text.is_empty());
+
+        b.search("counterspell");
+        assert!(b.bench().found.iter().all(|c| c.name != "Counterspell"), "not in red");
+        b.search("lightning bolt");
+        b.enter();
+        b.enter();
+        assert_eq!(b.copies("Lightning Bolt"), 1);
+        assert!(b.bench().said.contains("can't have more"), "{}", b.bench().said);
+        b.act(Act::Legal);
+        b.enter();
+        assert_eq!(b.copies("Lightning Bolt"), 2, "unless told to");
+        assert_eq!(b.bench().ruling.wrong.len(), 1);
+        b.act(Act::Undo);
+        assert_eq!((b.copies("Lightning Bolt"), b.bench().ruling.wrong.len()), (1, 0));
+        b.act(Act::Redo);
+        assert_eq!(b.copies("Lightning Bolt"), 2);
+        b.act(Act::TakeBack("Lightning Bolt"));
+
+        // It isn't a deck to play yet, and says so.
+        b.act(Act::Play);
+        assert!(b.bench().said.starts_with("It can't be played yet") && !b.goes_to(AppState::InGame));
+
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        assert!(!b.goes_to(AppState::Menu));
+        b.act(Act::SaveAndLeave);
+        assert!(b.goes_to(AppState::Menu));
+        let saved = saved_decks::find("Krenko, Mob Boss").unwrap();
+        assert_eq!(saved.text, "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Lightning Bolt\n");
+    }
+
+    /// A Commander deck has its bracket all along, and once it can be played a
+    /// chance to win too.
+    #[test]
+    fn a_commander_deck_has_a_bracket_and_odds() {
+        let _shelf = TestShelf::take();
+        let list = "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Gamble\n1 Mana Vault\n1 Ruination\n96 Mountain\n";
+        saved_decks::save_as("Krenko", list, None).unwrap();
+        let mut b = Builder::open(MatchFormat::Commander, ToBuild::Saved(saved_decks::find("Krenko").unwrap()));
+        assert_eq!(b.bench().bracket.as_ref().unwrap().bracket, 5);
+        b.act(Act::TakeBack("Ruination"));
+        b.act(Act::Strength);
+        let Some(Over::Strength { bracket, wins }) = b.bench().over.clone() else { panic!() };
+        assert_eq!((bracket.bracket, wins), (4, None), "it is a card short");
+        let why: Vec<_> = bracket.reasons.iter().map(|r| r.naming(9)).collect();
+        assert_eq!(why, ["2 Game Changers, 1 with fast mana: Gamble, Mana Vault"]);
+        b.act(Act::CloseOver);
+        b.act(Act::More(Part::Main, "Mountain"));
+        b.act(Act::Strength);
+        let Some(Over::Strength { wins: Some(wins), .. }) = b.bench().over else { panic!() };
+        assert!((0.0..0.15).contains(&wins), "one goblin and 97 lands: {wins}");
+        b.act(Act::CloseOver);
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Modern;
+        b.app.update();
+        assert_eq!(b.bench().bracket, None);
+    }
+
+    /// A saved deck opens as it was, is saved over under its new name, and is
+    /// played as it now is.
+    #[test]
+    fn a_saved_deck_is_changed_and_played() {
+        let _shelf = TestShelf::take();
+        saved_decks::save_as("Burn", "Deck\n36 Mountain\n4 Shock\n", None).unwrap();
+        let deck = ToBuild::Saved(saved_decks::find("Burn").unwrap());
+        let mut b = Builder::open(MatchFormat::Sealed, deck);
+        assert_eq!((b.bench().name.as_str(), b.bench().deck.size()), ("Burn", 40));
+        assert!(!b.bench().unsaved() && b.bench().ruling.is_ready());
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::More(Part::Main, "Mountain"));
+        assert!(b.bench().unsaved());
+        b.app.world_mut().resource_mut::<Bench>().name = "Slow Burn".into();
+        b.act(Act::Play);
+        assert!(b.goes_to(AppState::InGame));
+        assert_eq!(b.app.world().resource::<crate::menu::ImportedDeck>().main.len(), 40);
+        let decks = saved_decks::load_all();
+        assert_eq!(decks.len(), 1, "renamed, not copied");
+        assert_eq!(decks[0].text, "Deck\n37 Mountain\n3 Shock\n\nSideboard\n1 Shock\n");
+        assert_eq!(decks[0].name, "Slow Burn");
+    }
+
+    /// Picking Commander asks for a commander, those already in the list
+    /// first.
+    #[test]
+    fn a_list_without_its_commander_is_asked_for_one() {
+        let list = ToBuild::List { name: None, text: "30 Mountain\n1 Krenko, Mob Boss\n".into() };
+        let mut b = Builder::open(MatchFormat::Modern, list);
+        assert_eq!(b.bench().seek, Seek::Cards);
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Commander;
+        b.app.update();
+        assert_eq!((b.bench().seek, b.bench().found[0].name), (Seek::Commander, "Krenko, Mob Boss"));
+        b.act(Act::Add("Krenko, Mob Boss"));
+        assert_eq!((b.copies("Krenko, Mob Boss"), b.bench().deck.size()), (0, 31));
+    }
+
+    /// A sealed pool is the deck's sideboard: cards go from it to the deck
+    /// and back, and there are no others. The net says which is next, and
+    /// builds the rest around those that are in.
+    #[test]
+    fn a_deck_from_a_sealed_pool_with_the_nets_help() {
+        let _shelf = TestShelf::take();
+        let mut b = Builder::open(MatchFormat::Sealed, ToBuild::Pool);
+        assert_eq!(b.bench().over, Some(Over::Pool));
+        b.act(Act::OpenPool(SealedSet::Fra));
+        assert_eq!((b.bench().over.clone(), b.bench().name.as_str()), (None, "Reality Fracture Sealed"));
+        let pool = b.bench().deck.clone();
+        assert_eq!((pool.size(), pool.side_size()), (0, 84));
+        assert_eq!(b.bench().found.len(), pool.pool(false).len(), "the pool, and nothing else");
+
+        // In, out, and no more than there are.
+        let first = b.bench().found[0].name;
+        let has = pool.copies(Part::Side, first);
+        for _ in 0..=has {
+            b.act(Act::Add(first));
+        }
+        assert_eq!((b.copies(first), b.bench().deck.copies(Part::Side, first)), (has, 0));
+        assert!(b.bench().said.contains("no more"), "{}", b.bench().said);
+        assert_ne!(b.bench().found[0].name, first, "the next one is first now");
+        b.act(Act::TakeBack(first));
+        assert_eq!((b.copies(first), b.bench().deck.copies(Part::Side, first)), (has - 1, 1));
+        b.act(Act::Add(first));
+
+        // What it would play last stays, if that is what one wants.
+        let last = b.bench().found.iter().rev().find(|c| !c.is(Kind::Land)).unwrap().name;
+        b.act(Act::Add(last));
+        b.help();
+        let deck = &b.bench().deck;
+        assert_eq!((deck.size(), deck.copies_in_all(last)), (40, pool.copies(Part::Side, last)));
+        assert!(b.copies(first) == has && b.copies(last) > 0);
+        assert!(b.bench().ruling.is_ready(), "{:?}", b.bench().ruling);
+        assert_eq!(deck.pool(false), pool.pool(false), "nothing is lost");
+
+        // It goes on rating the deck once it has built its own.
+        while b.bench().rating.is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            b.app.update();
+        }
+        let deck = b.bench().deck.clone();
+        b.help();
+        assert_eq!(b.bench().deck.size(), 40);
+        if b.bench().deck != deck {
+            assert!(b.bench().said.contains(" is in for "), "{}", b.bench().said);
+        }
+        // Opened again, it is still a pool.
+        b.act(Act::Save);
+        let deck = b.bench().deck.clone();
+        let saved = ToBuild::Saved(saved_decks::find("Reality Fracture Sealed").unwrap());
+        let again = Builder::open(MatchFormat::Sealed, saved);
+        assert!(again.bench().deck.is_as(&deck) && again.bench().pooled(MatchFormat::Sealed));
+    }
+
+    /// Between two games there is the deck and its sideboard, and nothing
+    /// else; the deck it comes to plays on.
+    #[test]
+    fn a_deck_is_changed_between_games() {
+        cards::read_now();
+        let deck = "4 Shock\n56 Mountain\nSideboard\n2 Duress\n1 Swamp";
+        let parsed = crabomination::decklist::parse_decklist(deck);
+        let first = crabomination::draft::build_draft_match_state(
+            parsed.main.clone(),
+            parsed.main,
+            "Ann".into(),
+            "Bot".into(),
+        );
+        let side = parsed.sideboard.into_iter().map(crabomination::cube::card_arc).collect();
+        let mut b = Builder::open(MatchFormat::Cube, ToBuild::New);
+        b.app.insert_resource(Series::new(MatchFormat::Modern, &first, side));
+        b.sideboard();
+        assert_eq!((b.bench().deck.size(), b.bench().deck.side_size()), (60, 3));
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Modern);
+        let found: Vec<_> = b.bench().found.iter().map(|card| card.name).collect();
+        assert_eq!(found, ["Duress", "Shock", "Mountain", "Swamp"]);
+
+        // Even basic lands have to be there.
+        b.act(Act::More(Part::Main, "Swamp"));
+        b.act(Act::More(Part::Main, "Swamp"));
+        assert_eq!((b.copies("Swamp"), b.bench().said.as_str()), (1, "Your sideboard has no more of Swamp."));
+        b.act(Act::Swap(Part::Side, "Duress"));
+        b.act(Act::TakeBack("Shock"));
+        b.act(Act::Less(Part::Main, "Mountain"));
+        b.act(Act::Less(Part::Main, "Mountain"));
+        b.act(Act::Less(Part::Main, "Mountain"));
+        assert_eq!((b.bench().deck.size(), b.bench().deck.side_size()), (58, 5));
+        b.act(Act::Play);
+        assert!(b.bench().said.starts_with("It can't be played yet"), "{}", b.bench().said);
+        b.act(Act::Add("Mountain"));
+        b.act(Act::Add("Mountain"));
+        // Leaving asks, and there is nothing to save.
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        b.act(Act::CloseOver);
+        b.act(Act::Play);
+        assert!(matches!(
+            b.app.world().resource::<PendingNetMode>().0,
+            Some((NetMode::NextGame, MatchFormat::Modern))
+        ));
+        let crabomination::series::Deck { main, side } = b.app.world().resource::<Series>().yours();
+        assert_eq!((main.len(), side.len()), (60, 3));
+        assert_eq!(main.iter().filter(|c| matches!(c.name, "Swamp" | "Duress")).count(), 2);
+    }
+
+    /// The same at a table online, which gets the deck and has the player back.
+    #[test]
+    fn a_deck_is_changed_for_a_match_at_a_table() {
+        let table = serde_json::json!({
+            "id": 1, "name": "", "format": "Modern", "players": 2, "capacity": 2, "series": {
+                "standing": { "wins": [1, 0], "played": 1, "chooses": 1 }, "first": 1, "ready": [false, false],
+                "your_deck": "Deck\n56 Mountain\n4 Shock\n\nSideboard\n14 Swamp\n1 Duress",
+            },
+        });
+        let table: crabomination::net::LobbyInfo = serde_json::from_value(table).unwrap();
+        let sideboarding = || {
+            let mut b = Builder::open(MatchFormat::Cube, ToBuild::New);
+            b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table.clone(), 1));
+            let (tx, sent) = std::sync::mpsc::channel();
+            b.app.insert_resource(NetOutbox::new(tx));
+            b.sideboard();
+            (b, sent)
+        };
+        let state = |b: &mut Builder| {
+            b.app.update();
+            b.app.world().resource::<State<AppState>>().get().clone()
+        };
+        let (mut b, sent) = sideboarding();
+        assert_eq!(b.bench().between.as_ref().map(|b| b.line.as_str()), Some("Game 2 · You trail 0–1"));
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Modern);
+        b.act(Act::Add("Duress"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Play);
+        assert!(b.bench().said.contains("It can't be played yet"), "{}", b.bench().said);
+        b.act(Act::Add("Swamp"));
+        b.act(Act::Add("Swamp"));
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving), "there are changes");
+        b.act(Act::Play);
+        assert_eq!(state(&mut b), AppState::Lobby);
+        let Ok(ClientMsg::Sideboard { decklist }) = sent.try_recv() else { panic!("the table gets the deck") };
+        assert_eq!(decklist, "Deck\n56 Mountain\n1 Shock\n1 Duress\n2 Swamp\n\nSideboard\n12 Swamp\n3 Shock\n");
+
+        // Nothing was changed: there is nothing to say, or to ask.
+        let (mut b, sent) = sideboarding();
+        b.act(Act::Leave);
+        assert_eq!(state(&mut b), AppState::Lobby);
+        assert!(sent.try_recv().is_err());
+    }
+
+    /// So with a deck drafted there, once it is a deck: whoever sends it is
+    /// ready to play, and whoever just goes back to the table is not.
+    #[test]
+    fn a_drafted_deck_is_built_for_the_table() {
+        let table = serde_json::json!({
+            "id": 1, "name": "", "format": "Cube", "players": 2, "capacity": 2, "draft": {
+                "Built": {
+                    "ready": [false, false],
+                    "your_deck": "Deck\n17 Mountain\n23 Shock\n\nSideboard\n1 Duress\n21 Opt",
+                },
+            },
+        });
+        let table: crabomination::net::LobbyInfo = serde_json::from_value(table).unwrap();
+        let building = || {
+            let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+            b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table.clone(), 1));
+            let (tx, sent) = std::sync::mpsc::channel();
+            b.app.insert_resource(NetOutbox::new(tx));
+            b.sideboard();
+            (b, sent)
+        };
+        let (mut b, sent) = building();
+        let between = b.bench().between.as_ref().unwrap();
+        assert!(between.drafted && between.line == "Your draft");
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Cube);
+        assert_eq!((b.bench().deck.size(), b.bench().deck.side_size()), (40, 22));
+        b.act(Act::Less(Part::Main, "Shock"));
+        b.act(Act::Play);
+        assert!(b.bench().said.contains("It can't be played yet"), "{}", b.bench().said);
+        // There are as many basic lands as it takes, and only as many Shocks.
+        b.act(Act::Add("Mountain"));
+        assert_eq!(b.copies("Mountain"), 18);
+        b.act(Act::Play);
+        let sent: Vec<_> = sent.try_iter().collect();
+        let [ClientMsg::Sideboard { decklist }, ClientMsg::NextGame { ready: true, .. }] = &sent[..] else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(decklist, "Deck\n18 Mountain\n22 Shock\n\nSideboard\n1 Duress\n21 Opt\n1 Shock\n");
+
+        let (mut b, sent) = building();
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Leave);
+        b.act(Act::SaveAndLeave);
+        assert!(b.bench().said.contains("It can't be played yet") && sent.try_recv().is_err());
+        b.act(Act::Add("Mountain"));
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        b.act(Act::SaveAndLeave);
+        assert!(matches!(&sent.try_iter().collect::<Vec<_>>()[..], [ClientMsg::Sideboard { .. }]));
+    }
+
+    /// A pool opened there starts without a deck. What is begun of one is still
+    /// there after a look at the table, which gets it once it is a deck.
+    #[test]
+    fn a_deck_of_opened_packs_is_built_for_the_table() {
+        cards::read_now();
+        let pool = crabomination::selfplay::sealed_pool_of(SealedSet::Fra, 7, 6);
+        let pool = Deck::from_pool(&pool).list();
+        let table = |your_deck: &str| {
+            let table = serde_json::json!({
+                "id": 1, "name": "", "format": "Sealed", "players": 2, "capacity": 2,
+                "draft": { "Built": { "ready": [false, false], "your_deck": your_deck } },
+            });
+            serde_json::from_value::<LobbyInfo>(table).unwrap()
+        };
+        let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+        b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(&pool), 1));
+        let (tx, sent) = std::sync::mpsc::channel();
+        b.app.insert_resource(NetOutbox::new(tx));
+        b.sideboard();
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Sealed);
+        assert_eq!((b.bench().deck.size(), b.bench().said.as_str()), (0, "You opened 84 cards."));
+        assert_eq!(b.bench().between.as_ref().map(|b| b.line.as_str()), Some("Your packs"));
+        // The net knows the set, and says what to begin with.
+        assert!(b.bench().advisor.is_some() && b.bench().filter.order == Order::Net);
+        let first = b.bench().found[0].name;
+        b.act(Act::Add(first));
+        // What the server says is there until something is done.
+        let said = |b: &mut Builder, what: Option<&str>| {
+            b.app.world_mut().resource_mut::<LobbyState>().last_error = what.map(String::from);
+            b.app.update();
+            b.bench().said.clone()
+        };
+        assert_eq!(said(&mut b, Some("Bob left: a bot has their seat now")), "Bob left: a bot has their seat now.");
+        assert_eq!(said(&mut b, None), "");
+        // While the keyboard is at the table's chat, none of its keys are the
+        // builder's.
+        let chat = b.app.world_mut().spawn_empty().id();
+        b.app.init_resource::<ButtonInput<KeyCode>>().add_message::<KeyboardInput>().add_systems(Update, keys);
+        let undo = |b: &mut Builder, at: Entity| {
+            b.app.world_mut().resource_mut::<FieldFocus>().0 = Some(at);
+            b.app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::ControlLeft);
+            b.app.world_mut().write_message(KeyboardInput {
+                key_code: KeyCode::KeyZ,
+                logical_key: Key::Character("z".into()),
+                state: bevy::input::ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+            b.app.update();
+            b.app.update();
+            b.copies(first)
+        };
+        assert_eq!(undo(&mut b, chat), 1);
+        let search = b.search;
+        assert_eq!(undo(&mut b, search), 0);
+        b.act(Act::Redo);
+        b.act(Act::Leave);
+        assert!(b.goes_to(AppState::Lobby) && b.bench().over.is_none() && sent.try_recv().is_err());
+
+        b.sideboard();
+        assert_eq!((b.bench().deck.size(), b.copies(first)), (1, 1));
+        b.act(Act::Play);
+        assert!(b.bench().said.contains("It can't be played yet") && sent.try_recv().is_err());
+        for _ in 0..39 {
+            b.act(Act::More(Part::Main, "Swamp"));
+        }
+        // It is a deck now, and its player may still think about it.
+        b.act(Act::Leave);
+        let sent: Vec<_> = sent.try_iter().collect();
+        let [ClientMsg::Sideboard { decklist }] = &sent[..] else { panic!("{sent:?}") };
+        assert!(decklist.contains("39 Swamp") && b.goes_to(AppState::Lobby));
+
+        // The table has it, or has opened others.
+        b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(decklist), 1));
+        b.sideboard();
+        assert_eq!((b.bench().deck.size(), b.bench().said.as_str()), (40, ""));
+        assert!(b.bench().between.as_ref().is_some_and(|b| !b.pool && b.drafted));
+        let other = Deck::from_pool(&crabomination::selfplay::sealed_pool_of(SealedSet::Sos, 7, 6)).list();
+        b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(&other), 1));
+        b.sideboard();
+        assert_eq!(b.bench().deck.size(), 0);
+    }
+
+    /// The table hears of a deck as it is built, to finish it if time runs out,
+    /// and to give it back to a player who closed the game.
+    #[test]
+    fn our_table_knows_how_far_a_deck_is() {
+        cards::read_now();
+        let table = |seconds: Option<u32>, begun: &str| {
+            let your_deck = "Deck\n17 Mountain\n23 Shock\n\nSideboard\n2 Duress\n";
+            let built = serde_json::json!({
+                "ready": [false, false], "your_deck": your_deck, "begun": begun, "seconds": seconds,
+            });
+            let table = serde_json::json!({
+                "id": 1, "name": "", "format": "Cube", "players": 2, "capacity": 2, "draft": { "Built": built },
+            });
+            serde_json::from_value::<LobbyInfo>(table).unwrap()
+        };
+        let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+        let (tx, sent) = std::sync::mpsc::channel();
+        b.app.insert_resource(NetOutbox::new(tx));
+        let sit = |b: &mut Builder, seconds| {
+            b.app.world_mut().resource_mut::<LobbyState>().sit(table(seconds, ""), 1);
+        };
+        let shared = || {
+            sent.try_iter().map(|msg| match msg {
+                ClientMsg::DeckSoFar { decklist } => decklist,
+                other => panic!("{other:?}"),
+            })
+        };
+        let wait = |b: &mut Builder, secs: f32| {
+            b.app.world_mut().resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_secs_f32(secs));
+            b.app.update();
+        };
+        sit(&mut b, None);
+        b.sideboard();
+        b.act(Act::Swap(Part::Main, "Shock"));
+        assert_eq!(shared().count(), 0, "one of an older version wouldn't know what to do with it");
+        b.app.world_mut().resource_mut::<ServerLink>().version = Some(crabomination::net::Version::OURS);
+        b.app.update();
+        assert_eq!(shared().collect::<Vec<_>>(), ["Deck\n17 Mountain\n22 Shock\n\nSideboard\n2 Duress\n1 Shock\n"]);
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.act(Act::Swap(Part::Main, "Shock"));
+        assert_eq!(shared().count(), 0, "not every click");
+        wait(&mut b, 1.1);
+        assert!(shared().eq(["Deck\n17 Mountain\n20 Shock\n\nSideboard\n2 Duress\n3 Shock\n"]));
+        wait(&mut b, 1.1);
+        assert_eq!(shared().count(), 0, "it knows");
+        // The last one before time is up doesn't wait.
+        b.act(Act::Swap(Part::Side, "Duress"));
+        wait(&mut b, 0.1);
+        b.act(Act::Swap(Part::Side, "Duress"));
+        assert_eq!(shared().count(), 1);
+        sit(&mut b, Some(0));
+        b.app.update();
+        assert!(shared().eq(["Deck\n17 Mountain\n20 Shock\n2 Duress\n\nSideboard\n3 Shock\n"]));
+
+        // Leaving it as it was, the table is to do so too.
+        sit(&mut b, Some(60));
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving));
+        b.act(Act::LeaveAnyway);
+        assert!(shared().eq(["Deck\n17 Mountain\n23 Shock\n\nSideboard\n2 Duress\n"]) && b.goes_to(AppState::Lobby));
+        b.sideboard();
+        assert_eq!((b.copies("Shock"), b.bench().said.as_str()), (23, ""));
+
+        // The connection drops in the middle of it, or the game is closed: then
+        // only the server knows.
+        b.act(Act::Swap(Part::Main, "Shock"));
+        b.sideboard();
+        assert_eq!((b.copies("Shock"), b.bench().said.as_str()), (22, ""));
+        let other = LobbyInfo { code: "OTHER".into(), ..table(None, "") };
+        b.app.world_mut().resource_mut::<LobbyState>().sit(other, 1);
+        b.sideboard();
+        assert_eq!(b.copies("Shock"), 23, "it isn't the deck of that table");
+        let begun = "Deck\n3 Mountain\n5 Shock\n\nSideboard\n18 Shock\n2 Duress\n";
+        b.app.world_mut().resource_mut::<LobbyState>().sit(table(None, begun), 1);
+        wait(&mut b, 1.1);
+        shared().count();
+        b.app.insert_resource(Unfinished::default());
+        b.sideboard();
+        assert_eq!((b.copies("Shock"), b.bench().said.as_str()), (5, "Here is your deck as you left it."));
+        wait(&mut b, 1.1);
+        assert_eq!(shared().count(), 0, "it told us");
+        b.act(Act::Leave);
+        assert_eq!(b.bench().over, Some(Over::Leaving), "the table has another");
+    }
+
+    /// It has nothing to say of decks it never learned from.
+    #[test]
+    fn the_net_is_there_for_its_own_sets() {
+        for (format, list, there) in [
+            (MatchFormat::Sealed, "4 Shock\n4 Grizzly Bears", false),
+            (MatchFormat::Sealed, "1 Memory Trap\n10 Island", true),
+            (MatchFormat::Sos, "", true),
+            (MatchFormat::Cube, "", false),
+            (MatchFormat::Modern, "1 Memory Trap", false),
+        ] {
+            let b = Builder::open(format, ToBuild::List { name: None, text: list.into() });
+            assert_eq!(b.bench().advisor.is_some(), there, "{format:?} {list}");
+        }
+    }
+}
