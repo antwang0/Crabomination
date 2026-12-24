@@ -338,6 +338,8 @@ fn main() {
                             "life": [s.state.players[s.seat].life, s.state.players[1 - s.seat].life],
                             "chosen": game_record::describe(&s.state, own), "best": game_record::describe(&s.state, best),
                             "to": class(&s.state, s.seat, best).map(|c| c.0),
+                            // The declarations themselves: who attacks what, not only who attacks.
+                            "decl": is_decl(own).then(|| [own, best]),
                             "screen_gain": screen, "q": mean(&c0), "gain": mean(&d), "se": (var.max(0.0) / 64.0).sqrt(),
                         }));
                         *state.lock().unwrap().entry(s.group.clone()).or_default() += 1;
