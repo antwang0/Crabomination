@@ -284,7 +284,7 @@ impl GameState {
         self.attacking.iter().any(|a| {
             a.attacker == id
                 && match a.target {
-                    AttackTarget::Player(p) => !self.same_team(p, seat),
+                    AttackTarget::Player(p) => self.players[p].is_alive() && !self.same_team(p, seat),
                     AttackTarget::Planeswalker(pw) => self
                         .battlefield_find(pw)
                         .is_some_and(|c| !self.same_team(c.controller, seat)),
@@ -303,6 +303,6 @@ impl GameState {
     pub(crate) fn creature_is_attacking_opponent_player(&self, id: CardId, seat: usize) -> bool {
         self.attacking
             .iter()
-            .any(|a| a.attacker == id && matches!(a.target, AttackTarget::Player(p) if !self.same_team(p, seat)))
+            .any(|a| a.attacker == id && matches!(a.target, AttackTarget::Player(p) if self.players[p].is_alive() && !self.same_team(p, seat)))
     }
 }

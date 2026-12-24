@@ -75,11 +75,14 @@ fn cr_702_43a_power_depots_modular_needs_no_creature() {
 #[test]
 fn cr_608_2b_a_killing_blow_still_triggers_the_dealer() {
     type Check = fn(&crabomination::game::GameState) -> bool;
-    let rows: [(fn() -> CardDefinition, Check); 4] = [
+    let rows: [(fn() -> CardDefinition, Check); 5] = [
         (catalog::toski_bearer_of_secrets, |g| cards(g, 0) == 1),
         (catalog::coastal_piracy, |g| cards(g, 0) == 1),
         (catalog::archivist_of_gondor, |g| g.monarch == Some(0)),
         (catalog::kediss_emberclaw_familiar, |g| life(g, 2) == 17),
+        (catalog::strixhaven_stadium, |g| {
+            g.battlefield.iter().any(|c| c.definition.name == "Strixhaven Stadium" && c.counter_count(CounterType::Point) == 1)
+        }),
     ];
     for (def, did) in rows {
         let name = def().name;
@@ -191,5 +194,50 @@ fn cr_603_3d_a_person_names_each_opponents_target() {
     for [bears, wurm] in board {
         let goaded = |id| g.is_goaded(g.battlefield_find(id).unwrap());
         assert!(goaded(bears) && !goaded(wurm));
+    }
+}
+
+/// The same for the dealer's own trigger, "that player" first in its text:
+/// Dimir Cutpurse's discard finds nobody, its draw is still yours. CR 508.1k —
+/// Drana's fellow attackers are attacking though the player they attacked left.
+#[test]
+fn cr_508_1k_attackers_outlast_the_player_they_attacked() {
+    let mut g = pod(3);
+    let cutpurse = ready(&mut g, 0, catalog::dimir_cutpurse());
+    g.players[1].life = 2;
+    assert!(attack(&mut g, cutpurse, 1));
+    combat(&mut g);
+    assert_eq!((g.players[1].is_alive(), cards(&g, 0)), (false, 1));
+
+    let mut g = pod(3);
+    let drana = ready(&mut g, 0, catalog::drana_liberator_of_malakir());
+    let giant = ready(&mut g, 0, catalog::hill_giant());
+    g.players[1].life = 2;
+    assert!(attack_all(&mut g, &[(drana, 1), (giant, 1)]));
+    combat(&mut g);
+    assert!(!g.players[1].is_alive());
+    for id in [drana, giant] {
+        assert_eq!(count(&g, id, CounterType::PlusOnePlusOne), 1);
+    }
+    assert_eq!(life(&g, 2), 20);
+}
+
+/// A pod's bot clears the attacked player's blockers, not a third player's:
+/// Goblin Heelcutter's "can't block", Alaborn Cavalier's tap.
+#[test]
+fn an_attack_trigger_clears_the_attacked_players_blocker() {
+    use crabomination::card::Keyword;
+    for seat in [1, 2] {
+        let mut g = pod(3);
+        let bodies: Vec<_> = [0, 1, 2].map(|s| ready(&mut g, s, catalog::craw_wurm())).into_iter().collect();
+        // Bigger, and tapped: no blocker.
+        let idle = ready(&mut g, seat, catalog::colossal_dreadmaw());
+        g.battlefield_find_mut(idle).unwrap().tapped = true;
+        let heelcutter = ready(&mut g, 0, catalog::goblin_heelcutter());
+        let cavalier = ready(&mut g, 0, catalog::alaborn_cavalier());
+        script(&mut g, [yes()]);
+        assert!(attack_all(&mut g, &[(heelcutter, seat), (cavalier, seat)]));
+        assert!(tapped(&g, bodies[seat]) && has(&g, bodies[seat], Keyword::CantBlock), "seat {seat}");
+        assert!(!tapped(&g, bodies[3 - seat]) && !has(&g, bodies[3 - seat], Keyword::CantBlock));
     }
 }
