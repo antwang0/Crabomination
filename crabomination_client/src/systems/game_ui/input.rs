@@ -17,6 +17,7 @@ pub struct GameInputResources<'w> {
     pub export_prompt: ResMut<'w, crate::systems::export_prompt::ExportPromptState>,
     pub debug_console: ResMut<'w, crate::systems::debug_console::DebugConsoleState>,
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
+    pub fields: Res<'w, crate::ui_kit::FieldFocus>,
     pub legal_targets: ResMut<'w, crate::game::LegalTargets>,
     pub auto_rematch: Res<'w, crate::systems::game_over::AutoRematchState>,
     /// Arbitrated Escape ownership, read at the three Esc sites below
@@ -31,19 +32,14 @@ pub struct GameInputResources<'w> {
 }
 
 /// Default seat for a freshly added attacker (and for "Attack All"): the
-/// first *surviving* opponent in seat order. Eliminated players are no
-/// longer in the game (CR 800.4a) and can't be attacked - without the
-/// filter, a 4-player game whose first opponent has died defaults every
-/// attack at the dead seat and the declaration bounces.
+/// first in seat order that the server lets the viewer attack, which leaves
+/// out teammates, an emperor out of reach and who is out of the game (CR
+/// 800.4a). One of those had the whole declaration refused.
 pub(crate) fn default_attack_target_seat(cv: &crabomination::net::ClientView) -> usize {
-    cv.players
-        .iter()
-        .filter(|p| !p.eliminated)
-        .map(|p| p.seat)
-        // The attackers are the active player's, so the defender is anyone
-        // else — which is the viewer when a `combat_chooser` declares for them.
-        .find(|s| *s != cv.active_player)
-        .unwrap_or(cv.your_seat)
+    // A `combat_chooser` declaring for someone else isn't sent that list. The
+    // defender is anyone but the attackers' side, the viewer too.
+    let others = || cv.players.iter().filter(|p| !p.eliminated).map(|p| p.seat).find(|s| !cv.has_turn(*s));
+    cv.attackable_players.first().copied().or_else(others).unwrap_or(cv.your_seat)
 }
 
 /// The batch "Attack All" submits: everyone [`attack_all`] names, at
@@ -137,9 +133,10 @@ pub fn handle_game_input(
         return;
     }
 
-    // And while the chat input bar is open, or the auto-rematch count is
-    // being typed.
-    if r.chat.open || r.auto_rematch.focused {
+    // And while the chat input bar is open, the auto-rematch count is being
+    // typed, or the log's search has the keyboard (a click on the table leaves
+    // that).
+    if r.chat.open || r.auto_rematch.focused || r.fields.has_keys() && mouse.get_just_pressed().next().is_none() {
         return;
     }
 
@@ -311,7 +308,7 @@ pub fn handle_game_input(
                 }
                 if !consumed
                     && let Some(zone) = hovered_target_zone.iter().next()
-                    && zone.0 != cv.active_player
+                    && !cv.has_turn(zone.0)
                     && attacking.set_target_for_last_added(AttackTarget::Player(zone.0))
                 {
                     consumed = true;
@@ -324,7 +321,7 @@ pub fn handle_game_input(
             // last-added attacker's defender. Mirrors the 3-D disc path
             // but always visible and easy to hit.
             if let Some(seat) = btns.player_chip
-                && seat != cv.active_player
+                && !cv.has_turn(seat)
                 && attacking.set_target_for_last_added(
                     crabomination::game::AttackTarget::Player(seat),
                 )
@@ -1305,7 +1302,7 @@ fn build_pending_cast(
 /// [`combat_chooser`]: crabomination::net::ClientView::combat_chooser
 pub(crate) fn attack_all(cv: &crabomination::net::ClientView) -> impl Iterator<Item = CardId> + '_ {
     use crabomination::card::Keyword;
-    let own = cv.active_player == cv.your_seat;
+    let own = cv.has_turn(cv.your_seat);
     // Attacks are declared once a combat (CR 508.1): with them in, the rest
     // of the step is an ordinary window.
     let declared = cv.battlefield.iter().any(|c| c.attacking);

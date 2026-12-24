@@ -234,3 +234,135 @@ fn embrace_my_diabolical_vision_refills_hands() {
     assert_eq!(g.players[0].hand.len(), 7);
     assert_eq!(g.players[1].hand.len(), 4);
 }
+
+/// What each of these does when it is set in motion, on a board with a Bear on
+/// either side, one of the opponent's a bigger one with an Aura's worth of
+/// artifacts beside it.
+#[test]
+fn schemes_do_what_they_say() {
+    struct Seen {
+        /// Before, and after.
+        was: GameState,
+        g: GameState,
+    }
+    impl Seen {
+        fn made(&self, name: &str) -> usize {
+            self.g.battlefield.iter().filter(|c| c.definition.name == name && c.controller == 0).count()
+        }
+        fn theirs(&self) -> usize {
+            self.g.battlefield.iter().filter(|c| c.controller == 1).count()
+        }
+        fn drew(&self) -> usize {
+            self.g.players[0].hand.len() - self.was.players[0].hand.len()
+        }
+        fn lost(&self) -> i32 {
+            self.was.players[1].life - self.g.players[1].life
+        }
+    }
+    /// They have a Bear, a Hill Giant, two Sol Rings and three Islands: seven.
+    fn run(scheme: crabomination::card::CardDefinition, lands: usize) -> Seen {
+        let mut g = archenemy_game(vec![scheme]);
+        g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        for _ in 0..lands {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        for card in [catalog::grizzly_bears(), catalog::hill_giant(), catalog::sol_ring(), catalog::sol_ring()] {
+            g.add_card_to_battlefield(1, card);
+        }
+        for _ in 0..3 {
+            g.add_card_to_battlefield(1, catalog::island());
+        }
+        for seat in 0..2 {
+            for _ in 0..20 {
+                g.add_card_to_library(seat, catalog::plains());
+            }
+            for _ in 0..4 {
+                g.add_card_to_hand(seat, catalog::lightning_bolt());
+            }
+        }
+        let was = g.clone();
+        to_main(&mut g);
+        g.check_state_based_actions();
+        Seen { was, g }
+    }
+    let theirs = 7;
+
+    assert_eq!(run(catalog::behold_the_power_of_destruction(), 0).theirs(), 3, "their lands stay");
+    assert_eq!(run(catalog::know_naught_but_fire(), 0).lost(), 4, "a point a card");
+    assert_eq!(run(catalog::look_skyward_and_despair(), 0).made("Dragon"), 1);
+    let useful = run(catalog::make_yourself_useful(), 0);
+    assert_eq!(useful.theirs(), theirs - 1);
+    assert!(useful.g.players[0].life > useful.was.players[0].life);
+    assert_eq!(run(catalog::my_wealth_will_bury_you(), 0).made("Treasure"), 4, "never fewer than four");
+    assert_eq!(run(catalog::no_one_will_hear_your_cries(), 0).theirs(), theirs - 1, "one creature is kept");
+    assert_eq!(run(catalog::pay_tribute_to_me(), 5).theirs(), theirs - 1);
+    assert_eq!(run(catalog::pay_tribute_to_me(), 6).theirs(), theirs - 2, "two off six lands");
+    assert_eq!(run(catalog::roots_of_all_evil(), 0).made("Saproling"), 5);
+    let ooze = run(catalog::rot_like_the_scum_you_are(), 0);
+    let id = ooze.g.battlefield.iter().find(|c| c.definition.name == "Ooze").unwrap().id;
+    assert_eq!(ooze.g.computed_permanent(id).map(|c| (c.power, c.toughness)), Some((5, 5)), "2/2 and three lands");
+    assert_eq!(run(catalog::the_iron_guardian_stirs(), 0).made("Golem"), 1);
+    assert_eq!(run(catalog::the_mighty_will_fall(), 0).lost(), 7);
+    let refuge = run(catalog::there_is_no_refuge(), 0);
+    assert_eq!(refuge.made("Horror"), 1);
+    assert_eq!(refuge.theirs(), theirs - 1, "three damage takes either of their creatures");
+    let world = run(catalog::this_world_belongs_to_me(), 0);
+    assert_eq!(world.drew(), 2);
+    assert_eq!(run(catalog::tooth_claw_and_tail(), 0).theirs(), theirs - 3);
+    let mine = run(catalog::whats_yours_is_now_mine(), 0);
+    assert_eq!(mine.theirs(), theirs - 1);
+    assert_eq!(run(catalog::you_are_unworthy_of_mercy(), 5).theirs(), theirs - 1);
+    assert_eq!(run(catalog::you_are_unworthy_of_mercy(), 6).theirs(), theirs - 3);
+    assert_eq!(run(catalog::realms_befitting_my_majesty(), 0).was.players[0].library.len(), 20);
+}
+
+/// Drench the Soil in Their Blood: a second combat after this main phase, with
+/// everyone on guard.
+#[test]
+fn drench_the_soil_in_their_blood_adds_a_combat() {
+    let mut g = archenemy_game(vec![catalog::drench_the_soil_in_their_blood()]);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    to_main(&mut g);
+    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&crabomination::card::Keyword::Vigilance));
+    let turn = g.turn_number;
+    let mut combats = 0;
+    while g.turn_number == turn && g.active_player_idx == 0 {
+        let _ = g.advance_step(Vec::new());
+        combats += usize::from(g.step == TurnStep::BeginCombat);
+        if g.step == TurnStep::End {
+            break;
+        }
+    }
+    assert_eq!(combats, 2);
+}
+
+/// Introductions Are in Order: a creature from the library, or one from the hand
+/// onto the battlefield.
+#[test]
+fn introductions_are_in_order_finds_or_plays_a_creature() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    for mode in [0, 1] {
+        let mut g = archenemy_game(vec![catalog::introductions_are_in_order()]);
+        let wurm = g.add_card_to_library(0, catalog::craw_wurm());
+        let giant = g.add_card_to_hand(0, catalog::hill_giant());
+        let which = [DecisionAnswer::Search(Some(wurm)), DecisionAnswer::Cards(vec![giant])];
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(mode), which[mode].clone()]));
+        to_main(&mut g);
+        assert_eq!(g.players[0].hand.iter().any(|c| c.id == wurm), mode == 0);
+        assert_eq!(g.battlefield_find(giant).is_some(), mode == 1);
+    }
+}
+
+/// My Genius Knows No Bounds: what you pay is what you get.
+#[test]
+fn my_genius_knows_no_bounds_pays_x() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = archenemy_game(vec![catalog::my_genius_knows_no_bounds()]);
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::plains());
+        g.add_card_to_battlefield(0, catalog::forest());
+    }
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(3)]));
+    to_main(&mut g);
+    assert_eq!((g.players[0].hand.len(), g.players[0].life), (3, 43));
+}

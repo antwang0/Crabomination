@@ -11,9 +11,11 @@
 //! What can be done is an [`Act`]: buttons carry one, keys stand for one, and
 //! [`act`] does it to the [`Bench`]. `screen` draws the bench.
 
+mod art;
 mod cards;
 mod deck;
 mod net;
+mod query;
 mod screen;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
@@ -23,10 +25,12 @@ use bevy::prelude::*;
 use crabomination::bracket::Verdict;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
+use crabomination::format::CardPool;
+use crabomination::printings::Rarity;
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
 
 use crate::deck_import::import_deck;
-use crate::menu::{AppState, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
+use crate::menu::{AppState, ImportedDeck, MatchFormat, MenuFields, MenuStatus, NetMode, PendingNetMode};
 use crate::net_plugin::{LobbyState, NetOutbox, ServerLink};
 use crate::saved_decks::SavedDeck;
 use crate::series::{Series, game_line};
@@ -44,7 +48,8 @@ impl Plugin for DeckBuilderPlugin {
         app.init_resource::<ToBuild>()
             .init_resource::<Bench>()
             .init_resource::<Unfinished>()
-            .init_resource::<net::Net>()
+            .init_resource::<net::Thoughts>()
+            .init_resource::<art::Arts>()
             .add_message::<Do>()
             .add_systems(OnEnter(AppState::DeckBuilder), (enter, screen::spawn))
             .add_systems(OnExit(AppState::DeckBuilder), screen::despawn)
@@ -54,7 +59,8 @@ impl Plugin for DeckBuilderPlugin {
                 (
                     keys.before(TypingSet),
                     (
-                        (typed, load, press, act, hear_server, paste, judge, net::think, share, search).chain(),
+                        (typed, load, press, screen::enter_set, act, hear_server, paste, judge, net::think, share, search)
+                            .chain(),
                         (
                             screen::fill_fields,
                             screen::draw_cards,
@@ -65,6 +71,8 @@ impl Plugin for DeckBuilderPlugin {
                             screen::draw_stats,
                             screen::draw_verdict,
                             screen::draw_over,
+                            screen::draw_sets,
+                            (art::act, art::look_up, art::draw, art::show_chips).chain(),
                         ),
                     )
                         .chain()
@@ -164,8 +172,10 @@ struct Bench {
     /// Keep to the pool of cards the deck is built from, if it has one: they
     /// go from its sideboard to it and back.
     pool: bool,
-    /// The deck net, where it knows the cards.
+    /// Who can help with it.
     advisor: Option<net::Advisor>,
+    /// The cards that they had it take.
+    tried: Vec<&'static str>,
     /// Its help has been asked for, and it is thinking of some.
     help: bool,
     thinking: bool,
@@ -238,13 +248,18 @@ enum Over {
     Leaving,
     /// Which set to open a pool of.
     Pool,
+    /// Which cards to play with.
+    Cards,
+    /// Which set to show the cards of.
+    Sets,
+    /// How to search.
+    Tips,
+    /// Which picture a card has.
+    Art(&'static str),
     /// What makes the deck's bracket, and how likely it is to win a game with
     /// so many stock decks at the table, once it can be played.
     Strength { bracket: Verdict, wins: Option<f32> },
 }
-
-/// How many play in the game that is about.
-const POD: usize = 4;
 
 const HAND: usize = 7;
 
@@ -286,13 +301,22 @@ impl Bench {
 
     /// What there is to say about it in Commander.
     fn strength(&self, cards: &Cards) -> Option<Over> {
+        Some(Over::Strength { bracket: self.bracket.clone()?, wins: self.wins(cards) })
+    }
+
+    /// Its chance in a Commander game against stock decks, once it can be
+    /// played.
+    fn wins(&self, cards: &Cards) -> Option<f32> {
         use crabomination::{cube::card_def, deck_odds};
-        let wins = self.ruling.is_ready().then(|| {
+        self.ruling.is_ready().then(|| {
             let [commanders, main] = [Part::Commander, Part::Main].map(|part| self.deck.makes(part, cards));
             let [commanders, main] = [&commanders, &main].map(|makes| makes.iter().map(|make| card_def(*make)));
-            deck_odds::against_stock(deck_odds::pod_score(commanders, main), POD)
-        });
-        Some(Over::Strength { bracket: self.bracket.clone()?, wins })
+            deck_odds::against_stock(deck_odds::pod_score(commanders, main), net::POD)
+        })
+    }
+
+    fn net(&self) -> Option<&net::Net> {
+        self.advisor.as_ref()?.net()
     }
 
     /// Where the deck's cards come from.
@@ -404,6 +428,19 @@ enum Act {
     Colorless,
     Kind(Kind),
     Value(usize),
+    Rarity(Rarity),
+    /// Choose a set to show the cards of; just that one's, or all.
+    ChooseSet,
+    OfSet(Option<&'static str>),
+    /// Show how to search, and search for one of the examples.
+    Tips,
+    Try(&'static str),
+    /// Choose a card's picture: that of the printing at this place, or the
+    /// usual one. [`art::act`] does the rest.
+    ChooseArt(&'static str),
+    Art(usize),
+    UsualArt,
+    TurnArt(i32),
     Order(Order),
     Legal,
     Pool,
@@ -417,6 +454,9 @@ enum Act {
     /// Choose a pool to open, and open it.
     ChoosePool,
     OpenPool(SealedSet),
+    /// Choose the cards that Constructed is played with.
+    ChooseCards,
+    PlayWith(CardPool),
     Undo,
     Redo,
     Copy,
@@ -469,7 +509,7 @@ fn enter(
                     (None, _) => String::new(),
                 };
                 let (code, pool) = (info.code.clone(), unbuilt_pool(info).is_some());
-                (info.format.into(), Between { line, online: true, drafted, code, had, pool })
+                (info.into(), Between { line, online: true, drafted, code, had, pool })
             }
             (None, series) => {
                 let (format, line) = series.map_or((fields.format, String::new()), |s| (s.format, s.coming()));
@@ -564,7 +604,7 @@ fn load(
     let deck = Deck::read(&list);
     // What isn't saved is there to lose from the start.
     bench.clean = if saved.is_some() { (name.clone(), deck.clone()) } else { Default::default() };
-    fields.format = format_for(&deck, fields.format);
+    fields.format = format_for(&deck, &fields);
     if fields.format == MatchFormat::Commander && deck.is_empty() {
         bench.seek = Seek::Commander;
     }
@@ -572,15 +612,19 @@ fn load(
 }
 
 /// The format to build `deck` for: the menu's, unless it plainly is another's.
-fn format_for(deck: &Deck, menu: MatchFormat) -> MatchFormat {
-    // A browser plays Sealed only at a table, which has the pool for it.
-    let menu = if cfg!(target_arch = "wasm32") && menu == MatchFormat::Sealed { MatchFormat::Modern } else { menu };
+fn format_for(deck: &Deck, menu: &MenuFields) -> MatchFormat {
     if !deck.pile(Part::Commander).is_empty() {
-        MatchFormat::Commander
-    } else if menu == MatchFormat::Commander && deck.ruling(MatchFormat::Modern).is_ready() {
-        MatchFormat::Modern
-    } else {
-        menu
+        return MatchFormat::Commander;
+    }
+    let constructed = MatchFormat::Constructed(menu.pool);
+    match menu.format {
+        // A browser plays Sealed only at a table, which has the pool for it.
+        MatchFormat::Sealed if cfg!(target_arch = "wasm32") => constructed,
+        MatchFormat::Commander => {
+            let pools = std::iter::once(constructed).chain(CardPool::ALL.map(MatchFormat::Constructed));
+            pools.into_iter().find(|format| deck.ruling(*format).is_ready()).unwrap_or(menu.format)
+        }
+        format => format,
     }
 }
 
@@ -595,9 +639,10 @@ fn typed(fields: Query<(&TextField, &Field), Changed<TextField>>, mut bench: Res
 }
 
 /// A click does what the button says. A right-click on a card is the way back
-/// from a click on it.
+/// from a click on it, and the wheel's shows its pictures.
 fn press(mouse: Res<ButtonInput<MouseButton>>, buttons: Query<(Ref<Interaction>, &Act)>, mut todo: MessageWriter<Do>) {
     let right = mouse.just_pressed(MouseButton::Right);
+    let middle = cfg!(not(target_arch = "wasm32")) && mouse.just_pressed(MouseButton::Middle);
     for (interaction, act) in &buttons {
         if *interaction == Interaction::Pressed && interaction.is_changed() {
             todo.write(Do(*act));
@@ -607,6 +652,8 @@ fn press(mouse: Res<ButtonInput<MouseButton>>, buttons: Query<(Ref<Interaction>,
                 Act::More(part, name) => _ = todo.write(Do(Act::Less(part, name))),
                 _ => {}
             }
+        } else if middle && *interaction != Interaction::None && let Act::Add(name) | Act::More(_, name) = *act {
+            todo.write(Do(Act::ChooseArt(name)));
         }
     }
 }
@@ -740,7 +787,7 @@ fn act(
     fields: Query<&Field>,
     mut focus: ResMut<FieldFocus>,
     mut bench: ResMut<Bench>,
-    menu: Res<MenuFields>,
+    mut menu: ResMut<MenuFields>,
     mut clipboard: ResMut<Clipboard>,
     mut leaving: Leaving,
 ) {
@@ -763,6 +810,9 @@ fn act(
     };
     for act in acts {
         bench.said.clear();
+        if let Act::PlayWith(pool) = act {
+            (menu.pool, menu.format) = (pool, MatchFormat::Constructed(pool));
+        }
         do_one(act, &mut bench, cards, &menu, &mut clipboard, &mut leaving);
     }
 }
@@ -795,7 +845,7 @@ fn do_one(
                 return leaving.home();
             }
             // There is no other deck to be had, nor another kind of it.
-            Act::Save | Act::Paste | Act::ChoosePool | Act::SaveAndLeave => return,
+            Act::Save | Act::Paste | Act::ChoosePool | Act::ChooseCards | Act::SaveAndLeave => return,
             _ => {}
         }
     }
@@ -857,6 +907,13 @@ fn do_one(
         Act::Colorless => bench.filter.colorless ^= true,
         Act::Kind(kind) => bench.filter.kinds ^= kind.bit(),
         Act::Value(v) => bench.filter.values ^= 1 << v,
+        Act::Rarity(rarity) => bench.filter.rarities ^= cards::rarity_bit(rarity),
+        Act::ChooseSet => bench.over = Some(Over::Sets),
+        Act::OfSet(set) => (bench.filter.set, bench.over) = (set, None),
+        Act::Tips => bench.over = Some(Over::Tips),
+        Act::ChooseArt(name) => bench.over = Some(Over::Art(name)),
+        Act::Art(_) | Act::UsualArt | Act::TurnArt(_) => {}
+        Act::Try(search) => (bench.filter.text, bench.over) = (search.into(), None),
         Act::Order(order) => bench.filter.order = order,
         Act::Legal => bench.legal ^= true,
         Act::Pool => bench.pool ^= true,
@@ -870,6 +927,9 @@ fn do_one(
         Act::Strength => bench.over = bench.strength(cards),
         Act::ChoosePool => bench.over = Some(Over::Pool),
         Act::OpenPool(set) => bench.open_pool(set),
+        Act::ChooseCards => bench.over = Some(Over::Cards),
+        // `act` has seen to it.
+        Act::PlayWith(_) => bench.over = None,
         Act::Undo => {
             if let Some(before) = bench.past.pop() {
                 let now = std::mem::replace(&mut bench.deck, before);
@@ -914,7 +974,7 @@ fn do_one(
                 Err(why) => bench.said = why,
                 Ok(()) => {
                     leaving.menu.0.clear();
-                    leaving.commands.insert_resource(deck);
+                    leaving.commands.insert_resource(ImportedDeck { name: bench.name.clone(), ..deck });
                     leaving.pending.0 = Some((NetMode::LocalBot, menu.format));
                     leaving.next.set(AppState::InGame);
                 }
@@ -978,7 +1038,7 @@ fn paste(
             continue;
         }
         let had = !bench.deck.is_empty();
-        fields.format = format_for(&deck, fields.format);
+        fields.format = format_for(&deck, &fields);
         bench.said = format!("Pasted {}.", count(deck.size(), "card"));
         if had {
             bench.said.push_str(" Undo brings back what was here.");
@@ -1013,12 +1073,12 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         leader: leaders.first().map(|(name, _)| *name).filter(|_| bench.seek == Seek::Partner),
         identity: bench.deck.identity(cards).filter(|_| pod && bench.legal && bench.seek == Seek::Cards),
         pool: bench.pooled(format).then(|| bench.deck.pool(bench.supply(format) == Supply::Sideboard)),
-        advised: (bench.filter.order == Order::Net && bench.advisor.is_some()).then(|| bench.deck.clone()),
+        advised: (bench.filter.order == Order::Net && bench.net().is_some()).then(|| bench.deck.clone()),
     };
     if bench.asked.as_ref() == Some(&asked) {
         return;
     }
-    let banned = if asked.legal { crate::deck_import::rules(format).banned_cards() } else { &[] };
+    let rules = crate::deck_import::rules(format);
     let leader = asked.leader.and_then(|name| cards.get(name));
     let mut found = cards.find(&asked.filter, |card| {
         let fits = match asked.seek {
@@ -1027,7 +1087,7 @@ fn search(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
             Seek::Partner => leader.is_some_and(|leader| cards::may_partner(leader, card)),
         };
         let there = asked.pool.as_ref().is_none_or(|pool| pool.binary_search(&card.name).is_ok());
-        fits && there && !banned.contains(&card.name)
+        fits && there && (!asked.legal || rules.legality(card.name).is_allowed())
     });
     net::rank(&bench, cards, &mut found);
     if asked.seek != Seek::Cards {
@@ -1057,8 +1117,8 @@ fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
     bench.ruling = bench.deck.ruling(format);
     let commander = format == MatchFormat::Commander && !bench.deck.is_empty();
     bench.bracket = commander.then(|| crabomination::bracket::check(bench.deck.names()));
-    bench.advisor = net::Advisor::of(&bench.deck, format, pooled, cards);
-    if bench.advisor.is_none() && bench.filter.order == Order::Net {
+    bench.advisor = net::Advisor::of(&bench.deck, format, pooled, bench.ruling.is_ready(), cards);
+    if bench.net().is_none() && bench.filter.order == Order::Net {
         bench.filter.order = Order::Value;
     }
     bench.judged = Some((bench.deck.clone(), format, pooled));
@@ -1085,7 +1145,7 @@ mod tests {
                 .insert_resource(deck)
                 .init_resource::<Bench>()
                 .init_resource::<Unfinished>()
-                .init_resource::<net::Net>()
+                .init_resource::<net::Thoughts>()
                 .init_resource::<FieldFocus>()
                 .init_resource::<MenuStatus>()
                 .init_resource::<PendingNetMode>()
@@ -1221,9 +1281,47 @@ mod tests {
         let Some(Over::Strength { wins: Some(wins), .. }) = b.bench().over else { panic!() };
         assert!((0.0..0.15).contains(&wins), "one goblin and 97 lands: {wins}");
         b.act(Act::CloseOver);
-        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Modern;
+
+        // A better card, in the deck's color and bracket; the next one if it
+        // isn't wanted.
+        assert_eq!(b.bench().rating, Some(net::Rating::Wins((100.0 * wins).round() as u8)));
+        let before = b.bench().deck.clone();
+        let into = |b: &mut Builder| {
+            b.help();
+            let (deck, said) = (&b.bench().deck, &b.bench().said);
+            let new: Vec<_> = deck.names().filter(|name| before.copies_in_all(name) == 0).collect();
+            assert!(said.contains(" is in for ") && said.contains("bots would win"), "{said}");
+            assert!(deck.size() == 100 && b.bench().ruling.is_ready() && new.len() == 1, "{new:?}");
+            assert!(b.bench().bracket.as_ref().unwrap().bracket <= 4);
+            new[0]
+        };
+        let first = into(&mut b);
+        b.act(Act::Undo);
+        assert_ne!(into(&mut b), first);
+
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::default();
         b.app.update();
         assert_eq!(b.bench().bracket, None);
+        assert!(b.bench().advisor.is_none(), "a deck of a hundred can't be played there");
+    }
+
+    /// Sixty cards trade up to a playset at once.
+    #[test]
+    fn a_deck_of_sixty_gets_better_cards() {
+        let list = "4 Goblin Guide\n4 Goblin Chieftain\n4 Goblin Matron\n4 Goblin Ringleader\n4 Mogg Fanatic\n\
+                    4 Goblin Piledriver\n4 Goblin Warchief\n4 Raging Goblin\n4 Hill Giant\n24 Mountain";
+        let modern = MatchFormat::Constructed(CardPool::Any);
+        let mut b = Builder::open(modern, ToBuild::List { name: None, text: list.into() });
+        assert!(b.bench().ruling.is_ready(), "{:?}", b.bench().ruling);
+        assert_eq!(b.bench().rating, None);
+        let before = b.bench().deck.clone();
+        b.help();
+        let (deck, said) = (&b.bench().deck, &b.bench().said);
+        assert!(said.contains(" in for ") && said.contains("against the deck as it was"), "{said}");
+        let new: Vec<_> = deck.names().filter(|name| before.copies_in_all(name) == 0).collect();
+        let [new] = new[..] else { panic!("{new:?}") };
+        assert!(deck.size() == 60 && b.bench().ruling.is_ready() && deck.copies_in_all(new) <= 4);
+        assert_eq!(deck.copies_in_all("Mountain"), 24);
     }
 
     /// A saved deck opens as it was, is saved over under its new name, and is
@@ -1254,7 +1352,7 @@ mod tests {
     #[test]
     fn a_list_without_its_commander_is_asked_for_one() {
         let list = ToBuild::List { name: None, text: "30 Mountain\n1 Krenko, Mob Boss\n".into() };
-        let mut b = Builder::open(MatchFormat::Modern, list);
+        let mut b = Builder::open(MatchFormat::default(), list);
         assert_eq!(b.bench().seek, Seek::Cards);
         b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Commander;
         b.app.update();
@@ -1334,10 +1432,10 @@ mod tests {
         );
         let side = parsed.sideboard.into_iter().map(crabomination::cube::card_arc).collect();
         let mut b = Builder::open(MatchFormat::Cube, ToBuild::New);
-        b.app.insert_resource(Series::new(MatchFormat::Modern, &first, side));
+        b.app.insert_resource(Series::new(MatchFormat::default(), &first, &[side]));
         b.sideboard();
         assert_eq!((b.bench().deck.size(), b.bench().deck.side_size()), (60, 3));
-        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Modern);
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::default());
         let found: Vec<_> = b.bench().found.iter().map(|card| card.name).collect();
         assert_eq!(found, ["Duress", "Shock", "Mountain", "Swamp"]);
 
@@ -1360,10 +1458,8 @@ mod tests {
         assert_eq!(b.bench().over, Some(Over::Leaving));
         b.act(Act::CloseOver);
         b.act(Act::Play);
-        assert!(matches!(
-            b.app.world().resource::<PendingNetMode>().0,
-            Some((NetMode::NextGame, MatchFormat::Modern))
-        ));
+        let next = &b.app.world().resource::<PendingNetMode>().0;
+        assert!(matches!(next, Some((NetMode::NextGame, format)) if *format == MatchFormat::default()));
         let crabomination::series::Deck { main, side } = b.app.world().resource::<Series>().yours();
         assert_eq!((main.len(), side.len()), (60, 3));
         assert_eq!(main.iter().filter(|c| matches!(c.name, "Swamp" | "Duress")).count(), 2);
@@ -1393,7 +1489,7 @@ mod tests {
         };
         let (mut b, sent) = sideboarding();
         assert_eq!(b.bench().between.as_ref().map(|b| b.line.as_str()), Some("Game 2 · You trail 0–1"));
-        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::Modern);
+        assert_eq!(b.app.world().resource::<MenuFields>().format, MatchFormat::default());
         b.act(Act::Add("Duress"));
         b.act(Act::Swap(Part::Main, "Shock"));
         b.act(Act::Swap(Part::Main, "Shock"));
@@ -1430,7 +1526,7 @@ mod tests {
         });
         let table: crabomination::net::LobbyInfo = serde_json::from_value(table).unwrap();
         let building = || {
-            let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+            let mut b = Builder::open(MatchFormat::default(), ToBuild::New);
             b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table.clone(), 1));
             let (tx, sent) = std::sync::mpsc::channel();
             b.app.insert_resource(NetOutbox::new(tx));
@@ -1481,7 +1577,7 @@ mod tests {
             });
             serde_json::from_value::<LobbyInfo>(table).unwrap()
         };
-        let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+        let mut b = Builder::open(MatchFormat::default(), ToBuild::New);
         b.app.world_mut().resource_mut::<LobbyState>().joined = Some((table(&pool), 1));
         let (tx, sent) = std::sync::mpsc::channel();
         b.app.insert_resource(NetOutbox::new(tx));
@@ -1490,7 +1586,7 @@ mod tests {
         assert_eq!((b.bench().deck.size(), b.bench().said.as_str()), (0, "You opened 84 cards."));
         assert_eq!(b.bench().between.as_ref().map(|b| b.line.as_str()), Some("Your packs"));
         // The net knows the set, and says what to begin with.
-        assert!(b.bench().advisor.is_some() && b.bench().filter.order == Order::Net);
+        assert!(b.bench().net().is_some() && b.bench().filter.order == Order::Net);
         let first = b.bench().found[0].name;
         b.act(Act::Add(first));
         // What the server says is there until something is done.
@@ -1566,7 +1662,7 @@ mod tests {
             });
             serde_json::from_value::<LobbyInfo>(table).unwrap()
         };
-        let mut b = Builder::open(MatchFormat::Modern, ToBuild::New);
+        let mut b = Builder::open(MatchFormat::default(), ToBuild::New);
         let (tx, sent) = std::sync::mpsc::channel();
         b.app.insert_resource(NetOutbox::new(tx));
         let sit = |b: &mut Builder, seconds| {
@@ -1644,10 +1740,10 @@ mod tests {
             (MatchFormat::Sealed, "1 Memory Trap\n10 Island", true),
             (MatchFormat::Sos, "", true),
             (MatchFormat::Cube, "", false),
-            (MatchFormat::Modern, "1 Memory Trap", false),
+            (MatchFormat::default(), "1 Memory Trap", false),
         ] {
             let b = Builder::open(format, ToBuild::List { name: None, text: list.into() });
-            assert_eq!(b.bench().advisor.is_some(), there, "{format:?} {list}");
+            assert_eq!(b.bench().net().is_some(), there, "{format:?} {list}");
         }
     }
 }

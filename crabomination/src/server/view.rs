@@ -104,6 +104,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
                         has_initiative: state.initiative == Some(i),
                         commander_damage_taken: commander_damage_taken(state, i),
                         team: state.team_of(i).0,
+                        emperor: p.is_emperor,
                         cannot_gain_life: state.player_cannot_gain_life_now(i),
                         has_hexproof: hexproof,
                         known_top: known_library_top(state, i, viewer_seat),
@@ -174,6 +175,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         combat_chooser: state.combat_chooser,
         block_chooser: state.block_chooser(),
         planar: viewer.and_then(|seat| planar_view(state, seat)),
+        archenemy: archenemy_view(state),
         max_attackers_per_combat: state.combat_participation_cap(false),
         max_blockers_per_combat: state.combat_participation_cap(true),
         day_night: state.day_night.map(|dn| dn == crate::game::types::DayNight::Day),
@@ -494,12 +496,12 @@ fn exile_entry(
 /// CR 901 — the viewer's Planechase state, or `None` when no seat brought a
 /// planar deck and nothing is face up.
 fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView> {
-    let face_up: Vec<String> = state
+    let face_up: Vec<_> = state
         .players
         .iter()
         .flat_map(|p| p.command.iter())
         .filter(|c| c.definition.is_plane() || c.definition.is_phenomenon())
-        .map(|c| c.definition.name.to_string())
+        .map(face_up_card)
         .collect();
     let deck_size = state.players[seat].planar_deck.len();
     if deck_size == 0 && face_up.is_empty() {
@@ -517,6 +519,21 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
                 crate::TurnStep::PreCombatMain | crate::TurnStep::PostCombatMain
             ),
         face_up,
+    })
+}
+
+fn face_up_card(card: &CardInstance) -> crate::net::FaceUp {
+    crate::net::FaceUp { id: card.id, name: card.definition.name.to_string() }
+}
+
+/// CR 904 — the archenemy and their schemes, in a game that has one.
+fn archenemy_view(state: &GameState) -> Option<crate::net::ArchenemyView> {
+    let seat = state.archenemy?;
+    let schemes = state.players[seat].command.iter().filter(|c| c.definition.is_scheme());
+    Some(crate::net::ArchenemyView {
+        seat,
+        schemes: schemes.map(face_up_card).collect(),
+        deck_size: state.players[seat].scheme_deck.len(),
     })
 }
 
@@ -653,6 +670,7 @@ struct SeatFacts {
     has_initiative: bool,
     commander_damage_taken: Vec<crate::net::CommanderDamageEntry>,
     team: usize,
+    emperor: bool,
     cannot_gain_life: bool,
     has_hexproof: bool,
     known_top: Vec<crate::net::KnownCard>,
@@ -676,6 +694,7 @@ fn project_player(
         has_initiative,
         commander_damage_taken,
         team,
+        emperor,
         cannot_gain_life,
         has_hexproof,
         known_top,
@@ -1016,6 +1035,7 @@ fn project_player(
         in_your_range: in_viewer_range,
         commander_damage_taken,
         team,
+        emperor,
         dungeon: state.players[player_seat].dungeon.as_ref().and_then(|(name, room)| {
             let def = crabomination_base::dungeons::dungeon_by_name(name)?;
             Some((name.clone(), def.rooms.get(*room as usize)?.name.to_string()))

@@ -247,7 +247,7 @@ impl DraftPool {
     /// by color for SoS (`generate_sos_pack`).
     pub fn generate_pack<R: Rng>(self, pool: &[CardFactory], rng: &mut R) -> Vec<CardFactory> {
         match self {
-            DraftPool::Cube => generate_pack(pool, rng),
+            DraftPool::Cube | DraftPool::Own => generate_pack(pool, rng),
             DraftPool::Sos => generate_sos_pack(pool, rng),
         }
     }
@@ -854,6 +854,9 @@ pub fn sos_draft_pool_ref() -> &'static [CardFactory] {
 pub enum DraftPool {
     Cube,
     Sos,
+    /// A cube of the players' own ([`crate::own_cube`]), which only the pod
+    /// knows the cards of.
+    Own,
 }
 
 impl DraftPool {
@@ -861,6 +864,7 @@ impl DraftPool {
         match self {
             DraftPool::Cube => draft_pool(),
             DraftPool::Sos => sos_draft_pool(),
+            DraftPool::Own => Vec::new(),
         }
     }
 
@@ -868,6 +872,7 @@ impl DraftPool {
         match self {
             DraftPool::Cube => "Cube",
             DraftPool::Sos => "SoS",
+            DraftPool::Own => "Your cube",
         }
     }
 }
@@ -1075,10 +1080,22 @@ impl DraftPod {
     pub fn with_pool(pool_kind: DraftPool, pool: Vec<CardFactory>) -> Self {
         let mut rng = rand::rng();
         let mut pod = Self::empty(pool_kind, pool);
-        for packs in &mut pod.packs {
-            packs.push(pool_kind.generate_pack(&pod.pool, &mut rng));
+        for seat in 0..POD_SIZE {
+            let pack = pod.open_pack(&mut rng);
+            pod.packs[seat].push(pack);
         }
         pod
+    }
+
+    /// A pack that nobody has seen: of the players' own cube, cards that weren't
+    /// in any other.
+    fn open_pack<R: Rng>(&self, rng: &mut R) -> Vec<CardFactory> {
+        if self.pool_kind != DraftPool::Own {
+            return self.pool_kind.generate_pack(&self.pool, rng);
+        }
+        let packs = self.packs.iter().flatten();
+        let dealt: Vec<CardFactory> = packs.chain(&self.picks).chain(&self.removed).flatten().copied().collect();
+        crate::own_cube::pile(&self.pool, &dealt, PACK_SIZE, rng)
     }
 
     /// Before the first packs are opened.
@@ -1162,7 +1179,7 @@ impl DraftPod {
     /// `seat` so their next pick comes from it.
     pub fn add_booster(&mut self, seat: usize) {
         let mut rng = rand::rng();
-        let pack = self.pool_kind.generate_pack(&self.pool, &mut rng);
+        let pack = self.open_pack(&mut rng);
         self.packs[seat].insert(0, pack);
     }
 
@@ -1239,8 +1256,10 @@ impl DraftPod {
             return false;
         }
         let mut rng = rand::rng();
-        for seat_packs in self.packs.iter_mut() {
-            *seat_packs = vec![self.pool_kind.generate_pack(&self.pool, &mut rng)];
+        self.packs.iter_mut().for_each(Vec::clear);
+        for seat in 0..POD_SIZE {
+            let pack = self.open_pack(&mut rng);
+            self.packs[seat].push(pack);
         }
         true
     }

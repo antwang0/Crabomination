@@ -12,7 +12,7 @@
 //! with them is not in it, nor who goes first.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use serde::Deserialize;
 
@@ -97,13 +97,26 @@ static MODEL: LazyLock<Model> = LazyLock::new(|| {
 type Known = Mutex<HashMap<(bool, &'static str), [f32; 2]>>;
 static KNOWN: LazyLock<Known> = LazyLock::new(Known::default);
 
+/// The words of a card's rules text ([`definition_tokens`]), by its name.
+type Words = Mutex<HashMap<&'static str, Arc<[u16]>>>;
+static WORDS: LazyLock<Words> = LazyLock::new(Words::default);
+
+pub(crate) fn words_of(def: &CardDefinition) -> Arc<[u16]> {
+    let known = WORDS.lock().unwrap_or_else(|p| p.into_inner()).get(def.name).cloned();
+    known.unwrap_or_else(|| {
+        let words: Arc<[u16]> = definition_tokens(def).into();
+        WORDS.lock().unwrap_or_else(|p| p.into_inner()).insert(def.name, Arc::clone(&words));
+        words
+    })
+}
+
 impl Head {
     fn worth(&self, duel: bool, def: &CardDefinition) -> [f32; 2] {
         let known = |known: &Known| known.lock().unwrap_or_else(|p| p.into_inner()).get(&(duel, def.name)).copied();
         if let Some(worth) = known(&KNOWN) {
             return worth;
         }
-        let words = definition_tokens(def);
+        let words = words_of(def);
         let of = |tokens: &[f32], names: &HashMap<String, f32>| {
             words.iter().filter_map(|w| tokens.get(*w as usize)).sum::<f32>() + names.get(def.name).unwrap_or(&0.0)
         };
@@ -119,6 +132,17 @@ impl Head {
         let as_commanders: f32 = commanders.iter().map(|def| self.worth(duel, def)[1]).sum();
         dense + cards + as_commanders - self.middle
     }
+}
+
+/// What a copy of `def` adds to a deck's score, but for what it does to its
+/// curve and its colors.
+pub(crate) fn card_worth(duel: bool, def: &CardDefinition) -> f32 {
+    (if duel { &MODEL.duel } else { &MODEL.pod }).worth(duel, def)[0]
+}
+
+/// Whether bots have played the card in such games.
+pub(crate) fn is_known(duel: bool, name: &str) -> bool {
+    (if duel { &MODEL.duel } else { &MODEL.pod }).cards.contains_key(name)
 }
 
 /// The score of a deck in a Commander pod.

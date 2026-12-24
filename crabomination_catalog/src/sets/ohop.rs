@@ -4,11 +4,17 @@
 //! Planeswalker face turns the next one face up. Tests in `classic_sets/ohop`.
 
 use crate::card::{
-    ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,
+    ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
+    EventSpec,
     Keyword, Predicate, SelectionRequirement as R, StaticAbility, Subtypes, TokenDefinition,
-    TriggeredAbility,
+    TriggeredAbility, Zone,
 };
-use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect, Value};
+use crate::effect::shortcut::{
+    choose_one_then, grant_tap_for_any_color, investigate, target_any, target_filtered,
+};
+use crate::effect::{
+    Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect, Value, ZoneDest,
+};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, cost, r};
 
@@ -438,4 +444,702 @@ pub fn mutual_epiphany() -> CardDefinition {
         "Mutual Epiphany",
         Effect::Draw { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(4) },
     )
+}
+
+/// `count` creature tokens for you.
+fn make(count: Value, definition: TokenDefinition) -> Effect {
+    Effect::CreateToken {
+        who: PlayerRef::You,
+        count,
+        definition: std::sync::Arc::new(definition),
+    }
+}
+
+/// "All creatures have [keyword]", or those `filter` says.
+fn all_have(description: &'static str, filter: R, keyword: Keyword) -> StaticAbility {
+    StaticAbility {
+        description,
+        effect: StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(filter), keyword },
+    }
+}
+
+/// "At the beginning of your upkeep, …"
+fn upkeep(effect: Effect) -> TriggeredAbility {
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::ActivePlayer),
+        effect,
+    }
+}
+
+/// "When you planeswalk to this plane, …"
+fn arrival(effect: Effect) -> TriggeredAbility {
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::Encountered, EventScope::SelfSource),
+        effect,
+    }
+}
+
+fn your_creatures() -> Selector {
+    Selector::EachPermanent(R::Creature.and(R::ControlledByYou))
+}
+
+/// `what` gets +`power`/+`toughness` and `keyword` until end of turn.
+fn grow(what: Selector, power: Value, toughness: Value, keyword: Option<Keyword>) -> Effect {
+    let duration = Duration::EndOfTurn;
+    let pump = Effect::PumpPT { what: what.clone(), power, toughness, duration };
+    match keyword {
+        Some(keyword) => Effect::Seq(vec![pump, Effect::GrantKeyword { what, keyword, duration }]),
+        None => pump,
+    }
+}
+
+/// Gavony — everyone's creatures have vigilance; chaos makes yours last.
+pub fn gavony() -> CardDefinition {
+    plane(
+        "Gavony",
+        vec![all_have("All creatures have vigilance.", R::Creature, Keyword::Vigilance)],
+        vec![chaos(Effect::GrantKeyword {
+            what: your_creatures(),
+            keyword: Keyword::Indestructible,
+            duration: Duration::EndOfTurn,
+        })],
+    )
+}
+
+/// The Great Forest — toughness deals the damage.
+pub fn the_great_forest() -> CardDefinition {
+    plane(
+        "The Great Forest",
+        vec![all_have(
+            "Each creature assigns combat damage equal to its toughness rather than its power.",
+            R::Creature,
+            Keyword::AssignsCombatDamageByToughness,
+        )],
+        vec![chaos(grow(
+            your_creatures(),
+            Value::ZERO,
+            Value::Const(2),
+            Some(Keyword::Trample),
+        ))],
+    )
+}
+
+/// Hedron Fields of Agadeem — the biggest creatures sit still; chaos brings an
+/// Eldrazi that does too.
+pub fn hedron_fields_of_agadeem() -> CardDefinition {
+    let huge = || R::Creature.and(R::PowerAtLeast(7));
+    plane(
+        "Hedron Fields of Agadeem",
+        vec![
+            all_have("Creatures with power 7 or greater can't attack.", huge(), Keyword::CantAttack),
+            all_have("Creatures with power 7 or greater can't block.", huge(), Keyword::CantBlock),
+        ],
+        vec![chaos(make(
+            Value::ONE,
+            token("Eldrazi", 7, 7, vec![], vec![CreatureType::Eldrazi], vec![Keyword::Annihilator(1)]),
+        ))],
+    )
+}
+
+/// Llanowar — every creature taps for two green; chaos untaps yours.
+pub fn llanowar() -> CardDefinition {
+    plane(
+        "Llanowar",
+        vec![StaticAbility {
+            description: "All creatures have \"{T}: Add {G}{G}.\"",
+            effect: StaticEffect::GrantActivatedAbility {
+                applies_to: Selector::EachPermanent(R::Creature),
+                ability: ActivatedAbility {
+                    tap_cost: true,
+                    effect: Effect::AddMana {
+                        who: PlayerRef::You,
+                        pool: ManaPayload::Colors(vec![Color::Green, Color::Green]),
+                    },
+                    ..Default::default()
+                },
+                condition: None,
+            },
+        }],
+        vec![chaos(Effect::Untap { what: your_creatures(), up_to: None })],
+    )
+}
+
+/// Megaflora Jungle — small creatures aren't; chaos brings a Butterfly.
+pub fn megaflora_jungle() -> CardDefinition {
+    plane(
+        "Megaflora Jungle",
+        vec![StaticAbility {
+            description: "Each creature with mana value 2 or less gets +2/+2.",
+            effect: StaticEffect::PumpPT {
+                applies_to: Selector::EachPermanent(R::Creature.and(R::ManaValueAtMost(2))),
+                power: 2,
+                toughness: 2,
+            },
+        }],
+        vec![chaos(make(
+            Value::ONE,
+            token(
+                "Butterfly",
+                1,
+                1,
+                vec![Color::Green],
+                vec![CreatureType::Insect],
+                vec![Keyword::Flying],
+            ),
+        ))],
+    )
+}
+
+/// Onakke Catacomb — everything is black and deadly.
+pub fn onakke_catacomb() -> CardDefinition {
+    plane(
+        "Onakke Catacomb",
+        vec![
+            StaticAbility {
+                description: "All creatures are black.",
+                effect: StaticEffect::SetColorOfMatching {
+                    applies_to: Selector::EachPermanent(R::Creature),
+                    color: Color::Black,
+                },
+            },
+            all_have("All creatures have deathtouch.", R::Creature, Keyword::Deathtouch),
+        ],
+        vec![chaos(grow(
+            your_creatures(),
+            Value::ONE,
+            Value::ZERO,
+            Some(Keyword::FirstStrike),
+        ))],
+    )
+}
+
+/// Raven's Run — damage withers; chaos withers three creatures more and more.
+pub fn ravens_run() -> CardDefinition {
+    let wither = |slot: u8| Effect::AddCounter {
+        what: Selector::TargetFiltered { slot, filter: R::Creature },
+        kind: CounterType::MinusOneMinusOne,
+        amount: Value::Const(slot as i32 + 1),
+    };
+    plane(
+        "Raven's Run",
+        vec![all_have("All creatures have wither.", R::Creature, Keyword::Wither)],
+        vec![chaos(Effect::OptionalTargets {
+            min: 1,
+            body: Box::new(Effect::Seq(vec![wither(0), wither(1), wither(2)])),
+        })],
+    )
+}
+
+/// Riptide Island — two Slivers a turn; chaos sends them all in.
+pub fn riptide_island() -> CardDefinition {
+    let slivers = || R::HasCreatureType(CreatureType::Sliver).and(R::ControlledByYou);
+    let two = || {
+        make(Value::Const(2), token("Sliver", 1, 1, vec![], vec![CreatureType::Sliver], vec![]))
+    };
+    let how_many = || Value::count(Selector::EachPermanent(slivers()));
+    plane(
+        "Riptide Island",
+        vec![],
+        vec![
+            arrival(two()),
+            upkeep(two()),
+            chaos(grow(
+                Selector::EachPermanent(slivers()),
+                how_many(),
+                how_many(),
+                Some(Keyword::Haste),
+            )),
+        ],
+    )
+}
+
+/// Sokenzan — bigger, faster, and again on chaos.
+pub fn sokenzan() -> CardDefinition {
+    plane(
+        "Sokenzan",
+        vec![StaticAbility {
+            description: "All creatures get +1/+1 and have haste.",
+            effect: StaticEffect::AnthemForFilter {
+                filter: R::Creature,
+                power: 1,
+                toughness: 1,
+                keywords: vec![Keyword::Haste],
+                opponents: false,
+                all_players: true,
+                only_your_turn: false,
+                scale_by_counters_on_self: None,
+            },
+        }],
+        vec![chaos(Effect::Seq(vec![
+            Effect::Untap {
+                what: Selector::EachPermanent(R::Creature.and(R::AttackedThisTurn)),
+                up_to: None,
+            },
+            Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+        ]))],
+    )
+}
+
+/// Stronghold Furnace — all damage doubles.
+pub fn stronghold_furnace() -> CardDefinition {
+    plane(
+        "Stronghold Furnace",
+        vec![StaticAbility {
+            description: "If a source would deal damage, it deals double that damage instead.",
+            effect: StaticEffect::DoubleDamageDealt,
+        }],
+        vec![chaos(Effect::DealDamage { to: target_any(), amount: Value::ONE })],
+    )
+}
+
+/// Takenuma — a card for each creature that leaves; chaos takes one of yours
+/// home.
+pub fn takenuma() -> CardDefinition {
+    plane(
+        "Takenuma",
+        vec![],
+        vec![
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::AnyPlayer)
+                    .with_filter(Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::Creature,
+                    }),
+                effect: Effect::Draw {
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
+                        Selector::TriggerSource,
+                    ))),
+                    amount: Value::ONE,
+                },
+            },
+            chaos(Effect::Move {
+                what: target_filtered(R::Creature.and(R::ControlledByYou)),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            }),
+        ],
+    )
+}
+
+/// Tazeem — nothing blocks; chaos draws a card for each of your lands.
+pub fn tazeem() -> CardDefinition {
+    plane(
+        "Tazeem",
+        vec![all_have("Creatures can't block.", R::Creature, Keyword::CantBlock)],
+        vec![chaos(Effect::Draw {
+            who: Selector::You,
+            amount: Value::PermanentCountControlledByMatching(PlayerRef::You, R::Land),
+        })],
+    )
+}
+
+/// Truga Jungle — every land makes any colour; chaos finds more of them.
+pub fn truga_jungle() -> CardDefinition {
+    plane(
+        "Truga Jungle",
+        vec![grant_tap_for_any_color(R::Land)],
+        vec![chaos(Effect::RevealTopTakeMatchingToHand {
+            who: PlayerRef::You,
+            count: Value::Const(3),
+            filter: R::Land,
+            distinct_powers: false,
+        })],
+    )
+}
+
+/// UNIT Headquarters — a Soldier a turn; chaos trains them all.
+pub fn unit_headquarters() -> CardDefinition {
+    let soldier = || {
+        let soldier =
+            token("Soldier", 1, 1, vec![Color::White], vec![CreatureType::Soldier], vec![]);
+        make(Value::ONE, TokenDefinition { tapped: true, ..soldier })
+    };
+    plane(
+        "UNIT Headquarters",
+        vec![],
+        vec![
+            arrival(soldier()),
+            upkeep(soldier()),
+            chaos(Effect::AddCounter {
+                what: your_creatures(),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
+            }),
+        ],
+    )
+}
+
+/// The Zephyr Maze — fliers hit harder than walkers; chaos lifts one of them.
+pub fn the_zephyr_maze() -> CardDefinition {
+    let pump = |description, filter, power| StaticAbility {
+        description,
+        effect: StaticEffect::PumpPT {
+            applies_to: Selector::EachPermanent(filter),
+            power,
+            toughness: 0,
+        },
+    };
+    let flies = || R::HasKeyword(Keyword::Flying);
+    plane(
+        "The Zephyr Maze",
+        vec![
+            pump("Creatures with flying get +2/+0.", R::Creature.and(flies()), 2),
+            pump("Creatures without flying get -2/-0.", R::Creature.and(flies().negate()), -2),
+        ],
+        vec![chaos(Effect::GrantKeyword {
+            what: target_filtered(R::Creature),
+            keyword: Keyword::Flying,
+            duration: Duration::EndOfTurn,
+        })],
+    )
+}
+
+/// Antarctic Research Base — a Clue a turn; chaos grows something odd.
+pub fn antarctic_research_base() -> CardDefinition {
+    let artifacts = R::Artifact.and(R::ControlledByYou);
+    plane(
+        "Antarctic Research Base",
+        vec![],
+        vec![
+            arrival(investigate(1)),
+            upkeep(investigate(1)),
+            chaos(Effect::Seq(vec![
+                Effect::AddCounter {
+                    what: target_filtered(R::Creature.and(R::ControlledByYou)),
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::count(Selector::EachPermanent(artifacts)),
+                },
+                Effect::AddCreatureTypes {
+                    what: Selector::Target(0),
+                    creature_types: vec![CreatureType::Plant],
+                    duration: Duration::Permanent,
+                },
+            ])),
+        ],
+    )
+}
+
+/// Bloodhill Bastion — creatures arrive swinging; chaos sends one of yours in
+/// again.
+pub fn bloodhill_bastion() -> CardDefinition {
+    let arrives = |keyword| Effect::GrantKeyword {
+        what: Selector::TriggerSource,
+        keyword,
+        duration: Duration::EndOfTurn,
+    };
+    plane(
+        "Bloodhill Bastion",
+        vec![],
+        vec![
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
+                    .with_filter(Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::Creature,
+                    }),
+                effect: Effect::Seq(vec![arrives(Keyword::DoubleStrike), arrives(Keyword::Haste)]),
+            },
+            chaos(Effect::Seq(vec![
+                Effect::Exile {
+                    what: target_filtered(
+                        R::Creature.and(R::ControlledByYou).and(R::NotToken),
+                    ),
+                },
+                Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                },
+            ])),
+        ],
+    )
+}
+
+/// Inys Haen — three off your library a turn; the lands come back when you
+/// leave, anything else on chaos.
+pub fn inys_haen() -> CardDefinition {
+    let mill = || Effect::Mill { who: Selector::You, amount: Value::Const(3) };
+    plane(
+        "Inys Haen",
+        vec![],
+        vec![
+            arrival(mill()),
+            upkeep(mill()),
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::PlaneswalkedAwayFrom, EventScope::SelfSource),
+                effect: Effect::Move {
+                    what: Selector::CardsInZone {
+                        who: PlayerRef::EachPlayer,
+                        zone: Zone::Graveyard,
+                        filter: R::Land,
+                    },
+                    to: ZoneDest::Battlefield {
+                        controller: PlayerRef::OwnerOfMoved,
+                        tapped: true,
+                    },
+                },
+            },
+            chaos(Effect::Move {
+                what: target_filtered(R::Nonland.from_your_graveyard()),
+                to: ZoneDest::Hand(PlayerRef::You),
+            }),
+        ],
+    )
+}
+
+/// Littjara — a changeling a turn; chaos grows one tribe.
+pub fn littjara() -> CardDefinition {
+    let changeling = || {
+        let shapeshifter = token(
+            "Shapeshifter",
+            2,
+            2,
+            vec![Color::Blue],
+            vec![CreatureType::Shapeshifter],
+            vec![Keyword::Changeling],
+        );
+        make(Value::ONE, shapeshifter)
+    };
+    plane(
+        "Littjara",
+        vec![],
+        vec![
+            arrival(changeling()),
+            upkeep(changeling()),
+            chaos(Effect::ChooseCreatureTypeThen {
+                who: PlayerRef::You,
+                then: Box::new(Effect::AddCounter {
+                    what: Selector::EachPermanent(
+                        R::Creature.and(R::ControlledByYou).and(R::IsSourceChosenCreatureType),
+                    ),
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::ONE,
+                }),
+            }),
+        ],
+    )
+}
+
+/// Minamo — a card per spell, for whoever casts it.
+pub fn minamo() -> CardDefinition {
+    plane(
+        "Minamo",
+        vec![],
+        vec![
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
+                effect: Effect::MayDoBy {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    description: "Draw a card".into(),
+                    body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                },
+            },
+            chaos(Effect::EachPlayerDoes {
+                who: PlayerRef::EachPlayer,
+                body: Box::new(Effect::MayDo {
+                    description: "Return a blue card from your graveyard to your hand".into(),
+                    body: Box::new(choose_one_then(
+                        Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: Zone::Graveyard,
+                            filter: R::HasColor(Color::Blue),
+                        },
+                        PlayerRef::You,
+                        Effect::Move {
+                            what: Selector::TriggerSource,
+                            to: ZoneDest::Hand(PlayerRef::You),
+                        },
+                    )),
+                }),
+            }),
+        ],
+    )
+}
+
+/// Murasa — a basic for every creature; chaos wakes a land for good.
+pub fn murasa() -> CardDefinition {
+    plane(
+        "Murasa",
+        vec![],
+        vec![
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
+                    .with_filter(Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::Creature.and(R::NotToken),
+                    }),
+                effect: Effect::MayDoBy {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    description: "Search your library for a basic land card".into(),
+                    body: Box::new(Effect::Search {
+                        who: PlayerRef::You,
+                        filter: R::IsBasicLand,
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                    }),
+                },
+            },
+            chaos(Effect::BecomeCreature {
+                what: target_filtered(R::Land),
+                power: Value::Const(4),
+                toughness: Value::Const(4),
+                creature_types: vec![],
+                keywords: vec![],
+                duration: Duration::Permanent,
+            }),
+        ],
+    )
+}
+
+/// Nephalia — seven into the graveyard and one back at random, every turn.
+pub fn nephalia() -> CardDefinition {
+    plane(
+        "Nephalia",
+        vec![],
+        vec![
+            TriggeredAbility {
+                event: EventSpec::new(
+                    EventKind::StepBegins(TurnStep::End),
+                    EventScope::ActivePlayer,
+                ),
+                effect: Effect::Seq(vec![
+                    Effect::Mill { who: Selector::You, amount: Value::Const(7) },
+                    Effect::ReturnRandomFromGraveyard {
+                        who: PlayerRef::You,
+                        filter: R::Any,
+                        count: Value::ONE,
+                    },
+                ]),
+            },
+            chaos(Effect::Move {
+                what: target_filtered(R::InYourGraveyard),
+                to: ZoneDest::Hand(PlayerRef::You),
+            }),
+        ],
+    )
+}
+
+/// Orochi Colony — a basic for every hit; chaos lets one through.
+pub fn orochi_colony() -> CardDefinition {
+    plane(
+        "Orochi Colony",
+        vec![],
+        vec![
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl),
+                effect: Effect::MayDo {
+                    description: "Search your library for a basic land card".into(),
+                    body: Box::new(Effect::Search {
+                        who: PlayerRef::You,
+                        filter: R::IsBasicLand,
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                    }),
+                },
+            },
+            chaos(Effect::GrantKeyword {
+                what: target_filtered(R::Creature),
+                keyword: Keyword::Unblockable,
+                duration: Duration::EndOfTurn,
+            }),
+        ],
+    )
+}
+
+/// Spectrox Mines — three life for a Treasure, every turn.
+pub fn spectrox_mines() -> CardDefinition {
+    let dig = || {
+        Effect::Seq(vec![
+            Effect::LoseLife { who: Selector::You, amount: Value::Const(3) },
+            make(Value::ONE, crabomination_base::tokens::treasure_token()),
+        ])
+    };
+    let rogue = token(
+        "Human Rogue",
+        2,
+        2,
+        vec![Color::Black],
+        vec![CreatureType::Human, CreatureType::Rogue],
+        vec![],
+    );
+    plane(
+        "Spectrox Mines",
+        vec![],
+        vec![
+            arrival(dig()),
+            upkeep(dig()),
+            chaos(Effect::Seq(vec![
+                make(Value::ONE, crabomination_base::tokens::food_token()),
+                make(Value::ONE, rogue),
+            ])),
+        ],
+    )
+}
+
+/// Tember City — lands burn their players; chaos costs the others a permanent.
+pub fn tember_city() -> CardDefinition {
+    plane(
+        "Tember City",
+        vec![],
+        vec![
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::TappedForMana, EventScope::AnyPlayer).with_filter(
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
+                ),
+                effect: Effect::DealDamage {
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
+                        Selector::TriggerSource,
+                    ))),
+                    amount: Value::ONE,
+                },
+            },
+            chaos(Effect::Sacrifice {
+                who: Selector::Player(PlayerRef::EachOpponent),
+                count: Value::ONE,
+                filter: R::Permanent.and(R::Nonland),
+            }),
+        ],
+    )
+}
+
+/// Every plane and phenomenon there is here, for a table's planar decks.
+pub fn planes() -> Vec<CardDefinition> {
+    vec![
+        academy_at_tolaria_west(),
+        krosa(),
+        lethe_lake(),
+        panopticon(),
+        sanctum_of_serra(),
+        the_eon_fog(),
+        the_fourth_sphere(),
+        the_hippodrome(),
+        goldmeadow(),
+        shiv(),
+        fields_of_summer(),
+        naar_isle(),
+        undercity_reaches(),
+        gavony(),
+        the_great_forest(),
+        hedron_fields_of_agadeem(),
+        llanowar(),
+        megaflora_jungle(),
+        onakke_catacomb(),
+        ravens_run(),
+        riptide_island(),
+        sokenzan(),
+        stronghold_furnace(),
+        takenuma(),
+        tazeem(),
+        truga_jungle(),
+        unit_headquarters(),
+        the_zephyr_maze(),
+        antarctic_research_base(),
+        bloodhill_bastion(),
+        inys_haen(),
+        littjara(),
+        minamo(),
+        murasa(),
+        nephalia(),
+        orochi_colony(),
+        spectrox_mines(),
+        tember_city(),
+        planewide_disaster(),
+        mutual_epiphany(),
+    ]
 }

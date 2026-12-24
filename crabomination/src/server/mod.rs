@@ -204,6 +204,8 @@ pub mod view;
 pub mod discovery;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod host;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod port_map;
 pub mod wire;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ws;
@@ -232,10 +234,20 @@ const BOT_TICK_BUDGET: usize = 10_000;
 /// watchdog fire with a state dump + panic.
 const BOT_DEADLOCK_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// Where the deadlock watchdog dumps the live `GameSnapshot` JSON. Resolved
-/// relative to CWD; the local client launches matches from the repo root,
-/// matching the `<repo>/debug/` convention used by the in-game export.
-const DEADLOCK_DUMP_DIR: &str = "debug";
+/// Where the deadlock watchdog dumps the live `GameSnapshot` JSON: `debug/`
+/// in the current folder, which for a match run from the repository is where
+/// the client's own exports go too, unless [`set_dump_dir`] said otherwise.
+fn dump_dir() -> &'static std::path::Path {
+    DUMP_DIR.get().map_or(std::path::Path::new("debug"), |dir| dir)
+}
+
+static DUMP_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Have the deadlock watchdog write there: a downloaded game's current folder
+/// can be anywhere, or not writable. The first call counts.
+pub fn set_dump_dir(dir: std::path::PathBuf) {
+    let _ = DUMP_DIR.set(dir);
+}
 
 /// How long a reconnectable match survives with every human seat
 /// disconnected before ending; also how long one dropped seat has to return
@@ -326,8 +338,8 @@ fn parse_chess_clock(raw: Option<&str>) -> Option<Duration> {
 /// reattach drain all feed this enum so the actor can `recv` one stream.
 enum Inbox {
     /// A client message from `seat` (or `usize::MAX` for a spectator, whose
-    /// messages the actor ignores).
-    FromSeat(usize, ClientMsg),
+    /// messages the actor ignores), and when it came in.
+    FromSeat(usize, ClientMsg, Instant),
     /// `seat`'s forwarder observed its client disconnect. `epoch` identifies
     /// which connection generation reported it, so a stale disconnect from a
     /// socket that was already replaced by a reconnect is ignored.
@@ -354,7 +366,7 @@ fn spawn_seat_forwarder(
 ) {
     thread::spawn(move || {
         while let Ok(msg) = rx.recv() {
-            if merged_tx.send(Inbox::FromSeat(seat, msg)).is_err() {
+            if merged_tx.send(Inbox::FromSeat(seat, msg, Instant::now())).is_err() {
                 return;
             }
         }
@@ -443,6 +455,9 @@ pub struct MatchOutcome {
     /// (small boards, low turn) apart from a grindy attrition game (wide
     /// boards, high turn). Empty if the match aborted before inspection.
     pub final_board_sizes: Vec<usize>,
+    /// Per-seat cards of the seat's deck that were in the open at the end
+    /// ([`crate::sideboard::shown_by`]), for a bot to trade by.
+    pub shown: Vec<crate::series::Cards>,
 }
 
 /// How an eliminated player lost, inferred from their final state.
@@ -527,6 +542,7 @@ fn capture_outcome(state: &GameState) -> MatchOutcome {
         final_board_sizes: (0..state.players.len())
             .map(|seat| state.battlefield.iter().filter(|c| c.controller == seat).count())
             .collect(),
+        shown: (0..state.players.len()).map(|seat| crate::sideboard::shown_by(state, seat)).collect(),
     }
 }
 
@@ -754,7 +770,7 @@ fn play(
         let rx = spec.rx;
         thread::spawn(move || {
             while let Ok(msg) = rx.recv() {
-                if forward_tx.send(Inbox::FromSeat(usize::MAX, msg)).is_err() {
+                if forward_tx.send(Inbox::FromSeat(usize::MAX, msg, Instant::now())).is_err() {
                     break;
                 }
             }
@@ -877,6 +893,9 @@ fn play(
     // silently on `merged_rx.recv()`. Pure-human matches don't trip
     // this — humans can take their time deciding.
     let mut last_progress_at = Instant::now();
+    // When the bots began their latest move. What a player sent before it
+    // waited for them to finish, and can't be about where the game is now.
+    let mut bots_moved: Option<Instant> = None;
     // For reconnectable matches: once *every* human has dropped, the instant
     // after which we stop waiting for a reattach and end the match. `None`
     // while at least one human is connected (or always, when reconnection is
@@ -931,6 +950,7 @@ fn play(
                 spectator_tx,
                 &snapshot_sink,
                 &mut last_progress_at,
+                &mut bots_moved,
             )
         {
             broadcast_match_over(&state, seat_tx, spectator_tx);
@@ -943,7 +963,9 @@ fn play(
             && chairs.has_bot(actor)
         {
             let action = plainest_action(&state);
+            let began = Instant::now();
             if handle_action(&mut state, actor, action, None, seat_tx, spectator_tx).accepted() {
+                bots_moved = Some(began);
                 last_progress_at = Instant::now();
                 publish_snapshot(&state, &snapshot_sink);
                 if state.is_game_over() {
@@ -1188,8 +1210,8 @@ fn play(
         bill_clock(&mut clock_left, &mut clock_since);
         let Some(inbox) = next else { continue };
 
-        let (seat, msg) = match inbox {
-            Inbox::FromSeat(seat, msg) => (seat, msg),
+        let (seat, msg, came_in) = match inbox {
+            Inbox::FromSeat(seat, msg, came_in) => (seat, msg, came_in),
             Inbox::Disconnected(seat, epoch) => {
                 // Ignore a stale disconnect from a connection that was
                 // already superseded by a reattach (epoch mismatch).
@@ -1311,7 +1333,7 @@ fn play(
                     let rx = ch.rx;
                     thread::spawn(move || {
                         while let Ok(msg) = rx.recv() {
-                            if forward_tx.send(Inbox::FromSeat(usize::MAX, msg)).is_err() {
+                            if forward_tx.send(Inbox::FromSeat(usize::MAX, msg, Instant::now())).is_err() {
                                 break;
                             }
                         }
@@ -1344,6 +1366,14 @@ fn play(
                     ClientMsg::SubmitAuto(action) => (action, false),
                     _ => unreachable!("matched above"),
                 };
+                // Next Turn pressed as the client passed by itself makes two
+                // passes. The second waited while the bots moved, and then
+                // was the player's own main phase gone.
+                if matches!(action, GameAction::PassPriority | GameAction::SubmitDecision(_))
+                    && bots_moved.is_some_and(|began| came_in < began)
+                {
+                    continue;
+                }
                 // Paused for a take-back. A concession is legal at any time
                 // (CR 104.3a), and ends the request.
                 if asked.is_some() {
@@ -1545,6 +1575,7 @@ fn play(
             | ClientMsg::DraftPick { .. }
             | ClientMsg::NewDraft
             | ClientMsg::WinOdds { .. }
+            | ClientMsg::SetCube { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
             | ClientMsg::ConfigureBot { .. } => {}
@@ -1618,7 +1649,8 @@ fn publish_snapshot(state: &GameState, sink: &Option<SnapshotSink>) {
 /// Poll every bot seat to a fixed point (repeat until a full pass produces
 /// no actions). Returns `true` if the game ended. Updates
 /// `last_progress_at` on each accepted bot action so the watchdog can tell
-/// "thinking forever" from "ended the game".
+/// "thinking forever" from "ended the game", and `moved` to when the latest
+/// began.
 fn drive_bots(
     state: &mut GameState,
     bots: &mut [Option<Box<dyn Bot>>],
@@ -1626,6 +1658,7 @@ fn drive_bots(
     spectator_tx: &[mpsc::Sender<ServerMsg>],
     snapshot_sink: &Option<SnapshotSink>,
     last_progress_at: &mut Instant,
+    moved: &mut Option<Instant>,
 ) -> bool {
     let mut budget: usize = BOT_TICK_BUDGET;
     let mut budget_turn = state.turn_number;
@@ -1645,7 +1678,9 @@ fn drive_bots(
             // action (wrong priority, illegal move, etc.) must not count as
             // progress — otherwise the loop burns the entire budget retrying
             // the same failing action.
+            let began = Instant::now();
             if handle_action(state, seat, action, None, seat_tx, spectator_tx).accepted() {
+                *moved = Some(began);
                 publish_snapshot(state, snapshot_sink);
                 *last_progress_at = Instant::now();
                 if state.is_game_over() {
@@ -1672,17 +1707,16 @@ fn drive_bots(
 }
 
 /// Dump the live `GameSnapshot` (plus diagnostic metadata) to
-/// `<cwd>/{DEADLOCK_DUMP_DIR}/deadlock-t<turn>-<unix>.json`. Returns
+/// `deadlock-t<turn>-<unix>.json` in [`dump_dir`]. Returns
 /// the file path on success, `None` if dir-create / serialize / write
 /// failed. Pure I/O — no panic, no logging — so tests can invoke it
 /// directly to verify the output schema.
 pub fn dump_deadlock_state(state: &GameState, elapsed: Duration) -> Option<std::path::PathBuf> {
     use std::fs;
-    use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    let dir = PathBuf::from(DEADLOCK_DUMP_DIR);
-    fs::create_dir_all(&dir).ok()?;
+    let dir = dump_dir();
+    fs::create_dir_all(dir).ok()?;
     let unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -1737,11 +1771,12 @@ fn report_deadlock(state: &GameState, elapsed: Duration) -> ! {
     if let Some(p) = written.as_ref() {
         eprintln!("  state dumped → {}", p.display());
     } else {
-        eprintln!("  (state dump failed; check {DEADLOCK_DUMP_DIR}/ permissions)");
+        eprintln!("  (state dump failed; check the permissions of {})", dump_dir().display());
     }
     panic!(
-        "bot deadlock — no accepted action for {:?}; see {DEADLOCK_DUMP_DIR}/deadlock-*.json",
+        "bot deadlock — no accepted action for {:?}; see {}/deadlock-*.json",
         elapsed,
+        dump_dir().display(),
     );
 }
 
@@ -2563,22 +2598,29 @@ mod tests {
         handle.join().unwrap();
     }
 
-    /// Send `msgs`, then a chat line, and gather every update's events until
-    /// the line comes back: what the server made of them, the bots' replies
-    /// included (bots move before the server reads its next message).
+    /// Send `msgs`, each once the bots have moved, and gather every update's
+    /// events: what the server made of them, the bots' replies included. The
+    /// refusal of a take-back there is no point for comes when they have
+    /// (bots move before the server reads its next message).
     fn play_through(c: &ClientChannel, msgs: &[ClientMsg]) -> Vec<String> {
+        let mut trace = Vec::new();
+        let mut settle = || {
+            c.tx.send(ClientMsg::RequestUndo { to: Some(u64::MAX) }).unwrap();
+            loop {
+                match c.rx.recv_timeout(Duration::from_secs(120)).expect("the server answers") {
+                    ServerMsg::Update { events, .. } => trace.extend(events.iter().map(|e| format!("{e:?}"))),
+                    ServerMsg::ActionError(e) if e == "nothing to take back" => return,
+                    ServerMsg::ActionError(e) => panic!("{e}"),
+                    _ => {}
+                }
+            }
+        };
+        settle();
         for m in msgs {
             c.tx.send(m.clone()).unwrap();
+            settle();
         }
-        c.tx.send(ClientMsg::Chat { text: "sync".into() }).unwrap();
-        let mut trace = Vec::new();
-        loop {
-            match c.rx.recv_timeout(Duration::from_secs(120)).expect("the server answers") {
-                ServerMsg::Update { events, .. } => trace.extend(events.iter().map(|e| format!("{e:?}"))),
-                ServerMsg::Chat { .. } => return trace,
-                _ => {}
-            }
-        }
+        trace
     }
 
     /// No fishing, end to end (TODO's step 2): take an action back, replay
@@ -2968,7 +3010,7 @@ mod tests {
         state.add_card_to_hand(1, catalog::forest());
         let bot = RemoteBot::new(
             crate::net::BotKind::Heuristic,
-            crate::net::LobbyFormat::Modern,
+            crate::net::LobbyFormat::Constructed,
             0,
             Box::new(HeuristicBot::new()),
             None,
@@ -4112,23 +4154,52 @@ mod tests {
         assert!(outcome.winner.is_some(), "the non-flagged seat won");
     }
 
+    /// Passes, after 700 ms of thought the first time.
+    struct SlowBot(bool);
+    impl Bot for SlowBot {
+        fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+            if expected_actor(state, &GameAction::PassPriority) != seat || state.pending_decision.is_some() {
+                return None;
+            }
+            if !std::mem::replace(&mut self.0, true) {
+                thread::sleep(Duration::from_millis(700));
+            }
+            Some(GameAction::PassPriority)
+        }
+    }
+
+    /// One pass is for one window. Two, sent in the same moment, took the
+    /// player past the next one too: the second waited for the bot.
+    #[test]
+    fn a_pass_sent_before_the_bot_moved_is_not_for_the_window_after() {
+        let (s0, c0) = seat_pair();
+        let handle = thread::spawn(move || {
+            let seats = vec![SeatOccupant::Human(s0), SeatOccupant::Bot(Box::new(SlowBot(false)))];
+            run_match_with(two_player_game(), seats, vec![], MatchOptions::default())
+        });
+        drain_initial(&c0);
+        c0.tx.send(ClientMsg::SubmitAuto(GameAction::PassPriority)).unwrap();
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::PassPriority)).unwrap();
+        let mut priority = Vec::new();
+        while let Ok(msg) = c0.rx.recv_timeout(Duration::from_secs(if priority.len() < 2 { 20 } else { 1 })) {
+            if let ServerMsg::Update { view, .. } = msg {
+                priority.push(view.priority);
+            }
+        }
+        assert_eq!(priority, [1, 0], "the bot's, then the player's to use");
+        // What it is sent after that counts.
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::PassPriority)).unwrap();
+        let next = std::iter::from_fn(|| c0.rx.recv_timeout(Duration::from_secs(20)).ok())
+            .find_map(|msg| if let ServerMsg::Update { view, .. } = msg { Some(view.priority) } else { None });
+        assert_eq!(next, Some(1));
+        drop(c0);
+        handle.join().unwrap();
+    }
+
     /// A bot's thinking isn't on the human's chess clock. The slice ran on
     /// until the bots were done, so a slow bot could flag its opponent.
     #[test]
     fn chess_clock_does_not_bill_a_human_for_the_bots_thinking() {
-        /// Passes, after 700 ms of thought the first time.
-        struct SlowBot(bool);
-        impl Bot for SlowBot {
-            fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
-                if expected_actor(state, &GameAction::PassPriority) != seat || state.pending_decision.is_some() {
-                    return None;
-                }
-                if !std::mem::replace(&mut self.0, true) {
-                    thread::sleep(Duration::from_millis(700));
-                }
-                Some(GameAction::PassPriority)
-            }
-        }
         let (s0, c0) = seat_pair();
         let handle = thread::spawn(move || {
             run_match_with(

@@ -313,7 +313,7 @@ fn status(out: &mut Vec<NowLine>, cv: &ClientView, pv: &PermanentView) {
     }
     // Sickness only binds on its controller's turn (CR 302.6): an
     // opponent's creature that came in on yours can still block.
-    if pv.summoning_sick && pv.is_creature() && cv.active_player == pv.controller && !pv.keywords.contains(&Keyword::Haste) {
+    if pv.summoning_sick && pv.is_creature() && cv.has_turn(pv.controller) && !pv.keywords.contains(&Keyword::Haste) {
         out.push(line("Summoning sick: can't attack or {T} this turn", Tone::Muted));
     }
     if !pv.goaded_by.is_empty() {

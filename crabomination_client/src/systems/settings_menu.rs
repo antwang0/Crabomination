@@ -47,6 +47,9 @@ pub enum SettingRow {
     Sound,
     /// The win-chance chip (`ClientView::win_estimate`).
     WinMeter,
+    /// A downloaded game asks for the latest version when it starts
+    /// (`crate::updates`).
+    Updates,
     /// Opens Settings → Keyboard shortcuts (`keymap_panel`).
     Keys,
 }
@@ -120,8 +123,8 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
             Node {
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(Val::Px(24.0)),
-                // Fourteen rows, in a window 640 px high (`theme::MIN_UI_VIEWPORT`).
-                row_gap: Val::Px(6.0),
+                // Fifteen rows, in a window 640 px high (`theme::MIN_UI_VIEWPORT`).
+                row_gap: Val::Px(4.0),
                 min_width: Val::Px(420.0),
                 align_items: AlignItems::Stretch,
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
@@ -152,8 +155,12 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
             SettingRow::HighContrast,
             SettingRow::Sound,
             SettingRow::WinMeter,
+            SettingRow::Updates,
             SettingRow::Keys,
         ] {
+            if row == SettingRow::Updates && !crate::install::DOWNLOADED {
+                continue;
+            }
             p.spawn((
                 Button,
                 Node {
@@ -251,6 +258,7 @@ pub fn update_setting_labels(
                 "Win-chance meter (duels):  {}",
                 if store.0.gameplay.win_meter { "On" } else { "Off" }
             ),
+            SettingRow::Updates => format!("Look for new versions:  {}", on_off(store.0.gameplay.look_for_updates)),
             SettingRow::Keys => "Keyboard shortcuts…".to_string(),
         };
         for child in children.iter() {
@@ -395,6 +403,10 @@ pub fn handle_setting_rows(
             SettingRow::WinMeter => {
                 gameplay.win_meter = !gameplay.win_meter;
                 store.0.gameplay.win_meter = gameplay.win_meter;
+                dirty = true;
+            }
+            SettingRow::Updates => {
+                store.0.gameplay.look_for_updates = !store.0.gameplay.look_for_updates;
                 dirty = true;
             }
             SettingRow::Keys => keymap.open = true,

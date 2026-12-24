@@ -17,6 +17,7 @@ use crate::keybinds::{Action, Keybinds};
 use crate::menu::AppState;
 use crate::net_plugin::{ChatInbox, LobbyState, NetOutbox, ServerLink};
 use crate::systems::reactions::{Muted, REACTIONS, mute_label, stays_up};
+use crate::systems::scroll::KeepEnd;
 use crate::theme::{self, HoverTint, UiFonts};
 use crate::ui_button::Interaction;
 use crate::ui_kit::{
@@ -61,8 +62,8 @@ pub(super) struct Talk {
     fresh: Vec<(f64, String, String)>,
 }
 
-/// How much of the chat is kept: more than fits.
-const LINES: usize = 40;
+/// How much of the chat is kept, to scroll back through.
+const LINES: usize = 300;
 /// How many new lines are shown over the button at once.
 const FRESH: usize = 3;
 
@@ -328,13 +329,8 @@ fn spawn_dock(mut commands: Commands, fonts: Res<UiFonts>, lobby: Res<LobbyState
                 button(r, f, "Close", Look::Faint, Press::OpenOrClose);
             });
             // As high as it takes, as there are cards behind it.
-            let lines = Node {
-                max_height: Val::Px(170.0),
-                justify_content: JustifyContent::FlexEnd,
-                overflow: Overflow::clip(),
-                ..column(4.0)
-            };
-            p.spawn((lines, part(Shows::Said)));
+            let lines = Node { max_height: Val::Px(170.0), overflow: Overflow::scroll_y(), ..column(4.0) };
+            p.spawn((lines, part(Shows::Said), KeepEnd::default()));
             p.spawn(row(0.0)).with_children(|r| screen::chat_field(r, f));
             p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(5.0), ..row(5.0) }).with_children(|r| {
                 for (i, words) in REACTIONS.iter().enumerate() {

@@ -1,0 +1,19 @@
+Crabomination @VERSION@ for Mac
+===============================
+
+Drag Crabomination to your Applications folder and open it.
+
+The first time, macOS says that it can't check the app, because it isn't signed
+with an Apple account. Choose "Done", open System Settings, Privacy & Security,
+scroll down to Security, and choose "Open Anyway". That button is there for
+about an hour after you tried to open the game.
+
+macOS asks whether the game may find devices on your network. Allow it if you
+want to play with others on the same network.
+
+It runs on Apple silicon and Intel Macs, from macOS 11. Card pictures are
+downloaded from Scryfall as you see the cards.
+
+@REST@
+Decks, settings, card pictures, and crash.txt if the game ever closes by itself:
+    ~/Library/Application Support/crabomination

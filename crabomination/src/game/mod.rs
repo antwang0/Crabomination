@@ -7072,8 +7072,12 @@ impl GameState {
     /// the deploy-creatures option is on (CR 809.3b), and attacks are limited
     /// to the seats immediately either side (CR 809.3c).
     pub fn set_emperor_variant(&mut self, teams: usize, per_team: usize) {
-        let partitions: Vec<Vec<usize>> =
-            (0..teams).map(|t| (0..per_team).map(|i| t * per_team + i).collect()).collect();
+        self.seat_emperors((0..teams).map(|t| (0..per_team).map(|i| t * per_team + i).collect()).collect());
+    }
+
+    /// [`Self::set_emperor_variant`], with the seats of each team as they sit:
+    /// its emperor in the middle.
+    pub fn seat_emperors(&mut self, partitions: Vec<Vec<usize>>) {
         let _ = self.assign_teams(partitions.clone());
         for part in &partitions {
             let middle = part[part.len() / 2];
@@ -9940,19 +9944,14 @@ impl GameState {
     }
 
     /// CR 614.2 — number of `StaticEffect::DoubleDamageDealt` permanents on
-    /// the battlefield (controller-agnostic: Furnace of Rath doubles *all*
-    /// damage). Damage is scaled by `2^n`; `n` doublers → `2^n×`.
+    /// the battlefield and planes face up (controller-agnostic: Furnace of Rath
+    /// doubles *all* damage). Damage is scaled by `2^n`; `n` doublers → `2^n×`.
     pub fn damage_doublers(&self) -> u32 {
         use crate::effect::StaticEffect;
-        self.battlefield
-            .iter()
-            .map(|c| {
-                self.live_statics(c)
-                    .iter()
-                    .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageDealt))
-                    .count() as u32
-            })
-            .sum()
+        self.all_static_sources()
+            .flat_map(|c| self.live_statics(c))
+            .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageDealt))
+            .count() as u32
     }
 
     /// CR 614.5 — Solphim-style noncombat doublers that apply to this exact
@@ -10524,6 +10523,10 @@ impl GameState {
             // The board half is a whole-battlefield walk over a definition-only
             // predicate, asked per damage event; the zone memoizes it.
             || self.battlefield.has_damage_scaler(card_can_scale_damage)
+            // A plane's (Stronghold Furnace) work from the command zone.
+            || self.players.iter().any(|p| {
+                p.command.iter().any(|c| c.command_zone_statics_active() && card_can_scale_damage(c))
+            })
     }
 
     pub fn scale_damage_to(

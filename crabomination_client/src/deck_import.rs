@@ -66,13 +66,13 @@ pub(crate) fn import_deck(text: &str, format: MatchFormat) -> Result<ImportedDec
         // CR 903 — the commander section, pair, identity and 100-card
         // singleton rules, all checked by the engine.
         return match parsed.commander_list() {
-            Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders, side: Vec::new() }),
+            Ok(list) => Ok(ImportedDeck { main: list.main, commanders: list.commanders, ..default() }),
             Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
         };
     }
     let main: Vec<_> = parsed.main.iter().map(|f| f()).collect();
     match crabomination::format::validate_deck(&main, rules(format)) {
-        Ok(()) => Ok(ImportedDeck { main: parsed.main, commanders: Vec::new(), side: parsed.sideboard }),
+        Ok(()) => Ok(ImportedDeck { main: parsed.main, side: parsed.sideboard, ..default() }),
         Err(errs) => Err(ImportProblems::listed(illegal(format), &errs)),
     }
 }
@@ -81,7 +81,7 @@ pub(crate) fn import_deck(text: &str, format: MatchFormat) -> Result<ImportedDec
 pub(crate) fn rules(format: MatchFormat) -> crabomination::format::Format {
     use crabomination::format::Format;
     match format {
-        MatchFormat::Modern => Format::Modern,
+        MatchFormat::Constructed(pool) => pool.format(),
         MatchFormat::Commander => Format::Commander,
         // Cube / SoS pools and sealed lists play limited-style 40-card rules.
         MatchFormat::Cube | MatchFormat::Sos | MatchFormat::Sealed => Format::Draft,
@@ -185,11 +185,12 @@ pub(crate) fn handle_import_buttons(
         return;
     };
     match import_deck(&text, fields.format) {
-        Ok(deck) => {
+        Ok(mut deck) => {
             // Kept for "Your Decks" (`saved_decks`); a failed save costs
             // only the copy.
-            if let Err(e) = crate::saved_decks::save(&text, file.as_deref()) {
-                eprintln!("saved decks: can't keep the list ({e})");
+            match crate::saved_decks::save(&text, file.as_deref()) {
+                Ok(name) => deck.name = name,
+                Err(e) => eprintln!("saved decks: can't keep the list ({e})"),
             }
             status.0.clear();
             commands.insert_resource(deck);
@@ -392,7 +393,7 @@ mod tests {
         for i in 0..9 {
             text.push_str(&format!("1 Madeup Card Number {i}\n"));
         }
-        let Err(problems) = import_deck(&text, MatchFormat::Modern) else { panic!("imported") };
+        let Err(problems) = import_deck(&text, MatchFormat::default()) else { panic!("imported") };
         assert_eq!(problems.heading, "10 cards aren't in the catalog yet:");
         assert_eq!(problems.lines.len(), 10);
         assert_eq!(problems.lines[0], "4x Lightnig Bolt (did you mean Lightning Bolt?)");
@@ -408,7 +409,7 @@ mod tests {
     /// it breaks; one with no cards at all says so on the status line alone.
     #[test]
     fn an_illegal_or_empty_list_says_why() {
-        let Err(problems) = import_deck("4 Lightning Bolt\n", MatchFormat::Modern) else { panic!("imported") };
+        let Err(problems) = import_deck("4 Lightning Bolt\n", MatchFormat::default()) else { panic!("imported") };
         assert_eq!(problems.heading, "It isn't a legal Modern deck:");
         assert!(!problems.lines.is_empty());
 
@@ -417,14 +418,14 @@ mod tests {
         };
         assert_eq!(problems.heading, "It isn't a legal Commander deck:");
 
-        let Err(problems) = import_deck("# just a comment\n\n", MatchFormat::Modern) else { panic!("imported") };
+        let Err(problems) = import_deck("# just a comment\n\n", MatchFormat::default()) else { panic!("imported") };
         assert!(problems.lines.is_empty());
         assert_eq!(problems.summary, "No cards found — is that a decklist?");
     }
 
     #[test]
     fn a_legal_list_imports() {
-        let text = "20 Mountain\n4 Lightning Bolt\n4 Lava Spike\n4 Rift Bolt\n4 Chain Lightning\n\
+        let text = "20 Mountain\n4 Lightning Bolt\n4 Lava Spike\n4 Rift Bolt\n4 Boros Charm\n\
                     4 Skewer the Critics\n4 Monastery Swiftspear\n4 Goblin Guide\n4 Eidolon of the Great Revel\n\
                     4 Searing Blaze\n4 Lightning Helix\n";
         let parsed = crabomination::decklist::parse_decklist(text);
@@ -432,7 +433,7 @@ mod tests {
             // The fixture leans on a handful of staples; name any the catalog lacks.
             panic!("fixture cards missing: {:?}", parsed.unknown);
         }
-        let deck = import_deck(text, MatchFormat::Modern).expect("a legal 60");
+        let deck = import_deck(text, MatchFormat::default()).expect("a legal 60");
         assert_eq!(deck.main.len(), 60);
         assert!(deck.commanders.is_empty());
     }

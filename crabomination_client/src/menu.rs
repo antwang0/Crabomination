@@ -12,21 +12,26 @@ mod screen;
 pub use screen::MenuPlugin;
 pub(crate) use screen::*;
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
+use crate::dealing::{Decks, Lead, name_seats};
+use crate::saved_decks::DeckName;
 use crate::series::Series;
-use crabomination::cube::{CardFactory, build_cube_state};
+use crabomination::cube::build_cube_state;
 use crabomination::sos_mode::build_sos_state;
 use crabomination::demo::{build_commander_state, build_demo_state};
+use crabomination::format::CardPool;
 use crabomination::game::GameState;
 // Aliased: `bevy::prelude::Color` is the other `Color` in this file.
 use crabomination::mana::{Color as MtgColor, ColorSet};
 use crabomination::sos_mode::College;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::LobbyFormat;
+use crabomination::variant::Variant;
 use crabomination::server::{
     Bot, ClientChannel, HeuristicBot, SeatOccupant, run_match_full, seat_pair,
     SnapshotSink, SnapshotSinkState,
@@ -174,17 +179,15 @@ pub enum NetMode {
     Rejoin { addr: String, token: String },
 }
 
-/// Which deck pool the match draws from. Modern uses the BRG / Goryo's
-/// demo decks (`demo::build_demo_state`). Cube rolls a fresh random
-/// 2-color deck per seat from the curated cube pools (`cube::build_cube_state`).
-/// SoS rolls a random Strixhaven college per seat and builds a 60-card
-/// deck from that college's ✅-only Secrets of Strixhaven cards
-/// (`sos_mode::build_sos_state`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+/// What is played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MatchFormat {
-    #[default]
-    Modern,
+    /// Decks of sixty cards from a pool.
+    Constructed(CardPool),
+    /// Two-color decks of forty from the built-in cube, or one of the player's
+    /// (`crate::cubes`); or a draft of it.
     Cube,
+    /// A Strixhaven college each (`sos_mode::build_sos_state`), or a draft.
     Sos,
     /// Sealed: your hand-built 40 from `decks/sealed.txt` against a
     /// randomly generated sealed deck — the same pool generator and
@@ -193,11 +196,14 @@ pub enum MatchFormat {
     /// field the tool reports on.
     Sealed,
     /// Commander pod: 100-card singleton, 40 life, commanders seated in
-    /// the command zone before the opening-hand draw. The menu's local
-    /// matches seat a 2-4 player pod (`commander_pod_state`) with the
-    /// human's imported deck or a stock one; a restart / spectate / hosted
-    /// game is the stock 4-player `demo::build_commander_state`.
+    /// the command zone before the opening-hand draw.
     Commander,
+}
+
+impl Default for MatchFormat {
+    fn default() -> Self {
+        MatchFormat::Constructed(CardPool::Modern)
+    }
 }
 
 impl MatchFormat {
@@ -207,9 +213,19 @@ impl MatchFormat {
         matches!(self, MatchFormat::Sealed | MatchFormat::Cube)
     }
 
-    fn build_state(self) -> GameState {
+    pub(crate) fn is_constructed(self) -> bool {
+        matches!(self, MatchFormat::Constructed(_))
+    }
+
+    /// The same but for the pool of cards.
+    pub(crate) fn is_like(self, other: MatchFormat) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
+    /// A stock game of it, nobody named yet.
+    pub(crate) fn build_state(self) -> GameState {
         match self {
-            MatchFormat::Modern => build_demo_state(),
+            MatchFormat::Constructed(_) => build_demo_state(),
             MatchFormat::Cube => build_cube_state(),
             MatchFormat::Sos => build_sos_state(),
             MatchFormat::Sealed => build_sealed_state(),
@@ -221,18 +237,26 @@ impl MatchFormat {
     /// `None` for an unrecognised name so the launch falls through to the menu.
     pub fn from_cli(s: &str) -> Option<MatchFormat> {
         match s.to_ascii_lowercase().as_str() {
-            "modern" => Some(MatchFormat::Modern),
+            "constructed" => Some(MatchFormat::default()),
             "cube" => Some(MatchFormat::Cube),
             "sos" => Some(MatchFormat::Sos),
             "sealed" => Some(MatchFormat::Sealed),
             "commander" | "edh" => Some(MatchFormat::Commander),
-            _ => None,
+            pool => CardPool::named(pool).map(MatchFormat::Constructed),
+        }
+    }
+
+    /// What to write it down as, for [`Self::from_cli`] to read.
+    pub(crate) fn key(self) -> String {
+        match self {
+            MatchFormat::Constructed(pool) => format!("{pool:?}"),
+            format => format!("{format:?}"),
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            MatchFormat::Modern => "Modern",
+            MatchFormat::Constructed(pool) => pool.label(),
             MatchFormat::Cube => "Cube",
             MatchFormat::Sos => "SoS",
             MatchFormat::Sealed => "Sealed",
@@ -240,9 +264,9 @@ impl MatchFormat {
         }
     }
 
-    /// In the order the menu lists them.
+    /// In the order the menu lists them, Constructed once for all its pools.
     pub(crate) const ALL: [MatchFormat; 5] = [
-        MatchFormat::Modern,
+        MatchFormat::Constructed(CardPool::Modern),
         MatchFormat::Commander,
         MatchFormat::Cube,
         MatchFormat::Sos,
@@ -257,11 +281,16 @@ impl MatchFormat {
         }
     }
 
+    /// The name in a list of [`Self::ALL`].
+    pub(crate) fn kind(self) -> &'static str {
+        if self.is_constructed() { "Constructed" } else { self.title() }
+    }
+
     /// What tells it from the others, in a few words.
     fn tagline(self) -> &'static str {
         match self {
-            MatchFormat::Modern => "Two tuned combo decks",
-            MatchFormat::Commander => "2 to 4 players, 40 life",
+            MatchFormat::Constructed(_) => "Standard, Modern, Pauper…",
+            MatchFormat::Commander => "2 to 6 players, 40 life",
             MatchFormat::Cube => "Powerful cards, or a draft",
             MatchFormat::Sos => "College decks, or a draft",
             MatchFormat::Sealed => "Forty from six packs",
@@ -269,26 +298,32 @@ impl MatchFormat {
     }
 
     /// What pressing Play gets you.
-    fn about(self) -> &'static str {
+    fn about(self) -> Cow<'static, str> {
         match self {
-            MatchFormat::Modern => {
-                "You play a Black-Red-Green combo deck. The bot plays Goryo's Vengeance."
-            }
+            MatchFormat::Constructed(pool) => format!(
+                "Decks of sixty cards or more. {}. Pick a deck for each of you, or leave it to chance.",
+                pool.about()
+            )
+            .into(),
             MatchFormat::Commander => {
                 "Each player leads a 100-card deck with a commander of their own. Pick a deck for every seat, \
                  or leave it to chance."
+                    .into()
             }
             MatchFormat::Cube => {
-                "Both of you get a random two-color deck from a cube of powerful cards. You can also draft \
-                 yours first, against seven bots."
+                "Both of you get a random two-color deck from a cube: the built-in one of powerful cards, or \
+                 your own. You can also draft yours first, against seven bots."
+                    .into()
             }
             MatchFormat::Sos => {
                 "Both of you get a random deck from one of Strixhaven's five colleges. You can also draft yours \
                  first, against seven bots."
+                    .into()
             }
             MatchFormat::Sealed => {
                 "Open a pool of six packs and build 40 cards from it. Play plays the deck in decks/sealed.txt, \
                  or one made for you if it isn't there. The bot builds one from its own packs."
+                    .into()
             }
         }
     }
@@ -301,24 +336,29 @@ impl MatchFormat {
     /// The gamemode to ask a server for.
     pub(crate) fn to_lobby_format(self) -> LobbyFormat {
         match self {
-            MatchFormat::Modern => LobbyFormat::Modern,
+            MatchFormat::Constructed(_) => LobbyFormat::Constructed,
             MatchFormat::Cube => LobbyFormat::Cube,
             MatchFormat::Sos => LobbyFormat::Sos,
             MatchFormat::Sealed => LobbyFormat::Sealed,
             MatchFormat::Commander => LobbyFormat::Commander,
         }
     }
-}
 
-impl From<LobbyFormat> for MatchFormat {
-    fn from(format: LobbyFormat) -> Self {
+    /// What a table in a lobby plays, with cards from `pool`.
+    pub(crate) fn at_table(format: LobbyFormat, pool: CardPool) -> MatchFormat {
         match format {
-            LobbyFormat::Modern => MatchFormat::Modern,
+            LobbyFormat::Constructed => MatchFormat::Constructed(pool),
             LobbyFormat::Cube => MatchFormat::Cube,
             LobbyFormat::Sos => MatchFormat::Sos,
             LobbyFormat::Sealed => MatchFormat::Sealed,
             LobbyFormat::Commander => MatchFormat::Commander,
         }
+    }
+}
+
+impl From<&crabomination::net::LobbyInfo> for MatchFormat {
+    fn from(info: &crabomination::net::LobbyInfo) -> Self {
+        MatchFormat::at_table(info.format, info.settings.cards)
     }
 }
 
@@ -371,8 +411,11 @@ pub(crate) fn resolve_deck_path(given: std::path::PathBuf) -> std::path::PathBuf
 
 /// The workspace root, found by walking up from this crate until a
 /// `Cargo.lock` appears. `None` if the binary was moved somewhere with
-/// no workspace above it.
+/// no workspace above it, or downloaded.
 fn repo_root() -> Option<std::path::PathBuf> {
+    if crate::install::DOWNLOADED {
+        return None;
+    }
     let mut dir: &std::path::Path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     loop {
         if dir.join("Cargo.lock").exists() {
@@ -621,170 +664,35 @@ fn parse_color_identity(spec: &str) -> Result<ColorSet, String> {
     Ok(colors)
 }
 
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub(crate) struct MenuFields {
     pub(crate) player_name: String,
-    host_port: String,
-    join_addr: String,
+    pub(crate) host_port: String,
+    /// Whether the router is asked to let players from the internet in.
+    pub(crate) host_online: bool,
+    pub(crate) join_addr: String,
     /// Path to a plain-text decklist (Arena / MTGO format) for the
     /// "Open File" button; a Commander lobby submits this list too.
     pub(crate) deck_path: String,
     pub(crate) format: MatchFormat,
     /// Play a two-player game against a bot as a match ([`Series`]).
     pub(crate) best_of_three: bool,
-    /// Commander only: seats in the local pod, human included (2-4).
+    /// How strong the bots of a game here play.
+    pub(crate) bots: BotStrength,
+    /// The pool of cards for Constructed, while another format is picked.
+    pub(crate) pool: CardPool,
+    /// Commander only: seats in the local pod, human included, where the
+    /// variant doesn't settle it ([`Self::seats_in`]).
     pub(crate) pod_size: usize,
-    /// Commander only: each seat's stock deck (the deck picker's choices).
-    pub(crate) pod_decks: PodDecks,
-}
-
-/// The Commander pod sizes the menu offers, human seat included.
-const POD_SIZES: [usize; 3] = [2, 3, 4];
-
-/// One seat's deck in a local Commander pod: a stock deck
-/// ([`crabomination::pod::target_decks`]), one of your saved Commander lists
-/// ([`crate::saved_decks`]), or one dealt at random.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub(crate) enum DeckChoice {
-    #[default]
-    Random,
-    Stock(usize),
-    Saved(crate::saved_decks::DeckName),
-}
-
-impl DeckChoice {
-    /// The deck's name, or "Random".
-    pub(crate) fn label(&self) -> &str {
-        match self {
-            DeckChoice::Random => "Random",
-            DeckChoice::Stock(i) => crate::deck_picker::deck_index().get(*i).map_or("?", |d| d.name),
-            DeckChoice::Saved(name) => name,
-        }
-    }
-}
-
-/// A seat's deck once dealt: a stock deck, or one of yours.
-#[derive(Clone, Debug)]
-pub(crate) struct DealtDeck {
-    pub(crate) name: String,
-    pub(crate) commanders: Vec<crabomination::cube::CardFactory>,
-    pub(crate) main: Vec<crabomination::cube::CardFactory>,
-    /// A stock deck's power tier (`pod::power`, `UNRATED` when the table
-    /// predates it) to deal Random bots near; `None` for one of yours, which
-    /// has no measured power.
-    pub(crate) tier: Option<u8>,
-}
-
-impl DealtDeck {
-    fn stock(d: &crabomination::pod::PodDeck) -> Self {
-        use crabomination::pod::power;
-        DealtDeck {
-            name: d.name.to_string(),
-            commanders: d.commanders.to_vec(),
-            main: d.main.to_vec(),
-            tier: Some(power::tier(d.name).unwrap_or(power::UNRATED)),
-        }
-    }
-
-    /// Your saved deck `name`, when it is still there and still a legal
-    /// Commander list.
-    fn saved(name: &str) -> Option<Self> {
-        let deck = crate::saved_decks::find(name)?;
-        let (commanders, main) = deck.commander_seat()?;
-        Some(DealtDeck { name: deck.name, commanders, main, tier: None })
-    }
-
-    fn seat(&self) -> crabomination::pod::SeatDeck<'_> {
-        crabomination::pod::SeatDeck { commanders: &self.commanders, main: &self.main }
-    }
-}
-
-/// The decks of a local Commander pod: the human's (for "Play vs Bot"; an
-/// imported list takes its place) and each bot seat's, bot 1 first.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PodDecks {
-    pub(crate) you: DeckChoice,
-    pub(crate) bots: [DeckChoice; 3],
-}
-
-impl Default for PodDecks {
-    /// A random middle-tier deck for the human and a random deck per bot
-    /// (dealt near its power). The human's default used to be Sigarda —
-    /// the first stock deck, and tier 1 under bot play — every launch.
-    fn default() -> Self {
-        Self { you: middle_tier_deck(&mut rand::rng()), bots: Default::default() }
-    }
-}
-
-/// A stock deck drawn at random from the middle power tier
-/// ([`crabomination::pod::power::MIDDLE`]); the first stock deck if the
-/// table rates none there.
-fn middle_tier_deck(rng: &mut impl rand::Rng) -> DeckChoice {
-    use crabomination::pod::power;
-    use rand::seq::IndexedRandom;
-    let middle: Vec<usize> = crabomination::pod::target_decks()
-        .iter()
-        .enumerate()
-        .filter(|(_, d)| power::tier(d.name) == Some(power::MIDDLE))
-        .map(|(i, _)| i)
-        .collect();
-    DeckChoice::Stock(middle.choose(rng).copied().unwrap_or(0))
-}
-
-impl PodDecks {
-    /// Seat `i`'s choice: 0 is the human, 1.. the bots.
-    pub(crate) fn seat(&self, i: usize) -> DeckChoice {
-        if i == 0 { self.you.clone() } else { self.bots[(i - 1).min(2)].clone() }
-    }
-
-    pub(crate) fn set_seat(&mut self, i: usize, choice: DeckChoice) {
-        if i == 0 {
-            self.you = choice;
-        } else if let Some(b) = self.bots.get_mut(i - 1) {
-            *b = choice;
-        }
-    }
-}
-
-/// Resolve seat choices against the stock field: a fixed pick as chosen,
-/// and each Random seat a deck no other seat plays while the field has one
-/// to spare — drawn off `seed`. With an `anchor` tier (your deck's power,
-/// `pod::power`), a Random seat is dealt a deck within one tier of it while
-/// there is one, then within two, and so on; without one (an imported list
-/// has no measured power) from the whole field. A saved deck is read off
-/// disk now; one deleted since, or no longer a legal Commander list, is
-/// dealt as Random.
-fn resolve_pod_decks(choices: &[DeckChoice], seed: u64, anchor: Option<u8>) -> Vec<DealtDeck> {
-    use crabomination::pod::power;
-    use rand::SeedableRng;
-    use rand::seq::SliceRandom;
-    let field = crabomination::pod::target_decks();
-    let fixed = |c: &DeckChoice| match c {
-        DeckChoice::Stock(i) if *i < field.len() => Some(*i),
-        _ => None,
-    };
-    let taken: Vec<usize> = choices.iter().filter_map(fixed).collect();
-    let mut spare: Vec<usize> = (0..field.len()).filter(|i| !taken.contains(i)).collect();
-    spare.shuffle(&mut rand::rngs::StdRng::seed_from_u64(seed));
-    if let Some(anchor) = anchor {
-        // A stable sort keeps the shuffle inside each band.
-        let band = |i: &usize| {
-            let t = power::tier(field[*i].name).unwrap_or(power::UNRATED);
-            t.abs_diff(anchor).saturating_sub(1)
-        };
-        spare.sort_by_key(band);
-    }
-    let mut spare = spare.into_iter().cycle();
-    choices
-        .iter()
-        .map(|c| {
-            let saved = match c {
-                DeckChoice::Saved(name) => DealtDeck::saved(name),
-                _ => None,
-            };
-            saved.unwrap_or_else(|| DealtDeck::stock(&field[fixed(c).or_else(|| spare.next()).unwrap_or(0)]))
-        })
-        .collect()
+    /// What the deck picker has chosen for the seats of a Commander game, and
+    /// for those of a duel with decks of sixty.
+    pub(crate) pod_decks: Decks,
+    pub(crate) duel_decks: Decks,
+    pub(crate) variant: Variant,
+    pub(crate) lead: Lead,
+    /// One of the player's own cubes (`crate::cubes`), by its name, in place of
+    /// the built-in one.
+    pub(crate) cube: Option<DeckName>,
 }
 
 impl Default for MenuFields {
@@ -814,12 +722,19 @@ impl Default for MenuFields {
             // binary uses, so a remote client can run the standalone server
             // on the same port and these defaults work out-of-the-box.
             host_port: DEFAULT_HOST_PORT.to_string(),
+            host_online: saved.host_online,
             join_addr,
             deck_path,
             format: MatchFormat::default(),
             best_of_three: saved.best_of_three,
+            bots: saved.bot_strength,
+            pool: CardPool::default(),
             pod_size: 4,
-            pod_decks: PodDecks::default(),
+            pod_decks: Decks::for_a_pod(),
+            duel_decks: Decks::default(),
+            variant: Variant::None,
+            lead: Lead::You,
+            cube: None,
         }
     }
 }
@@ -881,8 +796,10 @@ pub struct MenuStatus(pub String);
 /// (it outranks the format's stock decks, like `DraftedDecks`).
 /// `commanders` is filled only by a Commander-mode import, which seats the
 /// deck in a pod instead of a two-player match.
-#[derive(Resource, Clone)]
+#[derive(Resource, Clone, Default)]
 pub struct ImportedDeck {
+    /// What the player calls it; empty if they don't.
+    pub name: String,
     pub main: Vec<crabomination::cube::CardFactory>,
     pub commanders: Vec<crabomination::cube::CardFactory>,
     /// Its sideboard: of a limited deck, the rest of its pool.
@@ -920,13 +837,13 @@ pub fn start_net_session_from_menu(world: &mut World) {
     let (mode, format) = world
         .get_resource_mut::<PendingNetMode>()
         .and_then(|mut r| r.0.take())
-        .unwrap_or((NetMode::LocalBot, MatchFormat::Modern));
+        .unwrap_or((NetMode::LocalBot, MatchFormat::default()));
     // A lobby's match is of the lobby's format; nothing in the menu chose it,
     // and it was filed as Modern.
     let format = world
         .get_resource::<crate::net_plugin::LobbyState>()
         .filter(|_| already_connected)
-        .and_then(|lobby| Some(lobby.joined.as_ref()?.0.format.into()))
+        .and_then(|lobby| Some((&lobby.joined.as_ref()?.0).into()))
         .unwrap_or(format);
 
     // Stash the chosen format + mode kind so the game-over modal can
@@ -942,6 +859,8 @@ pub fn start_net_session_from_menu(world: &mut World) {
     // A match is started again from its first game.
     if !matches!(mode, NetMode::NextGame) {
         world.remove_resource::<Series>();
+        let deck = crate::systems::lobby_ui::played_deck(world).filter(|_| already_connected);
+        world.insert_resource(deck.unwrap_or_default());
         let start = MatchStart {
             mode: mode.clone(),
             format,
@@ -966,7 +885,12 @@ pub fn start_net_session_from_menu(world: &mut World) {
     match mode {
         NetMode::LocalBot => spawn_inprocess_bot(world, format),
         NetMode::NextGame => match world.get_resource_mut::<Series>().map(|mut series| series.next_game()) {
-            Some(state) => spawn_bot_match(world, format, state),
+            Some(mut state) => {
+                if let Some(fields) = world.get_resource::<MenuFields>() {
+                    fields.set_up(format, &mut state);
+                }
+                spawn_bot_match(world, format, state);
+            }
             None => spawn_inprocess_bot(world, format),
         },
         NetMode::Replay => {
@@ -987,7 +911,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
             let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(item);
             // The benchmark builds its positions with the engine's "P0" /
             // "P1", which the HUD and log printed as the seats' names.
-            name_seats(&mut state, &menu_player_name(world), "Bot");
+            name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
             world.insert_resource(crate::systems::puzzles::PuzzleRun { active: Some(run) });
             spawn_restored_state(world, state, 0);
         }
@@ -1007,31 +931,15 @@ pub fn start_net_session_from_menu(world: &mut World) {
         // No session to spawn — arm the reconnect loop with the persisted
         // token and let `maybe_reconnect` claim the seat.
         NetMode::Rejoin { addr, token } => {
-            let player = sanitize_name(&world.resource::<MenuFields>().player_name);
-            world.resource_mut::<Hosting>().host_again(&addr, &player);
+            let fields = world.resource::<MenuFields>();
+            let (player, online) = (sanitize_name(&fields.player_name), fields.host_online);
+            world.resource_mut::<Hosting>().host_again(&addr, &player, online);
             let mut resume = world.resource_mut::<crate::net_plugin::ResumeInfo>();
             resume.server_addr = Some(addr);
             resume.token = Some(token);
             resume.down = Some(Default::default());
             eprintln!("net: rejoining previous match…");
         }
-    }
-}
-
-/// Stamp display names onto a freshly built local match state so the HUD
-/// and log read "Alice" / "Bot" instead of the engine's "P0" / "P1"
-/// placeholders. Seat 0 gets `seat0`; other seats get `other` (numbered
-/// when there are several, e.g. Commander's three bots).
-pub(crate) fn name_seats(state: &mut GameState, seat0: &str, other: &str) {
-    let many_others = state.players.len() > 2;
-    for (i, p) in state.players.iter_mut().enumerate() {
-        p.name = if i == 0 {
-            seat0.to_string()
-        } else if many_others {
-            format!("{other} {i}")
-        } else {
-            other.to_string()
-        };
     }
 }
 
@@ -1045,74 +953,35 @@ pub(crate) fn menu_player_name(world: &World) -> String {
 }
 
 fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
-    // Build the state first so we can size the occupant list to its
-    // seat count. Two-player formats (Modern / Cube / SoS) end up with
-    // [Human, Bot]; four-player formats (Commander) get
-    // [Human, Bot, Bot, Bot]. Pre-fix this was hardcoded to two and
-    // panicked when a Commander match brought 4 seats.
-    //
-    // Audit override: if the menu wrote a card name into `AuditTarget`
-    // before entering InGame, build a tailored two-seat audit state
-    // around that card instead of the chosen format.
-    //
-    // Draft override: if the user just finished an 8-seat draft, the
-    // draft plugin will have written a `DraftedDecks` resource. Take
-    // and consume it so a follow-up rematch falls back to the format's
-    // random path. Drafted decks beat the audit + format paths.
-    let audit_card: Option<String> = world
-        .get_resource::<crate::audit::AuditTarget>()
-        .and_then(|t| t.0.clone());
-    let drafted: Option<DraftedDecks> = world
-        .get_resource_mut::<DraftedDecks>()
-        .map(|r| (*r).clone());
-    if drafted.is_some() {
-        world.remove_resource::<DraftedDecks>();
-    }
-    let human_name = menu_player_name(world);
-    let imported: Option<ImportedDeck> = world.remove_resource::<ImportedDeck>();
-    let (pod_size, pod_decks) = world
-        .get_resource::<MenuFields>()
-        .map_or((4, PodDecks::default()), |f| (f.pod_size, f.pod_decks.clone()));
-    // An imported deck outranks a draft and an audit, which outrank the
-    // format's stock decks.
-    let audited = imported.is_none() && drafted.is_none() && audit_card.is_some();
-    let side = match (&imported, &drafted) {
-        (Some(deck), _) => deck.side.as_slice(),
-        (None, Some(decks)) => &decks.player_side,
-        _ => &[],
-    };
-    let side: Vec<_> = side.iter().map(|make| crabomination::cube::card_arc(*make)).collect();
-    let mut state = if imported.is_some() || (drafted.is_none() && audit_card.is_none()) {
-        build_local_match_state(format, imported, pod_size, pod_decks, &human_name)
-    } else if let Some(decks) = drafted {
-        let mut state = crabomination::draft::build_draft_match_state(
-            decks.player_deck,
-            decks.opponent_deck,
-            human_name,
-            decks.opponent_label,
-        );
-        for (seat, notes) in decks.notes.into_iter().enumerate() {
-            state.players[seat].draft_notes = notes;
-        }
-        state
-    } else {
-        let name = audit_card.as_deref().unwrap_or_default();
-        let mut state = crate::audit::build_audit_state(name).unwrap_or_else(|| {
-            eprintln!("audit: unknown card '{name}', falling back to {:?}", format);
+    let player = menu_player_name(world);
+    let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
+    // A deck the player brings comes before one they drafted, and that before
+    // a card on test, which comes before the decks they picked. Taken, so that
+    // the next game from the menu is what the menu says.
+    let imported = world.remove_resource::<ImportedDeck>();
+    let drafted = world.remove_resource::<DraftedDecks>();
+    let on_test = world.get_resource::<crate::audit::AuditTarget>().and_then(|t| t.0.clone());
+    if let (None, None, Some(card)) = (&imported, &drafted, &on_test) {
+        let mut state = crate::audit::build_audit_state(card).unwrap_or_else(|| {
+            eprintln!("audit: unknown card '{card}', falling back to {format:?}");
             format.build_state()
         });
-        name_seats(&mut state, &human_name, "Bot");
-        state
-    };
-    // A card on test is the player's to play first.
-    if !audited {
-        state.roll_for_first_turn();
-        if state.players.len() == 2 && world.get_resource::<MenuFields>().is_some_and(|f| f.best_of_three) {
-            world.insert_resource(Series::new(format, &state, side.clone()));
-        }
-        crabomination::series::seat_sideboard(&mut state, 0, &side, crate::series::is_constructed(format));
+        name_seats(&mut state, Some(&player), "Bot");
+        // It is the player's to play first.
+        return spawn_bot_match(world, format, state);
     }
-    spawn_bot_match(world, format, state);
+    let mut dealt = match (imported, drafted) {
+        (None, Some(decks)) => crate::dealing::deal_drafted(decks, format, &player),
+        (imported, _) => crate::dealing::deal(&fields, format, imported, Some(&player)),
+    };
+    dealt.state.roll_for_first_turn();
+    world.insert_resource(crate::systems::match_history::PlayedDeck::dealt(dealt.name.clone(), &dealt.state));
+    if dealt.state.players.len() == 2 && fields.best_of_three {
+        world.insert_resource(Series::new(format, &dealt.state, &dealt.sides));
+    }
+    fields.set_up(format, &mut dealt.state);
+    dealt.seat_sideboards(format);
+    spawn_bot_match(world, format, dealt.state);
 }
 
 /// Seat the player and the bots at `state`, and start it.
@@ -1122,7 +991,7 @@ fn spawn_bot_match(world: &mut World, format: MatchFormat, state: GameState) {
     let sink_for_match = Arc::clone(&sink);
     honest_for(format, &state);
     crate::scryfall::want_match_art(&state);
-    let strength = world.get_resource::<crate::config::ConfigStore>().map_or(BotStrength::default(), |c| c.0.gameplay.bot_strength);
+    let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
     let occupants = local_occupants(server_seat, &state, format.is_limited(), strength);
     spawn_match_thread(move || {
         run_match_full(state, occupants, vec![], Some(sink_for_match));
@@ -1203,99 +1072,6 @@ impl MatchStart {
     }
 }
 
-/// The deck a decklist of `format` meets, and its name: a forty of the same
-/// kind for a limited one, from packs of its own set if it is of one that has
-/// them, and else the stock Modern deck, which was what every list but a
-/// Sealed one met.
-fn opponent_of(format: MatchFormat, main: &[CardFactory], seed: u64) -> (Vec<CardFactory>, String) {
-    use crabomination::fra_mode::SealedSet;
-    use rand::SeedableRng;
-    use rand::seq::SliceRandom;
-    let set = crabomination::deck_helper::DeckHelper::for_cards(main).map(|helper| helper.set);
-    let sealed = |set| crabomination::selfplay::random_sealed_opponent_of(set, seed);
-    match format {
-        MatchFormat::Sealed => sealed(set.unwrap_or_else(SealedSet::current)),
-        MatchFormat::Sos => sealed(set.unwrap_or(SealedSet::Sos)),
-        MatchFormat::Cube => {
-            // Six packs of the cube.
-            let mut packs = crabomination::draft::DraftPool::Cube.factories();
-            packs.shuffle(&mut rand::rngs::StdRng::seed_from_u64(seed));
-            packs.truncate(6 * 15);
-            (crabomination::selfplay::draft_deck_build(&packs, seed).deck(), "Bot".into())
-        }
-        _ => (crabomination::demo::brg_combo_deck().to_vec(), "Bot".into()),
-    }
-}
-
-/// A human-vs-bots state for `format`: an imported deck (a Commander list
-/// seats a 2-4 player pod; any other list meets [`opponent_of`] it), or the
-/// format's stock decks.
-fn build_local_match_state(
-    format: MatchFormat,
-    imported: Option<ImportedDeck>,
-    pod_size: usize,
-    pod_decks: PodDecks,
-    human_name: &str,
-) -> GameState {
-    // Commander seats the human's deck — imported, or the deck picker's
-    // choice for "Play vs Bot" — in seat 0 of a 2-4 player pod.
-    let commander_deck = match (&imported, format) {
-        (Some(deck), _) if !deck.commanders.is_empty() => {
-            Some((deck.commanders.clone(), deck.main.clone(), None))
-        }
-        (None, MatchFormat::Commander) => {
-            use rand::RngExt;
-            let you = resolve_pod_decks(std::slice::from_ref(&pod_decks.you), rand::rng().random(), None).remove(0);
-            Some((you.commanders, you.main, you.tier))
-        }
-        _ => None,
-    };
-    if let Some((commanders, main, anchor)) = commander_deck {
-        return commander_pod_state(&commanders, &main, pod_size, &pod_decks, anchor, human_name);
-    }
-    if let Some(deck) = imported {
-        use rand::RngExt;
-        let (opp_deck, opp_label) = opponent_of(format, &deck.main, rand::rng().random_range(0..100_000));
-        return crabomination::draft::build_draft_match_state(
-            deck.main,
-            opp_deck,
-            human_name.to_string(),
-            opp_label,
-        );
-    }
-    let mut state = format.build_state();
-    name_seats(&mut state, human_name, "Bot");
-    state
-}
-
-/// A local Commander pod: `commanders` + `main` in the human's seat 0 and
-/// `pod_size - 1` bots on the stock decks `decks` chooses for them, named
-/// after the deck they play — a Random bot near `anchor`, the human deck's
-/// power tier, when it has one. The deal is seeded off the state's own
-/// stream, as `build_commander_state` is.
-fn commander_pod_state(
-    commanders: &[crabomination::cube::CardFactory],
-    main: &[crabomination::cube::CardFactory],
-    pod_size: usize,
-    decks: &PodDecks,
-    anchor: Option<u8>,
-    human_name: &str,
-) -> GameState {
-    use rand::RngExt;
-    let seed: u64 = rand::rng().random();
-    let n_bots = pod_size.clamp(2, 4) - 1;
-    let bots = resolve_pod_decks(&decks.bots[..n_bots], seed.rotate_left(32), anchor);
-    let seats: Vec<crabomination::pod::SeatDeck<'_>> = std::iter::once(crabomination::pod::SeatDeck { commanders, main })
-        .chain(bots.iter().map(DealtDeck::seat))
-        .collect();
-    let mut state = crabomination::demo::build_commander_pod_seeded(&seats, seed);
-    state.players[0].name = human_name.to_string();
-    for (i, deck) in bots.iter().enumerate() {
-        state.players[i + 1].name = format!("Bot {}: {}", i + 1, deck.name);
-    }
-    state
-}
-
 /// Shared handle to the authoritative engine state for the running
 /// in-process match. Read-locked by the export prompt to embed both a
 /// structured `GameSnapshot` and the full `GameState` JSON in saved
@@ -1318,13 +1094,12 @@ fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
     let (server_seat, ClientChannel { tx, rx }) = seat_pair();
     let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
     let sink_for_match = Arc::clone(&sink);
-    // Size the bot list to the format's seat count — Commander brings
-    // 4 seats, the other formats bring 2.
-    let mut state = format.build_state();
-    for (i, p) in state.players.iter_mut().enumerate() {
-        p.name = format!("Bot {}", i + 1);
-    }
-    state.roll_for_first_turn();
+    let fields = world.get_resource::<MenuFields>().cloned().unwrap_or_default();
+    let mut dealt = crate::dealing::deal(&fields, format, None, None);
+    dealt.state.roll_for_first_turn();
+    fields.set_up(format, &mut dealt.state);
+    dealt.seat_sideboards(format);
+    let state = dealt.state;
     crate::scryfall::want_match_art(&state);
     let pace = crate::systems::watching::WatchPace::default();
     let occupants = pace.bots(state.players.len());
@@ -1677,25 +1452,6 @@ mod tests {
         assert!(!world.contains_resource::<Series>());
     }
 
-    /// A forty meets a forty of its own kind: a Reality Fracture list met
-    /// Strixhaven decks, and a Strixhaven or cube one the Modern combo deck.
-    #[test]
-    fn a_decklist_meets_a_deck_like_it() {
-        use crabomination::deck_helper::DeckHelper;
-        use crabomination::fra_mode::SealedSet;
-        let pool = |set| crabomination::selfplay::sealed_pool_of(set, 4, 2);
-        for (format, main, set) in [
-            (MatchFormat::Sealed, pool(SealedSet::Fra), Some(SealedSet::Fra)),
-            (MatchFormat::Sos, pool(SealedSet::Sos), Some(SealedSet::Sos)),
-            (MatchFormat::Cube, pool(SealedSet::Sos), None),
-        ] {
-            let (deck, _) = opponent_of(format, &main, 8);
-            assert_eq!(deck.len(), 40, "{format:?}");
-            assert_eq!(DeckHelper::for_cards(&deck).map(|h| h.set), set, "{format:?}");
-        }
-        assert_eq!(opponent_of(MatchFormat::Modern, &pool(SealedSet::Sos), 8).0.len(), 60);
-    }
-
     /// The random sealed opponent is a real, legal-sized limited deck —
     /// this is what the menu's Sealed branch hands the bot seat.
     #[test]
@@ -1710,114 +1466,6 @@ mod tests {
             d.iter().map(|f| f().name).collect::<Vec<_>>()
         };
         assert_ne!(names(&deck), names(&other));
-    }
-
-    /// A fixed pick is dealt as chosen; the Random seats get decks nobody
-    /// else at the table plays, the same ones for the same seed.
-    #[test]
-    fn pod_decks_resolve_fixed_picks_and_distinct_random_ones() {
-        let names = |v: Vec<DealtDeck>| v.into_iter().map(|d| d.name).collect::<Vec<_>>();
-        let choices = [DeckChoice::Stock(2), DeckChoice::Random, DeckChoice::Random, DeckChoice::Stock(1)];
-        let dealt = names(resolve_pod_decks(&choices, 11, None));
-        assert_eq!((dealt[0].as_str(), dealt[3].as_str()), ("Hanna (UW)", "Judith (BR)"));
-        let mut dedup = dealt.clone();
-        dedup.sort_unstable();
-        dedup.dedup();
-        assert_eq!(dedup.len(), 4, "{dealt:?}");
-        assert_eq!(dealt, names(resolve_pod_decks(&choices, 11, None)));
-        // The same fixed deck twice is allowed — a mirror is a choice.
-        assert_eq!(names(resolve_pod_decks(&[DeckChoice::Stock(2), DeckChoice::Stock(2)], 11, None)), ["Hanna (UW)"; 2]);
-        // A saved deck that isn't there any more is dealt as Random.
-        let gone = names(resolve_pod_decks(&[DeckChoice::Saved("no such deck, surely".into())], 11, None));
-        assert!(crabomination::pod::target_decks().iter().any(|d| d.name == gone[0]), "{gone:?}");
-    }
-
-    /// The human's default deck is a middle-tier one, and not always the
-    /// same one.
-    #[test]
-    fn the_default_human_deck_is_a_random_middle_tier_deck() {
-        use crabomination::pod::power;
-        use rand::SeedableRng;
-        let mut rng = rand::rngs::StdRng::seed_from_u64(7);
-        let field = crabomination::pod::target_decks();
-        let picks: Vec<usize> = (0..20)
-            .map(|_| match middle_tier_deck(&mut rng) {
-                DeckChoice::Stock(i) => i,
-                other => panic!("a stock pick, not {other:?}"),
-            })
-            .collect();
-        for &i in &picks {
-            assert_eq!(power::tier(field[i].name), Some(power::MIDDLE), "{}", field[i].name);
-        }
-        assert!(picks.iter().any(|&i| i != picks[0]), "one deck every time: {picks:?}");
-    }
-
-    /// With your deck's power as the anchor, every Random bot is dealt a
-    /// deck within one tier of it (each band holds far more decks than a
-    /// pod has seats), and a fixed pick is still dealt as chosen.
-    #[test]
-    fn random_pod_decks_are_dealt_near_the_anchor_power() {
-        use crabomination::pod::power;
-        let tier = |d: &DealtDeck| d.tier.expect("a stock deck");
-        let choices = [DeckChoice::Random, DeckChoice::Random, DeckChoice::Stock(2)];
-        for anchor in 1..=power::TIERS {
-            for seed in 0..20 {
-                let dealt = resolve_pod_decks(&choices, seed, Some(anchor));
-                assert_eq!(dealt[2].name, "Hanna (UW)");
-                for d in &dealt[..2] {
-                    assert!(tier(d).abs_diff(anchor) <= 1, "{} is tier {} for anchor {anchor}", d.name, tier(d));
-                }
-            }
-        }
-    }
-
-    /// The game-over "New Game" rebuilds through `build_local_match_state`
-    /// with the remembered deck: an imported Commander list comes back in
-    /// seat 0 of a pod of the chosen size, and every seat gets an occupant.
-    /// Before, a rematch dealt the stock pod and seated only two occupants.
-    #[test]
-    fn rematch_state_redeals_the_imported_commander_deck() {
-        let stock = crabomination::pod::target_decks()[4];
-        let deck = ImportedDeck { main: stock.main.to_vec(), commanders: stock.commanders.to_vec(), side: Vec::new() };
-        let state = build_local_match_state(MatchFormat::Commander, Some(deck), 3, PodDecks::default(), "Ann");
-        assert_eq!(state.players.len(), 3);
-        assert_eq!(state.players[0].name, "Ann");
-        assert_eq!(state.players[0].command.len(), 2, "Krark + Rograkh come back");
-        let (seat, _client) = crabomination::server::seat_pair();
-        assert_eq!(local_occupants(seat, &state, false, BotStrength::Hard).len(), 3);
-        // No deck: the stock Commander pod, still sized by the menu option.
-        let stock_pod = build_local_match_state(MatchFormat::Commander, None, 2, PodDecks::default(), "Ann");
-        assert_eq!(stock_pod.players.len(), 2);
-    }
-
-    /// "Play vs Bot" deals the picker's choices: the human's deck in seat 0
-    /// and each bot's in its seat, named after it.
-    #[test]
-    fn play_vs_bot_deals_the_picked_decks() {
-        let decks = PodDecks {
-            you: DeckChoice::Stock(4),
-            bots: [DeckChoice::Stock(1), DeckChoice::Random, DeckChoice::Stock(3)],
-        };
-        let state = build_local_match_state(MatchFormat::Commander, None, 4, decks, "Ann");
-        let commanders: Vec<&str> = state.players[0].command.iter().map(|c| c.definition.name).collect();
-        let krark: Vec<&str> = crabomination::pod::target_decks()[4].commanders.iter().map(|f| f().name).collect();
-        assert_eq!(commanders, krark);
-        assert_eq!(state.players[1].name, "Bot 1: Judith (BR)");
-        assert_eq!(state.players[3].name, "Bot 3: Tatyova (GU)");
-    }
-
-    /// The human sits in seat 0 with their own commander, the bots are named
-    /// after their decks, and the pod size is honoured.
-    #[test]
-    fn commander_pod_state_seats_the_human_first() {
-        let stock = crabomination::pod::target_decks()[4];
-        let decks = PodDecks { bots: std::array::from_fn(|_| DeckChoice::Stock(0)), ..PodDecks::default() };
-        let state = commander_pod_state(stock.commanders, stock.main, 3, &decks, None, "Ann");
-        assert_eq!(state.players.len(), 3);
-        assert_eq!(state.players[0].name, "Ann");
-        assert_eq!(state.players[0].command.len(), 2, "Krark + Rograkh");
-        assert_eq!(state.players[1].name, "Bot 1: Sigarda (GW)");
-        assert!(state.players.iter().all(|p| p.life == 40));
     }
 
     /// The join field takes an invite, or a server's address; a lobby code

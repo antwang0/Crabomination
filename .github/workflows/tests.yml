@@ -1,0 +1,92 @@
+# Every push that touches code: the engine's suite, the client's own tests,
+# lints, and the two builds nothing else compiles (the browser's, and the one
+# without debug assertions).
+#
+# One long test, a sample of the official Commander precons each played out in
+# a pod, takes about as long as everything else together, so it runs apart.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**.md", "docs/**", ".ladder/**", "nets/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", ".ladder/**", "nets/**"]
+  workflow_dispatch:
+
+# A newer push to a branch stops the run for the older one.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Nothing is built twice here, and it is the largest thing in `target/`.
+  CARGO_INCREMENTAL: "0"
+  NEXTEST: https://get.nexte.st/0.9/linux
+  PRECONS: test(cr_903_5a_a_sample_of_the_official_precon)
+
+jobs:
+  suite:
+    name: Rules and cards
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install nextest
+        run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
+      - name: Test
+        run: >
+          cargo nextest run --workspace --exclude crabomination_client
+          --no-fail-fast -E "not $PRECONS"
+
+  precons:
+    name: Commander precons, played
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install nextest
+        run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
+      - name: Test
+        run: >
+          cargo nextest run -p crabomination --lib -E "$PRECONS"
+        env:
+          # The same test with the same assertions, but the games go faster.
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+
+  client:
+    name: Game client
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwayland-dev libasound2-dev libudev-dev libxkbcommon-dev
+      - name: Install nextest
+        run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
+      - name: Test
+        run: cargo nextest run -p crabomination_client --no-fail-fast
+      - name: Lint
+        run: cargo clippy -p crabomination_client --all-targets -- -D warnings
+
+  builds:
+    name: Browser and optimized builds compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Browser
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check --target wasm32-unknown-unknown -p crabomination_client
+      - name: Without debug assertions
+        run: >
+          cargo check --profile release-fast -p crabomination
+          --bin bot_ladder --bin deck_odds_games

@@ -80,8 +80,11 @@ winit = { version = "0.30", default-features = false }
 # `--profile play` / `--release`.
 mimalloc = { version = "0.1.52", default-features = false, optional = true }
 # OS config-dir discovery is native-only; the browser build stores config in
-# localStorage. (The card prefetch's HTTP client is `crabomination_art`'s.)
+# localStorage.
 dirs = "7"
+# Asking which version is the latest (`updates`). `crabomination_art` has it
+# too, for card art.
+ureq = "3.6"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
@@ -92,8 +95,17 @@ web-sys = { version = "0.3", features = [
 ] }
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
+# The icon in a Windows program (`build.rs`).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [features]
 default = ["wayland", "audio", "gamepad", "mimalloc"]
+
+# A game to be downloaded (`.github/workflows/downloads.yml`): the bots' nets
+# are in it, what it saves goes in the player's folders and not beside the
+# program, and it looks for new versions (`src/install.rs`, `src/updates.rs`).
+download = ["crabomination/built-in-nets", "crabomination_art/download"]
 
 # The bot's allocator (see the dependency's comment). On by default; the
 # switch exists so the measurement can be repeated rather than believed.

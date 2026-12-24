@@ -115,7 +115,7 @@ pub fn draw_active_seat_glow(
         return;
     }
     let n = cv.players.len();
-    if n <= 2 && cv.active_player == cv.your_seat {
+    if n <= 2 && cv.has_turn(cv.your_seat) {
         return;
     }
     let spread = crate::card::Spread::of(&cv.battlefield, n);
@@ -346,7 +346,7 @@ pub fn draw_drag_arrow(
     let over_seat = (mode == DragMode::Attack)
         .then(|| chips.iter().find(|(i, _)| **i == Interaction::Hovered).map(|(_, p)| p.seat))
         .flatten()
-        .filter(|seat| *seat < n_seats && *seat != cv.active_player);
+        .filter(|seat| *seat < n_seats && !cv.has_turn(*seat));
     let (to, snapped) = if let Some(id) = over_card {
         match spots.chip(id, 0.18) {
             Some((at, _)) => (at, true),

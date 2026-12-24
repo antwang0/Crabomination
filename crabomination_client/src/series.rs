@@ -5,6 +5,7 @@
 
 use bevy::prelude::*;
 use crabomination::game::GameState;
+use crabomination::net::ClientView;
 use crabomination::series::{Cards, Standing};
 
 use crate::deck_builder::ToBuild;
@@ -57,15 +58,24 @@ pub(crate) struct Series {
     table: crabomination::series::Series,
     /// This game's winner, once it is over. `Some(None)` is a draw.
     result: Option<Option<usize>>,
+    /// What the bot saw of the player's deck in it.
+    shown: Cards,
     /// What the player does with the choice, when it is theirs.
     goes_first: bool,
 }
 
 impl Series {
     /// The match that `first`, not begun yet, is the first game of.
-    pub(crate) fn new(format: MatchFormat, first: &GameState, side: Cards) -> Series {
-        let table = crabomination::series::Series::new(first, [side, Cards::new()], is_constructed(format));
-        Series { format, table, result: None, goes_first: true }
+    /// `sides`: each seat's sideboard, as far as they have any.
+    pub(crate) fn new(format: MatchFormat, first: &GameState, sides: &[Cards]) -> Series {
+        let side = |seat: usize| sides.get(seat).cloned().unwrap_or_default();
+        let table = crabomination::series::Series::new(first, [side(0), side(1)], format.is_constructed());
+        Series { format, table, result: None, shown: Cards::new(), goes_first: true }
+    }
+
+    /// How it stood before this game.
+    pub(crate) fn before(&self) -> Standing {
+        self.table.standing
     }
 
     fn now(&self) -> Standing {
@@ -87,21 +97,16 @@ impl Series {
         self.table.decks[0] = deck;
     }
 
-    /// Go on to the next game, and deal it.
+    /// Go on to the next game, and deal it. The bot sees to its deck.
     pub(crate) fn next_game(&mut self) -> GameState {
         self.table.standing = self.now();
+        self.table.decks[1] = crabomination::sideboard::trade(&self.table.decks[1], &std::mem::take(&mut self.shown));
         self.result = None;
         let chooses = self.table.standing.chooses;
         let first = if chooses == 0 && !self.goes_first { 1 } else { chooses };
         self.goes_first = true;
         self.table.deal(first)
     }
-}
-
-/// Whether a deck of this format has a sideboard of its own, in place of the
-/// Lessons a limited one gets.
-pub(crate) fn is_constructed(format: MatchFormat) -> bool {
-    format == MatchFormat::Modern
 }
 
 // ── Between games ────────────────────────────────────────────────────────────
@@ -140,7 +145,18 @@ pub(crate) fn follow_game(view: Res<CurrentView>, series: Option<ResMut<Series>>
     let (Some(mut series), Some(cv)) = (series, &view.0) else { return };
     if series.result != cv.game_over {
         series.result = cv.game_over;
+        series.shown = shown_by(cv, 0);
     }
+}
+
+/// The cards of `seat`'s deck that lie open: what `sideboard::shown_by` finds,
+/// as a player sees it.
+fn shown_by(cv: &ClientView, seat: usize) -> Cards {
+    let board = cv.battlefield.iter().filter(|c| c.owner == seat && !c.is_token).map(|c| &c.name);
+    let graveyard = cv.players.iter().filter(|p| p.seat == seat).flat_map(|p| &p.graveyard).map(|c| &c.name);
+    let exile = cv.exile.iter().filter(|c| c.owner == seat && !c.face_down).map(|c| &c.name);
+    let known = |name: &String| crabomination::catalog::lookup_arc_by_name(name);
+    board.chain(graveyard).chain(exile).filter_map(known).collect()
 }
 
 fn choose_first(
@@ -217,7 +233,7 @@ mod tests {
         let mut first = crabomination::demo::build_demo_state_seeded(3);
         first.set_starting_player(1);
         let side = vec![crabomination::cube::card_arc(crabomination::catalog::shock)];
-        let mut m = Series::new(MatchFormat::Modern, &first, side);
+        let mut m = Series::new(MatchFormat::default(), &first, &[side]);
         assert_eq!(m.coming(), "Game 1 · Best of three");
         // The bot wins the first, so who goes first is yours to say.
         m.result = Some(Some(1));

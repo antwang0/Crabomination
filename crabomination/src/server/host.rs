@@ -196,7 +196,7 @@ mod tests {
         let (alice, bob) = (join(), join());
         alice.tx.send(ClientMsg::CreateLobby {
             name: "ours".into(),
-            format: LobbyFormat::Modern,
+            format: LobbyFormat::Constructed,
             settings: TableSettings { private: true, ..Default::default() },
         }).unwrap();
         let code = wait_for(&alice.rx, |m| match m {

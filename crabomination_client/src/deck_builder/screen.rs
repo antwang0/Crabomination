@@ -5,12 +5,16 @@ use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use crabomination::bracket::Verdict as BracketVerdict;
+use crabomination::decklist::fold_name;
+use crabomination::format::CardPool;
 use crabomination::mana::Color as Mana;
+use crabomination::printings;
 
-use super::cards::{self, Card, Cards, Kind, Order, VALUES};
+use super::cards::{self, Card, Cards, Kind, Order, RARITIES, VALUES, rarity_bit};
 use super::deck::{self, Deck, Part, Ruling, Stats};
-use super::net;
-use super::{Act, Bench, Between, Do, Field, HAND, Over, POD, Seek, Supply};
+use super::{art, net};
+use super::query::{EXAMPLES, Search};
+use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
 use crate::scryfall::card_front_asset_path;
@@ -19,19 +23,19 @@ use crate::systems::ui_card_hover::{PreviewAnchor, UiCardHover};
 use crate::theme::{self, HoverTint, RADIUS_BUTTON, UiFonts};
 use crate::ui_button::Button;
 use crate::ui_kit::{
-    FieldFocus, Look, Pick, TextField, button, button_with, column, count, note, panel, pick, row, set_text, show,
+    FieldEntered, FieldFocus, Look, Pick, TextField, button, button_with, column, count, note, panel, pick, row, set_text, show,
     text, text_field, with_node,
 };
 
 /// Can play a game of its own.
-const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
+pub(super) const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
 
 const SIDE_W: f32 = 372.0;
 const GAP: f32 = 8.0;
 /// About how wide a card in the grid is: it stretches to fill the row.
 const CARD_W: f32 = 150.0;
 /// A card's height to its width.
-const TALL: f32 = 88.0 / 63.0;
+pub(super) const TALL: f32 = 88.0 / 63.0;
 /// The curve's tallest bar.
 const BAR_H: f32 = 40.0;
 /// How much of what is wrong with a deck there is room for.
@@ -70,11 +74,17 @@ pub(super) enum Says {
     SideTab,
     Average,
     CurveCount(usize),
-    /// What the deck net makes of the deck, and what it can do for it.
+    /// Who has advice, what they make of the deck, and what they can do for
+    /// it.
+    Advisor,
     Rating,
     Help,
     /// The deck's Commander bracket.
     Bracket,
+    /// The cards that Constructed is played with.
+    Cards,
+    /// The set whose cards show.
+    Set,
     /// A row of the list's.
     Copies(Part, &'static str),
     Section(Part, Option<Kind>),
@@ -91,14 +101,17 @@ pub(super) enum Sometimes {
     Seeking,
     /// While the deck can have a sideboard.
     Side,
-    /// While the deck net knows the cards.
-    Net,
+    /// While there is help with the deck, and while that is the deck net's.
+    Advice,
+    Picks,
     /// While the deck has a bracket.
     Bracket,
     /// While the deck has a pool to be built from.
     Pool,
     /// While it could open one.
     NoPool,
+    /// While there is a choice of what cards to play with.
+    Constructed,
     /// While it is a deck of the player's, to keep as they like.
     Theirs,
     /// Between two games of a match.
@@ -205,7 +218,8 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         });
         h.spawn((row(4.0), Sometimes::Theirs)).with_children(|formats| {
             for format in MatchFormat::ALL.into_iter().filter(|m| NATIVE || *m != MatchFormat::Sealed) {
-                pick(formats, f, format.label(), None, FormatPick { format });
+                let label = if format.is_constructed() { format.kind() } else { format.label() };
+                pick(formats, f, label, None, FormatPick { format });
             }
         });
         spacer(h);
@@ -250,17 +264,18 @@ fn filters(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
     p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
         let field = TextField {
             text: String::new(),
-            hint: "Search names, types and rules text",
-            max: 60,
+            hint: "Search names, types and rules text, or t:goblin pow>2",
+            max: 120,
             accepts: |c| !c.is_control(),
         };
         search = text_field(r, f, field, Field::Search).id();
+        button(r, f, "Tips", Look::Quiet, Act::Tips);
         dimming(r, f, "Clear", Look::Quiet, Act::ClearFilter);
         r.spawn(row(4.0)).with_children(|r| {
             r.spawn(note(f, "By"));
             for order in Order::ALL {
                 match order {
-                    Order::Net => toggle(r, f, order.label(), (Act::Order(order), Sometimes::Net)),
+                    Order::Net => toggle(r, f, order.label(), (Act::Order(order), Sometimes::Picks)),
                     _ => toggle(r, f, order.label(), Act::Order(order)),
                 }
             }
@@ -278,6 +293,8 @@ fn filters(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
             toggle(r, f, &value_label(value), Act::Value(value));
         }
         gap(r);
+        let cards = button_with(r, f, "", Look::Plain, (Act::ChooseCards, Sometimes::Constructed), Says::Cards);
+        with_node(cards, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
         toggle(r, f, "Legal only", Act::Legal);
         toggle(r, f, "My pool only", (Act::Pool, Sometimes::Pool));
         let open = button(r, f, "Open a Sealed Pool", Look::Plain, (Act::ChoosePool, Sometimes::NoPool));
@@ -287,6 +304,13 @@ fn filters(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
         for kind in Kind::ALL {
             toggle(r, f, kind.label(), Act::Kind(kind));
         }
+        gap(r);
+        for rarity in RARITIES {
+            toggle(r, f, rarity.label(), Act::Rarity(rarity));
+        }
+        gap(r);
+        let set = button_with(r, f, "", Look::Plain, Act::ChooseSet, Says::Set);
+        with_node(set, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(4.0)));
     });
     search
 }
@@ -404,8 +428,8 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             spacer(r);
             button(r, f, "Suggest", Look::Faint, Act::SuggestLands);
         });
-        p.spawn((Node { flex_shrink: 0.0, ..row(8.0) }, Sometimes::Net)).with_children(|r| {
-            r.spawn((note(f, "Deck net"), TextLayout::no_wrap()));
+        p.spawn((Node { flex_shrink: 0.0, ..row(8.0) }, Sometimes::Advice)).with_children(|r| {
+            r.spawn((note(f, ""), TextLayout::no_wrap(), Says::Advisor));
             r.spawn((text(f, "", 13.0, theme::text_body()), TextLayout::no_wrap(), Says::Rating));
             spacer(r);
             let help = button_with(r, f, "", Look::Plain, Act::Help, (Dims(Act::Help), Says::Help));
@@ -572,6 +596,7 @@ fn tile(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, name: &
     ))
     .with_children(|tile| {
         picture(tile, f, assets, name);
+        art::chip(tile, f, name, hover(name));
         tile.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -648,6 +673,7 @@ pub(super) fn draw_choices(bench: Res<Bench>, mut picks: Query<(&Act, &mut Pick)
             Act::Colorless => filter.colorless,
             Act::Kind(kind) => filter.kinds & kind.bit() != 0,
             Act::Value(value) => filter.values & 1 << value != 0,
+            Act::Rarity(rarity) => filter.rarities & rarity_bit(rarity) != 0,
             Act::Order(order) => filter.order == order,
             Act::Legal => bench.legal,
             Act::Pool => bench.pool,
@@ -691,9 +717,15 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
             };
             if says == Says::Back { back } else { play }.into()
         }
+        Says::Cards => format!("Cards: {}", format.label()),
+        Says::Set => {
+            let set = bench.filter.set.and_then(printings::set);
+            format!("Set: {}", set.map_or("Any", |set| set.name))
+        }
         Says::Match => bench.between.as_ref().map(|b| b.line.clone()).unwrap_or_default(),
         Says::Status => bench.said.clone(),
         Says::Hint if !bench.said.is_empty() => String::new(),
+        Says::Hint if NATIVE => "Click to add · right-click to take out · middle-click for its art · hold Alt to read".into(),
         Says::Hint => "Click to add · right-click to take out · hold Alt to read".into(),
         Says::Found if opening => String::new(),
         Says::Found => {
@@ -705,7 +737,10 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
                     let what = if bench.supply(format) == Supply::Pool { "pool" } else { "cards" };
                     format!("Your {what}: {}", found.replace("card", "different card"))
                 }
-                (Seek::Cards, _) => found,
+                (Seek::Cards, _) => match Search::read(&bench.filter.text).problem {
+                    Some(problem) => format!("{found}. {problem}."),
+                    None => found,
+                },
                 _ => format!("Choose your commander: {found}"),
             }
         }
@@ -725,7 +760,10 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
         Says::CurveCount(value) if stats.curve[value] == 0 => String::new(),
         Says::CurveCount(value) => stats.curve[value].to_string(),
         Says::Rating if bench.thinking => "Thinking…".into(),
-        Says::Rating => bench.rating.map_or_else(String::new, |rating| rating.words().into()),
+        Says::Rating => bench.rating.map_or_else(String::new, net::Rating::words),
+        Says::Advisor if bench.net().is_some() => "Deck net".into(),
+        Says::Advisor if format == MatchFormat::Commander => "Win odds".into(),
+        Says::Advisor => "Better cards, by how bots do with them".into(),
         Says::Bracket => bench.bracket.as_ref().map_or_else(String::new, |b| bracket_title(b.bracket)),
         Says::Help if net::is_whole(deck) => "Improve".into(),
         Says::Help if deck.size() == 0 => "Build".into(),
@@ -778,12 +816,14 @@ pub(super) fn draw_texts(
         let on = match when {
             Sometimes::Seeking => bench.seek != Seek::Cards,
             Sometimes::Side => has_side(&bench.deck, fields.format),
-            Sometimes::Net => bench.advisor.is_some(),
+            Sometimes::Advice => bench.advisor.is_some(),
+            Sometimes::Picks => bench.net().is_some(),
             Sometimes::Bracket => bench.bracket.is_some(),
             Sometimes::Pool => !between && bench.deck.has_pool(fields.format),
             Sometimes::NoPool => {
                 !between && fields.format == MatchFormat::Sealed && !bench.deck.has_pool(fields.format)
             }
+            Sometimes::Constructed => !between && fields.format.is_constructed(),
             Sometimes::Theirs => !between,
             Sometimes::Between => between,
             Sometimes::Plays => NATIVE || between,
@@ -1077,16 +1117,22 @@ fn unknown_row(p: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, line: &str, 
 pub(super) fn draw_over(
     mut commands: Commands,
     bench: Res<Bench>,
+    fields: Res<MenuFields>,
     fonts: Res<UiFonts>,
     assets: Res<AssetServer>,
     shown: Query<(Entity, &OverRoot)>,
+    mut focus: ResMut<FieldFocus>,
 ) {
     let was = shown.single().ok();
     if was.map(|(_, over)| &over.0) == bench.over.as_ref() {
         return;
     }
-    if let Some((entity, _)) = was {
+    if let Some((entity, over)) = was {
         commands.entity(entity).despawn();
+        // Along with the field that was typed in.
+        if over.0 == Over::Sets {
+            focus.0 = None;
+        }
     }
     let Some(over) = &bench.over else { return };
     commands
@@ -1112,6 +1158,10 @@ pub(super) fn draw_over(
                 None => leaving(p, &fonts, &bench.name),
             },
             Over::Pool => choose_pool(p, &fonts),
+            Over::Cards => choose_cards(p, &fonts, fields.pool),
+            Over::Sets => focus.0 = Some(choose_set(p, &fonts)),
+            Over::Tips => tips(p, &fonts),
+            Over::Art(name) => art::spawn(p, &fonts, name),
             Over::Strength { bracket, wins } => strength(p, &fonts, bracket, *wins),
         });
 }
@@ -1159,7 +1209,7 @@ fn sample_hand(p: &mut ChildSpawnerCommands, f: &UiFonts, assets: &AssetServer, 
 }
 
 /// What is over cards: they shine through the usual panel.
-const OPAQUE: BackgroundColor = BackgroundColor(theme::PANEL_BG_SUNKEN);
+pub(super) const OPAQUE: BackgroundColor = BackgroundColor(theme::PANEL_BG_SUNKEN);
 
 /// A card of the sample hand: seven of them fit the smallest window.
 const HAND_W: f32 = 128.0;
@@ -1235,9 +1285,10 @@ fn strength(p: &mut ChildSpawnerCommands, f: &UiFonts, verdict: &BracketVerdict,
             None => line(p, "Once the deck is ready to play.".into()),
             Some(wins) => {
                 p.spawn(text(f, format!("{:.0}%", wins * 100.0), 26.0, theme::ACCENT_GOLD));
-                line(p, format!("at a table with {} stock decks. An even share is {}%.", POD - 1, 100 / POD));
+                line(p, format!("at a table with {} stock decks. An even share is {}%.", net::POD - 1, 100 / net::POD));
                 p.spawn(note(f, "An estimate for the decks alone, as if the same bot played each of them, by a \
-                                 model that learned from the bots' games."));
+                                 model that learned from the bots' games. It expects too much of the \
+                                 cards that Improve puts in."));
             }
         }
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
@@ -1246,6 +1297,114 @@ fn strength(p: &mut ChildSpawnerCommands, f: &UiFonts, verdict: &BracketVerdict,
     });
     said.insert(OPAQUE);
     with_node(said, |mut n| n.max_width = Val::Px(520.0));
+}
+
+fn choose_cards(p: &mut ChildSpawnerCommands, f: &UiFonts, now: CardPool) {
+    let mut choice = panel(p, f, "Which cards?", |p| {
+        for pool in CardPool::ALL {
+            pick(p, f, pool.label(), Some(pool.about()), Act::PlayWith(pool)).insert(Pick(pool == now));
+        }
+        p.spawn(Node { justify_content: JustifyContent::FlexEnd, ..row(8.0) }).with_children(|r| {
+            button(r, f, "Cancel", Look::Quiet, Act::CloseOver);
+        });
+    });
+    choice.insert(OPAQUE);
+    with_node(choice, |mut n| (n.width, n.row_gap) = (Val::Px(460.0), Val::Px(6.0)));
+}
+
+/// What a set is looked for by, and those found.
+#[derive(Component)]
+pub(super) struct SetSearch;
+#[derive(Component)]
+pub(super) struct SetList;
+
+/// Returns the field to type in.
+fn choose_set(p: &mut ChildSpawnerCommands, f: &UiFonts) -> Entity {
+    let mut search = Entity::PLACEHOLDER;
+    let mut choice = panel(p, f, "Which set?", |p| {
+        let field = TextField { text: String::new(), hint: "A set's name or code", max: 40, accepts: |c| !c.is_control() };
+        let mut field = text_field(p, f, field, SetSearch);
+        search = field.id();
+        with_node(field.reborrow(), |mut n| n.flex_shrink = 0.0);
+        p.spawn((
+            Node { min_height: Val::Px(0.0), overflow: Overflow::scroll_y(), ..column(3.0) },
+            bevy::ui_widgets::ScrollArea,
+            SetList,
+        ));
+        p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
+            button(r, f, "Any Set", Look::Plain, Act::OfSet(None));
+            spacer(r);
+            button(r, f, "Cancel", Look::Quiet, Act::CloseOver);
+        });
+    });
+    choice.insert(OPAQUE);
+    with_node(choice, |mut n| (n.width, n.height) = (Val::Px(460.0), Val::Percent(100.0)));
+    search
+}
+
+/// The sets that `words` are of, the newest first.
+fn sets_like(cards: &Cards, words: &str) -> Vec<(&'static printings::Set, usize)> {
+    let words = fold_name(words);
+    let mut sets = cards.sets();
+    sets.retain(|(set, _)| set.code == words || fold_name(set.name).contains(&words));
+    // Its code is it, whatever else has that in its name.
+    sets.sort_by_key(|(set, _)| set.code != words);
+    sets
+}
+
+pub(super) fn draw_sets(
+    mut commands: Commands,
+    fonts: Res<UiFonts>,
+    bench: Res<Bench>,
+    search: Query<&TextField, (With<SetSearch>, Changed<TextField>)>,
+    list: Query<Entity, With<SetList>>,
+) {
+    let (Ok(search), Ok(list), Some(cards)) = (search.single(), list.single(), cards::ready()) else { return };
+    commands.entity(list).insert(ScrollPosition::default()).despawn_related::<Children>().with_children(|p| {
+        for (set, n) in sets_like(cards, &search.text) {
+            let about = format!("{} · {} · {}", set.code.to_uppercase(), &set.released[..4], count(n, "card"));
+            let mut row = pick(p, &fonts, set.name, Some(&about), Act::OfSet(Some(set.code)));
+            row.insert(Pick(bench.filter.set == Some(set.code)));
+            with_node(row, |mut n| n.flex_shrink = 0.0);
+        }
+    });
+}
+
+/// Enter takes the first set found.
+pub(super) fn enter_set(
+    mut entered: MessageReader<FieldEntered>,
+    search: Query<&TextField, With<SetSearch>>,
+    mut todo: MessageWriter<Do>,
+) {
+    for FieldEntered(field) in entered.read() {
+        let (Ok(search), Some(cards)) = (search.get(*field), cards::ready()) else { continue };
+        if let Some((set, _)) = sets_like(cards, &search.text).first() {
+            todo.write(Do(Act::OfSet(Some(set.code))));
+        }
+    }
+}
+
+fn tips(p: &mut ChildSpawnerCommands, f: &UiFonts) {
+    let mut shown = panel(p, f, "Ways to search", |p| {
+        p.spawn(note(f, "Put them together as you like: a card has to be all of it. Click one to try it."));
+        p.spawn((
+            Node { min_height: Val::Px(0.0), overflow: Overflow::scroll_y(), ..column(3.0) },
+            bevy::ui_widgets::ScrollArea,
+        ))
+        .with_children(|p| {
+            for (search, about) in EXAMPLES {
+                with_node(pick(p, f, search, Some(about), Act::Try(search)), |mut n| {
+                    n.flex_shrink = 0.0;
+                    n.padding = UiRect::axes(Val::Px(12.0), Val::Px(5.0));
+                });
+            }
+        });
+        p.spawn(Node { flex_shrink: 0.0, justify_content: JustifyContent::FlexEnd, ..row(8.0) }).with_children(|r| {
+            button(r, f, "Close", Look::Primary, Act::CloseOver);
+        });
+    });
+    shown.insert(OPAQUE);
+    with_node(shown, |mut n| (n.width, n.max_height) = (Val::Px(560.0), Val::Percent(100.0)));
 }
 
 fn choose_pool(p: &mut ChildSpawnerCommands, f: &UiFonts) {
@@ -1289,7 +1448,7 @@ mod tests {
         let cards = Cards::named(&["Forest", "Llanowar Elves", "Tarmogoyf", "Lightning Bolt", "Stomping Ground"]);
         let list = "4 Tarmogoyf\n4 Llanowar Elves\n4 Lightning Bolt\n8 Forest\n1 Stomping Ground\n";
         let mut deck = Deck::read(list);
-        let rows = |deck: &Deck, side| Rows::of(deck, side, MatchFormat::Modern, Supply::Any, &cards);
+        let rows = |deck: &Deck, side| Rows::of(deck, side, MatchFormat::default(), Supply::Any, &cards);
         let main = rows(&deck, false);
         let names: Vec<_> = main.sections.iter().map(|(_, kind, names)| (kind.unwrap(), names.clone())).collect();
         assert_eq!(names, [

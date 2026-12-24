@@ -14,7 +14,7 @@ use crabomination::card::CardId;
 
 use crate::game::GameLog;
 use crate::systems::arrows::{ArrowKey, Arrows, Cue, End};
-use crate::systems::game_ui::{GameLogOuterPanel, LogRow};
+use crate::systems::game_ui::{GameLogScroll, LogRow};
 use crate::systems::gizmos::BoardSpots;
 use crate::systems::ui_card_hover::UiCardHover;
 use crate::theme;
@@ -130,7 +130,7 @@ pub fn scroll_log_to_focus(
     time: Res<Time>,
     mut focus: ResMut<LogFocus>,
     rows: Query<(Entity, &LogRow, &UiGlobalTransform, &ComputedNode, Option<&BackgroundColor>)>,
-    mut panel: Query<(&mut ScrollPosition, &UiGlobalTransform, &ComputedNode), With<GameLogOuterPanel>>,
+    mut panel: Query<(&mut ScrollPosition, &UiGlobalTransform, &ComputedNode), With<GameLogScroll>>,
 ) {
     let Some((seq, started)) = focus.target else { return };
     if time.elapsed_secs() - started > PING_SECS {
@@ -175,7 +175,7 @@ pub fn fade_log_row_flash(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::GameLog;
+    use crate::game::{GameLog, LogTopic};
 
     #[test]
     fn a_ping_swells_then_ends() {
@@ -189,9 +189,10 @@ mod tests {
     fn the_newest_line_about_a_card_is_focused() {
         let mut log = GameLog::default();
         let elf = Some(CardId(4));
-        log.push_event_with_card("Elf enters", Color::WHITE, Some(UiCardHover::card("Llanowar Elves", elf)));
-        log.push_event_with_card("Bolt resolves", Color::WHITE, Some(UiCardHover::card("Lightning Bolt", Some(CardId(9)))));
-        log.push_event_with_card("Elf taps", Color::WHITE, Some(UiCardHover::card("Llanowar Elves", elf)));
+        log.push_event_with_card("Elf enters", Color::WHITE, Some(UiCardHover::card("Llanowar Elves", elf)), LogTopic::Other);
+        let bolt = UiCardHover::card("Lightning Bolt", Some(CardId(9)));
+        log.push_event_with_card("Bolt resolves", Color::WHITE, Some(bolt), LogTopic::Plays);
+        log.push_event_with_card("Elf taps", Color::WHITE, Some(UiCardHover::card("Llanowar Elves", elf)), LogTopic::Other);
         let newest = log.entries.back().unwrap().seq();
         assert_eq!(newest_line_about(&log, CardId(4)), Some(newest));
         assert_eq!(newest_line_about(&log, CardId(77)), None);

@@ -27,6 +27,15 @@ const EMBEDDED: &[(&str, &[u8])] = &[
         "fonts/Inter-Bold.numbers.ttf",
         include_bytes!("../../crabomination_client/assets/fonts/Inter-Bold.numbers.ttf"),
     ),
+    // The headings' font. Mirano's license doesn't let a copy be handed out,
+    // which a download is; Unbounded's does (`fonts/Unbounded-OFL.txt`), and
+    // looks much like it.
+    #[cfg(feature = "download")]
+    (
+        "fonts/Unbounded-ExtraLight.subset.ttf",
+        include_bytes!("../../crabomination_client/assets/fonts/Unbounded-ExtraLight.subset.ttf"),
+    ),
+    #[cfg(not(feature = "download"))]
     (
         "fonts/MiranoExtendedFreebie-Light.ttf",
         include_bytes!("../../crabomination_client/assets/fonts/MiranoExtendedFreebie-Light.ttf"),

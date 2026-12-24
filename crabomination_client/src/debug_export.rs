@@ -67,6 +67,16 @@ fn repo_root() -> PathBuf {
     }
 }
 
+/// `<repo>/debug`, or for a downloaded game, which has no repository, `debug`
+/// in the player's data folder.
+fn exports_dir() -> PathBuf {
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::install::DOWNLOADED {
+        return crate::install::data_dir().join("debug");
+    }
+    repo_root().join("debug")
+}
+
 /// Write `view` + `message` (+ optional engine snapshots) to
 /// `<repo>/debug/state-<turn>-<step>-<unix>.json`. Returns the absolute
 /// file path on success.
@@ -91,7 +101,7 @@ fn write_export(
     snapshot: Option<GameSnapshot>,
     full_state: Option<GameState>,
 ) -> Result<PathBuf, String> {
-    let dir = repo_root().join("debug");
+    let dir = exports_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
 
     let now = SystemTime::now()
@@ -131,7 +141,7 @@ pub fn load_debug_export(path: &Path) -> Result<DebugExport, String> {
 /// List every `state-*.json` file currently in the repo's `debug/` dir,
 /// sorted newest-first by mtime. Drives the "Load Debug State" picker.
 pub fn list_exports() -> Vec<PathBuf> {
-    let dir = repo_root().join("debug");
+    let dir = exports_dir();
     let Ok(read) = fs::read_dir(&dir) else { return Vec::new() };
     let mut entries: Vec<(PathBuf, SystemTime)> = read
         .filter_map(|e| e.ok())
@@ -166,6 +176,7 @@ mod tests {
             turn: 1,
             extra_phase: false,
             planar: None,
+            archenemy: None,
             attackable_players: Vec::new(),
             permanents_to_graveyard_this_turn: 0,
             damage_rewritten_this_turn: None,
@@ -254,6 +265,7 @@ mod tests {
                 in_your_range: true,
                 commander_damage_taken: vec![],
                 team: 0,
+                emperor: false,
                 dungeon: None,
                 dungeons_completed: 0,
                 coven_active: false,

@@ -60,6 +60,10 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 # binaries, so a library consumer only pays the (unused) dependency.
 default = ["mimalloc"]
 mimalloc = ["dep:mimalloc"]
+# The nets the bots play with, inside the program (19 MB, `server::net_eval`'s
+# `built_in`), so that one built to be downloaded needs no files beside it.
+# Off by default: everything run from the repository reads `nets/`.
+built-in-nets = []
 
 # PERF (-115)'s member-list census (`CRAB_TRIG_CENSUS=1`, printed by
 # `bot_ladder`). Compile-time rather than runtime because the tick sits in the

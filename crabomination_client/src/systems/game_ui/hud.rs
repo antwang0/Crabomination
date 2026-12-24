@@ -36,16 +36,19 @@ pub struct OpponentStatsContainer;
 pub struct OpponentStatusPanel;
 
 /// Container node (flex column) that holds one `Text` child per log
-/// entry. `update_log_text` despawns and rebuilds these children when
-/// `GameLog` changes.
+/// entry shown (`log::draw_log`).
 #[derive(Component)]
 pub struct GameLogPanel;
 
-/// The line an empty game log shows (`update_log_text` hides it once there
-/// is an entry): empty, the log was a bare dark bar under the opponent's
+/// The line shown while there is nothing in the log, or nothing that is
+/// looked for: empty, the log was a bare dark bar under the opponent's
 /// chips that read as a broken widget (2026-12-13 screenshot read).
 #[derive(Component)]
 pub struct LogEmptyHint;
+
+/// The part of the game log that scrolls.
+#[derive(Component)]
+pub struct GameLogScroll;
 
 /// Outer chrome node of the game log. `position_log_below_opponents` keeps its
 /// `top` just under the opponent status panel so a tall (multi-opponent,
@@ -462,31 +465,45 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 width: Val::Px(280.0),
                 max_height: Val::Px(420.0),
                 padding: UiRect::all(Val::Px(8.0)),
-                overflow: Overflow::scroll_y(),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
                 ..default()
             },
             BackgroundColor(theme::hud_bg()),
-            bevy::ui_widgets::ScrollArea,
             GameLogOuterPanel,
             InGameRoot,
         ))
         .with_children(|p| {
+            spawn_log_bar(p, &ui_fonts);
             p.spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(2.0),
+                    min_height: Val::Px(0.0),
+                    overflow: Overflow::scroll_y(),
                     ..default()
                 },
-                GameLogPanel,
+                crate::systems::scroll::KeepPlace::default(),
+                GameLogScroll,
             ))
-            .with_children(|log| {
-                log.spawn((
-                    Text::new("Game log: nothing yet"),
+            .with_children(|p| {
+                p.spawn((
+                    Text::new(""),
                     ui_fonts.tf(12.0),
                     TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                     LogEmptyHint,
                 ));
+                p.spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_shrink: 0.0,
+                        row_gap: Val::Px(2.0),
+                        ..default()
+                    },
+                    GameLogPanel,
+                ));
+                spawn_older_button(p, &ui_fonts);
             });
         });
 
@@ -599,6 +616,23 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         TextColor(theme::TEXT_PRIMARY),
                         TurnButtonLabel::NextTurn,
                     ));
+                });
+
+                // Planechase, while the die may be rolled (`update_roll_button`).
+                p.spawn((
+                    Node {
+                        padding: UiRect::all(Val::Px(8.0)),
+                        display: Display::None,
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        ..default()
+                    },
+                    BackgroundColor(theme::BUTTON_PRIMARY_BG),
+                    HoverTint::new(theme::BUTTON_PRIMARY_BG),
+                    Button,
+                    super::buttons::RollButton,
+                ))
+                .with_children(|p| {
+                    p.spawn((crate::mana_text::mana_text("", 13.0, theme::TEXT_PRIMARY), super::buttons::RollLabel));
                 });
 
                 p.spawn((
@@ -872,7 +906,7 @@ pub fn update_turn_text(
     t.0 = if cv.game_over.is_some() && !cv.read_only {
         String::new()
     } else {
-        let whose = if cv.active_player == cv.your_seat {
+        let whose = if cv.has_turn(cv.your_seat) {
             "Your turn".to_string()
         } else {
             format!("{}'s turn", player_name(cv, cv.active_player))

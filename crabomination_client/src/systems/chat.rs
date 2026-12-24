@@ -1,7 +1,7 @@
 //! In-match chat. `T` opens an input bar above the hand; Enter sends the
 //! line as [`ClientMsg::Chat`] (the server relays it to every seat and
 //! spectator), Escape cancels. Incoming [`ServerMsg::Chat`] lines land in
-//! the game log tinted with the info color, and in a bubble at the speaker's
+//! the game log, which can be cut down to them, and in a bubble at the speaker's
 //! seat (`systems::reactions`, which also has what is said without typing).
 
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -44,7 +44,7 @@ pub fn drain_chat_inbox(
     }
     for (seat, name, text) in inbox.0.drain(..).filter(|(seat, name, _)| !muted.is(*seat, name)) {
         bubbles.say(seat, &text, time.elapsed_secs_f64());
-        log.push_colored(format!("💬 {name}: {text}"), crate::theme::TEXT_INFO);
+        log.push_chat(&name, &text);
     }
 }
 
@@ -58,6 +58,7 @@ pub fn handle_chat_input(
     outbox: Option<Res<NetOutbox>>,
     console: Res<crate::systems::debug_console::DebugConsoleState>,
     export_prompt: Res<crate::systems::export_prompt::ExportPromptState>,
+    fields: Res<crate::ui_kit::FieldFocus>,
     auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
     view: Res<crate::net_plugin::CurrentView>,
     mut log: ResMut<GameLog>,
@@ -66,6 +67,7 @@ pub fn handle_chat_input(
         if binds.just_pressed(&keyboard, crate::keybinds::Action::Chat)
             && !console.card_input_focused
             && !export_prompt.active
+            && !fields.has_keys()
             && !auto_rematch.focused
         {
             // The server drops what a watcher says: only the players talk.
@@ -201,6 +203,7 @@ mod tests {
                 .init_resource::<crate::systems::debug_console::DebugConsoleState>()
                 .init_resource::<crate::systems::export_prompt::ExportPromptState>()
                 .init_resource::<crate::systems::game_over::AutoRematchState>()
+                .init_resource::<crate::ui_kit::FieldFocus>()
                 .insert_resource(CurrentView(Some(cv)))
                 .add_systems(Update, handle_chat_input);
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyT);

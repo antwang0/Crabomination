@@ -1163,7 +1163,9 @@ impl GameState {
                     // phase begins, they set the top scheme in motion. A turn-based
                     // action, so it precedes the step triggers.
                     if g.archenemy == Some(g.active_player_idx) {
-                        g.set_scheme_in_motion(g.active_player_idx);
+                        let player = g.active_player_idx;
+                        let scheme = g.set_scheme_in_motion(player);
+                        events.extend(scheme.map(|card_id| GameEvent::SchemeSetInMotion { player, card_id }));
                     }
                 });
                 self.fire_step_triggers(TurnStep::PreCombatMain);
@@ -2123,14 +2125,8 @@ impl GameState {
         // but has no numeric result, so `last_die_roll` is left alone.
         let face = self.planar_die_face(seat);
         // CR 901.9d — no numeric result, so the reported high is 0.
-        let events = vec![GameEvent::DiceRolled { player: seat, count: 1, high: 0 }];
-        match face {
-            PlanarFace::Blank => {}
-            PlanarFace::Chaos => self.chaos_ensues(seat),
-            PlanarFace::Planeswalker => {
-                self.planeswalk(seat);
-            }
-        }
+        let mut events = vec![GameEvent::DiceRolled { player: seat, count: 1, high: 0 }];
+        self.planar_die_came_up(seat, face, &mut events);
         self.dispatch_triggers_for_events(&events);
         Ok(events)
     }
@@ -2283,14 +2279,14 @@ impl GameState {
     /// CR 704.6f — a face-up phenomenon whose encounter trigger has left the
     /// stack makes its controller planeswalk. Checked where finished schemes
     /// are swept.
-    pub(crate) fn sweep_finished_phenomena(&mut self) {
+    pub(crate) fn sweep_finished_phenomena(&mut self) -> Option<GameEvent> {
         // Both this and `sweep_finished_schemes` only ever act on cards in a
         // command zone, and `check_state_based_actions` calls both on every
         // sweep. One length check per seat instead of a `flat_map` + `collect`
         // over the whole zone list: outside Planechase/Archenemy every command
         // zone is empty for the whole game.
         if self.command_zones_are_empty() {
-            return;
+            return None;
         }
         let phenomena: Vec<CardId> = self
             .players
@@ -2304,10 +2300,10 @@ impl GameState {
                 matches!(item, StackItem::Trigger { source, .. } if phenomena.contains(source))
             })
         {
-            return;
+            return None;
         }
-        let seat = self.planar_controller();
-        self.planeswalk(seat);
+        let player = self.planar_controller();
+        self.planeswalk(player).map(|card_id| GameEvent::Planeswalked { player, card_id })
     }
 
     /// The presence gate the two command-zone sweeps share.
@@ -6552,6 +6548,8 @@ impl GameState {
                 // by the skip and we advance to the next.
             }
         }
+        // An extra turn one member was given is the team's (CR 805.8).
+        self.active_player_idx = self.primary_player(self.active_player_idx);
         // `Value::TurnsBegunBy`: whoever now holds the turn has begun one
         // more (the game's first turn never passes through here, so the
         // Value credits it to `starting_player`).
@@ -7889,7 +7887,7 @@ impl GameState {
         self.sweep_finished_schemes();
         // CR 704.6f — a face-up phenomenon whose encounter trigger has left the
         // stack makes its controller planeswalk.
-        self.sweep_finished_phenomena();
+        events.extend(self.sweep_finished_phenomena());
         // CR 903.9a — a commander that reached a graveyard or exile may go
         // to the command zone. Checked first, so a commander that dies in
         // this sweep sits in the graveyard until the next one, as the rule

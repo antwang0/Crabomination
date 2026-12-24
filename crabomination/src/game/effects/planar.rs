@@ -85,11 +85,18 @@ impl GameState {
     pub(super) fn roll_planar_die_for_effect(&mut self, seat: usize, events: &mut Vec<GameEvent>) {
         let face = self.planar_die_face(seat);
         events.push(GameEvent::DiceRolled { player: seat, count: 1, high: 0 });
+        self.planar_die_came_up(seat, face, events);
+    }
+
+    /// CR 901.9a-c: what the face `player` rolled does.
+    pub(in crate::game) fn planar_die_came_up(&mut self, player: usize, face: PlanarFace, events: &mut Vec<GameEvent>) {
+        events.push(GameEvent::PlanarDieRolled { player, face });
         match face {
             PlanarFace::Blank => {}
-            PlanarFace::Chaos => self.chaos_ensues(seat),
+            PlanarFace::Chaos => self.chaos_ensues(player),
             PlanarFace::Planeswalker => {
-                self.planeswalk(seat);
+                let plane = self.planeswalk(player);
+                events.extend(plane.map(|card_id| GameEvent::Planeswalked { player, card_id }));
             }
         }
     }

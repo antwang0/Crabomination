@@ -272,7 +272,7 @@ pub(crate) fn load_policy_net_once() -> bool {
     use crabomination::server::net_eval;
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
-        let path = std::env::var("CRAB_POLICY_NET").unwrap_or_else(|_| "nets/policy-champion.safetensors".to_string());
+        let path = std::env::var("CRAB_POLICY_NET").unwrap_or_else(|_| net_eval::POLICY_NET.to_string());
         match net_eval::load_slot(net_eval::SLOT_CANDIDATE, std::path::Path::new(&path)) {
             Ok(()) if net_eval::slot_has_policy(net_eval::SLOT_CANDIDATE) => {
                 eprintln!("policy net loaded from {path}; the local bot searches main phases and combat over every legal move");
@@ -298,13 +298,12 @@ pub(crate) fn load_champion_once() {
     use crabomination::server::net_eval;
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let path = std::env::var("CRAB_NET").unwrap_or_else(|_| "nets/champion.safetensors".to_string());
-        let p = std::path::Path::new(&path);
-        if !p.exists() {
+        let path = std::env::var("CRAB_NET").unwrap_or_else(|_| net_eval::CHAMPION_NET.to_string());
+        if !net_eval::net_exists(&path) {
             eprintln!("value net {path} not found; the local bot searches on the material leaf");
             return;
         }
-        match net_eval::load_slot(net_eval::SLOT_BEST, p) {
+        match net_eval::load_slot(net_eval::SLOT_BEST, std::path::Path::new(&path)) {
             Ok(()) => eprintln!("value net loaded from {path}; the local bot searches on its leaf"),
             Err(e) => eprintln!("value net {path}: {e}; the local bot searches on the material leaf"),
         }

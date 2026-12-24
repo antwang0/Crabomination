@@ -106,13 +106,24 @@ impl GameState {
         if self.shared_team_turns {
             for _ in 0..self.players.len() {
                 if !self.same_team(s, from) {
-                    return s;
+                    return self.primary_player(s);
                 }
                 s = self.next_alive_seat(s);
             }
             return from;
         }
         s
+    }
+
+    /// CR 805.2 — who has the last word on `seat`'s team, such as on its one
+    /// attack: a person before a bot, which would send their creatures too.
+    /// `seat` itself outside shared team turns.
+    pub(crate) fn primary_player(&self, seat: usize) -> usize {
+        let person = |q: &usize| self.players[*q].manual_mana && self.players[*q].is_alive();
+        if !self.shared_team_turns || person(&seat) {
+            return seat;
+        }
+        self.teammates(seat).into_iter().find(person).unwrap_or(seat)
     }
 
     /// The next turn is `seat`'s (its team's), and this one isn't.

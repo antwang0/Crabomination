@@ -12567,12 +12567,14 @@ The deck value net above is for Sealed and too sure of itself, so this is a
 model of its own, for Commander pods and for duels, judged by its calibration.
 
 **Data.** `deck_odds_games` plays the default heuristic bot (no search) in
-every seat: 20,252 pods of 2 to 4 and 33,959 duels, about an hour on 4
+every seat: 21,601 pods of 2 to 4 and 36,458 duels, a good hour on 4
 threads. Pods: the stock Commander decks, as they are and with some cards and
 lands changed. Duels: cube and college decks as dealt, Sealed (SOS, FRA),
 drafts (cube, SOS), and 60-card decks of one to three colors. In the later part
 of them (8,800 pods, 10,000 duels) one changed deck in ten has far too many
-lands or too few.
+lands or too few. In the last 1,349 pods and 2,499 duels six decks in ten had
+been through some of the model's own upgrades (`--upgraded 60`, below; seeds
+3001-3003 and 3001).
 
 **Model.** One score a deck, whoever it meets; the chances are the softmax over
 the table. The score is linear: a weight per card name and per word of the
@@ -12587,23 +12589,23 @@ chance won):
 | | loss | first |
 |---|---|---|
 | pods: a coin | 1.189 | 31.7 % |
-| `dense` alone | 1.139 | 42.6 % |
-| + names, no words | 1.086 | 46.6 % |
-| **all** | **1.054** | **49.0 %** |
+| `dense` alone | 1.138 | 42.8 % |
+| + names, no words | 1.082 | 47.1 % |
+| **all** | **1.056** | **48.6 %** |
 | duels: a coin | 0.693 | 50.0 % |
-| `dense` alone | 0.662 | 59.3 % |
-| + names, no words | 0.657 | 60.7 % |
+| `dense` alone | 0.660 | 59.5 % |
+| + names, no words | 0.656 | 61.4 % |
 | **all** | **0.642** | **63.4 %** |
 
-By kind of duel: 60-card 65.3, cube 62.8, drafts 62.4 / 69.1, college 61.5,
-Sealed 60.4 (SOS) / 58.2 (FRA). With a tenth of the stock *commanders* held
-out, with every game they are in, pods read 47.8 % against 29.6 %: most of it
-carries over to decks it hasn't seen.
+By kind of duel: 60-card 65.4, cube 62.1, drafts 60.7 / 66.2, college 61.2,
+Sealed 61.7 (SOS) / 59.8 (FRA). With a tenth of the stock *commanders* held
+out, with every game they are in, pods read 47.8 % against 29.6 % (in the fit
+before those last games): most of it carries over to decks it hasn't seen.
 
-Calibration, in ten bins: pods say 6.6 / 11.7 / 15.4 / 19.2 / 23.2 / 27.8 /
-33.0 / 39.4 / 49.4 / 68.6 % and did 6.7 / 11.8 / 16.2 / 20.9 / 22.3 / 29.7 /
-35.7 / 35.9 / 49.2 / 65.9 %. Duels are a little too sure at the ends (says 18.5,
-did 22.6; says 81.5, did 77.4).
+Calibration, in ten bins: pods say 6.5 / 11.6 / 15.5 / 19.3 / 23.3 / 27.9 /
+33.1 / 39.4 / 49.3 / 68.4 % and did 6.4 / 12.1 / 16.9 / 20.5 / 23.9 / 27.2 /
+36.2 / 37.9 / 47.5 / 65.6 %. Duels are a little too sure at the ends (says 17.9,
+did 22.3; says 82.1, did 77.7).
 
 **Against a measurement of its own:** the 183 stock decks with a win share from
 six-seat pods (`pod::power_table`) come in much the same order, rank
@@ -12623,6 +12625,24 @@ play out are worth what their cards are, and Ancient Tomb reads as a bad card
 (the bot takes the damage; Sol Ring is the best). It knows nothing of who goes
 first, of synergy beyond the sum, or of who plays.
 
+**Picking cards by it** (`crabomination::deck_upgrade`, the deck builder's
+Improve): the trade after which the score is highest, with a bonus for cards that
+share the words a deck is built around. Measured by `--upgrades N`: a deck as it
+was and after N trades, in the same seat of the same pods, or against each other.
+
+| decks as they were / after N trades | games | won | the model gave |
+|---|---|---|---|
+| pods, 8 trades (seeds 1, 21-23) | 1,599 | 26.5 / 32.3 % | 25.4 / 42.5 % |
+| 60 cards, 1 trade of up to 4 copies (21) | 1,196 | 30.2 / 69.8 % | 29.7 / 70.3 % |
+| 60 cards, 4 trades (21) | 399 | 17.5 / 82.5 % | 7.7 / 92.3 % |
+
+The trades help, but in pods by a third of what the model says: it is sure of
+exactly the cards it likes too much. The fit before those last games, with none of
+its own picks among the decks, gave 25.5 / 47.8 % on 400 pods that went 25.5 /
+34.8 %; so one round of playing its picks took about a quarter off the claim, and
+more rounds should take more. Until then Improve gives no number for a Commander
+deck and says that the odds overstate it. A trade's gain varies: these are averages.
+
 To fit it again, after a change to the bot or a lot of new cards:
 
 ```sh
@@ -12632,10 +12652,8 @@ target/release-fast/deck_odds_games --kind duel --games 5000 --seed 1 --out DIR
 python scripts/deck_odds_fit.py DIR --out nets/deck-odds.json                    # numpy, scipy
 ```
 
-One pod game in about 20,000 blows up into a board of tokens so big that each
-decision of the bot takes seconds (`lost_all_abilities` asked per permanent,
-each a walk over the board once it is past the 64 the dispatch lane holds).
-Kill the run then: the finished games are written.
+One pod game in about 20,000 blows up into a board of hundreds of tokens. Such a
+game took 18 minutes and more; since PERF `(-384)` it is about one.
 
 ## x74b: this branch's leftover fixes on the app's bot, one match; REGISTERED (2026-12-24)
 

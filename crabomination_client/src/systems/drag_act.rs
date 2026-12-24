@@ -65,7 +65,7 @@ pub fn release_clicks(mode: DragMode, cv: &ClientView, over: CardId) -> bool {
     };
     match mode {
         DragMode::Aim => true,
-        DragMode::Attack => card.controller != cv.active_player,
+        DragMode::Attack => !cv.has_turn(card.controller),
         DragMode::Block => card.attacking,
     }
 }
