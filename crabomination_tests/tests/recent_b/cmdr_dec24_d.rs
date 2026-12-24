@@ -406,3 +406,23 @@ fn cr_603_10a_an_anthem_that_leaves_with_a_creature_counted_for_it() {
         }
     }
 }
+
+/// CR 614.12 — a lock that enters with other permanents wasn't there as what may
+/// enter was settled: Weathered Runestone put down first keeps none of them out.
+#[test]
+fn cr_614_12_a_lock_that_enters_in_the_same_event_locks_out_nothing() {
+    for lock_first in [true, false] {
+        let mut g = edh(2);
+        let mut cards = [catalog::weathered_runestone(), catalog::sol_ring()];
+        if !lock_first {
+            cards.reverse();
+        }
+        let ids: Vec<CardId> = cards.into_iter().map(|c| bury(&mut g, 0, c)).collect();
+        cast(&mut g, catalog::open_the_vaults(), &[]);
+        assert!(ids.iter().all(|&c| on_board(&g, c)), "lock first: {lock_first}");
+        // It locks from then on.
+        let ring = bury(&mut g, 0, catalog::sol_ring());
+        cast(&mut g, catalog::open_the_vaults(), &[]);
+        assert!(in_graveyard(&g, 0, ring));
+    }
+}

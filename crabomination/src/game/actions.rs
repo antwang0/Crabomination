@@ -17665,7 +17665,7 @@ impl GameState {
     /// (Worms of the Earth).
     pub(crate) fn lands_cant_enter_the_battlefield(&self) -> bool {
         use crate::effect::StaticEffect;
-        self.battlefield.iter().any(|c| {
+        self.settled_permanents().any(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::LandsCantEnterTheBattlefield))
