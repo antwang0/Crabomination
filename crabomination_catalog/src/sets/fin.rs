@@ -1965,8 +1965,6 @@ pub fn cid_timeless_artificer() -> CardDefinition {
 /// the top of your library until a legendary nonland card of lesser mana value;
 /// you may cast it without paying its mana cost, rest to the bottom.
 pub fn warrior_of_light() -> CardDefinition {
-    use crate::card::MayPlayDuration;
-    use crate::effect::RevealMissDest;
     CardDefinition {
         name: "Warrior of Light",
         cost: cost(&[w(), u(), b(), r(), g()]),
@@ -2006,28 +2004,10 @@ pub fn warrior_of_light() -> CardDefinition {
                     },
                 ]),
             ),
-            effect: Effect::Seq(vec![
-                Effect::RevealUntilFind {
-                    who: PlayerRef::You,
-                    // "lesser mana value" — `trigger_event_amount_scratch` is the
-                    // cast legendary spell's mana value on a SpellCast trigger.
-                    find: SelectionRequirement::HasSupertype(Supertype::Legendary)
-                        .and(SelectionRequirement::Nonland)
-                        .and(SelectionRequirement::ManaValueLessThanEventAmount),
-                    to: ZoneDest::Exile,
-                    cap: Value::Const(1000),
-                    life_per_revealed: 0,
-                    miss_dest: RevealMissDest::BottomRandom,
-                },
-                Effect::GrantMayPlay {
-                    what: Selector::LastMoved,
-                    duration: MayPlayDuration::EndOfThisTurn,
-                    to_owner: false,
-                    exile_after: false,
-                    pay_own_cost: false,
-                    any_color: false,
-                },
-            ]),
+            effect: Effect::Cascade {
+                max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                filter: Some(SelectionRequirement::HasSupertype(Supertype::Legendary)),
+            },
         }],
         ..Default::default()
     }
@@ -9692,9 +9672,12 @@ pub fn gilgamesh_master_at_arms() -> CardDefinition {
         filter: SelectionRequirement::HasCardType(CardType::Artifact).and(
             SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
         ),
-        then: Some(Box::new(crate::effect::shortcut::choose_one_then(
+        // "You may attach one of them to a Samurai you control."
+        then: Some(Box::new(crate::effect::shortcut::choose_some_then(
             Selector::LastMoved,
             PlayerRef::You,
+            Value::ONE,
+            true,
             Effect::Attach {
                 what: crate::effect::shortcut::chosen_one(),
                 to: Selector::GreatestPowerControlledMatching(SelectionRequirement::HasCreatureType(

@@ -1651,7 +1651,10 @@ pub fn unblinking_bleb() -> CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(2), u()]))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::AnyPlayer),
-            effect: Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) },
+            effect: Effect::MayDo {
+                description: "Scry 2?".into(),
+                body: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }),
+            },
         }],
         ..creature("Unblinking Bleb", cost(&[generic(3), u()]), vec![CreatureType::Illusion], 1, 3)
     }

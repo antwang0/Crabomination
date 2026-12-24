@@ -825,19 +825,18 @@ pub fn battle_cry(amount: i32) -> TriggeredAbility {
 pub fn training() -> TriggeredAbility {
     use crate::card::CounterType;
     TriggeredAbility {
-        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-        effect: Effect::If {
-            cond: Predicate::SelectorExists(Selector::EachPermanent(
+        // Asked as attackers are declared, not again as it resolves.
+        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::SelectorExists(
+            Selector::EachPermanent(
                 SelectionRequirement::IsAttacking
                     .and(SelectionRequirement::OtherThanSource)
                     .and(SelectionRequirement::PowerGreaterThanSource),
-            )),
-            then: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(1),
-            }),
-            else_: Box::new(Effect::Noop),
+            ),
+        )),
+        effect: Effect::AddCounter {
+            what: Selector::This,
+            kind: CounterType::PlusOnePlusOne,
+            amount: Value::Const(1),
         },
     }
 }

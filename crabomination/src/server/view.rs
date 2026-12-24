@@ -3278,7 +3278,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::AdvanceClassLevel => "Level up",
         Effect::PutFromHandOntoBattlefield { .. } => "Put a card onto the battlefield",
         Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnTransformedToOwner => "Exile, return transformed",
-        Effect::ReturnSelfTransformedTappedToOwner => "Return transformed",
+        Effect::ReturnSelfTransformedTappedToOwner | Effect::ReturnSelfTransformedTapped => "Return transformed",
         Effect::LookPickToHand { .. } => "Look and take a card",
         Effect::GrantProtectionFromChosenColor { .. }
         | Effect::GrantProtectionFromChosenColorOrColorless { .. }
@@ -3286,7 +3286,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::GrantHexproofAndEvasionFromChosenColor { .. }
         | Effect::BecomeChosenColorWithHexproof { .. }
         | Effect::GrantProtectionFromColorsOf { .. } => "Grant protection",
-        Effect::BecomeChosenCreatureType { .. } => "Change creature type",
+        Effect::BecomeChosenCreatureType { .. } | Effect::GainChosenCreatureType { .. } => "Change creature type",
         Effect::BecomeChosenColor { .. } | Effect::BecomeChosenColors { .. } | Effect::BecomeColor { .. } => {
             "Change colour"
         }

@@ -536,24 +536,18 @@ pub fn vigor_mortis() -> CardDefinition {
         cost: cost(&[generic(2), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::You,
-                    tapped: false,
-                },
-            },
             Effect::If {
-                cond: Predicate::ManaSpentOfColorAtLeast {
-                    color: Color::Green,
-                    at_least: 1,
-                },
-                then: Box::new(Effect::AddCounter {
-                    what: Selector::LastMoved,
+                cond: Predicate::ManaSpentOfColorAtLeast { color: Color::Green, at_least: 1 },
+                then: Box::new(Effect::SpellEntersWithCounters {
+                    what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),
+            },
+            Effect::Move {
+                what: target_filtered(R::Creature.and(R::InYourGraveyard)),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
         ]),
         ..Default::default()

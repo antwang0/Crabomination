@@ -891,10 +891,11 @@ pub fn ragged_veins() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::TriggerEventAmount,
                 },
             }],

@@ -4241,12 +4241,15 @@ pub fn nashi_moons_legacy() -> CardDefinition {
                 min_targets: 0,
                 filter: R::HasSupertype(Supertype::Legendary)
                     .or(R::HasCreatureType(CreatureType::Rat))
-                    .and(R::InYourGraveyard)
-                    .and(R::Not(std::sync::Arc::new(R::Land))),
+                    .and(R::InYourGraveyard),
                 effect: Box::new(Effect::Seq(vec![
                     Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                     Effect::CastWithoutPayingImmediate {
-                        what: Selector::LastMoved,
+                        // A land copy can't be cast.
+                        what: Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::LastMoved),
+                            filter: R::Not(std::sync::Arc::new(R::Land)),
+                        },
                         source_zone: crate::card::Zone::Exile,
                         exile_after: false,
                         copy: true,

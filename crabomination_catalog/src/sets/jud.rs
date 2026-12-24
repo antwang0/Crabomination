@@ -1248,7 +1248,7 @@ pub fn laquatuss_disdain() -> CardDefinition {
         cost(&[generic(1), u()]),
         Effect::Seq(vec![
             Effect::CounterSpell {
-                what: target_filtered(R::IsSpellOnStack.and(R::SpellNotCastFromHand)),
+                what: target_filtered(R::IsSpellOnStack.and(R::WasCastFromGraveyard)),
             },
             draw(1),
         ]),

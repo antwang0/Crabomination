@@ -131,7 +131,7 @@ pub fn wayward_swordtooth() -> CardDefinition {
 /// graveyard. Spell mastery — put up to two instead of one if there are two or
 /// more instant/sorcery cards in your graveyard.
 pub fn gather_the_pack() -> CardDefinition {
-    // Spell mastery counts I/S in the graveyard *after* milling this way.
+    // Read before the rest reach the graveyard: the five are revealed, not milled.
     let is_in_gy = Value::CardsInGraveyardMatching {
         who: PlayerRef::You,
         filter: SelectionRequirement::HasCardType(CardType::Instant)
@@ -141,17 +141,20 @@ pub fn gather_the_pack() -> CardDefinition {
         name: "Gather the Pack",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::MillThenToHandN {
-            amount: Value::Const(5),
-            filter: SelectionRequirement::Creature,
-            take: Value::IfAtLeast {
+        effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+            who: PlayerRef::You,
+            count: Value::Const(5),
+            pick_filter: Some(SelectionRequirement::Creature),
+            optional: true,
+            rest_to_graveyard: true,
+            take: Some(Value::IfAtLeast {
                 value: std::sync::Arc::new(is_in_gy),
                 threshold: 2,
                 then: std::sync::Arc::new(Value::Const(2)),
                 else_: std::sync::Arc::new(Value::Const(1)),
-            },
-            otherwise: None,
-        },
+            }),
+            ..Default::default()
+        })),
         ..Default::default()
     }
 }
@@ -165,12 +168,13 @@ pub fn trackers_instincts() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Flashback(cost(&[generic(2), u()]))],
-        effect: Effect::MillThenToHand {
-            optional: true,
-            amount: Value::Const(4),
-            filter: SelectionRequirement::Creature,
-            otherwise: None,
-        },
+        effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+            who: PlayerRef::You,
+            count: Value::Const(4),
+            pick_filter: Some(SelectionRequirement::Creature),
+            rest_to_graveyard: true,
+            ..Default::default()
+        })),
         ..Default::default()
     }
 }

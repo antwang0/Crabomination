@@ -864,6 +864,7 @@ fn until_end_of_combat_expires_when_combat_phase_ends() {
         cast_via_mayhem: false,
         cast_via_madness: false,
         spell_cast_from_exile: false,
+        spell_is_copy: false,
         cast_via_waterbend: false,
         cast_collected_evidence: false,
         entwined: false,

@@ -4446,6 +4446,7 @@ impl GameState {
         // Turn-scoped player locks (Bontu's Last Reckoning, Blinding Beam).
         let pl = &self.players[card.controller];
         if (pl.lands_dont_untap_next_untap > 0 && card.definition.is_land())
+            || (pl.artifacts_dont_untap_next_untap > 0 && self.source_is_artifact(card_id))
             || (pl.creatures_dont_untap_next_untap > 0 && self.computed_is_creature(card))
             || pl.skip_next_untap_step > 0
         {
@@ -4595,6 +4596,11 @@ impl GameState {
         } else {
             false
         };
+        // Icebreaker Kraken — and their artifacts.
+        let active_artifacts_skip_untap = self.players[p].artifacts_dont_untap_next_untap > 0;
+        if active_artifacts_skip_untap {
+            self.players[p].artifacts_dont_untap_next_untap -= 1;
+        }
         // Blinding Beam — the active player's creatures skip this untap.
         let active_creatures_skip_untap =
             if self.players[p].creatures_dont_untap_next_untap > 0 {
@@ -4876,6 +4882,13 @@ impl GameState {
                     }
                 }
             }
+            if active_artifacts_skip_untap {
+                for c in &self.battlefield {
+                    if c.controller == p && self.source_is_artifact(c.id) {
+                        blocked.insert(c.id);
+                    }
+                }
+            }
             // Blinding Beam — block the active player's creatures.
             if active_creatures_skip_untap {
                 for c in &self.battlefield {
@@ -5091,7 +5104,11 @@ impl GameState {
                 // names *its controller's* untap step: a Seedborn untap on
                 // another player's step neither honours nor spends it.
                 if card.skip_next_untap && active {
-                    card.skip_next_untap = false;
+                    if card.untap_skips_after_next > 0 {
+                        card.untap_skips_after_next -= 1;
+                    } else {
+                        card.skip_next_untap = false;
+                    }
                     card.clear_summoning_sickness();
                     continue;
                 }

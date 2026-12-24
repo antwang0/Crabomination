@@ -130,10 +130,7 @@ pub fn alchemists_refuge() -> CardDefinition {
 pub fn altered_ego() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CantBeCountered],
-        enters_with_counters: x_counters(),
-        // The X counters carry through the copy (`enters_with_counters` is
-        // read off the entering card, not the copied one).
-        enters_as_copy: Some(EntersAsCopy { filter: R::Creature, ..Default::default() }),
+        enters_as_copy: Some(EntersAsCopy { filter: R::Creature, x_counters: Some(CounterType::PlusOnePlusOne), ..Default::default() }),
         ..creature("Altered Ego", cost(&[x(), generic(2), g(), u()]), vec![CreatureType::Shapeshifter], 0, 0)
     }
 }

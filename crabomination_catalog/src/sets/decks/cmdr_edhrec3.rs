@@ -2276,6 +2276,7 @@ pub fn mjolnir_storm_hammer() -> CardDefinition {
             to: target_filtered(R::Creature.and(R::ControlledByYou).and(R::HasSupertype(Supertype::Legendary))),
         })],
         equipped_bonus: Some(crate::card::EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::Seq(vec![

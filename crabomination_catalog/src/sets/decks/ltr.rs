@@ -1039,11 +1039,12 @@ pub fn anduril_flame_of_the_west() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 3,
             toughness: 1,
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::If {
                     cond: Predicate::EntityMatches {
-                        what: Selector::This,
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                         filter: SelectionRequirement::HasSupertype(Supertype::Legendary),
                     },
                     then: Box::new(Effect::CreateTokenAttacking {

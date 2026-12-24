@@ -1731,9 +1731,8 @@ pub fn keldon_twilight() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-                .with_filter(Predicate::Not(Box::new(Predicate::AttackedWithCountAtLeast {
+                .with_filter(Predicate::Not(Box::new(Predicate::PlayerAttackedThisTurn {
                     who: PlayerRef::ActivePlayer,
-                    at_least: 1,
                 }))),
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::ActivePlayer),

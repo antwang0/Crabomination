@@ -7391,6 +7391,10 @@ pub struct EntersAsCopy {
     /// it" (Dominion Saboteur). Plain counters; keyword counters are not read.
     #[serde(default)]
     pub mirror_counters: bool,
+    /// "except it enters with X additional [kind] counters" (Altered Ego): only
+    /// as a copy, X the one paid.
+    #[serde(default)]
+    pub x_counters: Option<CounterType>,
     /// "except it's a Vehicle artifact with crew N and it loses all other
     /// card types" (Imposter Mech): the copy is an artifact only, with the
     /// Vehicle subtype and crew N; subtypes of the lost types go with them.
@@ -8844,6 +8848,7 @@ impl CardDefinition {
                     | Effect::ExileSelfReturnTransformed
                     | Effect::ExileSelfReturnTransformedToOwner
                     | Effect::ReturnSelfTransformedTappedToOwner
+                    | Effect::ReturnSelfTransformedTapped
                     | Effect::ReturnSelfTransformedAttached
                     | Effect::ReturnSelfTransformedAttachedTo { .. }
             )
@@ -11888,6 +11893,8 @@ pub struct CardData {
     /// time; consumed (and the untap skipped) by `do_untap`.
     /// On the wire with the rest (`card_rest.rs`).
     pub skip_next_untap: bool,
+    /// Untap steps it also skips after that one (Telekinesis's "next two").
+    pub untap_skips_after_next: u8,
     /// Entrancing Lyre — this permanent doesn't untap during its controller's
     /// untap step for as long as the linked source permanent stays tapped (and
     /// on the battlefield). Cleared once the source untaps or leaves.
@@ -12998,6 +13005,7 @@ impl CardInstance {
             regeneration_control_grant: None,
             cant_regenerate_this_turn: false,
             skip_next_untap: false,
+            untap_skips_after_next: 0,
             untap_locked_by: None,
             created_by: None,
             damage_prevention_off_eot: false,
@@ -14138,6 +14146,7 @@ impl CardInstance {
         }
         if self.skip_next_untap {
             self.skip_next_untap = false;
+            self.untap_skips_after_next = 0;
         }
         if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
             self.untap_locked_by = None;

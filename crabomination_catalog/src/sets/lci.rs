@@ -4816,7 +4816,9 @@ pub fn council_of_echoes() -> CardDefinition {
             then: Box::new(Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 0,
-                filter: SelectionRequirement::Nonland.and(SelectionRequirement::Permanent),
+                filter: SelectionRequirement::Nonland
+                    .and(SelectionRequirement::Permanent)
+                    .and(SelectionRequirement::OtherThanSource),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

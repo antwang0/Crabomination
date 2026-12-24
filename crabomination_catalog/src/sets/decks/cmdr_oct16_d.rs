@@ -3560,10 +3560,9 @@ pub fn loyal_sentry() -> CardDefinition {
 /// battlefield.
 pub fn savior_of_ollenbock() -> CardDefinition {
     let mut trains = crate::effect::shortcut::training();
-    if let Effect::If { then, .. } = &mut trains.effect {
-        let counter = (**then).clone();
-        **then = Effect::Seq(vec![
-            counter,
+    let counter = trains.effect;
+    trains.effect = Effect::Seq(vec![
+        counter,
             Effect::OptionalTargets {
                 min: 0,
                 body: Box::new(Effect::ExileUntilSourceLeaves {
@@ -3574,8 +3573,11 @@ pub fn savior_of_ollenbock() -> CardDefinition {
                 }),
             },
         ]);
-    }
     CardDefinition {
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![trains],
         ..creature("Savior of Ollenbock", cost(&[generic(1), w(), w()]), vec![CreatureType::Human, CreatureType::Soldier], 1, 2)
     }

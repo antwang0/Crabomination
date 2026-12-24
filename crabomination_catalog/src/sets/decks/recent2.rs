@@ -602,7 +602,7 @@ pub fn charforger() -> CardDefinition {
             etb(Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(goblin.clone()),
+                definition: std::sync::Arc::new(goblin),
             }),
             TriggeredAbility {
                 event: EventSpec::new(
@@ -618,10 +618,14 @@ pub fn charforger() -> CardDefinition {
         ],
         activated_abilities: vec![crate::effect::ActivatedAbility {
             remove_counter_cost: Some((crate::card::CounterType::Oil, 3)),
-            effect: Effect::CreateToken {
+            effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
-                count: Value::Const(1),
-                definition: std::sync::Arc::new(goblin),
+                count: Value::ONE,
+                duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                pay_any_color: false,
+                max_mana_value: None,
+                pay_own_cost: true,
+                uncast_penalty: None,
             },
             ..Default::default()
         }],
@@ -924,6 +928,7 @@ pub fn tarrians_soulcleaver() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::Vigilance],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
                     .with_filter(Predicate::EntityMatches {
@@ -935,7 +940,7 @@ pub fn tarrians_soulcleaver() -> CardDefinition {
                         .and(SelectionRequirement::OtherThanSource),
                     }),
                 effect: Effect::AddCounter {
-                    what: Selector::This,
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::Const(1),
                 },

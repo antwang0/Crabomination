@@ -32,6 +32,9 @@ pub struct StaticAbility {
 pub enum ExtraManaKind {
     /// One mana of a type the land just produced (Mana Flare).
     Mirror,
+    /// One mana of a type the land just produced for each other land its
+    /// controller has with the same name (Sasaya's Essence).
+    MirrorPerOtherNamesake,
     /// A fixed color (Wild Growth's {G}).
     Fixed(crate::mana::Color),
     /// The source's ETB-chosen color (Utopia Sprawl).

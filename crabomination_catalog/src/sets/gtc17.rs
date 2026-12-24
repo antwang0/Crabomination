@@ -57,10 +57,11 @@ pub fn contaminated_ground() -> CardDefinition {
             },
         }],
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 effect: Effect::LoseLife {
-                    who: Selector::You,
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::Const(2),
                 },
             }],

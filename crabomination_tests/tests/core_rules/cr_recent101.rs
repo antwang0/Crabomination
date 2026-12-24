@@ -80,9 +80,9 @@ fn exile_up_to_n_from_graveyards_keeps_single_to_one_graveyard() {
     assert_eq!(g3.players[1].graveyard.len(), 2);
 }
 
-/// Gather the Pack milled five and took nothing: the mill is the cost and the
+/// `MillThenToHandN` milled and took nothing: the mill is the cost and the
 /// pick is the card. The auto default takes the priciest eligible card, up to
-/// the `take` the spell-mastery rider computes.
+/// `take`.
 #[test]
 fn mill_then_to_hand_n_takes_the_priciest_eligible_card() {
     let mut g = two_player_game();
@@ -92,7 +92,13 @@ fn mill_then_to_hand_n_takes_the_priciest_eligible_card() {
     let big = g.add_card_to_library(0, bear("Big", 7, 7, 7));
     let filler = g.add_card_to_library(0, spell("Filler", 3));
     let ctx = EffectContext::for_ability(caster, 0, None);
-    g.resolve_effect(&catalog::gather_the_pack().effect, &ctx).unwrap();
+    let dig = Effect::MillThenToHandN {
+        amount: Value::Const(5),
+        filter: crabomination::card::SelectionRequirement::Creature,
+        take: Value::ONE,
+        otherwise: None,
+    };
+    g.resolve_effect(&dig, &ctx).unwrap();
     assert!(g.players[0].hand.iter().any(|c| c.id == big), "the 7-drop is taken");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == small), "the 1-drop is milled");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == filler));

@@ -1529,9 +1529,10 @@ pub fn celestial_mantle() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 3,
             toughness: 3,
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-                effect: Effect::DoubleLife { who: Selector::You },
+                effect: Effect::DoubleLife { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))) },
             }],
             ..Default::default()
         }),
@@ -1857,7 +1858,8 @@ pub fn electropotence() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {2}{R} to have it deal damage equal to its power".into(),
                 mana_cost: cost(&[generic(2), r()]),
-                body: Box::new(Effect::DealDamage {
+                body: Box::new(Effect::DealDamageFrom {
+                    source: Selector::TriggerSource,
                     to: target_any(),
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),

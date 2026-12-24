@@ -52,6 +52,10 @@ pub fn fear_of_abduction() -> CardDefinition {
             filter: R::Creature,
             count: 1,
         }],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
             what: Selector::TargetFiltered {
                 slot: 0,

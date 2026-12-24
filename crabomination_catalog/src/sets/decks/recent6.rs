@@ -404,10 +404,13 @@ pub fn malcolm_keen_eyed_navigator() -> CardDefinition {
                 EventKind::DealsDamageToPlayer,
                 EventScope::YourControl,
             )
-            .with_filter(Predicate::EntityMatches {
-                what: Selector::TriggerSource,
-                filter: SelectionRequirement::HasCreatureType(CreatureType::Pirate),
-            })
+            .with_filter(Predicate::All(vec![
+                Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: SelectionRequirement::HasCreatureType(CreatureType::Pirate),
+                },
+            ]))
             .once_per_batch(),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

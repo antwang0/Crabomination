@@ -523,6 +523,8 @@ pub struct EffectContext {
     /// The resolving spell was cast from exile (foretold, or through a
     /// may-play grant) — `Predicate::SpellWasCastFromExile`.
     pub spell_cast_from_exile: bool,
+    /// The resolving spell is a copy nobody cast (CR 707.10).
+    pub spell_is_copy: bool,
     /// True if the resolving spell's optional waterbend cost was paid (CR
     /// 701.67). Stamped from `CardInstance.cast_via_waterbend`; read by
     /// `Predicate::SpellWasWaterbend`. Defaults to `false`.
@@ -573,6 +575,7 @@ impl EffectContext {
             cast_via_mayhem: false,
             cast_via_madness: false,
             spell_cast_from_exile: false,
+            spell_is_copy: false,
             cast_via_waterbend: false,
             cast_collected_evidence: false,
             entwined: false,
@@ -659,6 +662,7 @@ impl EffectContext {
             cast_via_mayhem: false,
             cast_via_madness: false,
             spell_cast_from_exile: false,
+            spell_is_copy: false,
             cast_via_waterbend: false,
             cast_collected_evidence: false,
             entwined: false,
@@ -697,6 +701,7 @@ impl EffectContext {
             cast_via_mayhem: false,
             cast_via_madness: false,
             spell_cast_from_exile: false,
+            spell_is_copy: false,
             cast_via_waterbend: false,
             cast_collected_evidence: false,
             entwined: false,
@@ -734,6 +739,7 @@ impl EffectContext {
             cast_via_mayhem: false,
             cast_via_madness: false,
             spell_cast_from_exile: false,
+            spell_is_copy: false,
             cast_via_waterbend: false,
             cast_collected_evidence: false,
             entwined: false,
@@ -846,6 +852,7 @@ impl EffectContext {
             cast_via_mayhem: false,
             cast_via_madness: false,
             spell_cast_from_exile: false,
+            spell_is_copy: false,
             cast_via_waterbend: false,
             cast_collected_evidence: false,
             entwined: false,
@@ -3081,6 +3088,13 @@ impl GameState {
                         placer: Some(controller),
                     });
                 }
+            }
+        }
+        if let Some(kind) = spec.x_counters {
+            let x = self.battlefield_find(card_id).map_or(0, |c| c.cast_x_value);
+            let n = if x > 0 { self.place_counters(card_id, kind, x) } else { 0 };
+            if n > 0 {
+                events.push(GameEvent::CounterAdded { card_id, counter_type: kind, count: n, placer: Some(controller) });
             }
         }
         // "…if you control that creature" (Undercover Operative): the
@@ -14443,6 +14457,13 @@ impl GameState {
                 else {
                     return Ok(());
                 };
+                // "Attached to a creature or land to another permanent of that type."
+                let types = |id| self.computed_permanent(id).map(|c| (c.card_types().contains(&CardType::Creature), c.card_types().contains(&CardType::Land)));
+                let old = self.battlefield_find(aura_id).and_then(|c| c.attached_to).filter(|h| *h != host_id);
+                match (old.and_then(types), types(host_id)) {
+                    (Some(a), Some(b)) if (a.0 && b.0) || (a.1 && b.1) => {}
+                    _ => return Ok(()),
+                }
                 // The one attach-legality walker (enchant filter read as the
                 // Aura's controller, protection, itself).
                 if self.attach_is_illegal(aura_id, Some(host_id), None) {
@@ -17407,10 +17428,14 @@ impl GameState {
                 // the ability's source. When that source leaves the
                 // battlefield, `return_linked_exiles` brings them back.
                 // CR 610.3a/b — if the source already left before this
-                // resolved (a Fiend Hunter sacrificed in response to its own
-                // ETB), nothing moves: the return half could never happen.
+                // resolved, nothing moves (Banisher Priest); a card whose
+                // return is its own leave trigger exiles for good.
                 let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some())
                 else {
+                    if self.departed_source_returns_by_trigger(ctx) {
+                        let gone = Effect::Move { what: what.clone(), to: ZoneDest::Exile };
+                        return self.run_effect(&gone, ctx, events);
+                    }
                     return Ok(());
                 };
                 self.exile_linked_until_leaves(what, source, *return_to, ctx, events);
@@ -20097,6 +20122,16 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::SkipNextUntaps { what, steps } => {
+                for ent in self.resolve_selector(what, ctx) {
+                    if let Some(c) = ent.as_permanent_id().and_then(|cid| self.battlefield_find_mut(cid)) {
+                        c.skip_next_untap = true;
+                        c.untap_skips_after_next = c.untap_skips_after_next.max(steps.saturating_sub(1));
+                    }
+                }
+                Ok(())
+            }
+
             Effect::SkipPlayerUntapStep { player } => {
                 for ent in self.resolve_selector(&Selector::Player(player.clone()), ctx) {
                     if let EntityRef::Player(p) = ent {
@@ -20112,6 +20147,15 @@ impl GameState {
                     if let EntityRef::Player(p) = ent {
                         self.players[p].lands_dont_untap_next_untap =
                             self.players[p].lands_dont_untap_next_untap.saturating_add(1);
+                    }
+                }
+                Ok(())
+            }
+
+            Effect::ArtifactsDontUntapNextUntapStep { who } => {
+                for ent in self.resolve_selector(who, ctx) {
+                    if let EntityRef::Player(p) = ent {
+                        self.players[p].artifacts_dont_untap_next_untap += 1;
                     }
                 }
                 Ok(())
@@ -20633,6 +20677,14 @@ impl GameState {
                 let source = ctx.source.unwrap_or(CardId(0));
                 let ents = self.resolve_selector(what, ctx);
                 let single = ents.len() == 1 && !several;
+                // One colour for the lot, whatever each already is (Sway of Illusion).
+                let shared = if ents.len() > 1 && !several {
+                    let want = self.wanted_color(ctx.controller, Some(source), &Color::ALL);
+                    let Some(c) = self.pose_color(ctx, &Color::ALL, want, effect) else { return Ok(()) };
+                    Some(c)
+                } else {
+                    None
+                };
                 for ent in ents {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     // The effect exists to *change* a colour, so the legal set drops
@@ -20646,7 +20698,9 @@ impl GameState {
                     let legal: Vec<Color> =
                         Color::ALL.iter().copied().filter(|c| !already.contains(c)).collect();
                     let legal = if legal.is_empty() { Color::ALL.to_vec() } else { legal };
-                    let color = if single {
+                    let color = if let Some(c) = shared {
+                        c
+                    } else if single {
                         let want = self.wanted_color(ctx.controller, Some(source), &legal);
                         let Some(c) = self.pose_color(ctx, &legal, want, effect) else { return Ok(()) };
                         c
@@ -20668,7 +20722,11 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::BecomeChosenCreatureType { what, duration, excluded } => {
+            Effect::BecomeChosenCreatureType { what, duration, .. } | Effect::GainChosenCreatureType { what, duration } => {
+                let (excluded, in_addition) = match effect {
+                    Effect::BecomeChosenCreatureType { excluded, .. } => (excluded.as_slice(), false),
+                    _ => (&[][..], true),
+                };
                 use crate::decision::{Decision, DecisionAnswer};
                 let duration_kind = self.effect_duration_for(*duration, ctx.controller);
                 let source = ctx.source.unwrap_or(CardId(0));
@@ -20691,7 +20749,7 @@ impl GameState {
                         .into_iter()
                         .filter(|t| !excluded.contains(t))
                         .collect(),
-                    excluded: excluded.clone(),
+                    excluded: excluded.to_vec(),
                 };
                 // CR 700.6 — the controller names it: a prompting controller in
                 // the client's type picker (stash-and-rerun, this arm's only
@@ -20725,7 +20783,11 @@ impl GameState {
                         layer: Layer::L4Type,
                         sublayer: None,
                         duration: duration_kind.clone(),
-                        modification: Modification::SetCreatureTypes(vec![ct]),
+                        modification: if in_addition {
+                            Modification::AddCreatureType(ct)
+                        } else {
+                            Modification::SetCreatureTypes(vec![ct])
+                        },
                     });
                 }
                 Ok(())
@@ -36759,7 +36821,19 @@ impl GameState {
                 // CR 610.3c — a source already gone exiles nothing: Intellect
                 // Devourer sacrificed in response to its own trigger left a
                 // Hellkite Courser exiled for ever (8-seat audit pod, seed 932212).
-                let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some()) else { return Ok(()); };
+                let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some()) else {
+                    if self.departed_source_returns_by_trigger(ctx) {
+                        let gone = Effect::ExileChosenFromHand {
+                            from: from.clone(),
+                            count: count.clone(),
+                            filter: filter.clone(),
+                            link_to_source: false,
+                            face_down: false,
+                        };
+                        return self.run_effect(&gone, ctx, events);
+                    }
+                    return Ok(());
+                };
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 if n == 0 { return Ok(()); }
                 let picker = ctx.controller;
@@ -42710,9 +42784,10 @@ impl GameState {
             }
 
             Effect::SacrificeSourceUnlessPayManaValue => {
-                // CR 701.16 — Soul Tithe: the source's controller pays its
-                // mana value or sacrifices it.
-                let Some(id) = ctx.source else { return Ok(()) };
+                // CR 701.21a — Soul Tithe: what the source enchants (else the
+                // source): its controller pays its mana value or sacrifices it.
+                let Some(src) = ctx.source else { return Ok(()) };
+                let id = self.source_or_last_known(src).and_then(|c| c.attached_to).unwrap_or(src);
                 let Some(card) = self.battlefield_find(id) else { return Ok(()) };
                 let p = card.controller;
                 let mv = card.definition.cost.cmc();
@@ -44552,11 +44627,16 @@ impl GameState {
 
             Effect::ExileSelfReturnTransformed
             | Effect::ExileSelfReturnTransformedToOwner
-            | Effect::ReturnSelfTransformedTappedToOwner => {
-                // The Ojer return comes from the graveyard, tapped; both
+            | Effect::ReturnSelfTransformedTappedToOwner
+            | Effect::ReturnSelfTransformedTapped => {
+                // The Ojer return comes from the graveyard, tapped; the
                 // `…ToOwner` arms land under the card's owner.
-                let tapped_from_gy = matches!(effect, Effect::ReturnSelfTransformedTappedToOwner);
-                let to_owner = tapped_from_gy || matches!(effect, Effect::ExileSelfReturnTransformedToOwner);
+                let tapped_from_gy =
+                    matches!(effect, Effect::ReturnSelfTransformedTappedToOwner | Effect::ReturnSelfTransformedTapped);
+                let to_owner = matches!(
+                    effect,
+                    Effect::ReturnSelfTransformedTappedToOwner | Effect::ExileSelfReturnTransformedToOwner
+                );
                 // CR 715.4 — exile this Saga (or lift the card out of a
                 // graveyard), then return it transformed under its
                 // controller's control. Routed through `place_card_in_dest`
@@ -52520,7 +52600,8 @@ impl GameState {
                     WardCost::ExileFromGraveyard(n) => {
                         // "…unless you exile N cards from your graveyard"
                         // (Rotting Giant). Auto-pay exiles the cheapest.
-                        let n = *n as usize;
+                        // `u32::MAX` is "all cards from their graveyard" (Grip of Amnesia), none included.
+                        let n = if *n == u32::MAX { self.players[payer].graveyard.len() } else { *n as usize };
                         let mut gy: Vec<(CardId, u32)> = self.players[payer]
                             .graveyard
                             .iter()

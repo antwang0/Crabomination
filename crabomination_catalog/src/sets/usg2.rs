@@ -1948,6 +1948,7 @@ pub fn destructive_urge() -> CardDefinition {
         "Destructive Urge",
         cost(&[generic(1), r(), r()]),
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::Sacrifice {
@@ -1966,7 +1967,14 @@ pub fn venomous_fangs() -> CardDefinition {
     creature_aura(
         "Venomous Fangs",
         cost(&[generic(2), g()]),
-        EquipBonus { keywords: vec![Keyword::Deathtouch], ..Default::default() },
+        EquipBonus {
+            triggers_on_equipment: true,
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource),
+                effect: Effect::Destroy { what: Selector::Target(0) },
+            }],
+            ..Default::default()
+        },
     )
 }
 
@@ -2829,9 +2837,10 @@ pub fn spreading_algae() -> CardDefinition {
             to: target_filtered(R::HasLandType(LandType::Swamp)),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
-                effect: Effect::Destroy { what: Selector::This },
+                effect: Effect::Destroy { what: Selector::TriggerSource },
             }],
             ..Default::default()
         }),

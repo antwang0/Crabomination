@@ -770,6 +770,7 @@ pub fn nuka_nuke_launcher() -> CardDefinition {
         EquipBonus {
             power: 3,
             keywords: vec![Keyword::Intimidate],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::RadOnCastUntilEndOfTheirNextTurn { who: PlayerRef::DefendingPlayer, amount: 2 },
