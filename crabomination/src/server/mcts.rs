@@ -816,13 +816,14 @@ impl MctsConfig {
         Self { rollout_extra_slots: true, ..self }
     }
 
-    /// The sixteen play fixes of the FRA corpus reading (ladder `-pf`,
+    /// The play fixes of the FRA corpus reading (ladder `-pf`,
     /// [`super::bot::play_fixes`]), adopted 2026-12-23 on top of
     /// [`Self::with_extra_slots`] (ML_NOTES "x63 gate": SOS sealed 54.4;
     /// FRA, with [`Self::with_wins_only_discount`], 54.4 / 52.6; blunders
-    /// 93.8 / 98 vs 90.4).
+    /// 93.8 / 98 vs 90.4). The two boost leaks joined on 2026-12-24 ("x67":
+    /// no loss, FRA 50.75, SOS 50.0).
     pub fn with_play_fixes(self) -> Self {
-        Self { weights: self.weights.with_play_fixes(super::bot::play_fixes::ALL), ..self }
+        Self { weights: self.weights.with_play_fixes(super::bot::play_fixes::ADOPTED), ..self }
     }
 
     /// The sooner-win preference counts wins only, so a lost position is
@@ -939,7 +940,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         } else if p == "ar" {
             anchor_rules = true;
         } else if let Some(n) = p.strip_prefix("pf")
-            && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ALL) } else { n.parse::<u32>().ok() }
+            && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ADOPTED) } else { n.parse::<u32>().ok() }
         {
             weights = weights.with_play_fixes(mask);
         } else if p == "hc" {
@@ -3953,7 +3954,7 @@ mod tests {
         assert!(!fixed.menu_anchor_material);
         let ruled = menu_profile("mcts-net67-menu-mc-df-anm5-ar-pf").unwrap();
         assert!(ruled.menu_anchor_rules && (ruled.menu_anchor - 0.05).abs() < 1e-9 && ruled.menu_arms == 8);
-        assert_eq!(ruled.weights.play_fixes, super::super::bot::play_fixes::ALL);
+        assert_eq!(ruled.weights.play_fixes, super::super::bot::play_fixes::ADOPTED, "the ones gated, not every one there is");
         assert_eq!(menu_profile("mcts-net67-menu-mc-df-pf4").unwrap().weights.play_fixes, 4);
         let all = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-ts-nn-ks").expect("the 2026-11-12 flags");
         assert!((all.win_discount - 0.02).abs() < 1e-9 && all.two_seat_leaf && all.menu_no_noise && all.menu_state_keys);
