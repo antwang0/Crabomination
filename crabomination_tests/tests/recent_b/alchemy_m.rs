@@ -104,6 +104,26 @@ fn blighted_nightmare_blights_x() {
     assert_eq!((pt(&g, bear), pt(&g, maw), in_hand(&g, 0, dream)), ((3, 3), (4, 4), true));
 }
 
+/// The bot spends a wall's toughness on the best card it reaches.
+#[test]
+fn the_bot_blights_x() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::blighted_nightmare());
+    ready(&mut g, 0, catalog::wall_of_stone());
+    let [_, baloth] = [catalog::grizzly_bears(), catalog::leatherback_baloth()].map(|d| bury(&mut g, 0, d));
+    g.step = TurnStep::PostCombatMain;
+    let mut bot = HeuristicBot::new();
+    for _ in 0..6 {
+        let Some(action) = bot.next_action(&g, 0) else { break };
+        if matches!(action, GameAction::PassPriority) || g.perform_action(action).is_err() {
+            break;
+        }
+        drain_stack(&mut g);
+    }
+    assert!(on_board(&g, baloth));
+}
+
 /// "One that wasn't chosen during your last combat": two combats back is free again.
 #[test]
 fn modes_rest_for_a_combat() {

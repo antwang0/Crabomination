@@ -769,14 +769,16 @@ fn providence_of_night_copies_hybrids() {
     assert_eq!((named(&g, "Boros Recruit"), named(&g, "Grizzly Bears")), (2, 1));
 }
 
-/// An exhaust ability, twice.
+/// An exhaust ability, twice, and haste for a creature that has one.
 #[test]
 fn sala_repeats_exhausts() {
     let mut g = pod(2);
+    let [captain, bear] = [catalog::stoic_star_captain(), catalog::grizzly_bears()].map(|d| ready(&mut g, 0, d));
     ready(&mut g, 0, catalog::sala_deck_boss());
     let carrier = ready(&mut g, 0, catalog::squadron_carrier());
     assert!(activate(&mut g, carrier, 1, &[]));
     assert_eq!(named(&g, "Starfighter Pilot"), 2);
+    assert_eq!([captain, bear].map(|c| has(&g, c, Keyword::Haste)), [true, false]);
 }
 
 /// Two green pips, two more Oracles, one big turn.
