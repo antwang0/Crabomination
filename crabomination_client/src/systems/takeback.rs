@@ -195,7 +195,7 @@ pub struct UndoButton;
 #[derive(Component)]
 pub struct UndoButtonLabel;
 
-/// The line under it naming what Undo takes back.
+/// The words beside it naming what Undo takes back.
 #[derive(Component)]
 pub struct UndoButtonCaption;
 
@@ -246,7 +246,7 @@ fn can_ask(view: &CurrentView, takeback: &Takeback) -> bool {
 }
 
 /// The longest caption under the Undo button, in characters.
-const CAPTION_MAX: usize = 24;
+const CAPTION_MAX: usize = 26;
 
 /// The Undo button reads what it would take back, and greys out with
 /// nothing to, with the setting off, or while a request waits.
@@ -324,9 +324,9 @@ pub fn sync_undo_history(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                // Beside the action column, level with Undo.
-                left: Val::Px(190.0),
-                top: Val::Px(300.0),
+                // Beside the button.
+                right: Val::Px(crate::systems::game_ui::COLUMN_WIDTH + 18.0),
+                bottom: Val::Px(10.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(4.0),
                 padding: UiRect::all(Val::Px(10.0)),

@@ -129,8 +129,8 @@ pub fn sync_life_graph(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                right: Val::Px(16.0),
-                bottom: Val::Px(120.0),
+                left: Val::Px(10.0),
+                top: Val::Px(crate::systems::game_ui::UNDER_TURN_PANEL),
                 padding: UiRect::all(Val::Px(8.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(6.0),

@@ -97,7 +97,7 @@ use systems::game_ui::{
     animate_phase_banner, trigger_phase_banner, PhaseBannerTracker,
     record_life_history, sync_life_graph, toggle_life_graph, LifeHistory,
     update_combat_preview_panel,
-    fit_player_hud_width, position_left_column_below_hud, position_log_below_opponents,
+    fit_log_height, position_log_below_opponents,
     draw_log, draw_log_bar, press_log_buttons, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
     update_hint, update_pass_button, update_phase_chart, update_player_chip_target_outline,
     update_player_stats_chips, update_stack_panel,
@@ -468,7 +468,6 @@ fn main() {
                 .after(crate::net_plugin::poll_net),
         )
         // The stack panel sits beside the 3-D stack lane.
-        .add_systems(Update, crate::systems::game_ui::place_stack_panel.run_if(in_state(AppState::InGame)))
         // Mana symbols in UI text, in every state (the draft shows costs too).
         // After `Update`, whose systems despawn the nodes it rebuilds (a
         // tooltip closing), and before the UI lays the new rows out.
@@ -747,12 +746,7 @@ fn main() {
                 update_mana_pips,
                 update_opponent_stats_rows,
                 update_opponent_panel_tint,
-                (
-                    position_log_below_opponents,
-                    position_left_column_below_hud,
-                    crate::systems::game_ui::toggle_game_log,
-                ),
-                fit_player_hud_width,
+                (position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
                 update_hint,
                 update_phase_chart,
                 (press_log_buttons, draw_log_bar, draw_log).chain(),

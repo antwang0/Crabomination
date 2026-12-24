@@ -529,11 +529,13 @@ pub fn toggle_shortcut_help(
     ui_fonts: Res<UiFonts>,
     esc: Res<crate::systems::esc::EscFocus>,
     replay: Option<Res<crate::replay::Replay>>,
+    button: Query<&Interaction, (Changed<Interaction>, With<crate::systems::game_ui::HelpButton>)>,
     existing: Query<Entity, With<ShortcutHelpPanel>>,
 ) {
     let shift = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight);
     let open_key = binds.just_pressed(&keyboard, crate::keybinds::Action::ToggleHelp)
-        || (shift && keyboard.just_pressed(KeyCode::Slash));
+        || (shift && keyboard.just_pressed(KeyCode::Slash))
+        || button.iter().any(|i| *i == Interaction::Pressed);
 
     if let Ok(panel) = existing.single() {
         // F1 / `?` close it without consulting `EscFocus`, so the toggle

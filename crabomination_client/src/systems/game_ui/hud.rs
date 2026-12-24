@@ -3,6 +3,7 @@
 //! current.
 
 use super::*;
+use crate::systems::hover_tip::HoverTip;
 
 // ── Marker components ─────────────────────────────────────────────────────────
 
@@ -84,14 +85,10 @@ pub struct PassPriorityButton;
 #[derive(Component)]
 pub struct PassButtonUrgent;
 
+/// Only there during the viewer's `DeclareAttackers` step, when at least one
+/// creature is able to attack.
 #[derive(Component)]
 pub struct AttackAllButton;
-
-/// Container for the Attack All button — toggled visible only during
-/// the viewer's `DeclareAttackers` step when at least one creature is
-/// eligible to attack.
-#[derive(Component)]
-pub struct AttackAllPanel;
 
 /// Marker on the Text inside [`AttackAllButton`] so the label can be
 /// swapped between "Attack All (A)" (empty plan → fallback to "attack
@@ -100,22 +97,42 @@ pub struct AttackAllPanel;
 #[derive(Component)]
 pub struct AttackButtonLabel;
 
-/// The viewer's own HUD panel, top-left. (`PlayerHudPanel` is on every
-/// seat's chip row.)
+/// The viewer's own HUD panel, in the control column. (`PlayerHudPanel` is on
+/// every seat's chip row.)
 #[derive(Component)]
 pub struct ViewerHudPanel;
 
-/// The left control column: phase chart, action buttons, prompt line.
+/// The column at the bottom right: the prompt, the viewer's panel, the turn
+/// buttons or what someone watching has in their place.
 #[derive(Component)]
-pub struct LeftControlColumn;
+pub struct ControlColumn;
 
-/// The viewer's HUD panel's wrapping row of stat chips and mana pips, which
-/// `fit_player_hud_width` caps.
+/// Its width, UI px.
+pub const COLUMN_WIDTH: f32 = 240.0;
+/// How much of the window's height the table leaves it from below, UI px: a
+/// prompt of four lines, a panel with two rows of chips, the buttons, and
+/// Chat and React online. With a stack over them it takes the log's place.
+pub const COLUMN_ROOM: f32 = 380.0;
+/// The game log's least and greatest height, UI px.
+pub const LOG_HEIGHT: (f32, f32) = (80.0, 420.0);
+
+/// Where something under the turn line's panel starts, UI px from the top.
+pub const UNDER_TURN_PANEL: f32 = 84.0;
+
+/// The top row of the viewer's panel: who they are, and their life.
 #[derive(Component)]
-pub struct ViewerChipRows;
+pub struct ViewerNameRow;
 
-/// Clickable "player avatar" — the per-seat HUD chip-row (viewer's
-/// bottom-left panel, opponents' rows in the top-right strip). Holding
+/// "?" beside the turn line: the shortcut sheet.
+#[derive(Component)]
+pub struct HelpButton;
+
+/// "Menu" beside it: what Esc opens.
+#[derive(Component)]
+pub struct MenuButton;
+
+/// Clickable "player avatar" — the per-seat HUD chip-row (the viewer's panel
+/// by the hand, opponents' rows in the top-right strip). Holding
 /// this component + a `Button` makes the whole row act as the player's
 /// targeting hit-region.
 #[derive(Component, Clone, Copy)]
@@ -136,16 +153,22 @@ pub struct ActionColumn;
 
 /// Hide the in-turn actions from someone with no priority left to pass, out
 /// of a pod that goes on, and from someone watching, who never had any.
-pub fn hide_actions_when_out(view: Res<CurrentView>, mut q: Query<&mut Node, With<ActionColumn>>) {
+/// The panel over them goes with a seat to be the viewer's.
+pub fn hide_actions_when_out(
+    view: Res<CurrentView>,
+    mut actions: Query<&mut Node, With<ActionColumn>>,
+    mut panel: Query<&mut Node, (With<ViewerHudPanel>, Without<ActionColumn>)>,
+) {
     let out = view.0.as_ref().is_some_and(|cv| {
         crate::systems::watching::is_watching(cv)
             || cv.players.iter().any(|p| p.seat == cv.your_seat && p.eliminated)
     });
-    let want = if out { Display::None } else { Display::Flex };
-    for mut node in &mut q {
-        if node.display != want {
-            node.display = want;
-        }
+    let seated = view.0.as_ref().is_some_and(|cv| cv.players.iter().any(|p| p.seat == cv.your_seat));
+    for mut node in &mut actions {
+        crate::ui_kit::show(&mut node, !out);
+    }
+    for mut node in &mut panel {
+        crate::ui_kit::show(&mut node, seated);
     }
 }
 
@@ -255,170 +278,73 @@ pub struct ButtonState {
 
 // ── HUD setup ─────────────────────────────────────────────────────────────────
 
+/// A button of the control column, its caption in the middle.
+pub(crate) fn action_node(height: f32) -> Node {
+    Node {
+        height: Val::Px(height),
+        flex_shrink: 0.0,
+        padding: UiRect::axes(Val::Px(7.0), Val::ZERO),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+        ..default()
+    }
+}
+
+/// A small button beside the turn line.
+fn corner_button(p: &mut ChildSpawnerCommands, font: TextFont, sign: &str, marker: impl Bundle, tip: String) {
+    let bg = theme::BUTTON_NEUTRAL_BG;
+    let node = Node { min_width: Val::Px(24.0), padding: UiRect::horizontal(Val::Px(7.0)), ..action_node(20.0) };
+    p.spawn((node, BackgroundColor(bg), HoverTint::new(bg), Button, marker, HoverTip::new(tip))).with_child((
+        Text::new(sign),
+        font,
+        TextColor(theme::TEXT_PRIMARY),
+        Pickable::IGNORE,
+    ));
+}
+
 pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res<crate::keybinds::Keybinds>) {
     let tf = |size: f32| ui_fonts.tf(size);
     // Button labels name the key each action is on now (`crate::keybinds`).
     let key = |a: crate::keybinds::Action| binds.label(a);
     use crate::keybinds::Action as A;
 
-    // Top-left: turn / step info + player status (stacked).
-    // Player status used to live in a bottom-left panel that covered
-    // the leftmost hand cards; consolidating it up here frees the
-    // bottom of the screen for the hand and the action button strip.
-    //
-    // The outer panel itself is the viewer's clickable
-    // [`PlayerHudPanel`] hit-region (Arena / MTGO convention — the
-    // player avatar/portrait is the target). Seat is patched in by
-    // `sync_player_hud_seat` once the first view arrives, since the
-    // viewer seat isn't known at setup time. The border alternates
-    // between transparent and yellow under `update_player_chip_target_outline`.
+    // Top-left: whose turn it is and where in it, the steps as a strip under
+    // it (`phase::spawn_step_strip`). High and flat, over the narrow far end
+    // of the table: the steps as a list down the left edge, with the buttons
+    // under it, cost a pod's cards a fifth of their size
+    // (`card::framing::hud_rects`).
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(10.0),
                 left: Val::Px(10.0),
-                min_width: Val::Px(260.0),
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::all(Val::Px(8.0)),
+                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
                 row_gap: Val::Px(4.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                 ..default()
             },
             BackgroundColor(theme::hud_bg()),
-            BorderColor::all(Color::NONE),
-            Button,
-            PlayerHudPanel { seat: usize::MAX },
-            ViewerHudPanel,
             InGameRoot,
         ))
         .with_children(|p| {
-            p.spawn((
-                Text::new(""),
-                tf(16.0),
-                TextColor(theme::TEXT_PRIMARY),
-                TurnInfoText,
-                Pickable::IGNORE,
-            ));
-            // Stats row: small tinted chips for life / hand / deck / grave
-            // (rebuilt by `update_player_stats_chips`) and a sibling row
-            // of mana pips. Both use the same chip visual vocabulary so
-            // the entire HUD strip reads as one consistent control bar.
-            p.spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    flex_wrap: FlexWrap::Wrap,
-                    row_gap: Val::Px(4.0),
-                    ..default()
-                },
-                ViewerChipRows,
-                Pickable::IGNORE,
-            ))
-            .with_children(|row| {
-                // Wraps at the panel's width (`fit_player_hud_width`).
-                row.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(4.0),
-                        flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(4.0),
-                        ..default()
-                    },
-                    PlayerStatsRow,
+            p.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(4.0), ..default() }).with_children(|line| {
+                line.spawn((
+                    Node { flex_grow: 1.0, margin: UiRect::right(Val::Px(12.0)), ..default() },
+                    Text::new(""),
+                    TextLayout::no_wrap(),
+                    tf(16.0),
+                    TextColor(theme::TEXT_PRIMARY),
+                    TurnInfoText,
                     Pickable::IGNORE,
                 ));
-                row.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(3.0),
-                        ..default()
-                    },
-                    ManaPipRow,
-                    Pickable::IGNORE,
-                ));
+                corner_button(line, tf(12.0), "?", HelpButton, format!("Keys and what the signs mean ({})", key(A::ToggleHelp)));
+                corner_button(line, tf(12.0), "Menu", MenuButton, "Settings, surrender, leave (Esc)".into());
             });
+            super::phase::spawn_step_strip(p, &ui_fonts);
         });
-
-    // Left side: phase chart — pushed down below the (now taller)
-    // turn + player panel. Each row is a Node so we can tint the
-    // current step's background (not just its text). `update_phase_chart`
-    // rewrites the text label with a leading "▶" / "  " marker so the
-    // active step is recognisable in peripheral vision without colour.
-    //
-    // The chart heads the left control column; the action buttons stack
-    // under it (below). Both sit high on the left edge, where the table is
-    // at its narrowest in the view: in the near-left corner the buttons cost
-    // a pod's cards about a sixth of their size (`card::framing::hud_rects`).
-    let left_column = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(110.0),
-                left: Val::Px(10.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
-                align_items: AlignItems::FlexStart,
-                ..default()
-            },
-            LeftControlColumn,
-            InGameRoot,
-        ))
-        .id();
-    commands.entity(left_column).with_children(|col| {
-        col
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(6.0)),
-                    row_gap: Val::Px(2.0),
-                    min_width: Val::Px(118.0),
-                    ..default()
-                },
-                BackgroundColor(theme::hud_bg()),
-            ))
-            .with_children(|p| {
-                for (step, _) in PHASE_CHART_STEPS {
-                    // `Button` so a click can cycle the step's priority stop
-                    // (see `phase_bar::handle_phase_chart_clicks`).
-                    p.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
-                            border_radius: BorderRadius::all(Val::Px(2.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::NONE),
-                        PhaseStepLabel(*step),
-                    ))
-                    .with_children(|row| {
-                        // This step's segment of the progress rail
-                        // (`update_phase_chart`).
-                        row.spawn((
-                            Node {
-                                width: Val::Px(3.0),
-                                align_self: AlignSelf::Stretch,
-                                margin: UiRect::right(Val::Px(4.0)),
-                                border_radius: BorderRadius::all(Val::Px(1.5)),
-                                ..default()
-                            },
-                            BackgroundColor(PHASE_RAIL_AHEAD),
-                            PhaseRail,
-                            Pickable::IGNORE,
-                        ));
-                        row.spawn((
-                            Text::new(format!("   {}", step_short_label(*step))),
-                            tf(12.0),
-                            TextColor(theme::text_muted()),
-                            Pickable::IGNORE,
-                        ));
-                    });
-                }
-            });
-    });
 
     // Top-right: opponent status panel. Background starts neutral and only
     // flips to the red HUD_BG_DANGER variant when the viewer is genuinely
@@ -463,7 +389,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 top: Val::Px(120.0),
                 right: Val::Px(10.0),
                 width: Val::Px(280.0),
-                max_height: Val::Px(420.0),
+                max_height: Val::Px(LOG_HEIGHT.1),
                 padding: UiRect::all(Val::Px(8.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(6.0),
@@ -534,355 +460,208 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
             ));
         });
 
-    // Action buttons, under the phase chart in the left control column.
-    // Only the in-turn actions live here: Export State, Surrender and Leave
-    // are in the Esc menu (`quality::setup_quality_panel`). The bottom
-    // centre stays clear for the hand fan.
-    commands
-        .entity(left_column)
-        .with_children(|wrap| {
-            wrap.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
-                    padding: UiRect::all(Val::Px(6.0)),
-                    align_items: AlignItems::Stretch,
-                    min_width: Val::Px(150.0),
-                    ..default()
-                },
-                BackgroundColor(theme::hud_bg()),
-                ActionColumn,
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Node {
-                        padding: UiRect::all(Val::Px(8.0)),
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_INFO_BG),
-                    Button,
-                    PassPriorityButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new(format!("Pass ({})", key(A::Pass))),
-                        tf(13.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                        PassButtonLabel,
-                    ));
-                });
-
-                // End Turn / Next Turn are both "advance the game" actions
-                // — neither is an affirmative choice, so they share the
-                // neutral-info blue rather than primary-green/accent-purple.
-                // Reserves the strong colours for actual commitments
-                // (Pass-while-spell-on-stack stays primary/urgent).
-                p.spawn((
-                    Node {
-                        padding: UiRect::all(Val::Px(8.0)),
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_INFO_BG),
-                    HoverTint::new(theme::BUTTON_INFO_BG),
-                    Button,
-                    EndTurnButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new(format!("End Turn ({})", key(A::EndTurn))),
-                        tf(13.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                        TurnButtonLabel::EndTurn,
-                    ));
-                });
-
-                p.spawn((
-                    Node {
-                        padding: UiRect::all(Val::Px(8.0)),
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_INFO_BG),
-                    HoverTint::new(theme::BUTTON_INFO_BG),
-                    Button,
-                    NextTurnButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new(format!("Next Turn ({})", key(A::NextTurn))),
-                        tf(13.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                        TurnButtonLabel::NextTurn,
-                    ));
-                });
-
-                // Planechase, while the die may be rolled (`update_roll_button`).
-                p.spawn((
-                    Node {
-                        padding: UiRect::all(Val::Px(8.0)),
-                        display: Display::None,
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_PRIMARY_BG),
-                    HoverTint::new(theme::BUTTON_PRIMARY_BG),
-                    Button,
-                    super::buttons::RollButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((crate::mana_text::mana_text("", 13.0, theme::TEXT_PRIMARY), super::buttons::RollLabel));
-                });
-
-                p.spawn((
-                    Node {
-                        padding: UiRect::all(Val::Px(8.0)),
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                    HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                    Button,
-                    AutoPassButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new(format!("Auto-pass: On ({})", key(A::HoldPriority))),
-                        tf(13.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                        AutoPassButtonLabel,
-                    ));
-                });
-
-                // What the bot would do for you (`systems::hint_button`).
-                crate::systems::hint_button::spawn_hint_button(p, &tf, &key(A::Hint));
-
-                // Take back the latest action (`systems::takeback`); the
-                // caption names it, and both grey out with nothing to.
-                p.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                    HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                    Button,
-                    crate::systems::takeback::UndoButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new(format!("Undo ({})", key(A::TakeBack))),
-                        tf(13.0),
-                        TextColor(theme::text_muted()),
-                        crate::systems::takeback::UndoButtonLabel,
-                    ));
-                    p.spawn((
-                        Text::new("nothing to take back"),
-                        tf(12.0),
-                        TextColor(theme::text_muted()),
-                        crate::systems::takeback::UndoButtonCaption,
-                    ));
-                });
-
-                // Audit-mode buttons. Display::None by default; the
-                // `sync_audit_buttons` system flips them visible
-                // whenever `AuditTarget.0.is_some()`.
-                p.spawn((
-                    Node {
-                        padding: UiRect::all(Val::Px(8.0)),
-                        display: Display::None,
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_PRIMARY_BG),
-                    HoverTint::new(theme::BUTTON_PRIMARY_BG),
-                    Button,
-                    AuditMarkVerifiedButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new("Mark Verified"),
-                        tf(13.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                    ));
-                });
-                p.spawn((
-                    Node {
-                        padding: UiRect::all(Val::Px(8.0)),
-                        display: Display::None,
-                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                        ..default()
-                    },
-                    BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                    HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                    Button,
-                    AuditSkipButton,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Text::new("Skip"),
-                        tf(13.0),
-                        TextColor(theme::TEXT_PRIMARY),
-                    ));
-                });
-            });
-            crate::systems::watching::spawn_watch_panel(wrap, &ui_fonts);
-            crate::replay::spawn_replay_panel(wrap);
-            // The prompt line ("Your priority — respond, or P to pass",
-            // "Choose a target", a trigger to answer) under the buttons it
-            // names, as MTGO and XMage place theirs. It sat bottom-centre,
-            // over the hand it was asking you to play from. Under the
-            // buttons, so a long prompt never moves them.
-            // `card::framing::hud_rects` keeps the table clear of it.
-            wrap.spawn((
-                Node {
-                    width: Val::Px(170.0),
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                    display: Display::None,
-                    border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                    ..default()
-                },
-                BackgroundColor(theme::hud_bg()),
-                HintChip,
-            ))
-            .with_children(|chip| {
-                chip.spawn((Node::default(), crate::mana_text::ManaText::new("", 13.0, theme::ACCENT_GOLD).wrapping(), HintText));
-            });
-        });
-
-    // Bottom-center attack-prompt panel — only visible during the viewer's
-    // own DeclareAttackers step when there's at least one creature able to
-    // attack. `update_attack_all_visibility` flips Display::None / Flex.
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(super::table_awareness::ATTACK_BUTTON_BOTTOM),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                display: Display::None,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::FlexEnd,
-                ..default()
-            },
-            AttackAllPanel,
-            InGameRoot,
-        ))
-        .with_children(|p| {
-            p.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
-                    ..default()
-                },
-                BackgroundColor(theme::BUTTON_DANGER_BG),
-                HoverTint::new(theme::BUTTON_DANGER_BG),
-                Button,
-                AttackAllButton,
-            ))
-            .with_children(|p| {
-                p.spawn((
-                    Text::new(format!("Attack All ({})", key(A::Attack))),
-                    tf(15.0),
-                    TextColor(theme::TEXT_PRIMARY),
-                    AttackButtonLabel,
-                ));
-            });
-        });
-
-    // Stack panel (hidden when the stack is empty; rebuilt on change),
-    // beside the 3-D stack lane (`place_stack_panel`); bottom-centre until
-    // a camera fit has placed the lane. The outer node is transparent — it
-    // just positions its child.
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(140.0),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::FlexEnd,
-                ..default()
-            },
-            InGameRoot,
-            StackPanelAnchor,
-        ))
-        .with_children(|p| {
-            p.spawn((
-                Node {
-                    display: Display::None,
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(10.0)),
-                    row_gap: Val::Px(3.0),
-                    // The width the lane's fit keeps room for; a long
-                    // line wraps.
-                    width: Val::Px(crate::card::framing::STACK_PANEL_WIDTH),
-                    ..default()
-                },
-                BackgroundColor(theme::panel_bg()),
-                StackPanel,
-            ));
-        });
-
-    // Bottom-right: a small, always-present affordance pointing at the
-    // keyboard-shortcut overlay (`toggle_shortcut_help`). Beneath the rest
-    // of the HUD: a duel's stack panel can sit in this corner, and a deep
-    // stack's reaches the hint.
+    // Bottom right, by the hand: what the game asks of you, your own panel,
+    // and the turn buttons. It stands on the window's lower edge, so that the
+    // buttons stay where they are whatever comes and goes over them. Only
+    // the in-turn actions are here: Export State, Surrender and Leave are in
+    // the Esc menu (`quality::setup_quality_panel`).
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(10.0),
-                right: Val::Px(12.0),
+                right: Val::Px(10.0),
+                width: Val::Px(COLUMN_WIDTH),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
+                align_items: AlignItems::Stretch,
                 ..default()
             },
-            Pickable::IGNORE,
-            GlobalZIndex(theme::layer::HUD - 1),
+            ControlColumn,
             InGameRoot,
         ))
-        .with_children(|p| {
-            p.spawn((
-                Text::new("F1 / ?  Shortcuts"),
-                tf(12.0),
-                TextColor(theme::text_muted()),
-                Pickable::IGNORE,
-            ));
-        });
-
-    // Top-center: combat life-swing preview. Outer node is full-width and
-    // just centers the inner box; `update_combat_preview_panel` toggles the
-    // box's `display` and rebuilds its rows (mirrors the stack panel).
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(12.0),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-            InGameRoot,
-        ))
-        .with_children(|wrap| {
-            wrap.spawn((
+        .with_children(|column| {
+            // What is on the stack, while anything is (`update_stack_panel`),
+            // beside the pile of its cards (`framing::StackLane`).
+            column.spawn((
                 Node {
                     display: Display::None,
                     flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                    padding: UiRect::all(Val::Px(8.0)),
+                    row_gap: Val::Px(3.0),
+                    border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                    ..default()
+                },
+                BackgroundColor(theme::panel_bg()),
+                StackPanel,
+            ));
+
+            // How this combat stands to go: who ends on what life, and who
+            // dies (`update_combat_preview_panel`).
+            column.spawn((
+                Node {
+                    display: Display::None,
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
                     row_gap: Val::Px(2.0),
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
-                BackgroundColor(theme::hud_bg()),
+                BackgroundColor(theme::panel_bg()),
                 CombatPreviewPanel,
                 Pickable::IGNORE,
             ));
+
+            // "Your priority — respond, or Space to pass", "Choose a target",
+            // a trigger to answer. A long one grows upwards, over the table.
+            column
+                .spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                        display: Display::None,
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        ..default()
+                    },
+                    BackgroundColor(theme::hud_bg()),
+                    HintChip,
+                ))
+                .with_children(|chip| {
+                    chip.spawn((Node::default(), crate::mana_text::ManaText::new("", 13.0, theme::ACCENT_GOLD).wrapping(), HintText));
+                });
+
+            // The viewer's own panel, which is also where they are clicked as
+            // a target. The seat is patched in by `sync_player_hud_seat` once
+            // the first view arrives; the border says when it is a target
+            // (`update_player_chip_target_outline`).
+            column
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        padding: UiRect::all(Val::Px(6.0)),
+                        row_gap: Val::Px(4.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        ..default()
+                    },
+                    BackgroundColor(theme::hud_bg()),
+                    BorderColor::all(Color::NONE),
+                    Button,
+                    PlayerHudPanel { seat: usize::MAX },
+                    ViewerHudPanel,
+                ))
+                .with_children(|p| {
+                    let row = |gap: f32| Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(gap),
+                        row_gap: Val::Px(4.0),
+                        flex_wrap: FlexWrap::Wrap,
+                        ..default()
+                    };
+                    p.spawn((Node { flex_wrap: FlexWrap::NoWrap, ..row(6.0) }, ViewerNameRow, Pickable::IGNORE));
+                    p.spawn((row(4.0), PlayerStatsRow, Pickable::IGNORE));
+                    p.spawn((row(3.0), ManaPipRow, Pickable::IGNORE));
+                });
+
+            column
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(6.0),
+                        padding: UiRect::all(Val::Px(6.0)),
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                        ..default()
+                    },
+                    BackgroundColor(theme::hud_bg()),
+                    ActionColumn,
+                ))
+                .with_children(|p| {
+                    let caption = |words: String, size: f32| {
+                        (Text::new(words), TextLayout::no_wrap(), tf(size), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)
+                    };
+                    let hidden = Node { display: Display::None, ..action_node(34.0) };
+
+                    // Audit mode (`sync_audit_buttons`).
+                    let (go, plain) = (theme::BUTTON_PRIMARY_BG, theme::BUTTON_NEUTRAL_BG);
+                    p.spawn((hidden.clone(), BackgroundColor(go), HoverTint::new(go), Button, AuditMarkVerifiedButton))
+                        .with_child(caption("Mark Verified".into(), 13.0));
+                    p.spawn((hidden.clone(), BackgroundColor(plain), HoverTint::new(plain), Button, AuditSkipButton))
+                        .with_child(caption("Skip".into(), 13.0));
+
+                    // Planechase, while the die may be rolled (`update_roll_button`).
+                    p.spawn((hidden, BackgroundColor(go), HoverTint::new(go), Button, super::buttons::RollButton))
+                        .with_child((crate::mana_text::mana_text("", 13.0, theme::TEXT_PRIMARY), super::buttons::RollLabel));
+
+                    // While there is an attack to declare
+                    // (`update_attack_all_visibility`).
+                    let attack = theme::BUTTON_DANGER_BG;
+                    p.spawn((
+                        Node { display: Display::None, ..action_node(38.0) },
+                        BackgroundColor(attack),
+                        HoverTint::new(attack),
+                        Button,
+                        AttackAllButton,
+                    ))
+                    .with_child((caption(format!("Attack All ({})", key(A::Attack)), 16.0), AttackButtonLabel));
+
+                    // The one button for whatever the game waits for: pass,
+                    // resolve, no blocks (`update_pass_button`).
+                    p.spawn((action_node(42.0), BackgroundColor(theme::BUTTON_INFO_BG), Button, PassPriorityButton))
+                        .with_child((caption(format!("Pass ({})", key(A::Pass)), 17.0), PassButtonLabel));
+
+                    // Both pass many times over, and so are smaller and look
+                    // different from the one that passes once.
+                    let row = Node { column_gap: Val::Px(6.0), ..default() };
+                    let half = |height: f32| Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..action_node(height) };
+                    p.spawn(row.clone()).with_children(|r| {
+                        r.spawn((
+                            half(30.0),
+                            BackgroundColor(plain),
+                            HoverTint::new(plain),
+                            Button,
+                            EndTurnButton,
+                            HoverTip::new("Pass the rest of this turn. Stops when an opponent casts a spell"),
+                        ))
+                        .with_child((caption(format!("End Turn ({})", key(A::EndTurn)), 13.0), TurnButtonLabel::EndTurn));
+                        r.spawn((
+                            half(30.0),
+                            BackgroundColor(plain),
+                            HoverTint::new(plain),
+                            Button,
+                            NextTurnButton,
+                            HoverTip::new("Pass until your next main phase, spells and all. Stops only when you can block"),
+                        ))
+                        .with_child((caption(format!("Next Turn ({})", key(A::NextTurn)), 13.0), TurnButtonLabel::NextTurn));
+                    });
+                    p.spawn(row).with_children(|r| {
+                        r.spawn((
+                            Node { flex_grow: 1.0, ..action_node(26.0) },
+                            BackgroundColor(plain),
+                            HoverTint::new(plain),
+                            Button,
+                            AutoPassButton,
+                            HoverTip::new("On: the game passes for you where you have nothing to do. Off: it waits for you at every step"),
+                        ))
+                        .with_child((caption(format!("Auto-pass: On ({})", key(A::HoldPriority)), 12.0), AutoPassButtonLabel));
+                        // What the bot would do for you (`systems::hint_button`).
+                        crate::systems::hint_button::spawn_hint_button(r, action_node(26.0), &tf, &key(A::Hint));
+                    });
+
+                    // Take back the latest action (`systems::takeback`); the
+                    // caption names it, and both grey out with nothing to.
+                    p.spawn((
+                        Node { justify_content: JustifyContent::FlexStart, column_gap: Val::Px(6.0), overflow: Overflow::clip(), ..action_node(26.0) },
+                        BackgroundColor(plain),
+                        HoverTint::new(plain),
+                        Button,
+                        crate::systems::takeback::UndoButton,
+                    ))
+                    .with_children(|p| {
+                        p.spawn((caption(format!("Undo ({})", key(A::TakeBack)), 12.0), crate::systems::takeback::UndoButtonLabel));
+                        p.spawn((caption(String::new(), 12.0), crate::systems::takeback::UndoButtonCaption));
+                    });
+                });
+            crate::systems::watching::spawn_watch_panel(column, &ui_fonts);
+            crate::replay::spawn_replay_panel(column);
         });
 }
 
@@ -911,76 +690,29 @@ pub fn update_turn_text(
         } else {
             format!("{}'s turn", player_name(cv, cv.active_player))
         };
-        format!("Turn {} · {} · {whose}", cv.turn, step_name(cv.step))
+        // CR 500.7: a combat or an end step again, so that the turn's going
+        // round once more reads.
+        let again = if cv.extra_phase { " (extra)" } else { "" };
+        format!("Turn {} · {}{again} · {whose}", cv.turn, step_name(cv.step))
     };
 }
 
-/// Keep the left control column just below the viewer's HUD panel, whose
-/// chips wrap to a second or third line in a narrow window or a large UI:
-/// at a fixed `top` the panel covered the phase chart's first rows.
-pub fn position_left_column_below_hud(
-    hud_q: Query<&bevy::ui::ComputedNode, With<ViewerHudPanel>>,
-    mut column_q: Query<&mut Node, With<LeftControlColumn>>,
-) {
-    let Ok(hud) = hud_q.single() else { return };
-    let Ok(mut column) = column_q.single_mut() else { return };
-    let hud_h = hud.size().y * hud.inverse_scale_factor();
-    if hud_h <= 0.0 {
-        return;
-    }
-    // The panel sits at top:10; leave 10 px under it (110 for a one-row panel).
-    let target = Val::Px((10.0 + hud_h + 10.0).max(110.0).round());
-    if column.top != target {
-        column.top = target;
-    }
-}
-
-/// Wrap the viewer's HUD chips at the width the camera fit reserves for the
-/// panel (`framing::player_panel_width`), or sooner when a pod's opponent
-/// panel is wider than the fit assumes, so they never run under the
-/// opponent panel — at 1280x720 they covered its life and hand counts.
-///
-/// The cap goes on the chip row, not the panel: an absolute panel with a
-/// `max_width` wrapped its row but sized its own height for one line, so
-/// the second hung below it.
-#[allow(clippy::type_complexity)]
-pub fn fit_player_hud_width(
+/// End the game log where the control column begins, and leave it out while
+/// that has a whole stack to show and a prompt under it in a small window.
+pub fn fit_log_height(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    opponents_q: Query<&bevy::ui::ComputedNode, With<OpponentStatusPanel>>,
-    mut rows_q: Query<&mut Node, (With<ViewerChipRows>, Without<PlayerStatsRow>)>,
-    mut stats_q: Query<(&mut Node, Option<&Children>), (With<PlayerStatsRow>, Without<ViewerChipRows>)>,
-    pips_q: Query<&bevy::ui::ComputedNode, With<ManaPipRow>>,
-    sizes: Query<&bevy::ui::ComputedNode>,
     ui_scale: Res<UiScale>,
+    column: Query<&bevy::ui::ComputedNode, With<ControlColumn>>,
+    mut log_q: Query<(&mut Node, &mut Visibility), With<GameLogOuterPanel>>,
 ) {
-    let Ok(window) = windows.single() else { return };
-    let Ok(mut rows) = rows_q.single_mut() else { return };
-    let Ok((mut stats, chips)) = stats_q.single_mut() else { return };
-    // In UI px, which `UiScale` multiplies, as the panels are laid out.
-    let w = window.width() / ui_scale.0;
-    let ui_px = |n: &bevy::ui::ComputedNode| n.size().x * n.inverse_scale_factor();
-    // Both panels sit 10 px in from their edges; keep 10 px between them.
-    let beside_opponents = opponents_q.single().map_or(f32::INFINITY, |p| w - 30.0 - ui_px(p));
-    let panel = (crate::card::framing::player_panel_width(w) - 10.0).min(beside_opponents);
-    // Less the panel's padding (8 px) and border (2 px) either side.
-    let max = (panel.max(260.0) - 20.0).round();
-    if rows.max_width != Val::Px(max) {
-        rows.max_width = Val::Px(max);
+    let (Ok(window), Ok(column)) = (windows.single(), column.single()) else { return };
+    let Ok((mut log, mut seen)) = log_q.single_mut() else { return };
+    let Val::Px(top) = log.top else { return };
+    let column = (column.size().y * column.inverse_scale_factor() + 18.0).max(COLUMN_ROOM);
+    let room = window.height() / ui_scale.0 - column - top;
+    let height = Val::Px(room.clamp(LOG_HEIGHT.0, LOG_HEIGHT.1).round());
+    if log.max_height != height {
+        log.max_height = height;
     }
-    // Wrap only when the chips don't fit. A row that fits to within a
-    // rounding error could still wrap its last chip — at 80 % "→ your
-    // priority" dropped to a second line, and hung below the panel, which
-    // had sized itself for one.
-    let chips: Vec<f32> =
-        chips.into_iter().flat_map(|c| c.iter()).filter_map(|c| sizes.get(c).ok().map(ui_px)).collect();
-    let pips = pips_q.single().map_or(0.0, ui_px);
-    // The rows' gaps: 4 px between chips, 6 px before the mana pips.
-    let content = chips.iter().sum::<f32>() + 4.0 * chips.len().saturating_sub(1) as f32 + 6.0 + pips;
-    let wrap = if content > max { FlexWrap::Wrap } else { FlexWrap::NoWrap };
-    if stats.flex_wrap != wrap {
-        stats.flex_wrap = wrap;
-    }
-    if rows.flex_wrap != wrap {
-        rows.flex_wrap = wrap;
-    }
+    seen.set_if_neq(if room < LOG_HEIGHT.0 { Visibility::Hidden } else { Visibility::Inherited });
 }

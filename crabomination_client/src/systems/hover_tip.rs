@@ -109,14 +109,20 @@ pub fn show_hover_tips(
     let scale = node.inverse_scale_factor();
     let rect = Rect::from_center_size(at.translation * scale, node.size() * scale);
     let screen_w = window.physical_width() as f32 * scale;
+    let screen_h = window.physical_height() as f32 * scale;
     let mut popup = Node {
         position_type: PositionType::Absolute,
-        top: Val::Px(rect.max.y + 4.0),
         max_width: Val::Px(320.0),
         padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
         border_radius: BorderRadius::all(Val::Px(4.0)),
         ..default()
     };
+    // Under it, or over one near the lower edge.
+    if rect.max.y > screen_h - 90.0 {
+        popup.bottom = Val::Px(screen_h - rect.min.y + 4.0);
+    } else {
+        popup.top = Val::Px(rect.max.y + 4.0);
+    }
     if rect.center().x > screen_w / 2.0 {
         popup.right = Val::Px((screen_w - rect.max.x).max(0.0));
     } else {

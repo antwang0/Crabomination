@@ -41,7 +41,7 @@ impl Plugin for TableAwarenessPlugin {
                 (
                     handle_opponent_zone_chips,
                     update_attack_summary_panel,
-                    place_attack_panels_above_hand,
+                    place_attack_summary_above_hand,
                     sync_attack_target_labels,
                 )
                     .run_if(in_state(AppState::InGame)),
@@ -591,16 +591,15 @@ pub struct AttackSummaryPanel;
 #[derive(Component)]
 pub struct AttackSummaryRows;
 
-/// Bottom-centre panel just above the Attack All / Confirm Attack button
-/// (`ATTACK_BUTTON_BOTTOM`, lifted clear of the hand by
-/// [`place_attack_panels_above_hand`]). Hidden until the plan has an
+/// Bottom-centre panel over the hand
+/// ([`place_attack_summary_above_hand`]). Hidden until the plan has an
 /// attacker.
 pub fn setup_attack_summary_panel(mut commands: Commands) {
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(ATTACK_BUTTON_BOTTOM + SUMMARY_ABOVE_BUTTON),
+                bottom: Val::Px(SUMMARY_BOTTOM),
                 left: Val::Px(0.0),
                 right: Val::Px(0.0),
                 justify_content: JustifyContent::Center,
@@ -689,38 +688,34 @@ pub fn update_attack_summary_panel(
     });
 }
 
-/// The Attack All / Confirm Attack button's `bottom` with no hand to clear.
-pub const ATTACK_BUTTON_BOTTOM: f32 = 140.0;
-/// The attack summary sits this far above the button's bottom edge.
-const SUMMARY_ABOVE_BUTTON: f32 = 46.0;
-/// Gap between the hand's top edge and the attack button.
+/// The attack summary's `bottom` with no hand to clear.
+const SUMMARY_BOTTOM: f32 = 140.0;
+/// Gap between the hand's top edge and the attack summary.
 const ABOVE_HAND_GAP: f32 = 10.0;
 
-/// The attack button's `bottom` (UI px) that clears a hand whose highest
+/// The attack summary's `bottom` (UI px) that clears a hand whose highest
 /// resting point is at `hand_top` (UI px from the top of a `window_h`-tall
-/// window): never lower than [`ATTACK_BUTTON_BOTTOM`], never past the
-/// middle of the window.
-fn attack_button_bottom(hand_top: Option<f32>, window_h: f32) -> f32 {
+/// window): never lower than [`SUMMARY_BOTTOM`], never past the middle of the
+/// window.
+fn summary_bottom(hand_top: Option<f32>, window_h: f32) -> f32 {
     let above_hand = hand_top.map_or(0.0, |top| window_h - top + ABOVE_HAND_GAP);
-    above_hand.max(ATTACK_BUTTON_BOTTOM).min((window_h * 0.5).max(ATTACK_BUTTON_BOTTOM))
+    above_hand.max(SUMMARY_BOTTOM).min((window_h * 0.5).max(SUMMARY_BOTTOM))
 }
 
-/// Keep the Attack button and the "Attacking: …" summary above the hand.
-/// Both sat at a fixed `bottom` (140 / 186 px), which is above the hand at
-/// 1280x720 but inside it at 1920x1080, where the summary's seat-coloured
-/// text ran over the card art. The hand's top is measured from the cards'
-/// resting poses — a hovered card is lifted and is left out, so pointing
-/// at the hand doesn't move the button.
+/// Keep the "Attacking: …" summary above the hand. It sat at a fixed `bottom`,
+/// which is above the hand at 1280x720 but inside it at 1920x1080, where its
+/// seat-coloured text ran over the card art. The hand's top is measured from
+/// the cards' resting poses — a hovered card is lifted and is left out, so
+/// pointing at the hand doesn't move the panel.
 #[allow(clippy::type_complexity)]
-pub fn place_attack_panels_above_hand(
+pub fn place_attack_summary_above_hand(
     hand: Query<(&GlobalTransform, Has<crate::card::CardHovered>), (With<crate::card::HandCard>, Without<crate::card::StackCard>)>,
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
     ui_scale: Res<UiScale>,
-    mut button: Query<&mut Node, (With<super::AttackAllPanel>, Without<AttackSummaryPanel>)>,
-    mut summary: Query<&mut Node, (With<AttackSummaryPanel>, Without<super::AttackAllPanel>)>,
+    mut summary: Query<&mut Node, With<AttackSummaryPanel>>,
 ) {
-    let (Ok(mut button), Ok(mut summary)) = (button.single_mut(), summary.single_mut()) else { return };
-    if button.display == Display::None && summary.display == Display::None {
+    let Ok(mut summary) = summary.single_mut() else { return };
+    if summary.display == Display::None {
         return;
     }
     let Ok((camera, cam_xform)) = camera_q.single() else { return };
@@ -734,13 +729,11 @@ pub fn place_attack_panels_above_hand(
         .filter_map(|world| theme::project_to_ui(camera, cam_xform, &ui_scale, world))
         .map(|v| v.y)
         .reduce(f32::min);
-    // Whole pixels, so a card settling doesn't relay the panels out every
+    // Whole pixels, so a card settling doesn't relay the panel out every
     // frame for a sub-pixel move.
-    let bottom = attack_button_bottom(hand_top, window_h).round();
-    for (node, want) in [(&mut button, bottom), (&mut summary, bottom + SUMMARY_ABOVE_BUTTON)] {
-        if node.bottom != Val::Px(want) {
-            node.bottom = Val::Px(want);
-        }
+    let bottom = Val::Px(summary_bottom(hand_top, window_h).round());
+    if summary.bottom != bottom {
+        summary.bottom = bottom;
     }
 }
 
@@ -864,10 +857,10 @@ mod tests {
     /// below a short one (or none), and never climbs past mid-window.
     #[test]
     fn the_attack_button_clears_the_hand() {
-        assert_eq!(attack_button_bottom(None, 1080.0), ATTACK_BUTTON_BOTTOM);
-        assert_eq!(attack_button_bottom(Some(1000.0), 1080.0), ATTACK_BUTTON_BOTTOM, "a low hand");
-        assert_eq!(attack_button_bottom(Some(820.0), 1080.0), 1080.0 - 820.0 + ABOVE_HAND_GAP);
-        assert_eq!(attack_button_bottom(Some(100.0), 1080.0), 540.0, "capped at mid-window");
+        assert_eq!(summary_bottom(None, 1080.0), SUMMARY_BOTTOM);
+        assert_eq!(summary_bottom(Some(1000.0), 1080.0), SUMMARY_BOTTOM, "a low hand");
+        assert_eq!(summary_bottom(Some(820.0), 1080.0), 1080.0 - 820.0 + ABOVE_HAND_GAP);
+        assert_eq!(summary_bottom(Some(100.0), 1080.0), 540.0, "capped at mid-window");
     }
 
     /// Free-for-all seats get no team label; in a team format teammates

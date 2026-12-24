@@ -145,7 +145,7 @@ pub const FIXED: &[(Section, &str, &str)] = &[
     (Section::General, "Ctrl (hold)", "Zoom camera to hovered card"),
     (Section::General, "Alt (hold)", "Centered card · counters & P/T"),
     (Section::General, "1 – 6", "Camera on a seat (again: back home)"),
-    (Section::General, "Click phase chart", "Cycle stop / skip for that step"),
+    (Section::General, "Click a step", "Cycle stop / skip for that step"),
     (Section::Cards, "Click · Enter", "Play / cast / select target"),
     (Section::Cards, "Tab · arrows · WASD", "Move selection (Shift+Tab back)"),
     (Section::Cards, "Right-click", "Cancel · quick-play the card's hint"),

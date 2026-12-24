@@ -392,11 +392,14 @@ pub fn close_settings_on_esc(
 /// half-finished cast instead of backing out of it — "Esc doesn't
 /// cancel". Asking whether *anything* claimed the press cannot forget a
 /// surface, because it no longer needs to know about any of them.
+///
+/// "Menu" beside the turn line opens it too.
 pub fn open_settings_on_esc(
     esc: Res<crate::systems::esc::EscFocus>,
+    button: Query<&Interaction, (Changed<Interaction>, With<crate::systems::game_ui::MenuButton>)>,
     mut settings: ResMut<SettingsOpen>,
 ) {
-    if esc.unclaimed() {
+    if esc.unclaimed() || button.iter().any(|i| *i == Interaction::Pressed) {
         settings.0 = true;
     }
 }
