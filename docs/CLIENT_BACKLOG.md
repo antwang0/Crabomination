@@ -44,6 +44,8 @@ residual; bodies are otherwise verbatim.
 
 - `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
 - The UI font draws Q almost like O: "Hint (Q)" reads as "Hint (O)", which is the game log's key.
+- winit 0.30.13 panics now and then when the mouse is unplugged on Wayland ("failed to get pointer data", a pointer event
+  after the release; once in ~100 unplugs in a nested KWin, 2026-12-24, with and without `deck_drop::wayland`).
 - Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.

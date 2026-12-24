@@ -193,6 +193,7 @@ fn text_of(bytes: &[u8]) -> Option<String> {
 
 /// Whether `text` is a decklist at all, and not some other file: it has cards
 /// in it, and not one in a page of prose.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn looks_like_a_list(text: &str) -> bool {
     let list = crabomination::decklist::parse_decklist(text);
     let mut known: Vec<_> = [&list.main, &list.commanders, &list.sideboard, &list.attractions]
