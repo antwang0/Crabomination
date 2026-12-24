@@ -6,6 +6,7 @@
 #   `-cr2` (the six rules that passed on the scored bot, x67b; two of them repeat a `-pf` fix), `-cr3` (short of lands, scry digs for one).
 # Each is priced first by itself on today's client at the 600 recorded games' decisions (corpus_regret --a P+piece --b P): it joins
 #   if its mean gain a changed answer is not below 0. Under 10 changed answers it joins as it is.
+#   `-cr2` is priced on two samples (land drops, one in 2; all plays, one in 12): their sums are weighted by those rates.
 # Left out from the start: `-pm3`, `-wp` (priced at nothing or less, x69b), `-cf3` (3 of 601 decisions), `-cf2`, `-lp` (a `-pf` fix does
 #   the same), `-rk`, `-rt`, `-lh8` (they move every decision and cost time: x69b's screens).
 # FRA sealed, client nets, paired, pinned search. Twelve cells of 10 games x 12 decks (1,440 games), none played before:

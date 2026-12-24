@@ -56,7 +56,7 @@ alone, and the set failed its first gate with it.
 **The second round, built 2026-12-23, off** (ML_NOTES x67b): 7 and 17-20 as rules both bots use, with 30 (`-cr2`), and 8 for the
 search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`). The six rules together **passed** their gate on the scored bot
 (x67b: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them: x68b was registered on the bot before the merge
-and never played, so its bundle is to be registered again on the app's bot, less what `-pf` already does.
+and never played. **x74b** takes its place, on the app's bot of today: `-rw5`, `-rx`, `-cr2` and `-cr3`, each priced on that bot first.
 
 **The third round, built 2026-12-23, off** (ML_NOTES x69b): from group B, 27 (`-rw5`) and 28 (`-rk-rt`: playouts that hold cards for the
 other player's turn, so holding is priced by what it is for); from group C, 32 (`-rk`) and 34 (`-lh8`); and two small ones the findings
@@ -111,7 +111,7 @@ Rules the bot falls back on:
 27. Search replies to the opponent's spells. The client made about five replies on the opponent's turn in 600 games and never
     considers one by search. The last try (`-mic..-ia`) read 50.43 against a bar of 50.5, on older nets; FRA cells 51.5 / 49.7.
     **Built, off** (`-rw5`): at the 252 of 4,031 recorded reply windows where it changes the answer it gains 3.8 +- 1.9 points, about 0.8
-    a game (ML_NOTES x69b). It plays its games with the second round (x68b).
+    a game (ML_NOTES x69b). It plays its games with the other leftovers (x74b).
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
     for one instant at a time. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves. Waits for its games (x69b).
 29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:
@@ -133,7 +133,7 @@ Rules the bot falls back on:
     exactly, and it gated flat (49.3 / 50.8). Only a bias that differs by position could still matter (C34, D39).
 35a. The playouts never cast a trick that does more than +X/+X (Tethermage's Advantage, Academic Ascent, Charge the Sanctum; in 134 of
     the 200 recorded decks), so the search values attacks and blocks as if nobody had one. Found by a puzzle. **Built, off** (`-rx`):
-    +5.2 +- 3.3 points a changed answer at 926 recorded spots, some 0.4 a game, so it is in x68b's bundle (ML_NOTES x72b).
+    +5.2 +- 3.3 points a changed answer at 926 recorded spots, some 0.4 a game, so it is up for x74b's bundle (ML_NOTES x72b).
 36. A cheaper attack picker that gives the same answer: attacks are 40-53 % of the rollouts' work. Low: cheaper picks deep in a rollout
     were gated and lost (x53, 48.2 and 49.1), and twice the rollouts is worth only about 0.6 points (33).
 
