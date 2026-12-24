@@ -12210,7 +12210,7 @@ plays `modern_decks`'s bundle (`-pf-wl-anm5-ar`), which gained more; the `b` run
 merged build: seven games to the end and four more until the check was stopped, no action different, and all 759 searches with the same
 estimates. `--bench` counts 499,324 (fixed) and 752,298 (cube) decisions in both, and 24 four-player pods end alike.
 
-## x63b: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot, gate RUNNING (2026-12-23)
+## x63b: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot FAILED (2026-12-24)
 
 Both come out of the 2026-12-22 corpus (`corpora/fra-sealed-2026-12-22`, 600 games by the client's pilot).
 
@@ -12251,10 +12251,15 @@ spells +0.021. The client wins less with black and green creature decks than the
 under `fra-fixes` (117 pools x 4 games), whose value they give up. Half of them change about 7 cards for a quarter of that loss
 in value, with the client's predicted gain +2.9 points (bootstrap sd 1.2) against +4.5 (sd 2.7) at full strength. Half it is.
 
-*Gate, pre-registered (`.ladder/x63/run.sh`), running:* production builder with the new value against itself with the compiled
+*Gate, pre-registered (`.ladder/x63/run.sh`):* production builder with the new value against itself with the compiled
 one, the client's pilot in both seats, 2 games a pool, seed 7211. Look at 600 pools: under 50.5 stops it. Pass at 1,250 pools:
 pool-level 95 % lower bound above 50. `nets/deck-value-fra.json` is unchanged until then, and a swap is the user's call: it moves
 every FRA sealed opponent and is expected to cost the scored pilot.
+
+**FAILED at the first look: 47.25 % over every pool, 95 % 44.94-49.56** (600 pools, 87 built alike; 46.78 % on the 513 others: 84 won
+twice, 117 lost twice, 312 split). The whole interval is under 50, so the refitted decks are worse, some 3 points, where the fit forecast
++2.9. The lower held-out log-loss described the 200 decks as they were built and played; it did not tell the builder what to change. The
+compiled value stays. Both seats played the client's pilot of before the merge (no `-xs-pf-wl-anm5-ar`), so today's pilot was not asked.
 
 *Tools:* `fra_card_eval --pilot mcts-net67-menu-...+evid`, `--ab --skip-same --rows FILE --decks FILE`, `--deck-rr`;
 `bot_puzzles` takes `+evid`.
@@ -12498,7 +12503,7 @@ from 0.2 to 0.8, where games are decided, cutting it would change it by a fifth 
 Not worth a rule: over the 600 recorded games a seat was dead to the unblocked attackers after blocks 561 times (`corpus_regret --dying`),
 434 of them with no move but to pass, and in the other 127 no move raised the 64 playouts by more than 0.03.
 
-## x73b: no landcycling away a card the lands pay for, `play_fixes::KEEP_CYCLER`; built, off, gate REGISTERED (2026-12-24)
+## x73b: no landcycling away a card the lands pay for, `play_fixes::KEEP_CYCLER`; gate PASSED as no loss, ON for the client and the lobby (2026-12-24)
 
 No training. `docs/AI_IMPROVEMENTS.md` row 52: in 600 recorded games the client landcycled a card it could cast that turn, or the next with
 the land already in its hand, 32 times (Vinelasher Adept 16 of them), and what it could have done instead won +10 +- 6 points more. The rule
@@ -12522,6 +12527,14 @@ could be reached, and today's client makes 5 of them. At one in three of all dec
 | all 65 | +1.4 +- 2.3 |
 
 That is a changed answer about once in six games for a seat, some +0.2 +- 0.4 points of win chance a game.
+
+**The match: 50.42 +- 1.61 % over 719 games** (six cells: 50.0 52.5 50.0 53.3 47.5 49.2; 19 pairs won both ways, 16 lost both ways, 324
+split). Over the 49.5 it needed, no cell under 47: PROPOSE. It says "no loss" and no more; 9 pairs in 10 split, as the switch rarely
+does anything.
+
+**On since 2026-12-24, the user's call**: the bit is in `play_fixes::ADOPTED`, so `-pf` means nineteen fixes from here on (`-pf262143` is the
+eighteen of before, and what `-pf` means in x73b's and x74b's binary). It also reaches SOS, where no card landcycles, and cube and Modern
+duels, which were not gated. The two puzzles a landcycle solves still offer it (a colour is missing; pinned in the switch's test).
 ## The deck value in the deck builder: good for order, too sure of itself (2026-12-23)
 
 The client's deck builder uses the sealed decks' value net
@@ -12633,3 +12646,17 @@ with no group of three cells under 46.0. As with x66b the question is "no loss":
 
 A piece joins if its mean gain a changed answer at the recorded decisions, asked of today's client, is not below 0 (under 10 changed
 answers: joins as it is). Candidates: `-rw5` (replies), `-rx` (tricks in the playouts), `-cr2` (the six rules of x67b), `-cr3` (dig for a land).
+
+**The pieces priced on today's client** (`corpus_regret`, the 600 recorded games, before any game of the match): all four join, so the bundle is
+`-rw5-rx-cr2-cr3` (`.ladder/x74b/pieces`).
+
+| piece | asked | changed | points a changed answer | a game a seat |
+|---|---|---|---|---|
+| `-rx` | 833 attacks and blocks holding one of the three tricks, all | 98 | +7.9 +- 2.6 | +0.65 +- 0.2 |
+| `-rw5` | 1,301 windows with their play on the stack, one in 2 | 58 | +7.5 +- 5.7 | +0.7 +- 0.55 |
+| `-cr3` | 2,311 scrys, all | 13 | +8.5 +- 5.1 | +0.1 |
+| `-cr2` | 4,000 land drops and 4,000 plays | 1 | (+6) | 0 |
+
+`-cr2` does next to nothing in the client: `tapplan` and `lategift` repeat `-pf` fixes, the search picks its land drops itself (x67b), and
+`fivelands` acts on opening hands, which these samples do not hold. It joins by the rule (under 10 changed answers), as harmless, not as a gain.
+The scored bot plays out both seats here, so the gains are what that bot makes of the changed answer; the match is what counts.

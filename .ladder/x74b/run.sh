@@ -14,6 +14,7 @@
 #   PROPOSE (the user decides) iff pooled >= 49.5 and no group of three < 46.0. "No loss" is the question. No extra seeds.
 #   Plays after x73b, never beside another match. The base stays the app's bot of today whatever x73b reads.
 # run.sh SEED...   prints one line a cell; a finished cell is not played again. NEW = the pieces that joined, in ./pieces.
+# `-pf` here is the binary of 2026-12-24 05:23 (.ladder/x73b/bot_ladder), eighteen fixes; a later build's `-pf` has the landcycler too.
 cd "$(dirname "$0")/../.."
 export RUST_MIN_STACK=33554432 CRAB_SEALED_SET=fra CRAB_SEALED_DECKS=12 CRAB_POLICY_NET=nets/policy-champion.safetensors
 export CRAB_NET=nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors
