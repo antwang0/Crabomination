@@ -4325,6 +4325,7 @@ mod tests {
         let mut card = state.battlefield.remove(idx);
         card.face_down = true;
         // CR 406.3 — exiled off the top unseen (Necropotence), nobody may look.
+        card.known_to = 0;
         state.exile.push(card.clone());
         assert_eq!(project(&state, 0).exile[0].name, "Face-down card", "nor its owner");
         state.exile[0].known_to |= crate::card::seat_bit(0);

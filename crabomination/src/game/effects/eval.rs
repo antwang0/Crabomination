@@ -7077,7 +7077,7 @@ impl GameState {
             }
             match &mut common {
                 Some(c) => c.retain(|x| types.contains(x)),
-                None => common = Some(types.iter().copied().collect()),
+                None => common = Some(types),
             }
         }
         common.is_none_or(|c| !c.is_empty())
