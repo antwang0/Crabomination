@@ -11680,10 +11680,13 @@ impl GameState {
                     // `draw_n`: Alms Collector and the per-turn cap see the
                     // whole draw; each card takes the per-draw funnel (dredge,
                     // CR 702.52 — AutoDecider declines it by default).
-                    if let EntityRef::Player(p) = ent
-                        && !self.draw_n(p, n, events)
-                    {
-                        return Ok(());
+                    // One player's empty library is their loss at the next
+                    // check (CR 704.5b), not the end of the others' draws.
+                    if let EntityRef::Player(p) = ent {
+                        self.draw_n(p, n, events);
+                        if self.is_game_over() {
+                            return Ok(());
+                        }
                     }
                 }
                 Ok(())
@@ -17391,9 +17394,8 @@ impl GameState {
                     if *draw_for_hand_exiles
                         && from_hand > 0
                         && let Some(owner) = owner
-                        && !self.draw_n(owner, from_hand, events)
                     {
-                        return Ok(());
+                        self.draw_n(owner, from_hand, events);
                     }
                 }
                 Ok(())
@@ -26127,9 +26129,7 @@ impl GameState {
                         // That player shuffles (searched their library —
                         // CR 701.19), then draws per hand-exile.
                         self.shuffle_library(owner, events);
-                        if !self.draw_n(owner, hand_exiled, events) {
-                            return Ok(());
-                        }
+                        self.draw_n(owner, hand_exiled, events);
                     }
                 }
                 Ok(())

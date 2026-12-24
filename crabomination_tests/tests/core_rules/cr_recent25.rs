@@ -80,6 +80,56 @@ fn cr_121_2_notion_thief_takes_each_card_of_a_larger_draw() {
     assert_eq!([g.players[0].hand.len(), g.players[1].hand.len()], [held[0], held[1] + 3]);
 }
 
+/// CR 121.2 / 704.5b — "each player draws": one who runs out loses at the next
+/// check, and those after them have drawn all the same.
+#[test]
+fn cr_704_5b_an_empty_library_does_not_end_the_tables_draws() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    for thief in [false, true] {
+        let mut g = two_player_game();
+        let source = g.add_card_to_battlefield(1, catalog::hill_giant());
+        if thief {
+            g.add_card_to_battlefield(1, catalog::notion_thief());
+        }
+        g.players[0].library.clear();
+        g.players[1].library.clear();
+        for _ in 0..9 {
+            g.add_card_to_library(1, catalog::hill_giant());
+        }
+        let held = g.players[1].hand.len();
+        let ctx = crabomination::game::effects::EffectContext::for_ability(source, 0, None);
+        let each = Effect::Draw { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(3) };
+        g.resolve_effect(&each, &ctx).unwrap();
+        // Seat 0's three go to the thief, whose own three follow.
+        assert_eq!(g.players[1].hand.len() - held, if thief { 6 } else { 3 }, "thief: {thief}");
+    }
+}
+
+/// "For each player who does": a draw a Notion Thief takes is nobody's yes.
+#[test]
+fn cr_614_1_a_stolen_draw_is_not_a_player_drawing() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, Selector, Value};
+    for (thief, gained) in [(false, 1), (true, 0)] {
+        let mut g = two_player_game();
+        let source = g.add_card_to_battlefield(0, catalog::hill_giant());
+        if thief {
+            g.add_card_to_battlefield(0, catalog::notion_thief());
+        }
+        for seat in 0..2 {
+            g.add_card_to_library(seat, catalog::hill_giant());
+        }
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        let life = g.players[0].life;
+        let offer = Effect::EachOtherPlayerMayDraw {
+            per_draw: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
+        };
+        let ctx = crabomination::game::effects::EffectContext::for_ability(source, 0, None);
+        g.resolve_effect(&offer, &ctx).unwrap();
+        assert_eq!(g.players[0].life - life, gained, "thief: {thief}");
+    }
+}
+
 /// CR 121.2a / 614 — Notion Thief redirects (replaces) the opponent's draw: the
 /// opponent's library is untouched and the thief's library loses the card.
 #[test]

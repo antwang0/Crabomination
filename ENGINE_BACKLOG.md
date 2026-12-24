@@ -27596,6 +27596,6 @@ for the client.
 
 - `StaticEffect::MaySkipTurnToUntap` (Time Vault, CR 614.10): asked in `end_turn` as the turn would begin, an extra turn too; a bot declines.
 - `StaticEffect::OpponentExtraDrawsBecomeTreasures` (Hullbreacher) shares Notion Thief's reach (`notion_thief_for_draw`); `AnyNumberOfLandPlays` (Fastbond) is a thousand land plays; `PoisonTolerance(n)` raises `poison_loss_threshold`, asked only at ten or more; `Value::HighestCommanderTax`; `RulebreakerCards::{InstantsAndSorceries, CreaturesWithPowerAtLeast, LegendaryPermanents}`.
-- **`draw_n`** treats a skipped or replaced draw as one of N, not the end (CR 121.2). Alms Collector's own draw no longer cancels the opponent's when it is skipped.
+- **`draw_n`** treats a skipped or replaced draw as one of N, not the end (CR 121.2). Alms Collector's own draw no longer cancels the opponent's when it is skipped. `Effect::Draw` over several players goes on past one whose library ran out (CR 704.5b); "for each player who does" (`EachOtherPlayerMayDraw`) counts cards drawn. Census of per-player loops that return from the whole effect: every other one is a suspend.
 - **OPEN:** several Notion Thieves are still first-found, not the drawer's choice (CR 616.1). Mana Screw and Jack-in-the-Mox keep the stack, so no payment counts on a coin or a die.
 

@@ -1062,7 +1062,7 @@ impl GameState {
                         self.in_turn_based_draw = false;
                         // CR 614.1a — Quantum Riddler's "that many plus one".
                         for _ in 0..bonus {
-                            drew = drew && self.draw_one_or_deck(p, &mut events);
+                            drew &= self.draw_one_or_deck(p, &mut events);
                         }
                         if !drew {
                             self.check_state_based_actions_into(&mut events);
