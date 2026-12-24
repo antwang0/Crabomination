@@ -946,6 +946,7 @@ Pod seeds 33680-33719; tests `recent_b::cmdr_dec24_a`.
   Phoenix (`SelfDiesToHandLocked`), Emblazoned Golem (five one-pip kicker options), Stolen Uniform and Ogre Geargrabber (`unattach_as_control_is_lost`). A bot pays the *most* kicker options it can, not the highest index.
 - ✅ **CR 509.1c — two bot creatures that must block a menace attacker block it together** (`gang_for_obliged`; each alone found nothing to block, and the empty declaration was refused: a person-fuzz `REJECT`).
 - ✅ Pod bots: a "discard any number" parts with the lands past the seventh (`game/surplus_discard.rs`; none before).
+- ✅ **CR 509.1c — a bot choosing another seat's blocks** (Invasion Plans, Master Warcraft) meets what that seat owes; a "must be blocked if able" attacker left alone sank the declaration.
 - ✅ **CR 107.3a — the X a person is offered** was about 1,023 when the activation also asks for a sacrifice (Fiend Artisan): that ask came before the mana, and the probe read it as paid (`x_prompt.rs`).
 - ✅ Pod bots: "tap target creature" on an attack aims at the attacked player's untapped blockers (`game/attack_clear.rs`); a trigger passes over a target the seat's own stack already takes away (`game/spoken_for.rs`).
 - 💡 **`scripts/inert_census.rs` has five relations over the whole catalog, 30-100 s each** (copy it to `crabomination_tests/examples/`, build release-fast, delete it after): `TRIG=1` (never fires / changes nothing), `KILL=1` (works
