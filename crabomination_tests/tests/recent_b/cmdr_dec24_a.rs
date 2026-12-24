@@ -323,8 +323,7 @@ fn a_pod_bot_discards_its_spare_lands_to_a_rummage() {
         for _ in 0..5 {
             on_top(&mut g, 0, catalog::craw_wurm());
         }
-        enters(&mut g, 0, catalog::cavalier_of_flame());
-        drain_stack(&mut g);
+        cast(&mut g, catalog::cavalier_of_flame(), &[]);
         assert_eq!((g.players[0].graveyard.len(), cards(&g, 0)), (gone, held + 1), "{out} lands out");
     }
 }
