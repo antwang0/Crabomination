@@ -543,9 +543,7 @@ mod tests {
         assert_eq!(again.next_after(None, &items), Some(1));
         assert_eq!(again.next_after(Some(2), &items), Some(5));
         assert_eq!(again.next_after(Some(last), &items), Some(1), "round to the start");
-        for item in &items {
-            solved.add(item.id);
-        }
+        solved.0.extend(items.iter().map(|item| item.id.to_string()));
         assert_eq!(solved.next_after(Some(7), &items), None);
     }
 
