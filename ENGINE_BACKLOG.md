@@ -936,6 +936,11 @@ Claimed: pod seeds 33160-33199.
 Pod seeds 33680-33719. Rows claimed: Winter's Chill, Resolute Veggiesaur, Vaevictis Asmadi, Tranquil Frillback, Guardian Angel, Lightning Storm, Simic Guildmage,
 Firestorm Phoenix, Emblazoned Golem, Stolen Uniform, Kor Dirge, Moonlace, Glamerdye / Sleight of Mind / Magical Hack on spells.
 
+## CLAIMED 2026-12-24 (Commander run, `modern_decks` two-hundred-fourteenth, `01WRuXc4hV` routine) — Metalworker, the unclaimed admitted approximations, the payment and sticker OPEN rows
+
+Pod seeds 33760-33799. Rows claimed: Metalworker (CR 605.1a), Sacellum Godspeaker, Emissary of Soulfire, The Muckslinger Gang, Lava Burst, Pollen Remedy, Command the Dreadhorde, Uldaros Theorix,
+Talruum Piper, Nog, Massimo, which creature a person's forced payment gives up (Thermopod), an ability sticker under a strip (CR 613.7k).
+
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-thirteenth, `01WRuXc3PT` routine) — printed "target" cards that chose on resolution; what a look shows
 
 Pod seeds 33720-33759; tests `recent_b::printed_targets`.
