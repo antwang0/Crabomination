@@ -74,15 +74,9 @@ pub fn peace_in_our_time() -> CardDefinition {
                     description: "Draw a card? (You can't attack this turn.)".into(),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Draw { who: Selector::Player(PlayerRef::ActivePlayer), amount: Value::ONE },
-                        // "They can't attack": a creature that comes later, too.
-                        Effect::StaticsThisTurn {
-                            statics: vec![crate::card::StaticAbility {
-                                description: "Creatures the active player controls can't attack.",
-                                effect: crate::effect::StaticEffect::GrantKeyword {
-                                    applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByActivePlayer)),
-                                    keyword: crate::card::Keyword::CantAttack,
-                                },
-                            }],
+                        // A lock over the filter: a creature that comes later can't attack either.
+                        Effect::CantAttackThisTurn {
+                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByActivePlayer)),
                         },
                         Effect::AddCounter { what: Selector::This, kind: CounterType::Peace, amount: Value::ONE },
                     ])),

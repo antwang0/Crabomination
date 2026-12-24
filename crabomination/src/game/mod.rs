@@ -28078,16 +28078,13 @@ impl GameState {
     /// (`StaticEffect::DoubleControllerAttackTriggers` — Windcrag Siege's Mardu
     /// mode). Each adds one extra fire to a permanent's attack-caused trigger.
     pub(crate) fn attack_trigger_extra_fires(&self, controller: usize) -> usize {
+        use crate::effect::StaticEffect::DoubleControllerAttackTriggers as Doubles;
+        // Wulfgar's is gated to your turn ("a creature you control attacking").
         self.battlefield
             .iter()
             .filter(|c| c.controller == controller)
-            .flat_map(|c| self.live_statics(c))
-            .filter(|sa| {
-                matches!(
-                    sa.effect,
-                    crate::effect::StaticEffect::DoubleControllerAttackTriggers
-                )
-            })
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
+            .filter(|(c, sa)| self.active_static_where(&sa.effect, c, |e| matches!(e, Doubles)).is_some())
             .count()
     }
 

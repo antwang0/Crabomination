@@ -111,7 +111,6 @@ fn a_slot_names_what_is_printed() {
     let mut g = pod(2);
     let creature = ready(&mut g, 1, bear());
     let land = ready(&mut g, 1, catalog::island());
-    let mine = ready(&mut g, 0, catalog::island());
     // "Counter target spell": no permanent.
     for def in [catalog::disappearing_act, catalog::fervent_denial, catalog::rewind, catalog::dismissive_denial, catalog::thwart] {
         assert!(!legal(&g, def(), &[perm(creature)]), "{}", def().name);
@@ -134,7 +133,6 @@ fn a_slot_names_what_is_printed() {
     // "Can't be the target of red spells or abilities from red sources": its controller's too.
     let walker = ready(&mut g, 0, catalog::suqata_firewalker());
     assert!(!legal(&g, catalog::lightning_bolt(), &[perm(walker)]));
-    let _ = mine;
 }
 
 // ── Whose permanent, whose turn ─────────────────────────────────────────────
@@ -499,7 +497,6 @@ fn shessra_makes_it_block() {
     let victim = ready(&mut g, 1, bear());
     enters(&mut g, 0, catalog::shessra_deaths_whisper());
     assert!(has(&g, victim, Keyword::MustBlock));
-    let _ = Color::Red;
 }
 
 /// CR 601.3 — "cast this only if …" binds a cast from any zone.
