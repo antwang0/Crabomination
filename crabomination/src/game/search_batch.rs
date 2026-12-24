@@ -9,7 +9,7 @@ use super::GameState;
 use super::types::GameEvent;
 
 /// Where the running batch stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 enum Phase {
     /// No batch: each search is its own (the plain `Search` path).
     Idle,
@@ -26,7 +26,34 @@ enum Phase {
 /// The running batch, and what a suspended pick leaves for its continuation:
 /// the [`Phase`] in the low bits and four flags, one byte in `GameState`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "Saved")]
 pub(crate) struct SearchBatch(u8);
+
+/// A batch as a saved game or a game record holds it: the byte, or what stood
+/// there before 2026-12-24 (a phase's name, then a phase beside its flags).
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Saved {
+    Byte(u8),
+    Name(Phase),
+    Parts { phase: Phase, one: bool, waiting: bool, up_to: bool, declined: bool },
+}
+
+impl From<Saved> for SearchBatch {
+    fn from(saved: Saved) -> Self {
+        match saved {
+            Saved::Byte(b) => SearchBatch(b),
+            Saved::Name(phase) => SearchBatch::new(phase, false),
+            Saved::Parts { phase, one, waiting, up_to, declined } => {
+                let mut b = SearchBatch::new(phase, one);
+                b.set(WAITING, waiting);
+                b.set(UP_TO, up_to);
+                b.set(DECLINED, declined);
+                b
+            }
+        }
+    }
+}
 
 /// Inside a `OneSearch`: an "up to N" in its body joins it.
 const ONE: u8 = 1 << 3;
@@ -149,5 +176,22 @@ impl GameState {
             _ => self.search_batch.set_phase(Phase::Shuffled),
         }
         self.shuffle_library(seat, events);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The byte, and both shapes it had in games saved before 2026-12-24.
+    #[test]
+    fn a_saved_batch_is_read_in_every_shape_it_had() {
+        let read = |s: &str| serde_json::from_str::<SearchBatch>(s).unwrap();
+        assert_eq!(read("0"), SearchBatch::default());
+        assert_eq!(read(r#""Idle""#), SearchBatch::default());
+        assert_eq!(read(r#""Refused""#), SearchBatch::new(Phase::Refused, false));
+        let parts = read(r#"{"phase":"Searched","one":true,"waiting":true,"up_to":false,"declined":false}"#);
+        assert_eq!((parts.phase(), parts.is(ONE), parts.is(WAITING), parts.is(UP_TO)), (Phase::Searched, true, true, false));
+        assert_eq!(read(&serde_json::to_string(&parts).unwrap()), parts);
     }
 }
