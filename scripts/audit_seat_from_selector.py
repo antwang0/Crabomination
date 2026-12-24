@@ -77,6 +77,7 @@ ASKS = (
     "self.ask_seat_option(",
     "self.ask_seat_cards(",
     "self.choose_up_to_cards(",
+    "self.choose_exactly_cards(",
 )
 
 
@@ -202,7 +203,7 @@ def main() -> int:
         for fn in re.findall(r"self\s*\.(\w+)\(", body)[:1] if "ask_seat" not in body and "choose_up_to" not in body else []:
             m = re.search(r"\n    (?:pub(?:\(\w+\))? )?fn " + fn + r"\b(.*?)\n    \}\n", engine, re.S)
             body = m.group(1) if m else body
-        seats = set(re.findall(r"(?:ask_seat_\w+|choose_up_to_cards)\(\s*(?:&mut cursor,\s*)?([\w.]+)", body))
+        seats = set(re.findall(r"(?:ask_seat_\w+|choose_up_to_cards|choose_exactly_cards)\(\s*(?:&mut cursor,\s*)?([\w.]+)", body))
         if "ctx.controller" in seats and len(seats) > 1:
             mixed.append(name)
     print(f"{len(mixed)} pinned arm(s) that also ask `ctx.controller`: {' '.join(mixed)}")

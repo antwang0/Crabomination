@@ -91,7 +91,7 @@ import sys
 PATH = "crabomination/src/game/effects/mod.rs"
 ASK = re.compile(
     r"\b(ask_seat_bool|ask_seat_amount|ask_seat_option|ask_seat_cards_logged"
-    r"|ask_seat_cards|choose_up_to_cards|ask_ward_discards|ask_mana_sources"
+    r"|ask_seat_cards|choose_up_to_cards|choose_exactly_cards|ask_ward_discards|ask_mana_sources"
     r"|ask_seat_target_logged|ask_seat_target_maybe_logged|choose_attach_host)\b"
 )
 CLEAR = re.compile(r"\bclear_answer_log\(\)")

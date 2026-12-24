@@ -1054,10 +1054,10 @@ pub fn bewilder() -> CardDefinition {
     }
 }
 
-/// Sarkhan, Dragon Ascendant — {1}{R} 2/2 Human Druid. ETB: if you control a
-/// Dragon (our "behold" proxy), create a Treasure. Whenever a Dragon you
-/// control enters, put a +1/+1 counter on Sarkhan; until end of turn it becomes
-/// a Dragon in addition to its other types and gains flying.
+/// Sarkhan, Dragon Ascendant — {1}{R} 2/2 Human Druid. ETB: you may behold a Dragon (one you
+/// control or one in hand); if you do, create a Treasure. Whenever a Dragon you control
+/// enters, put a +1/+1 counter on Sarkhan; until end of turn it becomes a Dragon in
+/// addition to its other types and gains flying.
 pub fn sarkhan_dragon_ascendant() -> CardDefinition {
     CardDefinition {
         name: "Sarkhan, Dragon Ascendant",
@@ -1072,16 +1072,23 @@ pub fn sarkhan_dragon_ascendant() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![
             etb(Effect::If {
-                cond: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
+                cond: Predicate::Any(vec![
+                    Predicate::SelectorExists(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Dragon).and(R::ControlledByYou),
-                    ),
-                    n: Value::Const(1),
-                },
-                then: Box::new(Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::Const(1),
-                    definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
+                    )),
+                    Predicate::SelectorExists(Selector::CardsInZone {
+                        who: PlayerRef::You,
+                        zone: crate::card::Zone::Hand,
+                        filter: R::HasCreatureType(CreatureType::Dragon),
+                    }),
+                ]),
+                then: Box::new(Effect::MayDo {
+                    description: "Behold a Dragon?".into(),
+                    body: Box::new(Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::Const(1),
+                        definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
+                    }),
                 }),
                 else_: Box::new(Effect::Noop),
             }),
@@ -2519,7 +2526,7 @@ pub fn cathartic_parting() -> CardDefinition {
         name: "Cathartic Parting",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: Effect::SlotGroups(vec![
             Effect::Move {
                 what: target_filtered(R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent)),
                 to: ZoneDest::Library {
@@ -2527,12 +2534,7 @@ pub fn cathartic_parting() -> CardDefinition {
                     pos: LibraryPosition::Shuffled,
                 },
             },
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::You,
-                filter: R::Any,
-                max: Value::Const(4),
-                to_top: false,
-            },
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(4, R::InYourGraveyard),
         ]),
         ..Default::default()
     }
@@ -2590,11 +2592,13 @@ pub fn sidisi_regent_of_the_mire() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             sac_other_filter: Some((R::Creature.and(R::ControlledByYou), 1)),
+            sac_other_mv: crate::effect::SacOtherMv::OneBelowTarget,
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: R::Creature.and(R::ManaValueEqualsSacrificedPlus(1))
-                        .from_your_graveyard(),
+                    filter: R::Creature.from_your_graveyard().and(R::ManaValueOneAboveOneAmong(std::sync::Arc::new(
+                        R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
+                    ))),
                 },
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },

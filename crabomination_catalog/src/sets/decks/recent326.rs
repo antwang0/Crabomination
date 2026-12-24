@@ -1024,12 +1024,10 @@ pub fn mimeoplasm_revered_one() -> CardDefinition {
         )),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            // "Target creature card exiled with it" — chosen on resolution.
-            effect: crate::effect::shortcut::choose_one_then(
-                Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::CardExiledWithSource), filter: R::Creature },
-                PlayerRef::You,
-                Effect::BecomeCopyOfExiledCard { what: crate::effect::shortcut::chosen_one(), base_pt: Some((0, 0)) },
-            ),
+            effect: Effect::BecomeCopyOfExiledCard {
+                what: crate::effect::shortcut::target_filtered(R::Creature.and(R::ExiledWithSource)),
+                base_pt: Some((0, 0)),
+            },
             ..Default::default()
         }],
         ..legend(

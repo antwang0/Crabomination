@@ -149,6 +149,26 @@ pub const FIXED: &[(Section, &str, &str)] = &[
     (Section::Choices, "W U B R G", "Choose that colour"),
 ];
 
+/// The letters that move the selection cursor.
+pub const CURSOR_LETTERS: [KeyCode; 4] = [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD];
+
+/// The keys behind [`FIXED`]'s rows that a shortcut can be moved onto, and
+/// what they do anyway: a remap there fires both.
+pub const FIXED_KEYS: &[(KeyCode, &str)] = &[
+    (KeyCode::KeyW, "Move selection"),
+    (KeyCode::KeyA, "Move selection"),
+    (KeyCode::KeyS, "Move selection"),
+    (KeyCode::KeyD, "Move selection"),
+    (KeyCode::Tab, "Move selection"),
+    (KeyCode::Enter, "Play / cast / select target"),
+    (KeyCode::Digit1, "Camera on a seat"),
+    (KeyCode::Digit2, "Camera on a seat"),
+    (KeyCode::Digit3, "Camera on a seat"),
+    (KeyCode::Digit4, "Camera on a seat"),
+    (KeyCode::Digit5, "Camera on a seat"),
+    (KeyCode::Digit6, "Camera on a seat"),
+];
+
 /// Pairs that share a default key on purpose: they never both fire, because
 /// one only reads its key in a state where the other can't act.
 /// `tests::default_keys_only_share_where_allowed` holds the rest apart, and
@@ -216,6 +236,17 @@ impl Keybinds {
             }
         }
         binds
+    }
+
+    /// What the client itself does with `action`'s key, if it is one of
+    /// [`FIXED_KEYS`]. Attack on `A` is the default: the cursor gives the
+    /// letter up while there is an attack to declare (`kb_cursor`).
+    pub fn fixed_clash(&self, action: Action) -> Option<&'static str> {
+        let key = self.key(action);
+        FIXED_KEYS
+            .iter()
+            .find(|(k, _)| *k == key && !(action == Action::Attack && CURSOR_LETTERS.contains(k)))
+            .map(|(_, does)| *does)
     }
 
     /// The other actions on `action`'s key that would fire with it — the
@@ -311,8 +342,35 @@ pub fn help_rows(binds: &Keybinds, section: Section) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A label that names the key its action is on: `{key}` in the text, filled
+/// in by [`sync_key_hints`] and again after a remap.
+#[derive(Component)]
+#[require(Text)]
+pub struct KeyHint(pub Action, pub &'static str);
+
+pub fn sync_key_hints(binds: Res<Keybinds>, mut hints: Query<(Ref<KeyHint>, &mut Text)>) {
+    for (hint, mut text) in &mut hints {
+        if hint.is_added() || binds.is_changed() {
+            text.0 = hint.1.replace("{key}", &binds.label(hint.0));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// A button's label follows its key when it is remapped.
+    #[test]
+    fn a_key_hint_names_the_live_key() {
+        let mut app = App::new();
+        app.init_resource::<Keybinds>().add_systems(Update, sync_key_hints);
+        let hint = app.world_mut().spawn(KeyHint(Action::Keep, "Keep ({key})")).id();
+        app.update();
+        assert_eq!(app.world().get::<Text>(hint).unwrap().0, "Keep (K)");
+        app.world_mut().resource_mut::<Keybinds>().set(Action::Keep, KeyCode::KeyY);
+        app.update();
+        assert_eq!(app.world().get::<Text>(hint).unwrap().0, "Keep (Y)");
+    }
+
     use super::*;
 
 
@@ -361,6 +419,20 @@ mod tests {
                 assert!(allowed, "{:?} and {:?} both default to {:?}", x.action, y.action, x.default);
             }
         }
+    }
+
+    /// No default is on a key the client uses anyway, and a remap onto one
+    /// says so.
+    #[test]
+    fn a_remap_onto_a_fixed_key_is_a_clash() {
+        let mut binds = Keybinds::default();
+        for b in BINDINGS {
+            assert_eq!(binds.fixed_clash(b.action), None, "{:?} by default", b.action);
+        }
+        binds.set(Action::Hint, KeyCode::KeyD);
+        assert_eq!(binds.fixed_clash(Action::Hint), Some("Move selection"));
+        binds.set(Action::Hint, KeyCode::Digit2);
+        assert_eq!(binds.fixed_clash(Action::Hint), Some("Camera on a seat"));
     }
 
     #[test]

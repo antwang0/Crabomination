@@ -68,7 +68,7 @@ pub(super) fn curse(name: &'static str, mana: crate::mana::ManaCost, each: impl 
             effect: Effect::Seq(vec![
                 each(PlayerRef::You),
                 Effect::If {
-                    cond: Predicate::PlayerIsOpponent { who: PlayerRef::ActivePlayer },
+                    cond: crate::effect::shortcut::opponent_attacking_enchanted_player(),
                     then: Box::new(each(PlayerRef::ActivePlayer)),
                     else_: Box::new(Effect::Noop),
                 },
@@ -460,7 +460,7 @@ pub fn vein_drinker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             tap_cost: true,
-            effect: Effect::Fight { attacker: Selector::This, defender: target_filtered(R::Creature) },
+            effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {

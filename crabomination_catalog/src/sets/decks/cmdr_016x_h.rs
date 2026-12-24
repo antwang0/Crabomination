@@ -127,6 +127,7 @@ pub fn thallid_devourer() -> CardDefinition {
         activated_abilities: vec![
             three_spores(Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(saproling) }),
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
                 effect: Effect::PumpPT {
                     what: Selector::This,

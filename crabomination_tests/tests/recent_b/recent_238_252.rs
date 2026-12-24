@@ -580,7 +580,7 @@ mod recent239 {
         assert_eq!((c.power, c.toughness), (4, 4), "anthem online at 7+ above starting");
     }
 
-    /// Creeping Peeper taps for {U} that only casts enchantment spells.
+    /// Creeping Peeper taps for {U} that casts enchantment spells, unlocks doors and turns permanents up.
     #[test]
     fn creeping_peeper_enchantment_only_mana() {
         use crabomination::effect::{Effect, ManaPayload};
@@ -589,13 +589,15 @@ mod recent239 {
         // The ability adds enchantment-restricted blue mana.
         match &def.activated_abilities[0].effect {
             Effect::AddMana { pool: ManaPayload::Restricted(_, r), .. } => {
-                assert_eq!(*r, SpendRestriction::EnchantmentSpell);
+                assert!(r.allows(&catalog::pacifism().spell_kind()));
+                assert!(!r.allows(&catalog::grizzly_bears().spell_kind()));
+                let door = crabomination::mana::SpellKind { room_or_door: true, ..Default::default() };
+                let turn_up = crabomination::mana::SpellKind { turning_face_up: true, ..Default::default() };
+                assert!(r.allows(&door) && r.allows(&turn_up));
+                assert_ne!(*r, SpendRestriction::EnchantmentSpell);
             }
             _ => panic!("not enchantment-restricted mana"),
         }
-        // The restriction admits an enchantment spell but not a creature spell.
-        assert!(SpendRestriction::EnchantmentSpell.allows(&catalog::pacifism().spell_kind()));
-        assert!(!SpendRestriction::EnchantmentSpell.allows(&catalog::grizzly_bears().spell_kind()));
     }
 
     /// Fear of Burning Alive burns each opponent for 4 on ETB, and with delirium a

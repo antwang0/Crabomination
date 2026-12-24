@@ -38777,6 +38777,7 @@ const POD_ATTRACTIONS: &[CardFactory] = &[
     crate::catalog::bumper_cars,
     crate::catalog::clown_extruder,
     crate::catalog::concession_stand,
+    crate::catalog::costume_shop,
     crate::catalog::foam_weapons_kiosk,
     crate::catalog::fortune_teller,
     crate::catalog::information_booth,
@@ -40249,18 +40250,19 @@ pub(crate) fn play_pod_game_observed(
                 g.step,
             );
         }
-        // CR 506.2 / 508.1b — an attacker attacking a player attacks a living
-        // opponent of its controller; CR 506.4 — a blocker's attackers are all
+        // CR 506.2 / 508.1b — an attacker attacking a player attacks an opponent
+        // of its controller, one who may have left since (CR 508.1k); CR 506.4 — a blocker's attackers are all
         // still attacking. Debug-only.
         #[cfg(debug_assertions)]
         if !g.is_game_over() {
             for a in g.attacking.iter() {
                 if let crate::game::types::AttackTarget::Player(q) = a.target
                     && let Some(c) = g.battlefield_find(a.attacker)
+                    && !g.players[q].left_game
                     && !g.opponents_of(c.controller).contains(&q)
                 {
                     panic!(
-                        "seed {seed}: {} {:?} (p{}) attacks p{q}, no living opponent (turn {}, {:?}, after {actions} actions)",
+                        "seed {seed}: {} {:?} (p{}) attacks p{q}, no opponent (turn {}, {:?}, after {actions} actions)",
                         c.definition.name,
                         a.attacker,
                         c.controller,
@@ -49199,14 +49201,12 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-22 — a Commander game's upkeep keywords are triggers
-        // (CR 503.1, `keyword_ticks.rs`): one more round of priority passes,
-        // 0xC0FFEE 2702 -> 2704 and 43 3583 -> 3585 actions; winners and turns
-        // unchanged.
+        // Latest: 2026-12-24 — a killing blow's combat-damage triggers resolve
+        // (CR 608.2b), and per-seat targets; bisected to 112630664, all three.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 59, 2704),
-            (43, Some(0), 64, 3585),
-            (4242, Some(1), 60, 2845),
+            (0xC0FFEE, Some(1), 83, 4118),
+            (43, Some(0), 74, 3779),
+            (4242, Some(1), 58, 2817),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

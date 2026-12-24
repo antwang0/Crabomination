@@ -373,7 +373,7 @@ pub fn rooftop_percher() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Changeling, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::ExileUpToNFromGraveyards { count: Value::Const(2), of: None, single: false },
+            crate::effect::shortcut::exile_up_to_target_cards(2),
             Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
         ]))],
         ..creature("Rooftop Percher", cost(&[generic(5)]), vec![CreatureType::Shapeshifter], 3, 3)
@@ -1174,6 +1174,7 @@ pub fn thallid_shell_dweller() -> CardDefinition {
 pub fn vitaspore_thallid() -> CardDefinition {
     let mut d = spore_thallid("Vitaspore Thallid", cost(&[generic(1), g()]), 1, 1);
     d.activated_abilities.push(ActivatedAbility {
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
         effect: Effect::GrantKeyword { what: target_filtered(R::Creature), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
         ..Default::default()
@@ -2553,10 +2554,16 @@ pub fn lens_of_clarity() -> CardDefinition {
         name: "Lens of Clarity",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        static_abilities: vec![StaticAbility {
-            description: "You may look at the top card of your library and at face-down creatures you don't control any time.",
-            effect: StaticEffect::MayLookAtOwnLibraryTop,
-        }],
+        static_abilities: vec![
+            StaticAbility {
+                description: "You may look at the top card of your library any time.",
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
+            },
+            StaticAbility {
+                description: "You may look at face-down creatures you don't control any time.",
+                effect: StaticEffect::MayLookAtTheirFaceDownCreatures,
+            },
+        ],
         ..Default::default()
     }
 }

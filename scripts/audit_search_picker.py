@@ -33,6 +33,7 @@ PICKER_AWARE = re.compile(
 REVIEWED = {
     "Haunting Echoes": "exiles all same-named cards — no pick",
     "Head Games": "`Effect::HeadGames` asks the caster (CR 701.23a)",
+    "Jester's Mask": "`Effect::HeadGames` again: the caster searches (CR 701.23a)",
     "Knowledge Exploitation": "`ChooseOneAmong { chooser: You }` over their library",
 }
 

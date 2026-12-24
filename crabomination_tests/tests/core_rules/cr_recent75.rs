@@ -91,6 +91,45 @@ fn cr_508_1g_sacrifice_attack_costs_share_one_pool() {
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.is_land()).count(), 3);
 }
 
+/// CR 508.1d — "a player isn't required to pay that cost, even if attacking
+/// with that creature would increase the number of requirements being obeyed":
+/// Leviathan's Islands, like a mana tax. It may still attack by paying.
+#[test]
+fn cr_508_1d_no_requirement_binds_an_attack_that_costs_a_sacrifice() {
+    let mut g = main_phase();
+    let lev = g.add_card_to_battlefield(0, catalog::leviathan());
+    g.clear_sickness(lev);
+    let c = g.battlefield_find_mut(lev).expect("leviathan");
+    c.tapped = false;
+    c.granted_keywords_eot.push(crabomination::card::Keyword::MustAttack);
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::island());
+    }
+    g.step = TurnStep::DeclareAttackers;
+    g.clone().declare_attackers(vec![]).expect("no one has to pay");
+    g.declare_attackers(vec![Attack { attacker: lev, target: AttackTarget::Player(1) }]).expect("but may");
+}
+
+/// CR 508.1d — a creature that can't attack isn't required to: Juggernaut
+/// under Peace Talks stays home. Every declaration, the empty one included,
+/// used to be refused (3-seat pod, seed 33321).
+#[test]
+fn cr_508_1d_a_truce_releases_a_creature_that_must_attack() {
+    let mut g = main_phase();
+    let jug = g.add_card_to_battlefield(0, catalog::juggernaut());
+    g.clear_sickness(jug);
+    let mut truce = g.clone();
+    g.step = TurnStep::DeclareAttackers;
+    assert!(g.declare_attackers(vec![]).is_err(), "it attacks each combat if able");
+    let talks = truce.add_card_to_hand(0, catalog::peace_talks());
+    mana(&mut truce, 0);
+    let cast = GameAction::CastSpell { card_id: talks, target: None, additional_targets: vec![], mode: None, x_value: None };
+    truce.perform_action(cast).expect("cast");
+    drain_stack(&mut truce);
+    truce.step = TurnStep::DeclareAttackers;
+    truce.declare_attackers(vec![]).expect("nobody can attack");
+}
+
 /// CR 614.9 / 614.5 — a redirect applies once per damage event; the
 /// redirected damage isn't redirected again.
 #[test]

@@ -219,7 +219,7 @@ impl GameState {
                         lifegain_player: None,
                         damaged_creature_controller: None,
                         from_mana_ability: false,
-                        actor: events::event_actor(self, ev),
+                        actor: events::trigger_that_player(self, ev),
                     });
                     if ta.event.once_per_turn {
                         once_spent.push(once_key);
@@ -319,7 +319,7 @@ impl GameState {
                         lifegain_player: None,
                         damaged_creature_controller: None,
                         from_mana_ability: false,
-                        actor: events::event_actor(self, ev),
+                        actor: events::trigger_that_player(self, ev),
                     });
                     if ta.event.once_per_turn {
                         once_spent.push(once_key);
@@ -432,7 +432,7 @@ impl GameState {
                         lifegain_player: None,
                         damaged_creature_controller: None,
                         from_mana_ability: false,
-                        actor: events::event_actor(self, other),
+                        actor: events::trigger_that_player(self, other),
                     });
                     if ta.event.once_per_turn {
                         once_spent.push(once_key);

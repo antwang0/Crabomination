@@ -4149,7 +4149,7 @@ pub fn nantuko_shaman() -> CardDefinition {
 
 /// Altar of the Lost — {3} artifact. Enters tapped. {T}: add two mana in any
 /// combination of colors; spend it only on spells with flashback cast from a
-/// graveyard (approximated as any spell cast from your graveyard).
+/// graveyard.
 pub fn altar_of_the_lost() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![crate::sets::enters_tapped()],
@@ -4159,7 +4159,7 @@ pub fn altar_of_the_lost() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::AnyColors(Value::Const(2))),
-                    crate::mana::SpendRestriction::SpellFromGraveyard,
+                    crate::mana::SpendRestriction::FlashbackSpellFromGraveyard,
                 ),
             },
             ..Default::default()
@@ -6746,7 +6746,7 @@ pub fn memorial_to_unity() -> CardDefinition {
 
 /// Sacellum Godspeaker — {2}{G} 2/2 Elf Druid. {T}: reveal any number of
 /// creature cards with power 5 or greater from your hand; add {G} for each
-/// (it always reveals them all).
+/// (it always reveals them all: the payer reads the amount off the mana)
 pub fn sacellum_godspeaker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -7984,6 +7984,7 @@ pub fn graven_abomination() -> CardDefinition {
 pub fn maraleaf_rider() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::MustBlockSource { what: target_filtered(R::Creature), chooser: None },
             ..Default::default()
@@ -8273,22 +8274,22 @@ pub fn harsh_sustenance() -> CardDefinition {
 
 /// Start // Finish — {2}{W} instant: create two 1/1 white Warriors. Aftermath
 /// {2}{B} sorcery: as an additional cost, sacrifice a creature; destroy target
-/// creature. (Finish sacrifices on resolution, not as a cost —
-/// INCOMPLETE_CARDS.)
+/// creature.
 pub fn start_finish() -> CardDefinition {
     CardDefinition {
         split: Some(Box::new(crate::card::SplitCard {
             right: crate::card::SplitHalf {
                 cost: cost(&[generic(2), b()]),
                 card_types: vec![CardType::Sorcery],
-                effect: Effect::Seq(vec![
-                    Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Creature },
-                    Effect::Destroy { what: target_filtered(R::Creature) },
-                ]),
+                effect: Effect::Destroy { what: target_filtered(R::Creature) },
             },
             fuse: false,
             aftermath: true,
         })),
+        flashback_additional_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
+            filter: R::Creature.and(R::ControlledByYou),
+            count: 1,
+        }],
         ..spell(
             "Start // Finish",
             cost(&[generic(2), w()]),
@@ -8561,7 +8562,7 @@ pub fn moonlace() -> CardDefinition {
         "Moonlace",
         cost(&[u()]),
         CardType::Instant,
-        Effect::BecomeColor { what: target_filtered(R::Permanent), colors: vec![], duration: Duration::Permanent, additive: false },
+        Effect::BecomeColor { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), colors: vec![], duration: Duration::Permanent, additive: false },
     )
 }
 
@@ -9021,18 +9022,23 @@ pub fn zodiac_goat() -> CardDefinition {
     }
 }
 
-/// Farmstead — {W}{W}{W} Aura (land). Enchanted land has "At the beginning of
-/// your upkeep, you may pay {W}{W}; if you do, you gain 1 life." (The trigger
-/// rides the Aura, so it is the Aura's controller's upkeep — INCOMPLETE_CARDS.)
+/// Farmstead — {W}{W}{W} Aura. Enchanted land has "At the beginning of your upkeep, you may pay
+/// {W}{W}. If you do, you gain 1 life" (its controller, in their upkeep).
 pub fn farmstead() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::MayPay {
-                description: "Pay {W}{W} to gain 1 life?".into(),
-                mana_cost: cost(&[w(), w()]),
-                body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
-                else_: None,
+        static_abilities: vec![StaticAbility {
+            description: "Enchanted land has \"At the beginning of your upkeep, you may pay {W}{W}. If you do, you gain 1 life.\"",
+            effect: StaticEffect::GrantTriggeredAbility {
+                filter: R::IsHostOfSource,
+                ability: Box::new(TriggeredAbility {
+                    event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
+                    effect: Effect::MayPay {
+                        description: "Pay {W}{W} to gain 1 life?".into(),
+                        mana_cost: cost(&[w(), w()]),
+                        body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
+                        else_: None,
+                    },
+                }),
             },
         }],
         ..aura_on("Farmstead", cost(&[w(), w(), w()]), R::Land, None)
@@ -10062,6 +10068,7 @@ pub fn sunstone() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((snow_land().and(R::ControlledByYou), 1)),
             effect: Effect::PreventAllCombatDamageThisTurn,
             ..Default::default()

@@ -2189,6 +2189,16 @@ fn pilot_named(name: &str) -> Pilot {
             other => other,
         };
     }
+    // `<pilot>+pf:<names>` (or `+pf:all`): the play fixes of the FRA corpus
+    // reading (`EvalWeights::play_fixes`) on top of the pilot.
+    if let Some((base, names)) = name.rsplit_once("+pf:") {
+        let m = crabomination::server::bot::play_fixes::mask(names).unwrap_or_else(|| panic!("unknown play fix in {name}"));
+        return match pilot_named(base) {
+            Pilot::Scored(w) => Pilot::Scored(w.with_play_fixes(m)),
+            Pilot::Mcts(c) => Pilot::Mcts(crabomination::server::MctsConfig { weights: c.weights.with_play_fixes(m), ..c }),
+            other => other,
+        };
+    }
     if let Some(base) = name.strip_suffix("+cfix") {
         return match pilot_named(base) {
             Pilot::Scored(w) => Pilot::Scored(EvalWeights { color_fixing: true, ..w }),

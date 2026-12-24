@@ -169,7 +169,7 @@ pub fn protector_of_the_crown() -> CardDefinition {
         triggered_abilities: vec![etb_monarch()],
         static_abilities: vec![StaticAbility {
             description: "All damage that would be dealt to you is dealt to this creature instead.",
-            effect: StaticEffect::RedirectDamageToSelf,
+            effect: StaticEffect::RedirectControllerDamageToSelf,
         }],
         ..creature(
             "Protector of the Crown",
@@ -602,9 +602,8 @@ pub fn deadly_designs() -> CardDefinition {
     }
 }
 
-/// Spectral Grasp — {1}{W} Aura that keeps the enchanted creature out of your
-/// half of combat entirely. (The block half is a flat "can't block", exact at
-/// two players.)
+/// Spectral Grasp — {1}{W} Aura. Enchanted creature can't attack you or planeswalkers you control,
+/// and can't block creatures you control.
 pub fn spectral_grasp() -> CardDefinition {
     CardDefinition {
         name: "Spectral Grasp",
@@ -618,7 +617,7 @@ pub fn spectral_grasp() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::CantBlock], ..Default::default() }),
+        equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::CantBlockAuraControllers], ..Default::default() }),
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature can't attack you or planeswalkers you control.",
             effect: StaticEffect::CreaturesCantAttackController {
@@ -854,11 +853,30 @@ pub fn regicide() -> CardDefinition {
 
 // ── The rest ──────────────────────────────────────────────────────────────
 
-/// Canal Courier — {5}{U} 3/5 that crowns you. (Its "attacking different
-/// players" unblockable rider is multiplayer-only and dropped.)
+/// Canal Courier — {5}{U} 3/5. ETB: you become the monarch. Whenever it and another creature attack
+/// different players, it can't be blocked this combat.
 pub fn canal_courier() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb_monarch()],
+        triggered_abilities: vec![
+            etb_monarch(),
+            // Both must be attacking players (a planeswalker is no player).
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches { what: Selector::This, filter: R::IsAttackingOpponentPlayer },
+                    Predicate::SelectorExists(Selector::EachPermanent(
+                        R::IsAttackingOpponentPlayer
+                            .and(R::ControlledByYou)
+                            .and(R::OtherThanSource)
+                            .and(R::IsAttackingSameAsSource.negate()),
+                    )),
+                ])),
+                effect: Effect::GrantKeyword {
+                    what: Selector::This,
+                    keyword: Keyword::Unblockable,
+                    duration: Duration::EndOfCombat,
+                },
+            },
+        ],
         ..creature(
             "Canal Courier",
             cost(&[generic(5), u()]),

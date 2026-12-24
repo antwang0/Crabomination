@@ -96,6 +96,7 @@ pub fn mind_slash() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             sorcery_speed: true,
             effect: crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {

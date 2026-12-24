@@ -1,10 +1,6 @@
 //! Commander: the cards the **Explorers of the Deep** precon (LCC, Hakbal of
 //! the Surging Soul) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_hakbal.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Bygone Marvels** — a copy's new target is the decider's pick, and the
-//!   auto-decider keeps the original's (so that copy returns nothing).
 
 use std::sync::Arc;
 

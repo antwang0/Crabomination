@@ -307,6 +307,7 @@ pub fn preston_the_vanisher() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Illusion), 5)),
             effect: Effect::Exile { what: target_filtered(R::Permanent.and(R::Nonland)) },
             ..Default::default()

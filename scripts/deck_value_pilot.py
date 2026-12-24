@@ -20,7 +20,7 @@ the decks the offsets flatter most, so their errors are picked too.
     fra_card_eval --ab --trial value-vs-adopted                   with CRAB_DECK_VALUE=NEW.json: the gate
 
 A games file is a corpus's `games.tsv` (deck0, deck1, winner_seat by header) or
-`--deck-rr`'s (`a b wins_a wins_b`). ML_NOTES "x63".
+`--deck-rr`'s (`a b wins_a wins_b`). ML_NOTES "x63b".
 """
 import argparse
 import csv

@@ -136,11 +136,7 @@ pub fn griffnaut_tracker() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::ExileUpToNFromGraveyards {
-            count: Value::Const(2),
-            of: None,
-            single: true,
-        })],
+        triggered_abilities: vec![etb(crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(2))],
         ..Default::default()
     }
 }

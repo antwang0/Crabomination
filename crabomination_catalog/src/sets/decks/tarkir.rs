@@ -619,9 +619,8 @@ pub fn strategic_betrayal() -> CardDefinition {
     }
 }
 
-/// Sonic Shrieker — {2}{R}{W}{B} 4/4 Dragon with Flying. ETB deal 2 damage to
-/// any target and gain 2 life. (The "if a player was dealt damage, they discard"
-/// rider is dropped — the headline drain is modeled.)
+/// Sonic Shrieker — {2}{R}{W}{B} 4/4 Dragon with Flying. ETB deal 2 damage to any target and gain 2
+/// life; a player dealt damage this way discards a card.
 pub fn sonic_shrieker() -> CardDefinition {
     CardDefinition {
         name: "Sonic Shrieker",
@@ -642,6 +641,14 @@ pub fn sonic_shrieker() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Const(2),
+            },
+            Effect::If {
+                cond: Predicate::All(vec![
+                    Predicate::ValueAtLeast(Value::DamageDealtThisResolution, Value::ONE),
+                    Predicate::EntityMatches { what: Selector::Target(0), filter: SelectionRequirement::Player },
+                ]),
+                then: Box::new(Effect::Discard { who: Selector::Target(0), amount: Value::ONE, random: false }),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..Default::default()
@@ -720,12 +727,12 @@ pub fn severance_priest() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::ExileChosenUntilSourceLeaves {
+        triggered_abilities: vec![etb(Effect::MayPickFromHand { body: Box::new(Effect::ExileChosenUntilSourceLeaves {
             from: target_filtered(SelectionRequirement::OpponentPlayer),
             count: Value::Const(1),
             filter: SelectionRequirement::Nonland,
             return_to: ExileReturnZone::SpiritToken,
-        })],
+        }) })],
         ..Default::default()
     }
 }
@@ -886,6 +893,7 @@ pub fn hardened_tactician() -> CardDefinition {
         toughness: 4,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::IsToken, 1)),
             effect: Effect::Draw {
                 who: Selector::You,
@@ -2417,11 +2425,7 @@ pub fn arashin_sunshield() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::ExileUpToNFromGraveyards {
-            count: Value::Const(2),
-            of: None,
-            single: true,
-        })],
+        triggered_abilities: vec![etb(crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(2))],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[w()]),
@@ -3347,14 +3351,15 @@ pub fn wail_of_war() -> CardDefinition {
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
-            Effect::PumpPT {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-                ),
+            crate::effect::shortcut::on_target_opponent(Effect::PumpPT {
+                what: Selector::ControlledBy {
+                    who: PlayerRef::Target(0),
+                    filter: SelectionRequirement::Creature,
+                },
                 power: Value::Const(-1),
                 toughness: Value::Const(-1),
                 duration: Duration::EndOfTurn,
-            },
+            }),
             Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,

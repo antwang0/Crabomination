@@ -49,7 +49,7 @@ pub use buttons::{
     poll_action_buttons, poll_player_chip_clicks, pulse_urgent_pass_button, sync_audit_buttons,
     update_attack_all_visibility, update_attack_button_label, update_pass_button,
 };
-pub use hand_menu::{handle_hand_menu, spawn_hand_menu, HandMenuState};
+pub use hand_menu::{handle_hand_menu, spawn_hand_menu, HandMenu, HandMenuState};
 pub use life_graph::{record_life_history, sync_life_graph, toggle_life_graph, LifeHistory};
 pub use player_stats::{
     ChipFamily, sync_player_hud_seat, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
@@ -58,7 +58,7 @@ pub use player_stats::{
 pub use table_awareness::TableAwarenessPlugin;
 pub(crate) use popups::close_pickers;
 pub use popups::{
-    AltCastModal,
+    AbilityMenu, AltCastModal, HelperTapModal, PayTimesModal, SplitCastModal, SpreeModal,
     cancel_pickers_on_escape,
     handle_ability_menu, handle_alt_cast_buttons, handle_helper_tap_buttons,
     handle_pay_times_buttons, handle_split_cast_buttons, handle_spree_cast_buttons,

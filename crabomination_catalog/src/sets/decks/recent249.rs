@@ -85,9 +85,8 @@ pub fn forensic_gadgeteer() -> CardDefinition {
     }
 }
 
-/// Pompous Gadabout — {2}{G} Creature — Human Citizen 4/2. During your turn, this
-/// creature has hexproof. (The "can't be blocked by creatures that don't have a
-/// name" rider is not modeled — every non-token creature has a name.)
+/// Pompous Gadabout — {2}{G} 4/2 Human Citizen. Hexproof during your turn; creatures without a name
+/// (face-down ones, CR 708.2a) can't block it.
 pub fn pompous_gadabout() -> CardDefinition {
     CardDefinition {
         name: "Pompous Gadabout",
@@ -99,6 +98,7 @@ pub fn pompous_gadabout() -> CardDefinition {
         },
         power: 4,
         toughness: 2,
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::FaceDown))],
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has hexproof",
             effect: StaticEffect::SelfHasKeywordWhile {

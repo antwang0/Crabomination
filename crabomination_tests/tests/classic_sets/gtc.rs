@@ -1198,13 +1198,13 @@ fn gtc8_coerced_confession_mills_and_draws_per_creature() {
 #[test]
 fn gtc8_serene_remembrance_shuffles_graveyard() {
     let mut g = two_player_game();
-    for _ in 0..3 { g.add_card_to_graveyard(1, catalog::gutter_skulk()); }
+    let dead: Vec<_> = (0..3).map(|_| g.add_card_to_graveyard(1, catalog::gutter_skulk())).collect();
     let lib_before = g.players[1].library.len();
     let spell = g.add_card_to_hand(0, catalog::serene_remembrance());
     g.players[0].mana_pool.add(Color::Green, 1);
     g.perform_action(GameAction::CastSpell {
-        card_id: spell, target: Some(Target::Player(1)),
-        additional_targets: vec![], mode: None, x_value: None,
+        card_id: spell, target: Some(Target::Permanent(dead[0])),
+        additional_targets: vec![Target::Permanent(dead[1]), Target::Permanent(dead[2])], mode: None, x_value: None,
     }).expect("cast serene remembrance");
     drain_stack(&mut g);
     assert!(g.players[1].graveyard.is_empty(), "up to three cards left the graveyard");

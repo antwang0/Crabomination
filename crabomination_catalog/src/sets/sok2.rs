@@ -1009,6 +1009,7 @@ pub fn miren_the_moaning_well() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,
@@ -1073,6 +1074,7 @@ pub fn soratami_cloud_chariot() -> CardDefinition {
                 mana_cost: cost(&[generic(2)]),
                 effect: Effect::PreventAllCombatDamageInvolving {
                     target: target_filtered(R::Creature.and(R::ControlledByYou)),
+                    this_combat: false,
                 },
                 ..Default::default()
             },

@@ -1224,6 +1224,7 @@ pub fn bloodsoaked_altar() -> CardDefinition {
             tap_cost: true,
             life_cost: 2,
             discard_cost: Some((R::Any, 1)),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             sorcery_speed: true,
             ..act(

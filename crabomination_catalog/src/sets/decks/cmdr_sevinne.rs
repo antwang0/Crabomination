@@ -166,6 +166,7 @@ pub fn thalias_geistcaller() -> CardDefinition {
             definition: Arc::new(white_spirit()),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Spirit), 1)),
             effect: Effect::GrantKeyword {
                 what: Selector::This,

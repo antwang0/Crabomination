@@ -1,12 +1,6 @@
 //! Commander: the cards the **Cabaretti Cacophony** precon (NCC, Kitt Kanto,
 //! Mayhem Diva) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Excess** — counts creatures you control now that dealt damage to a
-//!   player this turn (combat or not).
-//! - **Zurzoth** — the Devils' draw-and-discard reaches the defending player
-//!   of the attack, one player per batch.
 
 use std::sync::Arc;
 

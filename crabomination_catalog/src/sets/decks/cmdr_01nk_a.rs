@@ -875,6 +875,7 @@ pub fn evolving_door() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Seq(vec![
                 Effect::Search {
@@ -1249,12 +1250,12 @@ pub fn invasion_of_gobakhan() -> CardDefinition {
         card_types: vec![CardType::Battle],
         subtypes: Subtypes { battle_subtypes: vec![crate::card::BattleSubtype::Siege], ..Default::default() },
         defense: 3,
-        triggered_abilities: vec![etb(Effect::ExileFromHandTaxed {
+        triggered_abilities: vec![etb(Effect::MayPickFromHand { body: Box::new(Effect::ExileFromHandTaxed {
             from: target_filtered(R::OpponentPlayer),
             count: Value::ONE,
             filter: R::Nonland,
             extra_cost: 2,
-        })],
+        }) })],
         back_face: Some(Box::new(array)),
         ..Default::default()
     }

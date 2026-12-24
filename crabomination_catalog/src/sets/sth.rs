@@ -2259,6 +2259,7 @@ pub fn jinxed_ring() -> CardDefinition {
             effect: Effect::DealDamage { to: Selector::You, amount: Value::ONE },
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                 what: Selector::This,

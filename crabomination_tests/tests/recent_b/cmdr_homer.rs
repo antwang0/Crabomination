@@ -1,6 +1,6 @@
 //! Commander batch — Homer, the Hermit and friends (`decks::cmdr_homer`).
 
-use crabomination::card::{CardType, CounterType, CreatureType, Keyword, Supertype};
+use crabomination::card::{CardId, CardType, CounterType, CreatureType, Keyword, Supertype};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
 use crabomination::game::types::{GameAction, Target, TurnStep};
@@ -785,12 +785,23 @@ fn open_the_way_puts_x_lands_onto_the_battlefield() {
 #[test]
 fn afterlife_from_the_loam_reanimates_zombies() {
     let mut g = main_phase(2);
-    g.add_card_to_graveyard(0, catalog::shorecomber_crab());
-    g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let crab = g.add_card_to_graveyard(0, catalog::shorecomber_crab());
+    let theirs = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let second = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let al = g.add_card_to_hand(0, catalog::afterlife_from_the_loam());
     g.players[0].mana_pool.add(Color::Black, 3);
     g.players[0].mana_pool.add_colorless(5);
-    cast(&mut g, al);
+    let act = |more: Vec<CardId>| GameAction::CastSpell {
+        card_id: al,
+        target: Some(Target::Permanent(theirs)),
+        additional_targets: more.into_iter().map(Target::Permanent).collect(),
+        mode: None,
+        x_value: None,
+    };
+    g.priority.player_with_priority = 0;
+    assert!(g.clone().perform_action(act(vec![second])).is_err(), "one from each graveyard");
+    g.perform_action(act(vec![crab])).expect("cast");
+    drain_stack(&mut g);
     let bear = g.battlefield.iter().find(|c| c.definition.name == "Grizzly Bears").expect("stolen");
     assert_eq!(bear.controller, 0);
     let cp = g.computed_permanent(bear.id).unwrap();

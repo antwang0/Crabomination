@@ -17,7 +17,9 @@
 //!
 //! The press is injected into `ButtonInput<KeyCode>` after Bevy's own input
 //! pass, so a pad press is `just_pressed` for this frame exactly as a key's
-//! is, and released with the pad button.
+//! is, and released with the pad button. Everything in `PreUpdate` that reads
+//! the keys runs after [`PadKeys`], or it would see the press a frame late or
+//! not at all.
 
 use bevy::input::InputSystems;
 use bevy::prelude::*;
@@ -58,11 +60,15 @@ pub fn gamepad_as_keys(gamepads: Query<&Gamepad>, binds: Res<Keybinds>, mut keys
     }
 }
 
+/// The pad's presses are in the keyboard input once this has run.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PadKeys;
+
 pub struct GamepadKeysPlugin;
 
 impl Plugin for GamepadKeysPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreUpdate, gamepad_as_keys.after(InputSystems));
+        app.add_systems(PreUpdate, gamepad_as_keys.after(InputSystems).in_set(PadKeys));
     }
 }
 

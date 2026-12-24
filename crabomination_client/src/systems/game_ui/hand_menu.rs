@@ -33,6 +33,7 @@ pub struct HandMenuState {
 
 /// Root entity of the floating hand-card menu.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct HandMenu;
 
 /// One row of the hand-card menu.

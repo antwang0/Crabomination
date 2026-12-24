@@ -11,7 +11,7 @@ use crate::card::{
     TriggeredAbility, Value, WardCost,
 };
 use crate::effect::shortcut::{
-    each_opponent_creature, etb, magecraft_self_pump, on_attack, on_dies, on_other_dies,
+    etb, magecraft_self_pump, on_attack, on_dies, on_other_dies,
     target_filtered,
 };
 use crate::effect::{LookPick, Duration, PlayerRef, ZoneDest};
@@ -1776,6 +1776,7 @@ pub fn restless_bloodseeker() -> CardDefinition {
         triggered_abilities: vec![blood_on_lifegain()],
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Blood),
                 2,
@@ -2151,7 +2152,6 @@ pub fn packsong_pup() -> CardDefinition {
 /// creature cards are in your graveyard. {T}: add one mana of any color.
 pub fn reclusive_taxidermist() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
-    use crate::effect::shortcut::grant_tap_for_any_color;
     CardDefinition {
         name: "Reclusive Taxidermist",
         cost: cost(&[generic(1), g()]),
@@ -2179,8 +2179,8 @@ pub fn reclusive_taxidermist() -> CardDefinition {
                     keywords: vec![],
                 },
             },
-            grant_tap_for_any_color(SelectionRequirement::Any),
         ],
+        activated_abilities: vec![super::super::tap_add_any_color()],
         ..Default::default()
     }
 }
@@ -4618,9 +4618,8 @@ pub fn dreadlight_monstrosity() -> CardDefinition {
     }
 }
 
-/// Skulking Killer — {3}{B} 4/2 Vampire Assassin. ETB: target creature an
-/// opponent controls gets -2/-2 until end of turn if that opponent controls no
-/// other creatures (approximated as "opponents control fewer than two creatures").
+/// Skulking Killer — {3}{B} 4/2 Vampire Assassin. ETB: target creature an opponent controls gets
+/// -2/-2 until end of turn if that opponent controls no other creatures.
 pub fn skulking_killer() -> CardDefinition {
     CardDefinition {
         name: "Skulking Killer",
@@ -4634,7 +4633,10 @@ pub fn skulking_killer() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![etb(Effect::If {
             cond: Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
-                sel: each_opponent_creature(),
+                sel: Selector::ControlledBy {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                    filter: SelectionRequirement::Creature,
+                },
                 n: Value::Const(2),
             })),
             then: Box::new(Effect::PumpPT {
@@ -5029,10 +5031,9 @@ pub fn purifying_dragon() -> CardDefinition {
     }
 }
 
-/// Obsessive Astronomer — {1}{R} 2/2 Human Wizard. If it's neither day nor
-/// night, it becomes day as this enters. Whenever day becomes night or night
-/// becomes day, discard up to two cards, then draw that many (the up-to-two cap
-/// is approximated as discard any number).
+/// Obsessive Astronomer — {1}{R} 2/2 Human Wizard. If it's neither day nor night, it becomes day as
+/// this enters. Whenever day becomes night or night becomes day, discard up to two cards, then draw
+/// that many.
 pub fn obsessive_astronomer() -> CardDefinition {
     CardDefinition {
         name: "Obsessive Astronomer",
@@ -5056,7 +5057,7 @@ pub fn obsessive_astronomer() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::Seq(vec![
-                    Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: None},
+                    Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: Some(Value::Const(2))},
                     Effect::Draw {
                         who: Selector::You,
                         amount: Value::CardsDiscardedThisEffect,
@@ -5297,7 +5298,7 @@ pub fn moonsilver_key() -> CardDefinition {
 }
 
 /// Unblinking Observer — {1}{U} 2/1 Homunculus. {T}: add {U}, spendable only on
-/// instant/sorcery spells. (The disturb-cost clause is approximated.)
+/// instant/sorcery spells.
 pub fn unblinking_observer() -> CardDefinition {
     use crate::effect::ManaPayload;
     CardDefinition {
@@ -5316,7 +5317,7 @@ pub fn unblinking_observer() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::OfColor(Color::Blue, Value::Const(1))),
-                    crate::mana::SpendRestriction::InstantSorceryOnly,
+                    crate::mana::SpendRestriction::InstantSorceryOrDisturb,
                 ),
             },
             ..Default::default()

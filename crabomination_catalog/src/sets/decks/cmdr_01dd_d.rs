@@ -5,7 +5,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, EnchantmentSubtype, EquipBonus, EventKind, EventScope, EventSpec,
     Keyword, SelectionRequirement as R, Subtypes, TriggeredAbility,
 };
-use crate::effect::shortcut::{etb, target_filtered};
+use crate::effect::shortcut::target_filtered;
 use crate::effect::{Effect, Predicate, Selector};
 use crate::mana::{cost, generic, u};
 
@@ -61,17 +61,12 @@ pub fn illusory_gains() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: aura(),
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![
-            etb(Effect::GainControlWhileSourceAttached),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl)
-                    .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
-                effect: Effect::Seq(vec![
-                    Effect::Attach { what: Selector::This, to: Selector::TriggerSource },
-                    Effect::GainControlWhileSourceAttached,
-                ]),
-            },
-        ],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl)
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
+            effect: Effect::Attach { what: Selector::This, to: Selector::TriggerSource },
+        }],
         ..Default::default()
     }
 }

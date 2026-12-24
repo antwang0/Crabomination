@@ -226,6 +226,7 @@ pub fn nemata_grove_guardian() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(
@@ -1087,7 +1088,7 @@ pub fn pollen_remedy() -> CardDefinition {
                     else_: std::sync::Arc::new(Value::Const(3)),
                 },
                 filter: R::any_target(),
-                max_targets: 3,
+                max_targets: 6,
             },
         )
     }
@@ -1347,10 +1348,7 @@ pub fn tahngarth_talruum_hero() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
             tap_cost: true,
-            effect: Effect::Fight {
-                attacker: Selector::This,
-                defender: target_filtered(R::Creature),
-            },
+            effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
             ..Default::default()
         }],
         ..creature(

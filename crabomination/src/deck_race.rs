@@ -4,7 +4,7 @@
 //! paper. Here its best few race a fixed field with the fast scored bot, by
 //! successive halving, every build against the same opponents and dice, and
 //! the winner is the deck. Nothing in the app calls it yet: `fra_card_eval
-//! --ab --trial raced-vs-adopted` is its gate (ML_NOTES x71).
+//! --ab --trial raced-vs-adopted` is its gate (ML_NOTES x71b).
 
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};

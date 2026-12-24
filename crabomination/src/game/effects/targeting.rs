@@ -97,6 +97,10 @@ impl GameState {
         converge: u32,
         source: CardId,
     ) -> Option<Target> {
+        // "Chosen at random": whatever path puts it on the stack (`game/random_target.rs`).
+        if Self::targets_at_random(eff) {
+            return self.draw_random_target(eff, controller, source);
+        }
         let mut avoid: smallvec::SmallVec<[CardId; 8]> = avoid.iter().copied().collect();
         let mut skip = 0u64;
         loop {
@@ -482,12 +486,16 @@ impl GameState {
             .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
         let prefer_friendly = eff.prefers_friendly_target();
+        // Pods: a tap or "can't block" on the attack is for the attacked
+        // player's blockers (`attack_clear.rs`).
+        let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
+        let opp = clears.unwrap_or(opp);
         // `prefers_graveyard_target` covers reanimation and graveyard hate
         // (Ghost Vacuum): walk graveyards BEFORE the battlefield so an
         // `Any`-filtered Move-to-Exile doesn't grab a permanent. A filter
-        // naming a permanent (`.and(R::Permanent)`, CR 109.2) never takes a
+        // naming a permanent ("exile target creature", CR 109.2) never takes a
         // graveyard card (`target_out_of_zone`), so it skips the sweep.
-        let prefer_graveyard = eff.prefers_graveyard_target() && !req.names_permanent();
+        let prefer_graveyard = eff.graveyard_first(req);
         // Skip players when the effect operates on permanents/stack, or an
         // `Any`-filtered Move (Regrowth) targets the caster and fizzles. A
         // player-only slot-0 filter wins, though: the slot can be a player
@@ -553,8 +561,8 @@ impl GameState {
                 let gift = || eff.player_slot_is_gift(0) && eff.target_slot_optional(0, None);
                 if player_ok(&player_secondary) && !gift() { return Some(player_secondary); }
             } else if let Some(t) = self
-                .living_seats()
-                .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
+                .opponents_in_turn_order(controller)
+                .filter(|&p| p != primary_player)
                 .map(Target::Player)
                 .find(|t| player_ok(t))
             {
@@ -751,7 +759,14 @@ impl GameState {
             let strips = primary_candidates.len() > 1 && counter_aim(eff) == CounterAim::Strip;
             let bare = |cid: CardId| strips && self.battlefield.find_by_id(cid).is_some_and(|c| c.counter_sum() == 0);
             primary_candidates.sort_by_cached_key(|c| {
-                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), bare(c.0), std::cmp::Reverse(c.1))
+                (
+                    legend_copy(c.0),
+                    self.removal_floods_board(controller, eff, c.0),
+                    hostile_ward(c.0),
+                    bare(c.0),
+                    clears.is_some() && self.no_blocker(c.0),
+                    std::cmp::Reverse(c.1),
+                )
             });
         }
         // A hostile pick that floods the board (`removal_floods_board`) tries
@@ -769,8 +784,8 @@ impl GameState {
         // a third seat's sat there. A duel has no other opponent.
         if !prefer_friendly && self.players.len() > 2 {
             let mut others: Vec<(CardId, i32)> = self
-                .living_seats()
-                .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
+                .opponents_in_turn_order(controller)
+                .filter(|&p| p != primary_player)
                 .flat_map(collect_legal_on_player)
                 .collect();
             others.sort_by_cached_key(|c| {
@@ -852,6 +867,17 @@ impl GameState {
         // after one target. The source itself is this last resort's to take
         // (Golgari Thug's dies trigger tops the Thug).
         let avoid = avoid.get(1..).unwrap_or(&[]);
+        // Seat order had a seat-0 controller name its own graveyard and then
+        // decline it. A duel keeps the old walk (frozen until the nets retrain).
+        if self.players.len() > 2 || self.commander_game() {
+            let friendly = !eff.graveyard_slot_is_hostile(0, None);
+            let pick = best_graveyard_card(self, controller, opp, friendly, false, |c| {
+                !avoid.contains(&c.id) && is_legal(&Target::Permanent(c.id))
+            });
+            if pick.is_some() {
+                return pick;
+            }
+        }
         for player in &self.players {
             if let Some(c) = player
                 .graveyard
@@ -1259,9 +1285,11 @@ impl GameState {
         let per_opponent = eff.per_opponent_targets(mode);
         let mut picked_controllers: Vec<usize> = Vec::new();
         let mut slot: u8 = if slot0_filter.is_some() { 0 } else { 1 };
-        // Loop-invariant: the seat does not change between slots.
+        // Loop-invariant: the seat does not change between slots. Ranked as in
+        // the single-slot picker, or a hostile slot names the lowest seat.
         let opp = self
-            .first_opponent_of(controller)
+            .default_hostile_opponent(controller)
+            .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
         // Asked lazily: most effects meet no player or counter question.
         let strips = std::cell::OnceCell::new();
@@ -1390,8 +1418,7 @@ impl GameState {
                         // CR 102.2 — at N seats a hostile slot the first
                         // opponent can't take ("any other target") names the
                         // next opponent, not the caster's own face.
-                        self.opponents_of(controller)
-                            .into_iter()
+                        self.opponents_in_turn_order(controller)
                             .map(Target::Player)
                             .find(|t| *t != player_first && is_legal(t) && !taken(t) && !strip_skip(t))
                     })
@@ -1413,7 +1440,7 @@ impl GameState {
                 // Necromancer's reflexive return) must not grab a battlefield
                 // permanent that happens to match the filter; sweep
                 // graveyards first for those.
-                if found.is_none() && eff.prefers_graveyard_target() && !req.names_permanent() {
+                if found.is_none() && eff.graveyard_first(req) {
                     found = best_graveyard_card(
                         self,
                         controller,

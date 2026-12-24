@@ -101,6 +101,7 @@ fn counter_pt(kind: CounterType) -> (i32, i32) {
         CounterType::PlusTwoPlusTwo => (2, 2),
         CounterType::PlusOnePlusTwo => (1, 2),
         CounterType::MinusTwoMinusOne => (-2, -1),
+        CounterType::MinusTwoMinusTwo => (-2, -2),
         _ => (0, 0),
     }
 }
@@ -150,6 +151,9 @@ fn body(out: &mut Vec<NowLine>, pv: &PermanentView) {
             None => "Face-down 2/2".to_string(),
         };
         out.push(line(text, Tone::Plain));
+    }
+    for sticker in &pv.stickers {
+        out.push(line(format!("Sticker: {sticker}"), Tone::Plain));
     }
     if !pv.is_creature() {
         return;

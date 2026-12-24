@@ -38,7 +38,7 @@ use crate::effect::Effect;
 use crate::game::types::TurnStep;
 use crate::game::{GameAction, GameState, Target};
 
-use super::bot::EvalWeights;
+use super::bot::{EvalWeights, play_fixes};
 
 /// Most moves one list carries; a list cut here is marked truncated.
 pub const MAX_MOVES: usize = 256;
@@ -152,10 +152,7 @@ pub fn menu_class(g: &GameState, seat: usize) -> Option<MenuClass> {
     let attack = g.step == TurnStep::DeclareAttackers
         && g.attack_declarer() == seat
         && g.attacking().is_empty();
-    let block = g.step == TurnStep::DeclareBlockers
-        && g.may_declare_blocks(seat)
-        && !g.attacking().is_empty()
-        && !g.blockers_declared();
+    let block = g.block_declaration_due(seat);
     if !attack && !block && g.player_with_priority() != seat {
         return None;
     }
@@ -196,10 +193,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
     let attack = g.step == TurnStep::DeclareAttackers
         && g.attack_declarer() == seat
         && g.attacking().is_empty();
-    let block = g.step == TurnStep::DeclareBlockers
-        && g.may_declare_blocks(seat)
-        && !g.attacking().is_empty()
-        && !g.blockers_declared();
+    let block = g.block_declaration_due(seat);
     if !attack && !block && g.player_with_priority() != seat {
         return None;
     }
@@ -219,29 +213,31 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
             moves.push(a);
         }
     };
-    let wide = w.rating_fixes & super::bot::RF_WIDE_LISTS != 0;
     let named_only = keying.is_some() && w.rating_fixes & super::bot::RF_NAMED_ONLY != 0;
     // Pass first: a list cut at the cap must still carry it.
     let mut seeds: Vec<GameAction> = Vec::new();
-    if g.player_with_priority() == seat {
+    // CR 508.1 / 509.1: until the declaration is made the engine refuses
+    // everything else but a mana ability, so nothing else is tried.
+    let acts = g.player_with_priority() == seat && !g.block_declaration_due(seat) && !g.attack_owed_by(seat);
+    if acts {
         seeds.push(GameAction::PassPriority);
-        seeds.extend(base_moves(g, seat));
+        seeds.extend(base_moves(g, seat, w));
     }
     if attack {
-        let (decls, cut) = attack_declarations(g, seat, wide);
+        let (decls, cut) = attack_declarations(g, seat, w);
         truncated |= cut;
         seeds.extend(decls);
     }
     if block {
-        let (decls, cut) = block_declarations(g, seat, wide.then_some(w));
+        let (decls, cut) = block_declarations(g, seat, w);
         truncated |= cut;
         seeds.extend(decls);
     }
-    if g.player_with_priority() == seat {
+    if acts {
         seeds.extend(super::bot::cast_candidates(g, seat, w, None).into_iter().map(|(a, _)| a));
         seeds.extend(super::bot::main_phase_sink_action(g, seat, w));
     }
-    if g.player_with_priority() == seat {
+    if acts {
         seeds.extend(other_moves(g, seat));
         // The search's own arms in the window it runs (its alternative
         // targetings and X sizes are built there, not in the generators).
@@ -267,10 +263,14 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         let mut fanned = fan_out(g, seat, &a, keying.is_none(), &mut cut);
         truncated |= keying.is_none() && cut;
         let open = named_only && drop_open_copies(&a, &mut fanned);
-        if !open && accepts(g, seat, &a) {
+        // `play_fixes::GRAVE_PICK`: beside its aimed copies, a cast that only
+        // puts off naming its graveyard card is the same move with the card
+        // left to a rule.
+        let put_off = w.fixes(play_fixes::GRAVE_PICK) && fanned.iter().any(names_a_target) && asks_its_first_target(g, &a);
+        if !open && !put_off && accepts(g, seat, &a) {
             push(a, &mut moves, &mut keys);
         }
-        for f in fanned {
+        for f in fanned.into_iter().filter(|f| !put_off || names_a_target(f)) {
             push(f, &mut moves, &mut keys);
         }
     }
@@ -294,7 +294,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
 /// over the targets its effect can take. (`puzzle::legal_actions` tries
 /// every card at every permanent instead, one engine probe each: most of a
 /// list's build time, census 2026-10-31.)
-fn base_moves(g: &GameState, seat: usize) -> Vec<GameAction> {
+fn base_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
     let p = &g.players[seat];
     let mut out: Vec<GameAction> = Vec::new();
     for c in p.hand.iter() {
@@ -322,8 +322,9 @@ fn base_moves(g: &GameState, seat: usize) -> Vec<GameAction> {
         }
         let loyalty = crate::game::effective_loyalty_abilities(g, c);
         let max_x = c.counter_count(crate::card::CounterType::Loyalty).min(8);
-        for idx in 0..loyalty.len() {
-            for x in std::iter::once(None).chain((1..=max_x).map(Some)) {
+        for (idx, ab) in loyalty.iter().enumerate() {
+            let sizes = if ab.x_cost || !w.fixes(play_fixes::LOYALTY_X) { max_x } else { 0 };
+            for x in std::iter::once(None).chain((1..=sizes).map(Some)) {
                 out.push(GameAction::ActivateLoyaltyAbility { card_id: c.id, ability_index: idx, target: None, x_value: x });
             }
         }
@@ -510,9 +511,73 @@ fn plans_by_size<T: Copy + Ord + std::hash::Hash>(first: Vec<Vec<T>>, options: &
     out
 }
 
+/// A cast or activation with its first target named.
+fn names_a_target(a: &GameAction) -> bool {
+    matches!(
+        a,
+        GameAction::CastSpell { target: Some(_), .. }
+            | GameAction::CastFlashback { target: Some(_), .. }
+            | GameAction::ActivateAbility { target: Some(_), .. }
+    )
+}
+
+/// Taken as it stands, `a` stops to ask what its first target is.
+fn asks_its_first_target(g: &GameState, a: &GameAction) -> bool {
+    use crate::game::{affordances::Probe, types::ResumeContext};
+    matches!(GameState::probe_on(g, a.clone()), Probe::Suspended(p)
+        if p.pending_decision.as_ref().is_some_and(|d| matches!(d.resume, ResumeContext::CastSlot0TargetPick { .. })))
+}
+
+/// `cap` of `v`, spread evenly over it and in its order, the first always
+/// kept. (Cutting the tail of a list built creature by creature drops every
+/// set the oldest creatures are in.)
+fn thin<T>(v: Vec<T>, cap: usize) -> Vec<T> {
+    if v.len() <= cap {
+        return v;
+    }
+    let mut order: Vec<usize> = (1..v.len()).collect();
+    order.sort_unstable_by_key(|&i| (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let mut keep = vec![false; v.len()];
+    for i in std::iter::once(0).chain(order).take(cap) {
+        keep[i] = true;
+    }
+    v.into_iter().zip(keep).filter_map(|(x, k)| k.then_some(x)).collect()
+}
+
+/// `play_fixes::MENU_SLOTS`: the attacks a cut list must still hold:
+/// everybody, everybody but one, and for each planeswalker enough to finish
+/// it with the rest at the player.
+fn wide_attacks(g: &GameState, options: &[Vec<crate::game::Attack>]) -> Vec<Vec<crate::game::Attack>> {
+    use crate::game::AttackTarget;
+    let at_player = |o: &Vec<crate::game::Attack>| *o.iter().find(|a| matches!(a.target, AttackTarget::Player(_))).unwrap_or(&o[0]);
+    let all: Vec<_> = options.iter().map(at_player).collect();
+    let mut out = vec![all.clone()];
+    let mut walkers: Vec<AttackTarget> =
+        options.iter().flatten().map(|a| a.target).filter(|t| matches!(t, AttackTarget::Planeswalker(_))).collect();
+    walkers.sort_unstable_by_key(|t| format!("{t:?}"));
+    walkers.dedup();
+    for w in walkers {
+        let AttackTarget::Planeswalker(id) = w else { continue };
+        let mut left = g.battlefield_find(id).map_or(0, |c| c.counter_count(crate::card::CounterType::Loyalty)) as i32;
+        let mut set = all.clone();
+        for (a, o) in set.iter_mut().zip(options) {
+            if left > 0 && o.iter().any(|x| x.target == w) {
+                a.target = w;
+                left -= g.computed_permanent(a.attacker).map_or(0, |cp| cp.power.max(0));
+            }
+        }
+        out.push(set.iter().copied().filter(|a| a.target == w).collect());
+        out.push(set);
+    }
+    if all.len() > 2 {
+        out.extend((0..all.len()).map(|i| all.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, a)| *a).collect()));
+    }
+    out
+}
+
 /// The attacks a wide board is offered: nobody, everyone at one target,
 /// everyone but one, then by the number of attackers.
-fn wide_attacks(options: &[Vec<crate::game::Attack>]) -> Vec<Vec<crate::game::Attack>> {
+fn attacks_by_size(options: &[Vec<crate::game::Attack>]) -> Vec<Vec<crate::game::Attack>> {
     let most = options.iter().map(Vec::len).max().unwrap_or(0);
     let all = |t: usize, out: Option<usize>| -> Vec<crate::game::Attack> {
         options.iter().enumerate().filter(|(i, _)| Some(*i) != out).map(|(_, o)| o[t.min(o.len() - 1)]).collect()
@@ -549,9 +614,9 @@ fn wide_blocks(options: &[Vec<(CardId, CardId)>], rule: Vec<(CardId, CardId)>) -
 /// Every attack declaration: each eligible creature at no target or at any
 /// target it may attack (the player, an opposing planeswalker or battle),
 /// the whole set engine-validated. Capped at eight creatures and
-/// [`MAX_MOVES`] sets; with `wide` ([`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS))
-/// a list over that is [`wide_attacks`].
-fn attack_declarations(g: &GameState, seat: usize, wide: bool) -> (Vec<GameAction>, bool) {
+/// [`MAX_MOVES`] sets; under [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS) a
+/// list over that is [`attacks_by_size`].
+fn attack_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<GameAction>, bool) {
     use crate::game::{Attack, AttackTarget};
     let mut targets = vec![AttackTarget::Player(g.next_alive_seat(seat))];
     for c in g.battlefield.iter().filter(|c| c.controller != seat) {
@@ -574,11 +639,16 @@ fn attack_declarations(g: &GameState, seat: usize, wide: bool) -> (Vec<GameActio
             options.push(mine);
         }
     }
-    if wide && plans(&options) > WIDE_FROM {
-        let decls = wide_attacks(&options).into_iter().map(GameAction::DeclareAttackers);
+    if w.rating_fixes & super::bot::RF_WIDE_LISTS != 0 && plans(&options) > WIDE_FROM {
+        let decls = attacks_by_size(&options).into_iter().map(GameAction::DeclareAttackers);
         return (decls.filter(|a| g.would_accept(a.clone())).collect(), true);
     }
+    let slots = w.fixes(play_fixes::MENU_SLOTS);
+    let wide = if slots && options.len() > 2 { wide_attacks(g, &options) } else { Vec::new() };
     if options.len() > 8 {
+        if slots {
+            options.sort_by_cached_key(|o| std::cmp::Reverse(g.computed_permanent(o[0].attacker).map_or(0, |cp| cp.power)));
+        }
         options.truncate(8);
         truncated = true;
     }
@@ -594,34 +664,41 @@ fn attack_declarations(g: &GameState, seat: usize, wide: bool) -> (Vec<GameActio
             }
         }
         if next.len() > MAX_MOVES * 4 {
-            next.truncate(MAX_MOVES * 4);
+            next = if slots { thin(next, MAX_MOVES * 4) } else { next.into_iter().take(MAX_MOVES * 4).collect() };
             truncated = true;
         }
         sets = next;
     }
-    let decls = sets
-        .into_iter()
-        .map(GameAction::DeclareAttackers)
-        .filter(|a| g.would_accept(a.clone()))
-        .collect();
+    let ok = |v: Vec<Vec<Attack>>| -> Vec<GameAction> {
+        v.into_iter().map(GameAction::DeclareAttackers).filter(|a| g.would_accept(a.clone())).collect()
+    };
+    let mut decls = ok(sets);
+    if slots {
+        let wide = ok(wide);
+        let room = MAX_MOVES.saturating_sub(wide.len() + 2);
+        decls = wide.into_iter().chain(thin(decls, room)).collect();
+    }
     (decls, truncated)
 }
 
 /// Every block declaration: each untapped creature on no attacker or on
 /// any attacker it can block — alone, or with one other blocker (menace) —
 /// the whole set engine-validated. Capped at eight blockers and
-/// [`MAX_MOVES`] sets; with `wide` ([`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS),
-/// the seat's weights) at [`WIDE_CREATURES`], and a list over [`WIDE_FROM`]
-/// starts from the rule's block ([`wide_blocks`]).
-fn block_declarations(g: &GameState, seat: usize, wide: Option<&EvalWeights>) -> (Vec<GameAction>, bool) {
+/// [`MAX_MOVES`] sets; under [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS) at
+/// [`WIDE_CREATURES`], and a list over [`WIDE_FROM`] starts from the rule's
+/// block ([`wide_blocks`]).
+fn block_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<GameAction>, bool) {
     let mut truncated = false;
-    let most = if wide.is_some() { WIDE_CREATURES } else { 8 };
     let mut mine: Vec<CardId> = g
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.definition.is_creature() && !c.tapped)
         .map(|c| c.id)
         .collect();
+    let by_size = w.rating_fixes & super::bot::RF_WIDE_LISTS != 0;
+    let slots = w.fixes(play_fixes::MENU_SLOTS);
+    // Twelve: past eight the sets are thinned, so no blocker is left out.
+    let most = if by_size || slots { WIDE_CREATURES } else { 8 };
     if mine.len() > most {
         mine.truncate(most);
         truncated = true;
@@ -640,7 +717,7 @@ fn block_declarations(g: &GameState, seat: usize, wide: Option<&EvalWeights>) ->
             v
         })
         .collect();
-    if let Some(w) = wide {
+    if by_size {
         let pairs: Vec<Vec<(CardId, CardId)>> =
             options.iter().zip(&mine).map(|(o, &b)| o.iter().flatten().map(|&a| (b, a)).collect()).collect();
         if plans(&pairs) > WIDE_FROM {
@@ -665,10 +742,24 @@ fn block_declarations(g: &GameState, seat: usize, wide: Option<&EvalWeights>) ->
             }
         }
         if next.len() > MAX_MOVES * 4 {
-            next.truncate(MAX_MOVES * 4);
+            next = if slots { thin(next, MAX_MOVES * 4) } else { next.into_iter().take(MAX_MOVES * 4).collect() };
             truncated = true;
         }
         sets = next;
+    }
+    // Thinned: the rule's own plan and every one-creature change of it.
+    if slots && truncated {
+        let plan = super::bot::greedy_blocks(g, seat, w);
+        let mut near = vec![plan.clone()];
+        near.extend((0..plan.len()).map(|i| plan.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, p)| *p).collect()));
+        for (i, opts) in options.iter().enumerate().filter(|(i, _)| !plan.iter().any(|(b, _)| *b == mine[*i])) {
+            near.extend(opts.iter().flatten().map(|a| plan.iter().copied().chain([(mine[i], *a)]).collect()));
+        }
+        near.retain(|v| ok(v.clone()));
+        sets.retain(|v| ok(v.clone()));
+        let room = MAX_MOVES.saturating_sub(near.len() + 2);
+        let decls = near.into_iter().chain(thin(sets, room)).map(GameAction::DeclareBlockers).collect();
+        return (decls, truncated);
     }
     let decls = sets.into_iter().filter(|v| ok(v.clone())).map(GameAction::DeclareBlockers).collect();
     (decls, truncated)
@@ -942,7 +1033,10 @@ fn target_combinations(
     let mut combos: Vec<Vec<Option<Target>>> = vec![Vec::new()];
     if has_target && eff.requires_target() {
         let slots = eff.target_slot_count().max(1);
+        // CR 115.3 — "one or two target creatures" are two creatures.
+        let distinct = eff.distinct_target_range(None);
         for s in 0..slots as u8 {
+            let one_word = distinct.filter(|&(first, n)| s >= first && s - first < n).map(|(first, _)| usize::from(first));
             let Some(filter) = eff.target_filter_for_slot(s) else { break };
             let mut opts: Vec<Option<Target>> =
                 g.legal_targets_for_filter(filter, eff.accepts_player_target(), seat, card_id).into_iter().map(Some).collect();
@@ -954,6 +1048,9 @@ fn target_combinations(
                 for o in &opts {
                     // A later slot can't be filled once an earlier one is empty.
                     if o.is_some() && base.last().is_some_and(|b: &Option<Target>| b.is_none()) {
+                        continue;
+                    }
+                    if o.is_some() && one_word.is_some_and(|first| base[first..].contains(o)) {
                         continue;
                     }
                     let mut c = base.clone();
@@ -1362,7 +1459,7 @@ mod tests {
                 if g.pending_decision.is_none() {
                     states += 1;
                     let mut cands: Vec<(GameAction, Option<crate::card::CardInstance>)> =
-                        base_moves(&g, seat).into_iter().map(|a| (a, None)).collect();
+                        base_moves(&g, seat, &w).into_iter().map(|a| (a, None)).collect();
                     cands.extend(super::super::bot::cast_candidates(&g, seat, &w, None).into_iter().map(|(a, _)| (a, None)));
                     for c in g.players[seat].hand.iter() {
                         cands.extend(hand_actions(c.id).into_iter().map(|a| (a, Some(c.clone()))));

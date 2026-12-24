@@ -211,7 +211,10 @@ impl GameState {
         } else if self.commander_game() && super::cast_aim::has_later_choices(&card_def.effect) {
             self.auto_cast_aim(&spell, ctx.controller, x_value.unwrap_or(0))
         } else if card_def.effect.requires_target() {
-            Some(CastAim::at(self.auto_target_for_effect_avoiding(&card_def.effect, ctx.controller, Some(card_id))))
+            let bossed = self.commanded_target(ctx.controller, card_id, &card_def.effect);
+            Some(CastAim::at(bossed.or_else(|| {
+                self.auto_target_for_effect_avoiding(&card_def.effect, ctx.controller, Some(card_id))
+            })))
         } else {
             Some(CastAim::default())
         };
@@ -238,6 +241,15 @@ impl GameState {
         } else {
             card_id
         };
+        // CR 118.9d — nothing stands in for an additional cost: a spell whose
+        // "sacrifice a creature" can't be paid isn't cast.
+        let named = aim.target.iter().count() + aim.more.len();
+        if !self.printed_costs_payable(ctx.controller, cast_id, x_value, named) {
+            if *copy {
+                self.players[ctx.controller].hand.retain(|c| c.id != cast_id);
+            }
+            return Ok(());
+        }
         // "That copy costs {N} less to cast" — pay the discounted
         // cost up front; an unaffordable discount declines the cast.
         // The mana actually charged goes to `finalize_cast` so

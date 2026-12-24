@@ -610,3 +610,242 @@ fn cr_701_40a_a_manifested_card_is_the_one_it_names() {
     let on = |id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
     assert_eq!((on(top[0]), on(top[1])), (0, 2));
 }
+
+/// CR 115.3 — "one or two target creatures" are two creatures from the
+/// graveyard as from the hand (65 flashbacks in the FRA corpus doubled up).
+#[test]
+fn cr_115_3_a_flashback_names_each_target_once() {
+    let mut g = table();
+    let prep = g.add_card_to_graveyard(0, catalog::predictive_preparations());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let other = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let cast = |extra: Vec<Target>| GameAction::CastFlashback {
+        card_id: prep,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: extra,
+        mode: None,
+        x_value: None,
+    };
+    g.players[0].mana_pool.add(Color::White, 4);
+    assert!(g.perform_action(cast(vec![Target::Permanent(bear)])).is_err(), "the same bear twice");
+    g.perform_action(cast(vec![Target::Permanent(other)])).expect("two bears");
+    to_question(&mut g);
+    for id in [bear, other] {
+        assert_eq!(g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+    }
+}
+
+/// CR 122.1d — a stun counter comes off at the untap step though an Aura
+/// elsewhere keeps its own creature tapped.
+#[test]
+fn cr_122_1d_a_stun_counter_comes_off_beside_an_untap_static() {
+    let mut g = two_player_game();
+    let [held, stunned] = [(); 2].map(|()| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+    let aura = g.add_card_to_battlefield(1, catalog::infinite_coursework());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(held);
+    for id in [held, stunned] {
+        g.battlefield_find_mut(id).unwrap().tapped = true;
+    }
+    g.battlefield_find_mut(stunned).unwrap().add_counters(CounterType::Stun, 1);
+    g.active_player_idx = 0;
+    g.do_untap();
+    let c = g.battlefield_find(stunned).unwrap();
+    assert!(c.tapped && c.counter_count(CounterType::Stun) == 0, "the counter came off instead");
+    g.do_untap();
+    assert!(!g.battlefield_find(stunned).unwrap().tapped);
+    assert!(g.battlefield_find(held).unwrap().tapped, "the Aura still holds its own");
+}
+
+/// CR 510.1a / 613.4 — "toughness greater than its power" compares the
+/// creature as damage is assigned, continuous effects included.
+#[test]
+fn cr_510_1a_toughness_damage_compares_computed_values() {
+    for source in [
+        catalog::ghalta_the_immovable,
+        catalog::ancient_lumberknot,
+        catalog::bedrock_tortoise,
+        catalog::tapestry_warden,
+    ] {
+        for (dp, dealt) in [(-1, 2), (1, 3)] {
+            let mut g = two_player_game();
+            g.add_card_to_battlefield(0, source());
+            let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.battlefield_find_mut(bear).unwrap().power_bonus = dp;
+            g.clear_sickness(bear);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            g.priority.player_with_priority = 0;
+            let attack = Attack { attacker: bear, target: AttackTarget::Player(1) };
+            g.perform_action(GameAction::DeclareAttackers(vec![attack])).expect("attack");
+            while g.step != TurnStep::PostCombatMain {
+                g.perform_action(GameAction::PassPriority).expect("pass");
+            }
+            assert_eq!(g.players[1].life, 20 - dealt, "{} {dp:+}", source().name);
+        }
+    }
+}
+
+/// CR 603.2 / 603.3d / 510.3 — a combat that asks for a damage assignment and
+/// then for a dies trigger's target still sees its lifelink trigger, asks for
+/// that one's target too, and leaves the active player with priority.
+#[test]
+fn cr_603_2_a_combat_with_two_questions_keeps_its_life_gain_triggers() {
+    use crabomination::card::{EventKind, EventScope, EventSpec, TriggeredAbility};
+    let mut g = two_player_game();
+    let attacker = g.add_card_to_battlefield(0, CardDefinition {
+        name: "Linked",
+        card_types: vec![CardType::Creature],
+        power: 4,
+        toughness: 4,
+        keywords: vec![Keyword::Lifelink],
+        ..Default::default()
+    });
+    let myr = g.add_card_to_battlefield(0, catalog::perilous_myr());
+    g.add_card_to_battlefield(0, catalog::ajanis_pridemate());
+    let gainer = CardDefinition {
+        name: "Gainer",
+        card_types: vec![CardType::Enchantment],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl),
+            effect: Effect::DealDamage {
+                to: crabomination::effect::shortcut::target_filtered(R::Player),
+                amount: Value::ONE,
+            },
+        }],
+        ..Default::default()
+    };
+    g.add_card_to_battlefield(0, gainer);
+    let blockers = [(); 3].map(|()| g.add_card_to_battlefield(1, catalog::grizzly_bears()));
+    for id in [attacker, myr] {
+        g.clear_sickness(id);
+    }
+    g.players[0].wants_ui = true;
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    let at = |attacker| Attack { attacker, target: AttackTarget::Player(1) };
+    g.perform_action(GameAction::DeclareAttackers(vec![at(attacker), at(myr)])).expect("attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.perform_action(GameAction::DeclareBlockers(vec![
+        (blockers[0], attacker),
+        (blockers[1], attacker),
+        (blockers[2], myr),
+    ]))
+    .expect("blocks");
+    let mut targets = 0;
+    for _ in 0..40 {
+        if g.step != TurnStep::DeclareBlockers && g.step != TurnStep::CombatDamage {
+            break;
+        }
+        match g.pending_decision.as_ref().map(|d| d.decision.clone()) {
+            None if targets == 2 => break,
+            None => drop(g.perform_action(GameAction::PassPriority).expect("pass")),
+            Some(Decision::CombatDamageOrder { .. }) => {
+                answer(&mut g, DecisionAnswer::DamageOrder(vec![]));
+            }
+            Some(Decision::AssignCombatDamage { .. }) => {
+                answer(&mut g, DecisionAnswer::CombatDamageAssignment(vec![]));
+            }
+            Some(Decision::ChooseTarget { .. }) => {
+                targets += 1;
+                answer(&mut g, DecisionAnswer::Target(Target::Player(1)));
+            }
+            d => panic!("{d:?}"),
+        }
+    }
+    assert_eq!(targets, 2, "the Myr's and the life gain's");
+    assert_eq!(g.players[0].life, 24);
+    assert_eq!(g.stack.len(), 3, "the Pridemate's trigger too");
+    assert_eq!(g.priority.player_with_priority, 0, "the active player's (CR 510.3)");
+}
+
+/// Seat 0 casts `card_id` for free from an open main phase.
+fn cast_from_hand(g: &mut GameState, def: CardDefinition, target: Option<Target>) -> Result<(), GameError> {
+    let card_id = g.add_card_to_hand(0, def);
+    for c in Color::ALL {
+        g.players[0].mana_pool.add(c, 5);
+    }
+    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None }).map(drop)
+}
+
+/// CR 601.2c — "any number of target creatures with equal toughness" offers
+/// only creatures that share the first one's: V.A.T.S. listed a Serra Angel
+/// beside a Grizzly Bears and then refused it.
+#[test]
+fn cr_601_2c_a_further_target_offered_is_one_the_spell_can_have() {
+    let mut g = table();
+    let [bear, twin] = [1, 2].map(|s| g.add_card_to_battlefield(s, catalog::grizzly_bears()));
+    g.add_card_to_battlefield(1, catalog::serra_angel());
+    cast_from_hand(&mut g, catalog::v_a_t_s(), Some(Target::Permanent(bear))).expect("cast");
+    let Some(Decision::ChooseTarget { legal, .. }) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else {
+        panic!("a second target is asked for")
+    };
+    assert_eq!(legal, vec![Target::Permanent(twin)]);
+}
+
+/// CR 601.2c — "up to two target cards" may be none: a prompting caster of
+/// Brought Back was refused outright with an empty graveyard, and could not
+/// decline the first card with a full one.
+#[test]
+fn cr_601_2c_an_optional_graveyard_target_may_be_declined() {
+    for cards in [0, 1] {
+        let mut g = table();
+        for _ in 0..cards {
+            let dead = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.remove_to_graveyard_with_triggers(dead);
+        }
+        cast_from_hand(&mut g, catalog::brought_back(), None).expect("up to two");
+        if cards == 1 {
+            let Some(Decision::ChooseCards { min: 0, .. }) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else {
+                panic!("{:?}", g.pending_decision)
+            };
+            answer(&mut g, DecisionAnswer::Cards(vec![]));
+        }
+        assert!(g.pending_decision.is_none(), "{:?}", g.pending_decision);
+        assert_eq!(g.stack.len(), 1, "cast with no targets");
+    }
+}
+
+/// CR 608.2c — "then put two cards from your hand on top" is no "up to".
+#[test]
+fn cr_608_2c_a_mandatory_put_back_asks_for_every_card() {
+    let mut g = table();
+    stack_library(&mut g, vec![catalog::island(), catalog::forest(), catalog::serra_angel()]);
+    cast_from_hand(&mut g, catalog::hidetsugu_and_kairi(), None).expect("cast");
+    to_question(&mut g);
+    let Some(Decision::ChooseCards { min, max, .. }) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else {
+        panic!("{:?}", g.pending_decision)
+    };
+    assert_eq!((min, max), (2, 2));
+}
+
+/// CR 603.2c / 701.9 — each player who discards does so once, however many
+/// questions the discards stop for: Tinybones saw the first two players'
+/// discards again at every later question and dealt 6, not 3.
+#[test]
+fn cr_603_2c_asked_discards_are_one_batch_each() {
+    let mut g = table();
+    for s in [1, 2] {
+        for d in [catalog::island(), catalog::forest()] {
+            g.add_card_to_hand(s, d);
+        }
+    }
+    let life = [1, 2].map(|s| g.players[s].life);
+    cast_from_hand(&mut g, catalog::tinybones_pocket_nuisance(), None).expect("cast");
+    for _ in 0..40 {
+        match g.pending_decision.as_ref().map(|d| d.decision.clone()) {
+            Some(Decision::Discard { hand, .. }) => {
+                answer(&mut g, DecisionAnswer::Discard(vec![hand[0].0]));
+            }
+            Some(Decision::OrderTriggers { .. }) => {
+                answer(&mut g, DecisionAnswer::TriggerOrder(vec![]));
+            }
+            Some(d) => panic!("{d:?}"),
+            None if g.stack.is_empty() => break,
+            None => drop(g.perform_action(GameAction::PassPriority).expect("pass")),
+        }
+    }
+    assert_eq!([1, 2].map(|s| g.players[s].life), life.map(|l| l - 2), "two players discarded");
+}

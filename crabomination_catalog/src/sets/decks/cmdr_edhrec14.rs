@@ -991,7 +991,7 @@ pub fn frenzied_gorespawn() -> CardDefinition {
             etb(Effect::ForEachOpponentTarget {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 15,
-                    min_targets: 0,
+                    min_targets: 1,
                     filter: R::Creature.and(R::ControlledByOpponent),
                     effect: Box::new(Effect::Goad { what: Selector::Target(0) }),
                 }),

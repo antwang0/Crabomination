@@ -72,7 +72,8 @@ fn default_bot(seats: usize, format: crate::net::LobbyFormat, budget: SearchBudg
         cfg.menu_windows = super::mcts::MENU_MAIN | super::mcts::MENU_COMBAT;
         cfg.policy_slot = slot;
         // After the weights are final: the search fixes set one of them.
-        cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
+        cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
+        cfg = cfg.with_extra_slots().with_play_fixes().with_small_margin().with_evidence_redeal();
     }
     budget.apply(&mut cfg);
     Box::new(MctsBot::new(cfg))

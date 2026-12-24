@@ -355,7 +355,7 @@ fn cr_603_2_instance_granted_combat_listeners_fire() {
 
 /// CR 602.5 — an "activate only during your turn" ability is refused on the
 /// opponent's turn and accepted at instant speed on yours; "before attackers
-/// are declared" (Rag Man, Stern Marshal) is also refused from the declare-
+/// are declared" (Stern Marshal) is also refused from the declare-
 /// attackers step on. Every card here shipped `sorcery_speed` as the
 /// approximation until 2026-09-08 — a sorcery gate refuses your own upkeep
 /// and beginning of combat, which the printed rider allows.
@@ -365,7 +365,7 @@ fn cr_602_5_activate_only_during_your_turn_is_a_turn_gate_not_a_sorcery_gate() {
     type Row = (fn() -> crabomination::card::CardDefinition, usize, bool);
     let cards: [Row; 8] = [
         (catalog::stern_marshal, 0, true),
-        (catalog::rag_man, 0, true),
+        (catalog::rag_man, 0, false),
         (catalog::wishclaw_talisman, 0, false),
         (catalog::june_bounty_hunter, 0, false),
         (catalog::professor_zei_anthropologist, 1, false),

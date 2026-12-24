@@ -126,6 +126,7 @@ pub fn high_market() -> CardDefinition {
             tap_add_colorless(),
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::Creature, 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,
@@ -522,6 +523,7 @@ pub fn phyrexias_core() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,

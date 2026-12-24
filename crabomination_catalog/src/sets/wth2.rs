@@ -1137,6 +1137,7 @@ pub fn betrothed_of_fire() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature.and(R::ControlledByYou).and(R::Untapped), 1)),
                 effect: Effect::PumpPT {
                     what: enchanted(),
@@ -1147,6 +1148,7 @@ pub fn betrothed_of_fire() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::AttachedToSource, 1)),
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
@@ -1452,6 +1454,7 @@ pub fn fungus_elemental() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             condition: Some(Predicate::EntityMatches {
                 what: Selector::This,
@@ -1951,6 +1954,7 @@ pub fn strands_of_night() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), b()]),
             life_cost: 2,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Swamp), 1)),
             effect: Effect::Move {
                 what: target_filtered(R::Creature.and(R::InYourGraveyard)),

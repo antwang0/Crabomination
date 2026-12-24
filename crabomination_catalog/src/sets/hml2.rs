@@ -409,7 +409,7 @@ pub fn truce() -> CardDefinition {
         name: "Truce",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::EachPlayerDrawsUpToElseGainsLife { max: 2, life_per_card: 2 },
+        effect: Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachPlayer, max: 2, life_per_card: 2 },
         ..Default::default()
     }
 }

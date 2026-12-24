@@ -170,6 +170,7 @@ pub fn diamond_kaleidoscope() -> CardDefinition {
                     count: Value::Const(1),
                     definition: std::sync::Arc::new(TokenDefinition {
                         name: "Prism".into(),
+                        subtypes: crate::card::Subtypes { creature_types: vec![crate::card::CreatureType::Prism], ..Default::default() },
                         power: 0,
                         toughness: 1,
                         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -179,7 +180,8 @@ pub fn diamond_kaleidoscope() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
-                sac_other_filter: Some((R::IsToken.and(R::HasName("Prism".into())), 1)),
+                sac_other_may_be_source: true,
+                sac_other_filter: Some((R::IsToken.and(R::HasCreatureType(crate::card::CreatureType::Prism)), 1)),
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::AnyOneColor(Value::Const(1)),
@@ -197,6 +199,7 @@ pub fn diamond_kaleidoscope() -> CardDefinition {
 pub fn squandered_resources() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

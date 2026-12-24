@@ -76,6 +76,12 @@ fn bot_for(profile: &str) -> Option<Box<dyn Bot>> {
         let w = heuristic_weights(base)?;
         return Some(Box::new(HeuristicBot::with_weights(EvalWeights { rating_fixes: mask, ..w })));
     }
+    // `<profile>+pf:<names>`: a rule profile with those play fixes on
+    // (`pump,gift,...` or `all`); a menu profile has the `-pf` suffix.
+    if let Some((base, names)) = profile.split_once("+pf:") {
+        let mask = crabomination::server::bot::play_fixes::mask(names)?;
+        return Some(Box::new(HeuristicBot::with_weights(heuristic_weights(base)?.with_play_fixes(mask))));
+    }
     // `<profile>+cfix`: the profile with `EvalWeights::color_fixing` on.
     if let Some(base) = profile.strip_suffix("+cfix") {
         if let Some(cfg) = mcts_cfg(base) {
@@ -995,12 +1001,68 @@ fn run_crn_census(games: usize) {
     row("all", &all);
 }
 
+/// `--positions corpora/NAME/positions`: each profile's next action at the
+/// recorded positions of `checks.tsv`, `--reps N` times each, by finding.
+/// `--only 07.1,g0006-668` keeps those findings or positions; `--show-lines`
+/// prints every failed answer.
+fn run_positions(profiles: &[String], dir: &str) {
+    let a: Vec<String> = std::env::args().collect();
+    let val = |f: &str| a.iter().position(|x| x == f).and_then(|i| a.get(i + 1));
+    let reps: usize = val("--reps").map_or(1, |v| v.parse().expect("--reps N"));
+    let threads: usize = val("--threads").map_or(8, |v| v.parse().expect("--threads N"));
+    let mut checks = crabomination::server::positions::load(std::path::Path::new(dir)).unwrap_or_else(|e| panic!("{e}"));
+    if let Some(only) = val("--only") {
+        checks.retain(|c| only.split(',').any(|o| o == c.id || o == c.finding));
+    }
+    println!("{} positions, {reps} rep(s) each\n", checks.len());
+    for profile in profiles {
+        if bot_for(profile).is_none() {
+            eprintln!("unknown profile {profile}");
+            continue;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let answers: Vec<std::sync::Mutex<Vec<(bool, String)>>> = checks.iter().map(|_| Default::default()).collect();
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(c) = checks.get(i / reps) else { break };
+                        let mut bot = bot_for(profile).expect("checked above");
+                        let got = c.ask(bot.as_mut());
+                        answers[i / reps].lock().unwrap().push(got);
+                    }
+                });
+            }
+        });
+        let mut by: std::collections::BTreeMap<&str, (f64, usize)> = Default::default();
+        for (c, got) in checks.iter().zip(&answers) {
+            let got = got.lock().unwrap();
+            let e = by.entry(&c.finding).or_default();
+            e.0 += got.iter().filter(|(ok, _)| *ok).count() as f64 / reps as f64;
+            e.1 += 1;
+        }
+        println!("{profile}: {:.1}/{}", by.values().map(|v| v.0).sum::<f64>(), checks.len());
+        println!("    {}", by.iter().map(|(f, (ok, n))| format!("{f} {ok:.1}/{n}")).collect::<Vec<_>>().join("  "));
+        if a.iter().any(|x| x == "--show-lines") {
+            for (c, got) in checks.iter().zip(&answers) {
+                let got = got.lock().unwrap();
+                let bad: std::collections::BTreeSet<&str> = got.iter().filter(|(ok, _)| !ok).map(|(_, t)| t.as_str()).collect();
+                if !bad.is_empty() {
+                    println!("    {} {} ({}): {}", c.finding, c.id, c.prompt, bad.into_iter().collect::<Vec<_>>().join(" / "));
+                }
+            }
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!(
             "bot_puzzles [--set core|fra] [--depth N] [--certify] [PROFILE ...]\n\
              bot_puzzles --blunders [--reps N] [--show-lines] [--only ID,ID] [--cards plain|sos|fra] [PROFILE ...]\n\
+             bot_puzzles --positions corpora/NAME/positions [--reps N] [--threads T] [--show-lines] [--only 07.1,ID] [PROFILE ...]\n\
              bot_puzzles --leaf-pairs   (CRAB_NET's value head and the material heuristic on pairs of boards)\n\
              bot_puzzles --certain [--cards plain|sos|fra|all]   (forced-outcome boards: CRAB_NET / CRAB_FRA_NET raw and the client's win meter)\n\
              bot_puzzles --action-gap GAMES [--probe N] [--sample P] [--threads T] [--seed S] [--scored-rollouts] [MCTS PROFILE]\n\
@@ -1108,6 +1170,20 @@ fn main() {
             .collect();
         let profiles = if profiles.is_empty() { vec!["pass".to_string(), "dflt".to_string()] } else { profiles };
         run_blunders(&profiles);
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--positions") {
+        let dir = args.get(i + 1).expect("--positions corpora/NAME/positions");
+        let profiles: Vec<String> = args
+            .iter()
+            .enumerate()
+            .filter(|(j, a)| {
+                let value = *j > 0 && ["--positions", "--reps", "--threads", "--only"].contains(&args[*j - 1].as_str());
+                !value && !a.starts_with("--")
+            })
+            .map(|(_, a)| a.clone())
+            .collect();
+        run_positions(&if profiles.is_empty() { vec!["fixes".to_string()] } else { profiles }, dir);
         return;
     }
     if args.iter().any(|a| a == "--certify") {

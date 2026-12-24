@@ -311,6 +311,11 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     // "Beam me up {cost}" (Star Trek) is flashback plus returning a creature
     // you control to its owner's hand: the keyword carries the graveyard cast.
     ("Boarding Action", "flashback"),
+    // "Cast this from your graveyard … If it would be put into your graveyard, exile it
+    // instead": flashback at its own cost, under `flashback_condition`.
+    ("Eelectrocute", "flashback"),
+    // "As an additional cost to cast this spell, you may pay …": `Keyword::PaidNotKicked` takes the kicker out of it.
+    ("Undergrowth", "kicker"),
     ("There's Coffee in that Nebula", "flashback"),
     ("Final Frontier", "flashback"),
     ("Open Communications", "flashback"),
@@ -337,6 +342,9 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     // costs" is Escape 1 at its mana cost, with the exiled card filtered
     // (`CardDefinition::escape_exile_filter`).
     ("Helbrute", "escape"),
+    // "By exiling four instant and/or sorcery cards from your graveyard in
+    // addition to paying its other costs", the same shape.
+    ("Demilich", "escape"),
     // Pit Scorpion predates the keyword: "whenever this deals damage to a
     // player, that player gets a poison counter". Poisonous is combat-only,
     // so this is an approximation and not an equivalence.
@@ -1019,6 +1027,7 @@ const FREE_ACTIVATION_ALLOWED: &[(&str, &str)] = &[
     // is correctly costed. Primitive job: a self-regenerating static.
     ("Clergy of the Holy Nimbus", "static regeneration modelled as a free activation"),
     ("Primordial Mist", "cost: exile a face-down permanent you control (modeled as the ability's target), so each activation spends one"),
+    ("Varchild's Crusader", "printed `{0}: … can't be blocked this turn except by Walls. Sacrifice it at the beginning of the next end step.`"),
 ];
 
 /// **A `condition` is not a cost, and a sacrifice in the EFFECT is not one
@@ -1292,7 +1301,7 @@ fn a_land_type_setting_aura_takes_the_lands_abilities() {
 #[test]
 fn a_card_that_prints_losing_all_abilities_strips_them() {
     /// Everything that reaches `Modification::RemoveAllAbilities`.
-    const STRIPPERS: [&str; 9] = [
+    const STRIPPERS: [&str; 11] = [
         "remove_abilities: true",
         "RemoveAllAbilities",
         "LoseAllAbilities",
@@ -1301,11 +1310,15 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
         "CreaturesLoseAllAbilities",
         // Titania's Song's own static, which strips the whole artifact class.
         "NoncreatureArtifactsLoseAbilities",
+        // Spark Rupture: each planeswalker with loyalty.
+        "LoyalPlaneswalkersAreCreatures",
         // CR 613's full rewrite: "becomes a 3/3 Elk with no abilities".
         "ResetCreature",
         "BecomeCreatureType",
         // Blood Sun: every land, mana abilities spared.
         "LandsLoseNonManaAbilities",
+        // Yixlid Jailer: cards in graveyards.
+        "GraveyardCardsLoseAbilities",
     ];
     let cache_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/.scryfall_cache.json");
@@ -1351,6 +1364,7 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
 /// ability wants a primitive the engine does not have. **An entry is a filed
 /// card job, not a pass** — the card is missing an ability until it is done.
 const PRINTED_TAP_ALLOWED: &[(&str, &str)] = &[
+    ("Sarpadian Empires, Vol. VII", "the {3}, {T} ability is on each entry mode's own static, one per token"),
     ("Biomancer's Familiar", "\"the next time target creature adapts this turn, it \
       adapts as though it had no +1/+1 counters\" — adapt is an `Effect::If` on a \
       counter test, not a keyword, so there is nothing for a delayed modifier to hook"),
@@ -3595,9 +3609,10 @@ fn every_granted_trigger_kind_reaches_a_walk_that_reads_its_bucket() {
     const READS: &[(&str, &str, &str)] = &[
         // `dispatch_triggers_for_events` skips these; the self-ETB pushes in
         // `finalize_cast` / `play_land` read printed + statics (Lavabelly
-        // Sliver); an attachment or an instance grant cannot exist before
-        // the permanent enters.
-        ("EntersBattlefield", "SelfSource", "ps"),
+        // Sliver); an instance grant is one made to the spell, which the
+        // resolution adds as it bakes it (Cherished Hatchling). An attachment
+        // cannot exist before the permanent enters.
+        ("EntersBattlefield", "SelfSource", "pis"),
         // The per-attacker walk in `declare_attackers_banded`.
         ("Attacks", "SelfSource", "pise"),
         // `remove_to_graveyard_with_triggers` (printed, instance, equip) plus

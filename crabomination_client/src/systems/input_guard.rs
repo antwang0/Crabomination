@@ -1,8 +1,8 @@
 //! One answer to "does a text surface own the keyboard right now?".
 //!
-//! Three surfaces capture typing mid-match: the chat bar (`T`), the debug
-//! console's card field (`` ` ``), and the export prompt's message field
-//! (`X`). `handle_export_prompt_input`'s docstring states the rule for all
+//! Four surfaces capture typing mid-match: the chat bar (`T`), the debug
+//! console's card field (`` ` ``), the export prompt's message field (`X`),
+//! and the game-over screen's auto-rematch count. `handle_export_prompt_input`'s docstring states the rule for all
 //! of them — "the caller's input handlers should bail out early in that
 //! same frame to avoid double-binding (typing `x` mid-message must not
 //! re-open the prompt, etc.)".
@@ -25,6 +25,7 @@ use bevy::prelude::*;
 use crate::systems::chat::ChatInputState;
 use crate::systems::debug_console::DebugConsoleState;
 use crate::systems::export_prompt::ExportPromptState;
+use crate::systems::game_over::AutoRematchState;
 
 /// Bundled read-only access to every keyboard-capturing text surface.
 ///
@@ -36,17 +37,18 @@ pub struct TextInputGuard<'w> {
     chat: Res<'w, ChatInputState>,
     console: Res<'w, DebugConsoleState>,
     export_prompt: Res<'w, ExportPromptState>,
+    auto_rematch: Res<'w, AutoRematchState>,
 }
 
 impl TextInputGuard<'_> {
-    /// ⚠ A system holding `ResMut` of any of the three resources above
+    /// ⚠ A system holding `ResMut` of any of the four resources above
     /// cannot also take this param — `ResMut<T>` + `Res<T>` in one system
     /// is Bevy error B0002, which compiles and then panics at schedule
     /// init. `handle_export_keypress` owns `ResMut<ExportPromptState>`
     /// and so checks `state.active` alongside the other two by hand.
     /// True while any text surface is capturing keystrokes.
     pub fn typing(&self) -> bool {
-        self.chat.open || self.console.card_input_focused || self.export_prompt.active
+        self.chat.open || self.console.card_input_focused || self.export_prompt.active || self.auto_rematch.focused
     }
 }
 
@@ -57,15 +59,16 @@ pub fn text_input_active(
     chat: Res<ChatInputState>,
     console: Res<DebugConsoleState>,
     export_prompt: Res<ExportPromptState>,
+    auto_rematch: Res<AutoRematchState>,
 ) -> bool {
-    chat.open || console.card_input_focused || export_prompt.active
+    chat.open || console.card_input_focused || export_prompt.active || auto_rematch.focused
 }
 
 #[cfg(test)]
 mod tests {
     use bevy::prelude::*;
 
-    /// `TextInputGuard` reads three resources, so a system that also holds
+    /// `TextInputGuard` reads four resources, so a system that also holds
     /// `ResMut` of any of them is an illegal access pair (Bevy B0002).
     /// That conflict **compiles cleanly** and only panics when the schedule
     /// initialises the system — i.e. at launch, on a machine with a GPU,
@@ -95,6 +98,8 @@ mod tests {
         assert_access_is_legal(game_ui::handle_reveal_conspiracy_keypress);
         assert_access_is_legal(camera_zoom::camera_focus_hotkeys);
         assert_access_is_legal(kb_cursor::handle_keyboard_cursor_input);
+        assert_access_is_legal(crate::systems::modal_keys::modal_keyboard_nav);
+        assert_access_is_legal(decision_ui::handle_card_pick_hand_click);
         assert_access_is_legal(quality::close_settings_on_esc);
         assert_access_is_legal(quality::open_settings_on_esc);
         assert_access_is_legal(ui::graveyard_browser);

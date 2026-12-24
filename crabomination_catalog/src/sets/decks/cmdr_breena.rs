@@ -1,11 +1,6 @@
 //! Commander: the cards the **Silverquill Statement** precon (C21, Breena,
 //! the Demagogue) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_breena.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Bold Plagiarist** — copies +1/+1 counters only; an opponent's own
-//!   Plagiarist is never the creature it copies from.
-//! - **Victory Chimes** — you are always the player who adds the mana.
 
 use std::sync::Arc;
 

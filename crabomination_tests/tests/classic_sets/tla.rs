@@ -1574,7 +1574,7 @@ fn earth_rumble_wrestlers_conditional_pump() {
     assert_eq!(base.power, 3, "base 3 power");
     assert!(!base.keywords().contains(&Keyword::Trample), "no trample at rest");
     // A land entering under your control this turn satisfies the landfall branch.
-    g.players[0].lands_played_this_turn += 1;
+    g.players[0].lands_entered_this_turn += 1;
     let cp = g.computed_permanent(erw).unwrap();
     assert_eq!(cp.power, 4, "+1/+0 after a land this turn");
     assert!(cp.keywords().contains(&Keyword::Trample), "and trample");

@@ -102,10 +102,12 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::Bent { .. }
         | E::SpellCausedLifeGain { .. }
         | E::EchoPaid { .. }
+        | E::CumulativeUpkeepPaid { .. }
         | E::StickerPlaced { .. }
         | E::AttractionOpened { .. }
         | E::PrizeClaimed { .. }
         | E::DidAtRandom { .. }
+        | E::Clashed { .. }
         | E::FacedDilemma { .. }
         | E::RolledToVisitAttractions { .. }
         | E::CardsPutIntoLibrary { .. }
@@ -208,7 +210,9 @@ fn event_payload_matches(
     match (&spec.kind, event) {
         (EventKind::BecameTarget, GameEvent::PlayerBecameTarget { .. }) => matches!(
             spec.scope,
-            EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::PlayerOrPermanentTargetedByYourAbility
+            EventScope::YouOrYourPermanentTargetedByOpponent
+                | EventScope::YouTargeted
+                | EventScope::PlayerOrPermanentTargetedByYourAbility
         ),
         // Bug fix: the self-caused twin is heard only by a self-caused
         // listener (Sahir); a plain "whenever you lose life" fired twice.
@@ -256,7 +260,7 @@ fn event_payload_matches(
         }
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, tap_cost, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -273,6 +277,7 @@ fn event_payload_matches(
                 T::Embalm => *embalm,
                 T::TreasureMana => *treasure,
                 T::Boast => *boast,
+                T::NonManaTap => *tap_cost,
             }
         }
         (EventKind::LandPutIntoGraveyard, GameEvent::CardPutIntoGraveyard { is_land, .. }) => {
@@ -328,10 +333,12 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::Bent(want), GameEvent::Bent { kind, .. }) => want.is_none_or(|w| w == *kind),
         (A::SpellCausedLifeGain, GameEvent::SpellCausedLifeGain { .. }) => true,
         (A::EchoPaid, GameEvent::EchoPaid { .. }) => true,
-        (A::StickerPlaced, GameEvent::StickerPlaced { .. }) => true,
+        (A::CumulativeUpkeepPaid, GameEvent::CumulativeUpkeepPaid { .. }) => true,
+        (A::StickerPlaced(kinds), GameEvent::StickerPlaced { kind, .. }) => kinds.meets(*kind),
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
+        (A::Clashed, GameEvent::Clashed { .. }) => true,
         (A::FacedDilemma, GameEvent::FacedDilemma { .. }) => true,
         (A::RolledToVisit, GameEvent::RolledToVisitAttractions { .. }) => true,
         (A::CardsPutIntoLibrary, GameEvent::CardsPutIntoLibrary { .. }) => true,
@@ -450,7 +457,7 @@ fn reference_event_kind_matches(
         (EventKind::AbilityActivated, GameEvent::AbilityActivated { mana, .. }) => !mana,
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, tap_cost, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -467,6 +474,7 @@ fn reference_event_kind_matches(
                 T::Embalm => *embalm,
                 T::TreasureMana => *treasure,
                 T::Boast => *boast,
+                T::NonManaTap => *tap_cost,
             }
         }
         (EventKind::CardLeftGraveyard, GameEvent::CardLeftGraveyard { .. }) => true,
@@ -484,7 +492,7 @@ fn reference_event_kind_matches(
         ) => mask & from != 0,
         (EventKind::BecameTarget, GameEvent::BecameTarget { .. }) => true,
         (EventKind::BecameTarget, GameEvent::PlayerBecameTarget { .. }) => {
-            spec.scope == EventScope::YouOrYourPermanentTargetedByOpponent
+            matches!(spec.scope, EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::YouTargeted)
         }
         (EventKind::ChoseTargets, GameEvent::ChoseTargets { .. }) => true,
         (EventKind::CardCycled, GameEvent::CardCycled { .. }) => true,
@@ -844,6 +852,7 @@ fn event_matches_spec_rest(
         // CR 608.2h — a dealer that has left by now (a resolved burn spell, a
         // creature that died in the same combat) is read as it last existed.
         let gone = state.battlefield_find(*from).is_none();
+        let dealer = &*state.as_damage_source(dealer, *from);
         let matched = match gone.then(|| state.leaves_bf_lki.get(from).or_else(|| state.find_card_anywhere(*from))) {
             // The card walker has no source, so "the chosen color" is fixed first.
             Some(Some(last)) => state.evaluate_requirement_on_card(
@@ -867,7 +876,10 @@ fn event_matches_spec_rest(
     // the event binds the TARGETED permanent to `TriggerSource`, so the
     // targeting object is gated here (Fugitive Druid's Aura spells).
     if let Some(causer) = &spec.causer_filter {
-        let GameEvent::BecameTarget { by: Some(by), .. } = event else { return false };
+        let (GameEvent::BecameTarget { by: Some(by), .. } | GameEvent::PlayerBecameTarget { by: Some(by), .. }) = event
+        else {
+            return false;
+        };
         if !state.evaluate_requirement_static(
             causer,
             &crate::game::types::Target::Permanent(*by),
@@ -887,6 +899,12 @@ fn event_matches_spec_rest(
         }) {
             return false;
         }
+    }
+
+    if spec.by_backup_ability
+        && !matches!(event, GameEvent::BecameTarget { target, by: Some(by), .. } if state.backup_from_targets(*by, *target))
+    {
+        return false;
     }
 
     // "…causes its controller to shuffle" (Widespread Panic).
@@ -966,6 +984,7 @@ fn event_matches_spec_rest(
         // any creature targeted, with the `with_filter` predicate refining.
         && spec.scope != EventScope::YourPermanentTargetedByOpponent
         && spec.scope != EventScope::YouOrYourPermanentTargetedByOpponent
+        && spec.scope != EventScope::YouTargeted
         && spec.scope != EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         && spec.scope != EventScope::YourCreatureTargeted
         && spec.scope != EventScope::OpponentCreatureTargetedByYou
@@ -1293,6 +1312,9 @@ fn event_matches_spec_rest(
                     && !state.same_team(*p, source.controller)
                     && *from_card != Some(source.id)
         ),
+        EventScope::YouTargeted => {
+            matches!(event, GameEvent::PlayerBecameTarget { player, .. } if *player == source.controller)
+        }
         EventScope::YouOrYourPermanentTargetedByOpponent => match event {
             GameEvent::BecameTarget { target, caster, .. } => {
                 state.battlefield_find(*target).is_some_and(|c| c.controller == source.controller)
@@ -1556,6 +1578,17 @@ pub(crate) fn counter_placer(state: &GameState, event: &GameEvent) -> Option<usi
     }
 }
 
+/// The seat a trigger's "that player" names: the event's actor, but for "when a
+/// spell or ability an opponent controls causes you to discard this card, that
+/// player …" (Psychic Purge) the seat that did it; the event itself stays the
+/// discarder's for the "you" and "an opponent" watchers.
+pub(crate) fn trigger_that_player(state: &GameState, event: &GameEvent) -> Option<usize> {
+    match event {
+        GameEvent::OpponentCausedYouToDiscard { by, .. } => Some(*by),
+        _ => event_actor(state, event),
+    }
+}
+
 /// The "actor" of an event for `EventScope::YourControl` / `OpponentControl`
 /// checks: the event's `player` for player-keyed events (CardDrawn,
 /// LifeGained, …), else the permanent's controller on the battlefield
@@ -1627,8 +1660,10 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::LifeGained { player, .. }
         | GameEvent::SpellCausedLifeGain { player, .. }
         | GameEvent::EchoPaid { controller: player, .. }
+        | GameEvent::CumulativeUpkeepPaid { controller: player, .. }
         | GameEvent::StickerPlaced { player, .. }
         | GameEvent::DidAtRandom { player }
+        | GameEvent::Clashed { player, .. }
         | GameEvent::FacedDilemma { player }
         | GameEvent::AttractionOpened { player, .. }
         | GameEvent::PrizeClaimed { player, .. }
@@ -1838,6 +1873,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         // The spell that caused the gain (Firesong and Sunspeaker's filter).
         GameEvent::SpellCausedLifeGain { spell, .. } => Some(EntityRef::Card(*spell)),
         GameEvent::EchoPaid { card_id, .. }
+        | GameEvent::CumulativeUpkeepPaid { card_id, .. }
         | GameEvent::TappedForTeamwork { card_id, .. }
         | GameEvent::StickerPlaced { card_id, .. }
         | GameEvent::AttractionOpened { card_id, .. }
@@ -1983,6 +2019,7 @@ pub(crate) fn emblem_event_matches(
         | EventScope::FromYourGraveyardSourceDamagedOpponent
         | EventScope::YourPermanentTargetedByOpponent
         | EventScope::YouOrYourPermanentTargetedByOpponent
+        | EventScope::YouTargeted
         | EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         | EventScope::YourCreatureTargeted
         | EventScope::OpponentCreatureTargetedByYou
@@ -2090,7 +2127,7 @@ mod tests {
             (EventKind::CardMilled, |id| GameEvent::CardMilled { player: 0, card_id: id }),
             (EventKind::CardDiscarded, |id| GameEvent::CardDiscarded { player: 0, card_id: id }),
             (EventKind::OpponentCausedYouToDiscard, |id| {
-                GameEvent::OpponentCausedYouToDiscard { player: 0, card_id: id }
+                GameEvent::OpponentCausedYouToDiscard { player: 0, by: 1, card_id: id }
             }),
             (EventKind::PutIntoGraveyard, |id| GameEvent::CardPutIntoGraveyard {
                 player: 0,
@@ -2148,7 +2185,7 @@ mod tests {
             E::NthCardDrawnThisTurn { player: 0, card_id: c, n: 3 },
             E::CardDiscarded { player: 0, card_id: c },
             E::CardPutIntoGraveyardFromHand { player: 0, card_id: c },
-            E::OpponentCausedYouToDiscard { player: 0, card_id: c },
+            E::OpponentCausedYouToDiscard { player: 0, by: 1, card_id: c },
             E::DiscardedBatch { player: 0, count: 2 },
             E::LandPlayed { player: 0, card_id: c, played: true, from_hand: true },
             E::SpellCast { player: 0, card_id: c, face: CastFace::Front },
@@ -2213,10 +2250,12 @@ mod tests {
             E::LifeGained { player: 0, amount: 1 },
             E::SpellCausedLifeGain { player: 0, spell: c, amount: 1 },
             E::EchoPaid { card_id: c, controller: 0 },
-            E::StickerPlaced { card_id: c, player: 0 },
+            E::CumulativeUpkeepPaid { card_id: c, controller: 0 },
+            E::StickerPlaced { card_id: c, player: 0, kind: crate::sticker::StickerKinds::ART },
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },
             E::DidAtRandom { player: 0 },
+            E::Clashed { player: 0, won: true },
             E::FacedDilemma { player: 0 },
             E::CardsPutIntoLibrary { player: 0, count: 1 },
             E::TappedForTeamwork { card_id: c, controller: 0 },
@@ -2414,10 +2453,12 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::Bent(None)),
             K::Performed(crate::effect::KeywordAct::SpellCausedLifeGain),
             K::Performed(crate::effect::KeywordAct::EchoPaid),
-            K::Performed(crate::effect::KeywordAct::StickerPlaced),
+            K::Performed(crate::effect::KeywordAct::CumulativeUpkeepPaid),
+            K::Performed(crate::effect::KeywordAct::StickerPlaced(crate::sticker::StickerKinds::ANY)),
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),
+            K::Performed(crate::effect::KeywordAct::Clashed),
             K::Performed(crate::effect::KeywordAct::FacedDilemma),
             K::Performed(crate::effect::KeywordAct::RolledToVisit),
             K::Performed(crate::effect::KeywordAct::CardsPutIntoLibrary),

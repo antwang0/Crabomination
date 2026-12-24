@@ -173,9 +173,8 @@ pub fn draconautics_engineer() -> CardDefinition {
     }
 }
 
-/// Afterburner Expert — {2}{G} 4/2 Goblin Artificer. Exhaust {2}{G}{G}: put two
-/// +1/+1 counters on this creature. (The exhaust-activation reflexive trigger
-/// is dropped.)
+/// Afterburner Expert — {2}{G} 4/2 Goblin Artificer. Exhaust {2}{G}{G}: put two +1/+1
+/// counters on this creature.
 pub fn afterburner_expert() -> CardDefinition {
     CardDefinition {
         name: "Afterburner Expert",
@@ -256,6 +255,7 @@ pub fn ripchain_razorkin() -> CardDefinition {
         keywords: vec![Keyword::Reach],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((crate::card::SelectionRequirement::Land, 1)),
             effect: Effect::Draw {
                 who: Selector::You,

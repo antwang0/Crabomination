@@ -205,6 +205,7 @@ pub fn trap_digger() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Land.and(R::WithCounter(CounterType::Trap)), 1)),
                 effect: Effect::DealDamage {
                     to: target_filtered(
@@ -377,7 +378,17 @@ pub fn parallel_thoughts() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ExileFaceDownDrawPile { count: Value::Const(7) },
+            effect: Effect::Seq(vec![
+                Effect::ExileFaceDown {
+                    body: Box::new(Effect::SearchUpToN {
+                        who: PlayerRef::You,
+                        filter: R::Any,
+                        to: ZoneDest::ExileWithSourceStamp,
+                        count: Value::Const(7),
+                    }),
+                },
+                Effect::ShuffleExiledPile,
+            ]),
         }],
         static_abilities: vec![StaticAbility {
             description: "If you would draw a card, you may instead put the top card of the pile \

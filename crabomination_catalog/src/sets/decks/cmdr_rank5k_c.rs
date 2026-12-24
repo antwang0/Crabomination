@@ -64,11 +64,10 @@ fn host() -> Selector {
     Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
-/// "Whenever a source you control deals damage to you" — a damaged-you event
-/// whose dealer (the trigger source) is yours.
+/// "Whenever a source you control deals damage to you" — a spell included,
+/// which has left the stack by the time the trigger looks.
 fn your_source_damages_you() -> EventSpec {
-    EventSpec::new(EventKind::PlayerDamaged, EventScope::YourControl)
-        .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::ControlledByYou })
+    EventSpec::new(EventKind::PlayerDamaged, EventScope::YourSourceDamagedYou)
 }
 
 fn doombot() -> TokenDefinition {
@@ -652,6 +651,7 @@ pub fn castle_doom() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Artifact, 1)),
                 sorcery_speed: true,
                 effect: make(doombot()),

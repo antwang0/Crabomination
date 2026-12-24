@@ -355,6 +355,7 @@ pub fn deadapult() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Zombie), 1)),
             effect: Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
             ..Default::default()

@@ -1349,6 +1349,9 @@ pub enum DelayedKind {
     /// first `ControlChanged` moving `card` away from `player`; dropped
     /// unfired when `card` leaves the battlefield.
     WhenPlayerLosesControlOf { card: crate::card::CardId, player: usize },
+    /// "When you lose control of [card]" where leaving the battlefield counts
+    /// (Seraph, Krovikan Vampire).
+    WhenPlayerLosesSource { card: crate::card::CardId, player: usize },
     /// "When you cast [card] this turn" (Havengul Lich): fires on `card`'s
     /// `SpellCast` by `player`; dropped when the card leaves its zone uncast.
     WhenPlayerCastsCard { card: crate::card::CardId, player: usize },
@@ -1524,6 +1527,20 @@ impl PendingDecision {
 }
 
 impl PendingEffectState {
+    /// The caster-picks-from-a-hand resumes, which take the picked ids.
+    pub(crate) fn picks_from_a_hand(&self) -> bool {
+        matches!(
+            self,
+            Self::DiscardChosenPending { .. }
+                | Self::BottomChosenFromHandAndDrawPending { .. }
+                | Self::TopChosenFromHandPending { .. }
+                | Self::ExileChosenUntilSourceLeavesPending { .. }
+                | Self::ExileChosenFromHandPending { .. }
+                | Self::ExileFromHandTaxedPending { .. }
+                | Self::HoneFromHandPending { .. }
+        )
+    }
+
     /// `inner`, answered by `player` (see [`Self::Seated`]).
     pub(crate) fn seated(player: usize, inner: Self) -> Self {
         Self::Seated { player, inner: Box::new(inner) }
@@ -1818,9 +1835,9 @@ pub enum ResumeContext {
         /// preserved across a mid-resolution suspend.
         #[serde(default)]
         additional_targets: Vec<Target>,
-        /// `StackItem::Trigger::ts_in_gy`, kept across the suspend (CR 400.7).
+        /// `StackItem::Trigger::gone`, kept across the suspend (CR 400.7).
         #[serde(default)]
-        ts_in_gy: bool,
+        gone: u8,
     },
     Ability {
         source: CardId,
@@ -1928,6 +1945,9 @@ pub enum ResumeContext {
         #[serde(default)]
         additional_targets: Vec<Target>,
         x_value: Option<u32>,
+        /// The mode the activation named, which its replay must name again.
+        #[serde(default)]
+        mode: Option<usize>,
         kind: AbilityCostChoice,
     },
     /// CR 514.1 — a `wants_ui` active player discards down to hand size at
@@ -2543,7 +2563,7 @@ pub enum PendingEffectState {
     /// Suspended on a `NameCard` decision for `Effect::NameOpponentCastLock`
     /// (Academic Probation). The chooser names a card and the engine records
     /// it in `players[caster].opponents_cant_cast_named`.
-    OpponentNameLockPending { caster: usize },
+    OpponentNameLockPending { caster: usize, everyone: bool },
     /// Suspended on the `NameCard` decision of
     /// `Effect::NameCardThenNamedCreatureCombatDamageThisTurn`; the answer arms
     /// a `NamedCreatureDealsCombatDamageToPlayerThisTurn` watcher running `body`.
@@ -2747,6 +2767,9 @@ pub struct PreventionShield {
     /// The shield only soaks damage dealt by creatures (Chameleon Blur).
     #[serde(default)]
     pub from_creatures: bool,
+    /// The shield only soaks damage dealt by instant and sorcery spells (Aegis of Honor).
+    #[serde(default)]
+    pub from_spells: bool,
     /// CR 615.7 — shield only soaks damage from sources of this color
     /// (Avacyn, Guardian Angel's chosen color). `None` = any source color.
     #[serde(default)]
@@ -2784,6 +2807,16 @@ pub struct PreventionShield {
     /// unbudgeted shield that lets this much through. 0 = prevent it all.
     #[serde(default)]
     pub all_but: u32,
+    /// Soaks only damage dealt by creatures with flying (Scarecrow).
+    #[serde(default)]
+    pub from_flying: bool,
+    /// Judgment of Alexander — for each creature whose damage this shield soaks, the seat's commander creatures each
+    /// deal damage equal to their power to it: a trigger of this card.
+    #[serde(default)]
+    pub commanders_answer: Option<crate::card::CardId>,
+    /// `reflect_by`'s damage goes to this player instead (Divine Deflection aimed at one).
+    #[serde(default)]
+    pub reflect_to_player: Option<usize>,
     /// "The next time it would deal combat damage" (Forcefield): soaks only
     /// combat damage (CR 510.2).
     #[serde(default)]
@@ -2836,7 +2869,7 @@ impl PreventedSource {
 }
 
 /// CR 614 — "until end of turn, if a player taps a land for mana, it produces
-/// `output` instead of any other type and amount" (Pale Moon, Harvest Mage).
+/// `output` instead" (Pale Moon, Harvest Mage).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LandManaReplacement {
     /// Only this seat's land taps are replaced ("if **you** tap a land");
@@ -2859,10 +2892,21 @@ pub struct LandManaReplacement {
     pub land_type: Option<crate::card::LandType>,
 }
 
+impl LandManaReplacement {
+    /// Does it replace `player`'s tap of `land`, the land type aside?
+    pub(crate) fn applies_to(&self, land: &crate::card::CardInstance, player: usize) -> bool {
+        self.who.is_none_or(|w| w == player)
+            && !(self.nonbasic_only && land.definition.is_basic())
+            && self.land.is_none_or(|id| id == land.id)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LandManaOutput {
-    /// One colorless mana (Pale Moon).
+    /// Colorless mana "instead of any other type": the amount is kept (Pale Moon).
     Colorless,
+    /// Colorless mana instead of mana of this color only (Quarum Trench Gnomes).
+    ColorlessForColor(crate::mana::Color),
     /// One mana of a color the tapping player picks (Harvest Mage).
     ColorOfChoice,
 }
@@ -2891,7 +2935,7 @@ pub enum GameEvent {
     CardDiscarded { player: usize, card_id: CardId },
     /// A spell or ability an opponent of `player` controls caused that
     /// discard (`GameState.resolution_causer`). Spiritual Focus.
-    OpponentCausedYouToDiscard { player: usize, card_id: CardId },
+    OpponentCausedYouToDiscard { player: usize, by: usize, card_id: CardId },
     /// CR 701.9 — one or more discards in a single resolution, fired once
     /// beside the per-card `CardDiscarded`s with the count as event amount
     /// (Magmakin Artillerist).
@@ -2957,6 +3001,8 @@ pub enum GameEvent {
     PrizeClaimed { card_id: CardId, player: usize },
     /// `KeywordAct::DidAtRandom` — `player` did something at random (Chira).
     DidAtRandom { player: usize },
+    /// `KeywordAct::Clashed` — `player` took part in a clash (CR 701.30).
+    Clashed { player: usize, won: bool },
     /// `KeywordAct::FacedDilemma` — `player` chose one or more modes for a
     /// spell or ability (Elim Garak).
     FacedDilemma { player: usize },
@@ -2993,8 +3039,10 @@ pub enum GameEvent {
     SpellCausedLifeGain { player: usize, spell: CardId, amount: u32 },
     /// CR 702.30a — `controller` paid `card_id`'s echo cost.
     EchoPaid { card_id: CardId, controller: usize },
-    /// CR 123.3 — `player` put a sticker on `card_id`.
-    StickerPlaced { card_id: CardId, player: usize },
+    /// CR 702.24a — `controller` paid `card_id`'s cumulative upkeep.
+    CumulativeUpkeepPaid { card_id: CardId, controller: usize },
+    /// CR 123.3 — `player` put a sticker of `kind` on `card_id`.
+    StickerPlaced { card_id: CardId, player: usize, kind: crate::sticker::StickerKinds },
     /// `count` cards were put into libraries from other zones since the last
     /// dispatch; `player` owns the first library. Synthesized at dispatch from
     /// the library piles' arrival tallies.
@@ -3438,13 +3486,13 @@ pub enum StackItem {
         ability_id: u32,
         /// CR 608.2b — bit `i` set when slot `i` was a battlefield permanent
         /// at push (`GameState::push_stack`), so resolution can tell "left its
-        /// zone" from a graveyard target. Slots past 7 are unchecked.
+        /// zone" from a graveyard target. Slots past 31 are unchecked.
         #[serde(default)]
-        bf_slots: u8,
-        /// CR 400.7 — `trigger_source` was in a graveyard at push. If it left
-        /// by resolution it is a new object and "it" finds nothing (Tinybones).
+        bf_slots: u32,
+        /// CR 400.7 — which objects this names are no longer the card with their
+        /// id (`new_object::{SUBJECT_IN_GY, SOURCE_GONE, SUBJECT_GONE}`).
         #[serde(default)]
-        ts_in_gy: bool,
+        gone: u8,
         /// Slot 0 holds a referent bound as the ability went on the stack —
         /// the spell or ability a Ward trigger counters (CR 702.21a), the
         /// attacking player, a delayed trigger's captured object — not a
@@ -3603,7 +3651,7 @@ impl TriggerPush {
             source_transformed_since_push: false,
             ability_id: 0,
             bf_slots: 0,
-            ts_in_gy: false,
+            gone: 0,
             target_bound: self.target_bound,
         }
     }
@@ -3615,6 +3663,12 @@ impl TriggerPush {
 pub enum GameError {
     #[error("It is not your priority to act")]
     NotYourPriority,
+    /// CR 508.1 / 509.1 — nobody acts in a declaration step before it is made.
+    #[error("Declare attackers or blockers first")]
+    DeclareFirst,
+    /// CR 508.1 — attackers are declared once, as the step begins.
+    #[error("Attackers are already declared this step")]
+    AttackersAlreadyDeclared,
     /// CR 300.2a — a land card (even one that's also an artifact) is played,
     /// not cast.
     #[error("A land can only be played, not cast")]

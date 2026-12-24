@@ -98,7 +98,7 @@ pub fn undying_rage() -> CardDefinition {
         cost(&[generic(2), r()]),
         EquipBonus { power: 2, toughness: 2, keywords: vec![Keyword::CantBlock], ..Default::default() },
         vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: back_to_hand(),
         }],
     )

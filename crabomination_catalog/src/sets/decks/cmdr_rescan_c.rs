@@ -1304,6 +1304,7 @@ pub fn grim_reapers_scythe() -> CardDefinition {
             mana_cost: cost(&[generic(3), b()]),
             tap_cost: true,
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 2)),
             effect: Effect::Seq(vec![
                 Effect::SpellEntersWithCounters { what: Selector::Target(0), kind: CounterType::Finality, amount: Value::ONE },
@@ -1454,21 +1455,17 @@ pub fn azor_the_lawbringer() -> CardDefinition {
 }
 
 /// Shah of Naar Isle — {3}{R} 6/6 Efreet; trample, echo {0}. When its echo
-/// cost is paid, each opponent may draw up to three cards (three yes/no
-/// draws stand in for "up to three"). (Adamaro, First to Desire.)
+/// cost is paid, each opponent may draw up to three cards (Adamaro, First to Desire.)
 pub fn shah_of_naar_isle() -> CardDefinition {
-    let may_draw = || Effect::MayDo {
-        description: "Draw a card?".into(),
-        body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
-    };
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Echo(ManaCost::default())],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Performed(crate::effect::KeywordAct::EchoPaid), EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsSource }),
-            effect: Effect::EachPlayerDoes {
+            effect: Effect::EachPlayerDrawsUpToElseGainsLife {
                 who: PlayerRef::EachOpponent,
-                body: Box::new(Effect::Seq(vec![may_draw(), may_draw(), may_draw()])),
+                max: 3,
+                life_per_card: 0,
             },
         }],
         ..creature("Shah of Naar Isle", cost(&[generic(3), r()]), vec![CreatureType::Efreet], 6, 6)

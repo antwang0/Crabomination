@@ -10,6 +10,7 @@
 
 use crate::card::{CardId, SelectionRequirement};
 use crate::game::GameState;
+use crate::game::types::Target;
 
 impl GameState {
     /// One distinct pick per requirement, `(id, from_graveyard)`, or `None`
@@ -51,21 +52,46 @@ impl GameState {
             })
             .collect();
         let mut chosen: Vec<usize> = Vec::with_capacity(each.len());
-        fn assign(fits: &[Vec<usize>], chosen: &mut Vec<usize>) -> bool {
-            let Some(options) = fits.get(chosen.len()) else { return true };
-            for &i in options {
-                if !chosen.contains(&i) {
-                    chosen.push(i);
-                    if assign(fits, chosen) {
-                        return true;
-                    }
-                    chosen.pop();
-                }
-            }
-            false
-        }
         assign(&fits, &mut chosen).then(|| chosen.iter().map(|&i| (pool[i].0, pool[i].1)).collect())
     }
+
+    /// One distinct creature or other permanent `p` can sacrifice per filter of
+    /// a [`ActivatedAbility::sac_other_each`](crate::effect::ActivatedAbility)
+    /// cost, the weakest first, or `None` when no assignment pays.
+    pub(crate) fn sac_each_picks(&self, p: usize, source: CardId, each: &[SelectionRequirement]) -> Option<Vec<CardId>> {
+        let mut pool: Vec<(i32, CardId)> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.id != source && c.controller == p && self.sacrificeable_for_cost(c))
+            .map(|c| (self.effective_power(c), c.id))
+            .collect();
+        pool.sort_unstable();
+        let fits: Vec<Vec<usize>> = each
+            .iter()
+            .map(|req| {
+                (0..pool.len())
+                    .filter(|&i| self.evaluate_requirement_static(req, &Target::Permanent(pool[i].1), p, Some(source)))
+                    .collect()
+            })
+            .collect();
+        let mut chosen = Vec::with_capacity(each.len());
+        assign(&fits, &mut chosen).then(|| chosen.iter().map(|&i| pool[i].1).collect())
+    }
+}
+
+/// A distinct option per slot, by backtracking; `chosen` holds the picks.
+fn assign(fits: &[Vec<usize>], chosen: &mut Vec<usize>) -> bool {
+    let Some(options) = fits.get(chosen.len()) else { return true };
+    for &i in options {
+        if !chosen.contains(&i) {
+            chosen.push(i);
+            if assign(fits, chosen) {
+                return true;
+            }
+            chosen.pop();
+        }
+    }
+    false
 }
 
 impl GameState {
@@ -168,5 +194,59 @@ impl GameState {
             picks.extend(self.auto_pick_lowest_power(&bf, need).into_iter().map(|id| (id, false)));
         }
         Some(picks)
+    }
+}
+
+impl GameState {
+    /// CR 702.167a — the objects a craft exiles: `n` a person picks from among
+    /// everything that `fits` (that many or `more`), else `auto`.
+    pub(crate) fn person_crafts(
+        &mut self,
+        p: usize,
+        source: CardId,
+        auto: Vec<(CardId, bool)>,
+        n: usize,
+        more: bool,
+        fits: impl Fn(&Self, &crate::card::CardInstance) -> bool,
+    ) -> Vec<(CardId, bool)> {
+        if !self.poses_to_person(p) {
+            return auto;
+        }
+        // The engine's own first: a short answer is made up from the front.
+        let buried = self.players[p].graveyard.iter().map(|c| (c, true));
+        let board = self.battlefield.iter().filter(|c| c.controller == p).map(|c| (c, false));
+        let rest = buried
+            .chain(board)
+            .filter(|(c, _)| c.id != source && !auto.iter().any(|(id, _)| *id == c.id) && fits(self, c))
+            .map(|(c, from)| (c.id, from));
+        let pool: Vec<(CardId, bool)> = auto.iter().copied().chain(rest).collect();
+        let ids: Vec<CardId> = pool.iter().map(|(id, _)| *id).collect();
+        let max = if more { ids.len() } else { n };
+        match self.person_picks(p, Some(source), "Craft with which?", &ids, (n, max), crate::decision::PickValue::Cost) {
+            Some(picked) => pool.into_iter().filter(|(id, _)| picked.contains(id)).collect(),
+            None => auto,
+        }
+    }
+
+    /// `ids` can be dealt out one to each of `each`.
+    pub(crate) fn each_met_by(&self, p: usize, each: &[SelectionRequirement], ids: &[CardId]) -> bool {
+        let Some((first, rest)) = each.split_first() else { return ids.is_empty() };
+        (0..ids.len()).any(|i| {
+            self.find_card_anywhere(ids[i]).is_some_and(|c| self.evaluate_requirement_on_card(first, c, p)) && {
+                let mut left = ids.to_vec();
+                left.remove(i);
+                self.each_met_by(p, rest, &left)
+            }
+        })
+    }
+
+    pub(crate) fn share_a_card_type(&self, ids: &[CardId]) -> bool {
+        let types = |id: CardId| -> Vec<crate::card::CardType> {
+            match self.computed_permanent(id) {
+                Some(c) => c.card_types().to_vec(),
+                None => self.find_card_anywhere(id).map_or(Vec::new(), |c| c.definition.card_types.clone()),
+            }
+        };
+        ids.split_first().is_some_and(|(a, rest)| types(*a).iter().any(|t| rest.iter().all(|id| types(*id).contains(t))))
     }
 }

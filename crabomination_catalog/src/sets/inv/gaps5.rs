@@ -478,15 +478,15 @@ pub fn yawgmoths_agenda() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You can't cast more than one spell each turn.",
-                effect: StaticEffect::OneSpellPerTurn,
+                effect: StaticEffect::ControllerOneSpellPerTurn,
             },
             StaticAbility {
                 description: "You may play lands from your graveyard.",
                 effect: StaticEffect::MayPlayLandsFromGraveyard,
             },
             StaticAbility {
-                description: "You may cast permanent spells from your graveyard.",
-                effect: StaticEffect::MayCastPermanentsFromGraveyard,
+                description: "You may cast spells from your graveyard.",
+                effect: StaticEffect::CastFromGraveyardMatching { filter: R::Nonland },
             },
             StaticAbility {
                 description: "If a card would be put into your graveyard from anywhere, exile it \
@@ -812,14 +812,13 @@ pub fn harsh_judgment() -> CardDefinition {
     }
 }
 
-/// Pulse of Llanowar — your basic lands produce the colour you named.
+/// Pulse of Llanowar — each basic land you tap makes a colour of your choice.
 pub fn pulse_of_llanowar() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::ChooseColorForSelf),
         static_abilities: vec![StaticAbility {
             description: "If a basic land you control is tapped for mana, it produces mana of \
-                          the chosen color instead of any other type.",
-            effect: StaticEffect::YourBasicLandsProduceChosenColorInstead,
+                          a color of your choice instead of any other type.",
+            effect: StaticEffect::YourBasicLandsProduceAnyColorInstead,
         }],
         ..enchantment("Pulse of Llanowar", cost(&[generic(3), g()]))
     }

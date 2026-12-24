@@ -993,6 +993,7 @@ pub fn keldon_necropolis() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(4), r()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::DealDamage {
                     to: crate::effect::shortcut::target_any(),
@@ -1027,6 +1028,7 @@ pub fn meteor_storm() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r(), g()]),
             discard_cost: Some((R::Any, 2)),
+            discard_cost_random: true,
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(4),
@@ -1042,6 +1044,7 @@ pub fn shivan_harvest() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Destroy { what: target_filtered(R::IsNonbasicLand) },
             ..Default::default()
@@ -1348,12 +1351,12 @@ pub fn searing_rays() -> CardDefinition {
     )
 }
 
-/// Rampant Elephant — {3}{W} 2/2. {G}: force a block.
+/// Rampant Elephant — {3}{W} 2/2. {G}: target creature blocks it this turn if able (CR 509.1c).
 pub fn rampant_elephant() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
-            effect: Effect::BecomeBlocked { what: target_filtered(R::Creature) },
+            effect: Effect::MustBlockSource { what: target_filtered(R::Creature), chooser: None },
             ..Default::default()
         }],
         ..creature("Rampant Elephant", cost(&[generic(3), w()]), vec![CreatureType::Elephant], 2, 2)

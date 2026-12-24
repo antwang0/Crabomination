@@ -839,10 +839,17 @@ pub fn erithizon() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::AddCounter {
-                what: target_filtered(R::Creature),
-                kind: crate::card::CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
+            // "Target creature of defending player's choice".
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::Creature,
+                body: Box::new(Effect::AddCounter {
+                    what: Selector::Target(0),
+                    kind: crate::card::CounterType::PlusOnePlusOne,
+                    amount: Value::ONE,
+                }),
+                chooser: Some(PlayerRef::DefendingPlayer),
+                theirs: false,
+                untargeted: false,
             },
         }],
         ..creature("Erithizon", cost(&[generic(2), g(), g()]), vec![CreatureType::Beast], 4, 4)

@@ -1145,6 +1145,7 @@ pub fn imskir_iron_eater() -> CardDefinition {
         ]))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
@@ -1367,9 +1368,8 @@ pub fn rush_of_inspiration() -> CardDefinition {
     }
 }
 
-/// Rosecot Knight — {4}{W} 3/4 Human Knight with vigilance. ETB: look at the top
-/// six, put an artifact or enchantment from among them into hand, rest on the
-/// bottom. (The "+1/+1 counter if you didn't take one" consolation is dropped.)
+/// Rosecot Knight — {4}{W} 3/4 Human Knight with vigilance. ETB: look at the top six, put
+/// an artifact or enchantment from among them into hand, rest on the bottom.
 pub fn rosecot_knight() -> CardDefinition {
     CardDefinition {
         name: "Rosecot Knight",

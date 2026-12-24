@@ -124,6 +124,7 @@ pub fn malevolent_awakening() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b(), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
@@ -409,8 +410,6 @@ pub fn still_life() -> CardDefinition {
 }
 
 /// Dreamwinder — {3}{U} 4/3 Serpent that needs an Island on the table.
-/// (The gate is any Island rather than the defender's, and the `{U}`,
-/// sacrifice-an-Island land-animation half is dropped.)
 pub fn dreamwinder() -> CardDefinition {
     use crate::card::LandType;
     CardDefinition {
@@ -419,6 +418,7 @@ pub fn dreamwinder() -> CardDefinition {
         // "{U}, Sacrifice an Island: Target land becomes an Island until end of turn."
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
             effect: Effect::BecomeBasicLand {
                 what: target_filtered(R::Land),

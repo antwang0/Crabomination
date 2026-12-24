@@ -497,9 +497,8 @@ pub fn haradrim_spearmaster() -> CardDefinition {
     }
 }
 
-/// Fog on the Barrow-Downs — {2}{W} Aura. Enchanted creature can't attack or
-/// block. (Modeled as the can't-attack/can't-block grant; the "becomes a
-/// Spirit, loses other types" rider is cosmetic.)
+/// Fog on the Barrow-Downs — {2}{W} Aura. Enchanted creature is a Spirit (it loses all other
+/// creature types) and can't attack or block.
 pub fn fog_on_the_barrow_downs() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     CardDefinition {
@@ -518,6 +517,7 @@ pub fn fog_on_the_barrow_downs() -> CardDefinition {
             },
         },
         equipped_bonus: Some(EquipBonus {
+            set_creature_types: Some(vec![CreatureType::Spirit]),
             keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
             ..Default::default()
         }),
@@ -1452,6 +1452,7 @@ pub fn samwise_gamgee() -> CardDefinition {
             },
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food),
                 3,
@@ -1588,6 +1589,7 @@ pub fn gloin_dwarf_emissary() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Treasure),
                 1,
@@ -1983,6 +1985,7 @@ pub fn mushroom_watchdogs() -> CardDefinition {
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food),
                 1,

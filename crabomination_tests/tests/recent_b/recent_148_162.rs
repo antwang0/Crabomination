@@ -621,7 +621,7 @@ mod recent152 {
         let opp_life = g.players[1].life;
         let my_life = g.players[0].life;
         g.perform_action(GameAction::CastSpell {
-            card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+            card_id: id, target: Some(Target::Permanent(a)), additional_targets: vec![Target::Permanent(b)], mode: None, x_value: None,
         }).expect("cast Hazel's Nocturne");
         drain_stack(&mut g);
         assert!(g.players[0].hand.iter().any(|c| c.id == a) && g.players[0].hand.iter().any(|c| c.id == b),

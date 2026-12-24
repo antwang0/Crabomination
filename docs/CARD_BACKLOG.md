@@ -1388,7 +1388,6 @@ lives inside `StaticEffect::ControllerMaySkipDrawStepForLife`'s handler.
   found.
 * **Search for Glory**'s "gain 1 life for each {S} spent" — the pool does
   not remember which mana came from a snow source.
-* **Survey Mechan**'s "differently named lands" — counted as lands.
 * **`if_paid: None` grepped, as the token section asked (161 sites, 7 with
   an "if they do / don't" clause in the oracle):** every one of the seven
   is the *don't* shape (Shrouded Serpent, Crush Dissent, Primordial Ooze,
@@ -1781,10 +1780,6 @@ wrong abilities, not missing riders:**
   other target creature or planeswalker." Blocked on a `Corruption`
   `CounterType` (and the card's protection-from-corrupted static and its −7
   need it too), so it is a primitive job, not a rewrite.
-- **Survey Mechan's sac ability** ships "you draw 3"; prints "target player
-  draws three cards and gains 3 life", plus "costs {X} less to activate where
-  X is the number of differently named lands you control". Two targets on one
-  activated ability and a new cost-reduction shape.
 - **Circle of Confinement** drops its whole second ability (a name-match
   against the card it exiled), **Search for Glory** drops "gain 1 life for
   each {S} spent" (no snow-mana-spent tally exists), **Earth Kingdom
@@ -3716,24 +3711,8 @@ zero `set_gaps.py` gaps. Urza's Legacy went 106 -> 13 across two waves.
 
 ## Tempest down to 3
 
-- **CR 123 (Stickers) is the last untested CR section** and the only one the
-  engine doesn't model at all — no sticker sheets, no `{TK}` tickets, no
-  name/ability/P-T/art stickers. `docs/CR_COVERAGE.md` is otherwise at 145/146.
-  Scoping note: name stickers are a text-changing effect (CR 613.1c) and P/T
-  stickers are layer 7b, so both could ride the existing layer machinery; the
-  sheet/ticket economy in CR 123.2–123.3 is the bulk of the work. 🟡
-  **Name stickers ship** (2026-09-19, for _____ Goblin): `sticker.rs` in
-  `crabomination_base` (stand-in sheets — NOT Unfinity's printed inserts —
-  plus the CR 123.6b/c name builder and 123.6e unique-vowel count),
-  `CardCold::name_stickers` (a definition swap carrying the stickered name;
-  stripped into a hidden zone at the two placement funnels, CR 123.5),
-  lazily drawn sheets in `ColdState::sticker_sheets`, and
-  `Effect::PutNameSticker` / `Value::NameStickerUniqueVowels`. The 48 printed
-  Unfinity sheets and the CR 123.6b position choice landed 2026-10-11. Open:
-  ability / P-T / art stickers and `{TK}` tickets. CR 123.1's "not copiable" is DONE: the stickered
-  definition carries `unstickered_name`, `CardInstance::new` and the copy
-  effects read `CardDefinition::copiable`, and a stickered permanent that
-  becomes a copy keeps its stickers (`set_copiable_definition`, CR 123.6c).
+- **CR 123 (Stickers)** ✅ (2026-12-23): all four kinds, tickets as a cost, and Unfinity's 48 printed sheets
+  (`crabomination_base::{sticker, sticker_abilities}`, `game/stickers.rs`; ENGINE_BACKLOG two-hundred-tenth has what is left).
 - **Tempest's last three cards: DONE.** Duplicity, Ertai's Meddling and
   Oracle en-Vec all ship; `set_gaps.py tmp` is zero. Ertai's return is a free
   cast from exile with an auto-picked target rather than a literal copy of the
@@ -4337,13 +4316,6 @@ engines (see the Avatar card-backlog note below).
     control* is a live, board-derived keyword set.
   - Fumiko the Lowblood — bushido X (scaled off attacker count) and a
     "creatures your opponents control attack each combat if able" static.
-- **Genju's return trigger is modeled as the Aura's own LTB.** The printed
-  wording is "when enchanted land is put into a graveyard"; the Aura's
-  `PermanentDied`/`EnchantedBySource` listener doesn't fire because the
-  dispatcher only walks battlefield sources and the orphaned Aura is already in
-  the graveyard by then. Over-triggers if the Aura alone is destroyed.
-- **Genju of the Fens drops its granted "{B}: +1/+1".** `Effect::BecomeCreature`
-  grants keywords, not activated abilities.
 - **Forked-Branch Garami's two soulshifts share one target.** The auto-targeter
   reuses the first legal Spirit, so the second trigger fizzles; a live seat
   would pick the other.
@@ -4723,8 +4695,8 @@ the engine doesn't have yet:
   the given order (deterministic for tests). ⏳
 - **The dexterity / sticker Attractions are unimplemented** — Cover the Spot,
   Dart Throw, Guess Your Fate, Scavenger Hunt, Squirrel Stack, The
-  Superlatorium, Trivia Contest need CR 123 stickers and out-of-game physical
-  actions. CR 123 is the last big untested rules section. ⏳
+  Superlatorium, Trivia Contest need out-of-game physical actions (Costume Shop,
+  the sticker one, ships). ⏳
 - **`MayPlayPermission` has no surcharge field.** Lightstall Inquisitor stamps
   `granted_alt_cast_cost_eot = printed cost + {1}`, which is exact for a fixed
   cost but stamps X = 0 on an `{X}` card. ⏳
@@ -5904,9 +5876,6 @@ Open follow-ups:
   listeners on *other* permanents — only a death that runs through the action
   path (SBA after a bolt) does. Worth making the fixture helpers dispatch the
   same way so tests don't have to route through combat/burn. ⏳
-- **CR 123 (Stickers)** — name stickers ship and carry the section's first
-  test (`cr_123_name_sticker_…` in `core_rules/card_instance.rs`); see the
-  "Tempest down to 3" entry for what's still open. 🟡
 - **`GameState::check_state_based_actions` isn't reached by a bare
   `PassPriority` with an empty stack.** Tests that arm a CR 603.8 state
   trigger have to call it by hand (`classic_sets/wth`'s `settle`). Sized

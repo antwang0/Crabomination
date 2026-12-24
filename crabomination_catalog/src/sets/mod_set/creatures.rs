@@ -4153,11 +4153,11 @@ pub fn vendilion_clique() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::BottomChosenFromHandAndDraw {
+            effect: Effect::MayPickFromHand { body: Box::new(Effect::BottomChosenFromHandAndDraw {
                 from: target_filtered(SelectionRequirement::Player),
                 count: Value::Const(1),
                 filter: SelectionRequirement::Nonland,
-            },
+            }) },
         }],
         ..Default::default()
     }
@@ -4296,9 +4296,7 @@ pub fn grave_titan() -> CardDefinition {
 // ── Shriekmaw ──────────────────────────────────────────────────────────────
 
 /// Shriekmaw — {4}{B}, 3/2 Elemental with fear. Evoke {1}{B}. ETB: destroy
-/// target nonartifact, nonblack creature. 🟡 Narrowed to an opponent's, as
-/// Atzocan Archer's comment explains: the printed trigger is mandatory and
-/// would take one of your own on a board with no opposing target.
+/// target nonartifact, nonblack creature.
 pub fn shriekmaw() -> CardDefinition {
     CardDefinition {
         name: "Shriekmaw",
@@ -5805,8 +5803,6 @@ pub fn cloudfin_raptor() -> CardDefinition {
 }
 
 /// Experiment One — {G}, 1/1 Human Ooze. "Evolve."
-/// (The "Remove two +1/+1 counters: Regenerate" ability needs a
-/// counter-removal activation cost the engine doesn't model yet.)
 pub fn experiment_one() -> CardDefinition {
     use crate::effect::shortcut::evolve;
     CardDefinition {

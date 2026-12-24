@@ -255,6 +255,7 @@ pub fn greater_gargadon() -> CardDefinition {
         keywords: vec![Keyword::Suspend(10, cost(&[r()]))],
         activated_abilities: vec![ActivatedAbility {
             from_exile: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.or(R::Creature).or(R::Land), 1)),
             condition: Some(Predicate::ValueAtLeast(
                 Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Time },

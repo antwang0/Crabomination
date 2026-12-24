@@ -35,7 +35,7 @@ ONE_OR_MORE = re.compile(r"whenever one or more [^.]{0,60}? deal combat damage t
 # Forth Eorlingas!: its own delayed effect, and becoming the monarch twice is
 # becoming it once.
 BATCH_ALLOW = {"Killian's Confidence", "Forth Eorlingas!",
-               "Jacob Frye"}  # its quoted name lands on Evie Frye's PartnerWith; its own body is `yours_hit`
+               "Jacob Frye"}  # its own body is `yours_hit`
 TEXT = re.compile(r"combat damage to a player or (?:a )?planeswalker|combat damage to an opponent or (?:a )?planeswalker", re.I)
 
 
@@ -49,7 +49,11 @@ def bodies(names):
             for n in names:
                 if n in found:
                     continue
-                i = s.find('"' + n.replace('"', '\\"') + '"')
+                # The card's own frame, not its partner's `PartnerWith("…")`.
+                quoted = '"' + n.replace('"', '\\"') + '"'
+                i = s.find(quoted)
+                while i >= 0 and re.search(r"[Pp]artner_?[Ww]ith(?:_search)?\($", s[max(0, i - 24):i]):
+                    i = s.find(quoted, i + 1)
                 if i < 0:
                     continue
                 a = s.rfind("pub fn", 0, i)

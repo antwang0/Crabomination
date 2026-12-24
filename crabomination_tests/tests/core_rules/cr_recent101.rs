@@ -33,8 +33,12 @@ fn spell(name: &'static str, mv: u32) -> CardDefinition {
     }
 }
 
-/// Rag Dealer's "exile up to three target cards from a single graveyard" took
-/// nothing at all. The auto pick is hostile graveyards only — exiling our own
+/// "Exile up to three cards from a single graveyard", picked on resolution.
+fn exile_up_to_three() -> Effect {
+    Effect::ExileUpToNFromGraveyards { count: Value::Const(3), of: None, single: true }
+}
+
+/// "Exile up to three cards from a single graveyard" took nothing at all. The auto pick is hostile graveyards only — exiling our own
 /// cards is a cost, not the effect — creature cards first, then by mana value.
 #[test]
 fn exile_up_to_n_from_graveyards_takes_the_opponents_creatures() {
@@ -45,7 +49,7 @@ fn exile_up_to_n_from_graveyards_takes_the_opponents_creatures() {
     let theirs_small = g.add_card_to_graveyard(1, bear("Theirs Small", 2, 2, 2));
     let theirs_spell = g.add_card_to_graveyard(1, spell("Theirs Spell", 7));
     let ctx = EffectContext::for_ability(dealer, 0, None);
-    g.resolve_effect(&catalog::rag_dealer().activated_abilities[0].effect, &ctx).unwrap();
+    g.resolve_effect(&exile_up_to_three(), &ctx).unwrap();
     let exiled: Vec<CardId> = g.exile.iter().map(|c| c.id).collect();
     assert!(exiled.contains(&theirs_big), "the priciest opposing creature goes first");
     assert!(exiled.contains(&theirs_small));
@@ -69,7 +73,7 @@ fn exile_up_to_n_from_graveyards_keeps_single_to_one_graveyard() {
     g3.add_card_to_graveyard(1, bear("Two", 3, 3, 3));
     g3.add_card_to_graveyard(2, bear("Three", 9, 9, 9));
     let ctx = EffectContext::for_ability(dealer, 0, None);
-    g3.resolve_effect(&catalog::rag_dealer().activated_abilities[0].effect, &ctx).unwrap();
+    g3.resolve_effect(&exile_up_to_three(), &ctx).unwrap();
     // Seat 2's 9-drop ranks first, so the lock is seat 2 and seat 1 keeps both.
     assert_eq!(g3.exile.len(), 1);
     assert_eq!(g3.players[2].graveyard.len(), 0);
@@ -127,7 +131,7 @@ fn put_aura_from_hand_attached_to_brings_the_priciest_aura() {
     }
     let ctx = EffectContext::for_ability(researcher, 0, None);
     g.resolve_effect(
-        &Effect::PutAuraFromHandAttachedTo { host: Selector::This },
+        &Effect::PutAuraFromHandAttachedTo { host: Selector::This, max_mv: None, else_: None },
         &ctx,
     )
     .unwrap();

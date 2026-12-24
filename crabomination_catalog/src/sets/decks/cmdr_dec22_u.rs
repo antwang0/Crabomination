@@ -287,7 +287,7 @@ pub fn diminishing_returns() -> CardDefinition {
         Effect::Seq(vec![
             Effect::ShuffleHandAndGraveyardIntoLibrary { who: PlayerRef::EachPlayer },
             Effect::Exile { what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(10) } },
-            Effect::EachPlayerDrawsUpToElseGainsLife { max: 7, life_per_card: 0 },
+            Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachPlayer, max: 7, life_per_card: 0 },
         ]),
     )
 }
@@ -738,7 +738,7 @@ pub fn mul_daya_channelers() -> CardDefinition {
 /// Goblin Snowman — {3}{R} 1/1. Blocks: no combat damage to or by it this turn. {T}: 1 damage to a creature it's blocking.
 pub fn goblin_snowman() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![blocks(Effect::PreventAllCombatDamageInvolving { target: Selector::This })],
+        triggered_abilities: vec![blocks(Effect::PreventAllCombatDamageInvolving { target: Selector::This, this_combat: false })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: deal(target_filtered(R::Creature.and(R::BlockedBySourceNowOrAsItLeft)), Value::ONE),

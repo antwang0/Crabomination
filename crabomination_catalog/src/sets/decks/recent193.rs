@@ -130,11 +130,7 @@ pub fn soul_shackled_zombie() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
-                Effect::ExileUpToNFromGraveyards {
-                    count: Value::Const(2),
-                    of: None,
-                    single: true,
-                },
+                crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(2),
                 Effect::If {
                     cond: Predicate::EntityMatchesAny {
                         what: Selector::LastMoved,

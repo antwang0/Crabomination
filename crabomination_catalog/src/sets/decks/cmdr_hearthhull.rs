@@ -1,13 +1,6 @@
 //! Commander: the cards the **World Shaper** precon (EOC, Hearthhull, the
 //! Worldseed) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_hearthhull.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Eumidian Wastewaker** — you and the defending player each discard a
-//!   card; neither may sacrifice a permanent instead.
-//! - **Moraug, Fury of Akoum** — +1/+0 once for a creature that has attacked
-//!   this turn, however many times it attacked; the untap rides every later
-//!   combat this turn.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,
@@ -472,6 +465,7 @@ pub fn sprouting_goblin() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
@@ -536,6 +530,7 @@ pub fn uurg_spawn_of_turg() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
             ..Default::default()

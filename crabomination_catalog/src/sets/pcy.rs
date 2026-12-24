@@ -261,6 +261,7 @@ pub fn bog_glider() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Search {
                 who: PlayerRef::You,
@@ -391,11 +392,13 @@ pub fn copper_leaf_angel() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            sac_other_filter: Some((R::Land, 1)),
+            sac_other_may_be_source: true,
+            sac_other_filter: Some((R::Land, 0)),
+            sac_other_x: true,
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
+                amount: Value::XFromCost,
             },
             ..Default::default()
         }],
@@ -503,6 +506,7 @@ pub fn excavation() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             any_player: true,
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
@@ -535,6 +539,7 @@ pub fn excise() -> CardDefinition {
 pub fn fault_riders() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             once_per_turn: true,
             effect: Effect::Seq(vec![

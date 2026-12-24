@@ -519,7 +519,7 @@ pub fn flaring_pain() -> CardDefinition {
         ..instant(
             "Flaring Pain",
             cost(&[generic(1), r()]),
-            Effect::TurnOffDamagePreventionThisTurn { what: Selector::None },
+            Effect::DamageCantBePreventedThisTurn,
         )
     }
 }
@@ -2114,16 +2114,28 @@ pub fn infectious_rage() -> CardDefinition {
 }
 
 /// Lost in Thought — {1}{U} Aura. The host stops attacking, blocking and
-/// activating. (The printed graveyard buy-off is not modeled.)
+/// activating, until its controller exiles three cards from their graveyard to
+/// ignore this for the turn.
 pub fn lost_in_thought() -> CardDefinition {
-    aura(
+    let mut def = aura(
         "Lost in Thought",
         cost(&[generic(1), u()]),
         EquipBonus {
             keywords: vec![Keyword::CantAttack, Keyword::CantBlock, Keyword::CantActivateAbilities],
             ..Default::default()
         },
-    )
+    );
+    def.activated_abilities = vec![ActivatedAbility {
+        any_player: true,
+        condition: Some(Predicate::SamePlayer(
+            PlayerRef::You,
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::attached_to(Selector::This))),
+        )),
+        exile_other_filter: Some((R::Any, 3)),
+        effect: Effect::IgnoreStaticFromSourceThisTurn,
+        ..Default::default()
+    }];
+    def
 }
 
 /// Morality Shift — {5}{B}{B}. Your graveyard becomes your library.

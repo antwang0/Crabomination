@@ -788,7 +788,7 @@ pub fn feral_contest() -> crate::card::CardDefinition {
                 amount: Value::Const(1),
             },
             Effect::MustBlockTarget {
-                blocker: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                blocker: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
                 attacker: Selector::Target(0),
             },
         ]),

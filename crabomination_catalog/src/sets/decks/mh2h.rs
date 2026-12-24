@@ -257,6 +257,7 @@ pub fn lonis_cryptozoologist() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(crate::card::ArtifactSubtype::Clue), 1)),
             sac_other_x: true,
             effect: Effect::OpponentRevealsPickToBattlefield {

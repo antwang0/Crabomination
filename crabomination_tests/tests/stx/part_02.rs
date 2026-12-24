@@ -3961,7 +3961,7 @@ fn pyrotechnics_burns_target_creature_for_four() {
 // ── Final Payment (modern_decks push) ──────────────────────────────────
 
 #[test]
-fn final_payment_destroys_creature_or_planeswalker() {
+fn final_payment_destroys_a_creature() {
     let mut g = two_player_game();
     let opp_bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let id = g.add_card_to_hand(0, catalog::final_payment());

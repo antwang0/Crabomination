@@ -746,6 +746,7 @@ pub fn life_chisel() -> CardDefinition {
         cost: cost(&[generic(4)]),
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             condition: Some(Predicate::All(vec![Predicate::CurrentStepIs(crate::game::types::TurnStep::Upkeep), Predicate::IsTurnOf(crate::effect::PlayerRef::You)])),
             effect: Effect::GainLife { who: you(), amount: Value::SacrificedToughness },
@@ -839,14 +840,23 @@ pub fn rust() -> CardDefinition {
     )
 }
 
-/// Psychic Purge — {U}. A one-point ping. (Its discard punisher needs a
-/// "made you discard this card" trigger the engine has no hook for.)
+/// Psychic Purge — {U}. A one-point ping; an opponent who makes you discard it loses 5 life.
 pub fn psychic_purge() -> CardDefinition {
-    sorcery(
-        "Psychic Purge",
-        cost(&[u()]),
-        Effect::DealDamage { to: target_any(), amount: Value::ONE },
-    )
+    CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::OpponentCausedYouToDiscard, EventScope::SelfSource),
+            // "that player" — the opponent whose spell or ability it was.
+            effect: Effect::LoseLife {
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
+                amount: Value::Const(5),
+            },
+        }],
+        ..sorcery(
+            "Psychic Purge",
+            cost(&[u()]),
+            Effect::DealDamage { to: target_any(), amount: Value::ONE },
+        )
+    }
 }
 
 // ── Enchantments ───────────────────────────────────────────────────────────

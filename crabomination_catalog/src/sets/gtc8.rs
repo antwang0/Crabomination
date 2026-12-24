@@ -152,20 +152,17 @@ pub fn angelic_skirmisher() -> CardDefinition {
 // ── Golgari / Rakdos utility ──────────────────────────────────────────────────
 
 /// Serene Remembrance — {G} Sorcery. Shuffle up to three target cards from a
-/// single graveyard into their owners' libraries. Modeled as a targeted
-/// player's graveyard (up to three cards picked at resolution).
+/// single graveyard into their owners' libraries.
 pub fn serene_remembrance() -> CardDefinition {
     CardDefinition {
         name: "Serene Remembrance",
         cost: cost(&[g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::Target(0),
-                filter: R::Any,
-                max: Value::Const(3),
-                to_top: false,
-            },
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(
+                3,
+                R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
+            ),
             // "Shuffle Serene Remembrance … into their owners' libraries."
             Effect::ShuffleSelfIntoLibrary,
         ]),

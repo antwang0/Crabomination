@@ -98,6 +98,7 @@ rest! {
     cast_marked_mana: u8,
     cast_artifact_mana: u8,
     cast_desert_mana: u8,
+    cast_cave_mana: u8,
     cast_snow_mana: u8,
     cast_snow_colors: u8,
     cast_creature_mana: u8,
@@ -114,6 +115,9 @@ rest! {
     regeneration_shields: u32,
     cant_regenerate_this_turn: bool,
     regeneration_control_grant: Option<usize>,
+    regeneration_draws: Vec<u8>,
+    tapped_to_pay_this_turn: Vec<CardId>,
+    second_land_type: Option<crate::card::LandType>,
     skip_next_untap: bool,
     untap_locked_while_present: Option<CardId>,
     untap_lock_controller: Option<u8>,
@@ -127,6 +131,7 @@ rest! {
     noted_creature_types: Vec<CreatureType>,
     chosen_planeswalker_type: Option<PlaneswalkerSubtype>,
     attach_on_entry: bool,
+    muted: bool,
     exile_note: Option<(u32, u64, u8)>,
     keyword_counters_ts: u64,
     attacked_this_turn: bool,
@@ -168,7 +173,7 @@ mod tests {
         // from the flags) and the handle's own plumbing.
         const BY_NAME: &[&str] = &[
             "definition", "cold", "cold_written", "data", "front_face", "prototype_printed", "unflipped_def",
-            "face_up_def", "licid_creature_def", "name_sticker_base",
+            "face_up_def", "licid_creature_def",
         ];
         let wire = fields("struct CardInstanceWire {");
         assert!(wire.len() > 100, "the wire struct was found: {}", wire.len());

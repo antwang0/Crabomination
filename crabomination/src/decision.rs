@@ -811,7 +811,7 @@ impl Decider for AutoDecider {
             Decision::CombatDamageOrder { .. } => DecisionAnswer::DamageOrder(vec![]),
             // CR 700.2d — keep the card's sensible default mode picks.
             Decision::ChooseModes { default, .. } => DecisionAnswer::Modes(default.clone()),
-            // CR 701.45 — prefer fetching a Lesson (card advantage) over
+            // CR 701.48 — prefer fetching a Lesson (card advantage) over
             // rummaging; the decision is only surfaced when a Lesson exists.
             Decision::Learn { lessons, .. } => DecisionAnswer::Learn(
                 lessons

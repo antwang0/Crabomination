@@ -1,9 +1,6 @@
 //! Commander: the cards the **Blast from the Past** precon (WHO, The Fourth
 //! Doctor + Sarah Jane Smith) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fourth_doctor.rs`.
-//!
-//! Residual (also on its card): **The Curse of Fenric** — II's name is a
-//! copiable value, so a copy of Fenric is named Fenric too.
 
 use std::sync::Arc;
 

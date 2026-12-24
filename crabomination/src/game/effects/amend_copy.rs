@@ -70,7 +70,7 @@ impl GameState {
                     def.card_types.push(t.clone());
                 }
             }
-            c.set_copiable_definition(std::sync::Arc::new(def));
+            c.set_definition(std::sync::Arc::new(def));
         }
         Ok(())
     }
@@ -99,7 +99,7 @@ impl GameState {
                     def.subtypes.creature_types.push(*t);
                 }
             }
-            c.set_copiable_definition(std::sync::Arc::new(def));
+            c.set_definition(std::sync::Arc::new(def));
         }
     }
 
@@ -121,7 +121,7 @@ impl GameState {
             let mut def = (*c.copiable_definition()).clone();
             def.card_types = vec![CardType::Creature];
             def.subtypes = crate::card::Subtypes { creature_types: creature_types.to_vec(), ..Default::default() };
-            c.set_copiable_definition(std::sync::Arc::new(def));
+            c.set_definition(std::sync::Arc::new(def));
         }
     }
 }

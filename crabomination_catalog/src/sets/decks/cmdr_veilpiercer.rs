@@ -7,7 +7,7 @@ use crate::card::{
     EventSpec, Keyword, LandType, RoomDoor, RoomDoors, SelectionRequirement as R, Selector, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{eerie, etb, on_you_attack, target_filtered};
+use crate::effect::shortcut::{eerie, etb, target_filtered};
 use crate::effect::{
     Duration, Effect, LibraryPosition, LookPick, PlayerRef, Predicate, ZoneDest,
 };
@@ -373,19 +373,19 @@ pub fn soaring_lightbringer() -> CardDefinition {
                 keyword: Keyword::Flying,
             },
         }],
-        triggered_abilities: vec![on_you_attack(Effect::ForEachOpponent {
-            body: Box::new(Effect::If {
-                cond: Predicate::ValueAtLeast(Value::CreaturesAttackingPlayer(PlayerRef::Triggerer), Value::ONE),
-                then: Box::new(Effect::CreateTokenAttacking {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: glimmer,
-                    cleanup: Default::default(),
-                    defender: Some(PlayerRef::Triggerer),
-                }),
-                else_: Box::new(Effect::Noop),
-            }),
-        })],
+        // "Whenever you attack a player": once for each player attacked.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsAttackingOpponentPlayer })
+                .once_per_batch_per_defender(),
+            effect: Effect::CreateTokenAttacking {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                definition: glimmer,
+                cleanup: Default::default(),
+                defender: Some(PlayerRef::DefendingPlayer),
+            },
+        }],
         ..enchantment_creature(
             "Soaring Lightbringer",
             cost(&[generic(4), w()]),

@@ -593,6 +593,25 @@ impl ManaCost {
         }
     }
 
+    /// CR 609.4b — `color` mana may be spent as though it were mana of any color and other
+    /// mana only as though it were colorless (Celestial Dawn): every coloured pip is one of
+    /// `color`'s, a hybrid pip's generic half staying open to anything.
+    pub fn colored_only_by(&self, color: Color) -> ManaCost {
+        ManaCost {
+            symbols: self
+                .symbols
+                .iter()
+                .map(|s| match *s {
+                    ManaSymbol::Colored(_) | ManaSymbol::Hybrid(..) => ManaSymbol::Colored(color),
+                    ManaSymbol::Phyrexian(_) | ManaSymbol::PhyrexianHybrid(..) => ManaSymbol::Phyrexian(color),
+                    ManaSymbol::MonoHybrid(n, _) => ManaSymbol::MonoHybrid(n, color),
+                    ManaSymbol::ColorlessHybrid(_) => ManaSymbol::ColorlessHybrid(color),
+                    other => other,
+                })
+                .collect(),
+        }
+    }
+
     /// Total generic mana ({1}, {2}, …) in this cost — the portion Convoke /
     /// Improvise / Waterbend helpers may pay (CR 702.52 / 701.67).
     pub fn generic_total(&self) -> u32 {
@@ -758,6 +777,10 @@ pub enum SpendRestriction {
     /// "Spend this mana only to cast your commander" (Queen's Diamond):
     /// `SpellKind::commander`, spells only.
     CommanderSpellsOnly,
+    /// "Only to cast spells with flashback from a graveyard" (Altar of the Lost).
+    FlashbackSpellFromGraveyard,
+    /// "Only to cast the last card exiled with this" (Ice Cauldron): `SpellKind::card`.
+    OnlyCard(u32),
     LessonSpellsOnly,
     /// "Spend this mana only to cast a Lesson or Shrine spell" (White Lotus
     /// Hideout).
@@ -792,6 +815,12 @@ pub enum SpendRestriction {
     /// "Spend this mana only to cast spells with mana value 5 or greater or
     /// spells with {X} in their mana costs." (Troyan, Gutsy Explorer.)
     HighMvOrX,
+    /// "Spend this mana only to cast spells with exactly three colors"
+    /// (Meeting of the Five).
+    ThreeColorSpells,
+    /// "Spend this mana only to pay cumulative upkeep costs" (Snowfall,
+    /// Adarkar Unicorn). Reads `SpellKind::cumulative_upkeep`.
+    CumulativeUpkeepOnly,
     /// "Spend this mana only to cast spells with mana value 4 or greater"
     /// (Ashling, Rimebound). Reads `SpellKind::mana_value`.
     SpellManaValueAtLeast4,
@@ -805,6 +834,12 @@ pub enum SpendRestriction {
     /// turn a permanent face up." (Creeping Peeper.) Only the enchantment-spell
     /// half is enforced; the ability halves aren't gated.
     EnchantmentSpell,
+    /// "Only to cast an enchantment spell, unlock a door, or turn a permanent
+    /// face up" (Creeping Peeper).
+    EnchantmentDoorOrFaceUp,
+    /// "Only to pay a disturb cost or cast an instant or sorcery spell"
+    /// (Unblinking Observer).
+    InstantSorceryOrDisturb,
     /// "This mana can't be spent to pay generic mana costs." (Jegantha, the
     /// Wellspring.) Any payment may use it, but only for its own color's
     /// colored pips: `pay_for_spell` caps it at that pip count. `allows` is
@@ -1049,6 +1084,8 @@ impl SpendRestriction {
             SpendRestriction::NoNonartifactSpells => "not on nonartifact spells",
             SpendRestriction::AbilitiesOnly => "only activated abilities",
             SpendRestriction::SpellsOnly => "only spells",
+            SpendRestriction::FlashbackSpellFromGraveyard => "only spells with flashback cast from a graveyard",
+            SpendRestriction::OnlyCard(_) => "only the card exiled with it",
             SpendRestriction::LessonSpellsOnly => "only Lesson spells",
             SpendRestriction::CommanderSpellsOnly => "only to cast your commander",
             SpendRestriction::LessonOrShrineSpellsOnly => "only Lesson or Shrine spells",
@@ -1071,11 +1108,15 @@ impl SpendRestriction {
             }
             SpendRestriction::ColorlessSpellsOrAbilities => "only colorless spells or abilities",
             SpendRestriction::ColorlessSpellsOnly => "only colorless spells",
+            SpendRestriction::CumulativeUpkeepOnly => "only cumulative upkeep costs",
+            SpendRestriction::ThreeColorSpells => "only spells with exactly three colors",
             SpendRestriction::HighMvOrX => "only mana value 5+ or {X} spells",
             SpendRestriction::SpellManaValueAtLeast4 => "only mana value 4+ spells",
             SpendRestriction::XCostsOnly => "only costs that contain {X}",
             SpendRestriction::DragonOrOmenSpell => "only Dragon or Omen spells",
             SpendRestriction::EnchantmentSpell => "only enchantment spells",
+            SpendRestriction::InstantSorceryOrDisturb => "only instants, sorceries and disturb costs",
+            SpendRestriction::EnchantmentDoorOrFaceUp => "only enchantment spells, doors and turning face up",
             SpendRestriction::NotGeneric => "not generic mana costs",
             SpendRestriction::MulticoloredSpell => "only multicolored spells",
             SpendRestriction::ColoredSpellWithoutX => "only colored spells without {X}",
@@ -1219,6 +1260,8 @@ impl SpendRestriction {
             SpendRestriction::CreatureAbilitiesOnly => kind.creature_ability,
             SpendRestriction::AbilitiesOnly => kind.activating_ability,
             SpendRestriction::SpellsOnly => !kind.activating_ability,
+            SpendRestriction::FlashbackSpellFromGraveyard => kind.from_graveyard && kind.flashback,
+            SpendRestriction::OnlyCard(id) => !kind.activating_ability && kind.card == Some(id),
             SpendRestriction::LessonSpellsOnly => kind.lesson,
             SpendRestriction::CommanderSpellsOnly => kind.commander && !kind.activating_ability,
             SpendRestriction::LessonOrShrineSpellsOnly => kind.lesson || kind.shrine,
@@ -1270,6 +1313,8 @@ impl SpendRestriction {
                 kind.colorless || kind.activating_ability
             }
             SpendRestriction::ColorlessSpellsOnly => kind.colorless && !kind.activating_ability,
+            SpendRestriction::CumulativeUpkeepOnly => kind.cumulative_upkeep,
+            SpendRestriction::ThreeColorSpells => kind.colors.len() == 3 && !kind.activating_ability,
             SpendRestriction::HighMvOrX => kind.mana_value >= 5 || kind.has_x,
             SpendRestriction::SpellManaValueAtLeast4 => !kind.activating_ability && kind.mana_value >= 4,
             SpendRestriction::XCostsOnly => kind.has_x,
@@ -1280,6 +1325,10 @@ impl SpendRestriction {
                             || kind.creature_types.contains(&crate::card::CreatureType::Dragon))
             }
             SpendRestriction::EnchantmentSpell => kind.enchantment,
+            SpendRestriction::InstantSorceryOrDisturb => kind.instant_or_sorcery || kind.disturb,
+            SpendRestriction::EnchantmentDoorOrFaceUp => {
+                kind.enchantment || kind.room_or_door || kind.turning_face_up
+            }
             // Per pip, not per payment: never a whole payment's fund.
             // `pay_for_spell` and the auto-tapper's restricted fallback
             // take it by name, capped at the cost's colored pips.
@@ -1339,9 +1388,13 @@ impl SpendRestriction {
 /// restricted mana may fund.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SpellKind {
+    /// The card being cast (`GameState::spell_kind_for`), for `SpendRestriction::OnlyCard`.
+    pub card: Option<u32>,
     /// The caster doesn't own the spell being cast (Thieving Varmint's mana;
     /// filled by `GameState::spell_kind_for`).
     pub not_owned: bool,
+    /// Paying a cumulative upkeep (Snowfall's mana; CR 702.24a).
+    pub cumulative_upkeep: bool,
     /// This payment is **not** the cost of casting a spell or activating an
     /// ability — a ward or other "unless [player] pays" cost paid as a
     /// trigger resolves. CR 119.4b's ban (Angel of Jubilation's "players
@@ -1349,6 +1402,8 @@ pub struct SpellKind {
     /// it, so a Phyrexian pip's 2 life stays payable; the life total itself
     /// and CR 119.8 ("can't lose life") still do.
     pub not_a_cast_or_activation: bool,
+    /// The spell is being cast for its disturb cost (CR 702.146).
+    pub disturb: bool,
     /// The spell has freerunning (CR 702.173) — Brotherhood Headquarters.
     pub freerunning: bool,
     /// The spell's rules text computes `ConvergedValue` (converge): the
@@ -1474,12 +1529,21 @@ pub struct SpellKind {
     /// permission: flashback, escape, Muldrotha, …). Set by the cast paths,
     /// never by `CardDefinition::spell_kind`. Read by `SpellFromGraveyard`.
     pub from_graveyard: bool,
+    /// The spell has flashback, printed or granted.
+    pub flashback: bool,
     /// The spell is being cast from exile (CR 601.2a). Set by
     /// `GameState::spell_kind_for`; read by `SpellFromExile`.
     pub from_exile: bool,
     /// The spell's colors (empty for an ability). Read by
     /// `MonocoloredSpellOf`.
     pub colors: ColorSet,
+}
+
+impl SpellKind {
+    /// The mana cost of a spell being cast, not an ability's or a tax's.
+    pub fn is_spell(&self) -> bool {
+        self.name.is_some() && !self.activating_ability && !self.not_a_cast_or_activation && !self.cumulative_upkeep
+    }
 }
 
 /// WUBRG index for a color — used to bucket restricted mana per color.
@@ -1548,8 +1612,15 @@ pub struct ManaPool {
     /// ability. Read only to count "mana from a Desert spent to cast this
     /// spell" (Cataclysmic Prospecting); clamped and skipped on the wire
     /// exactly like `treasure`.
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
-    desert: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    desert: u16,
+    /// `desert`'s twin for a Cave's mana (Bat Colony).
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    cave: u16,
+}
+
+fn is_zero_u16(n: &u16) -> bool {
+    *n == 0
 }
 
 fn is_zero_u32(n: &u32) -> bool {
@@ -1679,6 +1750,7 @@ impl ManaPool {
             *n *= 2;
         }
         self.desert *= 2;
+        self.cave *= 2;
     }
 
     /// Add mana that a creature produced (`None` color = colorless). Ordinary
@@ -1720,7 +1792,10 @@ impl ManaPool {
         }
         self.artifact[5] = self.artifact[5].min(self.colorless);
         if self.desert > 0 {
-            self.desert = self.desert.min(self.total());
+            self.desert = self.desert.min(self.total().min(u32::from(u16::MAX)) as u16);
+        }
+        if self.cave > 0 {
+            self.cave = self.cave.min(self.total().min(u32::from(u16::MAX)) as u16);
         }
         self.clamp_snow_by();
     }
@@ -1747,7 +1822,13 @@ impl ManaPool {
     /// Tag `amount` mana just added as Desert-produced (the same
     /// activation-path delta as [`mark_from_treasure`](Self::mark_from_treasure)).
     pub fn mark_from_desert(&mut self, amount: u32) {
-        self.desert += amount;
+        self.desert = self.desert.saturating_add(amount.min(u32::from(u16::MAX)) as u16);
+        self.clamp_creature();
+    }
+
+    /// [`mark_from_desert`](Self::mark_from_desert) for a Cave.
+    pub fn mark_from_cave(&mut self, amount: u32) {
+        self.cave = self.cave.saturating_add(amount.min(u32::from(u16::MAX)) as u16);
         self.clamp_creature();
     }
 
@@ -1790,7 +1871,12 @@ impl ManaPool {
 
     /// Desert-produced mana floating (see the field).
     pub fn desert_amount(&self) -> u32 {
-        self.desert
+        u32::from(self.desert)
+    }
+
+    /// Cave-produced mana floating (see the field).
+    pub fn cave_amount(&self) -> u32 {
+        u32::from(self.cave)
     }
 
     /// Tag `amount` mana just added to `color`'s bucket (`None` = colorless)
@@ -1867,6 +1953,72 @@ impl ManaPool {
             entry.1 = entry.1.saturating_add(amount);
         } else {
             self.restricted.push((color, amount, restriction));
+        }
+    }
+
+    /// CR 614 — the mana added since `before` whose type `takes` (`None` is colorless) becomes `to` instead,
+    /// amount and spend restriction kept.
+    pub fn retype_since(&mut self, before: &ManaPool, takes: impl Fn(Option<Color>) -> bool, to: Option<Color>) {
+        let mut moved = 0u32;
+        for c in Color::ALL {
+            let new = self.amount(c).saturating_sub(before.amount(c));
+            if new > 0 && takes(Some(c)) {
+                *self.slot_mut(c) -= new;
+                moved = moved.saturating_add(new);
+            }
+        }
+        let new = self.colorless.saturating_sub(before.colorless);
+        if new > 0 && takes(None) {
+            self.colorless -= new;
+            moved = moved.saturating_add(new);
+        }
+        match to {
+            Some(c) => self.add(c, moved),
+            None => self.add_colorless(moved),
+        }
+        let mut bound: Vec<(u32, SpendRestriction)> = Vec::new();
+        for (c, n, r) in &mut self.restricted {
+            let had = before.restricted.iter().find(|(bc, _, br)| bc == c && br == r).map_or(0, |e| e.1);
+            let new = n.saturating_sub(had);
+            if new > 0 && takes(Some(*c)) {
+                *n -= new;
+                bound.push((new, *r));
+            }
+        }
+        for (n, r) in &mut self.restricted_colorless {
+            let had = before.restricted_colorless.iter().find(|(_, br)| br == r).map_or(0, |e| e.0);
+            let new = n.saturating_sub(had);
+            if new > 0 && takes(None) {
+                *n -= new;
+                bound.push((new, *r));
+            }
+        }
+        if bound.is_empty() {
+            return;
+        }
+        self.restricted.retain(|e| e.1 > 0);
+        self.restricted_colorless.retain(|e| e.0 > 0);
+        for (n, r) in bound {
+            match to {
+                Some(c) => self.add_restricted(c, n, r),
+                None => self.add_restricted_colorless(n, r),
+            }
+        }
+    }
+
+    /// The plain mana added since `before` may be spent only as `restriction` permits (Piracy).
+    pub fn restrict_since(&mut self, before: &ManaPool, restriction: SpendRestriction) {
+        for c in Color::ALL {
+            let new = self.amount(c).saturating_sub(before.amount(c));
+            if new > 0 {
+                *self.slot_mut(c) -= new;
+                self.add_restricted(c, new, restriction);
+            }
+        }
+        let new = self.colorless.saturating_sub(before.colorless);
+        if new > 0 {
+            self.colorless -= new;
+            self.add_restricted_colorless(new, restriction);
         }
     }
 
@@ -2513,6 +2665,7 @@ impl ManaPool {
             && is_zero_prov(&self.artifact)
             && is_zero_prov(&self.snow_by)
             && self.desert == 0
+            && self.cave == 0
     }
 
     /// The part of `self` — mana an effect keeps across steps (CR 500.4's
@@ -2603,7 +2756,8 @@ impl ManaPool {
         for (i, n) in other.snow_by.iter().enumerate() {
             self.snow_by[i] += *n;
         }
-        self.desert += other.desert;
+        self.desert = self.desert.saturating_add(other.desert);
+        self.cave = self.cave.saturating_add(other.cave);
         for (n, r) in &other.restricted_colorless {
             self.add_restricted_colorless(*n, *r);
         }

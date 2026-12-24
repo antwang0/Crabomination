@@ -1315,10 +1315,10 @@ pub fn cruel_sadist() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b()]),
                 tap_cost: true,
-                remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
+                remove_counter_x: Some(CounterType::PlusOnePlusOne),
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Creature),
-                    amount: Value::Const(1),
+                    amount: Value::XFromCost,
                 },
                 ..Default::default()
             },
@@ -2055,9 +2055,7 @@ pub fn necromancers_stockpile() -> CardDefinition {
     }
 }
 
-/// First Response — {3}{W} Enchantment. Losing life mints a Soldier at the
-/// next upkeep. (The engine's life-loss tally is turn-scoped, so the check
-/// reads "this turn" rather than the printed "last turn".)
+/// First Response — {3}{W} Enchantment. Losing life mints a Soldier at the next upkeep.
 pub fn first_response() -> CardDefinition {
     CardDefinition {
         name: "First Response",
@@ -2209,6 +2207,7 @@ pub fn spirit_bonds() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Spirit), 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(
@@ -2254,6 +2253,7 @@ pub fn aggressive_mining() -> CardDefinition {
             effect: StaticEffect::ControllerCantPlayLands,
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land.and(R::ControlledByYou), 1)),
             once_per_turn: true,
             effect: Effect::Draw {

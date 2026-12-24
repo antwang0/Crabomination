@@ -2333,6 +2333,7 @@ pub fn intruding_soulrager() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Room),
                 1,
@@ -2547,6 +2548,7 @@ pub fn glimmer_bairn() -> CardDefinition {
         power: 1,
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::IsToken, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,

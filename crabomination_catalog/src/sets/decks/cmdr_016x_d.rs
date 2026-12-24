@@ -137,8 +137,7 @@ pub fn traumatic_revelation() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         // "You may choose a creature or battle card. If you don't, incubate 3."
         effect: Effect::Seq(vec![
-            Effect::MayDo {
-                description: "Choose a creature or battle card for them to discard (else incubate 3)?".into(),
+            Effect::MayPickFromHand {
                 body: Box::new(Effect::DiscardChosen {
                     from: target_filtered(R::OpponentPlayer),
                     count: Value::ONE,

@@ -1,14 +1,6 @@
 //! Commander: the cards the **Turtle Power!** precon (TMC, Heroes in a Half
 //! Shell) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_heroes.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Heroes in a Half Shell** — "each of those creatures" is each Mutant,
-//!   Ninja or Turtle of yours that dealt damage to a player this turn.
-//! - **Coin of Mastery** — artifact mana is counted from the pool, so mana
-//!   floated from lands and artifacts together can read low.
-//! - **Vigor** — the prevention is a replacement, so "damage can't be
-//!   prevented" doesn't stop it.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -612,6 +604,7 @@ pub fn rat_king_pale_piper() -> CardDefinition {
         triggered_abilities: vec![on_nontoken_leaves(R::Creature.and(R::NotToken), create(rat_token(), Value::ONE))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             effect: draw(Value::ONE),
             ..Default::default()
@@ -680,6 +673,7 @@ pub fn tempestra_dame_of_games() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 Effect::CreateTokenCopyOf {
@@ -785,6 +779,7 @@ pub fn arcade_cabinet() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             effect: Effect::DoubleAllCountersOn { what: target_filtered(R::Creature) },
             ..Default::default()

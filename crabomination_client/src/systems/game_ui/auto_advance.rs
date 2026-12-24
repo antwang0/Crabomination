@@ -10,8 +10,12 @@ use super::*;
 pub struct FastForward {
     /// Pass until the active player is no longer us (hand off to bot's turn).
     pub end_turn: bool,
-    /// Pass until we're back in our own PreCombatMain with priority.
+    /// Pass until we're back in our own PreCombatMain with priority. Set it
+    /// with [`FastForward::arm_next_turn`].
     pub next_turn: bool,
+    /// The turn and step `next_turn` was armed in: pressed in your own main
+    /// phase, it means the next one, not this.
+    pub next_turn_from: Option<(u32, TurnStep)>,
     /// Pass until the game reaches this step (right-click a phase-chart
     /// row — roadmap "click-to-advance"). Cleared on arrival, or once the
     /// game is past it (`pass_until_window`). Set it with
@@ -28,6 +32,42 @@ pub struct FastForward {
 }
 
 impl FastForward {
+    /// Next Turn, pressed at `step` of `turn`.
+    pub fn arm_next_turn(&mut self, turn: u32, step: TurnStep) {
+        self.next_turn = true;
+        self.next_turn_from = Some((turn, step));
+    }
+
+    /// Whether Next Turn has got where it was going: your first main phase,
+    /// and not the one it was pressed in.
+    fn next_turn_arrived(&self, turn: u32, step: TurnStep, your_turn: bool) -> bool {
+        self.next_turn && your_turn && step == TurnStep::PreCombatMain && self.next_turn_from != Some((turn, step))
+    }
+
+    /// End Turn / Next Turn pressed while the viewer can't pass: someone
+    /// else is acting or choosing, or their own blocks aren't in. The press
+    /// used to be dropped, though the wait for a bot's move is exactly when
+    /// it gets made; now it is kept, and [`auto_advance_p0`] passes on from
+    /// the viewer's next window. End Turn means *your* turn, so it is only
+    /// kept on it (kept from the opponent's, it would skip your next one),
+    /// and neither is kept through a mulligan.
+    pub fn queue(&mut self, cv: &crabomination::net::ClientView, end_turn: bool, next_turn: bool) {
+        use crabomination::net::DecisionWire;
+        let mulligan = cv
+            .pending_decision
+            .as_ref()
+            .is_some_and(|pd| matches!(pd.decision, Some(DecisionWire::Mulligan { .. })));
+        if mulligan || cv.game_over.is_some() {
+            return;
+        }
+        if end_turn && cv.active_player == cv.your_seat {
+            self.end_turn = true;
+        }
+        if next_turn {
+            self.arm_next_turn(cv.turn, cv.step);
+        }
+    }
+
     /// Pass until `target`, armed at `step` of `turn`.
     pub fn arm_pass_until(&mut self, target: TurnStep, turn: u32, step: TurnStep) {
         self.pass_until = Some(target);
@@ -113,7 +153,7 @@ pub fn auto_advance_p0(
     if ff.end_turn && cv.active_player != your_seat {
         ff.end_turn = false;
     }
-    if ff.next_turn && cv.active_player == your_seat && cv.step == TurnStep::PreCombatMain {
+    if ff.next_turn_arrived(cv.turn, cv.step, cv.active_player == your_seat) {
         ff.next_turn = false;
         return;
     }
@@ -354,5 +394,47 @@ mod pass_until_tests {
         assert!(!ff.pass_until_overshot(5, TurnStep::Untap));
         assert!(ff.pass_until_overshot(5, TurnStep::Draw));
         assert!(ff.pass_until_overshot(1, TurnStep::Upkeep), "a rematch");
+    }
+}
+
+#[cfg(test)]
+mod skip_press_tests {
+    use super::*;
+
+    fn view(active: usize, priority: usize, turn: u32, step: TurnStep) -> crabomination::net::ClientView {
+        let state = crabomination::demo::build_demo_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        cv.pending_decision = None;
+        (cv.active_player, cv.priority, cv.turn, cv.step) = (active, priority, turn, step);
+        cv
+    }
+
+    /// Next Turn pressed while the bot is acting is kept, and stops at your
+    /// next main phase — also when pressed in your own, where the frame
+    /// after the press used to disarm it before the pass came back.
+    #[test]
+    fn next_turn_waits_for_your_next_main_phase() {
+        let mut ff = FastForward::default();
+        ff.queue(&view(1, 1, 4, TurnStep::PreCombatMain), false, true);
+        assert!(ff.next_turn);
+        assert!(!ff.next_turn_arrived(4, TurnStep::PreCombatMain, false), "their main phase");
+        assert!(!ff.next_turn_arrived(5, TurnStep::Upkeep, true));
+        assert!(ff.next_turn_arrived(5, TurnStep::PreCombatMain, true));
+
+        let mut ff = FastForward::default();
+        ff.queue(&view(0, 1, 5, TurnStep::PreCombatMain), false, true);
+        assert!(!ff.next_turn_arrived(5, TurnStep::PreCombatMain, true), "the main phase it was pressed in");
+        assert!(ff.next_turn_arrived(7, TurnStep::PreCombatMain, true));
+    }
+
+    /// End Turn is kept only on your own turn: held over from theirs, it
+    /// would skip your next turn.
+    #[test]
+    fn end_turn_is_kept_only_on_your_own_turn() {
+        let mut ff = FastForward::default();
+        ff.queue(&view(1, 1, 4, TurnStep::PreCombatMain), true, false);
+        assert!(!ff.end_turn);
+        ff.queue(&view(0, 1, 5, TurnStep::PreCombatMain), true, false);
+        assert!(ff.end_turn);
     }
 }

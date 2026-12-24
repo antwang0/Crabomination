@@ -599,6 +599,7 @@ pub fn diamond_valley() -> CardDefinition {
         "Diamond Valley",
         vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::ControlledByYou), 1)),
             effect: Effect::GainLife {
                 who: Selector::You,
@@ -935,7 +936,7 @@ pub fn ebony_horse() -> CardDefinition {
                     what: target_filtered(R::Creature.and(R::IsAttacking).and(R::ControlledByYou)),
                     up_to: None,
                 },
-                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
             ]),
             ..Default::default()
         }],
@@ -985,7 +986,7 @@ pub fn pyramids() -> CardDefinition {
             effect: Effect::ChooseMode(vec![
                 Effect::Destroy {
                     what: target_filtered(
-                        R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                        R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::AttachedToLand),
                     ),
                 },
                 Effect::Regenerate { what: target_filtered(R::Land) },
@@ -1147,7 +1148,8 @@ pub fn magnetic_mountain() -> CardDefinition {
                         R::Creature
                             .and(R::HasColor(Color::Blue))
                             .and(R::Tapped)
-                            
+                            // The body runs as the paying player.
+                            .and(R::ControlledByYou),
                     ),
                     up_to: Some(Value::ONE),
                 }),

@@ -9,7 +9,7 @@ extern crate self as catalog;
 
 // `crate::card`, `crate::effect`, `crate::mana` and `crate::game::..` inside
 // the card files. Public so every other part re-exposes the same names.
-pub use crabomination_base::{card, effect, mana};
+pub use crabomination_base::{card, effect, mana, sticker};
 
 /// `crate::game::types::TurnStep`, `crate::game::TurnStep`, and the engine
 /// token factories under `crate::game::effects::*` (all in the base crate).

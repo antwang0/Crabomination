@@ -236,8 +236,7 @@ pub fn blinkmoth_urn() -> CardDefinition {
 pub fn farsight_mask() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::YourControl)
-                .from_opponent()
+            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::OpponentSourceDamagedYou)
                 .with_filter(Predicate::Not(Box::new(Predicate::EntityMatches {
                     what: Selector::This,
                     filter: R::Tapped,

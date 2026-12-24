@@ -190,24 +190,10 @@ pub fn sensation_gorger() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Goblin, CreatureType::Shaman], ..Default::default() },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                    filter: R::SharesCreatureTypeWithSource,
-                },
-                then: Box::new(Effect::MayDo {
-                    description: "Reveal the top card to have each player discard their hand and draw four?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::RevealTopOfLibrary { who: PlayerRef::You },
-                        Effect::Discard { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(100), random: false },
-                        Effect::Draw { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(4) },
-                    ])),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(Effect::Seq(vec![
+            Effect::Discard { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(100), random: false },
+            Effect::Draw { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(4) },
+        ]))],
         ..Default::default()
     }
 }
@@ -428,6 +414,7 @@ pub fn ronin_shadow_stalker() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 sorcery_speed: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToSource), 1)),
                 effect: Effect::PumpPT {
                     what: target_filtered(R::Creature),

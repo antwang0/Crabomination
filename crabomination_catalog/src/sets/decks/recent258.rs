@@ -72,19 +72,14 @@ pub fn cease_desist() -> CardDefinition {
         name: "Cease // Desist",
         cost: cost(&[generic(1), bg]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
-            Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(2),
-                of: None,
-                single: true,
-            },
-            Effect::GainLife {
-                who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::Const(2),
-            },
-            Effect::Draw {
-                who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::ONE,
+        effect: Effect::SlotGroups(vec![
+            crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(2),
+            Effect::TargetPlayerThen {
+                filter: R::Player,
+                then: Box::new(Effect::Seq(vec![
+                    Effect::GainLife { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(2) },
+                    Effect::Draw { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE },
+                ])),
             },
         ]),
         split: Some(Box::new(SplitCard {

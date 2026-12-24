@@ -119,8 +119,9 @@ SIDE = {
 }
 # Read and accepted: Elspeth's Talent's `EnchantedBySource` also fires when an
 # opponent's enchanted planeswalker activates (exposure only: the bot enchants
-# its own).
-ALLOWLIST = {"Elspeth's Talent"}
+# its own). Imprison prints "whenever a player activates an ability of enchanted
+# creature", and `EnchantedBySource` hears every activator.
+ALLOWLIST = {"Elspeth's Talent", "Imprison"}
 
 
 def printed_sides(oracle, phrases):

@@ -221,6 +221,7 @@ pub fn grim_backwoods() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b(), g()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
                 ..Default::default()

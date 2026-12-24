@@ -1,11 +1,6 @@
 //! Commander: the cards the **Revenant Recon** precon (MKC, Mirko, Obsessive
 //! Theorist) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_mirko.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Marvo, Deep Operative** — "whenever you win a clash" rides its own
-//!   attack clash (the deck's only clash) rather than triggering on any clash,
-//!   and the clash is with the most hostile opponent, not the defending player.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CaseData, CounterType, CreatureType,

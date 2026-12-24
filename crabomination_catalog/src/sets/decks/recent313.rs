@@ -182,13 +182,13 @@ pub fn pristine_angel() -> CardDefinition {
             untapped_protection(Keyword::Protection(Color::Red)),
             untapped_protection(Keyword::Protection(Color::Green)),
         ],
-        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::MayDo {
-            description: "Untap Pristine Angel".into(),
-            body: Box::new(Effect::Untap {
-                what: Selector::This,
-                up_to: None,
-            }),
-        })],
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::SpellCast, crate::card::EventScope::YourControl),
+            effect: Effect::MayDo {
+                description: "Untap Pristine Angel".into(),
+                body: Box::new(Effect::Untap { what: Selector::This, up_to: None }),
+            },
+        }],
         ..creature(
             "Pristine Angel",
             cost(&[generic(4), w(), w()]),

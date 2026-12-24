@@ -562,9 +562,11 @@ pub fn the_unspeakable() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::MayDo {
                 description: "Return an Arcane card from your graveyard".into(),
-                body: Box::new(Effect::ReturnGraveyardCardsToHand {
-                    filter: R::HasSpellSubtype(SpellSubtype::Arcane),
-                    max: Value::ONE,
+                body: Box::new(Effect::Move {
+                    what: crate::effect::shortcut::target_filtered(
+                        R::HasSpellSubtype(SpellSubtype::Arcane).from_your_graveyard(),
+                    ),
+                    to: crate::effect::ZoneDest::Hand(PlayerRef::You),
                 }),
             },
         }],
@@ -1204,6 +1206,7 @@ pub fn blood_rites() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),

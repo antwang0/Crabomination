@@ -22,6 +22,12 @@ impl GameState {
         if self.exerted_this_turn.contains(&id) {
             self.exerted_this_turn.retain(|c| *c != id);
         }
+        // CR 702.99c — a card is encoded on this creature while it is here.
+        for i in 0..self.exile.len() {
+            if self.exile[i].encoded_on == Some(id) {
+                self.exile[i].encoded_on = None;
+            }
+        }
         if self.face_down_revealed_to.iter().any(|(c, _)| *c == id) {
             self.face_down_revealed_to.retain(|(c, _)| *c != id);
         }
@@ -46,12 +52,25 @@ impl GameState {
         if self.turn.prevention_shields.iter().any(shield_names) {
             self.turn.prevention_shields.retain(|sh| !shield_names(sh));
         }
+        // ... or on damage it would deal (Awe Strike). Here and not at the entry: one
+        // on a permanent spell follows it onto the battlefield (CR 400.7c).
+        if self.damage_prevented_sources.iter().any(|s| s.source == id) {
+            self.damage_prevented_sources.retain(|s| s.source != id);
+        }
         // A player's damage redirected onto it (Gideon's Sacrifice, Turn the Tables).
         if self.damage_redirect_this_turn.iter().any(|(_, to, _)| *to == id) {
             self.damage_redirect_this_turn.retain(|(_, to, _)| *to != id);
         }
+        for p in 0..self.players.len() {
+            if self.players[p].creature_damage_bearer == Some(id) {
+                self.players[p].creature_damage_bearer = None;
+            }
+        }
         if self.combat_damage_redirect_this_turn.iter().any(|(_, to)| *to == id) {
             self.combat_damage_redirect_this_turn.retain(|(_, to)| *to != id);
+        }
+        if self.unblocked_damage_redirect_this_turn.iter().any(|(_, to)| *to == id) {
+            self.unblocked_damage_redirect_this_turn.retain(|(_, to)| *to != id);
         }
     }
 
@@ -62,8 +81,67 @@ impl GameState {
     /// redirect. Kept through the leave itself: the departed object's
     /// look-back (CR 603.10a) and its own death replacement still read them.
     pub(crate) fn forget_prior_object_turn_state(&mut self, id: CardId) {
+        if self.iced.iter().any(|i| i.source == id) {
+            self.iced.retain(|i| i.source != id);
+        }
         if self.triggered_once_per_turn_used.iter().any(|(c, _)| *c == id) {
             self.triggered_once_per_turn_used.retain(|(c, _)| *c != id);
+        }
+        macro_rules! drop_ids {
+            ($($f:ident)*) => {$(
+                if self.$f.contains(&id) {
+                    self.$f.retain(|c| *c != id);
+                }
+            )*};
+        }
+        // Damage shields and combat rules an effect put on the old one (Maze of
+        // Ith, Chain of Silence), and what its abilities had done.
+        drop_ids!(all_damage_prevented_by_this_turn assigns_no_combat_damage_this_turn attack_despite_defender_this_turn
+            doubled_damage_sources_this_turn combat_damage_prevented_creatures combat_damage_prevented_to_this_turn
+            combat_damage_prevented_by_this_turn damage_exiles_victim_eot damage_denies_regen_eot
+            permanents_amplified_counter_this_turn sources_marked_this_turn targeting_damage_prevented_this_turn);
+        macro_rules! drop_pairs {
+            ($($f:ident)*) => {$(
+                if self.$f.iter().any(|(c, _)| *c == id) {
+                    self.$f.retain(|(c, _)| *c != id);
+                }
+            )*};
+        }
+        drop_pairs!(tripled_combat_damage_to_opponents damage_locked_until_turn_of attack_player_requirements);
+        if self.cant_block_pairs.iter().any(|(a, b)| *a == id || *b == id) {
+            self.cant_block_pairs.retain(|(a, b)| *a != id && *b != id);
+        }
+        // "Other than that creature" (Intimidation Bolt, Terrifying Presence).
+        let spares = |l: &(crate::card::SelectionRequirement, usize, Vec<CardId>)| l.2.contains(&id);
+        if self.turn.attack_locks.iter().chain(&self.turn.block_locks).any(spares) {
+            self.turn.attack_locks.iter_mut().for_each(|l| l.2.retain(|c| *c != id));
+            self.turn.block_locks.iter_mut().for_each(|l| l.2.retain(|c| *c != id));
+        }
+        if self.prevent_combat_damage_except == Some(crate::card::SelectionRequirement::IsObject(id)) {
+            self.prevent_combat_damage_except = Some(crate::card::SelectionRequirement::IsObject(CardId(0)));
+        }
+        if self.ability_resolutions_this_turn.contains_key(&id) {
+            self.ability_resolutions_this_turn.remove(&id);
+        }
+        if self.per_subject_trigger_uses.keys().any(|(w, s)| *w == id || *s == id) {
+            self.per_subject_trigger_uses.retain(|(w, s), _| *w != id && *s != id);
+        }
+        let acted = |c: &crate::card::CardInstance| {
+            c.attacked_this_turn
+                || c.times_attacked_this_turn != 0
+                || c.blocked_this_turn
+                || c.cold_any(|k| k.combat_defenders.is_some())
+        };
+        if self.battlefield_find(id).is_some_and(acted)
+            && let Some(c) = self.battlefield_find_mut(id)
+        {
+            c.attacked_this_turn = false;
+            c.times_attacked_this_turn = 0;
+            c.attacked_players = 0;
+            c.blocked_this_turn = false;
+            if c.combat_defenders.is_some() {
+                c.combat_defenders = None;
+            }
         }
         let t = &self.turn;
         let stale = t.p1p1_put_this_turn.iter().any(|(c, _)| *c == id)
@@ -74,7 +152,8 @@ impl GameState {
             || t.turned_face_up_this_turn.contains(&id)
             || t.fought_this_turn.contains(&id)
             || t.combat_damage_becomes_draws.contains(&id)
-            || t.double_next_damage_from.contains(&id);
+            || t.double_next_damage_from.contains(&id)
+            || t.mirrormind_used.contains(&id);
         if !stale {
             return;
         }
@@ -88,5 +167,6 @@ impl GameState {
         t.fought_this_turn.remove(&id);
         t.combat_damage_becomes_draws.retain(|c| *c != id);
         t.double_next_damage_from.retain(|c| *c != id);
+        t.mirrormind_used.retain(|c| *c != id);
     }
 }

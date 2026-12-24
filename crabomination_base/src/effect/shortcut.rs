@@ -49,6 +49,76 @@ pub fn graveyard_targets_to_top_any_order(max: u8, filter: SelectionRequirement)
     ])
 }
 
+/// "Exile up to `max` target cards from graveyards" (Faerie Macabre). "Exiled
+/// this way" riders read `Selector::LastMoved`.
+pub fn exile_up_to_target_cards(max: u8) -> Effect {
+    exile_up_to_targets(max, SelectionRequirement::InGraveyard)
+}
+
+/// "Exile up to `max` target cards from a single graveyard" (Rag Dealer).
+pub fn exile_up_to_target_cards_of_one_graveyard(max: u8) -> Effect {
+    exile_up_to_targets(max, SelectionRequirement::InGraveyard.and(SelectionRequirement::SameGraveyardAsTargetSlot(0)))
+}
+
+/// "Return up to `max` target `filter` cards from your graveyard to your hand."
+pub fn return_up_to_targets_to_hand(max: u8, filter: SelectionRequirement) -> Effect {
+    Effect::ApplyToTargets {
+        max_targets: max,
+        min_targets: 0,
+        filter: filter.from_your_graveyard(),
+        effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
+    }
+}
+
+/// "Shuffle up to `max` target `filter` cards into their owners' libraries";
+/// `filter` names the graveyard.
+pub fn shuffle_up_to_targets_into_library(max: u8, filter: SelectionRequirement) -> Effect {
+    Effect::ApplyToTargets {
+        max_targets: max,
+        min_targets: 0,
+        filter,
+        effect: Box::new(Effect::Move {
+            what: Selector::Target(0),
+            to: ZoneDest::Library {
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
+                pos: LibraryPosition::Shuffled,
+            },
+        }),
+    }
+}
+
+/// "Exile up to `max` target `filter` cards": targets named as it goes on the
+/// stack (CR 115.1), not picks made on resolution.
+pub fn exile_up_to_targets(max: u8, filter: SelectionRequirement) -> Effect {
+    Effect::ApplyToTargets {
+        max_targets: max,
+        min_targets: 0,
+        filter,
+        effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+    }
+}
+
+/// "Kinship — At the beginning of your upkeep, you may look at the top card of
+/// your library. If it shares a creature type with this creature, you may
+/// reveal it. If you do, `body`." The look is private (CR 701.20e).
+pub fn kinship(body: Effect) -> TriggeredAbility {
+    let top = || Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE };
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::StepBegins(crate::turn_step::TurnStep::Upkeep), EventScope::YourControl),
+        effect: Effect::Seq(vec![
+            Effect::LookAtTop { who: PlayerRef::You, amount: Value::ONE },
+            Effect::If {
+                cond: Predicate::EntityMatches { what: top(), filter: SelectionRequirement::SharesCreatureTypeWithSource },
+                then: Box::new(Effect::MayDo {
+                    description: "Reveal the top card of your library?".into(),
+                    body: Box::new(Effect::Seq(vec![Effect::RevealTopOfLibrary { who: PlayerRef::You }, body])),
+                }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]),
+    }
+}
+
 pub fn each_creature() -> Selector {
     Selector::EachPermanent(SelectionRequirement::Creature)
 }
@@ -3009,6 +3079,17 @@ pub fn embalm(cost: crate::mana::ManaCost) -> ActivatedAbility {
 pub fn eternalize(cost: crate::mana::ManaCost) -> ActivatedAbility {
     embalm_like(cost, Some((4, 4)))
 }
+/// Back from the Brink's offer on one creature card: a plain token copy, its mana cost kept.
+pub fn brink_copy(mut cost: crate::mana::ManaCost) -> ActivatedAbility {
+    cost.symbols.retain(|s| !matches!(s, crate::mana::ManaSymbol::X));
+    let mut ability = embalm_like(cost, None);
+    if let Effect::CreateTokenCopyOf { extra_creature_types, override_colors, no_mana_cost, .. } = &mut ability.effect {
+        extra_creature_types.clear();
+        *override_colors = None;
+        *no_mana_cost = false;
+    }
+    ability
+}
 fn embalm_like(
     cost: crate::mana::ManaCost,
     override_pt: Option<(i32, i32)>,
@@ -3433,4 +3514,24 @@ pub fn flash_cleanup_sacrifice() -> TriggeredAbility {
             body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
         },
     }
+}
+
+/// "This creature deals damage equal to its power to `target`. That creature
+/// deals damage equal to its power to this creature." Not a fight (CR 701.14):
+/// one side leaving doesn't stop the other (Cyclops Gladiator, 2010-08-15).
+pub fn trade_damage(target: Selector) -> Effect {
+    Effect::Seq(vec![
+        Effect::DealDamageEqualToPower { source: Selector::This, target },
+        Effect::DealDamageEqualToPower { source: Selector::Target(0), target: Selector::This },
+    ])
+}
+
+/// "Each opponent attacking that player does the same" (the Curse of Opulence
+/// cycle): the active player, if an opponent with a creature still attacking the
+/// enchanted player as the trigger resolves (2017-08-25 ruling).
+pub fn opponent_attacking_enchanted_player() -> Predicate {
+    Predicate::All(vec![
+        Predicate::PlayerIsOpponent { who: PlayerRef::ActivePlayer },
+        Predicate::ValueAtLeast(Value::CreaturesAttackingPlayer(PlayerRef::EnchantedPlayer), Value::ONE),
+    ])
 }

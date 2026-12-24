@@ -61,7 +61,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         let Some(src) = ctx.source else { return Ok(()) };
         let Some(AttackTarget::Player(p)) =
-            self.attacking.iter().find(|a| a.attacker == src).map(|a| a.target)
+            self.attack_or_last_known(src)
         else {
             return Ok(());
         };

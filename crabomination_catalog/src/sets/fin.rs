@@ -2353,10 +2353,7 @@ pub fn fight_on() -> CardDefinition {
         name: "Fight On!",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ReturnGraveyardCardsToHand {
-            filter: SelectionRequirement::Creature,
-            max: Value::Const(2),
-        },
+        effect: crate::effect::shortcut::return_up_to_targets_to_hand(2, SelectionRequirement::Creature),
         ..Default::default()
     }
 }
@@ -2763,10 +2760,7 @@ pub fn rydias_return() -> CardDefinition {
                 toughness: Value::Const(3),
                 duration: Duration::EndOfTurn,
             },
-            Effect::ReturnGraveyardCardsToHand {
-                filter: SelectionRequirement::Permanent,
-                max: Value::Const(2),
-            },
+            crate::effect::shortcut::return_up_to_targets_to_hand(2, SelectionRequirement::PermanentCard),
         ]),
         ..Default::default()
     }
@@ -3123,6 +3117,7 @@ pub fn the_gold_saucer() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(3)]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::Artifact, 2)),
                 effect: Effect::Draw {
                     who: Selector::You,
@@ -5845,10 +5840,8 @@ pub fn relentless_x_atm092() -> CardDefinition {
     }
 }
 
-/// Qutrub Forayer — {2}{B} 3/2 Zombie Horror. When it enters, choose one —
-/// destroy target creature that was dealt damage this turn; or exile up to two
-/// target cards from graveyards. (The "single graveyard" clause is approximated
-/// as any graveyards.)
+/// Qutrub Forayer — {2}{B} 3/2 Zombie Horror. When it enters, choose one — destroy target creature
+/// that was dealt damage this turn; or exile up to two target cards from a single graveyard.
 pub fn qutrub_forayer() -> CardDefinition {
     CardDefinition {
         name: "Qutrub Forayer",
@@ -5869,7 +5862,7 @@ pub fn qutrub_forayer() -> CardDefinition {
             Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,
-                filter: SelectionRequirement::InGraveyard,
+                filter: SelectionRequirement::InGraveyard.and(SelectionRequirement::SameGraveyardAsTargetSlot(0)),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Exile,
@@ -6497,10 +6490,8 @@ pub fn bartz_and_boko() -> CardDefinition {
     }
 }
 
-/// Magitek Scythe — {4} Equipment. When it enters, attach it to target creature
-/// you control; that creature gains first strike and must be blocked this turn.
-/// Equipped creature gets +2/+1. Equip {2}. (The "you may" attach is modeled as
-/// a required target — no-op if you control no creature.)
+/// Magitek Scythe — {4} Equipment. When it enters, you may attach it to target creature you
+/// control; that creature gains first strike and must be blocked this turn. +2/+1. Equip {2}.
 pub fn magitek_scythe() -> CardDefinition {
     CardDefinition {
         name: "Magitek Scythe",
@@ -6511,7 +6502,7 @@ pub fn magitek_scythe() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
             Effect::Attach {
                 what: Selector::This,
                 to: target_filtered(
@@ -6528,7 +6519,7 @@ pub fn magitek_scythe() -> CardDefinition {
                 keyword: Keyword::MustBeBlocked,
                 duration: Duration::EndOfTurn,
             },
-        ]))],
+        ])) })],
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 1,
@@ -9561,8 +9552,8 @@ pub fn summon_leviathan() -> CardDefinition {
 
 /// Gogo, Master of Mimicry — {2}{U} 2/4 Wizard. {X}{X}, {T}: copy target
 /// activated or triggered ability you control X times.
-/// (The copies may re-aim, CR 707.10c; the "can't be copied" rider on this
-/// ability itself is unmodeled.)
+/// The copies may re-aim (CR 707.10c); the ability itself can't be copied
+/// (`stack_ability::cant_be_copied`).
 pub fn gogo_master_of_mimicry() -> CardDefinition {
     CardDefinition {
         name: "Gogo, Master of Mimicry",

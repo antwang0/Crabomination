@@ -494,7 +494,7 @@ fn bedrock_tortoise_turn_hexproof_and_toughness_damage() {
     g.active_player_idx = 1;
     assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Hexproof), "no hexproof off-turn");
     // The 0/6 tortoise (T>P) assigns combat damage by toughness.
-    assert!(g.computed_permanent(tortoise).unwrap().keywords().contains(&Keyword::AssignsCombatDamageByToughness));
+    assert!(g.computed_permanent(tortoise).unwrap().keywords().contains(&Keyword::AssignsCombatDamageByGreaterToughness));
 }
 
 /// Amalia explores on lifegain; at exactly 20 power she wraths the board.
@@ -1989,16 +1989,12 @@ fn digsite_conservator_exiles_graveyard() {
     let mut ids = vec![];
     for _ in 0..3 { ids.push(g.add_card_to_graveyard(1, catalog::grizzly_bears())); }
     let dig = g.add_card_to_battlefield(0, catalog::digsite_conservator());
-    // CR 603.3 — the sacrificed source's own dies trigger (pay {4}: discover)
-    // resolves before the ability it paid for; with no mana it isn't asked
-    // (CR 118.3), so the first answer is the exile pick.
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(ids)]));
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     let gy_before = g.players[1].graveyard.len();
     g.perform_action(GameAction::ActivateAbility {
-        card_id: dig, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        card_id: dig, ability_index: 0, target: Some(Target::Permanent(ids[0])), additional_targets: vec![Target::Permanent(ids[1]), Target::Permanent(ids[2])], x_value: None, mode: None,
     }).expect("sac to exile");
     drain_stack(&mut g);
     assert!(g.battlefield_find(dig).is_none(), "sacrificed");
@@ -3266,8 +3262,9 @@ fn deepfathom_echo_explores_and_copies() {
     g.players[0].library.insert(0, crabomination::card::CardInstance::new(nid, catalog::grizzly_bears(), 0));
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
-    // Accept the optional copy, targeting Serra Angel.
+    // Leave the explored card on top; accept the copy, targeting Serra Angel.
     g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Bool(false),
         DecisionAnswer::Bool(true),
         DecisionAnswer::Target(Target::Permanent(serra)),
     ]));

@@ -13,22 +13,31 @@ use crate::game::GameState;
 use crate::game::types::GameError;
 
 impl GameState {
-    pub(super) fn remove_blocker_then_reblock(
-        &mut self,
-        what: &Selector,
-        ctx: &EffectContext,
-        effect: &Effect,
-    ) -> Result<(), GameError> {
-        let Some(blocker) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else {
-            return Ok(());
-        };
-        let Some(was_blocking) = self.block_map.get(&blocker).cloned() else { return Ok(()) };
+    /// Out of combat it goes; what it alone was blocking becomes unblocked.
+    pub(super) fn remove_from_combat_unblocking(&mut self, blocker: CardId) {
+        let was_blocking = self.block_map.get(&blocker).cloned().unwrap_or_default();
         self.remove_from_combat(blocker);
         for a in was_blocking {
             if self.blockers_of(a).is_empty() {
                 self.blocked_attackers.retain(|x| *x != a);
             }
         }
+    }
+
+    pub(super) fn remove_blocker_then_reblock(
+        &mut self,
+        what: &Selector,
+        may: bool,
+        ctx: &EffectContext,
+        effect: &Effect,
+    ) -> Result<(), GameError> {
+        let Some(blocker) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else {
+            return Ok(());
+        };
+        if !may && !self.block_map.contains_key(&blocker) {
+            return Ok(());
+        }
+        self.remove_from_combat_unblocking(blocker);
         if self.battlefield_find(blocker).is_none() {
             return Ok(());
         }
@@ -52,7 +61,7 @@ impl GameState {
             "Choose an attacking creature for it to block".into(),
             ctx.source.unwrap_or(CardId(0)),
             attackers.iter().map(|a| (a.0, a.1.clone())).collect(),
-            1,
+            u32::from(!may),
             1,
             PickValue::Gain,
             effect,

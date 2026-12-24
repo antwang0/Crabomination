@@ -150,6 +150,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
         combat_damage_prevented_this_turn: state.prevent_combat_damage_this_turn,
         permanents_enter_tapped_this_turn: state.permanents_enter_tapped_this_turn,
         shared_team_turns: state.shared_team_turns,
+        turn_order_reversed: state.turn_order_reversed,
         damage_rewritten_this_turn: state.damage_rewritten_this_turn(),
         vote_controller: state.vote_controller_this_turn,
         attack_tax_this_turn: state.attack_tax_this_turn,
@@ -397,17 +398,15 @@ fn exile_entry(
     viewer: Option<usize>,
     plotted: bool,
 ) -> ExileCardView {
-    // CR 406.3 — a face-down exiled card (hideaway, foretell) is hidden from
-    // everyone but whoever may look: the holder of a may-play grant on it
-    // (Gonti, Intet), else its controller.
-    let looker = card
-        .may_play_until
-        .as_ref()
-        .map(|p| p.player)
-        .filter(|&p| p < state.players.len())
-        .unwrap_or(card.controller);
+    // CR 406.3 — a face-down exiled card is hidden from everyone but whoever may
+    // look: the holder of a may-play grant on it (Gonti, Intet), else its owner,
+    // if they saw it go (hideaway, foretell; not Necropotence's top card).
+    let looker = match card.may_play_until.as_ref().map(|p| p.player).filter(|&p| p < state.players.len()) {
+        Some(holder) => Some(holder),
+        None => Some(card.controller).filter(|&p| card.known_to & crate::card::seat_bit(p) != 0),
+    };
     let hidden = card.face_down
-        && viewer != Some(looker)
+        && (looker.is_none() || viewer != looker)
         && !viewer.is_some_and(|v| state.face_down_revealed_to.contains(&(card.id, v)));
     ExileCardView {
         id: card.id,
@@ -420,6 +419,8 @@ fn exile_entry(
             .may_play_until
             .as_ref()
             .and(card.granted_alt_cast_cost_eot.as_ref())
+            // It names a hidden card's mana value.
+            .filter(|_| !hidden)
             .map(|c| c.cmc()),
         mana_value: if hidden { 0 } else { card.definition.cost.cmc() },
         // Valgavoth — the card is playable from exile for life equal to its
@@ -519,6 +520,17 @@ fn commander_damage_taken(
     entries
 }
 
+/// CR 708.5 — `viewer_seat` controls a Lens of Clarity.
+fn sees_their_face_down(state: &GameState, viewer_seat: usize) -> bool {
+    state.battlefield.iter().any(|c| {
+        c.controller == viewer_seat
+            && state
+                .live_statics(c)
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::MayLookAtTheirFaceDownCreatures))
+    })
+}
+
 /// CR 401.5/401.6 — the top library card is public while a
 /// `TopOfLibraryRevealed` static is active (Courser of Kruphix), and
 /// owner-visible under a `PlayFromLibraryTop` permission (Mystic Forge) or a
@@ -528,12 +540,17 @@ fn known_library_top(
     player_seat: usize,
     viewer_seat: usize,
 ) -> Vec<crate::net::KnownCard> {
-    if library_top_known_to(state, player_seat, viewer_seat) {
-        state.players[player_seat].library.first().map(known_card).into_iter().collect()
-    } else {
-        Vec::new()
-    }
+    let library = &state.players[player_seat].library;
+    // CR 701.20e — what the viewer looked at, or put there, stays known until a
+    // shuffle (`CardInstance::known_to`): the run off the top they can name.
+    let bit = crate::card::seat_bit(viewer_seat);
+    let seen = library.iter().take(MOST_KNOWN_TOP).take_while(|c| c.known_to & bit != 0).count();
+    let shown = seen.max(usize::from(library_top_known_to(state, player_seat, viewer_seat)));
+    library.iter().take(shown).map(known_card).collect()
 }
+
+/// The most cards off the top of a library a view names.
+const MOST_KNOWN_TOP: usize = 10;
 
 /// [`known_library_top`]'s question alone: may `viewer_seat` see the top
 /// of `player_seat`'s library right now (a live static or a one-shot
@@ -722,6 +739,7 @@ fn project_player(
         poison_loss_threshold: state.poison_loss_threshold(player_seat),
         energy: player.energy,
         experience: player.experience,
+        tickets: player.tickets,
         speed: player.speed,
         at_max_speed: player.speed >= 4,
         noncombat_damage_bonus: state.noncombat_damage_bonus_of_seat(player_seat),
@@ -745,7 +763,7 @@ fn project_player(
             .collect(),
         // CR 407.2 — the ante zone is open information.
         ante: player.ante.iter().map(|c| graveyard_entry(c, state, player_seat)).collect(),
-        may_spend_any_color: player.may_spend_any_color_this_turn,
+        may_spend_any_color: player.may_spend_any_color(),
         phased_out: state
             .phased_out
             .iter()
@@ -1574,6 +1592,19 @@ fn project_permanent(
         base_power: card.definition.base_power(),
         base_toughness: card.definition.base_toughness(),
         pt_shares: Vec::new(),
+        stickers: card
+            .stickers
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(card.borrowed_stickers.iter().copied())
+            .map(crate::sticker::sticker_label)
+            .collect(),
+        unstickered_name: card
+            .definition
+            .unstickered
+            .as_ref()
+            .filter(|(under, _)| under.name != card.definition.name)
+            .map(|(under, _)| under.name.to_string()),
         keywords: cp
             .map(|c| c.keywords().to_vec())
             .unwrap_or_else(|| card.definition.keywords.clone()),
@@ -1834,7 +1865,8 @@ fn project_permanent(
         // "look at target face-down creature" effect (Aven Soulgazer).
         face_down_name: (card.face_down
             && (card.controller == viewer_seat
-                || state.face_down_revealed_to.contains(&(card.id, viewer_seat))))
+                || state.face_down_revealed_to.contains(&(card.id, viewer_seat))
+                || sees_their_face_down(state, viewer_seat)))
         .then(|| card.face_up_def.as_ref().map(|d| d.name.to_string()))
         .flatten(),
         // SOS Prepare — surface the inset spell so the client can offer
@@ -2427,6 +2459,7 @@ fn predicate_short_label(p: &crate::card::Predicate) -> String {
         Predicate::ControlsOutlaw { .. } => "if you control an outlaw".into(),
         Predicate::SacrificedWasOutlaw => "if an outlaw was sacrificed".into(),
         Predicate::SacrificedWasArtifact => "if an artifact was sacrificed".into(),
+        Predicate::SacrificedWasModified => "if a modified creature was sacrificed".into(),
         Predicate::SacrificedWasVehicle => "if a Vehicle was sacrificed".into(),
         Predicate::SourceSaddled => "while saddled".into(),
         Predicate::OpponentControlsMoreLandsThanYou => "if behind on lands".into(),
@@ -2521,6 +2554,9 @@ fn ability_cost_label(ability: &crate::effect::ActivatedAbility) -> String {
         } else {
             parts.push(format!("Sacrifice {n} {noun}s"));
         }
+    }
+    for req in &ability.sac_other_each {
+        parts.push(format!("Sacrifice a {}", requirement_noun(req)));
     }
     // Tap-another-creature activations (Convoke-style outlets, "Tap an
     // untapped creature you control" costs) — `tap_other_filter`.
@@ -2744,6 +2780,7 @@ fn counter_kind_label(kind: &crate::card::CounterType) -> &'static str {
         C::Time => "time",
         C::Fade => "fade",
         C::Fuse => "fuse",
+        C::Cube => "cube",
         C::Stun => "stun",
         C::Elixir => "elixir",
         C::Pain => "pain",
@@ -3065,7 +3102,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::SetLifeTotal { .. } => "Set life total",
         Effect::ExchangeLifeTotals { .. } => "Exchange life totals",
         Effect::RedistributeLifeTotals => "Redistribute life totals",
-        Effect::PreventNextDamage { .. } => "Prevent damage",
+        Effect::PreventNextDamage { .. } | Effect::PreventNextCombatDamage { .. } => "Prevent damage",
         Effect::RevealHandDiscardAllMatching { .. } => "Reveal hand, discard matching",
         Effect::PreventNextDamageAndGainLife { .. } => "Prevent damage, gain life",
         Effect::PreventAllDamageThisTurn { redirect_to: Some(_), .. } => "Redirect all damage",
@@ -4287,7 +4324,11 @@ mod tests {
         let idx = state.battlefield.iter().position(|c| c.id == id).unwrap();
         let mut card = state.battlefield.remove(idx);
         card.face_down = true;
-        state.exile.push(card);
+        // CR 406.3 — exiled off the top unseen (Necropotence), nobody may look.
+        card.known_to = 0;
+        state.exile.push(card.clone());
+        assert_eq!(project(&state, 0).exile[0].name, "Face-down card", "nor its owner");
+        state.exile[0].known_to |= crate::card::seat_bit(0);
 
         let owner_view = project(&state, 0);
         assert_eq!(owner_view.exile[0].name, "Grizzly Bears", "controller sees the card");

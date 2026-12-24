@@ -1620,3 +1620,41 @@ pub use cmdr_dec22_zf::*;
 #[path = "../../../src/sets/decks/cmdr_dec22_zg.rs"]
 mod cmdr_dec22_zg;
 pub use cmdr_dec22_zg::*;
+#[path = "../../../src/sets/decks/cmdr_kit.rs"]
+mod cmdr_kit;
+#[path = "../../../src/sets/decks/cmdr_dec23_a.rs"]
+mod cmdr_dec23_a;
+pub use cmdr_dec23_a::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_b.rs"]
+mod cmdr_dec23_b;
+pub use cmdr_dec23_b::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_c.rs"]
+mod cmdr_dec23_c;
+pub use cmdr_dec23_c::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_d.rs"]
+mod cmdr_dec23_d;
+pub use cmdr_dec23_d::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_e.rs"]
+mod cmdr_dec23_e;
+pub use cmdr_dec23_e::*;
+#[path = "../../../src/sets/decks/commander_texts.rs"]
+mod commander_texts;
+pub use commander_texts::{commander_text, commander_text_rows};
+#[path = "../../../src/sets/decks/cmdr_dec23_f.rs"]
+mod cmdr_dec23_f;
+pub use cmdr_dec23_f::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_g.rs"]
+mod cmdr_dec23_g;
+pub use cmdr_dec23_g::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_h.rs"]
+mod cmdr_dec23_h;
+pub use cmdr_dec23_h::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_i.rs"]
+mod cmdr_dec23_i;
+pub use cmdr_dec23_i::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_j.rs"]
+mod cmdr_dec23_j;
+pub use cmdr_dec23_j::*;
+#[path = "../../../src/sets/decks/cmdr_dec23_k.rs"]
+mod cmdr_dec23_k;
+pub use cmdr_dec23_k::*;

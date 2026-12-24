@@ -1,0 +1,243 @@
+//! The two-hundred-twelfth Commander run's corrected cards: triggers the
+//! census (`scripts/inert_census.rs`, `TRIG=1`) never saw fire, and OPEN rows.
+
+use crabomination::card::{CardDefinition, CounterType};
+use crabomination::catalog;
+use crabomination::game::drain_stack;
+use crabomination::game::types::{GameAction, Target, TurnStep};
+
+use super::cmdr_kit::*;
+
+/// "Whenever a source you control deals damage to you": a spell is such a
+/// source, though it is in the graveyard before the trigger looks at it.
+#[test]
+fn your_own_spell_is_a_source_you_control() {
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::stick_fearless_mentor());
+    cast(&mut g, catalog::lightning_bolt(), &[Target::Player(0)]);
+    assert_eq!(g.exile.len(), 1, "Stick's impulse");
+
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::daredevil_fearless_fighter());
+    cast(&mut g, catalog::lightning_bolt(), &[Target::Player(0)]);
+    assert_eq!(life(&g, 0), 17);
+    assert_eq!(life(&g, 1) + life(&g, 2), 37, "that much to an opponent");
+}
+
+/// Farsight Mask asked for damage to you whose victim was an opponent.
+#[test]
+fn farsight_mask_draws_off_an_opponents_damage_while_untapped() {
+    for (tapped, drawn) in [(false, 1), (true, 0)] {
+        let mut g = pod(3);
+        let mask = ready(&mut g, 0, catalog::farsight_mask());
+        g.battlefield_find_mut(mask).unwrap().tapped = tapped;
+        script(&mut g, [yes()]);
+        let bolt = hand(&mut g, 1, catalog::lightning_bolt());
+        flood(&mut g, 1);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
+        })
+        .unwrap();
+        drain_stack(&mut g);
+        assert_eq!((life(&g, 0), cards(&g, 0)), (17, drawn), "tapped: {tapped}");
+    }
+}
+
+/// "This artifact or another nontoken artifact you control … put into exile
+/// from the battlefield": the Refinery's own exile counts.
+#[test]
+fn slagstone_refinery_sees_its_own_exile() {
+    let mut g = pod(2);
+    let refinery = ready(&mut g, 0, catalog::slagstone_refinery());
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    cast(&mut g, catalog::anguished_unmaking(), &[perm(ring)]);
+    assert_eq!(tokens(&g, 0).len(), 1, "another artifact");
+    cast(&mut g, catalog::anguished_unmaking(), &[perm(refinery)]);
+    assert_eq!(tokens(&g, 0).len(), 2, "this artifact");
+}
+
+/// CR 702.43a — modular is "when this permanent is put into a graveyard from
+/// the battlefield": Power Depot is a land, not a creature that dies.
+#[test]
+fn cr_702_43a_power_depots_modular_needs_no_creature() {
+    let mut g = pod(2);
+    let depot = ready(&mut g, 0, catalog::power_depot());
+    g.battlefield_find_mut(depot).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let thopter = ready(&mut g, 0, catalog::ornithopter());
+    script(&mut g, [yes()]);
+    destroy(&mut g, depot);
+    assert_eq!(count(&g, thopter, CounterType::PlusOnePlusOne), 1);
+}
+
+/// CR 608.2b / 800.4a — "deals combat damage to a player" targets nobody: the
+/// blow that puts the player out of the game still draws, connives and pays.
+#[test]
+fn cr_608_2b_a_killing_blow_still_triggers_the_dealer() {
+    type Check = fn(&crabomination::game::GameState) -> bool;
+    let rows: [(fn() -> CardDefinition, Check); 5] = [
+        (catalog::toski_bearer_of_secrets, |g| cards(g, 0) == 1),
+        (catalog::coastal_piracy, |g| cards(g, 0) == 1),
+        (catalog::archivist_of_gondor, |g| g.monarch == Some(0)),
+        (catalog::kediss_emberclaw_familiar, |g| life(g, 2) == 17),
+        (catalog::strixhaven_stadium, |g| {
+            g.battlefield.iter().any(|c| c.definition.name == "Strixhaven Stadium" && c.counter_count(CounterType::Point) == 1)
+        }),
+    ];
+    for (def, did) in rows {
+        let name = def().name;
+        let mut g = pod(3);
+        // Summoning sick: Toski would have to attack.
+        g.add_card_to_battlefield(0, def());
+        let giant = ready(&mut g, 0, catalog::hill_giant());
+        g.players[0].commanders.push(giant);
+        g.players[1].life = 3;
+        script(&mut g, [yes()]);
+        assert!(attack(&mut g, giant, 1));
+        while g.step != TurnStep::PostCombatMain {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert!(!g.players[1].is_alive(), "{name}");
+        assert!(did(&g), "{name}");
+    }
+}
+
+/// CR 706.6 / 603.2 — "your third die each turn": three dice in one roll are
+/// one third die, and a roll of three after two others still holds it once.
+#[test]
+fn cr_706_a_roll_of_several_dice_has_one_third_die() {
+    for (before, total) in [(0u32, 1u32), (2, 1), (3, 0)] {
+        let mut g = pod(2);
+        let veg = ready(&mut g, 0, catalog::resolute_veggiesaur());
+        g.players[0].dice_rolled_this_turn = before;
+        let roll = CardDefinition {
+            name: "Three Dice",
+            card_types: vec![crabomination::card::CardType::Sorcery],
+            effect: crabomination::effect::Effect::RollDie {
+                sides: 6,
+                count: crabomination::effect::Value::Const(3),
+                modifier: crabomination::effect::Value::ZERO,
+                reroll_at_most: 0,
+                ignore_lowest: 0,
+                results: vec![],
+                on_doubles: None,
+            },
+            ..Default::default()
+        };
+        cast(&mut g, roll, &[]);
+        assert_eq!(count(&g, veg, CounterType::PlusOnePlusOne), total, "{before} dice before");
+        assert_eq!(g.players[0].dice_rolled_this_turn, before + 3);
+    }
+}
+
+/// CR 706.8a — dice whose results are stored are rolled: Brazen Dwarf hears
+/// Centaur of Attention.
+#[test]
+fn cr_706_8a_stored_dice_are_a_roll() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::brazen_dwarf());
+    cast(&mut g, catalog::centaur_of_attention(), &[]);
+    assert_eq!(life(&g, 1), 19);
+}
+
+/// Winter's Chill: {1} buys no combat damage *this combat* — the next one of
+/// the turn deals it.
+#[test]
+fn cr_511_3_winters_chill_shields_one_combat() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = pod(2);
+    let giant = ready(&mut g, 0, catalog::hill_giant());
+    let shield = Effect::PreventAllCombatDamageInvolving { target: Selector::This, this_combat: true };
+    assert!(attack(&mut g, giant, 1));
+    let ctx = crabomination::game::effects::EffectContext::for_ability(giant, 0, None);
+    g.resolve_effect(&shield, &ctx).unwrap();
+    combat(&mut g);
+    assert_eq!(life(&g, 1), 20, "shielded");
+    g.battlefield_find_mut(giant).unwrap().tapped = false;
+    assert!(attack(&mut g, giant, 1));
+    combat(&mut g);
+    assert_eq!(life(&g, 1), 17, "a new combat");
+}
+
+/// CR 601.2c / 603.3d — "for each opponent, … target creature that player
+/// controls": a person names every opponent's, not only the first.
+#[test]
+fn cr_603_3d_a_person_names_each_opponents_target() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = pod(3);
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let board: Vec<_> = [1, 2]
+        .map(|s| [ready(&mut g, s, catalog::grizzly_bears()), ready(&mut g, s, catalog::craw_wurm())])
+        .into_iter()
+        .collect();
+    let gorespawn = hand(&mut g, 0, catalog::frenzied_gorespawn());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: gorespawn, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .unwrap();
+    // The Bears of both, where the engine leads with the Wurms.
+    for bears in [board[0][0], board[1][0]] {
+        while g.pending_decision.is_none() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        let d = g.pending_decision.as_ref().unwrap().decision.clone();
+        let Decision::ChooseTarget { legal, optional, .. } = d else { panic!("{d:?}") };
+        assert!(legal.contains(&perm(bears)), "{legal:?}");
+        assert!(!optional, "each opponent's is mandatory");
+        g.submit_decision(DecisionAnswer::Target(perm(bears))).unwrap();
+    }
+    while !g.stack.is_empty() && g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    for [bears, wurm] in board {
+        let goaded = |id| g.is_goaded(g.battlefield_find(id).unwrap());
+        assert!(goaded(bears) && !goaded(wurm));
+    }
+}
+
+/// The same for the dealer's own trigger, "that player" first in its text:
+/// Dimir Cutpurse's discard finds nobody, its draw is still yours. CR 508.1k —
+/// Drana's fellow attackers are attacking though the player they attacked left.
+#[test]
+fn cr_508_1k_attackers_outlast_the_player_they_attacked() {
+    let mut g = pod(3);
+    let cutpurse = ready(&mut g, 0, catalog::dimir_cutpurse());
+    g.players[1].life = 2;
+    assert!(attack(&mut g, cutpurse, 1));
+    combat(&mut g);
+    assert_eq!((g.players[1].is_alive(), cards(&g, 0)), (false, 1));
+
+    let mut g = pod(3);
+    let drana = ready(&mut g, 0, catalog::drana_liberator_of_malakir());
+    let giant = ready(&mut g, 0, catalog::hill_giant());
+    g.players[1].life = 2;
+    assert!(attack_all(&mut g, &[(drana, 1), (giant, 1)]));
+    combat(&mut g);
+    assert!(!g.players[1].is_alive());
+    for id in [drana, giant] {
+        assert_eq!(count(&g, id, CounterType::PlusOnePlusOne), 1);
+    }
+    assert_eq!(life(&g, 2), 20);
+}
+
+/// A pod's bot clears the attacked player's blockers, not a third player's:
+/// Goblin Heelcutter's "can't block", Alaborn Cavalier's tap.
+#[test]
+fn an_attack_trigger_clears_the_attacked_players_blocker() {
+    use crabomination::card::Keyword;
+    for seat in [1, 2] {
+        let mut g = pod(3);
+        let bodies: Vec<_> = [0, 1, 2].map(|s| ready(&mut g, s, catalog::craw_wurm())).into_iter().collect();
+        // Bigger, and tapped: no blocker.
+        let idle = ready(&mut g, seat, catalog::colossal_dreadmaw());
+        g.battlefield_find_mut(idle).unwrap().tapped = true;
+        let heelcutter = ready(&mut g, 0, catalog::goblin_heelcutter());
+        let cavalier = ready(&mut g, 0, catalog::alaborn_cavalier());
+        script(&mut g, [yes()]);
+        assert!(attack_all(&mut g, &[(heelcutter, seat), (cavalier, seat)]));
+        assert!(tapped(&g, bodies[seat]) && has(&g, bodies[seat], Keyword::CantBlock), "seat {seat}");
+        assert!(!tapped(&g, bodies[3 - seat]) && !has(&g, bodies[3 - seat], Keyword::CantBlock));
+    }
+}

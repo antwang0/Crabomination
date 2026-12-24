@@ -1,18 +1,6 @@
 //! Commander: the cards the **Planeswalker Party** precon (CMM, Commodore
 //! Guff) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_guff.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Chandra, Legacy of Fire** — the 0 removes a loyalty counter from each
-//!   planeswalker you control with two or more (never "any number" chosen).
-//! - **Leori** — the planeswalker type is the one most common among yours on
-//!   the battlefield and in hand, not a free choice.
-//! - **Repeated Reverberation** — its instant, sorcery and loyalty halves are
-//!   three separate "next" riders; each can fire.
-//! - **Sparkshaper Visionary** — all or none of your planeswalkers become
-//!   Birds; they stay their colour and lack the scry trigger.
-//! - **Vronos** — the +1 phases out every other planeswalker you control (not
-//!   up to two targets).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -293,7 +281,7 @@ pub fn guff_rewrites_history() -> CardDefinition {
         effect: Effect::ForEachPlayerTarget {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
-                min_targets: 0,
+                min_targets: 1,
                 filter: R::Nonland.and(R::Not(std::sync::Arc::new(R::Enchantment))),
                 effect: Box::new(Effect::ShuffleInThenCastFromTopFree { what: Selector::Target(0) }),
             }),

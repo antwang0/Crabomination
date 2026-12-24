@@ -26,6 +26,7 @@ pub struct GameInputResources<'w> {
     pub spree_cast: ResMut<'w, crate::game::SpreeCastState>,
     pub helper_tap: ResMut<'w, crate::game::HelperTapState>,
     pub hand_menu: ResMut<'w, hand_menu::HandMenuState>,
+    pub auto_rematch: Res<'w, crate::systems::game_over::AutoRematchState>,
     /// Arbitrated Escape ownership, read at the three Esc sites below
     /// (blocker plan, attacker plan, targeting) so one press cancels one
     /// thing. Right-click keeps its own unarbitrated path.
@@ -97,6 +98,7 @@ pub fn handle_game_input(
     >,
     btns: Res<ButtonState>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    menus: Query<(), crate::systems::modal_keys::MenuRoots>,
 ) {
     let log = &mut *r.log;
     let targeting = &mut *r.targeting;
@@ -223,18 +225,36 @@ pub fn handle_game_input(
         return;
     }
 
-    // And while the chat input bar is open.
-    if r.chat.open {
+    // And while the chat input bar is open, or the auto-rematch count is
+    // being typed.
+    if r.chat.open || r.auto_rematch.focused {
         return;
     }
 
-    // And while the alt-cost picker is up: it is a keyboard-walkable modal
+    // And while a cast picker is up: it is a keyboard-walkable modal
     // (`modal_keys`), whose Enter / Space press the focused button. Falling
     // through here let the same keys also cast the hovered card (Enter is
     // `activate`) or pass priority (Space), and a click on the picker also
     // reached the card under it.
-    if r.alt_cast.pending.is_some() {
+    if r.alt_cast.pending.is_some()
+        || r.pay_times.pending.is_some()
+        || r.split_cast.pending.is_some()
+        || r.spree_cast.pending.is_some()
+        || r.helper_tap.pending.is_some()
+        || modal_cast.card_id.is_some()
+    {
         return;
+    }
+
+    // End Turn / Next Turn while someone else acts or chooses, or while the
+    // viewer's blocks aren't in: kept, and passed on from the next window
+    // (the handlers at the bottom take a press the viewer can pass on now).
+    let blocks_owed = cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(your_seat) && !blocking.declared;
+    let can_pass = cv.priority == your_seat && cv.pending_decision.is_none() && !blocks_owed;
+    let end_pressed = binds.just_pressed(&keyboard, crate::keybinds::Action::EndTurn) || btns.end_turn;
+    let next_pressed = binds.just_pressed(&keyboard, crate::keybinds::Action::NextTurn) || btns.next_turn;
+    if !can_pass && (end_pressed || next_pressed) {
+        ff.queue(cv, end_pressed, next_pressed);
     }
 
     // While a decision is pending for this viewer (mulligan, scry, search,
@@ -263,9 +283,10 @@ pub fn handle_game_input(
         // every `mouse.just_pressed(MouseButton::Left)` site so the
         // keyboard cursor (see `systems::kb_cursor`) drives the same
         // gameplay paths as the mouse.
+        // With an ability or hand menu open, Enter is its row's
+        // (`modal_keys`), not the card's under it.
         let activate = mouse.just_pressed(MouseButton::Left)
-            || keyboard.just_pressed(KeyCode::Enter)
-            || keyboard.just_pressed(KeyCode::NumpadEnter)
+            || (menus.is_empty() && keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]))
             || r.drag.release_click;
 
         // ── Blocking (defending against any opponent's attack) ──────────────
@@ -345,10 +366,7 @@ pub fn handle_game_input(
         //   • Esc / right-click → clear plan.
         //   • `A` / Attack button (handled below) submits the plan, falling
         //     back to "attack all eligible at next opp" when empty.
-        if cv.step == TurnStep::DeclareAttackers
-            && cv.declares_attacks(your_seat)
-            && cv.priority == your_seat
-        {
+        if super::table_awareness::planning_attack(cv) {
             if mouse.just_pressed(MouseButton::Right)
                 || esc.owns(crate::systems::esc::EscSurface::AttackPlan)
             {
@@ -892,6 +910,9 @@ pub fn handle_game_input(
                                 r.flipped_hand.flipped.remove(&card_id);
                             }
                         }
+                        // Nothing to list is no menu: an empty one drew
+                        // nothing and still took the next Esc.
+                        RightClick::Menu if hand_menu::hand_play_options(cv, card_id).is_empty() => {}
                         RightClick::Menu => {
                             // No quick-play shape fits. Rather than doing
                             // nothing — which is what Foretell, Plot, Suspend,
@@ -1067,10 +1088,7 @@ pub fn handle_game_input(
         }
 
         // Close the ability menu when the user clicks anywhere else.
-        // Not bound to Enter — the menu itself is mouse-driven today
-        // and pressing Enter to close it would conflict with future
-        // keyboard-menu support. Esc clears the cursor (handled in
-        // `kb_cursor::handle_keyboard_cursor_input`).
+        // Not on Enter: that presses the menu's focused row.
         if mouse.just_pressed(MouseButton::Left) && menu_state.card_id.is_some() {
             menu_state.card_id = None;
         }
@@ -1274,7 +1292,7 @@ pub fn handle_game_input(
         // otherwise fall back to "attack all eligible at the next opponent"
         // so the one-key shortcut still works for single-opponent games.
         let attack = binds.just_pressed(&keyboard, crate::keybinds::Action::Attack) || btns.attack;
-        if attack && cv.step == TurnStep::DeclareAttackers {
+        if attack && super::table_awareness::planning_attack(cv) {
             use crabomination::game::Attack;
             let mut attacks: Vec<Attack> = if !attacking.plan.is_empty() {
                 attacking
@@ -1306,17 +1324,15 @@ pub fn handle_game_input(
         }
 
         // End Turn (E) — set fast-forward to skip to opponent's turn
-        let end_turn = (binds.just_pressed(&keyboard, crate::keybinds::Action::EndTurn) && !equip_took_key)
-            || btns.end_turn;
+        let end_turn = can_pass && end_pressed && (btns.end_turn || !equip_took_key);
         if end_turn {
             ff.end_turn = true;
             outbox.submit(GameAction::PassPriority);
         }
 
         // Next Turn (N) — fast-forward through opponent's turn to our next main
-        let next_turn = binds.just_pressed(&keyboard, crate::keybinds::Action::NextTurn) || btns.next_turn;
-        if next_turn {
-            ff.next_turn = true;
+        if can_pass && next_pressed {
+            ff.arm_next_turn(cv.turn, cv.step);
             outbox.submit(GameAction::PassPriority);
         }
 

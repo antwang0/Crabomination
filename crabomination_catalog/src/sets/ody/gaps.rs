@@ -394,6 +394,7 @@ pub fn cephalid_scout() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: draw(1),
             ..Default::default()
@@ -632,7 +633,7 @@ pub fn decompose() -> CardDefinition {
         Effect::ApplyToTargets {
             max_targets: 3,
             min_targets: 0,
-            filter: R::InGraveyard,
+            filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
             effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
         },
     )

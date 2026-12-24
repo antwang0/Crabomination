@@ -186,7 +186,12 @@ impl GameState {
         card_id: CardId,
         cast: impl FnOnce(&mut Self) -> Result<Vec<GameEvent>, GameError>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        let at = self.players[p].command.iter().position(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        // Only a commander: a vanguard, scheme or conspiracy isn't cast (CR 313.2).
+        let at = self.players[p]
+            .command
+            .iter()
+            .position(|c| c.id == card_id && self.players[p].commanders.contains(&card_id))
+            .ok_or(GameError::CardNotInHand(card_id))?;
         let card = self.players[p].command.remove(at);
         self.players[p].hand.push(card);
         self.casting_hop = Some((card_id, crate::game::HopFrom::CommandZone));

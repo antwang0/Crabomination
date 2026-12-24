@@ -6,7 +6,7 @@ use crate::card::{
     EnchantmentSubtype, EquipBonus, EventKind, EventScope, EventSpec, Keyword,
     SelectionRequirement as R, Subtypes, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{target_any, target_filtered};
+use crate::effect::shortcut::target_filtered;
 use crate::effect::{PlayerRef, Selector};
 use crate::mana::{Color, b, cost, generic, r, w};
 
@@ -78,7 +78,7 @@ pub fn razortip_whip() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             tap_cost: true,
             effect: Effect::DealDamage {
-                to: target_any(),
+                to: target_filtered(R::OpponentPlayer.or(R::Planeswalker)),
                 amount: Value::ONE,
             },
             ..Default::default()

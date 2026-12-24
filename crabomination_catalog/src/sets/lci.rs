@@ -1965,10 +1965,9 @@ pub fn bedrock_tortoise() -> CardDefinition {
                 effect: StaticEffect::GrantKeyword {
                     applies_to: Selector::EachPermanent(
                         SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::ToughnessGreaterThanPower),
+                            .and(SelectionRequirement::ControlledByYou),
                     ),
-                    keyword: Keyword::AssignsCombatDamageByToughness,
+                    keyword: Keyword::AssignsCombatDamageByGreaterToughness,
                 },
             },
         ],
@@ -4275,10 +4274,8 @@ pub fn kindled_heroism() -> CardDefinition {
     }
 }
 
-/// Sorcerous Spyglass — {2} Artifact. As it enters, name a card; activated
-/// abilities of sources with that name can't be activated (unless mana
-/// abilities). (The
-/// "look at an opponent's hand" rider is cosmetic and dropped.)
+/// Sorcerous Spyglass — {2} Artifact. As it enters, look at an opponent's hand, then choose any
+/// card name; sources with that name can't activate nonmana abilities.
 pub fn sorcerous_spyglass() -> CardDefinition {
     CardDefinition {
         name: "Sorcerous Spyglass",
@@ -4289,10 +4286,12 @@ pub fn sorcerous_spyglass() -> CardDefinition {
                           activated unless they're mana abilities.",
             effect: StaticEffect::NamedSourcesAbilitiesCantBeActivated,
         }],
-        as_enters_effect: Some(Effect::NameCard {
-            what: Selector::This,
-            restrict_to: None,
-        }),
+        as_enters_effect: Some(Effect::Seq(vec![
+            Effect::ChooseOpponentThen {
+                then: Box::new(Effect::LookAtHand { who: Selector::Player(PlayerRef::ChosenPlayerOfSource) }),
+            },
+            Effect::NameCard { what: Selector::This, restrict_to: None },
+        ])),
         ..Default::default()
     }
 }
@@ -4339,11 +4338,7 @@ pub fn digsite_conservator() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             sorcery_speed: true,
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(4),
-                of: None,
-                single: true,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(4),
             ..Default::default()
         }],
         triggered_abilities: vec![on_dies(Effect::MayPay {
@@ -4964,6 +4959,7 @@ pub fn seismic_monstrosaur() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::Draw {
                 who: Selector::You,

@@ -2321,6 +2321,7 @@ pub fn akki_avalanchers() -> CardDefinition {
         toughness: 1,
         activated_abilities: vec![ActivatedAbility {
             once_per_turn: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,
@@ -3555,11 +3556,7 @@ pub fn rag_dealer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(2), b()]),
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(3),
-                of: None,
-                single: true,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
             ..Default::default()
         }],
         ..Default::default()
@@ -3613,11 +3610,10 @@ pub fn skullsnatcher() -> CardDefinition {
         keywords: vec![Keyword::Ninjutsu(cost(&[b()]))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(2),
-                of: Some(PlayerRef::TriggerEventPlayer),
-                single: false,
-            },
+            effect: crate::effect::shortcut::exile_up_to_targets(
+                2,
+                SelectionRequirement::InGraveyard.and(SelectionRequirement::ControlledByTriggerPlayer),
+            ),
         }],
         ..Default::default()
     }
@@ -3852,6 +3848,7 @@ pub fn foratog() -> CardDefinition {
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::HasLandType(LandType::Forest), 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,

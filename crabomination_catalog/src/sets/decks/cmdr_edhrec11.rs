@@ -270,6 +270,7 @@ pub fn thallid() -> CardDefinition {
 pub fn deathspore_thallid() -> CardDefinition {
     let mut d = spore_thallid("Deathspore Thallid", cost(&[generic(1), b()]), vec![CreatureType::Zombie, CreatureType::Fungus]);
     d.activated_abilities.push(ActivatedAbility {
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
         effect: Effect::PumpPT {
             what: target_filtered(R::Creature),
@@ -865,15 +866,7 @@ fn creatures_to_top(name: &'static str, mana: ManaCost, kind: CardType) -> CardD
         mana,
         kind,
         Effect::Seq(vec![
-            Effect::ApplyToTargets {
-                max_targets: 20,
-                min_targets: 0,
-                filter: R::Creature.and(R::InYourGraveyard),
-                effect: Box::new(Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Top },
-                }),
-            },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Creature.and(R::InYourGraveyard)),
             draw(1),
         ]),
     )
@@ -939,12 +932,14 @@ pub fn lochmere_serpent() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[u()]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
                 effect: Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Unblockable, duration: Duration::EndOfTurn },
                 ..Default::default()
             },
             ActivatedAbility {
                 mana_cost: cost(&[b()]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Swamp), 1)),
                 effect: Effect::Seq(vec![Effect::GainLife { who: Selector::You, amount: Value::ONE }, draw(1)]),
                 ..Default::default()
@@ -1372,6 +1367,7 @@ pub fn knight_captain_of_eos() -> CardDefinition {
         triggered_abilities: vec![etb(make(2, token("Soldier", 1, 1, Color::White, vec![CreatureType::Soldier])))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Soldier), 1)),
             effect: Effect::PreventAllCombatDamageThisTurn,
             ..Default::default()

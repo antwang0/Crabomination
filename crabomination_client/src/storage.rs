@@ -11,9 +11,19 @@
 mod imp {
     use std::path::PathBuf;
 
+    #[cfg(not(test))]
+    fn dir() -> Option<PathBuf> {
+        Some(dirs::config_dir()?.join("crabomination"))
+    }
+
+    /// A test must never touch the player's saved history or rejoin token.
+    #[cfg(test)]
+    fn dir() -> Option<PathBuf> {
+        Some(std::env::temp_dir().join(format!("crab-client-test-{}", std::process::id())))
+    }
+
     fn key_path(key: &str) -> Option<PathBuf> {
-        let dir = dirs::config_dir()?.join("crabomination");
-        Some(dir.join(format!("{key}.storage")))
+        Some(dir()?.join(format!("{key}.storage")))
     }
 
     pub fn load(key: &str) -> Option<String> {

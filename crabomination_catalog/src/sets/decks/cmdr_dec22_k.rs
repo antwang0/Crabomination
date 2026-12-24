@@ -1429,6 +1429,7 @@ pub fn bog_naughty() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: pump(target_filtered(R::Creature), Value::Const(-3), -3),
             ..Default::default()

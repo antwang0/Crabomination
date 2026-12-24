@@ -274,9 +274,7 @@ pub fn merfolk_spy() -> CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Island)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            // "Reveals a card at random from their hand" is modeled as a
-            // full hand look (knowledge-only either way).
-            effect: Effect::LookAtHand { who: Selector::Player(PlayerRef::Target(0)) },
+            effect: Effect::RevealRandomFromHand { who: Selector::Player(PlayerRef::Target(0)) },
         }],
         ..creature(
             "Merfolk Spy",
@@ -450,11 +448,11 @@ pub fn ancient_hellkite() -> CardDefinition {
 pub fn cyclops_gladiator() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayDo {
-            description: "Fight target creature defending player controls".into(),
-            body: Box::new(Effect::Fight {
-                attacker: Selector::This,
-                defender: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
-            }),
+            description: "Trade damage with target creature defending player controls".into(),
+            // Not a fight: a Gladiator gone first still deals it (2010-08-15 ruling).
+            body: Box::new(crate::effect::shortcut::trade_damage(target_filtered(
+                R::Creature.and(R::ControlledByDefendingPlayer),
+            ))),
         })],
         ..creature(
             "Cyclops Gladiator",

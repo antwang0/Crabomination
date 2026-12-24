@@ -2865,6 +2865,7 @@ pub fn orcish_lumberjack() -> CardDefinition {
             exile_other_filter: None,
             self_counter_cost_reduction: None,
             // Sacrifice a Forest as an activation cost.
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::Land.and(SelectionRequirement::HasLandType(
                     crate::card::LandType::Forest,
@@ -17616,8 +17617,7 @@ pub fn sengir_autocrat() -> CardDefinition {
                 toughness: 1,
                 card_types: vec![CardType::Creature],
                 colors: vec![Color::Black],
-                // "Serf" isn't in the CreatureType enum; the token keeps its
-                // printed name with no modeled subtype.
+                subtypes: crate::card::Subtypes { creature_types: vec![crate::card::CreatureType::Serf], ..Default::default() },
                 ..Default::default()
             }),
         }),
@@ -17625,7 +17625,7 @@ pub fn sengir_autocrat() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::Exile {
                 what: Selector::EachPermanent(
-                    SelectionRequirement::IsToken.and(SelectionRequirement::HasName("Serf".into())),
+                    SelectionRequirement::IsToken.and(SelectionRequirement::HasCreatureType(crate::card::CreatureType::Serf)),
                 ),
             },
         }],
@@ -17655,7 +17655,7 @@ pub fn yavimaya_granger() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
-            to: ZoneDest::Hand(PlayerRef::You),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
         })],
         ..Default::default()
     }
@@ -17976,10 +17976,7 @@ pub fn macabre_waltz() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ReturnGraveyardCardsToHand {
-                filter: SelectionRequirement::Creature,
-                max: Value::Const(2),
-            },
+            crate::effect::shortcut::return_up_to_targets_to_hand(2, SelectionRequirement::Creature),
             Effect::Discard {
                 who: Selector::You,
                 amount: Value::Const(1),
@@ -17990,9 +17987,9 @@ pub fn macabre_waltz() -> CardDefinition {
     }
 }
 
-/// Witness Protection — {U} Aura. Enchant creature. Enchanted creature loses
-/// all abilities and is a green and white Citizen with base power and
-/// toughness 1/1 (named Legitimate Businessperson — the rename is cosmetic).
+/// Witness Protection — {U} Aura. Enchant creature. Enchanted creature loses all abilities
+/// and is a green and white Citizen creature with base power and toughness 1/1 named
+/// Legitimate Businessperson.
 pub fn witness_protection() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     use crate::effect::shortcut::target_filtered;
@@ -18016,6 +18013,10 @@ pub fn witness_protection() -> CardDefinition {
             remove_abilities: true,
             ..Default::default()
         }),
+        static_abilities: vec![StaticAbility {
+            description: "Enchanted creature is named Legitimate Businessperson.",
+            effect: StaticEffect::AttachedIsNamed { name: "Legitimate Businessperson" },
+        }],
         ..Default::default()
     }
 }
@@ -20760,6 +20761,7 @@ pub fn maze_of_ith() -> CardDefinition {
                 },
                 Effect::PreventAllCombatDamageInvolving {
                     target: Selector::Target(0),
+                    this_combat: false,
                 },
             ]),
             ..Default::default()
@@ -26300,7 +26302,8 @@ pub fn the_endstone() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    .with_filter(crate::effect::shortcut::land_was_played()),
                 effect: draw(),
             },
             TriggeredAbility {
@@ -27159,7 +27162,11 @@ pub fn power_depot() -> CardDefinition {
             },
         ],
         static_abilities: vec![super::super::enters_tapped()],
-        triggered_abilities: vec![crate::effect::shortcut::modular_dies()],
+        // CR 702.43a — "when this permanent is put into a graveyard": it isn't a creature.
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::PermanentDied, crate::card::EventScope::SelfSource),
+            ..crate::effect::shortcut::modular_dies()
+        }],
         ..Default::default()
     }
 }
@@ -28493,27 +28500,35 @@ fn job_select_equipment(
 /// Monk's Fist — {2} Equipment. Job select. Equipped creature gets +1/+0.
 /// Equip {2}.
 pub fn monks_fist() -> CardDefinition {
-    job_select_equipment(
+    let mut d = job_select_equipment(
         "Monk's Fist",
         cost(&[generic(2)]),
         cost(&[generic(2)]),
         1,
         0,
         vec![],
-    )
+    );
+    if let Some(b) = &mut d.equipped_bonus {
+        b.add_creature_types = vec![CreatureType::Monk];
+    }
+    d
 }
 
 /// Bard's Bow — {2}{G} Equipment. Job select. Equipped creature gets +2/+2 and
 /// has reach. Equip {6}.
 pub fn bards_bow() -> CardDefinition {
-    job_select_equipment(
+    let mut d = job_select_equipment(
         "Bard's Bow",
         cost(&[generic(2), g()]),
         cost(&[generic(6)]),
         2,
         2,
         vec![Keyword::Reach],
-    )
+    );
+    if let Some(b) = &mut d.equipped_bonus {
+        b.add_creature_types = vec![CreatureType::Bard];
+    }
+    d
 }
 
 /// Paladin's Arms — {2}{W} Equipment. Job select. Equipped creature gets +2/+1
@@ -36725,6 +36740,7 @@ pub fn sai_master_thopterist() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 2)),
             effect: Effect::Draw {
                 who: Selector::You,
@@ -37600,6 +37616,7 @@ pub fn witchs_oven() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(Value::SacrificedToughness, Value::Const(4)),
@@ -37715,7 +37732,7 @@ pub fn felidar_guardian() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::Exile {
                     what: target_filtered(
-                        SelectionRequirement::ControlledByYou
+                        SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)
                             .and(SelectionRequirement::OtherThanSource),
                     ),
                 },
@@ -37773,11 +37790,11 @@ pub fn deceiver_exarch() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![etb(Effect::ChooseMode(vec![
                 Effect::Untap {
-                    what: target_filtered(SelectionRequirement::ControlledByYou),
+                    what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByYou)),
                     up_to: None,
                 },
                 Effect::Tap {
-                    what: target_filtered(SelectionRequirement::ControlledByOpponent),
+                    what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::ControlledByOpponent)),
                 },
             ]))],
         ..Default::default()
@@ -39964,11 +39981,8 @@ pub fn overlord_of_the_mistmoors() -> CardDefinition {
     }
 }
 
-/// Overlord of the Balemurk — {3}{B}{B} 5/5. Impending 5—{1}{B}.
-/// Enters-or-attacks: mill four, then return a creature card from your
-/// graveyard to your hand. (The target is chosen as the trigger goes on the
-/// stack, so just-milled cards aren't eligible; the non-Avatar / planeswalker
-/// riders collapse to "creature card.")
+/// Overlord of the Balemurk — {3}{B}{B} 5/5. Impending 5—{1}{B}. Enters-or-attacks: mill
+/// four, then return a creature card from your graveyard to your hand.
 pub fn overlord_of_the_balemurk() -> CardDefinition {
     use crate::effect::shortcut::{etb, impending, on_attack};
     let body = Effect::Seq(vec![
@@ -41361,10 +41375,10 @@ pub fn merrow_reejerey() -> CardDefinition {
                 description: "Tap or untap target permanent?".to_string(),
                 body: Box::new(Effect::ChooseMode(vec![
                     Effect::Tap {
-                        what: target_filtered(SelectionRequirement::Any),
+                        what: target_filtered(SelectionRequirement::Permanent),
                     },
                     Effect::Untap {
-                        what: target_filtered(SelectionRequirement::Any),
+                        what: target_filtered(SelectionRequirement::Permanent),
                         up_to: None,
                     },
                 ])),
@@ -43436,9 +43450,8 @@ pub fn phelia_exuberant_shepherd() -> CardDefinition {
     }
 }
 
-/// Ribbons of Night — {4}{B} Sorcery. Deals 4 damage to target creature and
-/// you gain 4 life. (The "if {U} was spent, draw" rider is dropped — no
-/// mana-color-provenance gate yet.)
+/// Ribbons of Night — {4}{B} Sorcery. Deals 4 damage to target creature and you gain 4
+/// life.
 pub fn ribbons_of_night() -> CardDefinition {
     CardDefinition {
         name: "Ribbons of Night",
@@ -45215,9 +45228,8 @@ pub fn embereth_shieldbreaker() -> CardDefinition {
     }
 }
 
-/// Bomat Courier — {1} 1/1 Construct, haste. Attacks stash the top of your
-/// library face down; {R}, sacrifice: discard your hand and take the stash.
-/// (The hand discard is part of the resolution rather than the cost.)
+/// Bomat Courier — {1} 1/1 Construct, haste. Attacks stash the top of your library face
+/// down; {R}, sacrifice: discard your hand and take the stash.
 pub fn bomat_courier() -> CardDefinition {
     CardDefinition {
         name: "Bomat Courier",
@@ -52256,7 +52268,9 @@ pub fn burgeoning() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl),
+            // Played, not put onto the battlefield: a Burgeoning doesn't answer one.
+            event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl)
+                .with_filter(crate::effect::shortcut::land_was_played()),
             // Hand only; the pick itself is optional ("you may").
             effect: Effect::PutFromHandOntoBattlefield {
                 who: PlayerRef::You,
@@ -56159,6 +56173,7 @@ pub fn goblin_engineer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
@@ -59604,6 +59619,7 @@ pub fn marsh_flitter() -> CardDefinition {
             }),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
@@ -59993,11 +60009,7 @@ pub fn faerie_macabre() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             from_hand: true,
             discard_self_cost: true,
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(2),
-                of: None,
-                single: false,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards(2),
             ..Default::default()
         }],
         ..Default::default()
@@ -60201,9 +60213,8 @@ pub fn familiars_ruse() -> CardDefinition {
     }
 }
 
-/// Thieving Sprite — {2}{B} Faerie Rogue 1/1. Flying; ETB: you pick a card
-/// from target player's hand, they discard it. (The printed "they reveal X
-/// = your Faerie count first" reveal-cap is dropped — you see the hand.)
+/// Thieving Sprite — {2}{B} Faerie Rogue 1/1. Flying; ETB: target player reveals X cards from their
+/// hand, X = Faeries you control; you choose one and they discard it.
 pub fn thieving_sprite() -> CardDefinition {
     CardDefinition {
         name: "Thieving Sprite",
@@ -60218,10 +60229,13 @@ pub fn thieving_sprite() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::DiscardChosen {
-                from: Selector::Player(PlayerRef::Target(0)),
-                count: Value::ONE,
-                filter: SelectionRequirement::Any,
+            effect: Effect::DiscardChosenFromRevealed {
+                from: target_filtered(SelectionRequirement::Player),
+                reveal: Value::count(Selector::EachPermanent(
+                    SelectionRequirement::HasCreatureType(CreatureType::Faerie)
+                        .and(SelectionRequirement::ControlledByYou),
+                )),
+                pick: Value::ONE,
             },
         }],
         ..Default::default()
@@ -61701,6 +61715,7 @@ pub fn weaponize_the_monsters() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
@@ -63841,14 +63856,18 @@ pub fn cunning_nightbonder() -> CardDefinition {
     }
 }
 
-/// Lullmage's Domination — {X}{U}{U}{U} Sorcery. Gain control of target
-/// creature with mana value X. (The {3} graveyard discount is dropped.)
+/// Lullmage's Domination — {X}{U}{U}{U} Sorcery. Gain control of target creature with mana value X;
+/// {3} less if its controller has eight or more cards in their graveyard.
 pub fn lullmages_domination() -> CardDefinition {
     use crate::mana::x;
     CardDefinition {
         name: "Lullmage's Domination",
         cost: cost(&[x(), u(), u(), u()]),
         card_types: vec![CardType::Sorcery],
+        self_cost_reduction_if_target: Some((
+            SelectionRequirement::Creature.and(SelectionRequirement::ControllerGraveyardAtLeast(8)),
+            3,
+        )),
         effect: Effect::GainControl {
             what: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ManaValueExactlyXFromCost),
@@ -67400,13 +67419,17 @@ pub fn fissure() -> CardDefinition {
     }
 }
 
-/// Kaervek's Torch — {X}{R} sorcery. Deal X damage to any target. (The
-/// "spells targeting it cost {2} more" clause is cosmetic and omitted.)
+/// Kaervek's Torch — {X}{R} sorcery. Deal X damage to any target; spells that target it cost {2}
+/// more.
 pub fn kaerveks_torch() -> CardDefinition {
     CardDefinition {
         name: "Kaervek's Torch",
         cost: cost(&[x(), r()]),
         card_types: vec![CardType::Sorcery],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "As long as this is on the stack, spells that target it cost {2} more to cast.",
+            effect: crate::effect::StaticEffect::SpellsTargetingThisCostMore { amount: 2 },
+        }],
         effect: Effect::DealDamage {
             to: target_filtered(
                 SelectionRequirement::any_target(),

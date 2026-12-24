@@ -3183,6 +3183,87 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-24 (Commander run, `modern_decks` two-hundred-tenth `01WRuXc5VV`) — guardrail; two checks run only where they can matter
+
+```text
+release-fast, base 6034a314 -> closing engine (the two-hundred-eleventh's merged work included)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+  callgrind Ir, --bench --games 6 --threads 1   fixed 1,240,553,766 -> 1,240,907,231 (+0.03 %)   cube 3,588,592,325 -> 3,611,692,910 (+0.64 %)
+```
+
+Before the last commit it was +0.44 / +1.01 %: the sticker kicker walked every event batch for a cast (now behind the batch's
+`SpellCast` bit), and Titania's Song's farewell looked each departing card up a second time (now read off the lookup beside it).
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-eighth `01WRuXc3N6`) — guardrail; a strip that names its permanents
+
+```text
+release-fast, base c0a800ba -> closing engine (the two-hundred-ninth's cards included)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+  callgrind Ir, --games 6 --threads 1   fixed 1,235,227,120 -> 1,240,565,428 (+0.43 %)   cube 3,570,172,662 -> 3,588,577,159 (+0.52 %)
+```
+
+`game/ability_strip.rs`: past a thousand copied tokens beside an Imprisoned in the Moon, each read of a static ran a layer pass for its source. A strip that names
+its permanents now asks the layers about those alone: pod 6 seats 33530 game 131, 8,405 actions, 120 s -> 24.8 s, same outcome; `fixed` / `cube` +0.02 / +0.01 % Ir (neither
+has a strip to speak of). What is left there is the state-based actions' whole-board pass.
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-third `01WRuXc4Bu`) — guardrail; a stripped permanent asked for less, "you" from its controller
+
+```text
+closing engine, release, one run each
+  --bench            194,086 decisions, 0 stalls, determinism ok, 155k decisions/s
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,312 / 463,138 / 1,066,464, unchanged by this run
+```
+
+No instruction A/B was taken. The reads added are behind `lost_all_abilities`' presence gate and an emptiness test. ⚠ One
+wall-clock run in another profile than the entry below, so it proves no regression on its own: take the callgrind row if a later base looks slow.
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-first `01WRuXc63J`) — guardrail; one cast pipeline for every zone
+
+```text
+base 5ea6982 against the closing engine (two-hundred-second's CR 400.7 work included), both release-fast, callgrind, --games 4 --seed 30710 --threads 1
+  fixed    878,777,818 ->   881,885,260   +0.35 %   (+0.07 % before that merge)
+  cube   1,668,499,483 -> 1,674,699,957   +0.37 %   (+0.05 %)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube 499,324 / 751,646 identical; sos 463,150 -> 463,138, sealed 1,066,512 -> 1,066,464
+```
+
+`sos` and `sealed` moved with the costs of a cast from exile and a flashback, or a later slot's prompt; not bisected. On the tip merged with `6cc7f63`
+(a duel's declarations come first, six more card and rules commits) only `cube` differs: **752,312**. Wall clock x6: 109-144k decisions/s for the base, 122-134k for the tip.
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-second `01WRuXc3mB`) — guardrail; a blinked permanent is a new object
+
+```text
+base b2529f2 against 8e8d72c + the names fix, both release-fast, callgrind, --games 6 --seed 11 --threads 1
+  fixed    255,414,690 ->   256,185,541   +0.30 %
+  cube     790,496,779 ->   792,880,523   +0.30 %
+  sealed   700,066,951 ->   701,673,532   +0.23 %
+  sos      574,226,537 ->   575,265,887   +0.18 %
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos 499,324 / 751,646 / 463,150 identical; sealed 1,065,920 -> 1,066,512 (a ruling)
+```
+
+Wall clock was not readable on this host: 16 pairs read +0.65 % median (sd 9.7), the next 48 read -6.1 % (sd 17.7) while both sides slowed by a sixth.
+The cost is the leave side: the last-known-information clone of an exiled or bounced permanent, and a dozen more registries asked whether they hold it.
+
+### 2026-12-23 (Commander run, `modern_decks` hundred-ninety-ninth `01WRuXc64S`) — guardrail; departed attackers and sources
+
+A combat, a source's choices and a copied permanent are read from last-known information once the object has left.
+`release-fast`, 4-core Xeon, base `0d71261`:
+
+```
+wall             bench_ab.py x10: median +1.16 %, sd 1.84 points (closing engine x8: +6.47 %, sd 8.98 — a noisy box, read as "no loss")
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,508 / 463,388 / 1,065,888 —
+                 fixed, sos and sealed identical; cube was 751,390
+--bench          194,086, 0 stalls, determinism ok (identical)
+```
+
+`cube` moves in about ten of 1,600 games, by two rulings: a creature sacrificed to Greater Good still explores under Path of
+Discovery (CR 701.44c), and a token copy of a sacrificed Scute Swarm still comes (CR 608.2h). 751,508 was this run's `cube` row before
+merging; **merged with other sessions' engine commits (likely `b6cc129`, five every-format rules fixes; not bisected) the rows at `a686877` are fixed
+499,324 / cube 751,646 / sos 463,150 / sealed 1,065,920, `--bench` 194,086, `determinism ok`.** Diff against these.
+
 ### 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth `01WRuXc4Q6`) — guardrail; CR 805 shared team turns
 
 Every "is it X's turn" read is `on_active_team` (one flag test ahead of the compare). `release`, 4-core Xeon, base
@@ -16685,6 +16766,27 @@ callgrind release-fast, the pilot -it64 self-mirror, SOS sealed, CRAB_LADDER_ONL
 
 The sweep's 2-4 % estimate assumed more settled finalists than rollouts produce: a rollout's
 steps are mostly passes, declarations and prompts, which carry no dry run.
+
+### `(-393)` a parked view is written where it lies — **fixed -0.103 / cube -0.076 / sealed +0.028 %**; `(-392)` a static's scope is one walk of its filter — **cube -0.486 / sealed -0.028 / fixed +0.009 %**
+
+The two rows `(-380)` and `(-379)` left open, measured one on top of the other (batch 25, 2026-12-23).
+
+- **`(-392)`** `affected_from_requirement` asked `simple_walker_can_handle` and `extract_power_gate` first, a walk of the
+  filter's tree each, and then walked it a third time to build the scope. For a plain conjunction, nearly every filter, the
+  first two only confirm what the third finds. The first pass now skips them (`affected_walk::<false>`) and starts over with
+  them on at the first leaf outside the simple set and at every conflict. `debug_assert_eq!` compares the two on every
+  call. That is about half of the function's 53.4 M on `cube`, without the per-definition cache `(-380)` pointed at.
+- **`(-393)`** `cp_pool::alloc_parked` popped the last box, asked twice whether it was unique, wrote it and pushed it back.
+  It is now asked once and written in place; a box still held is dropped as before.
+
+```text
+callgrind --a dflt --b dflt --threads 1 --seed 1, --games 6 (sealed 1), profiling-fast, system allocator, base = both reverted:
+              base             (-392)           (-392) + (-393)     both
+  fixed   1,457,848,117    1,457,976,472    1,456,478,175      -0.094 %
+  cube    5,168,958,143    5,143,856,266    5,139,924,654      -0.562 %
+  sealed     55,669,736       55,654,330       55,669,864      +0.000 %
+the same games in all three pools; golden traces identical
+```
 
 ### `(-391)` the CR 613.8 second pass returns pass 1 when its gates are moot — **4-seat pod Ir -6.72 %**; fixed -0.101 / cube -0.158 / sealed -0.171 %
 

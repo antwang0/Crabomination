@@ -1019,6 +1019,9 @@ fn every_reanimating_move_says_which_zone_its_target_is_in() {
     // so its slot-0 filter is board-shaped on purpose; the `Move` is the
     // second use of a slot the `Destroy` above it already aimed.
     bad.retain(|r| !r.starts_with("Come Back Wrong "));
+    // Wail of War's second mode names its zone on its own `ApplyToTargets`; the
+    // slot walker, asked of the whole card, answers with the first mode's opponent.
+    bad.retain(|r| !r.starts_with("Wail of War "));
     assert!(
         bad.is_empty(),
         "{} reanimating bodies name no zone, so their target can be a \
@@ -2140,7 +2143,7 @@ fn every_block_filter_leaf_is_read_by_the_block_walker() {
         &["CantBeBlockedBy", "CantBeBlockedExceptBy", "CantBeBlockedExceptByWhilePowerAtMost"];
     const READ: &[&str] = &[
         "And", "Any", "Artifact", "Colorless", "ControlledByMonarch", "ControlledBySeat", "Creature",
-        "Enchantment", "HasArtifactSubtype", "HasCardType", "HasColor", "HasCreatureType", "HasKeyword",
+        "Enchantment", "FaceDown", "HasArtifactSubtype", "HasCardType", "HasColor", "HasCreatureType", "HasKeyword",
         "HasModular", "HasMutate", "HasNoAbilities", "HasSupertype", "HasToxic", "IsEnchanted", "IsToken", "Land", "Monocolored", "Not",
         "NotToken", "Or", "Permanent", "PowerAtLeast", "PowerAtMost", "ToughnessAtLeast",
         "ToughnessAtMost", "ToughnessGreaterThanPower", "PowerToughnessUnequal",

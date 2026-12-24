@@ -80,6 +80,7 @@ pub fn combine_chrysalis() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), g(), u()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             sorcery_speed: true,
             effect: Effect::CreateToken {

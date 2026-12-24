@@ -93,6 +93,8 @@ pub(crate) mod prevent_static {
     pub const ALL_SPELL: u32 = 1 << 16;
     /// `ReduceCreatureCombatDamageToYouAndYoursByCounters` (Cover of Winter).
     pub const COMBAT_FROM_CREATURES: u32 = 1 << 17;
+    /// Soul-Scar Mage's -1/-1 counters in place of noncombat damage.
+    pub const DAMAGE_AS_COUNTERS: u32 = 1 << 18;
 }
 
 /// `statics` without the combat-only "can't be prevented" family (Questing
@@ -113,7 +115,7 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
     }
     let mut m = 0u32;
     for card in state.battlefield.iter() {
-        for sa in &card.definition.static_abilities {
+        for sa in state.live_statics(card) {
             m |= match sa.effect {
                 SE::DamageCantBePrevented => prevent_static::CANT_PREVENT,
                 SE::CombatDamageCantBePrevented
@@ -132,10 +134,12 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
                 SE::PreventDamageToAttachedPerPermanent { .. } => {
                     prevent_static::ATTACHED_PER_PERM
                 }
+                SE::PreventDamageToAttached { .. } => prevent_static::ATTACHED_PER_PERM,
                 SE::PreventDamageByRemovingCounters { .. } => prevent_static::REMOVE_COUNTERS,
                 SE::PreventDamageToThisRedirect => prevent_static::THIS_REDIRECT,
                 SE::PreventAllDamageToControllerFromOthersSources => prevent_static::FROM_OTHERS,
                 SE::AllDamageDealtAsThoughWither => prevent_static::ALL_WITHER,
+                SE::YourNoncombatDamageToOpposingCreaturesIsCounters => prevent_static::DAMAGE_AS_COUNTERS,
                 SE::PreventSpellDamageToYouAndYourOtherPermanents => prevent_static::SPELL_SHIELD,
                 SE::PreventAllButOneDamageToYouAndYourHeroes => prevent_static::ALL_BUT_ONE,
                 SE::PreventDamageToYouAndYoursFromNamed => prevent_static::NAMED_SHIELD,
@@ -362,9 +366,14 @@ impl GameState {
             })
             && prevent_static_scan(self) & prevent_static::CANT_PREVENT == 0
         {
-            for _ in 0..amount {
-                let Some(card) = self.players[p].graveyard.pop() else { break };
-                let cid = card.id;
+            // Top first, for a seat nobody asks.
+            let yard: Vec<crate::card::CardId> = self.players[p].graveyard.iter().rev().map(|c| c.id).collect();
+            let n = (amount as usize).min(yard.len());
+            let picked = self
+                .person_picks(p, None, format!("Exile {n} cards from your graveyard"), &yard, (n, n), crate::decision::PickValue::Cost)
+                .unwrap_or_else(|| yard[..n].to_vec());
+            for cid in picked {
+                let Some(card) = Self::take_card(&mut self.players[p].graveyard, cid) else { continue };
                 self.exile.push(card);
                 events.push(GameEvent::PermanentExiled { card_id: cid });
                 self.note_exiled_from_graveyard(p, cid, events);
@@ -446,8 +455,20 @@ impl GameState {
         prevent_static_scan(self) & prevent_static::ALL_WITHER != 0
     }
 
-    /// CR 614.9 — if damage aimed at `ent` (a player, or a permanent that
-    /// player controls) is covered by a `RedirectDamageToSelf` static
+    /// CR 614.1a — `seat` controls a Soul-Scar Mage and `victim` is an opposing creature.
+    fn noncombat_damage_is_counters(&self, seat: usize, victim: crate::card::CardId) -> bool {
+        prevent_static_scan(self) & prevent_static::DAMAGE_AS_COUNTERS != 0
+            && self.battlefield.iter().any(|c| {
+                c.controller == seat
+                    && self.live_statics(c).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters)
+                    })
+            })
+            && self
+                .battlefield_find(victim)
+                .is_some_and(|v| !self.same_team(v.controller, seat) && self.computed_is_creature(v))
+    }
+
     /// CR 614.9 — the standing turn-scoped redirect registered for `cid`
     /// (Karona's Zealot), if its destination is still on the battlefield.
     pub(crate) fn turn_damage_redirect_for(
@@ -459,8 +480,22 @@ impl GameState {
             .find(|(c, _)| *c == cid)
             .and_then(|(_, to)| to.as_permanent_id())
             .filter(|id| self.battlefield_find(*id).is_some())
+            .or_else(|| self.creature_damage_bearer(cid))
     }
 
+    /// CR 614.9 — the creature that takes damage aimed at `cid`, another of its controller's creatures, until that
+    /// player's next turn (Ascent of the Worthy).
+    fn creature_damage_bearer(&self, cid: crate::card::CardId) -> Option<crate::card::CardId> {
+        if self.players.iter().all(|p| p.creature_damage_bearer.is_none()) {
+            return None;
+        }
+        let hit = self.battlefield_find(cid)?;
+        let bearer = self.players[hit.controller].creature_damage_bearer?;
+        (bearer != cid && self.battlefield_find(bearer).is_some() && self.computed_is_creature(hit)).then_some(bearer)
+    }
+
+    /// CR 614.9 — if damage aimed at `ent` (a player, or a permanent that
+    /// player controls) is covered by a `RedirectDamageToSelf` static
     /// (Palisade Giant), return the redirecting permanent. The redirector
     /// never re-redirects its own damage.
     pub(crate) fn damage_redirect_target(&self, ent: EntityRef) -> Option<crate::card::CardId> {
@@ -506,9 +541,11 @@ impl GameState {
             && let Some(cid) = self.battlefield.iter().find_map(|c| {
                 (c.controller == protected
                     && Some(c.id) != aimed_at
-                    && self.live_statics(c)
-                        .iter()
-                        .any(|sa| matches!(sa.effect, StaticEffect::RedirectDamageToSelf)))
+                    && self.live_statics(c).iter().any(|sa| match sa.effect {
+                        StaticEffect::RedirectDamageToSelf => true,
+                        StaticEffect::RedirectControllerDamageToSelf => aimed_at.is_none(),
+                        _ => false,
+                    }))
                 .then_some(c.id)
             })
         {
@@ -964,6 +1001,7 @@ impl GameState {
         if let (EntityRef::Player(p), Some(src)) = (ent, source)
             && !self.players[p].protection_colors_eot.is_empty()
             && self.source_colors(src).iter().any(|c| self.players[p].protection_colors_eot.contains(c))
+            && !self.ghostly_source(src)
         {
             if amount > 0 {
                 events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
@@ -993,6 +1031,7 @@ impl GameState {
                     _ => None,
                 })
                 .filter(|(filter, _)| {
+                    let filter = &*self.as_damage_source(filter, src);
                     // A spell source (Lightning Bolt) is off the battlefield
                     // by the time it deals damage; read the card wherever it
                     // is so "a source an opponent controls" sees it.
@@ -1174,6 +1213,7 @@ impl GameState {
                         .count() as u32
                 })
                 .sum();
+            let soak = soak.saturating_add(self.attached_damage_soak(cid, source));
             let soaked = soak.min(amount);
             if soaked > 0 {
                 events.push(GameEvent::DamagePrevented {
@@ -1441,7 +1481,10 @@ impl GameState {
         let mut destroy_after: Option<crate::card::CardId> = None;
         // CR 615.7 — colors of the damage source, resolved before the loop
         // borrows the shield list (Avacyn's chosen-color shields).
-        let src_colors = source.map(|id| self.card_colors_anywhere(id)).unwrap_or_default();
+        let src_colors = source
+            .filter(|id| !self.ghostly_source(*id))
+            .map(|id| self.card_colors_anywhere(id))
+            .unwrap_or_default();
         // CR 609.7b — a source that has left every zone keeps its last known
         // characteristics; with nothing observable, the colour recheck can't
         // disprove a match. A resolving spell is known (its snapshot).
@@ -1453,6 +1496,14 @@ impl GameState {
                 Some(c) => self.computed_is_creature(c),
                 None => self.find_card_anywhere(id).is_some_and(|c| c.definition.is_creature() && self.find_card_zone(id) != Some(crate::card::Zone::Stack)),
             });
+        let src_spell = self.turn.prevention_shields.iter().any(|s| s.from_spells)
+            && source
+                .and_then(|id| self.resolving_spell_def(id).or_else(|| self.find_card_anywhere(id).map(|c| &**c.definition)))
+                .is_some_and(|d| d.is_instant() || d.is_sorcery());
+        let src_flying = self.turn.prevention_shields.iter().any(|s| s.from_flying)
+            && source.is_some_and(|id| self.source_is_flying_creature(id));
+        // Judgment of Alexander asks whether the soaked damage came from a creature still here to be answered.
+        let mut answered: Vec<(usize, CardId)> = Vec::new();
         // Comeuppance — the source's controller, read only when a shield
         // filters or reflects on it (almost never).
         let src_ctrl = if self
@@ -1465,7 +1516,8 @@ impl GameState {
         } else {
             None
         };
-        let mut reflected_by: Vec<(crate::card::CardId, u32, Option<crate::card::CardId>)> = Vec::new();
+        // The dealer, the amount, the aim, and who may decline (`None`: it just happens).
+        let mut reflected_by: Vec<(crate::card::CardId, u32, Option<EntityRef>, Option<usize>)> = Vec::new();
         // CR 614.5 — shields already redirecting this event's damage.
         let chain: Option<Vec<RedirectKey>> =
             REDIRECT_CHAIN.with(|c| (!c.borrow().is_empty()).then(|| c.borrow().clone()));
@@ -1482,6 +1534,8 @@ impl GameState {
                     || s.target == PreventionTarget::Anything)
                     && (s.source.is_none() || s.source == source)
                     && (!s.from_creatures || src_creature)
+                    && (!s.from_spells || src_spell)
+                    && (!s.from_flying || src_flying)
                     && (!src_known || s.source_color.is_none_or(|c| src_colors.contains(&c)))
                     && s.not_from_controller.is_none_or(|p| src_ctrl.is_some_and(|c| c != p))
                     && (combat || !s.combat_only)
@@ -1544,8 +1598,14 @@ impl GameState {
                 }
             }
             if soak > 0 && let Some(by) = shield.reflect_by {
-                reflected_by.push((by, soak, shield.reflect_to));
+                let aim = shield.reflect_to.map(EntityRef::Permanent);
+                // "You may have Channel Harm deal that much damage to target creature."
+                let may = shield.reflect_to.and(shield.not_from_controller);
+                reflected_by.push((by, soak, aim.or(shield.reflect_to_player.map(EntityRef::Player)), may));
                 redirect_keys.push(redirect_key(shield));
+            }
+            if soak > 0 && let (Some(by), PreventionTarget::Player(seat)) = (shield.commanders_answer, shield.target) {
+                answered.push((seat, by));
             }
             if soak > 0 && let Some(dst) = shield.redirect_to {
                 redirected.push((dst, soak));
@@ -1568,6 +1628,9 @@ impl GameState {
         });
         if prevented > 0 {
             events.push(GameEvent::DamagePrevented { amount: prevented, to_player, to_card });
+        }
+        for (seat, by) in answered {
+            self.queue_commanders_answer(seat, by, source);
         }
         // Brace for Impact — one +1/+1 counter per point the shield soaked.
         if counters_for_target > 0
@@ -1650,12 +1713,23 @@ impl GameState {
             }
         }
         // Comeuppance — back at a creature source, else at its controller.
-        for (by, amt, aim) in reflected_by {
-            if let Some(dst) = aim {
-                if self.battlefield_find(dst).is_some() {
-                    self.deal_damage_to_from(EntityRef::Permanent(dst), amt, Some(by), events);
+        for (by, amt, aim, may) in reflected_by {
+            match aim {
+                Some(EntityRef::Permanent(dst)) if self.battlefield_find(dst).is_none() => continue,
+                Some(EntityRef::Permanent(dst))
+                    if may.is_some_and(|seat| {
+                        let name = self.battlefield_find(dst).map_or("the creature", |c| c.definition.name);
+                        let ask = format!("{amt} damage prevented: deal that much to {name}?");
+                        self.person_says(seat, Some(by), ask, crate::decision::OptionalKind::Neutral) == Some(false)
+                    }) =>
+                {
+                    continue;
                 }
-                continue;
+                Some(dst) => {
+                    self.deal_damage_to_from(dst, amt, Some(by), events);
+                    continue;
+                }
+                None => {}
             }
             let creature = source.filter(|&src| self.permanent_is_creature(src));
             if let Some(src) = creature {
@@ -1707,7 +1781,7 @@ impl GameState {
             .filter_map(|c| self.computed_permanent(c.id).map(|cp| cp.power.max(0) as u32))
             .max();
         match (power, source) {
-            (Some(p), Some(src)) if p > amount && self.source_has_color(src, crate::mana::Color::Red) => p,
+            (Some(p), Some(src)) if p > amount && self.source_has_color(src, crate::mana::Color::Red) && !self.ghostly_source(src) => p,
             _ => amount,
         }
     }
@@ -1742,6 +1816,9 @@ impl GameState {
         source: Option<crate::card::CardId>,
         events: &mut Vec<GameEvent>,
     ) {
+        if !self.masked.is_empty() && amount > 0 {
+            self.unmask_for_damage(ent, source, events);
+        }
         // CR 615.12 — a source whose damage can't be prevented (Malignus,
         // Excruciator; Questing Beast's creatures in combat) switches every
         // prevention site below off for this one event. Written only when
@@ -1858,7 +1935,7 @@ impl GameState {
                 .flat_map(|cp| cp.keywords().iter())
                 .any(|k| match k {
                     crate::card::Keyword::PreventDamageFromMatching(f) => self
-                        .evaluate_requirement_static(f, &crate::game::types::Target::Permanent(src), self.battlefield_find(tgt).map_or(0, |c| c.controller), Some(src)),
+                        .evaluate_requirement_static(&self.as_damage_source(f, src), &crate::game::types::Target::Permanent(src), self.battlefield_find(tgt).map_or(0, |c| c.controller), Some(src)),
                     _ => false,
                 })
         {
@@ -1909,7 +1986,8 @@ impl GameState {
         // aimed at its controller lands on it instead.
         if !self.in_damage_redirect
             && let EntityRef::Player(victim) = ent
-            && let Some(to) = source.and_then(|s| self.artifact_damage_martyr(victim, s))
+            && let Some(to) = source
+                .and_then(|s| self.artifact_damage_martyr(victim, s).or_else(|| self.unblocked_damage_absorber(victim, s)))
         {
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Permanent(to), amount, source, events);
@@ -2202,10 +2280,24 @@ impl GameState {
         if !combat
             && let (Some(src), Some(seat)) = (source, from_controller)
             && self.source_has_color(src, crate::mana::Color::Red)
+            && !self.ghostly_source(src)
         {
             match self.turn.red_noncombat_damage_this_turn.iter_mut().find(|(s, _)| *s == seat) {
                 Some(entry) => entry.1 = entry.1.saturating_add(amount),
                 None => self.turn.red_noncombat_damage_this_turn.push((seat, amount)),
+            }
+        }
+        // Suffocation — the last red instant or sorcery spell to have hurt each player.
+        if let (EntityRef::Player(victim), Some(src)) = (ent, source)
+            && let Some(caster) = self.scratch.resolving_source.as_ref().and_then(|(rid, caster, _, types)| {
+                use crate::card::CardType as T;
+                (*rid == src && (types.contains(&T::Instant) || types.contains(&T::Sorcery))).then_some(*caster)
+            })
+            && self.source_has_color(src, crate::mana::Color::Red)
+        {
+            match self.turn.last_red_spell_damager.iter_mut().find(|(v, _)| *v == victim) {
+                Some(entry) => entry.1 = caster,
+                None => self.turn.last_red_spell_damager.push((victim, caster)),
             }
         }
         // Backdraft — tally the damage each sorcery spell deals as it resolves.
@@ -2488,6 +2580,25 @@ impl GameState {
                         cp.keywords().has_kw(&crate::card::Keyword::DamageBecomesMinusCounters)
                     });
                     let placer = self.resolution_causer;
+                    // CR 614.1a — Soul-Scar Mage: counters, and no damage.
+                    if !combat
+                        && let Some(mage) = from_controller
+                        && self.noncombat_damage_is_counters(mage, cid)
+                    {
+                        let n = self.scaled_counter_count_on(cid, CounterType::MinusOneMinusOne, amount);
+                        if n > 0
+                            && let Some(c) = self.battlefield_find_mut(cid)
+                        {
+                            c.add_counters(CounterType::MinusOneMinusOne, n);
+                            events.push(GameEvent::CounterAdded {
+                                card_id: cid,
+                                counter_type: CounterType::MinusOneMinusOne,
+                                count: n,
+                                placer,
+                            });
+                        }
+                        return;
+                    }
                     // CR 614.16 / 122.1 — wither's counters are a placement:
                     // scaled (Vizier, doublers) and locked (Solemnity), read
                     // before the mutable borrow.
@@ -2660,8 +2771,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamageToPlayer
@@ -2710,8 +2820,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition
-                    .triggered_abilities
+                self.live_triggers(c)
                     .iter()
                     .filter(|ta| {
                         ta.event.kind == EventKind::YourInstantOrSorceryDealtDamage
@@ -3016,7 +3125,9 @@ impl GameState {
         // CR 400.7 — the trigger's subject left the graveyard it triggered
         // from before the trigger resolved: a new object "it" no longer names
         // (a discarded card back in hand before Tinybones' stash resolved).
-        if ctx.trigger_source_left_gy && ctx.trigger_source.is_some_and(|e| e.as_card_id() == Some(cid)) {
+        if ctx.trigger_source_gone == Some(cid)
+            || ctx.source_gone && ctx.source == Some(cid)
+        {
             return;
         }
         // A permanent already on the battlefield can't be put onto it: the
@@ -3026,6 +3137,9 @@ impl GameState {
         // fired again, forever.
         if matches!(dest, ZoneDest::Battlefield { .. }) && self.battlefield.find_by_id(cid).is_some() {
             return;
+        }
+        if matches!(dest, ZoneDest::Battlefield { .. }) && ctx.source != Some(cid) {
+            self.drop_old_links(cid);
         }
         // CR 400.4a — a nonpermanent card that would enter the battlefield
         // remains in its previous zone. Face-down cards are exempt: they enter
@@ -3116,7 +3230,6 @@ impl GameState {
         }
         // Try battlefield first.
         if let Some(pos) = self.battlefield.iter().position(|c| c.id == cid) {
-            let stripped = self.lost_all_abilities(cid);
             // CR 603.10a — a "returned to your hand" listener sees its own
             // return; the departed-listener pass reads this snapshot.
             if matches!(resolved_dest, ZoneDest::Hand(_)) {
@@ -3136,6 +3249,8 @@ impl GameState {
                 self.note_permanent_left_battlefield(controller, was_creature);
             }
             self.note_target_lki(cid);
+            let was = (!matches!(resolved_dest, ZoneDest::Graveyard | ZoneDest::Battlefield { .. }))
+                .then(|| self.lki_clone(&self.battlefield[pos]));
             let mut card = self.battlefield.remove(pos);
             self.remove_effects_from_source(cid);
             self.collect_leaver_counters(&card);
@@ -3183,8 +3298,8 @@ impl GameState {
             // (bounce / exile / library) *without dying* before it's consumed.
             let leaver = (was_creature && !matches!(resolved_dest, ZoneDest::Graveyard))
                 .then_some((card.id, card.controller));
-            if !matches!(resolved_dest, ZoneDest::Graveyard | ZoneDest::Battlefield { .. }) {
-                self.note_left_without_dying(&card, stripped, events);
+            if let Some(was) = was {
+                self.note_left_without_dying(was, events);
             }
             // EOE Void — any nonland permanent leaving the battlefield (bounce,
             // sacrifice, exile, …) latches the turn-wide flag.
@@ -3537,7 +3652,7 @@ impl GameState {
         // CR 123.5 — stickers are not retained into a hidden zone (and the
         // sticker is free again, CR 123.3). Guarded inside.
         if matches!(intended, crate::card::Zone::Hand | crate::card::Zone::Library) {
-            card.strip_name_stickers();
+            card.strip_stickers();
         }
         match dest {
             // CR 400.3 — a card bound for a hand or library other than its
@@ -3726,6 +3841,7 @@ impl GameState {
                 // readable mid-resolution — Emergent Sequence counts the land
                 // it just put in). Same for the CR 613.7d object timestamp.
                 card.entered_turn = Some(self.turn_number);
+                self.part_from_old_object(&card);
                 card.battlefield_timestamp = self.next_timestamp();
                 // A permanent entering the battlefield from another zone is
                 // a brand-new object (rule 400.7): `enter_as_new_object` is
@@ -3797,7 +3913,8 @@ impl GameState {
                 // below, which then read the copied card (the token and
                 // land-drop order); the entering counters follow the copy.
                 let ctrl = self.battlefield.find_by_id(cid).map_or(p, |c| c.controller);
-                if self.apply_enters_as_copy(cid, ctrl, events) {
+                let copied = self.apply_enters_as_copy(cid, ctrl, events);
+                if copied {
                     self.reseed_entering_counters_after_copy(cid);
                 }
                 // CR 614.12 — the as-enters replacements apply on EVERY
@@ -3872,7 +3989,10 @@ impl GameState {
                 }
                 self.note_entering_loyalty(cid, events);
                 // CR 702.32 / 702.63 — Fading / Vanishing enter-with-counters.
-                self.apply_fading_vanishing_etb(cid, events);
+                // A copy's were seeded with the copy, above.
+                if !copied {
+                    self.apply_fading_vanishing_etb(cid, events);
+                }
                 // CR 715.2b — a Saga entering from anywhere (reanimated,
                 // blinked, or a Dominant's exile-and-return-transformed) gets
                 // its first lore counter; the cast path does this itself.
@@ -3909,24 +4029,15 @@ impl GameState {
     /// dispatch — the death path collects that trigger before removal
     /// instead) and reports the leave to every other listener. Every
     /// non-graveyard exit calls this beside `on_left_battlefield`.
-    /// `stripped` is [`GameState::lost_all_abilities`] read before the card
-    /// left: a stripped leaver's snapshot carries no printed triggers (CR
-    /// 113.10b), so its own "when this leaves" doesn't fire.
-    pub(crate) fn note_left_without_dying(
-        &mut self,
-        card: &crate::card::CardInstance,
-        stripped: bool,
-        events: &mut Vec<GameEvent>,
-    ) {
-        let mut snap = card.clone();
-        if stripped {
-            snap.definition_make_mut().triggered_abilities.clear();
-        }
-        self.died_card_snapshots.insert(card.id, snap);
+    /// `was` is [`GameState::lki_clone`] taken before the card left: its counters
+    /// and computed P/T (CR 608.2h), and no printed triggers if it was stripped
+    /// (CR 113.10b), so its own "when this leaves" doesn't fire.
+    pub(crate) fn note_left_without_dying(&mut self, was: crate::card::CardInstance, events: &mut Vec<GameEvent>) {
         events.push(GameEvent::PermanentLeftBattlefield {
-            card_id: card.id,
-            controller: card.controller,
+            card_id: was.id,
+            controller: was.controller,
         });
+        self.died_card_snapshots.insert(was.id, was);
     }
 
     /// CR 614 — [`Effect::ExileIfLeavesBattlefield`]: a replacement bound
@@ -3986,7 +4097,13 @@ impl GameState {
         // per-object activation limits (CR 602.5f "only once each turn",
         // CR 702.177a exhaust's "activate only once") start over.
         let mut fold = None;
+        let mut sings = false;
         if let Some(c) = self.find_card_anywhere_mut(id) {
+            sings = c
+                .definition
+                .static_abilities
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::NoncreatureArtifactsLoseAbilities));
             fold = Some((c.owner, c.max_damage_from_single_source()));
             // All four are `CardCold` fields; clearing unconditionally would
             // unshare the group for every permanent that leaves the
@@ -4032,6 +4149,9 @@ impl GameState {
         {
             self.players[owner].greatest_hit_this_turn = hit;
         }
+        if sings {
+            self.linger_artifact_song(id);
+        }
         self.drop_self_scoped_effects(id);
         self.forget_object_registries(id);
         self.end_text_exchanges_on_leave(id);
@@ -4062,6 +4182,7 @@ impl GameState {
             if dt.kind == DelayedKind::WhenCardLeavesBattlefield(id)
                 || dt.kind == DelayedKind::WhenCardLeavesBattlefieldThisTurn(id)
                 || dt.kind == DelayedKind::WhenCardLeavesOrUntaps(id)
+                || matches!(dt.kind, DelayedKind::WhenPlayerLosesSource { card, .. } if card == id)
             {
                 fire.push(dt.clone());
                 false

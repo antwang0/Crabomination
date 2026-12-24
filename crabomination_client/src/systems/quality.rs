@@ -250,7 +250,7 @@ pub fn setup_quality_panel(
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        Text::new("Export State (X)"),
+                        crate::keybinds::KeyHint(crate::keybinds::Action::ExportState, "Export State ({key})"),
                         tf(12.0),
                         TextColor(theme::TEXT_PRIMARY),
                         Pickable::IGNORE,
@@ -560,14 +560,16 @@ pub fn handle_quality_buttons(
     mut buttons: Query<(&Interaction, &QualityButton, &mut BackgroundColor)>,
     quality: Res<RenderQuality>,
     mut messages: MessageWriter<ChangeQuality>,
+    mut store: ResMut<crate::config::ConfigStore>,
 ) {
     let pressed = buttons
         .iter()
         .find(|(i, _, _)| **i == Interaction::Pressed)
         .map(|(_, btn, _)| btn.0);
 
-    if let Some(q) = pressed {
+    if let Some(q) = pressed.filter(|q| *q != *quality) {
         messages.write(ChangeQuality(q));
+        crate::config::update_store(&mut store, |c| c.graphics.render_quality = q);
     }
 
     if pressed.is_some() || quality.is_changed() {

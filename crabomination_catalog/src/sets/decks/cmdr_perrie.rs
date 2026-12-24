@@ -1,11 +1,6 @@
 //! Commander: the cards the **Bedecked Brokers** precon (NCC, Perrie, the
 //! Pulverizer) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_perrie.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Kros, Defense Contractor** — only the counters its own upkeep
-//!   trigger puts goad; counters other sources put on an opposing creature
-//!   don't.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

@@ -221,6 +221,9 @@ pub struct PlayerCold {
     /// consumed into `CardData::cast_desert_mana`.
     #[serde(default)]
     pub cast_paid_desert_mana: u32,
+    /// Transient: its Cave twin, consumed into `CardData::cast_cave_mana`.
+    #[serde(default)]
+    pub cast_paid_cave_mana: u32,
     /// Transient: the snow-produced twin, consumed into
     /// `CardData::cast_snow_mana`.
     #[serde(default)]
@@ -344,6 +347,10 @@ pub struct PlayerCold {
     /// player's `do_untap`; consulted by the cast-legality gate.
     #[serde(default)]
     pub opponents_cant_cast_named: Vec<String>,
+    /// Card names nobody can play until this player's next turn (Conjurer's
+    /// Ban). Same lifetime as the lock above.
+    #[serde(default)]
+    pub nobody_can_play_named: Vec<String>,
     /// Mana values this player's opponents can't cast until this player's
     /// next turn (Living Breakthrough). Same lifetime as the name lock above.
     #[serde(default)]
@@ -363,6 +370,11 @@ pub struct PlayerCold {
     /// cleared at the end of this player's next turn.
     #[serde(default)]
     pub attack_lure: Option<(crate::card::CardId, u32)>,
+    /// CR 508.1d — "during [this player]'s next turn, creatures they control
+    /// attack you if able" (Taunt): who said it and the turn. Read by
+    /// `GameState::public_enemies`, cleared with `attack_lure`.
+    #[serde(default)]
+    pub taunted_by: Option<(usize, u32)>,
     /// CR 508.1d — "during [this player]'s next turn, each creature they
     /// control attacks if able" (Rowan Kenrith's +2): the turn it was set on.
     /// Read by `GameState::side_attacks_if_able`, cleared with `attack_lure`.
@@ -432,6 +444,11 @@ pub struct PlayerCold {
     /// per grant, spent by the first matching cast, cleared at the turn boundary.
     #[serde(default)]
     pub next_matching_spell_flash: crate::oftenempty::OftenEmpty<crate::card::SelectionRequirement>,
+    /// "You may cast [filter] spells this turn as though they had flash"
+    /// (`Effect::GrantMatchingSpellsFlashThisTurn`, Cherished Hatchling): spent by none of them,
+    /// cleared at the turn boundary.
+    #[serde(default)]
+    pub matching_spells_flash_this_turn: crate::oftenempty::OftenEmpty<crate::card::SelectionRequirement>,
     /// CR 702.131b — a permanent with ascend has entered under this player's
     /// control, so permanent entries check for the city's blessing.
     #[serde(default)]
@@ -609,9 +626,13 @@ pub struct PlayerData {
     #[serde(default = "default_starting_life")]
     pub life_at_turn_start: i32,
     /// CR 609.4b — "you may spend mana as though it were mana of any type"
-    /// for the rest of this turn (North Star). Cleared at cleanup.
+    /// for the rest of this turn. Cleared at cleanup.
     #[serde(default)]
     pub may_spend_any_color_this_turn: bool,
+    /// The same "for one spell this turn" (North Star), one per activation; read
+    /// and spent by `game/one_spell_any_type.rs`. Cleared with the above.
+    #[serde(default)]
+    pub any_type_spells_this_turn: u8,
     /// CR 901.9 — how many times this player has taken the roll-the-planar-die
     /// special action this turn; the next roll costs that much generic mana.
     /// Reset at the turn boundary.
@@ -686,6 +707,12 @@ pub struct PlayerData {
     /// player at Cleanup.
     #[serde(default)]
     pub dice_rolled_this_turn: u32,
+    /// The results among them, one bit a face (faces past 31 share the last).
+    #[serde(default)]
+    pub die_faces_this_turn: u32,
+    /// `turn_number` of the last turn this player finished; 0 before the first.
+    #[serde(default)]
+    pub last_turn_ended: u32,
     /// Bamboozling Beeble — the seat that will choose which of this player's
     /// next roll's dice (one extra) to ignore, this turn. Cleared at Cleanup.
     #[serde(default)]
@@ -1125,6 +1152,10 @@ pub struct PlayerData {
     /// (Morningtide's Light). Cleared as this player's turn begins.
     #[serde(default)]
     pub all_damage_prevented_until_next_turn: bool,
+    /// CR 614.9 — "until your next turn, all damage that would be dealt to creatures you control is dealt to that
+    /// creature instead" (Ascent of the Worthy).
+    #[serde(default)]
+    pub creature_damage_bearer: Option<crate::card::CardId>,
     /// "Until your next turn, you can't be attacked except by creatures with
     /// flying and/or islandwalk" (Island Sanctuary): only attackers matching
     /// the filter may attack this player. Cleared as this player's turn
@@ -1485,6 +1516,11 @@ pub struct PlayerData {
     /// `spell_names_cast_this_turn`.
     #[serde(default)]
     pub spell_ids_cast_this_turn: crate::copyvec::CopyVec<[crate::card::CardId; 4]>,
+    /// The second spell any player cast this turn, if this player cast it
+    /// (Second Guess). Here and not on the size-capped `GameState`: a cast
+    /// writes its caster's record anyway.
+    #[serde(default)]
+    pub cast_turns_second_spell: Option<CardId>,
     /// Turn number through which this player may cast creature spells from
     /// their graveyard by foraging (Osteomancer Adept). Cleared at cleanup.
     #[serde(default)]
@@ -1538,6 +1574,9 @@ pub struct PlayerData {
     /// this colour instead of its own. Cleared at end of turn.
     #[serde(default)]
     pub lands_produce_color_this_turn: Option<crate::mana::Color>,
+    /// The above changes colored mana only ("instead of any other color", Hall of Gemstone).
+    #[serde(default)]
+    pub lands_produce_color_spares_colorless: bool,
     /// Dark Sphere — pending "prevent half the next damage dealt to you,
     /// rounded down" shields. Cleared at end of turn.
     #[serde(default)]
@@ -1890,6 +1929,7 @@ impl Player {
             graveyard: crate::zone::Graveyard::default(),
             command: CowBox::default(),
             may_spend_any_color_this_turn: false,
+            any_type_spells_this_turn: 0,
             planar_die_rolls_this_turn: 0,
             sideboard: CowBox::default(),
             lands_played_this_turn: 0,
@@ -1914,6 +1954,8 @@ impl Player {
             nonartifact_spells_cast_this_game_turn: 0,
             non_phyrexian_spells_cast_this_game_turn: 0,
             dice_rolled_this_turn: 0,
+            die_faces_this_turn: 0,
+            last_turn_ended: 0,
             next_roll_extra_die_by: None,
             spell_cap_this_turn: None,
             life_gained_this_turn: 0,
@@ -2018,6 +2060,7 @@ impl Player {
             protected_from_everything: false,
             all_damage_prevented_this_turn: false,
             all_damage_prevented_until_next_turn: false,
+            creature_damage_bearer: None,
             attackable_only_by_until_next_turn: None,
             hand_locked_until_turn_of: None,
             nonmana_activations_this_turn: 0,
@@ -2110,6 +2153,7 @@ impl Player {
             attack_life_tax_until_your_turn: 0,
             spell_names_cast_this_turn: crate::copyvec::CopyVec::new(),
             spell_ids_cast_this_turn: crate::copyvec::CopyVec::new(),
+            cast_turns_second_spell: None,
             forage_graveyard_casts_turn: None,
             power_up_turn: None,
             graveyard_creature_cast_turn: None,
@@ -2123,6 +2167,7 @@ impl Player {
             next_turn_attack_bans: Vec::new(),
             lands_dont_untap_next_untap: 0,
             lands_produce_color_this_turn: None,
+            lands_produce_color_spares_colorless: false,
             half_damage_shields: 0,
             damage_mirrors: 0,
             creature_damage_to_you_this_turn: false,
@@ -2171,6 +2216,10 @@ impl PlayerData {
             },
         };
         self.greatest_hit_this_turn = self.greatest_hit_this_turn.max(total);
+    }
+    /// CR 609.4b — some spell of this player's may be paid with mana of any type.
+    pub fn may_spend_any_color(&self) -> bool {
+        self.may_spend_any_color_this_turn || self.any_type_spells_this_turn > 0
     }
 
     pub fn is_alive(&self) -> bool {

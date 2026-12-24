@@ -46,7 +46,7 @@ impl GameState {
         self.run_effect(&Effect::Attach { what: Selector::This, to: Selector::ExactObjects(vec![top]) }, ctx, events)
     }
 
-    fn become_aura(&mut self, src: CardId) {
+    pub(crate) fn become_aura(&mut self, src: CardId) {
         use crate::card::EnchantmentSubtype;
         let Some(orig) = self.battlefield_find(src).map(|c| c.definition.arc()) else { return };
         if orig.is_aura() {
@@ -64,7 +64,7 @@ impl GameState {
             shapeshifter: false,
         });
         if let Some(c) = self.battlefield_find_mut(src) {
-            c.set_copiable_definition(std::sync::Arc::new(aura));
+            c.set_definition(std::sync::Arc::new(aura));
         }
     }
 

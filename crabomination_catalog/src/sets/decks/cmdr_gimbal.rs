@@ -1,10 +1,6 @@
 //! Commander: the cards the **Tinker Time** precon (MOC, Gimbal, Gremlin
 //! Prodigy) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_gimbal.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Gimbal** — its trample grant, like every static type filter, reads
-//!   printed types (an animated artifact misses it; ENGINE_BACKLOG).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -198,6 +194,7 @@ pub fn hedron_detonator() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 2)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,

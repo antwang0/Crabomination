@@ -326,6 +326,7 @@ pub fn tel_jilad_lifebreather() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate {
                 what: target_filtered(R::Creature),
@@ -348,6 +349,7 @@ pub fn krark_clan_ogre() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
@@ -372,6 +374,7 @@ pub fn krark_clan_engineers() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 2)),
             effect: Effect::Destroy {
                 what: target_filtered(R::Artifact),

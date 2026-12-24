@@ -425,6 +425,7 @@ pub fn savage_thallid() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling).and(R::ControlledByYou), 1)),
                 effect: Effect::Regenerate { what: target_filtered(R::HasCreatureType(CreatureType::Fungus)) },
                 ..Default::default()

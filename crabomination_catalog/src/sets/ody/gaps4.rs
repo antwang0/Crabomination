@@ -118,6 +118,7 @@ pub fn magma_vein() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(
@@ -135,6 +136,7 @@ pub fn magma_vein() -> CardDefinition {
 pub fn need_for_speed() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature),

@@ -1,9 +1,5 @@
 //! Commander: the cards the **Science!** precon (PIP, Dr. Madison Li) needed
 //! beyond what the catalog had. Tests in `tests/recent_b/cmdr_madison.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Expert-Level Safe** — both numbers are drawn at random (the
-//!   equilibrium strategy); no player is asked.
 
 use std::sync::Arc;
 

@@ -25,7 +25,7 @@ HEAD = re.compile(r"^(?: {12}(?:\| )?Effect::(\w+)|(?:    )?(?:pub(?:\([a-z]+\))
 DECIDE = re.compile(r"\bdecide\(")
 ASKS = re.compile(
     r"seat_prompts|seat_suspends|poses_|asks_immediate|suspend_signal = Some|ask_seat|ask_entering|as_enters_answer|pose_color|decide_for|decide_inline|decide_or_policy|takes_free_cast|name_seat|name_opponent|chosen_color_or|rehearsed_answer|person_"
-    r"|each_opponent_picks_one|choose_up_to_cards|wants_ui|manual_mana|pending_decision = Some"
+    r"|each_opponent_picks_one|choose_up_to_cards|choose_exactly_cards|wants_ui|manual_mana|pending_decision = Some"
 )
 REHEARSED = re.compile(
     r"\b(?:rehearsed_answer|decide_for|decide_or_policy|takes_free_cast|aim_free_cast|name_seat|name_opponent|chosen_color_or|person_\w+"
@@ -37,7 +37,6 @@ RANDOM = "not a choice: a die or coin the decider scripts for tests"
 OFF_STACK = "OPEN: an opponent named for a cost or a state-based action, or before an unlogged ask; `name_seat` is the asking form"
 REVIEWED = {
     "roll_one_die": RANDOM,
-    "paid_die_reroll": RANDOM,
     "choose_seat_at_once": OFF_STACK,
     "ChooseUnchosenMode": "`unchosen_trigger_ask` parks a prompting seat's before this runs",
     "ChooseSector": "no Commander card (Space Beleren)",

@@ -74,7 +74,7 @@ impl GameState {
         let still_here = self.battlefield_find(src).is_some();
         match pick.filter(|&id| self.in_a_graveyard(id)) {
             Some(id) if still_here => {
-                if let Some(c) = self.battlefield_find_mut(src) {
+                if let Some(c) = self.source_choices_mut(src) {
                     c.chosen_permanent = Some(id);
                 }
             }

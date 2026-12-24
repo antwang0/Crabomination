@@ -233,22 +233,34 @@ pub(super) fn describe(state: &GameState, action: &GameAction) -> String {
         Some(t) => format!("{verb} {} @ {}", name_of(state, id), target_text(state, t)),
         None => format!("{verb} {}", name_of(state, id)),
     };
+    // Two moves that differ in these are different moves: without them, both
+    // modes of a charm read alike (ML_NOTES x67).
+    let choices = |more: &[Target], mode: &Option<usize>, x: &Option<u32>| {
+        let mut s: String = more.iter().map(|t| format!(" + {}", target_text(state, t))).collect();
+        if let Some(m) = mode {
+            s += &format!(" (mode {m})");
+        }
+        if let Some(x) = x {
+            s += &format!(" (X = {x})");
+        }
+        s
+    };
     match action {
         PassPriority => "pass".to_string(),
         Concede => "concede".to_string(),
         PlayLand(id) | PlayLandBack(id) | PlayLandFromGraveyard(id) => {
             format!("play land {}", name_of(state, *id))
         }
-        CastSpell { card_id, target, .. } => with_target("cast", *card_id, target),
-        CastSpellKicked { card_id, target, .. } => with_target("cast (kicked)", *card_id, target),
-        ActivateAbility { card_id, ability_index, target, .. } => match target {
-            Some(t) => format!(
-                "activate {}[{ability_index}] @ {}",
-                name_of(state, *card_id),
-                target_text(state, t)
-            ),
-            None => format!("activate {}[{ability_index}]", name_of(state, *card_id)),
-        },
+        CastSpell { card_id, target, additional_targets, mode, x_value } => {
+            with_target("cast", *card_id, target) + &choices(additional_targets, mode, x_value)
+        }
+        CastSpellKicked { card_id, target, additional_targets, mode, x_value, .. } => {
+            with_target("cast (kicked)", *card_id, target) + &choices(additional_targets, mode, x_value)
+        }
+        ActivateAbility { card_id, ability_index, target, additional_targets, mode, x_value } => {
+            let on = target.as_ref().map(|t| format!(" @ {}", target_text(state, t))).unwrap_or_default();
+            format!("activate {}[{ability_index}]{on}{}", name_of(state, *card_id), choices(additional_targets, mode, x_value))
+        }
         DeclareAttackers(attacks) => {
             if attacks.is_empty() {
                 "attack with nobody".to_string()
@@ -311,5 +323,15 @@ mod tests {
         // An id no zone knows falls back to card#N rather than panicking.
         let ghost = describe(&state, &GameAction::PlayLand(CardId(9_999_999)));
         assert!(ghost.contains("card#9999999"), "unknown id falls back: {ghost}");
+        // ML_NOTES x67: moves that differ in mode, X or a later target read apart.
+        let cast = |mode, x_value, more: usize| GameAction::CastSpell {
+            card_id: CardId(9_999_999),
+            target: Some(Target::Player(1)),
+            additional_targets: vec![Target::Player(0); more],
+            mode,
+            x_value,
+        };
+        assert_eq!(describe(&state, &cast(None, None, 0)), "cast card#9999999 @ player 1");
+        assert_eq!(describe(&state, &cast(Some(1), Some(3), 1)), "cast card#9999999 @ player 1 + player 0 (mode 1) (X = 3)");
     }
 }

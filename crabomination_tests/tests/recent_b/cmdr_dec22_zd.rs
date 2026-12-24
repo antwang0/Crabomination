@@ -349,10 +349,8 @@ fn hand_attack() {
     // Nightsnare: one of your choice, or two of theirs.
     for (choose, left) in [(true, 2), (false, 1)] {
         let mut g = pod(3);
-        for _ in 0..3 {
-            hand(&mut g, 1, catalog::shock());
-        }
-        script(&mut g, vec![DecisionAnswer::Bool(choose)]);
+        let shocks = [0; 3].map(|_| hand(&mut g, 1, catalog::shock()));
+        script(&mut g, vec![DecisionAnswer::Discard(shocks[..usize::from(choose)].to_vec())]);
         cast(&mut g, catalog::nightsnare(), &[Target::Player(1)]);
         assert_eq!(g.players[1].hand.len(), left);
     }

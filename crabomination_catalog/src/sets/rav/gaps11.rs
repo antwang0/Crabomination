@@ -64,11 +64,9 @@ pub fn spawnbroker() -> CardDefinition {
     }
 }
 
-/// Firemane Angel — {3}{R}{W}{W} 4/3 Angel with flying and first strike. At
-/// the beginning of your upkeep, you may gain 1 life. {6}{R}{R}{W}{W}: Return
-/// this card from your graveyard to the battlefield; activate only during your
-/// upkeep. (The upkeep lifegain is modeled on the battlefield; its graveyard
-/// side is a minor omission.)
+/// Firemane Angel — {3}{R}{W}{W} 4/3 Angel. Flying, first strike. Your upkeep, on the battlefield or in
+/// your graveyard: you may gain 1 life. {6}{R}{R}{W}{W}: return it from your graveyard to the
+/// battlefield, only during your upkeep.
 pub fn firemane_angel() -> CardDefinition {
     CardDefinition {
         name: "Firemane Angel",
@@ -81,10 +79,11 @@ pub fn firemane_angel() -> CardDefinition {
         power: 4,
         toughness: 3,
         keywords: vec![Keyword::Flying, Keyword::FirstStrike],
-        triggered_abilities: vec![TriggeredAbility {
+        // On the battlefield, or in your graveyard.
+        triggered_abilities: [EventScope::YourControl, EventScope::FromYourGraveyard].map(|scope| TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
-                EventScope::YourControl,
+                scope,
             ),
             effect: Effect::MayDo {
                 description: "Gain 1 life?".into(),
@@ -93,7 +92,7 @@ pub fn firemane_angel() -> CardDefinition {
                     amount: Value::ONE,
                 }),
             },
-        }],
+        }).into(),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(6), r(), r(), w(), w()]),
             from_graveyard: true,

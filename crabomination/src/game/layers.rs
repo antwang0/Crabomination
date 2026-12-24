@@ -185,6 +185,8 @@ pub enum Modification {
     /// non-Aura enchantments into `MV/MV` creatures). Read per-permanent from
     /// its printed mana cost.
     SetPowerToughnessToManaValue,  // 7b
+    /// "Power and toughness each equal to the number of loyalty counters on it" (Spark Rupture).
+    SetPowerToughnessToLoyalty,    // 7b
     /// Set base power only (layer 7b), leaving base toughness intact — "this
     /// creature's base power becomes N" (Belligerent Yearling). Ordered with
     /// `SetPowerToughness` by timestamp; later wins.
@@ -294,6 +296,7 @@ pub fn modification_families(m: &Modification) -> u32 {
         // arm list.
         M::SetPowerToughness(..)
         | M::SetPowerToughnessToManaValue
+        | M::SetPowerToughnessToLoyalty
         | M::SetPower(_)
         | M::SetToughness(_)
         | M::ModifyPower(_)
@@ -495,7 +498,7 @@ const _: () = assert!(
 );
 
 /// Describes which permanents a continuous effect affects.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AffectedPermanents {
     /// Only the source permanent itself.
     Source,
@@ -978,6 +981,8 @@ struct Flags {
     /// filtered by a keyword (Favorable Winds): the set reads computed ones.
     keyword_changer: bool,
     keyword_filtered: bool,
+    /// Something here strips abilities (CR 113.10b).
+    strips: bool,
 }
 
 impl SecondPass {
@@ -992,6 +997,7 @@ impl SecondPass {
             f.color_filtered,
             f.keyword_changer,
             f.keyword_filtered,
+            f.strips,
         ];
         SecondPass(bits.iter().enumerate().fold(0, |m, (i, b)| m | (u16::from(*b) << i)))
     }
@@ -1008,7 +1014,13 @@ impl SecondPass {
             color_filtered: b(6),
             keyword_changer: b(7),
             keyword_filtered: b(8),
+            strips: b(9),
         }
+    }
+
+    /// Something in the set strips abilities ([`super::ability_strip`]).
+    pub(crate) fn strips(self) -> bool {
+        self.unpack().strips
     }
 
     pub(crate) fn of(effects: &[ContinuousEffect]) -> Self {
@@ -1039,6 +1051,7 @@ impl SecondPass {
                 AffectedPermanents::AllOpponents { color, .. } => color.is_some(),
                 _ => false,
             };
+            g.strips |= super::ability_strip::is_strip(e);
             match e.modification {
                 Modification::SetCreatureTypes(_)
                 | Modification::AddCreatureType(_)
@@ -1421,6 +1434,7 @@ fn compute_permanent_pass(
                 CounterType::PlusTwoPlusTwo => (2, 2),
                 CounterType::PlusOnePlusTwo => (1, 2),
                 CounterType::MinusTwoMinusOne => (-2, -1),
+                CounterType::MinusTwoMinusTwo => (-2, -2),
                 _ => continue,
             };
             dp += p * n;
@@ -1590,6 +1604,11 @@ fn compute_permanent_pass(
             Modification::SetPowerToughnessToManaValue => {
                 let mv = card.definition.cost.cmc() as i32;
                 set_pt = Some((mv, mv));
+                set_power_only = None;
+            }
+            Modification::SetPowerToughnessToLoyalty => {
+                let n = card.counter_count(crate::card::CounterType::Loyalty) as i32;
+                set_pt = Some((n, n));
                 set_power_only = None;
             }
             // Rewritten by the gather; one that reaches here sets nothing.
@@ -1966,7 +1985,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         | R::ControlledByOpponent | R::Colorless => true,
         // Color counts read the printed colors, like `HasColor` (Rienne's
         // "other multicolored creatures you control").
-        R::Multicolored | R::Monocolored => true,
+        R::Multicolored | R::Monocolored | R::ColorCount(_) => true,
         // An instance field like `is_token`. A leaf missing from this list
         // drops the whole static (`card_match_fallback` returns `None`).
         R::OwnedByYou => true,
@@ -2059,7 +2078,7 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
         // An outlaw is a creature (CR 613.8 — an animated Assassin Treasure).
         R::IsOutlaw => leaf::CARD_TYPE | leaf::CREATURE_TYPE,
         R::HasCreatureType(_) => leaf::CREATURE_TYPE,
-        R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored => leaf::COLOR,
+        R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored | R::ColorCount(_) => leaf::COLOR,
         R::HasKeyword(_) | R::HasProtection | R::HasPartner => leaf::KEYWORD,
         R::And(a, b) | R::Or(a, b) => requirement_leaf_bits(a) | requirement_leaf_bits(b),
         R::Not(inner) => requirement_leaf_bits(inner),
@@ -2128,6 +2147,10 @@ pub(crate) fn requirement_matches_card_typed(
         R::Unattached => card.attached_to.is_none() && card.attached_to_player.is_none(),
         R::AttachedToYou => card.attached_to_player == Some(source_controller),
         R::WithCounter(k) => card.counter_count(*k) > 0,
+        // Spark Rupture's own; other thresholds are resolved to ids (`requirement_live_leaves`).
+        R::WithCounterAtLeast(crate::card::CounterType::Loyalty, n) => {
+            card.counter_count(crate::card::CounterType::Loyalty) >= *n
+        }
         R::WithAnyCounter => card.has_any_counter(),
         R::ControlledByYou => card.controller == source_controller,
         R::ControlledByOpponent => card.controller != source_controller,
@@ -2160,6 +2183,7 @@ pub(crate) fn requirement_matches_card_typed(
         // its (possibly colored) cost pips.
         R::Colorless => color_set().is_empty(),
         R::Multicolored => color_set().len() >= 2,
+        R::ColorCount(n) => color_set().len() == u32::from(*n),
         R::Monocolored => color_set().len() == 1,
         R::And(a, b) => {
             requirement_matches_card_typed(a, card, source_controller, types, ctypes, colors, keywords)

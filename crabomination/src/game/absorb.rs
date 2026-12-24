@@ -16,7 +16,7 @@ impl GameState {
         self.battlefield
             .iter()
             .find(|c| {
-                c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                self.live_statics(c).iter().any(|sa| match sa.effect {
                     SE::ExileResolvingInstantsAndSorceries => true,
                     SE::ExileResolvingHandCastInstantsAndSorceries => from_hand,
                     _ => false,

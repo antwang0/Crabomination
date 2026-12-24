@@ -243,20 +243,19 @@ impl GameState {
             .map_or((card.definition.power, card.definition.toughness), |cp| cp.base_pt())
     }
 
-    /// `R::ManaValueEqualsOneAmong` (`below` false) / `ManaValueLessThanOneAmong`
-    /// (`below` true) — `mv` equals / is under the mana value of some
-    /// battlefield permanent matching `filter` from `controller`'s side.
+    /// `R::ManaValueEqualsOneAmong` / `ManaValueLessThanOneAmong` /
+    /// `ManaValueOneAboveOneAmong` — `fits` the mana value of some battlefield
+    /// permanent matching `filter` from `controller`'s side.
     fn mana_value_matches_one_among(
         &self,
-        mv: u32,
         filter: &crate::card::SelectionRequirement,
         controller: usize,
-        below: bool,
+        source: Option<CardId>,
+        fits: impl Fn(u32) -> bool,
     ) -> bool {
         self.battlefield.iter().any(|c| {
-            let other = c.definition.cost.cmc();
-            (if below { mv < other } else { mv == other })
-                && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), controller, None)
+            fits(c.definition.cost.cmc())
+                && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), controller, source)
         })
     }
 
@@ -1676,7 +1675,7 @@ impl GameState {
             self.battlefield
                 .iter()
                 .filter(|e| e.attached_to == Some(attacker))
-                .filter_map(|e| e.definition.equipped_bonus.as_ref())
+                .filter_map(|e| self.live_bonus(e))
                 .flat_map(|b| b.triggered_abilities.iter().cloned()),
         );
         // CR 510.2 / 603.2 — a combat-damage mint's "that many" is the damage,
@@ -2437,6 +2436,18 @@ impl GameState {
                 .into_iter()
                 .filter(|&o| self.effective_life(o) * 2 < self.players[o].starting_life)
                 .count() as i32,
+            Value::MostCardsInAnOpponentsGraveyard { filter } => self
+                .opponents_of(ctx.controller)
+                .into_iter()
+                .map(|q| {
+                    self.players[q]
+                        .graveyard
+                        .iter()
+                        .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        .count() as i32
+                })
+                .max()
+                .unwrap_or(0),
             Value::OpponentCount => self.opponents_of(ctx.controller).len() as i32,
             Value::CreaturesExiledFromControlThisTurn(who) => self
                 .resolve_players(who, ctx)
@@ -2492,13 +2503,13 @@ impl GameState {
             // Max over the resolved set, so `EachOpponent` reads "the most
             // life any opponent lost this turn" (Spinerock Knoll).
             Value::LifeLostThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].life_lost_this_turn as i32)
                 .max()
                 .unwrap_or(0),
             Value::TotalLifeLostThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].life_lost_this_turn as i32)
                 .sum(),
@@ -2515,7 +2526,7 @@ impl GameState {
             // Summed across the resolved set: "damage dealt to your opponents
             // this turn" counts every opponent's total (Petrified Wood-Kin).
             Value::DamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].damage_taken_this_turn as i32)
                 .sum(),
@@ -2529,17 +2540,21 @@ impl GameState {
                 .iter()
                 .map(|&p| self.attractions_visited_this_turn(p) as i32)
                 .sum(),
+            Value::PlayersWhoRolledThisTurn(p, face) => {
+                let bit = 1u32 << u32::from(*face).min(31);
+                self.resolve_players(p, ctx).iter().filter(|&&p| self.players[p].die_faces_this_turn & bit != 0).count() as i32
+            }
             Value::DiceRolledThisTurn(p) => {
                 self.resolve_players(p, ctx).iter().map(|&p| self.players[p].dice_rolled_this_turn as i32).sum()
             }
             Value::MostDamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].damage_taken_this_turn as i32)
                 .max()
                 .unwrap_or(0),
             Value::NoncombatDamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| {
                     let pl = &self.players[p];
@@ -2578,7 +2593,7 @@ impl GameState {
                 })
                 .count() as i32,
             Value::CombatDamageTakenThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .map(|&p| self.players[p].combat_damage_taken_this_turn as i32)
                 .max()
@@ -2638,6 +2653,11 @@ impl GameState {
             Value::SpellsCastThisTurnTotal => {
                 self.players.iter().map(|p| p.spells_cast_this_game_turn as i32).sum()
             }
+            Value::SpellsOfColorCastThisTurn(p, color) => self
+                .resolve_players(p, ctx)
+                .into_iter()
+                .map(|q| self.players[q].spell_casts_this_turn.iter().filter(|c| c.colors.contains(color)).count() as i32)
+                .sum(),
             Value::OtherSpellsCastThisTurn(p) => self
                 .resolve_players(p, ctx)
                 .iter()
@@ -2921,6 +2941,42 @@ impl GameState {
             Value::TriggerEventAmount => ctx.event_amount as i32,
             Value::TriggerManaProduced => (ctx.event_amount >> 8) as i32,
             Value::LastDieRoll => self.last_die_roll as i32,
+            Value::StickersOn(what, measure) => self
+                .resolve_selector(what, ctx)
+                .into_iter()
+                .filter_map(|e| e.as_permanent_id().or_else(|| e.as_card_id()))
+                .filter_map(|id| self.find_card_anywhere(id).or_else(|| self.leaves_bf_lki.get(&id)))
+                .flat_map(|c| c.stickers.iter())
+                .map(|(id, _)| crate::game::stickers::measure_sticker(*id, *measure))
+                .sum(),
+            Value::GenericManaIn(what) => {
+                let id = self
+                    .resolve_selector(what, ctx)
+                    .into_iter()
+                    .find_map(|e| e.as_permanent_id().or_else(|| e.as_card_id()));
+                let x = |id| {
+                    self.stack.iter().find_map(|si| match si {
+                        StackItem::Spell { card, x_value, .. } if card.id == id => Some(*x_value as i32),
+                        _ => None,
+                    })
+                };
+                id.and_then(|id| self.find_card_anywhere(id)).map_or(0, |c| {
+                    c.definition
+                        .cost
+                        .symbols
+                        .iter()
+                        .map(|m| match m {
+                            crate::mana::ManaSymbol::Generic(n) => *n as i32,
+                            crate::mana::ManaSymbol::X => x(c.id).unwrap_or(0),
+                            _ => 0,
+                        })
+                        .sum()
+                })
+            }
+            Value::TypeLineWords(what) => {
+                let id = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id());
+                id.map_or(0, |id| self.type_line_words(id))
+            }
             Value::NameStickerUniqueVowels => self.last_name_sticker_vowels as i32,
             Value::StormCount => self.spells_cast_this_turn.saturating_sub(1) as i32,
             Value::DungeonsCompleted => {
@@ -2961,8 +3017,8 @@ impl GameState {
                 counts.values().max().copied().unwrap_or(0) + changelings
             }
             Value::GreatestCardsDrawnThisTurnByAnOpponent => self
-                .living_seats()
-                .filter(|&q| q != ctx.controller && !self.same_team(q, ctx.controller))
+                .seats_over_turn(&crate::effect::PlayerRef::EachOpponent, ctx)
+                .into_iter()
                 .map(|q| self.players[q].cards_drawn_this_turn as i32)
                 .max()
                 .unwrap_or(0),
@@ -3111,11 +3167,11 @@ impl GameState {
             Value::ChosenNumber => self.chosen_number_this_resolution as i32,
             Value::EmergeSacrificedToughness => ctx
                 .source
-                .and_then(|s| self.emerged_this_turn.iter().find(|(id, _)| *id == s))
-                .map_or(0, |(_, t)| *t),
+                .and_then(|s| self.emerged_this_turn.iter().find(|(id, ..)| *id == s))
+                .map_or(0, |(_, t, _)| *t),
             Value::ChosenNumberOfSource => ctx
                 .source
-                .and_then(|s| self.battlefield_find(s))
+                .and_then(|s| self.source_choices(s))
                 .and_then(|c| c.chosen_number)
                 .unwrap_or(0) as i32,
             Value::NonlandCardsExiledThisEffect => self.nonland_cards_exiled_this_effect as i32,
@@ -3468,6 +3524,10 @@ impl GameState {
                 }
                 seen.len() as i32
             }
+            Value::CaveManaSpentToCastSource => ctx.source.map_or(0, |id| {
+                let n = self.find_card_anywhere(id).map(|c| c.cast_cave_mana);
+                i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_cave_mana)).unwrap_or(0))
+            }),
             Value::DesertManaSpentToCastSource => ctx.source.map_or(0, |id| {
                 let n = self.find_card_anywhere(id).map(|c| c.cast_desert_mana);
                 i32::from(n.or_else(|| self.resolving_spell(id).map(|s| s.cast_desert_mana)).unwrap_or(0))
@@ -3664,8 +3724,11 @@ impl GameState {
                 .unwrap_or(0),
             Value::SquadCount => ctx
                 .source
-                .and_then(|s| self.battlefield_find(s))
-                .map(|c| c.squad_count as i32)
+                .and_then(|s| {
+                    let here = self.battlefield_find(s).map(|c| c.squad_count);
+                    here.or_else(|| self.resolving_spell(s).map(|c| c.squad_count))
+                })
+                .map(|n| n as i32)
                 .unwrap_or(0),
             // A permanent reads its own stamped count; a resolving spell
             // (Spell Contortion) reads the count threaded onto the context.
@@ -3680,11 +3743,16 @@ impl GameState {
                         .count() as i32
                 })
                 .unwrap_or(0),
-            Value::SourceCastManaOfColor(color) => ctx
-                .source
-                .and_then(|s| self.find_card_anywhere(s))
-                .and_then(|c| c.cast_mana_spent_by_color.iter().find(|(c, _)| c == color).map(|(_, n)| *n as i32))
-                .unwrap_or(0),
+            Value::SourceCastManaOfColor(color) => {
+                let of = |spent: &[(crate::mana::Color, u32)]| {
+                    spent.iter().find(|(c, _)| c == color).map_or(0, |(_, n)| *n as i32)
+                };
+                match ctx.source.and_then(|s| self.find_card_anywhere(s)) {
+                    Some(c) => of(&c.cast_mana_spent_by_color),
+                    // A resolving spell is out of every zone (Primitive Justice).
+                    None => of(&ctx.mana_spent_by_color),
+                }
+            }
             Value::TimesKicked => ctx
                 .source
                 .and_then(|s| self.battlefield_find(s))
@@ -3793,6 +3861,7 @@ impl GameState {
                             _ => None,
                         }))
                         .or_else(|| self.players.iter().find_map(|p| p.command.iter().find(|c| c.id == cid)))
+                        .or_else(|| self.leaves_bf_lki.get(&cid))
                         .map(|c| self.zone_mana_value(c) as i32),
                     EntityRef::Player(_) => None,
                 })
@@ -3847,6 +3916,16 @@ impl GameState {
                 .unwrap_or(0),
             // Every zone, the stack included: "each of that spell's colors"
             // reads a spell mid-cast (Ancient Cornucopia).
+            Value::ManaSymbolsIn { what, color } => self
+                .resolve_selector(what, ctx)
+                .into_iter()
+                .filter_map(|e| e.as_permanent_id().or(e.as_card_id()))
+                .map(|cid| {
+                    self.find_card_anywhere(cid)
+                        .or_else(|| self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid))
+                        .map_or(0, |c| c.definition.cost.pips_of(*color) as i32)
+                })
+                .sum(),
             Value::ColorCountOf(s) => self
                 .resolve_selector(s, ctx)
                 .into_iter()
@@ -4149,6 +4228,7 @@ impl GameState {
             Value::LastRollFaceCount(face) => {
                 self.last_roll_naturals.iter().filter(|f| **f == *face).count() as i32
             }
+            Value::LastRollDice => self.last_roll_naturals.len() as i32,
             Value::LastRollDistinctResults => {
                 let mut faces = self.last_roll_naturals.clone();
                 faces.sort_unstable();
@@ -4322,6 +4402,10 @@ impl GameState {
             Value::HalfDown(inner) => self.evaluate_value(inner, ctx) / 2,
             Value::DivDown(inner, by) => {
                 if *by == 0 { 0 } else { self.evaluate_value(inner, ctx) / *by as i32 }
+            }
+            Value::DivDownBy(a, b) => {
+                let by = self.evaluate_value(b, ctx);
+                if by <= 0 { 0 } else { self.evaluate_value(a, ctx) / by }
             }
             Value::PermanentCountControlledBy(p) => self
                 .resolve_player(p, ctx)
@@ -4921,7 +5005,7 @@ impl GameState {
                 .into_iter()
                 .any(|p| self.players[p].speed >= *speed),
             Predicate::PlayerDamagedThisTurn { who } => self
-                .resolve_players(who, ctx)
+                .seats_over_turn(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].was_dealt_damage_this_turn),
             Predicate::HasEnduringStory { who } => {
@@ -4935,7 +5019,7 @@ impl GameState {
                 .into_iter()
                 .any(|p| self.turn.excess_damaged_seats.contains(&p)),
             Predicate::PlayerLostLifeThisTurn { who } => self
-                .resolve_players(who, ctx)
+                .seats_over_turn(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].lost_life_this_turn),
             Predicate::PlayerLostLifeLastTurn { who } => self
@@ -4995,7 +5079,7 @@ impl GameState {
                     .any(|p| self.effective_life(p) >= max_life)
             }
             Predicate::YouControlPermanentOfSourcesChosenColor => {
-                let Some(color) = ctx.source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.chosen_color) else {
+                let Some(color) = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_color) else {
                     return false;
                 };
                 self.battlefield.iter().filter(|c| c.controller == ctx.controller).any(|c| {
@@ -5107,6 +5191,12 @@ impl GameState {
                 .and_then(|cid| self.battlefield.find_by_id(cid))
                 .map(|c| c.attacked_this_turn)
                 .unwrap_or(false),
+            Predicate::SourceSacrificedToEmerge => {
+                ctx.source.is_some_and(|s| self.emerged_this_turn.iter().any(|(_, _, sac)| *sac == s))
+            }
+            Predicate::SourceAttackedBattleThisTurn => {
+                ctx.source.is_some_and(|id| self.turn.battle_attackers_this_turn.contains(&id))
+            }
             Predicate::IsExtraTurn => self.current_turn_is_extra,
             Predicate::YouHaveBegunAnExtraTurnThisGame => {
                 self.players.get(ctx.controller).is_some_and(|p| p.extra_turns_begun > 0)
@@ -5141,6 +5231,20 @@ impl GameState {
                 .and_then(|cid| self.battlefield.find_by_id(cid))
                 .map(|c| c.bestowed)
                 .unwrap_or(false),
+            Predicate::CardsAboveSourceInGraveyard { filter, at_least, adjacent } => ctx.source.is_some_and(|src| {
+                self.players.iter().enumerate().any(|(p, pl)| {
+                    // The last card is the top one.
+                    pl.graveyard.iter().position(|c| c.id == src).is_some_and(|i| {
+                        pl.graveyard
+                            .iter()
+                            .skip(i + 1)
+                            .take(if *adjacent { 1 } else { usize::MAX })
+                            .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+                            .count()
+                            >= *at_least as usize
+                    })
+                })
+            }),
             Predicate::SourceOnBattlefield => {
                 ctx.source.is_some_and(|cid| self.battlefield_find(cid).is_some())
             }
@@ -5676,7 +5780,7 @@ impl GameState {
                     return false;
                 };
                 self.stack.iter().any(|si| match si {
-                    StackItem::Spell { card, .. } if card.id == cid => card.kicked,
+                    StackItem::Spell { card, .. } if card.id == cid => card.is_kicked_spell(),
                     _ => false,
                 })
             }
@@ -5741,7 +5845,7 @@ impl GameState {
                 .and_then(|s| self.find_card_anywhere(s))
                 .is_some_and(|c| c.cast_mana_spent_by_color.iter().any(|(_, n)| *n >= *at_least)),
             Predicate::CastSpellSharesChosenColorOfSource => {
-                let Some(color) = ctx.source.and_then(|s| self.find_card_anywhere(s)).and_then(|c| c.chosen_color) else {
+                let Some(color) = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_color) else {
                     return false;
                 };
                 let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
@@ -6039,6 +6143,7 @@ impl GameState {
                 self.sacrificed_was_outlaw.unwrap_or(false)
             }
             Predicate::SacrificedWasSuspected => self.scratch.sacrificed_was_suspected.unwrap_or(false),
+            Predicate::SacrificedWasModified => self.scratch.sacrificed_was_modified,
             Predicate::SacrificedWasVehicle => {
                 self.sacrificed_was_vehicle.unwrap_or(false)
             }
@@ -6099,6 +6204,30 @@ impl GameState {
                 .battlefield
                 .iter()
                 .any(|c| c.controller == ctx.controller && self.is_commander_instance(c)),
+            Predicate::DamagedByRedSpellThisTurn => {
+                self.turn.last_red_spell_damager.iter().any(|(v, _)| *v == ctx.controller)
+            }
+            Predicate::ChosenColorLeadsForChosenPlayer => {
+                let Some(me) = ctx.source.and_then(|s| self.source_or_last_known(s)) else { return false };
+                let (Some(color), Some(seat)) = (me.chosen_color, me.chosen_player) else { return false };
+                let tally = |k: crate::mana::Color| {
+                    self.battlefield
+                        .iter()
+                        .filter(|c| c.controller == seat && !c.is_token && c.definition.printed_color_set().contains(k))
+                        .count()
+                };
+                let mine = tally(color);
+                crate::mana::Color::ALL.into_iter().all(|k| k == color || tally(k) < mine)
+            }
+            Predicate::TwoCardsInHandShareAColor => {
+                let mut seen = crate::mana::ColorSet::empty();
+                self.players[ctx.controller].hand.iter().any(|c| {
+                    let colors = self.off_battlefield_colors(c);
+                    let shared = colors.iter().any(|k| seen.contains(k));
+                    seen = seen.union(colors);
+                    shared
+                })
+            }
             Predicate::CastConditionHeld => {
                 ctx.cast_condition_held
                     || ctx.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| c.cast_condition_held)
@@ -6154,7 +6283,7 @@ impl GameState {
                     Some(EntityRef::Player(p)) => Some(p),
                     _ => self.trigger_event_player_scratch,
                 };
-                let n = ctx.source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.chosen_number);
+                let n = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_number);
                 let (Some(seat), Some(n)) = (seat, n) else { return false };
                 let n = n as i32;
                 self.attacking.iter().any(|a| {
@@ -6351,12 +6480,16 @@ impl GameState {
             } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return false };
                 let Some(d) = self.resolve_player(defender, ctx) else { return false };
+                // One that has left the battlefield since still attacked them
+                // (Mangara, the Diplomat, 2020-06-23).
+                let left = self.on_active_team(p).then_some(&self.left_while_attacking);
                 let count = self
                     .attacking
                     .iter()
                     .filter(|a| {
                         self.battlefield_find(a.attacker).is_some_and(|c| c.controller == p)
                     })
+                    .chain(left.into_iter().flat_map(|l| l.iter()))
                     .filter(|a| match a.target {
                         crate::game::types::AttackTarget::Player(seat) => seat == d,
                         crate::game::types::AttackTarget::Planeswalker(pw) => {
@@ -6650,6 +6783,13 @@ impl GameState {
         })
     }
 
+    pub(crate) fn stack_spell_card(&self, cid: CardId) -> Option<&crate::card::CardInstance> {
+        self.stack.iter().find_map(|si| match si {
+            StackItem::Spell { card, .. } if card.id == cid => Some(&**card),
+            _ => None,
+        })
+    }
+
     pub(crate) fn stack_spell_caster(&self, cid: CardId) -> Option<usize> {
         self.stack.iter().find_map(|si| match si {
             StackItem::Spell { card, caster, .. } if card.id == cid => Some(*caster),
@@ -6769,10 +6909,7 @@ impl GameState {
                     self.target_toughness(o).is_some() && self.target_toughness(o) == self.target_toughness(target)
                 })
             }
-            R::SharesCreatureTypeWithTargetSlot(slot) => slots
-                .get(*slot as usize)
-                .and_then(|t| t.as_ref())
-                .is_none_or(|o| self.targets_share_creature_type(o, target)),
+            R::SharesCreatureTypeWithTargetSlot(slot) => self.targets_have_a_common_type(target, slots, *slot),
             R::SharesNoCreatureTypeWithTargetSlot(slot) => slots
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
@@ -6830,11 +6967,28 @@ impl GameState {
             .map(|c| c.definition.cost.cmc())
     }
 
+    /// Whose tallies "an opponent lost life / was dealt damage / drew … this
+    /// turn" looks over: a player who has left the game since still counts
+    /// (Light Up the Stage, Spinerock Knoll, Sygg, Thought Sponge rulings). "For
+    /// each opponent who …" doesn't count them (Gnoll War Band) and keeps
+    /// [`Self::resolve_players`].
+    fn seats_over_turn(&self, who: &crate::effect::PlayerRef, ctx: &EffectContext) -> Vec<usize> {
+        use crate::effect::PlayerRef;
+        let mut seats = self.resolve_players(who, ctx);
+        if matches!(who, PlayerRef::EachOpponent | PlayerRef::EachPlayer) {
+            let gone = |&p: &usize| {
+                !self.players[p].is_alive() && (matches!(who, PlayerRef::EachPlayer) || !self.same_team(p, ctx.controller))
+            };
+            seats.extend((0..self.players.len()).filter(gone));
+        }
+        seats
+    }
+
     /// CR 506.2 — the defending player of the stamped trigger subject, while
     /// it is attacking.
     pub(crate) fn trigger_subject_defender(&self) -> Option<usize> {
         let id = self.scratch.trigger_subject?;
-        self.attack_for(id).and_then(|a| self.defender_for(a.target))
+        self.attack_or_last_known(id).and_then(|t| self.defender_for(t))
     }
 
     /// CR 201.2 — `card` has the trigger subject's name (last known for a
@@ -6891,23 +7045,47 @@ impl GameState {
         slots.iter().flatten().filter(|o| *o != target).all(|o| mv(o) != Some(mine))
     }
 
-    /// Two permanent targets share a creature type (a changeling shares all).
-    fn targets_share_creature_type(&self, a: &Target, b: &Target) -> bool {
+    /// A targeted object's creature types, and whether it is every one.
+    fn target_creature_types(&self, t: &Target) -> Option<(Vec<crate::card::CreatureType>, bool)> {
         // A card off the battlefield (Raise the Draugr's two graveyard
         // cards) has no computed state; its printed type line answers.
-        let types = |t: &Target| match t {
-            Target::Permanent(cid) => self
-                .computed_permanent(*cid)
-                .map(|cp| (cp.subtypes().creature_types.clone(), cp.keywords().contains(&crate::card::Keyword::Changeling)))
-                .or_else(|| {
-                    self.find_card_anywhere(*cid).map(|c| {
-                        let d = &c.definition;
-                        (d.subtypes.creature_types.clone(), d.keywords.has_kw(&crate::card::Keyword::Changeling))
-                    })
-                }),
-            Target::Player(_) => None,
-        };
-        match (types(a), types(b)) {
+        let Target::Permanent(cid) = t else { return None };
+        self.computed_permanent(*cid)
+            .map(|cp| (cp.subtypes().creature_types.clone(), cp.keywords().contains(&crate::card::Keyword::Changeling)))
+            .or_else(|| {
+                self.find_card_anywhere(*cid).map(|c| {
+                    let d = &c.definition;
+                    (d.subtypes.creature_types.clone(), d.keywords.has_kw(&crate::card::Keyword::Changeling))
+                })
+            })
+    }
+
+    /// `SharesCreatureTypeWithTargetSlot(n)` — one creature type common to
+    /// `target` and every target from slot `n` on: "X target creatures of the
+    /// creature type of your choice" (Selective Snare) isn't met pair by pair.
+    fn targets_have_a_common_type(&self, target: &Target, slots: &[Option<Target>], n: u8) -> bool {
+        let others = slots.get(n as usize..).unwrap_or_default();
+        if others.first().is_none_or(|t| t.is_none()) {
+            return true;
+        }
+        // `None` is "every type", until the first that isn't.
+        let mut common: Option<Vec<crate::card::CreatureType>> = None;
+        for t in others.iter().flatten().chain([target]) {
+            let Some((types, wild)) = self.target_creature_types(t) else { return false };
+            if wild {
+                continue;
+            }
+            match &mut common {
+                Some(c) => c.retain(|x| types.contains(x)),
+                None => common = Some(types),
+            }
+        }
+        common.is_none_or(|c| !c.is_empty())
+    }
+
+    /// Two permanent targets share a creature type (a changeling shares all).
+    fn targets_share_creature_type(&self, a: &Target, b: &Target) -> bool {
+        match (self.target_creature_types(a), self.target_creature_types(b)) {
             (Some((ta, ca)), Some((tb, cb))) => {
                 (ca && !tb.is_empty()) || (cb && !ta.is_empty()) || (ca && cb) || ta.iter().any(|t| tb.contains(t))
             }
@@ -7110,13 +7288,13 @@ impl GameState {
     /// Equipment source, the player its host is attacking. `None` outside
     /// combat and whenever neither is an attacker.
     pub(crate) fn defending_player_for_source(&self, source: Option<CardId>) -> Option<usize> {
-        let attacker = source.filter(|id| self.attack_for(*id).is_some()).or_else(|| {
+        let attacker = source.filter(|id| self.attack_or_last_known(*id).is_some()).or_else(|| {
             source
-                .and_then(|id| self.battlefield_find(id))
+                .and_then(|id| self.source_or_last_known(id))
                 .and_then(|c| c.attached_to)
-                .filter(|id| self.attack_for(*id).is_some())
+                .filter(|id| self.attack_or_last_known(*id).is_some())
         });
-        attacker.and_then(|id| self.attack_for(id)).and_then(|a| self.defender_for(a.target))
+        attacker.and_then(|id| self.attack_or_last_known(id)).and_then(|t| self.defender_for(t))
     }
 
     /// [`defending_player_for_source`](Self::defending_player_for_source),
@@ -7404,6 +7582,9 @@ impl GameState {
             R::Unattached => Some(card.attached_to.is_none() && card.attached_to_player.is_none()),
             R::AttachedToYou => Some(card.attached_to_player == Some(controller)),
             R::EnteredThisTurn => Some(card.entered_turn == Some(self.turn_number)),
+            R::EnteredSinceYourLastTurn => {
+                Some(card.entered_turn.is_some_and(|t| t > self.players[controller].last_turn_ended))
+            }
             R::ControlledSinceYourTurnBegan => Some(!card.summoning_sick),
             R::StartedTurnUntapped => Some(self.started_turn_untapped(card)),
             R::PaidGrantedOffspring => Some(card.paid_granted_offspring()),
@@ -7465,8 +7646,8 @@ impl GameState {
                         .enumerate()
                         .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == cid)),
             ),
-            R::InExile => Some(!on_bf && self.exile.iter().any(|c| c.id == cid)),
-            R::InCommandZone => Some(!on_bf && self.players.iter().any(|p| p.command.iter().any(|c| c.id == cid))),
+            R::InExile => Some(!on_bf && (self.exile.iter().any(|c| c.id == cid) || self.casting_hop == Some((cid, crate::game::HopFrom::Exile)))),
+            R::InCommandZone => Some(!on_bf && (self.players.iter().any(|p| p.command.iter().any(|c| c.id == cid)) || self.casting_hop == Some((cid, crate::game::HopFrom::CommandZone)))),
             R::OnTopOfLibrary => Some(!on_bf && self.is_library_top(cid)),
             R::OnBattlefield => Some(on_bf),
             // A card is never a player, whichever seat the arm asks about.
@@ -7519,6 +7700,13 @@ impl GameState {
         if let Some(c) = self.players.iter().find_map(|p| p.graveyard.iter().find(|c| c.id == cid)) {
             return Some(c);
         }
+        // CR 608.2h — a subject that left as its trigger waited; one in a graveyard is
+        // the card a dies trigger asks about ("if it's an instant card" — Cryptic Pursuit).
+        if self.resolving_lki_subject == Some(cid)
+            && let Some(c) = self.leaves_bf_lki.get(&cid)
+        {
+            return Some(c);
+        }
         if let Some(c) = self.exile.iter().find(|c| c.id == cid) {
             return Some(c);
         }
@@ -7536,20 +7724,21 @@ impl GameState {
         }
         // CR 608.2h — a token sacrificed as a cost has ceased to exist by the
         // time the ability resolves (Falkenrath Aristocrat's "if it was a Human").
-        self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid)
+        self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid).or_else(|| self.leaves_bf_lki.get(&cid))
     }
 
     /// The controller the controller leaves (`ControlledByYou` / `…Opponent` /
     /// `…Seat` / `…ActivePlayer`) read: a permanent's, a spell's caster, or —
     /// CR 603.10 — a permanent that just left the battlefield by its
     /// last-known controller (a death trigger's filter).
-    fn last_known_controller(&self, cid: CardId, hint: Option<&CardInstance>) -> Option<usize> {
+    pub(super) fn last_known_controller(&self, cid: CardId, hint: Option<&CardInstance>) -> Option<usize> {
         match self.bf_hint_or_find(cid, hint) {
             Some(c) => Some(c.controller),
             None => self
                 .stack_spell_caster(cid)
                 .or_else(|| self.died_card_snapshots.get(&cid).map(|c| c.controller))
-                .or_else(|| self.stack_ability_controller(cid)),
+                .or_else(|| self.stack_ability_controller(cid))
+                .or_else(|| self.leaves_bf_lki.get(&cid).map(|c| c.controller)),
         }
     }
 
@@ -7758,11 +7947,9 @@ impl GameState {
                     None => true,
                 }
             }
-            R::SharesCreatureTypeWithTargetSlot(slot) => self
-                .target_slots_scratch
-                .get(*slot as usize)
-                .and_then(|t| t.as_ref())
-                .is_none_or(|other| self.targets_share_creature_type(other, target)),
+            R::SharesCreatureTypeWithTargetSlot(slot) => {
+                self.targets_have_a_common_type(target, &self.target_slots_scratch, *slot)
+            }
             R::SharesNoCreatureTypeWithTargetSlot(slot) => self
                 .target_slots_scratch
                 .get(*slot as usize)
@@ -7801,6 +7988,7 @@ impl GameState {
                 }
             }
             R::IsObject(id) => *target == Target::Permanent(*id),
+            R::TargetChosenAtRandom => true,
             R::ControlledBySeat(q) => match target {
                 Target::Permanent(cid) => self.last_known_controller(*cid, hint) == Some(*q as usize),
                 Target::Player(p) => *p == *q as usize,
@@ -7932,6 +8120,12 @@ impl GameState {
                         })
                     }),
                 Target::Player(_) => false,
+            },
+            R::PlayerDamagedBySourceThisGame => match target {
+                Target::Player(p) => source
+                    .and_then(|s| self.battlefield_find(s))
+                    .is_some_and(|c| c.damaged_players_this_game.contains(p)),
+                Target::Permanent(_) => false,
             },
             R::PlayerDamagedBySourceThisTurn => match target {
                 Target::Player(p) => source.is_some_and(|s| {
@@ -8295,11 +8489,11 @@ impl GameState {
                             || self.block_map.get(&s).is_some_and(|atk| atk.contains(&card.id))
                     }),
                     R::BlockingHostOfSource => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_or_last_known(s))
                         .and_then(|s| s.attached_to)
                         .is_some_and(|host| self.block_map.get(&card.id).is_some_and(|atk| atk.contains(&host))),
                     R::BlockingOrBlockedByHostOfSource => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_or_last_known(s))
                         .and_then(|s| s.attached_to)
                         .is_some_and(|host| {
                             self.block_map.get(&card.id).is_some_and(|atk| atk.contains(&host))
@@ -8575,6 +8769,9 @@ impl GameState {
                     R::AttackedThisTurn => card.attacked_this_turn,
                     R::AttackedYouThisTurn => 1u16.checked_shl(controller as u32).is_some_and(|b| card.attacked_players & b != 0),
                     R::BlockedThisTurn => card.blocked_this_turn,
+                    &R::InCombatSinceYourLastUpkeep { attacked, blocked, was_blocked } => {
+                        self.in_combat_since_last_upkeep(card, controller, (attacked, blocked, was_blocked))
+                    }
                     R::WasBlockedThisTurn => {
                         self.blocks_declared_this_turn.iter().any(|(_, a)| *a == card.id)
                     }
@@ -8588,9 +8785,25 @@ impl GameState {
                     }
                     // CR 603.4 — entered this turn (stamped on every ETB).
                     R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+                    R::EnteredSinceYourLastTurn => {
+                        card.entered_turn.is_some_and(|t| t > self.players[controller].last_turn_ended)
+                    }
                     R::ControlledSinceYourTurnBegan => !card.summoning_sick,
                     R::StartedTurnUntapped => self.started_turn_untapped(card),
                     R::PaidGrantedOffspring => card.paid_granted_offspring(),
+                    R::HasSticker(kinds) => card.has_sticker_of(*kinds),
+                    R::PowerOrToughnessOfSource => source.and_then(|s| self.battlefield_find(s)).is_some_and(|src| {
+                        self.computed_is_creature(card)
+                            && (self.effective_power(card) == self.effective_power(src)
+                                || self.effective_toughness(card) == self.effective_toughness(src))
+                    }),
+                    R::CreatureTypesAtLeast(n) => {
+                        self.permanent_is_changeling(card)
+                            || self.computed_permanent(card.id).map_or_else(
+                                || card.definition.subtypes.creature_types.len(),
+                                |c| c.subtypes().creature_types.len(),
+                            ) >= *n as usize
+                    }
                     R::EnteredFromGraveyardThisTurn => {
                         self.entered_from_graveyard_this_turn.contains(cid)
                     }
@@ -8823,6 +9036,10 @@ impl GameState {
                     R::CrewedSourceThisTurn => source.is_some_and(|s| {
                         self.battlefield_find(s).is_some_and(|m| m.crewed_by.contains(cid))
                     }),
+                    R::SecondSpellCastThisTurn => {
+                        self.players.iter().any(|p| p.cast_turns_second_spell == Some(*cid))
+                            && self.stack.iter().any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == *cid))
+                    }
                     R::SpellNoManaSpent => self.stack.iter().any(|si| matches!(
                         si,
                         StackItem::Spell { card: c, mana_spent, .. } if c.id == card.id && *mana_spent == 0
@@ -8978,6 +9195,25 @@ impl GameState {
                         }
                     }
                     R::Multicolored => color_set().len() >= 2,
+                    R::ColorCount(n) => color_set().len() == u32::from(*n),
+                    R::IsTransformed => card.transformed,
+                    R::HasLevelUp => !card.definition.level_bands.is_empty(),
+                    R::PowerAtLeastYourLife => {
+                        self.computed_is_creature(card) && self.effective_power(card) >= self.effective_life(controller)
+                    }
+                    R::ToughnessLessThanSourcePower => source
+                        .and_then(|s| self.battlefield_find(s))
+                        .is_some_and(|s| self.effective_toughness(card) < self.effective_power(s)),
+                    R::SharesLandTypeWithLandYouControl => self.shares_land_type_with_yours(card, controller),
+                    R::SameNameAsSpellCastThisTurn => self.name_cast_this_turn(card),
+                    R::HasGreatestManaValueAmong(inner) => {
+                        let mv = card.definition.cost.cmc();
+                        self.evaluate_requirement_static_hinted(inner, target, controller, source, hint)
+                            && !self.battlefield.iter().any(|o| {
+                                o.definition.cost.cmc() > mv
+                                    && self.evaluate_requirement_static_on(inner, o, controller, source)
+                            })
+                    }
                     R::SharesMostCommonColor => {
                         let top = self.most_common_permanent_colors();
                         card.definition.printed_colors().iter().any(|k| top.contains(k))
@@ -8986,10 +9222,16 @@ impl GameState {
                         card.definition.cost.cmc() == self.chosen_number_this_resolution
                     }
                     R::ManaValueEqualsOneAmong(f) => {
-                        self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, false)
+                        let mv = card.definition.cost.cmc();
+                        self.mana_value_matches_one_among(f, controller, source, |o| mv == o)
+                    }
+                    R::ManaValueOneAboveOneAmong(f) => {
+                        let mv = card.definition.cost.cmc();
+                        self.mana_value_matches_one_among(f, controller, source, |o| mv == o + 1)
                     }
                     R::ManaValueLessThanOneAmong(f) => {
-                        self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, true)
+                        let mv = card.definition.cost.cmc();
+                        self.mana_value_matches_one_among(f, controller, source, |o| mv < o)
                     }
                     R::HasNonManaActivatedAbility => card
                         .definition
@@ -9052,7 +9294,7 @@ impl GameState {
                         .and_then(|t| t.as_ref())
                         .is_none_or(|o| *o != Target::Permanent(*cid)),
                     R::NotSourcesChosenPermanent => source
-                        .and_then(|s| self.battlefield_find(s))
+                        .and_then(|s| self.source_choices(s))
                         .and_then(|s| s.chosen_permanent)
                         .is_none_or(|chosen| *cid != chosen),
                     R::IsSource => source == Some(*cid),
@@ -9109,8 +9351,8 @@ impl GameState {
                         .iter()
                         .enumerate()
                         .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == *cid)),
-                    R::InExile => self.exile.iter().any(|c| c.id == *cid),
-                    R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == *cid)),
+                    R::InExile => self.exile.iter().any(|c| c.id == *cid) || self.casting_hop == Some((*cid, crate::game::HopFrom::Exile)),
+                    R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == *cid)) || self.casting_hop == Some((*cid, crate::game::HopFrom::CommandZone)),
                     R::OnTopOfLibrary => self.is_library_top(*cid),
                     R::OnBattlefield => self.battlefield_find(*cid).is_some(),
                     // Either link, as `SameNameAsExiledWithSource` below: an
@@ -9261,6 +9503,9 @@ impl GameState {
                             .count() as u32;
                         card.definition.cost.cmc() <= count
                     }
+                    R::ControllerGraveyardAtLeast(n) => {
+                        self.players[card.controller].graveyard_card_count() as u32 >= *n
+                    }
                     R::ManaValueAtMostControllerGraveyard => {
                         let count = self.players[card.controller].graveyard_card_count() as u32;
                         card.definition.cost.cmc() <= count
@@ -9353,7 +9598,7 @@ impl GameState {
                         })
                     }
                     R::IsSourceChosenCardType => source
-                        .and_then(|sid| self.battlefield_find(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|s| s.chosen_card_type.clone())
                         .is_some_and(|t| card.definition.card_types.contains(&t)),
                     R::SameNameAsTarget | R::SharesCardTypeWithTarget => false,
@@ -9385,7 +9630,7 @@ impl GameState {
                         card.definition.printed_colors().iter().any(|c| theirs.contains(c))
                     }
                     R::IsSourceChosenCreatureType => source
-                        .and_then(|sid| self.find_card_anywhere(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|s| s.chosen_creature_type)
                         .or(self.chosen_creature_type_scratch)
                         .or_else(|| self.departed_source_chosen_type(source))
@@ -9411,12 +9656,12 @@ impl GameState {
                     }),
                     // Story Circle — "a source of the chosen colour".
                     R::HasChosenColorOfSource => source
-                        .and_then(|sid| self.find_card_anywhere(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|src| src.chosen_color)
                         .is_some_and(|color| card.definition.printed_colors().contains(&color)),
                     // Roots of Life — "a land of the chosen type".
                     R::HasChosenLandTypeOfSource => source
-                        .and_then(|sid| self.find_card_anywhere(sid))
+                        .and_then(|sid| self.source_choices(sid))
                         .and_then(|src| src.chosen_land_type)
                         .is_some_and(|lt| card.definition.subtypes.land_types.contains(&lt)),
                     // Mourner's Shield — "shares a color with the exiled card".
@@ -9778,8 +10023,17 @@ impl GameState {
             // CR 603.4 — entered this turn (hidden-zone cards are never
             // stamped, so this is false off the battlefield).
             R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+            R::EnteredSinceYourLastTurn => {
+                card.entered_turn.is_some_and(|t| t > self.players[controller].last_turn_ended)
+            }
             R::ControlledSinceYourTurnBegan => !card.summoning_sick,
             R::StartedTurnUntapped => self.started_turn_untapped(card),
+            R::HasSticker(kinds) => card.has_sticker_of(*kinds),
+            R::PowerOrToughnessOfSource => false,
+            R::CreatureTypesAtLeast(n) => {
+                card.has_keyword(&crate::card::Keyword::Changeling)
+                    || card.definition.subtypes.creature_types.len() >= *n as usize
+            }
             R::PaidGrantedOffspring => card.paid_granted_offspring(),
             R::EnteredFromGraveyardThisTurn => {
                 self.entered_from_graveyard_this_turn.contains(&card.id)
@@ -10069,6 +10323,15 @@ impl GameState {
                         }
                     }
             R::Multicolored => card.definition.printed_color_set().len() >= 2,
+            R::ColorCount(n) => card.definition.printed_color_set().len() == u32::from(*n),
+            R::IsTransformed => card.transformed,
+            R::HasLevelUp => !card.definition.level_bands.is_empty(),
+            R::PowerAtLeastYourLife => {
+                self.computed_is_creature(card) && self.pt_here(card, true) >= self.effective_life(controller)
+            }
+            R::ToughnessLessThanSourcePower | R::HasGreatestManaValueAmong(_) => false,
+            R::SharesLandTypeWithLandYouControl => self.shares_land_type_with_yours(card, controller),
+            R::SameNameAsSpellCastThisTurn => self.name_cast_this_turn(card),
             R::SharesMostCommonColor => {
                 let top = self.most_common_permanent_colors();
                 card.definition.printed_colors().iter().any(|k| top.contains(k))
@@ -10077,10 +10340,16 @@ impl GameState {
                 card.definition.cost.cmc() == self.chosen_number_this_resolution
             }
             R::ManaValueEqualsOneAmong(f) => {
-                self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, false)
+                let mv = card.definition.cost.cmc();
+                self.mana_value_matches_one_among(f, controller, None, |o| mv == o)
+            }
+            R::ManaValueOneAboveOneAmong(f) => {
+                let mv = card.definition.cost.cmc();
+                self.mana_value_matches_one_among(f, controller, None, |o| mv == o + 1)
             }
             R::ManaValueLessThanOneAmong(f) => {
-                self.mana_value_matches_one_among(card.definition.cost.cmc(), f, controller, true)
+                let mv = card.definition.cost.cmc();
+                self.mana_value_matches_one_among(f, controller, None, |o| mv < o)
             }
             R::HasNonManaActivatedAbility => card
                 .definition
@@ -10150,8 +10419,8 @@ impl GameState {
                 .iter()
                 .enumerate()
                 .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == card.id)),
-            R::InExile => self.exile.iter().any(|c| c.id == card.id),
-            R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == card.id)),
+            R::InExile => self.exile.iter().any(|c| c.id == card.id) || self.casting_hop == Some((card.id, crate::game::HopFrom::Exile)),
+            R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == card.id)) || self.casting_hop == Some((card.id, crate::game::HopFrom::CommandZone)),
             R::OnTopOfLibrary => self.is_library_top(card.id),
             // This path evaluates a loose `CardInstance` (a library search
             // hit, a revealed card); nothing it is handed is on the
@@ -10210,6 +10479,9 @@ impl GameState {
                     .count() as u32;
                 card.definition.cost.cmc() <= count
             }
+            R::ControllerGraveyardAtLeast(n) => {
+                self.players[card.controller].graveyard_card_count() as u32 >= *n
+            }
             R::ManaValueAtMostControllerGraveyard => {
                 let count = self.players[card.controller].graveyard_card_count() as u32;
                 card.definition.cost.cmc() <= count
@@ -10243,6 +10515,9 @@ impl GameState {
             // permanent must be attached to *this* source) happens in the
             // sac-cost path, which knows the source id.
             R::AttachedToSource => card.attached_to.is_some(),
+            R::AttachedToLand => {
+                card.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| self.is_land_now(h))
+            }
             R::AttachedToCreature => card
                 .attached_to
                 .and_then(|h| self.battlefield_find(h))
@@ -10282,6 +10557,10 @@ impl GameState {
             R::AttackedThisTurn => card.attacked_this_turn,
             R::AttackedYouThisTurn => 1u16.checked_shl(controller as u32).is_some_and(|b| card.attacked_players & b != 0),
             R::BlockedThisTurn => card.blocked_this_turn,
+            &R::InCombatSinceYourLastUpkeep { attacked, blocked, was_blocked } => {
+                self.in_combat_since_last_upkeep(card, controller, (attacked, blocked, was_blocked))
+            }
+            R::TargetChosenAtRandom => true,
             R::WasBlockedThisTurn => {
                 self.blocks_declared_this_turn.iter().any(|(_, a)| *a == card.id)
             }
@@ -10340,7 +10619,7 @@ impl GameState {
             // (Thijarian Witness) reads the declared combat, departed included.
             R::IsAttackingAlone => {
                 self.attacking.len() + self.left_while_attacking.len() == 1
-                    && self.left_while_attacking.contains(&card.id)
+                    && self.left_while_attacking.iter().any(|a| a.attacker == card.id)
             }
             R::IsBlockingAlone => {
                 self.block_map.len() + self.left_while_blocking.len() == 1
@@ -10376,6 +10655,7 @@ impl GameState {
             | R::BlockedBySourceThisTurn
             | R::BlockedBySourceNowOrAsItLeft
             | R::BlockedSourceThisTurn
+            | R::PlayerDamagedBySourceThisGame | R::SecondSpellCastThisTurn
             | R::PlayerDamagedBySourceThisTurn | R::ControllerCombatDamagedBySourceThisTurn
             | R::SaddledSourceThisTurn
             | R::CrewedSourceThisTurn => false,

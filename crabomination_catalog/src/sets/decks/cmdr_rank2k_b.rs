@@ -289,6 +289,7 @@ pub fn lake_of_the_dead() -> CardDefinition {
             crate::sets::tap_add(Color::Black),
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((swamp(), 1)),
                 effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colors(vec![Color::Black; 4]) },
                 ..Default::default()

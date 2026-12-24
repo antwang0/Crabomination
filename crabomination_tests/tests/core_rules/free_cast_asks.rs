@@ -8,6 +8,7 @@ use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, PlayerRef, Selector, Value};
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::*;
+use crabomination::mana::Color;
 
 /// Three seats, seat 0 at a UI and about to act.
 fn table() -> GameState {
@@ -333,5 +334,236 @@ fn cr_702_172a_a_free_spree_cast_pays_for_its_modes() {
             let paid = 2 * (usize::from(bear_dies) + usize::from(ring_dies));
             assert_eq!(g.battlefield.iter().filter(|c| c.controller == 0 && c.tapped).count(), paid, "{at}");
         }
+    }
+}
+
+// ── CR 601.2 / 118.8 — a cast from exile is a whole cast ─────────────────────
+
+fn bot_table() -> GameState {
+    let mut g = table();
+    g.players[0].wants_ui = false;
+    g
+}
+
+/// `def` in exile with permission for seat 0 to cast it: for its own cost,
+/// for that much mana of any type, or without paying its mana cost.
+fn exiled_with_permission(g: &mut GameState, def: CardDefinition, pay: bool, any: bool) -> CardId {
+    use crabomination::card::MayPlayDuration;
+    use crabomination::effect::{Selector, ZoneDest};
+    let id = g.add_card_to_hand(0, def);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let what = || Selector::ExactObjects(vec![id]);
+    g.resolve_effect(&Effect::Move { what: what(), to: ZoneDest::Exile }, &ctx).unwrap();
+    let may = Effect::GrantMayPlay {
+        what: what(),
+        duration: MayPlayDuration::EndOfThisTurn,
+        to_owner: false,
+        exile_after: false,
+        pay_own_cost: pay,
+        any_color: any,
+    };
+    g.resolve_effect(&may, &ctx).unwrap();
+    id
+}
+
+/// CR 601.2b / 601.2h / 118.9d — additional costs are owed by a spell cast from
+/// exile whatever stands in for its mana cost: Fling was free of its sacrifice.
+/// One that can't pay them isn't cast, and stays castable.
+#[test]
+fn cr_118_9d_a_cast_from_exile_owes_its_additional_costs() {
+    for (pay, any) in [(true, false), (true, true), (false, false)] {
+        for fodder in [true, false] {
+            let mut g = bot_table();
+            let bear = fodder.then(|| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+            let fling = exiled_with_permission(&mut g, catalog::fling(), pay, any);
+            g.players[0].mana_pool.add(Color::Red, 2);
+            let life = g.players[1].life;
+            let cast = GameAction::CastFromZoneWithoutPaying {
+                card_id: fling,
+                target: Some(Target::Player(1)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            };
+            let r = g.perform_action(cast.clone());
+            assert_eq!(r.is_ok(), fodder, "{pay} {any}: {r:?}");
+            let left = if fodder && pay { 0 } else { 2 };
+            assert_eq!(g.players[0].mana_pool.total(), left, "{pay} {any}");
+            if let Some(bear) = bear {
+                assert!(g.battlefield_find(bear).is_none(), "sacrificed");
+                while !g.stack.is_empty() {
+                    g.perform_action(GameAction::PassPriority).unwrap();
+                }
+                assert_eq!(g.players[1].life, life - 2);
+            } else {
+                g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                g.perform_action(cast).expect("the permission is still there");
+            }
+        }
+    }
+}
+
+/// CR 107.3a / 107.3b — {X} is paid from exile as from the hand, and is 0 when
+/// the mana cost isn't paid. CR 702.114a — converge counts the colors spent.
+#[test]
+fn cr_107_3_x_and_colors_spent_on_a_cast_from_exile() {
+    // (paid, mana left of ten): X = 3 and {G}{U}, or nothing — a 0/0 then.
+    for (pay, left) in [(true, 5), (false, 10)] {
+        let mut g = bot_table();
+        let elf = exiled_with_permission(&mut g, catalog::skyrider_elf(), pay, false);
+        for c in Color::ALL {
+            g.players[0].mana_pool.add(c, 2);
+        }
+        g.perform_action(GameAction::CastFromZoneWithoutPaying {
+            card_id: elf,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: Some(3),
+        })
+        .expect("cast");
+        assert_eq!(g.players[0].mana_pool.total(), left, "{pay}");
+        while !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert_eq!(g.battlefield_find(elf).is_some_and(|c| c.power() >= 3), pay, "colors spent");
+    }
+}
+
+/// CR 702.33a — a kicker may be paid on a spell cast from exile.
+#[test]
+fn cr_702_33a_a_card_cast_from_exile_can_be_kicked() {
+    let mut g = bot_table();
+    let titan = exiled_with_permission(&mut g, catalog::kavu_titan(), true, false);
+    g.players[0].mana_pool.add(Color::Green, 5);
+    g.perform_action(GameAction::CastSpellKicked {
+        card_id: titan,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("kicked");
+    while !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert_eq!(g.battlefield_find(titan).unwrap().power(), 5);
+    assert!(g.exile.iter().all(|c| c.id != titan));
+}
+
+/// CR 903.8 / 118.8 — a commander cast from the command zone owes its printed
+/// additional cost and gets what it buys (Dargo's {2} less per sacrifice), and
+/// the colors spent on it are counted. It hops through the hand cast pipeline.
+#[test]
+fn cr_903_8_a_commander_pays_its_additional_cost_from_the_command_zone() {
+    let mut g = table();
+    g.players[0].wants_ui = false;
+    let dargo = g.seat_commanders(0, vec![catalog::dargo_the_shipwrecker()])[0];
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Red, 5);
+    let cast = |x| GameAction::CastFromCommandZone {
+        card_id: dargo,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: Some(x),
+        alternative: false,
+        pitch_card: None,
+    };
+    g.perform_action(cast(0)).expect_err("{6}{R} with five mana");
+    assert!(g.players[0].command.iter().any(|c| c.id == dargo), "a refused cast leaves it there");
+    g.perform_action(cast(1)).expect("{4}{R} for one sacrifice");
+    assert!(g.battlefield_find(bear).is_none(), "sacrificed as a cost");
+    assert_eq!(g.commander_cast_count.get(&dargo), Some(&1));
+    drain_stack(&mut g);
+    let c = g.battlefield_find(dargo).expect("resolved");
+    assert!(c.cast_mana_spent_by_color.contains(&(Color::Red, 5)), "five red spent");
+}
+
+/// CR 107.3a / 903.8 — a seat that pays by hand names X for a commander, up to
+/// what the tax leaves.
+#[test]
+fn cr_903_8_the_x_of_a_taxed_commander_is_asked_net_of_the_tax() {
+    let mut g = table();
+    g.players[0].manual_mana = true;
+    let grenzo = g.seat_commanders(0, vec![catalog::grenzo_dungeon_warden()])[0];
+    g.commander_cast_count.insert(grenzo, 1);
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add(Color::Red, 6);
+    g.perform_action(GameAction::CastFromCommandZone {
+        card_id: grenzo,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+        alternative: false,
+        pitch_card: None,
+    })
+    .expect("asks for X");
+    let max = match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(crabomination::decision::Decision::ChooseAmount { max, .. }) => *max,
+        other => panic!("X expected: {other:?}"),
+    };
+    assert_eq!(max, 3, "seven mana, two pips and a tax of two");
+    g.submit_decision(DecisionAnswer::Amount(max)).expect("payable");
+    while g.pending_decision.is_some() {
+        g.submit_decision(yes()).expect("spend the float");
+    }
+    drain_stack(&mut g);
+    assert_eq!(g.computed_permanent(grenzo).expect("resolved").power, 3 + 2);
+}
+
+/// CR 107.3a / 601.2f — a source that makes no mana (Gyre Sage, no counters)
+/// is none: X stops at what the lands pay, and the offer is honoured.
+#[test]
+fn cr_107_3a_a_source_that_makes_nothing_raises_no_x() {
+    let mut g = table();
+    g.players[0].manual_mana = true;
+    let dyadrine = g.seat_commanders(0, vec![catalog::dyadrine_synthesis_amalgam()])[0];
+    for def in [catalog::forest(), catalog::forest(), catalog::plains(), catalog::gyre_sage()] {
+        let id = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(id);
+    }
+    g.perform_action(GameAction::CastFromCommandZone {
+        card_id: dyadrine,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+        alternative: false,
+        pitch_card: None,
+    })
+    .expect("asks for X");
+    let max = match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(crabomination::decision::Decision::ChooseAmount { max, .. }) => *max,
+        other => panic!("X expected: {other:?}"),
+    };
+    assert_eq!(max, 1, "three lands, two pips");
+}
+
+/// CR 601.2c / 107.3a — of "X target creatures" the ones a hand-paying seat
+/// names are X: it was asked for one, and any but their number refused.
+#[test]
+fn cr_107_3a_the_targets_named_are_the_x_of_x_target_creatures() {
+    let mut g = table();
+    g.players[0].manual_mana = true;
+    let arch = g.add_card_to_battlefield(0, catalog::runed_arch());
+    g.clear_sickness(arch);
+    let bears = [(); 2].map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: arch,
+        ability_index: 0,
+        target: Some(Target::Permanent(bears[0])),
+        additional_targets: vec![Target::Permanent(bears[1])],
+        x_value: None,
+        mode: None,
+    })
+    .expect("X is two");
+    assert!(g.pending_decision.is_none(), "nothing left to ask");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.total(), 0, "two paid");
+    for b in bears {
+        assert!(g.computed_permanent(b).unwrap().keywords().contains(&crabomination::card::Keyword::Unblockable));
     }
 }

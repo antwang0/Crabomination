@@ -227,6 +227,7 @@ pub fn defender_en_vec() -> CardDefinition {
 pub fn fanatical_devotion() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Regenerate { what: target_filtered(R::Creature) },
             ..Default::default()

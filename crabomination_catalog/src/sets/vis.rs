@@ -251,6 +251,7 @@ pub fn army_ants() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Destroy { what: target_filtered(R::Land) },
             ..Default::default()
@@ -473,20 +474,19 @@ pub fn lichenthrope() -> CardDefinition {
 
 /// Dark Privilege — {1}{B} Aura. +1/+1 and a creature-fuelled regenerator.
 pub fn dark_privilege() -> CardDefinition {
-    aura(
-        "Dark Privilege",
-        cost(&[generic(1), b()]),
-        EquipBonus {
-            power: 1,
-            toughness: 1,
-            activated_abilities: vec![ActivatedAbility {
-                sac_other_filter: Some((R::Creature, 1)),
-                effect: Effect::Regenerate { what: Selector::This },
-                ..Default::default()
-            }],
+    CardDefinition {
+        activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
+            sac_other_filter: Some((R::Creature, 1)),
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
-        },
-    )
+        }],
+        ..aura(
+            "Dark Privilege",
+            cost(&[generic(1), b()]),
+            EquipBonus { power: 1, toughness: 1, ..Default::default() },
+        )
+    }
 }
 
 /// Sun Clasp — {1}{W} Aura. +1/+3 with an escape hatch.
@@ -739,7 +739,7 @@ pub fn kaerveks_spite() -> CardDefinition {
     CardDefinition {
         additional_cast_cost: vec![
             AdditionalCastCost::SacrificeAll { filter: R::Permanent },
-            AdditionalCastCost::Discard { count: 7, filter: None },
+            AdditionalCastCost::DiscardHand,
         ],
         ..instant(
             "Kaervek's Spite",
@@ -1767,8 +1767,8 @@ pub fn brood_of_cockroaches() -> CardDefinition {
     }
 }
 
-/// Vampirism — {1}{B} Aura. The host grows per other creature you control while
-/// the rest of your team shrinks. (The delayed ETB draw is dropped.)
+/// Vampirism — {1}{B} Aura. The host grows per other creature you control while the rest of
+/// your team shrinks.
 pub fn vampirism() -> CardDefinition {
     CardDefinition {
         // "When this Aura enters, draw a card at the beginning of the next

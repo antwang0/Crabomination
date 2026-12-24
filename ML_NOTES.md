@@ -10569,7 +10569,19 @@ is now M s43 (`nets_x6_M_s43/best.safetensors`; the r81 net is in git and at
 (M is 3–4 points behind it on FRA). The rest of the queue (X6, X4) stays
 pinned to the r81 net it was registered against.
 
-**X6 (generation 6, raw vs sharpened target) and X4 (anchor margin): running.**
+**X6 (generation 6, raw vs sharpened target) and X4 (anchor margin): done 2026-11-27, all FAIL** (recorded 2026-12-23 from
+`.ladder/x6/summary.txt`; 1,440 games a cell, base blunders 69.0).
+
+| Arm | SOS g211 / g307 | FRA g211 / g307 | Blunders | Verdict |
+|---|---|---|---|---|
+| X6 raw target (Q) | 47.9 / stopped | 49.4 / stopped | 67.0 | FAIL |
+| X6 sharpened target (S) | 48.1 / stopped | 50.5 / stopped | 68.0 | FAIL |
+| X4 `-anm5` vs `-anm10` | 50.8 / 52.2 | **54.7 / 53.3** | 66.0 | FAIL on the blunder clause alone |
+| X4 `-anm0` vs `-anm10` | 50.8 / 50.1 | **53.3 / 53.6** | 63.9 | FAIL (SOS 50.45 < 50.5, blunders) |
+
+`-anm5` newly fails `no_attack_into_deathtouch`, `no_chump_at_high_life` and `sos_no_attack_into_deathtouch`. The FRA gain
+was on the old leaf (`fra-champion`) and an older pilot, so it is a lead, not a number for today's client. The 600-game read
+(`corpora/fra-sealed-2026-12-22/findings`) points at the same margin.
 
 ### Bot fixes for TODO's "FRA ratings the bots distort"
 
@@ -11965,7 +11977,236 @@ x58's gate binary.
 - **Late-AUC proxy, prospective pair 3 of ~6: right.** SH2 0.9743 < EV9 0.9771 called pooled < 50 before the gate. Plain
   AUC (0.8364 < 0.8514) called it too. 3 of 3 for both, every one within noise of 50, so it is still weak evidence.
 
-## x63: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot, gate RUNNING (2026-12-23)
+## x62: rollouts fill a cast's leftover target slot as the bot does at the table: NO LOSS, on for the client and the lobby (2026-12-23)
+
+No training. `-xs` (`MctsConfig::rollout_extra_slots`): a rollout asked for a cast's further target slot answers with the
+seat's own policy, not `AutoDecider`'s first legal target, which put the second counter of Predictive Preparations on the
+opponent's creature whenever the caster had one. A correctness fix, so the question was no loss. Pre-registered in
+`.ladder/x62/run.sh`: the client pilot (`P-fp-ea+evid`, EV9) with `-xs` vs without, FRA sealed 120 x 12 paired, the two deck
+seeds of 6601-6640 with the most decks (7 of 12) holding a card that leaves such a slot open.
+
+- **Gate: 49.5 [48.3, 50.7] (6602), 49.8 [48.5, 51.1] (6603), pooled 49.65 +- 0.90 -> KEEP** (bar: pooled >= 49.5, no cell <
+  48.5). 82 A-sweeps to 92 B-sweeps over 1,440 pairs. The margin is 0.15, and the interval [48.75, 50.55] excludes neither a
+  small gain nor a loss of about one point, on decks picked to show the effect. No win is claimed.
+- **Adopted** as `MctsConfig::with_extra_slots` for the client's and the lobby's search; a test pins the builder to the gated
+  profile. The client pilot is now `P-fp-ea-xs+evid`. The committed corpus was played without it.
+- **The doubled-target rules bug (findings/10-rules.md, CR 115.3) was in both arms.** It cannot reach this answer: the prompt
+  leaves out what is already chosen, and a doubled flashback names both targets up front, so it never asks. Fixing the bug
+  removes the doubled arms, so the leftover slot will come up more often: re-read those positions then.
+- Not run: the blunder set (not in the rule). It belongs in the next bot gate.
+
+## x63 gate: the sixteen play fixes and playing on in lost positions: STRONGER, on for the client and the lobby (2026-12-23)
+
+No training. `-pf` turns on all sixteen fixes of `server/bot/play_fixes.rs`, each written against a mistake counted in
+`corpora/fra-sealed-2026-12-22/findings`; `-wl` counts the sooner-win preference for wins only, so a lost position is played on
+(FRA only). Pre-registered in `.ladder/x63/run.sh`: `P-fp-ea-xs-pf-wl+evid` vs `P-fp-ea-xs+evid`, EV9 leaf, FRA sealed 120 x 12
+paired on fresh seeds; on SOS sealed (champion net) `-pf` alone, since the lobby's Modern / SOS / Cube duels play the fixes too.
+
+| cell | A win % | sweeps A : B | pairs |
+|---|---|---|---|
+| FRA 6701 | **54.4** [52.1, 56.6] | 109 : 60 | 559 (stopped at 50.0 cleared) |
+| FRA 6702 | **52.6** [50.6, 54.5] | 119 : 82 | 720 |
+| SOS 6703 (`-pf`) | **54.4** [52.0, 56.8] | 48 : 19 | stopped early |
+
+- **FRA pooled 53.50 -> KEEP** (bar: pooled >= 49.5, no cell < 48.5). Two of the three cells stopped as soon as their interval
+  cleared 50, which flatters the size of a gain, not its sign; the full-length cell says +2.6.
+- **Blunders 93.8 / 98 against 90.4** (5 reps; plain 65.2 vs 62.2 of 69, SOS 16.6 vs 16.2 of 17, FRA 12 of 12 both): the clause holds.
+- **The corpus's own worst positions: 77.7 / 92 against 19.7** (3 reps). The fixes were written against them, so this says the
+  fixes fire, not how much they are worth.
+- **Adopted** as `MctsConfig::with_play_fixes` (client and lobby duels) and `with_wins_only_discount` (the client's FRA games);
+  a test pins both to the gated profiles. The client's FRA pilot is now `P-fp-ea-xs-pf-wl+evid`, elsewhere `P-fp-ea-xs-pf+evid`.
+- **Not separated:** which of the sixteen pay, and what `-wl` adds. The bundle passed, so the bits were not split.
+- **Limits.** Pods were not in it (they play the rule bot, without the fixes). Cube was not gated: it follows the SOS cell. The
+  gate binary predates "one attack a step" (CR 508.1); both arms played the same rules. Seconds a decision were not measured.
+
+## x64: the search overrules the rule bot at 0.05, not 0.10, with exceptions for November's blunders: STRONGER, on (2026-12-23)
+
+No training. The search keeps the rule bot's move unless its own beats it by a margin. The FRA corpus's top lead was that 0.10
+is too much: right moves worth less than that were found and then dropped. In November 0.05 alone read about +4 on FRA and
+failed the blunder clause. `-anm5-ar` is 0.05 plus three exceptions (`play_fixes::overrule_needs_more`,
+`MctsConfig::menu_anchor_rules`): a pick that wins every rollout is taken; when the rule bot's move loses nearly every one,
+anything clearly better is; an attack into a deathtouch blocker, or a chump block at a safe life total, still needs 0.10.
+Pre-registered in `.ladder/x64/run.sh`, on top of what x63 kept: `P-fp-ea-xs-pf-wl-anm5-ar+evid` vs `P-fp-ea-xs-pf-wl+evid`,
+EV9, FRA sealed 120 x 12 paired, fresh seeds; SOS sealed the same without `-wl`.
+
+| cell | A win % | sweeps A : B | pairs |
+|---|---|---|---|
+| FRA 6711 | **52.5** [51.0, 54.0] | 80 : 44 | 719 |
+| FRA 6712 | **51.6** [50.0, 53.2] | 81 : 58 | 720 |
+| SOS 6713 | **52.4** [51.0, 53.7] | 67 : 33 | 720 |
+
+- **FRA pooled 52.05 +- 1.10 -> KEEP** (bar: pooled >= 49.5, no cell < 48.5). All three cells ran to the end.
+- **Blunders 93.4 / 98 with and without** (5 reps; plain 65.2 of 69, SOS 16.2 of 17, FRA 12 of 12 in both arms): the clause
+  November's version failed holds. The equal totals are a coincidence, not a dead flag: the SOS items differ
+  (`real_counter_112` 2 / 5 against 1 / 5, `real_removal_23` 4 / 5 against 5 / 5).
+- The corpus's worst positions: 81.3 / 92 against 77.0 (3 reps; reported, not a clause).
+- **Adopted** as `MctsConfig::with_small_margin` for the client's and the lobby's search, pinned by the profile test. The
+  client's FRA pilot is now `P-fp-ea-xs-pf-wl-anm5-ar+evid`, elsewhere `P-fp-ea-xs-pf-anm5-ar+evid`.
+- Not separated: the margin and the three exceptions. Cube was not gated.
+
+## x65: the same 200 decks again with the fixed bot: most counted mistakes gone, two leaks found (2026-12-23)
+
+Not a strength measurement. The decks and 600 pairings of `corpora/fra-sealed-2026-12-22` (seed 6100), played by the client's FRA
+pilot as x63 / x64 left it, on x63's gate binary; `scripts/corpus.py mistakes` on both sets. The games differ, so rates are
+compared, not places. Rule written before the run (`.ladder/x65/run.sh`): a fix works if its rate halves or better; a rise of a
+fifth or more is a finding.
+
+| mistake | before | after | |
+|---|---|---|---|
+| loyalty ability with a meaningless X | 2144 / 3204 (66.9 %) | 0 / 3130 | works |
+| helpful effect on an opposing creature | 22 / 255 (8.6 %) | 0 / 264 | works |
+| needed land binned by surveil | 81 / 82 (98.8 %) | 4 / 72 (5.6 %) | works |
+| haste not taken (Puppetbeast) | 8 / 8 | 0 / 9 | works |
+| basic land held, none played | 216 / 8736 (2.5 %) | 0 / 8942 | works |
+| Academic Ascent after combat damage | 11 / 240 (4.6 %) | 0 / 226 | works |
+| boost spell in the first main phase | 134 / 212 (63.2 %) | 21 / 180 (11.7 %) | works |
+| blocks declared under a spell | 68 / 6603 (1.0 %) | 13 / 6791 (0.2 %) | works, mostly the rules change (item 13) |
+| big creature attacks into small deathtouch | 72 / 157 (45.9 %) | 66 / 235 (28.1 %) | not halved |
+| boost ability bought after combat | 79 / 362 (21.8 %) | 43 / 317 (13.6 %) | not halved |
+| flash creature in the own main phase | 23 / 28 (82.1 %) | 20 / 40 (50.0 %) | not halved, few |
+| loser dies with a payable card | 186 / 598 (31.1 %) | 131 / 590 (22.2 %) | not halved |
+| turn with mana and a card unused | 266 / 9534 (2.8 %) | 270 / 9970 (2.7 %) | **unchanged** |
+| boost spell on the own turn after combat (counted since) | 8 / 212 (3.8 %) | 33 / 180 (18.3 %) | **rose** |
+
+What is left, read case by case:
+- **Undulating Witness is the whole rest of the after-combat boost abilities** (43 of 43; Pegasus 17 -> 0, Sentry 22 -> 0), and none
+  of its 119 activations came during blocks. Its boost is +1/-1, and `play_fixes::boost_leaves` asks
+  `prefers_friendly_target`, which calls a negative toughness a debuff, so the rule never sees it.
+- **Boost spells held past blocks get cast after combat instead.** 20 are Charge the Sanctum for its +1/+1 counter. 13 are
+  Tethermage's Advantage, 10 of them on an **untapped** creature: "untap it" counts as something that lasts
+  (`benign_trick_rider`) whether or not there is anything to untap. Boosts outside combat on the own turn still fell, 142 -> 54.
+- **The deathtouch attacks left are mostly all-out attacks:** 41 of 66 were lethal if unblocked (18 of 72 before); the rest fell
+  54 -> 25. Fewer of the attackers died (31 of 66, was 51 of 72).
+- The flash creatures left mostly do something as they enter (Divining Duelist is 10 of 20), which the rule allows.
+- "Mana and a card unused" had only one fix aimed near it (the rollout bot's targeting), and it did not move.
+
+## x66: FRA card values re-rated with the play fixes on: a mixed reading, NOT switched on, the user's call (2026-12-23)
+
+The 2026-11-17 method unchanged (16,000 pools, `--explore 3`, 30 rounds x 2 pairs, seed 7, 30-deck cut, the rule pilot), once as
+`fra-fixes+pf:all` and once as `fra-fixes` for control. Pre-registered in `.ladder/x66/run.sh`: propose if the rated builder's
+best-of-16 decks on the new table beat the compiled one on both seeds with the mean above +0.3; single samples reported beside.
+
+| 2,000 pools x 8 pairs | seed 43 | seed 97 | pooled |
+|---|---|---|---|
+| best of 16 | 50.52 [49.96, 51.07] | 50.68 [50.13, 51.22] | **50.60** +- 0.39 |
+| single sample | 49.06 [48.49, 49.62] | 49.18 [48.60, 49.76] | **49.12** +- 0.40 |
+
+- **The rule says propose; the single samples say worse, by more than their noise.** In 2026-11-17's adoption both readings were up
+  (51.5 / 51.3 and 51.2 / 51.9). Not explained. Recommendation to the user: keep the compiled table.
+- **The play fixes hardly move a card.** New vs control: Spearman 0.994, sd of the differences 0.24 (Tenured Tethermage -2.54,
+  Charge the Sanctum +1.33, Icy Reception +1.16 are the only ones past 1). New vs compiled: 0.924, sd 0.93. So the moves are
+  the engine and bot fixes since November: Gideon's Memorial -8.60 -> -2.70, Medic's Kitesail -3.07 -> 2.12, Lich's Relic 0.29 ->
+  4.24, Hunter's Axe -2.82 -> 1.04, Vindictive Triumph -3.90 -> -0.17; the 2026-11-22 re-rate saw the same and failed its gate.
+- **What the table still does.** Sealed decks come from the learned builder, not from it. It drives the rated builder (a colour
+  restriction, the posterior's deck bank) and the bot's own reads of a card's worth (what to discard, what to take back:
+  `card_ratings::rated_score`). The race changed the builder only, so a switch would also need a strength check of the bot.
+- Spearman with Draftsim 0.364, with 17lands 0.353. Tables and the card-by-card comparison: `.ladder/x66/{pf,base}`, `compare.tsv`.
+
+## x67: two boost leaks closed, ON for the client and the lobby; what play-outs said about the rest (2026-12-24)
+
+No training. The leaks x65 left, as `play_fixes` bits 16 and 17: **drawback** ("+1/-1 until end of turn", Undulating Witness, is a boost
+too, so it waits for blocks, where `lethal_pump` spends the mana) and **rider** (a boost spell held past blocks isn't spent after combat
+to untap an untapped creature or for its +1/+1 counter). Pre-registered in `.ladder/x67/run.sh` as a no-loss gate, since the plays are rare
+(129 in 600 games): on if FRA pools at 49.5 or better, no cell is under 48.5 and the blunder set loses at most one item.
+
+| 120 x 12 paired, `-pf262143` vs `-pf` (sixteen bits) | both fixes on |
+|---|---|
+| FRA 6723 (10 of 12 decks hold one of the cards) | 50.9 +- 1.3 |
+| FRA 6735 (9 of 12) | 50.6 +- 1.0 |
+| **FRA pooled** | **50.75** |
+| SOS 6763 | 50.0 (720 of 720 pairs split: no difference seen) |
+| blunders | 92.6 / 98, without 93.0 |
+
+**KEEP**, so `play_fixes::ADOPTED` is all eighteen bits. The FRA seeds were picked for the cards, so a random field shows less.
+
+**Correction.** `run.sh` says the after-combat spells read -4 against holding them. Moves were matched by name, and the names left out the
+mode, so all 20 Charge the Sanctum plays were read on the wrong one. On the counter mode the bot had chosen, casting read **better** than
+holding: +4.0 +- 6.5 on an untapped creature (n 16), +6.1 +- 3.8 on a tapped one (n 4). The other plays are unambiguous: Tethermage's
+Advantage on an untapped creature -2.2 +- 6.0 (n 10); Witness after combat -3.2 +- 4.3 (n 37), before it +1.8 +- 2.9 (n 59).
+
+**x67b, the counter half on its own (rule in `.ladder/x67/sanct.sh`, written first): it stays.** 6,000 rule-bot games gave 903 second
+main phases with Charge the Sanctum payable and a creature out. The search without the rider bit casts the counter mode in 116 of them;
+that very cast against holding, 400 games each: **-3.2 +- 2.2**. So the 20 plays above were luck, both times. By target: untapped
+-5.6 +- 2.5 (n 68), tapped +2.0 +- 4.2 (n 40), the split read after the fact and not acted on. `decision_log::describe` names the mode,
+X and later targets now, so moves can be matched by name.
+
+**The tool:** `bot_ladder --replay FILE --at N --playout GAMES` plays each move there to the end of the game with the rule bot on both
+seats, libraries reshuffled, hands as they were; `(play on)` forces nothing and is the control (a `pass` ends the phase). What it read
+on x65's 600 games:
+
+- **Mana and a creature unused at the end of a turn is not a mistake.** 188 such turns: casting it +0.6 +- 1.5. Closed.
+- **The search against the rule bot, 2,110 sampled decisions:** level or ahead on nearly every kind (spells before combat +1.3 +- 1.4,
+  blocks +0.8, attacks +0.2). 54 read 8 or more points worse; 44 of them stayed 5 or more worse on 200 fresh games, 35 with an
+  unambiguous name (mean -21; 9 are spells before combat, 6 abilities on the own turn). 23 of the 35 are repeated today, and as many at
+  2,048 iterations, so it is judgement, not budget. 71 go the other way (+23). The opponent's real hand is in every play-out, so
+  some of it is hindsight.
+- **Mulligans are right.** 644 openers, keep minus mulligan: 2 lands +14, 3-4 lands +15 to +22, 5 lands +10 to +15, none -25 or worse,
+  one -5.7 on the play and 0.0 on the draw.
+- **Going first is worth less to the search.** The same 600 pairings: the first player wins 51.0 % with the rule bot, 45.0 % (x65) and
+  48.2 % (the corpus) with the search. Not explained.
+- **Levels:** Medium beats Easy 84.7 % (FRA) and 71.8 % (SOS). Medium with every play fix against Medium: FRA 50.5 +- 0.8, SOS
+  51.9 +- 0.9 (2,400 games each, seed 6831).
+- **Commander:** one seat of `fra-fixes+pf:all` against three `dflt` wins 27.3 % and 29.8 % of 400 games each (25 is even; four fixed decks).
+
+## x63: four members stacked into one learner step: the same nets, NOT faster, reverted (2026-12-23)
+
+No training. x58 read "four learners at once are only ~1.27x one after another" as a serial GPU step that batching the
+members would fix. Built as `selfplay_train --stack-members` (with `--member-seeds`): parameters `[4, ..]`, one forward /
+backward / fused AdamW for the set; init, draws, labels, checkpoints and files per member as before. **It is not faster,
+so by PERF.md's rule it is out of the tree; the code is commit 65deed652** (reverted by the next one).
+
+**Timing.** One process, r88 FRA holdout as the shard, batch 256 a member, 200 steps a run after 30 to warm up, `release-fast`
+with cuda, threads and stacked alternating. Milliseconds a step of all four:
+
+| round | 1 | 2 | 3 | 4 | 5 | median |
+|---|---|---|---|---|---|---|
+| four threads (current) | 19.33 | 19.93 | 23.46 | 18.55 | 17.27 | **19.33** |
+| stacked | 20.49 | 20.17 | 23.43 | 18.27 | 24.96 | **20.49** (0.94x) |
+| of it, packing and upload | 3.51 | 3.74 | 5.58 | 5.59 | 11.16 | 5.58 |
+| the step on a packed batch | 14.48 | 14.71 | 14.87 | 15.10 | 14.64 | 14.71 |
+
+- **Noisy: read it as "no gain", not as a 6 % loss.** The GPU was nearly free (utilisation 7 % before, 2 % after, 70 % during)
+  but the box was not (load 50-57 on 24 cores), which slows whatever the CPU does; one net alone read 6.0 ms before and
+  4.5 after (4.15 on x58's quiet box).
+- **Ceiling.** The GPU waits while a stacked batch is packed; the threads overlap that with each other's work. With packing
+  hidden completely the gain is at most 1.31x here, and none against the 13.1 ms the threads took on x58's quiet box
+  (another day, so indicative). A packing thread was not built.
+
+**Why (CUPTI trace, 36 steps).** One net's step is 440 launches and 3.81 ms of GPU time, so four are 1,760 and 15.2 ms.
+Stacked: 584 launches and 17.9 ms. A third of the launches saves nothing, because nearly every kernel's time is
+proportional to its rows; and the set pads to the widest of 1,024 rows, not 256 (76 slots against 72.5). x58's "mostly
+serial" was a busy GPU, not a badly fed one.
+- ⚠ cuBLAS's **batched** matmul is a trap for weight gradients: `[in, 19,500] x [19,500, out]` over a 64 x 64 output ran at
+  1.4 ms each, against ~0.05 for the single call, because only the output is split among threads. The first version lost
+  8 ms a step to it (28.9 ms, against 21.4 as threads); the one timed above takes those gradients a member at a time.
+
+**Exactness** (same shard, draws and inits). Each path repeats bit for bit. The largest loss difference over the members
+in the steps leading up to each mark:
+
+| | 1 | 10 | 20 | 50 | 100 | 200 | 230 |
+|---|---|---|---|---|---|---|---|
+| threads vs stacked | 6e-8 | 2e-7 | 7e-6 | 1.3e-4 | 5.9e-4 | 1.3e-3 | 1.0e-3 |
+| threads vs threads, each batch's rows reversed | 6e-8 | 2e-7 | 7e-6 | 1.1e-4 | 6.9e-4 | 1.4e-3 | 1.4e-3 |
+
+Reversing rows changes only the order of rounding, so the second line is what rounding alone does. At step 230 (loss ~0.38)
+the two nets are 11-16 % as far apart as training had moved them (reversed: 12-18 %), and held-out AUC agrees within 0.0001
+(reversed: within 0.0006). Stacking is the same computation, but **not bit for bit**, so a stacked run is a new draw of the
+same recipe. `attn.k.bias` is left out: softmax ignores it, so its gradient is rounding that Adam scales to full steps.
+- The whole trainer on a prefilled window with no actors, 300 steps, four members: without the flag the nets are byte-identical
+  to x59's binary's; with it, the same 22 tensors, and the AUC at every checkpoint within 0.0005.
+- Not run: `--stack-members` with live actors or a teacher thread.
+
+**Lead (untried):** the card embedding's one-hot matmul is ~13 % of one net's GPU time: 0.27 ms forward, where a lookup gives
+the same numbers, and ~0.25 ms on a gradient for the one-hot itself that nothing reads. It would help every learner (TODO).
+
+## x63b to x72b: a second branch used the same run numbers (2026-12-24)
+
+Two branches numbered their runs x63 and up at the same time. The runs above (x63 to x67) are `claude/modern_decks`'s. The ones below,
+from `claude/nifty-ritchie-ixoxn5`, are cited with a `b`: **x63b is this section's, x63 is the one above.** Their run directories keep the
+bare number (`.ladder/x63` ... `.ladder/x71`). Several fix the same recorded mistakes as x63 gate's play fixes. After the merge the client
+plays `modern_decks`'s bundle (`-pf-wl-anm5-ar`), which gained more; the `b` runs' switches (`-cf`, `-cr`, `-ms`, `-rg`, ...) stay on the ladder, off.
+
+## x63b: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot, gate RUNNING (2026-12-23)
 
 Both come out of the 2026-12-22 corpus (`corpora/fra-sealed-2026-12-22`, 600 games by the client's pilot).
 
@@ -11980,9 +12221,9 @@ the corpus games got wrong. The client's Puzzles menu lists them. `the_fra_corpu
 
 - `fra_play_the_untapped_land`: the scored bot's miss was a bug (`land_enters_tapped` in `bot.rs` read only
   `StaticEffect::EntersTapped`, so the FRA duals, "enters tapped unless you control a planeswalker", counted as untapped lands),
-  fixed in x64. The client's miss is not: its menu search weighs the land drops itself and reads the tapped Annex at 0.69 against
+  fixed in x64b. The client's miss is not: its menu search weighs the land drops itself and reads the tapped Annex at 0.69 against
   0.64 for the Island. In the corpus, of 513 drops with a dual and a basic in hand, it played the dual tapped with a spell of
-  exactly lands + 1 mana in hand 73 times; x64 plays those spots out and finds no loss.
+  exactly lands + 1 mana in hand 73 times; x64b plays those spots out and finds no loss.
 - `fra_surveil_bins_the_ghoul`: `decide_scry` keeps Blessed Ghoul on top; in the graveyard it is an extra card.
 - `fra_a_body_and_the_trick`: at 4 life facing 8 power it ends its turn with Keeper of the Quiet Hour and Icy Reception castable, casts
   neither and dies (the corpus's g0423 turn 22, on a small board).
@@ -12014,9 +12255,9 @@ every FRA sealed opponent and is expected to cost the scored pilot.
 *Tools:* `fra_card_eval --pilot mcts-net67-menu-...+evid`, `--ab --skip-same --rows FILE --decks FILE`, `--deck-rr`;
 `bot_puzzles` takes `+evid`.
 
-## x64: the land picker reads "enters tapped unless ..." off the board; ADOPTED for the scored bot (2026-12-23)
+## x64b: the land picker reads "enters tapped unless ..." off the board; ADOPTED for the scored bot (2026-12-23)
 
-The bug x63's `fra_play_the_untapped_land` found. `pick_land_to_play` called a land tapped only if it always enters tapped, so
+The bug x63b's `fra_play_the_untapped_land` found. `pick_land_to_play` called a land tapped only if it always enters tapped, so
 check, slow, battle and "unless you control a planeswalker" lands counted as untapped. With `RF_ENTRY_TAPPED` (`entry`) it reads
 the answer off the engine's dry run of the drop, which it already made to test legality; an entry that asks its controller
 something keeps the printed answer.
@@ -12047,7 +12288,7 @@ The picker takes any land that casts something now; playing the tapped dual and 
 much mana. A picker that compares two turns of mana is the better version of the rule (`docs/AI_IMPROVEMENTS.md`, which also has
 the same playouts for creatures and tricks cast before combat).
 
-## x65 / x66: the corpus's plain mistakes, fixed behind flags (2026-12-23)
+## x65b / x66b: the corpus's plain mistakes, fixed behind flags (2026-12-23)
 
 The top of `docs/AI_IMPROVEMENTS.md`, from the ten findings in `corpora/fra-sealed-2026-12-22/findings/`. All off by default; a seat
 turns them on by ladder suffix (client pilot) or `+rf:` name (scored pilots).
@@ -12076,13 +12317,13 @@ paired). Each alone on FRA 43 / 97, pairs won twice against lost twice:
 - *Without `fairtrade`, x65b, registered after that read:* **PASS.** FRA 49.90 / 50.18 / 50.05 / 49.98 (71 / 83 / 113 / 127), pooled
   50.03; cube 50.07, SOS 50.03. It is a second try, and what it shows is no loss, not a gain: these spots are rare.
 
-The seven are not in `RF_ADOPTED`: that constant also drives the client, whose own gate comes first (x66, below).
+The seven are not in `RF_ADOPTED`: that constant also drives the client, whose own gate comes first (x66b, below).
 
 *A bonus in `w.unit`s is invisible to a net pilot.* `hastemode` first added power x `unit`, which passed its test on scored weights and
 changed 0 of 5 recorded positions: with a net leaf `eval_material` is a win chance in 10,000ths and `unit` is 1. It now adds what the
 evaluation itself says the hit is worth, and changes 5 of 5. Check a rule on the pilot that made the mistake, not only in a unit test.
 
-**The client bundle, x66** (`.ladder/x66/run.sh`, pre-registered): P + `-ll-ms-do-ra-rg-cf-cr` against P, FRA on EV9, 4 cells of 30 games
+**The client bundle, x66b** (`.ladder/x66/run.sh`, pre-registered): P + `-ll-ms-do-ra-rg-cf-cr` against P, FRA on EV9, 4 cells of 30 games
 x 12 decks, bar "no loss" (pooled >= 49.5). Blunder set, 3 plays an item: 113.7 of 124 with the bundle, 113.3 without. Asked again at
 90 recorded places the findings name, 66 answers change; the unchanged client asked twice changes 11.
 
@@ -12099,9 +12340,9 @@ client) and the scored bots. New FRA gates of the client pilot are played from
 of 35 turns with 20 permanents a side took over 15 CPU-minutes, both seats alike): a cell of 120 games took 95 to over 210 CPU-minutes,
 and one cell at a time leaves three cores idle behind its last game. `.ladder/x66/drive.sh` plays three side by side.
 
-## x67 / x68: the second round of corpus fixes; the six rules PASS on the scored bot (2026-12-23)
+## x67b / x68b: the second round of corpus fixes; the six rules PASS on the scored bot (2026-12-23)
 
-What `docs/AI_IMPROVEMENTS.md` still had as small fixes. All off by default; names as in x65.
+What `docs/AI_IMPROVEMENTS.md` still had as small fixes. All off by default; names as in x65b.
 
 | bit or suffix | what it does | finding |
 |---|---|---|
@@ -12116,16 +12357,16 @@ What `docs/AI_IMPROVEMENTS.md` still had as small fixes. All off by default; nam
 | `-pm3` | after combat, a creature or other permanent within 0.03 of passing is cast | 01.3 |
 | `-lp`, `-wp` | a pass that would end the second main phase plays the land, or uses the idle planeswalker | 02.1, 07.2 |
 
-**Gate x67** (`.ladder/x67/run.sh`, registered before any game), `fixes+rf:adopted,BITS` against `fra-fixes`, 125 games x 48 decks a
+**Gate x67b** (`.ladder/x67/run.sh`, registered before any game), `fixes+rf:adopted,BITS` against `fra-fixes`, 125 games x 48 decks a
 cell, A win %, sweeps A / B in brackets:
 
 - *Screen*, FRA 43 / 97: `heldbody` 49.95 / 50.02, `tapplan` 50.10 / 50.02, `lategift` 50.00 / 50.00 (no game changes: the scored bot
   never casts one there), `killprice` 50.03 / 50.05, `landplan` 50.57 / 50.03, `fivelands` 50.02 / 50.07. None under 49.8, all kept.
 - *Gate*, the six together: FRA 137 / 149 / 163 / 173 50.54 (107 / 75), 49.88 (122 / 129), 50.25 (119 / 104), 50.52 (125 / 94), pooled
-  **50.30 +- 0.24**; cube 50.88 (125 / 72), SOS 50.55 (100 / 67). Bar: every cell >= 49.8, FRA >= 50.0. **PASS**, and unlike x65 the
+  **50.30 +- 0.24**; cube 50.88 (125 / 72), SOS 50.55 (100 / 67). Bar: every cell >= 49.8, FRA >= 50.0. **PASS**, and unlike x65b the
   interval is above 50.
 
-Not in `RF_ADOPTED`, for the reason in x65: that constant also drives the client.
+Not in `RF_ADOPTED`, for the reason in x65b: that constant also drives the client.
 
 *At the recorded places:* 46 places the findings name for these items, client pilot with and without `-cf2-cr2-pm3-lp-wp`: 30 answers
 change. One read as worse (g0339 @485, a creature no longer cast) and was noise: asked six more times each way, it is cast 5 of 6 with
@@ -12133,16 +12374,16 @@ the switches and 1 of 6 without. Ask a place more than once before calling it.
 
 *The client's search does not need the land picker.* `corpus_regret --versus-scripted --rf adopted,landplan --classes land`, 750 of the
 corpus's 8,751 land drops: the picker names another land at 97, and playing it is worth +0.08 +- 0.56 points of win chance there (86 of
-the 97 are one basic for another: -0.11 +- 0.53). x64's picker lost 2.1 on a dual given up for a basic; this one does that twice in 750.
+the 97 are one basic for another: -0.11 +- 0.53). x64b's picker lost 2.1 on a dual given up for a basic; this one does that twice in 750.
 So the picker is no longer worse than the search, but there is nothing to win by letting it settle the client's land.
 
-**The client bundle, x68** (`.ladder/x68/run.sh`, registered): the same shape and bar as x66, on top of x66's bundle if that is
-proposed, after x66 and x63.
+**The client bundle, x68b** (`.ladder/x68/run.sh`, registered): the same shape and bar as x66b, on top of x66b's bundle if that is
+proposed, after x66b and x63b.
 
 *The suite beside a gate.* `bot_vs_bot_commander_demo_terminates` hit its 120 s limit with two gates on the machine (load 9-15). It is one
 pinned game, 39 s alone, and `baseline` in both seats costs 0.04 % more instructions than before this round (callgrind).
 
-## x69: the third round, replies and better playouts; two search bots compared at recorded positions (2026-12-23)
+## x69b: the third round, replies and better playouts; two search bots compared at recorded positions (2026-12-23)
 
 **The two-bot question.** `corpus_regret --a PROFILE --b PROFILE [--classes "pass main2" | play]` asks two search pilots the same
 recorded decisions on one seed each and plays out only the spots where they differ, 64 deals a move, the scored bot in both seats.
@@ -12184,7 +12425,7 @@ differently at 252 (6 %), **+3.77 +- 1.87** points a differing spot, so about +0
 | an ability on their turn | 37 | -0.55 +- 0.75 |
 
 The scored bot plays out both seats, so this favours replies that bot can follow up. A gain of 0.8 is under what a client gate can see
-(+-2), so `-rw5` joins the second round's bundle in x68, before any game of it. The bar for that was set beforehand: a lower bound above 0.
+(+-2), so `-rw5` joins the second round's bundle in x68b, before any game of it. The bar for that was set beforehand: a lower bound above 0.
 
 *Replies with the better playouts* (`-rw5-rk-rt` against the base, cut off by a time limit after 1,537 windows): 103 differ, +1.34 +-
 2.45 a spot. No sign that `-rk-rt` picks better replies; whole games (`.ladder/x69/run.sh`) have to say, since it moves every decision.
@@ -12192,24 +12433,24 @@ The scored bot plays out both seats, so this favours replies that bot can follow
 *Tried and taken out the same day*: a rule keeping combat pumps out of a searched reply before the fight, made after the first three such
 replies averaged -20 points. Over the 13 replies it would have dropped by then, they gained 6.1 on average.
 
-## x70 / x71: registered; the one-ply search against the client, and a deck chosen by play (2026-12-23)
+## x70b / x71b: registered; the one-ply search against the client, and a deck chosen by play (2026-12-23)
 
-**x70** (`.ladder/x70/run.sh`, after x63): one-ply search (every concrete menu move, three sampled worlds, the scored bot finishing the
+**x70b** (`.ladder/x70/run.sh`, after x63b): one-ply search (every concrete menu move, three sampled worlds, the scored bot finishing the
 turn; with and without `--reserve-main`) and the client's pilot, each on five corpus decks against one field of 40 opponents, both on the
 four FRA nets. It cost 12 CPU-s a game on a first try, against 20-45 for the client.
 
-**x71, `deck_race`** (list item E44). The production builder makes about 59 builds of a pool and the deck value picks one on paper.
+**x71b, `deck_race`** (list item E44). The production builder makes about 59 builds of a pool and the deck value picks one on paper.
 `deck_race::raced_sealed_build` takes the best eight by value (at most three a colour pair, each with the value-guided swaps the one pick
 gets, so that pick is the first) and races them with the scored bot: 16, 32, then 64 opponents in colour pairs drawn by real Sealed
 shares, both seats, half the builds dropped a stage, the value's forecast counted as 40 games. 768 games, about 40 CPU-seconds.
 `fra_card_eval --ab --trial raced-vs-adopted [--finalists --per-pair --stages --prior]`; gate `.ladder/x71/run.sh`: A the scored bot in
 both seats, 240 pools x 16 pairs, B the client's pilot if A's lower bound is above 50. Nothing in the app calls it.
 
-**x71 A: FAILED**, 49.92 % over every pool, 95 % 48.87-50.98 (5,568 games on 174 pools; the other 66 gave the same deck both ways). So B
+**x71b A: FAILED**, 49.92 % over every pool, 95 % 48.87-50.98 (5,568 games on 174 pools; the other 66 gave the same deck both ways). So B
 is not played. The builds that reach the race are too alike for 224 games each to rank them better than the value already had: the
 builder's forecast is as good a judge as a short tournament. The module stays as a tool.
 
-## x72: puzzles from the recorded mistakes, and the tricks the playouts never cast (2026-12-23)
+## x72b: puzzles from the recorded mistakes, and the tricks the playouts never cast (2026-12-23)
 
 **Blunder set version 10**, eleven items, the four FRA nets, 5 repeats a pilot (`bot_puzzles --blunders --only ...`):
 
@@ -12217,7 +12458,7 @@ builder's forecast is as good a judge as a short tournament. The module stays as
 |---|---|---|
 | before the 2026-12-23 fixes | 6.0 | Ferocity on their creature, the flash ambush, Charge's first strike, Tomik tapped, the lone lethal attack |
 | the app's now (`-wl-hm1-ll-ms-do-ra-rg-cf-cr`) | 9.6 | the trick after the block, the ambush 2 times in 5 |
-| with x68's bundle | 9.8 | the trick after the block, the ambush 1 time in 5 |
+| with x68b's bundle | 9.8 | the trick after the block, the ambush 1 time in 5 |
 
 **The trick after the block got worse with `-ms` alone** (each fix tried by itself). Our 3/2 attacks into a 3/5 with Tethermage's Advantage
 up. The rule bot attacks, counting the trick; the search read the attack at 0.023 against 0.075 for staying home, and `-ms` had cut the
@@ -12228,18 +12469,18 @@ Charge the Sanctum all have such riders, and 134 of the 200 recorded decks play 
 valued as if nobody would cast it, for either player.
 
 `-rx` (`MctsConfig::rollout_tricks`, off) gives the playouts both, and the pump for lethal; with it the puzzle passes 5 times in 5. Set
-beforehand: price it at the recorded decisions; if the gain's lower bound is above 0 it joins x68's bundle, else it is screened by itself
-under x69's rule. The spots were first one in eight of all play. Stopped after 125, 4 of them different (mean 0.0): at 3 % different even
+beforehand: price it at the recorded decisions; if the gain's lower bound is above 0 it joins x68b's bundle, else it is screened by itself
+under x69b's rule. The spots were first one in eight of all play. Stopped after 125, 4 of them different (mean 0.0): at 3 % different even
 all 12,383 would read a game's worth to +-3 points. Now every attack and block where the seat holds one of the three tricks and the lands
 for it (`corpus_regret --classes "attack;block" --holding "..." --one-in 1`), the same bar.
 
 **Priced: +5.17 +- 3.28 points a changed answer**, 101 of the 926 spots (99 of them attacks), 0.8 such spots a game a seat, so about
-+0.4 +- 0.3 points of win chance a game. The lower bound is above 0, so `-rx` is in x68's bundle, before any game of it. The scored bot plays
++0.4 +- 0.3 points of win chance a game. The lower bound is above 0, so `-rx` is in x68b's bundle, before any game of it. The scored bot plays
 both seats of the pricing and casts these tricks itself, which favours attacks that count on one.
-The whole puzzle set with x68's bundle, 3 repeats: 123.7 of 135 without `-rx`, 125.0 with it, pairs 27 of 28 both ways. The trick after the
+The whole puzzle set with x68b's bundle, 3 repeats: 123.7 of 135 without `-rx`, 125.0 with it, pairs 27 of 28 both ways. The trick after the
 block goes from 0 to 3 of 3; the other changes are one repeat in three either way.
 
-The whole set (135 items, 3 repeats): 119.0 before the day's fixes, 123.7 in the app now, 124.3 with x68's bundle. Worse than before the
+The whole set (135 items, 3 repeats): 119.0 before the day's fixes, 123.7 in the app now, 124.3 with x68b's bundle. Worse than before the
 fixes: the trick above, and holding a counterspell up over a two- or three-drop (0.67 and 1.00 to 0). The second is `-wl-hm1` (alone 0.2
 of 2, no switch 1.5, every other fix alone 1.0-1.5): the FRA nets read those two positions, of other sets' cards, at 0.03-0.06, where a
 hold at 0.057 against the cast's 0.050 is inside the flat 0.01. `hold_margin` is not cut near a lost game as `-ms` cuts the combat margin;
@@ -12247,7 +12488,7 @@ from 0.2 to 0.8, where games are decided, cutting it would change it by a fifth 
 
 *Cost of the playouts' bots* (CPU of the 42 FRA puzzles, 2 repeats at 256 rollouts): base 23.3 s, `-rx` 23.5, `-rh` 65.2, `-rh-rx` 67.1;
 37, 38, 38 and 38 of 42 solved. So the scored bot in the playouts is 2.8 times the CPU on these small boards, not the old 33 times. `-rx` and
-`-rh` were registered as x69 screens (`-rx` no longer needs its own); `-rh` has to read 52.0 at equal rollouts to be worth a match at equal time.
+`-rh` were registered as x69b screens (`-rx` no longer needs its own); `-rh` has to read 52.0 at equal rollouts to be worth a match at equal time.
 
 `fra_a_body_and_the_trick` traced: the client casts the Keeper and blocks one attacker, and nothing asks about Icy Reception after blocks.
 Not worth a rule: over the 600 recorded games a seat was dead to the unblocked attackers after blocks 561 times (`corpus_regret --dying`),

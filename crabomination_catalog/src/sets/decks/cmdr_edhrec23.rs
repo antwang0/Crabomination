@@ -301,7 +301,8 @@ pub fn vaevictis_asmadi_the_dire() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::ForEachPlayerTarget {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
-                min_targets: 0,
+                // One for each player, none left out.
+                min_targets: 1,
                 filter: R::Permanent,
                 effect: Box::new(Effect::Seq(vec![
                     Effect::SacrificeSelected { what: Selector::Target(0) },

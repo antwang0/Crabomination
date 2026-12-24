@@ -47,6 +47,7 @@ pub fn torpid_moloch() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Defender],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 3)),
             effect: Effect::LoseKeyword { duration: Duration::EndOfTurn,
                 what: Selector::This,

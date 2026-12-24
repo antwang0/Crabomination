@@ -56,6 +56,9 @@ pub enum ExtraManaKind {
     /// more tide counters on Rikala, add an additional {U}"). Below the
     /// threshold the grant adds nothing.
     FixedWhileSourceCounters(crate::mana::Color, CounterType, u32),
+    /// N of a color with a spending restriction (Snowfall's {U}, "only to pay
+    /// cumulative upkeep costs").
+    Restricted(crate::mana::Color, u32, crate::mana::SpendRestriction),
     /// One more of the source's ETB-chosen color, only when the tap produced
     /// that color (Gauntlet of Power — "a basic land is tapped for mana of the
     /// chosen color").
@@ -383,6 +386,12 @@ pub enum StaticEffect {
     /// `apply_as_attached_choices`, from the chosen creature's copiable values
     /// as the effect first began to apply; ends with the attachment (CR 611.2c).
     AttachedIsCopyOfChosen,
+    /// "As this becomes attached to a creature, choose an exiled creature card used to craft
+    /// this. Equipped creature is a copy of the last chosen card" (Dinosaur Headdress).
+    AttachedIsCopyOfCraftCard,
+    /// Marker: `GameState::combat_history` is kept while this is out
+    /// (`R::InCombatSinceYourLastUpkeep`).
+    RemembersCombat,
     /// "Triggered abilities you control can't cause you to sacrifice or
     /// exile creature tokens you control" (The Master, Multiplied). Read by
     /// `game/token_shield.rs` while one of its controller's triggered
@@ -790,6 +799,10 @@ pub enum StaticEffect {
     /// Mystic, CR 702.89) — read by `apply_umbra_armor` for the host's
     /// controller.
     AurasOnYourPermanentsHaveUmbraArmor,
+    /// CR 614.8 — "If the attached land would be destroyed, instead sacrifice
+    /// this and that land gains indestructible until end of turn" (Crackling
+    /// Emergence, Harmonious Emergence).
+    SacrificedToSaveAttached,
     /// "Players can't cast spells of the chosen type" (Archon of Valor's
     /// Reach) — the source's `chosen_card_type`, for every player.
     NoOneCastsChosenCardType,
@@ -867,6 +880,9 @@ pub enum StaticEffect {
     /// are taxed; the cost increase is applied at cast time when the
     /// caster's `Player.spells_cast_this_game_turn >= 1`.
     AdditionalCostAfterFirstSpell { filter: SelectionRequirement, amount: u32 },
+    /// "Each spell a player casts costs {1} more to cast for each other spell that player has
+    /// cast this turn" (Damping Sphere).
+    AdditionalCostPerEarlierSpell { amount: u32 },
     /// Thalia-style unconditional tax: spells matching `filter` cost
     /// `amount` more to cast, every time (no first-spell gate). Applied at
     /// cast time alongside `AdditionalCostAfterFirstSpell` in
@@ -1115,6 +1131,8 @@ pub enum StaticEffect {
     /// game" (Platinum Angel). Consulted by the SBA loss checks,
     /// `lose_to_empty_draw`, and the win/lose one-shot effects.
     ControllerCantLoseGame,
+    /// "You can't lose the game" and no more (Lich's Mastery): an opponent can still win it (CR 104.2b).
+    ControllerCantLose,
     /// CR 615 — "As long as this is untapped, if a creature would deal combat
     /// damage to you, prevent N of that damage" (Thunderstaff). Shaves N off
     /// each damaging creature's combat damage to the source's controller.
@@ -1126,9 +1144,11 @@ pub enum StaticEffect {
     ReduceCreatureCombatDamageToYouAndYoursByCounters { counter: crate::card::CounterType },
     /// CR 614.9 — "As long as this creature is untapped, all combat damage
     /// that would be dealt to you by unblocked creatures is dealt to this
-    /// creature instead" (Weathered Bodyguards, Veteran Bodyguard). Read by
+    /// creature instead" (Weathered Bodyguards). Read by
     /// the combat-damage-to-player path beside Turn the Tables' redirect.
     AbsorbUnblockedCombatDamageWhileUntapped,
+    /// The same with "all damage", noncombat included (Veteran Bodyguard).
+    AbsorbUnblockedDamageWhileUntapped,
     /// CR 615.10 — "If a [filter] source would deal damage to you, prevent
     /// `amount` of that damage" (Sphere of Purity). Applies separately to each
     /// damage event, combat or not, and only to damage aimed at the controller.
@@ -1194,6 +1214,8 @@ pub enum StaticEffect {
     /// have hexproof." The source's controller ignores plain `Hexproof` on
     /// opponents' creatures when checking target legality.
     IgnoreOpponentsCreatureHexproof,
+    /// "Ward abilities of [creatures your opponents control] don't trigger" (Nowhere to Run).
+    OpponentsCreaturesWardDoesntTrigger,
     /// Kaya, Bane of the Dead — "Your opponents and permanents your opponents
     /// control with hexproof can be the targets of spells and abilities you
     /// control as though they didn't have hexproof." The broad sibling of
@@ -1256,6 +1278,12 @@ pub enum StaticEffect {
     /// (Painter's Servant). Permanents through a layer-5 `AddColor`; cards in
     /// every other zone (stack included) through `GameState::painted_colors`.
     ChosenColorEverywhere,
+    /// Celestial Dawn's other half: spells you control and nonland cards you own off the
+    /// battlefield are `color` (CR 613.1e), you may spend `color` mana as though it were mana
+    /// of any color, and other mana only as though it were colorless (CR 609.4b).
+    YourCardsAndManaAreColor { color: crate::mana::Color },
+    /// CR 609.4b — "You may spend `from` mana as though it were `to` mana" (Sunglasses of Urza).
+    YouMaySpendColorAsColor { from: crate::mana::Color, to: crate::mana::Color },
     /// CR 614 — life-gain replacement: while active, when a targeted player
     /// *would* gain life, they lose that much life instead (Tainted Remedy:
     /// "If an opponent would gain life, that player loses that much life
@@ -1343,6 +1371,9 @@ pub enum StaticEffect {
     /// (CR 614.5). Combat damage aimed at the controller's *other creatures*
     /// isn't redirected (blocker damage keeps its normal path).
     RedirectDamageToSelf,
+    /// CR 614.9 — "All damage that would be dealt to you is dealt to this creature instead" (Empyrial Archangel,
+    /// Protector of the Crown): yours only, not your other permanents'.
+    RedirectControllerDamageToSelf,
     /// CR 614.9 — "All damage that would be dealt to you is dealt to equipped
     /// creature instead" (Pariah's Shield). Only player-directed damage is
     /// redirected, and only to the creature this Equipment is attached to.
@@ -1387,6 +1418,10 @@ pub enum StaticEffect {
     /// lands as -1/-1 counters. Read by the noncombat damage funnel and both
     /// combat-damage legs through `all_damage_is_wither_now`.
     AllDamageDealtAsThoughWither,
+    /// CR 614.1a — "If a source you control would deal noncombat damage to a
+    /// creature an opponent controls, put that many -1/-1 counters on that
+    /// creature instead" (Soul-Scar Mage): no damage is dealt.
+    YourNoncombatDamageToOpposingCreaturesIsCounters,
     /// CR 615.12 (source-scoped) — "Damage that would be dealt by this
     /// [permanent] can't be prevented." Only bypasses shields when the damage
     /// source is the permanent carrying the static (Excruciator), unlike the
@@ -1473,6 +1508,9 @@ pub enum StaticEffect {
     /// player pays {`amount`} for each creature they control that's blocking
     /// it" (Awesome Presence): charged per blocker assigned to the host.
     BlockTaxForEnchantedAttacker { amount: u32 },
+    /// "This creature can't block creatures with power N or greater unless you pay {`amount`}"
+    /// (Hipparion): charged with the host taxes, per assignment.
+    BlockTaxAgainstPower { power: i32, amount: u32 },
     /// CR 121.2b — Targeted players can't draw more than `max` cards each
     /// turn. While active, an `Effect::Draw` that would push a player past
     /// `max` (counting `Player.cards_drawn_this_turn`) is truncated. Models
@@ -1582,6 +1620,14 @@ pub enum StaticEffect {
     /// "You may spend mana as though it were mana of any type to cast
     /// creature spells" (Vizier of the Menagerie) — read as any color.
     MaySpendManaAsAnyColorForCreatureSpells,
+    /// The planeswalker-spell half of the same (Oath of Nissa).
+    MaySpendManaAsAnyColorForPlaneswalkerSpells,
+    /// "As long as this is on the stack, spells that target it cost {N} more
+    /// to cast" (Kaervek's Torch). Read off the stack in `extra_cost_for_spell`.
+    SpellsTargetingThisCostMore { amount: u32 },
+    /// "Permanents your opponents control can't be turned face up during your
+    /// turn" (Karlov Watchdog).
+    OpponentsCantTurnFaceUpOnYourTurn,
     /// CR 100.2 — "Your minimum deck size is reduced by N" (Advantageous
     /// Proclamation). Read by `format::validate_full_deck`, not the game loop.
     ReduceMinimumDeckSize(u32),
@@ -1611,13 +1657,13 @@ pub enum StaticEffect {
     /// Before taking mulligans, shuffle all but one of your hands into your
     /// library." (Backup Plan.) Each source grants one extra opening hand.
     ExtraOpeningHand,
-    /// Collector Ouphe / Karn-style lock: "Activated abilities of artifacts
-    /// can't be activated unless they're mana abilities." Checked globally
-    /// in `activate_ability` (affects every player). Mana abilities pass.
+    /// "Activated abilities of artifacts can't be activated unless they're
+    /// mana abilities" (Damping Matrix). Checked globally in
+    /// `activate_ability` (affects every player).
     ArtifactActivatedAbilitiesLocked,
-    /// `ArtifactActivatedAbilitiesLocked` without the mana-ability exception:
-    /// "Activated abilities of artifacts can't be activated" (Clarion
-    /// Conqueror). In `dispatch_bits::MANA_STATIC`, so the mana path's lane sees it.
+    /// `ArtifactActivatedAbilitiesLocked` without the mana-ability exception
+    /// (CR 605.1a): "Activated abilities of artifacts can't be activated"
+    /// (Clarion Conqueror; Null Rod, by `decks::commander_text`). In `dispatch_bits::MANA_STATIC`, so the mana path's lane sees it.
     ArtifactActivatedAbilitiesLockedInclMana,
     /// Teferi, Time Raveler-style: each opponent can cast spells only any
     /// time they could cast a sorcery. Checked at cast time on the
@@ -1664,6 +1710,13 @@ pub enum StaticEffect {
     /// ability at index ≥ printed_count on each of the controller's graveyard
     /// creature cards.
     GraveyardCreaturesHaveScavenge,
+    /// "Exile a creature card from your graveyard and pay its mana cost: Create a token that's a copy of that card.
+    /// Activate only as a sorcery" (Back from the Brink). Offered on each creature card as a virtual
+    /// `from_graveyard` ability, each at a cost of its own ({X} is 0, its ruling).
+    GraveyardCreaturesMayBecomeTokens,
+    /// CR 614 — "If a permanent with a `0` counter on it would untap during its controller's untap step, remove all
+    /// `0` counters from it instead" (Freyalise's Winds).
+    CountersReplaceUntap(crate::card::CounterType),
     /// CR 702.141 — "Each [filter] card in your graveyard has encore {X},
     /// where X is its mana value." Sliver Gravemother. Surfaced beside the
     /// scavenge grant as a virtual `from_graveyard` ability. With
@@ -1859,6 +1912,9 @@ pub enum StaticEffect {
     /// CR 614 — "If a source would deal `at_least` or more damage to a
     /// permanent or player, that source deals `capped` damage instead"
     /// (Divine Presence). Global; applied after doubling/halving.
+    /// CR 614 — "If an instant or sorcery source would deal N or more damage to
+    /// you, it deals M damage to you instead" (Forethought Amulet).
+    CapSpellDamageToYou { at_least: u32, capped: u32 },
     CapLargeDamage { at_least: u32, capped: u32 },
     /// "Prevent all damage that would be dealt to and dealt by enchanted
     /// creature" (Heart of Light) — both directions, any damage type. Read
@@ -2546,6 +2602,8 @@ pub enum StaticEffect {
     /// basic land type. Enchanted land is the chosen type."). No-op until
     /// the as-enters choice stamps it.
     LandTypeChangerChosen { applies_to: Selector, replace: bool },
+    /// CR 305.7 — "Basic lands of the first chosen type are the second chosen type" (Illusionary Terrain).
+    ChosenBasicsAreSecondType,
     /// CR 305.7 — "Lands you control are the [chosen] type in addition to
     /// their other types." Reads the source permanent's `chosen_land_type`
     /// (stamped by `Effect::ChooseBasicLandTypeForSource` as it entered) and
@@ -2943,6 +3001,9 @@ pub enum StaticEffect {
     /// Isle) — the private sibling of [`TopOfLibraryRevealed`]: only the
     /// controller's own view carries `library_top`.
     MayLookAtOwnLibraryTop,
+    /// CR 708.5 — "you may look at face-down creatures you don't control any
+    /// time" (Lens of Clarity, Keeper of the Lens). Read by the client view.
+    MayLookAtTheirFaceDownCreatures,
     /// "When the chosen player loses the game, you win the game" (Shinryu,
     /// Transcendent Rival) — the player is the source's `chosen_player`; the
     /// SBA pass that eliminates them pushes the trigger (CR 603.2, 104.2a).
@@ -3451,6 +3512,9 @@ pub enum StaticEffect {
     /// spells you cast, where X is that spell's mana value" (Kentaro, the
     /// Smiling Cat). Read by `effective_alternative_cost`.
     GenericAlternativeCostForFilter { filter: SelectionRequirement },
+    /// CR 118.9 — "You may pay [cost] rather than pay the mana cost for
+    /// [filter] spells you cast" (Runeforge Champion).
+    AlternativeCostForFilter { filter: SelectionRequirement, cost: crate::mana::ManaCost },
     /// "[filter] cards in your hand have warp [cost]" (Tannuk, Steadfast
     /// Second): a hand card the filter admits may be cast for `cost` as a
     /// warp alternative cost (exiled at the next end step, recastable from
@@ -3491,6 +3555,10 @@ pub enum StaticEffect {
     /// … without paying its mana cost" (One with the Multiverse): the
     /// Monolith grant, gated to its controller's turn. Shares
     /// `Player.zero_alt_cast_used_this_turn`.
+    /// CR 118.9 — "The first spell each player casts during each of their
+    /// turns may be cast without paying its mana cost" (Weftwalking). Every
+    /// seat's; a spell cast before this entered counts as the first.
+    FirstSpellOnOwnTurnFree,
     ZeroAlternativeCostOncePerYourTurn { filter: SelectionRequirement },
     /// CR 118.9 — "Once each turn, you may pay {0} rather than pay the mana
     /// cost for a spell you cast from exile" (Warped Space). Waives the
@@ -3519,6 +3587,10 @@ pub enum StaticEffect {
     /// graveyard to your hand instead. If you can't, you lose the game"
     /// (Forbidden Crypt). Mandatory.
     ReplaceDrawWithGraveyardReturn,
+    /// CR 121.2a — "If you would draw a card, instead reveal the top `count`
+    /// cards of your library. Put all creature cards revealed this way into
+    /// your hand and the rest on the bottom" (Sages of the Anima). Mandatory.
+    ReplaceDrawWithRevealedCreatures { count: u32 },
     /// CR 121.2a — "If you would draw a card, reveal the top card of your
     /// library instead. If it's a creature card, put it into your graveyard.
     /// Otherwise, draw a card" (Enduring Renewal). Mandatory.
@@ -3665,6 +3737,10 @@ pub enum StaticEffect {
     /// Ironscale Hydra. A self-only combat-damage replacement consulted at the
     /// creature-vs-creature damage sites.
     PreventCombatDamageToSelfAndGrow,
+    /// CR 615 — "If combat damage would be dealt to this creature, prevent
+    /// that damage and exile that many cards from the top of your library"
+    /// (Gloom Surgeon).
+    PreventCombatDamageToSelfExilingLibrary,
     /// CR 615 — "If this creature would deal combat damage to a creature,
     /// prevent that damage and that creature's owner shuffles it into their
     /// library" (Weeping Angel). Read at the creature-vs-creature combat
@@ -3873,6 +3949,9 @@ pub enum StaticEffect {
     /// the given color" (Indentured Oaf — prevents its own damage to red
     /// creatures). Keyed on the damage source having this static.
     PreventThisDamageToColor(crate::mana::Color),
+    /// The same for any permanent matching `filter` (Goblin Furrier's snow
+    /// creatures).
+    PreventThisDamageToMatching { filter: SelectionRequirement },
     /// CR 615 — "Prevent all damage that would be dealt to creatures you
     /// control by sources you control." Light of Sanction. Consulted at both
     /// the combat strike-back and the shared non-combat damage funnel; the
@@ -3996,6 +4075,11 @@ pub enum StaticEffect {
     EnchantedPlayerNamedSpellTax { amount: u32 },
     /// Meddling Mage — spells with the source's `named_card` can't be cast.
     NamedSpellCantBeCast,
+    /// Null Chamber — spells with either of the source's chosen names can't be cast and lands with
+    /// them can't be played.
+    ChosenNamesCantBePlayed,
+    /// Ghostly Flame — black and/or red permanents and spells are colorless sources of damage.
+    BlackAndRedDamageIsColorless,
     /// Ashiok's Erasure — the controller's *opponents* can't cast spells with
     /// the source's `named_card` (the exiled card's name). Unlike
     /// `NamedSpellCantBeCast` (which locks everyone), this is controller-scoped.
@@ -4171,10 +4255,9 @@ pub enum StaticEffect {
     /// turns" (City of Solitude). Symmetric, and mana abilities are not
     /// exempt. The broader sibling of `PlayersCastOnlyOnOwnTurn` (Dosan).
     PlayersActOnlyOnTheirOwnTurn,
-    /// Cursed Totem / Damping Matrix — "Activated abilities of creatures
-    /// can't be activated unless they're mana abilities." Global lock
-    /// checked in `activate_ability` (sibling of
-    /// `ArtifactActivatedAbilitiesLocked`).
+    /// "Activated abilities of creatures can't be activated unless they're
+    /// mana abilities" (Damping Matrix), the sibling of
+    /// `ArtifactActivatedAbilitiesLocked`.
     CreatureActivatedAbilitiesLocked,
     /// `CreatureActivatedAbilitiesLocked` without the mana-ability exception
     /// (Clarion Conqueror). In `dispatch_bits::MANA_STATIC`.
@@ -4218,6 +4301,10 @@ pub enum StaticEffect {
     /// ("until your next upkeep"), each 1 damage that would be dealt to its
     /// controller removes a `kind` counter from it instead (Soul Echo).
     ReplaceDamageToYouRemovingStampedCounters { kind: crate::card::CounterType },
+    /// CR 614.6 — "if a card would be put into enchanted player's graveyard
+    /// from anywhere, instead put it on the bottom of that player's library"
+    /// (Wheel of Sun and Moon). Read by `graveyard_bottomed_for`.
+    EnchantedPlayersGraveyardCardsGoToLibraryBottom,
     /// CR 614.6 — "If a card would be put into a graveyard from anywhere, exile
     /// it instead" (Rest in Peace). `opponents_only` limits it to graveyards of
     /// the static controller's opponents (Leyline of the Void); `colors:
@@ -4349,6 +4436,10 @@ pub enum StaticEffect {
     /// Titania's Song — each noncreature artifact loses all abilities. Pairs
     /// with `NoncreatureArtifactsAreCreatures` for the animation half.
     NoncreatureArtifactsLoseAbilities,
+    /// "Each planeswalker with one or more loyalty counters on it loses all abilities and is a
+    /// creature with power and toughness each equal to the number of loyalty counters on it"
+    /// (Spark Rupture; no longer a planeswalker, by its ruling).
+    LoyalPlaneswalkersAreCreatures,
     /// Power Artifact — the enchanted permanent's activated abilities cost
     /// `amount` less to activate, never below one mana.
     AttachedActivatedAbilitiesCostLess { amount: u32 },
@@ -4444,6 +4535,13 @@ pub enum StaticEffect {
     /// this creature" (Ravenous Slime). Tokens too; the counters are part of
     /// the replacement, not a trigger.
     ExileDyingOpponentCreaturesGrowingThis,
+    /// CR 613.1f — "Cards in graveyards lose all abilities" (Yixlid Jailer).
+    /// Written onto the cards as they arrive (`game/graveyard_mute.rs`), back
+    /// off them as they leave.
+    GraveyardCardsLoseAbilities,
+    /// CR 614 — "If another creature would die, exile it instead", the card
+    /// exiled with this permanent (Void Maw): anyone's, tokens too.
+    ExileOtherDyingCreaturesWithThis,
     /// CR 702.15 — "Instant and sorcery spells you control have lifelink."
     /// Consulted in the non-combat damage path (`deal_damage_to_from`): when
     /// an instant/sorcery spell whose controller has this static deals damage,
@@ -4572,6 +4670,11 @@ pub enum StaticEffect {
     /// that damage, where N is the number of `filter` permanents the source's
     /// controller controls." Shield of the Avatar.
     PreventDamageToAttachedPerPermanent { filter: SelectionRequirement },
+    /// CR 615 — "If a source would deal damage to the attached permanent, prevent
+    /// `amount` of that damage" (Shield of the Realm; `None` = all of it).
+    /// `chosen_color` narrows it to sources of the color last chosen for this
+    /// (Prismatic Ward, Chromatic Armor).
+    PreventDamageToAttached { amount: Option<u32>, chosen_color: bool },
     /// "If a source would deal damage to you or a planeswalker you control,
     /// prevent all but 1 of that damage." Ajani Steadfast's emblem.
     PreventAllButOneDamageToYouAndYourPlaneswalkers,
@@ -4605,6 +4708,14 @@ pub enum StaticEffect {
     /// (Abandoned Sarcophagus; Haakon's Knights): a graveyard-cast grant for
     /// `filter`, on any turn, with no budget. Read by `graveyard_cast_type_available`.
     CastFromGraveyardMatching { filter: SelectionRequirement },
+    /// CR 123.7 — has the abilities of ability stickers elsewhere:
+    /// `equipped` gives its host those on this Equipment (Pin Collection),
+    /// else this has those on other permanents its controller owns and on
+    /// cards in their graveyard (Clandestine Chameleon). `game/stickers.rs`.
+    BorrowsAbilityStickers { equipped: bool },
+    /// Creature spells you cast have sticker kicker {`generic`} (CR 702.33h):
+    /// paid, you get {TK} and may put a sticker on the spell (Wicker Picker).
+    CreatureSpellsHaveStickerKicker { generic: u32 },
     /// "You may cast this card from your graveyard" (Hogaak, Arisen
     /// Necropolis): the card's own permission, read off the graveyard card by
     /// `graveyard_cast_type_available` — any turn, no budget, no rider.
@@ -4649,11 +4760,16 @@ pub enum StaticEffect {
     /// deal damage to you, it deals that damage to its controller instead"
     /// (Harsh Judgment). Reads the source's `chosen_color`.
     RedirectChosenColorSpellDamageToController,
-    /// CR 605 — "If a basic land you control is tapped for mana, it produces
-    /// mana of the chosen color instead of any other type" (Pulse of
-    /// Llanowar). The chosen-colour, own-basics-only sibling of
-    /// `LandsProduceColorInstead`.
-    YourBasicLandsProduceChosenColorInstead,
+    /// CR 614 — "If a basic land you control is tapped for mana, it produces mana of a color of your choice instead
+    /// of any other type" (Pulse of Llanowar): chosen at each tap, the amount kept.
+    YourBasicLandsProduceAnyColorInstead,
+    /// CR 614 — "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount"
+    /// (Damping Sphere): read off what the tap made, so a dual land is untouched.
+    LandsTappedForTwoOrMoreMakeOneColorless,
+    /// CR 614 — "If a [land type] is tapped for mana, it produces [mana] instead of any other type", each row a land
+    /// type (`None` = any land) and what it makes (`None` = {C}). The amount is kept, unlike
+    /// `LandsProduceColorInstead`'s (Infernal Darkness, Ritual of Subdual, Naked Singularity, Reality Twist).
+    LandsProduceTypeInstead(Vec<(Option<crate::card::LandType>, Option<crate::mana::Color>)>),
     /// CR 601.2 — "Players can't cast spells that share a color with the spell
     /// most recently cast this turn" (Mana Maze).
     CantCastSharingColorWithLastCastSpell,
@@ -4671,6 +4787,12 @@ pub enum StaticEffect {
     /// Gosta Dirk, Lord Magnus). Global; blanks that one landwalk flavor for
     /// every player's attackers.
     LandwalkIgnored(crate::card::LandType),
+    /// "Creatures with landwalk abilities can be blocked as though they didn't
+    /// have those abilities" (Staff of the Ages): every flavor.
+    AllLandwalkIgnored,
+    /// CR 702.30a — "You may pay {0} rather than pay the echo cost for
+    /// permanents you control" (Thick-Skinned Goblin).
+    EchoCostsZero,
     /// CR 500.7 / 614 — "If an opponent would begin an extra turn, that player
     /// skips that turn instead" (Trouble in Pairs). It replaces the turn's
     /// beginning, so the extra turn is still spent (the charge comes off
@@ -4759,6 +4881,20 @@ pub struct TriggeredAbility {
 pub struct StateTriggeredAbility {
     pub condition: Predicate,
     pub effect: Effect,
+}
+
+/// "Sacrifice a [filter] with mana value X: … target …" — which permanents pay
+/// for a chosen target ([`ActivatedAbility::sac_other_mv`]). The slot's filter
+/// says the same of the board (`ManaValueLessThanOneAmong`,
+/// `ManaValueOneAboveOneAmong`), so only a payable target can be named.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SacOtherMv {
+    #[default]
+    Any,
+    /// "… with mana value less than X" (Scrap Welder).
+    AboveTarget,
+    /// "… with mana value X plus 1" (Sidisi, Regent of the Mire).
+    OneBelowTarget,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -4970,6 +5106,10 @@ pub struct ActivatedAbility {
     /// your hand). Defaults to None.
     #[serde(default)]
     pub mana_cost_increase: Option<Value>,
+    /// "Pay enchanted creature's mana cost:" (Merseine) — the host's printed cost is added
+    /// to this one as the ability is activated (CR 602.2b).
+    #[serde(default)]
+    pub host_mana_cost: bool,
     /// "This ability costs {1} less to activate for each [filter] you
     /// control" — generic-only reduction counted off the activator's
     /// battlefield at payment time (the Kamigawa channel lands' legendary
@@ -5020,12 +5160,10 @@ pub struct ActivatedAbility {
     /// picks must carry distinct names (Transmutation Font's artifact tokens).
     #[serde(default)]
     pub sac_other_distinct_names: bool,
-    /// "Sacrifice an artifact with mana value X: … target … with mana value
-    /// less than X" (Scrap Welder): only a permanent whose mana value exceeds
-    /// the slot-0 target's pays `sac_other_filter`; the auto-pick takes the
-    /// cheapest such.
+    /// How the mana value of what pays `sac_other_filter` stands to the slot-0
+    /// target's; the auto-pick takes the cheapest that fits.
     #[serde(default)]
-    pub sac_other_mv_above_target: bool,
+    pub sac_other_mv: SacOtherMv,
     /// "Sacrifice **a** creature:" printed on a creature, not "another" (Viscera
     /// Seer, Carrion Feeder): the source itself may pay `sac_other_filter`.
     /// The auto-pick takes it only when nothing else matches.
@@ -5042,6 +5180,11 @@ pub struct ActivatedAbility {
     /// pay both.
     #[serde(default)]
     pub sac_other_second: Option<(SelectionRequirement, u32)>,
+    /// CR 602.5b — "Sacrifice a red creature, a green creature, and a white
+    /// creature" (the Heralds of Alara): one distinct permanent per filter, so
+    /// a gold creature pays for whichever leaves the rest payable.
+    #[serde(default)]
+    pub sac_other_each: Vec<SelectionRequirement>,
     /// "Sacrifice all [filter] you control" as an activation cost (Tomb of
     /// Urami's "Sacrifice all lands you control"). Paid alongside
     /// `sac_other_filter`; the source itself is included when it matches.
@@ -5077,6 +5220,10 @@ pub struct ActivatedAbility {
     /// else matches.
     #[serde(default)]
     pub tap_other_may_be_source: bool,
+    /// What `tap_other_filter` taps is noted on the source for the turn
+    /// (`Selector::TappedToPayForSourceThisTurn`).
+    #[serde(default)]
+    pub remembers_tapped: bool,
     /// Optional cost: tap *N* untapped, different permanents the activator
     /// controls matching this filter (CR 602.5b "Tap N untapped … you
     /// control:" costs — Heritage Druid's "Tap three untapped Elves you

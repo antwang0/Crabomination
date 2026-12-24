@@ -556,6 +556,7 @@ pub fn luminous_angel() -> CardDefinition {
 pub fn megatog() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
@@ -587,6 +588,7 @@ pub fn megatog() -> CardDefinition {
 pub fn krark_clan_grunt() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
@@ -618,6 +620,7 @@ pub fn krark_clan_grunt() -> CardDefinition {
 pub fn krark_clan_shaman() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(

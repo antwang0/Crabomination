@@ -585,7 +585,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-22: 1801 -> 1803 actions, 255 -> 257 plays — a Commander game's
     // keyword triggers use the stack (CR 503.1, `keyword_ticks.rs`); turns and
     // winner unchanged.
-    (3, 0x903_0001, Some(0), 1803, 257, 52),
+    // 2026-12-23: 1803 -> 1776 actions — the attacked seats declare blocks
+    // before anyone has priority (CR 509.1, `declare_first.rs`): fewer passes,
+    // the same game.
+    (3, 0x903_0001, Some(0), 1776, 257, 52),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
@@ -602,7 +605,18 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-20: 3954 -> 3958 actions, 465 -> 463 plays — the same rebound cast.
     // 2026-12-21: seat 0 at 3958 / 463 / 92 -> seat 1 at 3258 / 335 / 72 — the
     // same computed-P/T reads.
-    (4, 0x903_0002, Some(1), 3258, 335, 72),
+    // 2026-12-22: 3258 -> 3346 actions, 335 -> 341 plays — a headless spell aims
+    // at the ranked opponent, not the lowest seat (`targeting.rs`); turns and
+    // winner unchanged.
+    // 2026-12-23: 3346 -> 3763 actions, 341 -> 422 plays, 72 -> 75 turns — a
+    // trigger behind another's target ask is asked for its own (CR 603.3d; moved
+    // by it alone). Then 3763 -> 3704, the same blocks.
+    // 2026-12-23: 3704 -> 3705 actions, 422 -> 423 plays — a repeated kicker is
+    // part of the one payment (CR 601.2f, every seat's Everflowing Chalice), or
+    // Judith's Balefire Dragon as printed; not bisected, winner and turns unchanged.
+    // 2026-12-24: a "deals combat damage to a player" trigger resolves though the
+    // blow put that player out (CR 608.2b: "that player" isn't a target).
+    (4, 0x903_0002, Some(1), 3660, 419, 74),
 ];
 
 #[test]

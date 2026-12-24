@@ -267,9 +267,8 @@ pub fn riddle_gate_gargoyle() -> CardDefinition {
     }
 }
 
-/// Thraben Charm — {1}{W} Instant. Choose one — deal damage equal to twice the
-/// creatures you control to target creature; destroy target enchantment; or
-/// exile graveyards. (The graveyard mode wipes all graveyards.)
+/// Thraben Charm — {1}{W} Instant. Choose one — deal damage equal to twice the creatures
+/// you control to target creature; destroy target enchantment; or exile graveyards.
 pub fn thraben_charm() -> CardDefinition {
     CardDefinition {
         name: "Thraben Charm",
@@ -891,6 +890,7 @@ pub fn skoa_embermage() -> CardDefinition {
         triggered_abilities: vec![etb(bolt())],
         activated_abilities: vec![ActivatedAbility {
             discard_cost: Some((R::HasName("Skoa, Embermage".to_string()), 1)),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Mountain), 2)),
             effect: bolt(),
             ..Default::default()

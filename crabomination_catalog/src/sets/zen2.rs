@@ -1205,6 +1205,7 @@ pub fn carnage_altar() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
             ..Default::default()
@@ -1564,10 +1565,7 @@ pub fn predatory_urge() -> CardDefinition {
         EquipBonus {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::Fight {
-                    attacker: Selector::This,
-                    defender: target_filtered(R::Creature),
-                },
+                effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
                 ..Default::default()
             }],
             ..Default::default()

@@ -29,14 +29,13 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) {
         let Some(src) = ctx.source else { return };
-        let Some(src_attack) = self.attacking.iter().find(|a| a.attacker == src) else { return };
-        let defending = match src_attack.target {
+        let Some(attacked) = self.attack_or_last_known(src) else { return };
+        let defending = match attacked {
             AttackTarget::Player(p) => p,
             _ if player_only => return,
-            AttackTarget::Planeswalker(pw) => self.battlefield_find(pw).map(|c| c.controller).unwrap_or(usize::MAX),
-            AttackTarget::Battle(b) => self.battlefield_find(b).and_then(|c| c.protected_by).unwrap_or(usize::MAX),
+            t => self.defender_for(t).unwrap_or(usize::MAX),
         };
-        let Some((ctrl, def)) = self.battlefield_find(src).map(|c| (c.controller, c.copiable_definition())) else {
+        let Some((ctrl, def)) = self.source_or_last_known(src).map(|c| (c.controller, c.copiable_definition())) else {
             return;
         };
         let def = if non_legendary {

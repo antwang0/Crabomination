@@ -695,6 +695,7 @@ pub fn gruesome_scourger() -> CardDefinition {
 pub fn syndicate_trafficker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             ..act(
                 cost(&[generic(1)]),
@@ -759,6 +760,7 @@ pub fn capenna_express() -> CardDefinition {
         toughness: 6,
         keywords: vec![Keyword::Crew(3)],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 1)),
             ..act(ManaCost::default(), Effect::AnimateAsCreature { what: Selector::This, duration: Duration::EndOfTurn })
         }],
@@ -1271,7 +1273,7 @@ pub fn elvish_scout() -> CardDefinition {
                 cost(&[g()]),
                 Effect::Seq(vec![
                     Effect::Untap { what: target_filtered(yours(R::Creature.and(R::IsAttacking))), up_to: None },
-                    Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                    Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
                 ]),
             )
         }],

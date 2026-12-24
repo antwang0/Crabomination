@@ -1,12 +1,6 @@
 //! Commander: the cards the **Elven Council** precon (LTC, Galadriel,
 //! Elven-Queen) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_galadriel.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Elrond of the White Council** — the voter's creature is the engine's
-//!   pick, and it may attack its owner.
-//! - **Sail into the West** — on embark every player wheels; the "may"
-//!   isn't offered.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

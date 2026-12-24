@@ -1086,7 +1086,7 @@ pub fn zealot_of_the_god_pharaoh() -> CardDefinition {
             effect: deal(
                 2,
                 target_filtered(
-                    SelectionRequirement::Player.or(SelectionRequirement::Planeswalker),
+                    SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker),
                 ),
             ),
             ..Default::default()
@@ -5926,6 +5926,7 @@ pub fn slobad_iron_goblin() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
@@ -7859,9 +7860,8 @@ pub fn mirran_safehouse() -> CardDefinition {
     }
 }
 
-/// Monument to Perfection — {2}. {3}, {T}: tutor a basic, Sphere, or Locus to
-/// hand. {3}: becomes an indestructible 9/9 toxic 9 Construct at nine
-/// differently named lands (approximated: any nine land names).
+/// Monument to Perfection — {2}. {3}, {T}: tutor a basic, Sphere, or Locus to hand. {3}: becomes an
+/// indestructible 9/9 toxic 9 Construct at nine differently named basic, Sphere, and Locus lands.
 pub fn monument_to_perfection() -> CardDefinition {
     CardDefinition {
         name: "Monument to Perfection",
@@ -7887,7 +7887,11 @@ pub fn monument_to_perfection() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 condition: Some(Predicate::ValueAtLeast(
-                    Value::DistinctNamesControlledMatching(SelectionRequirement::Land),
+                    Value::DistinctNamesControlledMatching(
+                        SelectionRequirement::IsBasicLand
+                            .or(SelectionRequirement::HasLandType(crate::card::LandType::Sphere))
+                            .or(SelectionRequirement::HasLandType(crate::card::LandType::Locus)),
+                    ),
                     Value::Const(9),
                 )),
                 effect: Effect::Seq(vec![
@@ -8032,9 +8036,8 @@ pub fn blade_of_shared_souls() -> CardDefinition {
     }
 }
 
-/// Rhuk, Hexgold Nabber — {2}{R} 2/2, trample, haste. When another equipped
-/// creature of yours attacks, you may move all its Equipment to Rhuk. (The
-/// printed dies-half is elided.)
+/// Rhuk, Hexgold Nabber — {2}{R} 2/2 trample, haste. Whenever an equipped creature you
+/// control other than Rhuk attacks or dies, you may attach all its Equipment to Rhuk.
 pub fn rhuk_hexgold_nabber() -> CardDefinition {
     CardDefinition {
         name: "Rhuk, Hexgold Nabber",
@@ -8048,7 +8051,8 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Trample, Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![
+            TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
@@ -8062,7 +8066,26 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
                     to: Selector::This,
                 }),
             },
-        }],
+            },
+            // CR 603.10a — what the creature wore as it died.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
+                    Predicate::ValueAtLeast(
+                        Value::AttachmentsOnDyingSubject {
+                            filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
+                        },
+                        Value::Const(1),
+                    ),
+                ),
+                effect: Effect::MayDo {
+                    description: "Attach that creature's Equipment to Rhuk?".into(),
+                    body: Box::new(Effect::ReturnDyingSubjectAttachmentsTo {
+                        host: Selector::This,
+                        equipment_only: true,
+                    }),
+                },
+            },
+        ],
         ..Default::default()
     }
 }

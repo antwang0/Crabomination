@@ -2755,9 +2755,8 @@ pub fn fire_nation_warship() -> CardDefinition {
     }
 }
 
-/// Earth Rumble Wrestlers — {3}{R/G} 3/4 Human Warrior Performer. Reach. Gets
-/// +1/+0 and trample while you control a land creature or a land entered this
-/// turn (the latter approximated by a land *played* this turn).
+/// Earth Rumble Wrestlers — {3}{R/G} 3/4 Human Warrior Performer. Reach. Gets +1/+0 and trample
+/// while you control a land creature or a land entered under your control this turn.
 pub fn earth_rumble_wrestlers() -> CardDefinition {
     CardDefinition {
         name: "Earth Rumble Wrestlers",
@@ -2779,7 +2778,7 @@ pub fn earth_rumble_wrestlers() -> CardDefinition {
                             .and(SelectionRequirement::Creature)
                             .and(SelectionRequirement::ControlledByYou),
                     )),
-                    Predicate::ValueAtLeast(Value::LandsPlayedThisTurn(PlayerRef::You), Value::ONE),
+                    Predicate::ValueAtLeast(Value::LandsEnteredThisTurn(PlayerRef::You), Value::ONE),
                 ]),
                 power: 1,
                 toughness: 0,
@@ -3960,9 +3959,8 @@ pub fn how_to_start_a_riot() -> CardDefinition {
     }
 }
 
-/// Lost Days — {4}{U} Instant (Lesson). The owner of target creature or
-/// enchantment puts it into their library second from the top. Create a Clue.
-/// (The printed "or on the bottom" owner's-choice rider is fixed to 2nd-from-top.)
+/// Lost Days — {4}{U} Instant — Lesson. The owner of target creature or enchantment puts it into
+/// their library second from the top or on the bottom. You create a Clue token.
 pub fn lost_days() -> CardDefinition {
     CardDefinition {
         name: "Lost Days",
@@ -3970,14 +3968,20 @@ pub fn lost_days() -> CardDefinition {
         card_types: vec![CardType::Instant],
         subtypes: lesson(),
         effect: Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(
-                    SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
-                ),
-                to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                    pos: crate::effect::LibraryPosition::FromTop(1),
-                },
+            Effect::PlayerChoosesOne {
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
+                options: [("Second from the top", crate::effect::LibraryPosition::FromTop(1)), ("On the bottom", crate::effect::LibraryPosition::Bottom)]
+                    .into_iter()
+                    .map(|(label, pos)| {
+                        crate::effect::VoteOption::new(
+                            label,
+                            Effect::Move {
+                                what: target_filtered(SelectionRequirement::Creature.or(SelectionRequirement::Enchantment)),
+                                to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos },
+                            },
+                        )
+                    })
+                    .collect(),
             },
             crate::effect::shortcut::create_clue(),
         ]),
@@ -5186,11 +5190,15 @@ fn realm_of_koh_spirit() -> TokenDefinition {
         power: 1,
         toughness: 1,
         card_types: vec![CardType::Creature],
-        // "Can't be blocked by non-Spirit creatures"; the symmetric "can't block
-        // non-Spirit creatures" half is dropped (no can-block-only filter yet).
-        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
-            SelectionRequirement::HasCreatureType(CreatureType::Spirit),
-        ))],
+        // "This token can't block or be blocked by non-Spirit creatures."
+        keywords: vec![
+            Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(SelectionRequirement::HasCreatureType(
+                CreatureType::Spirit,
+            ))),
+            Keyword::CantBlockMatching(std::sync::Arc::new(
+                SelectionRequirement::HasCreatureType(CreatureType::Spirit).negate(),
+            )),
+        ],
         subtypes: Subtypes {
             creature_types: vec![CreatureType::Spirit],
             ..Default::default()

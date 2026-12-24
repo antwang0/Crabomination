@@ -593,6 +593,7 @@ pub fn fodder_cannon() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: deal(4, target_filtered(R::Creature)),
             ..Default::default()
@@ -759,6 +760,7 @@ pub fn attrition() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Destroy {
                 what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
@@ -1137,7 +1139,7 @@ pub fn rescue() -> CardDefinition {
         "Rescue",
         cost(&[u()]),
         Effect::Move {
-            what: target_filtered(R::ControlledByYou),
+            what: target_filtered(R::Permanent.and(R::ControlledByYou)),
             to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
     )
@@ -1552,11 +1554,7 @@ pub fn rapid_decay() -> CardDefinition {
         ..instant(
             "Rapid Decay",
             cost(&[generic(1), b()]),
-            Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(3),
-                of: Some(PlayerRef::Target(0)),
-                single: true,
-            },
+            crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
         )
     }
 }
@@ -1685,7 +1683,7 @@ pub fn temporal_adept() -> CardDefinition {
             mana_cost: cost(&[u(), u(), u()]),
             tap_cost: true,
             effect: Effect::Move {
-                what: target_filtered(R::Any),
+                what: target_filtered(R::Permanent),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()

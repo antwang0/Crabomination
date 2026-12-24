@@ -4,10 +4,6 @@
 //!
 //! "Modified" is CR 700.9 (`R::IsModified`): counters, Equipment, or an Aura
 //! its controller controls.
-//!
-//! Residuals (each also on its card):
-//! - **Concord with the Kami** — "choose one or more" picks every mode that
-//!   can do something.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -232,6 +228,7 @@ pub fn goblin_razerunners() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             ..Default::default()

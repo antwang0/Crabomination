@@ -345,6 +345,27 @@ pub(crate) fn toxic_poison_value(kws: &[Keyword]) -> u32 {
         .sum()
 }
 
+/// CR 508.1c — how many other attackers a creature with `kws` needs beside it.
+pub(crate) fn attack_partners(kws: &[Keyword]) -> usize {
+    kws.iter().map(|k| if let Keyword::CantAttackUnlessOthersAttack(n) = k { *n as usize } else { 0 }).max().unwrap_or(0)
+}
+
+/// CR 509.1b — how many other blockers a creature with `kws` needs beside it.
+pub(crate) fn block_partners(kws: &[Keyword]) -> usize {
+    kws.iter().map(|k| if let Keyword::CantBlockUnlessOthersBlock(n) = k { *n as usize } else { 0 }).max().unwrap_or(0)
+}
+
+impl GameState {
+    /// "Prevent all combat damage … this combat" ends with it (CR 511.3).
+    pub(crate) fn end_this_combat_prevention(&mut self) {
+        if self.combat_damage_prevented_this_combat.is_empty() {
+            return;
+        }
+        let done = std::mem::take(&mut self.combat_damage_prevented_this_combat);
+        self.combat_damage_prevented_creatures.retain(|c| !done.contains(c));
+    }
+}
+
 impl GameState {
     /// CR 702.22d/j — the qualities named by "bands with other [quality]" on
     /// any of `ids`, read from the computed keyword set so granted instances
@@ -897,6 +918,16 @@ impl GameState {
                 {
                     return Some((line!(), GameError::CannotAttack(id)));
                 }
+                // CR 508.1a — Orgg: not into this board.
+                Keyword::CantAttackIfDefenderControls(req)
+                    if defender.is_some_and(|d| {
+                        self.battlefield
+                            .iter()
+                            .any(|c| c.controller == d && self.evaluate_requirement_on_card(req, c, d))
+                    }) =>
+                {
+                    return Some((line!(), GameError::CannotAttack(id)));
+                }
                 // CR 508.1a — Vow of Duty: not the player (or a planeswalker
                 // of the player) who controls an attached Aura granting it.
                 Keyword::CantAttackAuraController
@@ -962,6 +993,7 @@ impl GameState {
                     | Keyword::CantAttackUnlessDefenderPoisoned
                     | Keyword::CantAttackUnlessDefenderControlsLandType(_)
                     | Keyword::CantAttackIfDefenderHasUntappedLand
+                    | Keyword::CantAttackIfDefenderControls(_)
                     | Keyword::CantAttackAuraController
                     | Keyword::CantAttackPlayer(_)
                     | Keyword::CantAttackOwner
@@ -1110,10 +1142,23 @@ impl GameState {
         power_caps: &[usize],
         statics: u32,
     ) -> bool {
-        if self.attacker_self_block(p, card, cp, power_caps).is_some() {
+        // Peace Talks: nobody attacks, so nobody is required to.
+        if self.truce_active() || self.attacker_self_block(p, card, cp, power_caps).is_some() {
             return false;
         }
         let kws: &[Keyword] = cp.map(|c| c.keywords()).unwrap_or(&[]);
+        // CR 508.1d — a cost that isn't mana binds no more than a mana tax
+        // does (`attack_is_untaxed`): a goaded Leviathan needn't sacrifice.
+        if kws.iter().any(|k| {
+            matches!(
+                k,
+                Keyword::AttackCostSacrifice(..)
+                    | Keyword::AttackCostBounce(_)
+                    | Keyword::AttackBlockCostTapAnother(_)
+            )
+        }) {
+            return false;
+        }
         let taxed = self.attack_tax_possible(statics);
         // Fast path: nothing about which defender matters. A goad, a "can't
         // attack you" lock or an Island Sanctuary shield can bar every seat,
@@ -1253,6 +1298,9 @@ impl GameState {
     fn may_declare_attacks_now(&mut self, first: Option<CardId>) -> Result<(), GameError> {
         if self.step != TurnStep::DeclareAttackers {
             return Err(GameError::WrongStep { actual: self.step });
+        }
+        if self.attack_is_in() {
+            return Err(GameError::AttackersAlreadyDeclared);
         }
         // A combat whose end-of-combat step was never left (a caller that
         // jumped the step) is over by now: CR 511.3's removal, late.
@@ -1550,6 +1598,15 @@ impl GameState {
             return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
         }
 
+        // CR 508.1c — Orcish Conscripts: at least N others in the declaration.
+        if self.scratch.team_attack_share.is_none()
+            && let Some(a) = attacks.iter().find(|a| {
+                computed.iter().find(|c| c.id == a.attacker).is_some_and(|c| attack_partners(c.keywords()) >= attacks.len())
+            })
+        {
+            return Err(attack_reject(line!(), GameError::CannotAttack(a.attacker)));
+        }
+
         // CR 506.2 — Silent Arbiter: "No more than N creatures can attack each
         // combat." The cap covers the whole combat, so count attackers already
         // declared this combat alongside the incoming batch.
@@ -1756,6 +1813,19 @@ impl GameState {
             };
             // …and Okk with no bigger creature able to attack beside it.
             let power = |id: CardId| computed.iter().find(|x| x.id == id).map_or(0, |x| x.power);
+            // …and Orcish Conscripts without enough others able to join.
+            let unpartnered = |c: &crate::card::CardInstance| {
+                let need = attack_partners(computed_kw(c.id));
+                need > 0
+                    && self
+                        .battlefield
+                        .iter()
+                        .filter(|o| {
+                            o.controller == p && o.id != c.id && self.computed_is_creature(o) && able_to_attack(o)
+                        })
+                        .count()
+                        < need
+            };
             let okk_excused = |c: &crate::card::CardInstance| {
                 computed_kw(c.id).has_kw(&Keyword::CantAttackUnlessGreaterPowerAttacks)
                     && !self.battlefield.iter().any(|o| {
@@ -1769,7 +1839,7 @@ impl GameState {
             };
             if let Some(c) = missing.iter().find(|c| {
                 let capped = all_bound && self.attack_cap_leaves_no_room(p, c, computed_kw(c.id), &attacks, statics);
-                !(alone_excused(c) || okk_excused(c) || capped)
+                !(alone_excused(c) || (okk_excused(c) || unpartnered(c)) || capped)
             }) {
                 return Err(attack_reject(line!(), GameError::CannotAttack(c.id)));
             }
@@ -1943,6 +2013,7 @@ impl GameState {
         // Serpents need two.
         {
             let mut spent: Vec<CardId> = Vec::new();
+            let mut costs: Vec<(CardId, crate::card::SelectionRequirement, u32)> = Vec::new();
             for atk in &attacks {
                 // The `collect` only ends the keyword borrow before `&mut
                 // self`; almost no attacker has the keyword and an empty
@@ -1964,22 +2035,10 @@ impl GameState {
                         })
                         .collect()
                 };
-                for f in filters {
-                    let pick = self.battlefield.iter().find(|c| {
-                        c.controller == p
-                            && !spent.contains(&c.id)
-                            && self.evaluate_requirement_static(
-                                &f,
-                                &crate::game::types::Target::Permanent(c.id),
-                                p,
-                                Some(atk.attacker),
-                            )
-                    });
-                    match pick {
-                        Some(c) => spent.push(c.id),
-                        None => return Err(GameError::CannotAttack(atk.attacker)),
-                    }
-                }
+                costs.extend(filters.into_iter().map(|f| (atk.attacker, f, 1)));
+            }
+            for (attacker, f, n) in costs {
+                self.pick_attack_cost(p, attacker, &f, n, "Return which permanent to attack?", &mut spent)?;
             }
             let mut events = Vec::new();
             let ctx = crate::game::effects::EffectContext::for_ability(CardId(0), p, None);
@@ -1999,6 +2058,7 @@ impl GameState {
         // Islands.
         {
             let mut spent: Vec<CardId> = Vec::new();
+            let mut owed: Vec<(CardId, crate::card::SelectionRequirement, u32)> = Vec::new();
             for atk in &attacks {
                 let costs: Vec<(crate::card::SelectionRequirement, u32)> = if !computed_kw(
                     atk.attacker,
@@ -2016,24 +2076,10 @@ impl GameState {
                         })
                         .collect()
                 };
-                for (f, n) in costs {
-                    for _ in 0..n {
-                        let pick = self.battlefield.iter().find(|c| {
-                            c.controller == p
-                                && !spent.contains(&c.id)
-                                && self.evaluate_requirement_static(
-                                    &f,
-                                    &crate::game::types::Target::Permanent(c.id),
-                                    p,
-                                    Some(atk.attacker),
-                                )
-                        });
-                        match pick {
-                            Some(c) => spent.push(c.id),
-                            None => return Err(GameError::CannotAttack(atk.attacker)),
-                        }
-                    }
-                }
+                owed.extend(costs.into_iter().map(|(f, n)| (atk.attacker, f, n)));
+            }
+            for (attacker, f, n) in owed {
+                self.pick_attack_cost(p, attacker, &f, n, "Sacrifice which permanents to attack?", &mut spent)?;
             }
             let mut events = Vec::new();
             self.sacrifice_group(spent, p, &mut events);
@@ -2119,7 +2165,7 @@ impl GameState {
                                     let Some(bonus) = self
                                         .battlefield
                                         .find_by_id(holder)
-                                        .and_then(|h| h.definition.soulbond_bonus.as_ref())
+                                        .and_then(|h| self.live_soulbond_bonus(h))
                                     else {
                                         continue;
                                     };
@@ -2159,7 +2205,14 @@ impl GameState {
         // Strike-Captain's "attacked with three or more creatures" grants wake
         // for this seat (CR 508.1: declared attackers).
         if !attacks.is_empty() {
-            self.wake_may_play_where(|d| matches!(d, crate::card::MayPlayDuration::TurnsHolderAttacks { holder, .. } if holder == p), p);
+            let wakes = |d: crate::card::MayPlayDuration| match d {
+                crate::card::MayPlayDuration::TurnsHolderAttacks { holder, .. } => holder == p,
+                crate::card::MayPlayDuration::TurnsSourceAttacks { holder, source } => {
+                    holder == p && attacks.iter().any(|a| a.attacker == source)
+                }
+                _ => false,
+            };
+            self.wake_may_play_where(wakes, p);
             if attacks.len() >= 3 {
                 self.wake_may_play(crate::card::MayPlayDuration::TurnsHolderAttacksWithThreeOrMore { holder: p }, p);
             }
@@ -2218,6 +2271,9 @@ impl GameState {
                 self.players[p].attacked_with_spacecraft_this_turn = true;
             }
             self.note_attack_defender(atk.target);
+            if matches!(atk.target, AttackTarget::Battle(_)) {
+                self.turn.battle_attackers_this_turn.push(id);
+            }
             if exerted_now && !self.exerted_this_turn.contains(&id) {
                 self.exerted_this_turn.push(id);
             }
@@ -2262,6 +2318,9 @@ impl GameState {
             if melee_opponents > 0 && dfacts.melee {
                 card.pump(melee_opponents, melee_opponents);
             }
+            // "Three different creatures": one attacking again in a later combat
+            // isn't another (Windbrisk Heights, 2007-10-01).
+            let another_attacker = !card.attacked_this_turn;
             // CR 702.142 — record that this creature attacked (gates Boast).
             card.attacked_this_turn = true;
             card.attacked_own_turn = true;
@@ -2285,7 +2344,7 @@ impl GameState {
             self.attacking.push(atk);
             // Raid (CR 702.108 ability word): the controller attacked this turn.
             self.players[p].attacked_this_turn = true;
-            self.players[p].creatures_attacked_this_turn += 1;
+            self.players[p].creatures_attacked_this_turn += u32::from(another_attacker);
             if let AttackTarget::Player(d) = atk.target
                 && !self.players[p].attacked_players_this_turn.contains(&d)
             {
@@ -2689,7 +2748,7 @@ impl GameState {
         for &ex in &exerted {
             let p = self.active_player_idx;
             for c in self.battlefield.iter().filter(|c| c.controller == p) {
-                for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
+                for (i, t) in self.live_triggers(c).iter().enumerate() {
                     if t.event.kind == EventKind::Exerted && t.event.scope == crate::effect::EventScope::YourControl {
                         triggers.push((c.id, t.effect.clone(), p, t.event.filter.clone(), once_key(Some(i), t), Some(ex)));
                     }
@@ -2744,7 +2803,9 @@ impl GameState {
                     cast_from_graveyard: false,
                     event_amount: 0,
                     kicked: false,
-                    trigger_source_left_gy: false,
+                    trigger_source_gone: None,
+                    source_gone: false,
+                    ability_controller: None,
                     kicked_options: Vec::new(),
                     kick_count: 0,
                     bargained: false,
@@ -2996,6 +3057,7 @@ impl GameState {
 
         self.fire_declare_attackers_delayed();
         self.hold_declaration_trigger_order(p, stack_base);
+        self.attack_declared();
         self.give_priority_to_active();
         Ok(events)
     }
@@ -3006,6 +3068,19 @@ impl GameState {
         &mut self,
         assignments: Vec<(CardId, CardId)>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        if self.turn.blocks_in_piles && self.step == TurnStep::DeclareBlockers && !assignments.is_empty() {
+            return self.declare_block_piles(assignments);
+        }
+        self.declare_blockers_checked(assignments, true)
+    }
+
+    /// [`declare_blockers`](Self::declare_blockers) proper. `bound`: the CR 509.1c requirements hold (nobody declares
+    /// under Camouflage, so nothing asks them there).
+    pub(super) fn declare_blockers_checked(
+        &mut self,
+        assignments: Vec<(CardId, CardId)>,
+        bound: bool,
+    ) -> Result<Vec<GameEvent>, GameError> {
         if self.step != TurnStep::DeclareBlockers {
             return Err(block_reject(line!(), GameError::WrongStep { actual: self.step }));
         }
@@ -3015,6 +3090,9 @@ impl GameState {
         if let Some(chooser) = self.block_chooser()
             && self.priority.player_with_priority != chooser
         {
+            return Err(block_reject(line!(), GameError::NotYourPriority));
+        }
+        if self.blocks_out_of_turn(&assignments) {
             return Err(block_reject(line!(), GameError::NotYourPriority));
         }
 
@@ -3039,14 +3117,14 @@ impl GameState {
         // the participants. See `board_keyword_in_scope` for why `false` is
         // authoritative.
         let (computed, block_requirement) = self.with_frozen_layers(|g| {
-            let requirement = g.battlefield.iter().any(|c| c.must_block.is_some())
+            let requirement = bound && (g.battlefield.iter().any(|c| c.must_block.is_some())
                 || g.board_keyword_in_scope(&[
                     Keyword::MustBlock,
                     Keyword::MustAttackOrBlock,
                     Keyword::MustBeBlocked,
                     Keyword::AllMustBlock,
                     Keyword::CantBeBlockedUnlessAllBlock,
-                ]);
+                ]));
             if requirement {
                 return (g.compute_battlefield(), requirement);
             }
@@ -3218,6 +3296,12 @@ impl GameState {
                     }
                 }
             }
+            // CR 509.1b — Craven Hulk, Orcish Conscripts: at least N others.
+            for &(blocker_id, _) in &assignments {
+                if block_partners(kws_of(blocker_id)) >= all_blockers.len() {
+                    return Err(block_reject(line!(), GameError::CannotBlock(blocker_id)));
+                }
+            }
             // CR 509.1b — Okk's blocking half: needs a strictly bigger partner
             // among the whole combat's blockers. Nothing above mutates the
             // board, so this reads the pass taken at the top.
@@ -3246,7 +3330,7 @@ impl GameState {
             Default::default();
         for &(blocker_id, attacker_id) in &assignments {
             let (mana, life) = self.block_tax_for(blocker_id);
-            let mana = mana + self.enchanted_attacker_block_tax(attacker_id);
+            let mana = mana + self.assignment_block_tax(blocker_id, attacker_id);
             if mana == 0 && life == 0 {
                 continue;
             }
@@ -3388,7 +3472,8 @@ impl GameState {
                 self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
-                    && !assignments.iter().any(|(bid, _)| *bid == b.id)
+                    && (!assignments.iter().any(|(bid, _)| *bid == b.id)
+                        || self.block_may_give_way(b.id, &assignments))
                     && self.block_requirement_able(b, atk.attacker)
                     && !self.block_spoken_for_elsewhere(b, atk.attacker, &assignments)
             });
@@ -3419,7 +3504,8 @@ impl GameState {
                         self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
                             && !self.is_blocking(b.id)
-                            && !assignments.iter().any(|(bid, _)| *bid == b.id)
+                            && (!assignments.iter().any(|(bid, _)| *bid == b.id)
+                        || self.block_may_give_way(b.id, &assignments))
                             && self.block_requirement_able(b, atk.attacker)
                             && !self.block_spoken_for_elsewhere(b, atk.attacker, &assignments)
                     })
@@ -3451,7 +3537,8 @@ impl GameState {
                 self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
-                    && !assignments.iter().any(|(bid, _)| *bid == b.id)
+                    && (!assignments.iter().any(|(bid, _)| *bid == b.id)
+                        || self.block_may_give_way(b.id, &assignments))
                     && matches(b.id)
                     && self.block_requirement_able(b, atk.attacker)
                     && !self.block_spoken_for_elsewhere(b, atk.attacker, &assignments)
@@ -3679,7 +3766,7 @@ impl GameState {
 
         // All valid — apply (merge into existing block_map so multiple
         // defenders can submit independently in multiplayer).
-        self.blockers_declared = true;
+        self.blockers_declared = self.last_blocks();
         // CR 702.22h — blocking one member of a band blocks every other member
         // by that same blocker. Expanded before the apply loop so the added
         // pairs go through the same bookkeeping and events.
@@ -3741,9 +3828,22 @@ impl GameState {
                 c.pump(d, d);
             }
         }
-        // CR 509.3g — emit `AttackerWentUnblocked` for each attacker
-        // with no blockers assigned. Trigger source is the unblocked
-        // attacker; consumers can read it via `Selector::TriggerSource`.
+        self.blocks_are_in(&mut events);
+        // CR 506.4 / 509.1h — a blocker its own block cost killed (Wall of
+        // Roots paying Archangel of Tithes' tax at 0/1) was declared, so its
+        // attacker is blocked, but it leaves combat.
+        let gone: SmallVec<[CardId; 2]> =
+            self.block_map.keys().copied().filter(|&b| self.battlefield_find(b).is_none()).collect();
+        for b in gone {
+            self.remove_from_combat(b);
+        }
+        Ok(events)
+    }
+
+    /// CR 509.3g — `AttackerWentUnblocked` for each attacker with no blockers,
+    /// once every defending player has declared. Trigger source is the
+    /// unblocked attacker; consumers can read it via `Selector::TriggerSource`.
+    pub(crate) fn sweep_unblocked_attackers(&mut self, events: &mut Vec<GameEvent>) {
         let mut frenzy_deltas: SmallVec<[(CardId, i32); 8]> = SmallVec::new();
         // One gather for the whole sweep. `computed_permanent` is `&self` and
         // this loop runs at depth 0, so unfrozen it rebuilds the full effect
@@ -3776,16 +3876,6 @@ impl GameState {
                 c.pump(d, 0);
             }
         }
-        // CR 506.4 / 509.1h — a blocker its own block cost killed (Wall of
-        // Roots paying Archangel of Tithes' tax at 0/1) was declared, so its
-        // attacker is blocked, but it leaves combat.
-        let gone: SmallVec<[CardId; 2]> =
-            self.block_map.keys().copied().filter(|&b| self.battlefield_find(b).is_none()).collect();
-        for b in gone {
-            self.remove_from_combat(b);
-        }
-        self.give_priority_to_active();
-        Ok(events)
     }
 
     // ── Combat resolution ─────────────────────────────────────────────────────
@@ -3884,10 +3974,21 @@ impl GameState {
             }
         }
         let subset = self.compute_permanents(&ids);
-        if subset.iter().any(|c| c.keywords().has_kw(&Keyword::DividesCombatDamageAmongDefenders)) {
+        if subset.iter().any(|c| c.keywords().has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+            || c.keywords().has_kw(&Keyword::AssignsUnblockedDamageToOneDefender))
+        {
             return self.compute_battlefield();
         }
         subset
+    }
+
+    /// Combat damage waits on an ordering or assignment choice, so none is
+    /// dealt yet. A trigger the damage put on the stack may ask too: the step
+    /// is then past its damage and the active player's (CR 510.3).
+    pub(crate) fn combat_damage_paused(&self) -> bool {
+        self.pending_decision
+            .as_ref()
+            .is_some_and(|d| matches!(d.resume, ResumeContext::CombatDamage { .. }))
     }
 
     pub fn resolve_first_strike_damage(&mut self) -> Result<Vec<GameEvent>, GameError> {
@@ -3902,6 +4003,9 @@ impl GameState {
         &mut self,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
+        if !self.masked.is_empty() {
+            self.unmask_for_combat(true, events);
+        }
         let computed = self.combat_damage_computed();
         // CR 510.4: in the first-strike combat damage step, only creatures
         // with first strike or double strike deal combat damage. The same
@@ -3916,7 +4020,7 @@ impl GameState {
         self.consume_combat_damage_doubles(&events[mark..]);
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // has been dealt yet; `submit_decision` re-enters this step.
-        if self.pending_decision.is_some() {
+        if self.combat_damage_paused() {
             return Ok(());
         }
         self.check_state_based_actions_into(events);
@@ -3937,6 +4041,9 @@ impl GameState {
         if self.combat_damage_dealt() {
             return Ok(());
         }
+        if !self.masked.is_empty() {
+            self.unmask_for_combat(false, events);
+        }
         let computed = self.combat_damage_computed();
         // CR 510.5: in the regular step, everyone who didn't deal first-strike
         // damage deals now — no first strike, plus double strikers.
@@ -3950,7 +4057,7 @@ impl GameState {
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.
-        if self.pending_decision.is_some() {
+        if self.combat_damage_paused() {
             return Ok(());
         }
 
@@ -4002,6 +4109,9 @@ impl GameState {
         }
         if !self.left_while_attacking.is_empty() {
             self.left_while_attacking.clear();
+        }
+        if !self.removed_attacks.is_empty() {
+            self.removed_attacks.clear();
         }
         if !self.had_to_attack.is_empty() {
             self.had_to_attack.clear();
@@ -4277,11 +4387,11 @@ impl GameState {
     /// `OpponentsSkipExtraTurns` (Trouble in Pairs) on a permanent another
     /// seat controls ("if an opponent would begin an extra turn"), or
     /// `PlayersSkipExtraTurns` (Gerrard's Hourglass Pendant), which binds
-    /// every seat. Printed statics only.
+    /// every seat.
     pub fn extra_turn_denied_for(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect as SE;
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+            self.live_statics(c).iter().any(|sa| match sa.effect {
                 SE::OpponentsSkipExtraTurns => !self.same_team(c.controller, seat),
                 SE::PlayersSkipExtraTurns => true,
                 _ => false,
@@ -4296,7 +4406,19 @@ impl GameState {
         self.battlefield
             .iter()
             .flat_map(|c| self.live_statics(c))
-            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::LandwalkIgnored(t) if t == lt))
+            .any(|sa| match sa.effect {
+                crate::effect::StaticEffect::LandwalkIgnored(t) => t == lt,
+                crate::effect::StaticEffect::AllLandwalkIgnored => true,
+                _ => false,
+            })
+    }
+
+    /// Staff of the Ages: no landwalk ability of any flavor counts.
+    pub(crate) fn all_landwalk_ignored(&self) -> bool {
+        self.battlefield
+            .iter()
+            .flat_map(|c| self.live_statics(c))
+            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::AllLandwalkIgnored))
     }
 
     /// CR 510.1c — build the `Decision::CombatDamageOrder` asking the
@@ -4630,8 +4752,15 @@ impl GameState {
                     return true;
                 }
                 let answer = self.decider.decide(&decision);
-                let split =
+                let mut split =
                     self.resolve_damage_assignment(total_power, &lethals, trample, &answer);
+                if free_divider
+                    && computed.iter().any(|c| {
+                        c.id == atk.id && c.keywords().has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)
+                    })
+                {
+                    all_to_one(&mut split, total_power);
+                }
                 self.combat_damage_assignment.insert(atk.id, split);
             }
         }
@@ -4741,6 +4870,15 @@ impl GameState {
     /// view. Empty when nothing banded.
     pub fn attack_bands_view(&self) -> Vec<Vec<CardId>> {
         self.attack_bands.clone()
+    }
+
+    /// Does this attacker's damage go where its controller likes among the defenders: Butcher
+    /// Orgg's always, Cunning Giant's while unblocked (CR 509.1h).
+    fn divides_freely(&self, attacker: CardId, kws: &[Keyword]) -> bool {
+        kws.has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+            || (kws.has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)
+                && !self.blocked_attackers.contains(&attacker)
+                && self.blockers_of(attacker).is_empty())
     }
 
     /// Butcher Orgg — "you may assign this creature's combat damage divided as
@@ -4878,9 +5016,7 @@ impl GameState {
                 // A multi-block blocker (CR 510.1e) has no trample outlet.
                 let trample = self.attackers_blocked_by(attacker).len() <= 1
                     && atk_cp.is_some_and(|c| c.keywords().has_kw(&Keyword::Trample));
-                let free_divider = atk_cp.is_some_and(|c| {
-                    c.keywords().has_kw(&Keyword::DividesCombatDamageAmongDefenders)
-                });
+                let free_divider = atk_cp.is_some_and(|c| self.divides_freely(attacker, c.keywords()));
                 let (lethals, trample) = self.combat_assignment_plan(
                     attacker,
                     deathtouch,
@@ -4889,7 +5025,10 @@ impl GameState {
                     &order,
                     &computed,
                 );
-                let split = self.resolve_damage_assignment(total_power, &lethals, trample, answer);
+                let mut split = self.resolve_damage_assignment(total_power, &lethals, trample, answer);
+                if atk_cp.is_some_and(|c| c.keywords().has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)) {
+                    all_to_one(&mut split, total_power);
+                }
                 self.combat_damage_assignment.insert(attacker, split);
             }
         }
@@ -4957,8 +5096,7 @@ impl GameState {
                         .has_kw(&Keyword::AssignsDamageAsThoughUnblocked),
                     must_assign_as_unblocked: kws
                         .has_kw(&Keyword::MustAssignDamageAsThoughUnblocked),
-                    free_divider: kws
-                        .has_kw(&Keyword::DividesCombatDamageAmongDefenders),
+                    free_divider: self.divides_freely(cp.id, kws),
                     // CR 510.1 — "deals no combat damage this turn" (Master of
                     // Cruelties) skips both steps; CR 614.9 — so does a
                     // Maze-of-Ith'd attacker.
@@ -5830,10 +5968,10 @@ impl GameState {
         // One walk of one card's `static_abilities` answers Sekki's trade,
         // Ironscale's grow and the replace-with-counters family; this runs per
         // damage assignment to a creature.
-        let (sekki, grows, replace_kind, own) = match self.battlefield_find(recipient) {
+        let (sekki, grows, exiles, replace_kind, own) = match self.battlefield_find(recipient) {
             Some(c) => {
                 use crate::effect::StaticEffect as SE;
-                let (mut sekki, mut grows, mut kind) = (false, false, None);
+                let (mut sekki, mut grows, mut exiles, mut kind) = (false, false, false, None);
                 for sa in &c.definition.static_abilities {
                     // A gated replacement (Jared Carthalion's "while you're
                     // the monarch") counts while its gate is open.
@@ -5845,6 +5983,7 @@ impl GameState {
                         | SE::PreventDamageToSelfSourceControllerDraws
                         | SE::ReplaceDamageToSelfWithSacrifices => sekki = true,
                         SE::PreventCombatDamageToSelfAndGrow => grows = true,
+                        SE::PreventCombatDamageToSelfExilingLibrary => exiles = true,
                         SE::ReplaceDamageToSelfWithCounters { kind: k, how } => {
                             kind.get_or_insert((k, how, c.controller));
                         }
@@ -5854,6 +5993,7 @@ impl GameState {
                 (
                     sekki,
                     grows,
+                    exiles,
                     kind.or_else(|| self.attached_replaces_damage_with_counters(recipient))
                         .or_else(|| self.teammate_replaces_damage_with_counters(recipient)),
                     c.controller,
@@ -5865,6 +6005,18 @@ impl GameState {
         // gate is exactly `trade_counters_for_damage`'s own: without the
         // static it returns `false`, and `dealt > 0` is checked above.
         if sekki && self.trade_counters_for_damage(recipient, dealt as u32, Some(source), events) {
+            return 0;
+        }
+        // Gloom Surgeon — a prevention, so unpreventable damage stands (CR 615.12).
+        if exiles && !self.damage_is_unpreventable_now(Some(source)) && !self.prevention_off() {
+            let ctx = crate::game::effects::EffectContext::for_ability(recipient, own, None);
+            let exile = crate::effect::Effect::ExileTopOfLibrary {
+                who: crate::effect::Selector::You,
+                amount: crate::effect::Value::Const(dealt),
+                link_to_source: false,
+                face_down: false,
+            };
+            let _ = self.run_effect(&exile, &ctx, events);
             return 0;
         }
         // Ironscale Hydra ("prevent that damage and put a +1/+1 counter")
@@ -6248,6 +6400,8 @@ impl GameState {
     ) -> u32 {
         use crate::game::effects::EntityRef;
         match target {
+            // CR 800.4e — a player who has left the game is assigned none.
+            AttackTarget::Player(p) if self.players[p].left_game => 0,
             AttackTarget::Player(p) => {
                 // CR 615 — Glacial-Chasm-style blanket prevention soaks the whole
                 // combat hit before any shield is consumed.
@@ -6325,18 +6479,51 @@ impl GameState {
     }
 
     /// CR 614.9 — the untapped creature `p` controls that absorbs an unblocked
-    /// attacker's combat damage to them (Weathered Bodyguards), if any.
-    fn unblocked_combat_damage_absorber(&self, p: usize, attacker: CardId) -> Option<CardId> {
+    /// attacker's combat damage to them (Weathered and Veteran Bodyguards), if any.
+    pub(crate) fn unblocked_combat_damage_absorber(&self, p: usize, attacker: CardId) -> Option<CardId> {
         if self.attacker_is_blocked(attacker) {
             return None;
+        }
+        if let Some(&(_, to)) = self
+            .unblocked_damage_redirect_this_turn
+            .iter()
+            .find(|(seat, to)| *seat == p && self.battlefield_find(*to).is_some())
+        {
+            return Some(to);
         }
         self.battlefield
             .iter()
             .filter(|c| c.controller == p && !c.tapped && !c.face_down)
             .find(|c| {
                 self.live_statics(c).iter().any(|s| {
-                    matches!(s.effect, crate::effect::StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped)
+                    matches!(
+                        s.effect,
+                        crate::effect::StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped
+                            | crate::effect::StaticEffect::AbsorbUnblockedDamageWhileUntapped
+                    )
                 })
+            })
+            .map(|c| c.id)
+    }
+
+    /// CR 614.9 / 509.1h — [`Self::unblocked_combat_damage_absorber`] for noncombat
+    /// damage from an unblocked creature: "all damage" (Veteran Bodyguard).
+    pub(crate) fn unblocked_damage_absorber(&self, p: usize, source: CardId) -> Option<CardId> {
+        if !matches!(
+            self.step,
+            TurnStep::DeclareBlockers | TurnStep::FirstStrikeDamage | TurnStep::CombatDamage | TurnStep::EndCombat
+        ) || !self.attacking.iter().any(|a| a.attacker == source)
+            || self.attacker_is_blocked(source)
+        {
+            return None;
+        }
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p && !c.tapped && !c.face_down)
+            .find(|c| {
+                self.live_statics(c)
+                    .iter()
+                    .any(|s| matches!(s.effect, crate::effect::StaticEffect::AbsorbUnblockedDamageWhileUntapped))
             })
             .map(|c| c.id)
     }
@@ -6843,11 +7030,27 @@ impl GameState {
 
     /// CR 509.1d — the mana one blocker assigned to `attacker` costs: each
     /// Aura on it with `BlockTaxForEnchantedAttacker` (Awesome Presence).
-    pub(crate) fn enchanted_attacker_block_tax(&self, attacker: CardId) -> u32 {
+    ///
+    /// CR 509.1d — with Hipparion's own "unless you pay {1}" against a strong attacker.
+    pub(crate) fn assignment_block_tax(&self, blocker: CardId, attacker: CardId) -> u32 {
         if !self.battlefield.has_block_tax_static() {
             return 0;
         }
-        self.battlefield
+        let own: u32 = self
+            .battlefield_find(blocker)
+            .into_iter()
+            .flat_map(|b| self.live_statics(b).iter())
+            .map(|sa| match sa.effect {
+                crate::effect::StaticEffect::BlockTaxAgainstPower { power, amount }
+                    if self.battlefield_find(attacker).is_some_and(|a| self.effective_power_on(a) >= power) =>
+                {
+                    amount
+                }
+                _ => 0,
+            })
+            .sum();
+        let host: u32 = self
+            .battlefield
             .iter()
             .filter(|a| a.attached_to == Some(attacker))
             .flat_map(|a| self.live_statics(a).iter())
@@ -6855,7 +7058,8 @@ impl GameState {
                 crate::effect::StaticEffect::BlockTaxForEnchantedAttacker { amount } => amount,
                 _ => 0,
             })
-            .sum()
+            .sum();
+        own + host
     }
 
     /// Does any permanent on this board charge a block tax at all? One walk,
@@ -7134,6 +7338,31 @@ impl GameState {
             || self.block_map.get(&b.id).is_some_and(|v| v.iter().copied().any(claims))
     }
 
+    /// CR 509.1c — the declaration must obey as many requirements as it can, so
+    /// a block that answers none gives way to one that would: `b`, assigned
+    /// here to attackers that ask nothing of it, is as good as idle. Not when
+    /// leaving would strand a CR 509.1b count. Commander games; a duel keeps
+    /// the idle-body reading until the nets retrain.
+    pub(crate) fn block_may_give_way(&self, b: CardId, assignments: &[(CardId, CardId)]) -> bool {
+        self.commander_game()
+            && !self.is_blocking(b)
+            && assignments.iter().filter(|(bid, _)| *bid == b).all(|&(_, a)| {
+                let Some(cp) = self.computed_permanent(a) else { return true };
+                let left = self.blocker_count_of(a) + assignments.iter().filter(|(_, x)| *x == a).count() - 1;
+                let need = cp.keywords().iter().fold(1, |n, k| match k {
+                    Keyword::Menace => n.max(2),
+                    Keyword::CantBeBlockedExceptByN(m) => n.max(*m as usize),
+                    Keyword::CantBeBlockedUnlessAllBlock => usize::MAX,
+                    _ => n,
+                });
+                (left == 0 || left >= need)
+                    && self.must_be_blocked_by_at_least(a).is_none_or(|n| left >= n)
+                    && self
+                        .must_be_blocked_by(a)
+                        .is_none_or(|f| !self.evaluate_requirement_static(&f, &Target::Permanent(b), self.active_player_idx, None))
+            })
+    }
+
     /// CR 509.1c — the creature an Equipment on `attacker` says must block
     /// it if able (`EquippedMustBeBlockedByIfAble`: Ace's Baseball Bat's
     /// Dalek), if any. Several such Equipment still want only one blocker.
@@ -7174,6 +7403,12 @@ impl GameState {
         }
         if min_b <= 1 {
             return true;
+        }
+        // Two or more, and "no more than one" (a menace Jaheira under a Lure
+        // and an Alpha Authority): no legal block, so no declaration, the
+        // empty one included, would have passed (6-seat pod, seed 33406).
+        if acp.keywords().has_kw(&Keyword::CantBeBlockedByMoreThanOne) {
+            return false;
         }
         // CR 506.2 / 509.1c — a block cap (Silent Arbiter) with fewer free
         // slots than the count needs leaves the requirement no legal form
@@ -8004,7 +8239,7 @@ impl GameState {
                 if eq.attached_to != Some(source) {
                     continue;
                 }
-                let Some(bonus) = &eq.definition.equipped_bonus else { continue };
+                let Some(bonus) = self.live_bonus(eq) else { continue };
                 // CR 702.6e — the granted ability fires off the creature, unless
                 // the Equipment opts to fire off itself (Umezawa's Jitte puts the
                 // counters on the Equipment, so `Selector::This` must read it).
@@ -8034,7 +8269,7 @@ impl GameState {
                 if aura.attached_to != Some(source) {
                     continue;
                 }
-                let printed = aura.definition.triggered_abilities.iter().enumerate().map(|(i, t)| (Some(i), t));
+                let printed = self.live_triggers(aura).iter().enumerate().map(|(i, t)| (Some(i), t));
                 for (idx, t) in printed.chain(self.granted_triggers(aura.id).map(|t| (None, t))) {
                     if t.event.scope == crate::effect::EventScope::EnchantedBySource
                         && let Some(i) = slot(&t.event)
@@ -8057,7 +8292,7 @@ impl GameState {
         // dealer walk's `soulbond_pair`.
         if let Some(atk_ctrl) = attacker_controller.filter(|_| soulbond_pair) {
             for src in &self.battlefield {
-                let Some(bonus) = &src.definition.soulbond_bonus else { continue };
+                let Some(bonus) = self.live_soulbond_bonus(src) else { continue };
                 let Some(partner) = src.soulbond_partner else { continue };
                 if src.id != source && partner != source {
                     continue;
@@ -8656,16 +8891,32 @@ impl GameState {
 
 /// The combat-damage value a creature assigns (CR 510.1c): its toughness
 /// under `AssignsCombatDamageByToughness` (Doran; unconditional, so a 5/1
-/// assigns 1), |power| for a negative-power
+/// assigns 1) or its "if greater" twin (Ghalta), |power| for a negative-power
 /// `AssignsCombatDamageAsThoughPowerPositive` bearer (Loot), else its power.
 pub(crate) fn combat_damage_value(cp: &ComputedPermanent) -> i32 {
-    if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByToughness) {
+    if assigns_by_toughness(cp) {
         cp.toughness
     } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
         -cp.power
     } else {
         cp.power
     }
+}
+
+/// Whether [`combat_damage_value`] is the creature's toughness.
+pub(crate) fn assigns_by_toughness(cp: &ComputedPermanent) -> bool {
+    cp.keywords().iter().any(|k| match k {
+        Keyword::AssignsCombatDamageByToughness => true,
+        Keyword::AssignsCombatDamageByGreaterToughness => cp.toughness > cp.power,
+        _ => false,
+    })
+}
+
+/// "Assign its combat damage to **a** creature": whatever part of it was assigned to creatures,
+/// the one given the most takes it all (Cunning Giant).
+fn all_to_one(split: &mut [(CardId, u32)], total: u32) {
+    let Some(at) = (0..split.len()).rev().max_by_key(|&i| split[i].1).filter(|&i| split[i].1 > 0) else { return };
+    split.iter_mut().enumerate().for_each(|(i, s)| s.1 = if i == at { total } else { 0 });
 }
 
 /// Resolution-time snapshot of one attacker's combat-relevant data. Captures

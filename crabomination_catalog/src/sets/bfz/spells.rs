@@ -169,14 +169,21 @@ pub fn tandem_tactics() -> CardDefinition {
 }
 
 /// Lithomancer's Focus — {W} Instant. Target creature gets +2/+2 until end of
-/// turn. (The colorless-source damage prevention needs a filtered prevention
-/// shield the engine doesn't have; tracked in TODO.md.)
+/// turn. Prevent all damage that would be dealt to that creature this turn by
+/// colorless sources.
 pub fn lithomancers_focus() -> CardDefinition {
     spell(
         "Lithomancer's Focus",
         cost(&[w()]),
         CardType::Instant,
-        crate::effect::shortcut::pump_target(2, 2),
+        Effect::Seq(vec![
+            crate::effect::shortcut::pump_target(2, 2),
+            Effect::GrantKeyword {
+                what: Selector::Target(0),
+                keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Colorless)),
+                duration: Duration::EndOfTurn,
+            },
+        ]),
     )
 }
 

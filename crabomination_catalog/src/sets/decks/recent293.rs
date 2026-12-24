@@ -75,11 +75,7 @@ pub fn shred_memory() -> CardDefinition {
         name: "Shred Memory",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ExileUpToNFromGraveyards {
-            count: Value::Const(4),
-            of: None,
-            single: true,
-        },
+        effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(4),
         activated_abilities: vec![transmute(cost(&[generic(1), b(), b()]), 2)],
         ..Default::default()
     }
@@ -256,7 +252,7 @@ pub fn sunhome_enforcer() -> CardDefinition {
         power: 2,
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::TriggerEventAmount,

@@ -1845,6 +1845,7 @@ pub fn embraal_gear_smasher() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::EachOpponent),

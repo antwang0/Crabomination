@@ -451,6 +451,7 @@ pub fn hidden_stockpile() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
             ..Default::default()

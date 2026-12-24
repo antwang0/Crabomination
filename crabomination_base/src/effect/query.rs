@@ -165,6 +165,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::RadianceGroup { subject: i }
         | S::OtherCreaturesControlledByControllerOf(i)
         | S::AttachedTo(i)
+        | S::SoulbondPartnerOf(i)
         | S::AttachedToMe(i)
         | S::BandedWith(i)
         | S::SharingNameWith(i)
@@ -223,6 +224,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::AmassedArmy
         | S::LastRevealedCard
         | S::LastCreatedTokens
+        | S::TappedToPayForSourceThisTurn
         | S::ProliferatedThisResolution
         | S::CreaturesThatConvokedSource
         | S::PlayersControlling(_)
@@ -381,6 +383,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::ArtifactManaSpentToCastSource
         | V::CreatureManaSpentToCastTriggerSource
         | V::DesertManaSpentToCastSource
+        | V::CaveManaSpentToCastSource
+        | V::MostCardsInAnOpponentsGraveyard { .. }
         | V::SnowManaSpentToCastSource
         | V::TreasureManaSpentToCastSource
         | V::SquadCount
@@ -417,6 +421,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CardsExiledWithSourceMatching(_)
         | V::LastDieRoll
         | V::LastRollDistinctResults
+        | V::LastRollDice
         | V::CreaturesDiedThisTurnTotal
         | V::ControllerCreaturesDiedThisTurn
         | V::GreatestDamageFromOneSourceThisTurn
@@ -440,6 +445,9 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::PowerOf(s0)
         | V::BasePowerOf(s0)
         | V::BlockersOf(s0)
+        | V::StickersOn(s0, _)
+        | V::GenericManaIn(s0)
+        | V::TypeLineWords(s0)
         | V::CreaturesBlockedBy(s0)
         | V::ToughnessOf(s0)
         | V::BaseToughnessOf(s0)
@@ -455,6 +463,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::TotalCountersOn { what: s0 }
         | V::CommanderCastsOf(s0)
         | V::ManaValueOf(s0)
+        | V::ManaSymbolsIn { what: s0, .. }
         | V::HighestManaValueAmong(s0)
         | V::ColorCountOf(s0)
         | V::NotedCreatureTypesOf(s0)
@@ -496,6 +505,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::DamageTakenThisTurn(w0)
         | V::MostDamageTakenThisTurn(w0)
         | V::DiceRolledThisTurn(w0)
+        | V::PlayersWhoRolledThisTurn(w0, _)
         | V::AttractionsVisitedThisTurn(w0)
         | V::AttachedToPlayerMatching { who: w0, .. }
         | V::NoncombatDamageTakenThisTurn(w0)
@@ -518,6 +528,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::SpellsCastThisTurn(w0)
         | V::HistoricSpellsCastThisTurn(w0)
         | V::OtherSpellsCastThisTurn(w0)
+        | V::SpellsOfColorCastThisTurn(w0, _)
         | V::InstantsOrSorceriesCastThisTurn(w0)
         | V::TotalManaValueOfOtherSpellsCastThisTurn(w0)
         | V::GreatestInstantOrSorceryManaValueCastThisTurn(w0)
@@ -589,6 +600,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::GreatestCommanderManaValueInPlayOrCommandZone(w0)
         | V::CardsPutIntoGraveyardFromLibraryThisTurn(w0) => { p.who = Some(w0); }
         V::Diff(v0, v1)
+        | V::DivDownBy(v0, v1)
         | V::Times(v0, v1)
         | V::Min(v0, v1)
         | V::Max(v0, v1) => { p.vals[0] = Some(&**v0); p.vals[1] = Some(&**v1); }
@@ -623,6 +635,7 @@ fn player_ref_selector(p: &PlayerRef) -> Option<&Selector> {
         | PlayerRef::OpponentOf(_)
         | PlayerRef::Target(_)
         | PlayerRef::CounteredSpellController
+        | PlayerRef::LastRedSpellDamagerOfYou
         | PlayerRef::AcceptingPlayer
         | PlayerRef::AssisterOfTriggerSpell
         | PlayerRef::CurrentVoter
@@ -716,7 +729,7 @@ impl Effect {
             | Effect::CopySpellMayChooseTargets { .. }
             | Effect::CopySpellForPlayer { .. }
             | Effect::CopySpellWithRiders { .. } => true,
-            Effect::TemptingOffer { body, .. } => body.copies_target_spell(),
+            Effect::TemptingOffer { body, .. } | Effect::CopiesAreColor { body, .. } => body.copies_target_spell(),
             // Increasing Vengeance copies once or twice by where it was cast.
             Effect::If { then, else_, .. } => then.copies_target_spell() && else_.copies_target_spell(),
             // Wild Ricochet retargets the spell before it copies it.
@@ -728,6 +741,31 @@ impl Effect {
         }
     }
 
+
+    /// CR 702.165a — a backup ability's effect ([`TriggeredAbility::is_backup`] for the ability itself): +1/+1 counters on target creature, then nothing but grants
+    /// to that creature until end of turn (`shortcut::backup_with`'s shape, read rather than tagged).
+    pub fn is_backup(&self) -> bool {
+        use crate::card::CounterType;
+        use crate::card::SelectionRequirement as R;
+        let slot = |s: &Selector| matches!(s, Selector::TargetFiltered { slot: 0, filter: R::Creature });
+        let Effect::Seq(steps) = self else { return false };
+        // A card that adds a grant of its own kind wraps the shape (Voldaren Thrillseeker).
+        if let [inner @ Effect::Seq(_), Effect::If { .. }] = &steps[..] {
+            return inner.is_backup();
+        }
+        let Some((Effect::AddCounter { what, kind: CounterType::PlusOnePlusOne, .. }, grants)) = steps.split_first()
+        else {
+            return false;
+        };
+        slot(what)
+            && grants.iter().all(|e| match e {
+                Effect::GrantKeyword { what, duration: Duration::EndOfTurn, .. } => slot(what),
+                Effect::If { cond: Predicate::EntityMatches { filter, .. }, .. } => {
+                    *filter == R::OtherThanSource
+                }
+                _ => false,
+            })
+    }
 
     /// True if this effect is an *adapt* effect (CR 702.108) — the
     /// counter-check shape produced by `shortcut::adapt`: "if this creature
@@ -876,6 +914,7 @@ impl Effect {
                 f(on_most);
                 f(on_none);
             }
+            Effect::PutAuraFromHandAttachedTo { else_: Some(e), .. } => f(e),
             Effect::TemptingOffer { body, declined } => {
                 f(body);
                 if let Some(d) = declined {
@@ -949,6 +988,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
             | Effect::OneSearch { body }
             | Effect::DelayUntil { body, .. }
@@ -1335,6 +1376,15 @@ impl Effect {
             | Effect::NextNoncreatureSpellHasAffinityForArtifacts
             | Effect::JaceLoyaltyAtInstantSpeedThisTurn
             | Effect::LoyaltyAbilitiesTwiceThisTurn
+            | Effect::ReorderGraveyard
+            | Effect::ShieldYouThisTurn { .. }
+            | Effect::NoteCountersBefore { .. }
+            | Effect::RemoveNewCountersAtNextCleanup { .. }
+            | Effect::PutHandFaceDownAsConstructs
+            | Effect::NoteTypeForNextSpell
+            | Effect::EachPlayerExilesPermanentsOrHand { .. }
+            | Effect::EachPlayerSecretlyDooms
+            | Effect::RedirectUnblockedCombatDamageToSource
             | Effect::EachPlayerPaysLifeForTokens { .. } => false,
             Effect::PayPerCounterOrSacrifice { then, .. } => then.requires_target(),
             Effect::MayPayRepeatedly { body, .. } => body.requires_target(),
@@ -1359,7 +1409,7 @@ impl Effect {
             | Effect::CantAttackNextTurn { what }
             | Effect::CantAttackThisTurn { what }
             | Effect::LicidAttach { host: what, .. }
-            | Effect::ReplaceTargetLandManaWithColorless { what }
+            | Effect::ReplaceTargetLandManaWithColorless { what, .. }
             | Effect::PreventTargetingDamageThisTurn { what } => sel_has_target(what),
             Effect::NameCardRevealRandomDiscardNamed { who, .. } => player_has_target(who),
             Effect::AtYourNextUpkeep { body } | Effect::AtNextTurnsUpkeep { body } => {
@@ -1368,6 +1418,7 @@ impl Effect {
             Effect::ReattachTargetAura { aura, to } => sel_has_target(aura) || sel_has_target(to),
             Effect::AnteToGraveyard { who }
             | Effect::TakeAnteCardForLibraryTop { who }
+            | Effect::MaySpendManaAsAnyTypeOnOneSpell { who }
             | Effect::MaySpendManaAsAnyColorThisTurn { who } => player_has_target(who),
             Effect::ExchangeOwnership { a, b, .. } => sel_has_target(a) || sel_has_target(b),
             Effect::PlayerMayPayLifeElse { who, else_, .. } => {
@@ -1543,6 +1594,16 @@ impl Effect {
             | Effect::PlaysAmongGranted { .. }
             | Effect::CreaturesCantAttackYouUntilYourNextTurn
             | Effect::GrantSorcerySpellsFlashThisTurn
+            | Effect::GrantMatchingSpellsFlashThisTurn { .. }
+            | Effect::RagingRiver
+            | Effect::RaidingParty
+            | Effect::NameCardsWithAnOpponent
+            | Effect::TapAnyLandsThisTurn
+            | Effect::BlocksInRandomPiles
+            | Effect::IceASpell
+            | Effect::CastMaskedCreature
+            | Effect::DrainMireCounters
+            | Effect::ChooseSecondBasicLandTypeForSource
             | Effect::YourCreaturesUntargetableByOpponentsThisTurn
             | Effect::TargetAttackersNowAttackTargetPlayer
             | Effect::Parade
@@ -1565,7 +1626,6 @@ impl Effect {
             | Effect::PlayerTapsUntapped { .. }
             | Effect::TapAnyNumberThenPumpPerTapped { .. }
             | Effect::ReturnAnyNumberToHand { .. }
-            | Effect::PutAnyNumberFromGraveyardOnTop { .. }
             | Effect::ExileTopUntilNonland { .. }
             | Effect::ExileTopUntilNonlandWithSource { .. }
             | Effect::ExileUntilNonlandToHandRepeat { .. }
@@ -1600,6 +1660,8 @@ impl Effect {
             // Turn-scoped registrations whose "target" is a player slot or
             // nothing at all.
             Effect::RememberPlayerOnSource { who }
+            | Effect::RevealHandWhileSourceRemains { who }
+            | Effect::RegenerateThenMayDraw { who }
             | Effect::MustAttackPlayerThisCombat { who }
             | Effect::RedirectDrawsThisTurn { from: who } => {
                 matches!(who, PlayerRef::Target(_))
@@ -1708,7 +1770,7 @@ impl Effect {
             Effect::OpponentVetoesOne { what, .. }
             | Effect::ChooseOneAtRandomAmong { what, .. } => sel_has_target(what),
             Effect::FaceDownFaceUpPiles { .. } => false,
-            Effect::CopyAbility { what, .. } => sel_has_target(what),
+            Effect::CopyAbility { what, .. } | Effect::CopyBackupAbilityOn { what } | Effect::WordOfCommand { what } => sel_has_target(what),
             Effect::StaggerPlayerUntilYourNextTurn { who } => player_has_target(who),
             Effect::LookTopKeepOneRestToGraveyard { who, .. } => {
                 who.as_ref().is_some_and(player_has_target)
@@ -1759,7 +1821,10 @@ impl Effect {
             }
             Effect::ReturnEachUnlessPays { .. }
             | Effect::CreateTokenReturnSelfWhenItDies { .. } => false,
-            Effect::TopTwoGraveyardOpponentSplits { who } => sel_has_target(who),
+            Effect::TopTwoGraveyardOpponentSplits { who }
+            | Effect::LoreChain { who, .. }
+            | Effect::DrainPower { who }
+            | Effect::RedirectSpellTargetToHost { what: who } => sel_has_target(who),
             Effect::RedirectNextCombatDamageTo { what, to } => {
                 sel_has_target(what) || sel_has_target(to)
             }
@@ -1770,7 +1835,8 @@ impl Effect {
             Effect::MoveChosenKeyword { from, to, .. } => {
                 sel_has_target(from) || sel_has_target(to)
             }
-            Effect::PutNameSticker { what, .. } => sel_has_target(what),
+            Effect::PutSticker(put) => sel_has_target(&put.on) || put.free_up_to.as_ref().is_some_and(value_has_target),
+            Effect::PumpPerStickerLetter { what } => sel_has_target(what),
             Effect::LockActivatedAbilitiesThisTurn { what } => sel_has_target(what),
             Effect::RevealFiveDraftAgainstOpponent => false,
             Effect::EncoreTokens => false,
@@ -1878,7 +1944,7 @@ impl Effect {
             Effect::InfernalTutor => false,
             Effect::IgnorantBliss => false,
             Effect::Dovescape => false,
-            Effect::IsperiaReveal => false,
+            Effect::IsperiaReveal | Effect::ReflectNextSpellDamage => false,
             Effect::KindleTheCarnage => false,
             Effect::ChooseTwoColorsForSource | Effect::GainLifePerChosenColorOfCast => false,
             Effect::GraveBetrayalRegister | Effect::GraveBetrayalReanimate => false,
@@ -1912,7 +1978,7 @@ impl Effect {
             | Effect::MatchingCantBlockThisTurn { .. }
             | Effect::DimensionalBreachReturn
             | Effect::ExileYourCreaturesForDragons { .. }
-            | Effect::ExileFaceDownDrawPile { .. }
+            | Effect::ShuffleExiledPile
             | Effect::GrantActivatedAbilityToMatching { .. }
             | Effect::RevokeGrantedActivatedAbility { .. }
             | Effect::NextSpellThisTurnMayCostLife { .. }
@@ -1940,7 +2006,7 @@ impl Effect {
             | Effect::MillAddManaForColoredSymbols { who } => player_has_target(who),
             Effect::GainControlAndReattachAura { what } => sel_has_target(what),
             Effect::AddMusicCounterGrantUpkeepToll { what } => sel_has_target(what),
-            Effect::RemoveBlockerThenReblock { what } => sel_has_target(what),
+            Effect::RemoveBlockerThenReblock { what, .. } | Effect::RemoveFromCombatUnblocking { what } => sel_has_target(what),
             Effect::BounceStealAttachmentsReattach { what } => sel_has_target(what),
             Effect::DiscardUnlessKind { who, count, .. } => {
                 player_has_target(who) || value_has_target(count)
@@ -1973,7 +2039,7 @@ impl Effect {
             Effect::ManifestFromHand { who, count, .. } => {
                 sel_has_target(who) || value_has_target(count)
             }
-            Effect::WishToHand { .. } => false,
+            Effect::WishToHand { .. } | Effect::PlayFromOutsideThisTurn => false,
             Effect::WishPairOpponentChooses => false,
             Effect::WishToHandOrFaceUpExile { .. } => false,
             Effect::SacrificeAllButOnePerType { who, .. }
@@ -2010,7 +2076,7 @@ impl Effect {
             Effect::SpellTaxUntilYourNextTurn { .. } => false,
             Effect::CreateTokenAttachedTo { target, .. } => sel_has_target(target),
             Effect::CreateTokenAttachedToEach { target, .. } => sel_has_target(target),
-            Effect::ReturnDyingSubjectAttachmentsTo { host } | Effect::AttachSourcesFormerEquipmentTo { host } => {
+            Effect::ReturnDyingSubjectAttachmentsTo { host, .. } | Effect::AttachSourcesFormerEquipmentTo { host } => {
                 sel_has_target(host)
             }
             Effect::CreateTokenCopyOfAttachedToEach { source, hosts } => {
@@ -2217,6 +2283,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body } => {
                 body.requires_target()
             }
@@ -2353,14 +2421,14 @@ impl Effect {
                 sel_has_target(who) || value_has_target(amount)
             }
             Effect::Learn { who } => player_has_target(who),
-            Effect::ExchangeLifeTotals { a, b } => sel_has_target(a) || sel_has_target(b),
+            Effect::ExchangeLifeTotals { a, b } | Effect::ExchangeCreaturesBetween { a, b } => sel_has_target(a) || sel_has_target(b),
             Effect::Drain { from, to, amount } | Effect::DrainLifeLost { from, to, amount } => {
                 sel_has_target(from) || sel_has_target(to) || value_has_target(amount)
             }
             Effect::DiscardHandDrawThatMany { who } | Effect::DiscardHandDrawThatManyLess { who, .. } => {
                 sel_has_target(who)
             }
-            Effect::LureCreaturesToSourceNextTurn { who }
+            Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who } => sel_has_target(who),
             Effect::Draw { who, amount }
@@ -2492,6 +2560,7 @@ impl Effect {
             Effect::DoubleDamageFromSourceThisTurn { what }
             | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_has_target(what),
             Effect::RedirectYourDamageToChosen { what, .. }
+            | Effect::BearYourCreaturesDamage { what }
             | Effect::RedirectYourCombatDamageToTarget { what }
             | Effect::PreventAllDamageFromTargetThisTurn { what, .. }
             | Effect::BottomThenRevealUntilCreature { what }
@@ -2516,9 +2585,12 @@ impl Effect {
                     | ManaPayload::DifferentColors(v)
                     | ManaPayload::AnyTypeALandYouControlCouldProduce(v) => value_has_target(v),
                     ManaPayload::OfColor(_, v) | ManaPayload::OfColors(_, v) => value_has_target(v),
-                    ManaPayload::AnyTypeTriggerSourceProduces
+                    ManaPayload::EachOfDifferentColors { .. }
+                    | ManaPayload::AnyTypeTriggerSourceProduces
                     | ManaPayload::AnyTypeAGateYouControlCouldProduce
                     | ManaPayload::AnyTypeSacrificedLandProduces
+                    | ManaPayload::AnyTypeUntappedLandCouldProduce
+                    | ManaPayload::NotedForLastExiled
                     | ManaPayload::AnyColorAmongExiledWithSource
                     | ManaPayload::AnyColorAmongYourPermanents
                     | ManaPayload::OneOfEachColorAmongYourPermanents
@@ -2607,7 +2679,7 @@ impl Effect {
             | Effect::ModularCounters { what }
             | Effect::BecomeBlocked { what }
             | Effect::RememberPermanentOnSource { what }
-            | Effect::PutAuraFromHandAttachedTo { host: what }
+            | Effect::PutAuraFromHandAttachedTo { host: what, .. }
             | Effect::TurnFaceUpFree { what, .. }
             | Effect::Tap { what }
             | Effect::DistributeCountersAmong { what, .. }
@@ -2642,7 +2714,7 @@ impl Effect {
             | Effect::MustAttackPlayerFor { attacker, defender, .. } => {
                 sel_has_target(attacker) || sel_has_target(defender)
             }
-            Effect::PreventNextFromChosenSourceToTeam { amount, to, .. } => {
+            Effect::PreventNextFromChosenSourceToTeam { amount, to, .. } | Effect::ShieldTeamDealing { amount, to } => {
                 value_has_target(amount) || sel_has_target(to)
             }
             Effect::EnchantmentsBiteControllersAndHosts { .. } => false,
@@ -2800,7 +2872,6 @@ impl Effect {
             | Effect::TurnExiledWithSourceFaceUp
             | Effect::EachPlayerSacrificesUnlessDiscards
             | Effect::ReturnVictimAndAttachSelf
-            | Effect::ImprintFromGraveyard { .. }
             | Effect::SpellweaverCopy => false,
             // Liar's Pendulum and Reversal of Fortune target an opponent.
             Effect::LiarsPendulum | Effect::ReversalOfFortune => true,
@@ -3011,7 +3082,7 @@ impl Effect {
             Effect::PayLifeLookTake { .. } => false,
             Effect::PayLifeDraw { .. } => false,
             Effect::RevealUntilLandDamage { to, .. } => sel_has_target(to),
-            Effect::RevealUntilNonlandDamage { to } => sel_has_target(to),
+            Effect::RevealUntilNonlandDamage { to } | Effect::RevealUntilNonlandDamageToHand { to } => sel_has_target(to),
             // Reveals from your own library — no target slot.
             Effect::RevealUntilLandsToBattlefield { .. }
             | Effect::RevealUntilOneToBattlefieldRestBottom { .. }
@@ -3065,7 +3136,7 @@ impl Effect {
             | Effect::NameCardAmongOpponentsHands { what, .. }
             | Effect::RememberNamedCard { what } => sel_has_target(what),
             Effect::LockTargetNameUntilYourNextTurn { what } => sel_has_target(what),
-            Effect::NameOpponentCastLock => false,
+            Effect::NameOpponentCastLock | Effect::NamePlayLockForAll => false,
             Effect::WinGame { who } | Effect::LoseGame { who } => player_has_target(who),
             Effect::ControlPlayerNextTurn { who }
             | Effect::ControlPlayerNextCombat { who }
@@ -3136,6 +3207,7 @@ impl Effect {
             | Effect::ChooseAttackDirectionUntilYourNextTurn
             | Effect::EachPlayerChoosesColorExileOthers
             | Effect::ManifestTopAttachSource
+            | Effect::SourceBecomesAura
             | Effect::ExileSourceAndTopThenManifest
             | Effect::ChooseTwoPlayersForSource { .. }
             | Effect::OtherChosenPlayerLosesLife { .. }
@@ -3155,13 +3227,14 @@ impl Effect {
                 player_has_target(who)
             }
             Effect::SacrificeSourceUnlessPayManaValue | Effect::SacrificeSourceUnlessPay { .. } => false,
-            Effect::PreventAllCombatDamageInvolving { target } => sel_has_target(target),
+            Effect::PreventAllCombatDamageInvolving { target, .. } => sel_has_target(target),
             Effect::PreventCombatDamageToTargetThisTurn { target } => sel_has_target(target),
             Effect::PreventCombatDamageByTargetThisTurn { target }
             | Effect::PreventCombatDamageExceptByTarget { target }
             | Effect::PreventAllDamageByTargetThisTurn { target } => sel_has_target(target),
             Effect::CantBlockSourceThisTurn { target } => sel_has_target(target),
             Effect::PreventNextDamage { target, amount }
+            | Effect::PreventNextCombatDamage { target, amount }
             | Effect::PreventNextDamageWithCounters { target, amount, .. }
             | Effect::PreventNextDamageAndGainLife { target, amount } => {
                 sel_has_target(target) || value_has_target(amount)
@@ -3400,6 +3473,7 @@ impl Effect {
             // (Healing Salve, Candles' Glow, Militant Monk) — the recipient
             // side of CR 115.4, same four kinds.
             Effect::PreventNextDamage { target, .. }
+            | Effect::PreventNextCombatDamage { target, .. }
             | Effect::PreventNextDamageAndGainLife { target, .. } => {
                 sel_filter(target).or_else(|| implicit_any_target_if_bare(target))
             }
@@ -3457,7 +3531,7 @@ impl Effect {
             Effect::RedirectNextDamage { target, to, .. } => {
                 sel_filter(target).or_else(|| sel_filter(to))
             }
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } => sel_filter(to),
+            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_filter(to),
             Effect::ExchangeControlChoosing { with, .. } => sel_filter(with),
             // "Target player creates a … token" (Emeritus of Truce): the
             // only slot is a player, so the UI target picker must offer
@@ -3582,7 +3656,8 @@ impl Effect {
             | Effect::GainControlAndReattachAura { what }
             | Effect::BounceStealAttachmentsReattach { what }
             | Effect::AddMusicCounterGrantUpkeepToll { what }
-            | Effect::RemoveBlockerThenReblock { what } => sel_filter(what),
+            | Effect::RemoveFromCombatUnblocking { what }
+            | Effect::RemoveBlockerThenReblock { what, .. } => sel_filter(what),
             Effect::SacrificeEachWhenOtherLeavesThisTurn { a, b } => sel_filter(a).or_else(|| sel_filter(b)),
             Effect::LookExileAnyNumberRestBack { who, .. }
             | Effect::PutTopOnBottom { who }
@@ -3666,7 +3741,7 @@ impl Effect {
             // Aura/Role token attaches to (Splashy Spellcaster's Role).
             Effect::CreateTokenAttachedTo { target, .. }
             | Effect::CreateTokenAttachedToEach { target, .. }
-            | Effect::ReturnDyingSubjectAttachmentsTo { host: target }
+            | Effect::ReturnDyingSubjectAttachmentsTo { host: target, .. }
             | Effect::AttachSourcesFormerEquipmentTo { host: target } => sel_filter(target),
             Effect::PumpPT { what, .. }
             | Effect::SetBasePT { what, .. }
@@ -3709,7 +3784,7 @@ impl Effect {
             // Sign in Blood) but can be narrower (Howling Mine-style "you").
             Effect::Discard { who, .. }
             | Effect::PlayerMayStampSourceTurn { who }
-            | Effect::LureCreaturesToSourceNextTurn { who }
+            | Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who }
             | Effect::DiscardAnyNumber { who, .. }
@@ -3747,6 +3822,7 @@ impl Effect {
             Effect::CounterSpellDiscardSplicedNames { what } => sel_filter(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_filter(who),
             Effect::RedirectYourDamageToChosen { what, .. }
+            | Effect::BearYourCreaturesDamage { what }
             | Effect::RedirectYourCombatDamageToTarget { what }
             | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_filter(what),
             Effect::ManaClash { opponent } => {
@@ -3948,6 +4024,7 @@ impl Effect {
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -3993,6 +4070,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
             | Effect::OnYourNextSpellCastThisTurn { body }
             | Effect::OnYourNextExhaustActivationThisTurn { body }
@@ -4158,7 +4237,11 @@ impl Effect {
     /// whole-effect answer stands.
     pub fn prefers_friendly_target_for_slot(&self, slot: u8, mode: Option<usize>) -> bool {
         self.slot_owner(slot, mode)
-            .map(|e| e.prefers_friendly_target())
+            .map(|e| match e {
+                // Your worst for their best (Cultural Exchange).
+                Effect::ExchangeCreaturesBetween { .. } => slot == 0,
+                e => e.prefers_friendly_target(),
+            })
             .unwrap_or_else(|| self.prefers_friendly_target())
     }
 
@@ -4191,6 +4274,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4289,6 +4373,8 @@ impl Effect {
                 | Effect::ExileTopOfLibrary { .. }
                 | Effect::LookAtHand { .. }
                 | Effect::RevealHandDiscardAllMatching { .. }
+                // Cabal Therapist: the bot stripped its own hand.
+                | Effect::NameCardTargetDiscardsMatching
                 // An Aura attached to a player is a Curse (Curse of
                 // Predation, Curse of Opulence): the bot cursed itself.
                 | Effect::Attach { .. }
@@ -4310,6 +4396,7 @@ impl Effect {
                 | Effect::MayDoBy { body, .. }
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
+                | Effect::RepeatWhileMay { body, .. }
                 | Effect::OneSearch { body }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
@@ -4427,6 +4514,8 @@ impl Effect {
             // Doubling a life total is a gift — point Beacon of Immortality at
             // the caster, not the opponent.
             Effect::DoubleLife { .. } => true,
+            // Rad counters are only ever a burden (Survivor's Med Kit).
+            Effect::RemoveAllRadCounters { .. } => true,
             // A granted activated ability is its host controller's to use:
             // Emrakul, the Exigent Doom's "target land gains '{T}: Add
             // {C}{C}'" went to an opponent's land. A card that means the
@@ -4480,6 +4569,7 @@ impl Effect {
             | Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4603,6 +4693,7 @@ impl Effect {
             | Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4662,10 +4753,62 @@ impl Effect {
 
     /// CR 109.2 — whether a target slot filtered by `req` reaches cards off the
     /// battlefield: its filter names the zone, or the effect moves its target
-    /// and the slot doesn't say "permanent". The one scope the auto-picker, the
-    /// enumerator and the cast-time check share.
+    /// and the slot names no kind of permanent, or the effect only ever takes a
+    /// graveyard card. The one scope the auto-picker, the enumerator and the
+    /// cast-time check share.
     pub fn offboard_target_scope(&self, req: &SelectionRequirement) -> bool {
-        req.mentions_offboard_zone() || (self.may_target_offboard_card() && !req.names_permanent())
+        req.mentions_offboard_zone()
+            || (self.may_target_offboard_card() && (!req.is_board_only() || self.takes_only_graveyard_cards()))
+    }
+
+    /// Whether the slot filtered by `req` is looked for in graveyards first:
+    /// [`prefers_graveyard_target`](Self::prefers_graveyard_target), where the
+    /// slot reaches one at all.
+    pub fn graveyard_first(&self, req: &SelectionRequirement) -> bool {
+        self.prefers_graveyard_target() && self.offboard_target_scope(req)
+    }
+
+    /// The target is a graveyard card by the effect's own nature, whatever its
+    /// filter leaves unsaid ("target creature card in your graveyard gains
+    /// embalm", an Aura fetched back, a target put into your hand or onto the
+    /// battlefield under your control). A blink's second half names what its
+    /// first exiled (a bare `Target(0)`), and says nothing; a slot that names
+    /// its own zone speaks for itself alone (Cruel Revival).
+    fn takes_only_graveyard_cards(&self) -> bool {
+        match self {
+            Effect::Move { what: Selector::TargetFiltered { filter, .. }, to } => {
+                !filter.mentions_offboard_zone()
+                    && matches!(
+                        to,
+                        ZoneDest::Hand(PlayerRef::You)
+                            | ZoneDest::Battlefield { controller: PlayerRef::You, .. }
+                            | ZoneDest::BattlefieldAttached { .. }
+                    )
+            }
+            Effect::GrantFlashbackThisTurn { .. }
+            | Effect::GrantJumpStartThisTurn { .. }
+            | Effect::GrantFlashbackWithCostThisTurn { .. }
+            | Effect::GrantEscapeThisTurn { .. }
+            | Effect::GrantEscapeWithCostThisTurn { .. }
+            | Effect::GrantEmbalmThisTurn { .. }
+            | Effect::GrantEncoreThisTurn { .. }
+            | Effect::GrantHarmonizeThisTurn { .. }
+            | Effect::AttachAuraFromGraveyardTo { .. } => true,
+            Effect::ExileUntilSourceLeaves { return_to, .. } => {
+                matches!(return_to, crate::card::ExileReturnZone::Graveyard)
+            }
+            Effect::CastWithoutPayingImmediate { source_zone, .. }
+            | Effect::CastImmediateForLife { source_zone, .. }
+            | Effect::CastImmediateAnyManaType { source_zone, .. } => {
+                matches!(source_zone, crate::card::Zone::Graveyard)
+            }
+            Effect::Reflexive { .. } | Effect::ReflexiveTrigger { .. } => false,
+            other => {
+                let mut found = false;
+                other.for_each_inner(&mut |e| found |= e.takes_only_graveyard_cards());
+                found
+            }
+        }
     }
 
     /// May this effect's target be a card in a graveyard or exile rather than a
@@ -4709,6 +4852,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -4972,7 +5116,9 @@ impl Effect {
             | Effect::EachDealsDamageEqualToPower { .. } => {
                 "deal damage equal to power to each".into()
             }
-            Effect::ExchangeControl { .. } | Effect::ExchangeControlChoosing { .. } => {
+            Effect::ExchangeControl { .. }
+            | Effect::ExchangeControlChoosing { .. }
+            | Effect::ExchangeCreaturesBetween { .. } => {
                 "exchange control".into()
             }
             Effect::CreateToken {
@@ -5115,6 +5261,9 @@ impl Effect {
             // CreateToken, GrantKeyword]) returned the GrantKeyword text
             // alone (CreateToken had no arm), dropping the headline create
             // action.
+            Effect::NamePlayLockForAll => {
+                "nobody can play cards with the named name until your next turn".into()
+            }
             Effect::NameOpponentCastLock => {
                 "opponents can't cast the named card until your next turn".into()
             }
@@ -5187,6 +5336,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -5266,6 +5416,9 @@ impl Effect {
             }
             Effect::Dovescape => {
                 "counter that noncreature spell; its caster makes a Bird per mana value".into()
+            }
+            Effect::ReflectNextSpellDamage => {
+                "the next instant or sorcery damage to you this turn hits its controller instead".into()
             }
             Effect::IsperiaReveal => {
                 "name a card; if the defender reveals it, tutor a flying creature".into()
@@ -5372,7 +5525,7 @@ impl Effect {
             | Effect::DealDamageDividedEvenly { filter, .. } => filter.can_match_player(),
             Effect::ApplyToTargets { filter, .. } => filter.can_match_player(),
             // Refraction Trap's redirect slot is "any target".
-            Effect::PreventNextFromChosenSourceToTeam { to, .. } => {
+            Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => {
                 matches!(to, Selector::TargetFiltered { filter, .. } if filter.can_match_player())
             }
             Effect::DeliverUntoEvil { filter, .. } => filter.can_match_player(),
@@ -5542,6 +5695,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -5721,7 +5875,7 @@ impl Effect {
                 // the bare slot falls through to the arms below.
                 Effect::Discard { who, .. }
                 | Effect::PlayerMayStampSourceTurn { who }
-                | Effect::LureCreaturesToSourceNextTurn { who }
+                | Effect::LureCreaturesToSourceNextTurn { who, .. }
                 | Effect::AttackIfAbleDuringTheirNextTurn { who }
                 | Effect::AttackIfAbleThisTurn { who }
                 | Effect::DiscardAnyNumber { who, .. }
@@ -5918,6 +6072,7 @@ impl Effect {
                 | Effect::MayDo { body, .. }
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
+                | Effect::RepeatWhileMay { body, .. }
                 | Effect::OneSearch { body }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
@@ -5961,6 +6116,8 @@ impl Effect {
                 Effect::AdjustBattleDefense { what }
                 | Effect::BottomThenRevealUntilCreature { what }
                 | Effect::CopyAbility { what, .. }
+                | Effect::CopyBackupAbilityOn { what }
+                | Effect::WordOfCommand { what }
                 | Effect::GainAllActivatedAbilitiesOf { what, .. }
                 | Effect::LockOrUnlockRoomDoor { what } => sel_find(what, slot),
                 Effect::ExileFromHand { who, .. }
@@ -6024,7 +6181,7 @@ impl Effect {
                 Effect::PreventTargetingDamageThisTurn { what }
                 | Effect::RedirectSpellDamageToItsController { what }
                 | Effect::TapAndHoldWhileSourceTapped { what }
-                | Effect::ReplaceTargetLandManaWithColorless { what } => sel_find(what, slot),
+                | Effect::ReplaceTargetLandManaWithColorless { what, .. } => sel_find(what, slot),
                 Effect::DealDamageExcessTo { to, amount, excess_to, .. } => sel_find(to, slot)
                     .or_else(|| val_find(amount, slot))
                     .or_else(|| sel_find(excess_to, slot)),
@@ -6101,6 +6258,7 @@ impl Effect {
                 | Effect::TurnFaceDownAs { what: target, .. }
                 | Effect::LookAtHand { who: target }
                 | Effect::PreventNextDamage { target, .. }
+                | Effect::PreventNextCombatDamage { target, .. }
                 | Effect::PreventNextDamageWithCounters { target, .. }
                 | Effect::PreventNextDamageAndGainLife { target, .. }
                 | Effect::PreventAllDamageThisTurn { target, .. }
@@ -6108,7 +6266,7 @@ impl Effect {
                 | Effect::PreventAllDamageFromChosenColorThisTurn { target }
                 | Effect::PreventDamageToAndByUntilYourNextTurn { target }
                 | Effect::ReplaceNextDamageWithDestroy { target }
-                | Effect::PreventAllCombatDamageInvolving { target }
+                | Effect::PreventAllCombatDamageInvolving { target, .. }
                 | Effect::PreventCombatDamageToTargetThisTurn { target }
                 | Effect::PreventCombatDamageByTargetThisTurn { target }
                 | Effect::PreventCombatDamageExceptByTarget { target }
@@ -6191,7 +6349,7 @@ impl Effect {
                 Effect::RedirectNextDamage { target, to, .. } => {
                     sel_find(target, slot).or_else(|| sel_find(to, slot))
                 }
-                Effect::PreventNextFromChosenSourceToTeam { to, .. } => sel_find(to, slot),
+                Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => sel_find(to, slot),
                 Effect::ExchangeControlChoosing { with, .. } => sel_find(with, slot),
                 // `amount` may read a target's power (Soul's Grace gains life
                 // equal to target creature's power).
@@ -6207,7 +6365,7 @@ impl Effect {
                 | Effect::SacrificeHalf { who, .. }
                 | Effect::SacrificeAllButN { who, .. } => sel_find(who, slot),
                 Effect::SetLifeTotal { who, .. } => sel_find(who, slot),
-                Effect::LureCreaturesToSourceNextTurn { who }
+                Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
             | Effect::AttackIfAbleThisTurn { who } => sel_find(who, slot),
                 Effect::Drain { from, to, .. } | Effect::DrainLifeLost { from, to, .. } => {
@@ -6246,6 +6404,7 @@ impl Effect {
                 Effect::CounterSpellDiscardSplicedNames { what } => sel_find(what, slot),
                 Effect::ExchangeCreatureControlWith { who, .. } => sel_find(who, slot),
                 Effect::RedirectYourDamageToChosen { what, .. }
+                | Effect::BearYourCreaturesDamage { what }
                 | Effect::RedirectYourCombatDamageToTarget { what }
                 | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_find(what, slot),
                 Effect::ExileSpellWithDelayCounters { what, .. } => sel_find(what, slot),
@@ -6266,6 +6425,8 @@ impl Effect {
                 | Effect::UnlockRoomDoor { what }
                 | Effect::RevealRandomFromHand { who: what, .. }
                 | Effect::TopTwoGraveyardOpponentSplits { who: what }
+                | Effect::LoreChain { who: what, .. }
+                | Effect::DrainPower { who: what }
                 | Effect::CoffinExile { what, .. }
                 | Effect::ReturnSourceWhenTargetLeaves { what }
                 | Effect::GrantSuspendManaValueCounters { what }
@@ -6391,7 +6552,8 @@ impl Effect {
                 | Effect::GainControlAndReattachAura { what }
                 | Effect::BounceStealAttachmentsReattach { what }
                 | Effect::AddMusicCounterGrantUpkeepToll { what }
-                | Effect::RemoveBlockerThenReblock { what } => sel_find(what, slot),
+                | Effect::RemoveFromCombatUnblocking { what }
+            | Effect::RemoveBlockerThenReblock { what, .. } => sel_find(what, slot),
                 Effect::ExileFromGraveyardBecomeCopy { what }
                 | Effect::BecomeCopyOfExiledCard { what, .. }
                 | Effect::ReturnSameNameFromAllGraveyards { what } => sel_find(what, slot),
@@ -6427,6 +6589,7 @@ impl Effect {
                 | Effect::SearchZones { who, .. }
                 // "Target opponent loses all counters" (Suncleanser).
                 | Effect::RemoveAllPlayerCounters { who }
+                | Effect::RemoveAllRadCounters { who }
                 // `requires_target` counts these (`player_has_target`); a slot
                 // read through `ControllerOf(TargetFiltered)` carries its own
                 // filter ("target opponent loses the game" — Mirrodin
@@ -6553,7 +6716,8 @@ impl Effect {
                 | Effect::GainChosenBasicLandType { what, .. }
                 | Effect::ResetCreature { what, .. } => sel_find(what, slot),
                 Effect::RevealUntilLandDamage { to, .. }
-                | Effect::RevealUntilNonlandDamage { to } => sel_find(to, slot),
+                | Effect::RevealUntilNonlandDamage { to }
+                | Effect::RevealUntilNonlandDamageToHand { to } => sel_find(to, slot),
                 Effect::Attach { what, to }
                 | Effect::AttachAnyNumberTo { what, to }
                 | Effect::AttachDistinctToEach { what, to } => sel_find(what, slot).or_else(|| sel_find(to, slot)),
@@ -6564,7 +6728,7 @@ impl Effect {
                     .or_else(|| eff_find(then, slot, mode, kicked)),
                 Effect::CreateTokenAttachedTo { target, .. }
                 | Effect::CreateTokenAttachedToEach { target, .. }
-                | Effect::ReturnDyingSubjectAttachmentsTo { host: target }
+                | Effect::ReturnDyingSubjectAttachmentsTo { host: target, .. }
                 | Effect::AttachSourcesFormerEquipmentTo { host: target } => sel_find(target, slot),
                 Effect::CopySpell { what, .. }
                 | Effect::CopySpellWithRiders { what, .. }
@@ -6714,7 +6878,7 @@ impl Effect {
                 | Effect::GrantHexproofFromColorThisTurn { who, .. }
                 | Effect::CantCastNoncreatureThisTurn { who }
                 | Effect::CantCastNoncreatureUntilYourNextTurn { who } => sel_find(who, slot),
-                Effect::ExchangeLifeTotals { a, b } => {
+                Effect::ExchangeLifeTotals { a, b } | Effect::ExchangeCreaturesBetween { a, b } => {
                     sel_find(a, slot).or_else(|| sel_find(b, slot))
                 }
                 Effect::DoubleLife { who } => sel_find(who, slot),
@@ -6746,6 +6910,8 @@ impl Effect {
             | Effect::WithDiscardedForCost { body, .. }
             | Effect::IfDiscardedForCost { then: body, .. }
             | Effect::ExileFaceDown { body }
+            | Effect::MayPickFromHand { body }
+            | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
                 | Effect::OnYourNextSpellCastThisTurn { body }
                 | Effect::OnYourNextExhaustActivationThisTurn { body }
@@ -6967,6 +7133,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -7020,9 +7187,6 @@ impl Effect {
         self.target_slot_optional_x(slot, mode, 0)
     }
 
-    /// True when slot `slot` lies past an "X targets" / "up to X targets"
-    /// wrapper's paid X, so the slot does not exist for this cast (Immoral
-    /// Bargain's X, Pest Infestation's up to X) and no extra target is asked.
     /// The amount a divided split / distribution shares out, at the root or
     /// in a `Seq` (whose members share the slots). Each target takes at least
     /// 1 (CR 601.2d), so a known amount caps the target count.
@@ -7034,6 +7198,9 @@ impl Effect {
         }
     }
 
+    /// True when slot `slot` lies past an "X targets" / "up to X targets"
+    /// wrapper's paid X, so the slot does not exist for this cast (Immoral
+    /// Bargain's X, Pest Infestation's up to X) and no extra target is asked.
     pub fn slot_past_x_cap(&self, slot: u8, x: u32) -> bool {
         match self {
             Effect::TargetsExactlyX { .. } | Effect::CapTargetsAtX { .. } => u32::from(slot) >= x,
@@ -7196,6 +7363,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
@@ -7227,6 +7395,7 @@ impl Effect {
             | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
@@ -7249,8 +7418,11 @@ impl Effect {
     /// placed among an [`Effect::SlotGroups`]' consecutive groups, so Fiery
     /// Justice's divided damage may still hit the opponent its slot 0 named.
     pub fn distinct_target_range(&self, mode: Option<usize>) -> Option<(u8, u8)> {
-        let Effect::SlotGroups(v) = self else {
-            return self.distinct_target_count(mode).map(|n| (0, n));
+        let v = match self {
+            Effect::SlotGroups(v) => v,
+            // The groups beside an untargeted rider (Loaming Shaman's shuffle).
+            Effect::Seq(v) => return v.iter().find_map(|e| e.distinct_target_range(mode)),
+            _ => return self.distinct_target_count(mode).map(|n| (0, n)),
         };
         let mut first = 0u8;
         for m in v.iter().filter(|m| m.requires_target()) {
@@ -7300,6 +7472,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
+            | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
@@ -7315,6 +7488,7 @@ impl Effect {
             | Effect::MayTap { then: body, .. }
             | Effect::MayDiscard { then: body, .. }
             | Effect::MayDiscardMatching { then: body, .. }
+            | Effect::UnlessPlayerPays { then: body, .. }
             | Effect::MayPayLife { body, .. } => body.distinct_target_count(mode),
             _ => None,
         }
@@ -7419,5 +7593,14 @@ fn pred_has_target(p: &Predicate) -> bool {
         Predicate::IsTurnOf(p) | Predicate::CanPlayLandNow(p) => player_has_target(p),
         Predicate::EntityMatches { what, .. } => sel_has_target(what),
         _ => false,
+    }
+}
+
+impl crate::effect::TriggeredAbility {
+    /// CR 702.165a — "when this creature enters, …" in [`Effect::is_backup`]'s shape.
+    pub fn is_backup(&self) -> bool {
+        self.event.kind == EventKind::EntersBattlefield
+            && self.event.scope == EventScope::SelfSource
+            && self.effect.is_backup()
     }
 }

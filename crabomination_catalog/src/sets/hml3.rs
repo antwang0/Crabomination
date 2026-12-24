@@ -107,6 +107,7 @@ pub fn coral_reef() -> CardDefinition {
         enters_with_counters: Some((CounterType::Polyp, Value::Const(4))),
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,
@@ -161,6 +162,7 @@ fn before_end_of_combat() -> Predicate {
             TurnStep::BeginCombat,
             TurnStep::DeclareAttackers,
             TurnStep::DeclareBlockers,
+            TurnStep::FirstStrikeDamage,
             TurnStep::CombatDamage,
         ]
         .map(Predicate::CurrentStepIs)

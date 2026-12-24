@@ -524,7 +524,8 @@ pub struct MctsConfig {
     /// the search's pick replaces it only when its mean reward is more than
     /// this far above the anchor's — at 0.0 a tie goes to the heuristic.
     /// Negative (the default) is off. Ladder suffix `-an<hundredths>`;
-    /// 0.10 wherever the menu search plays ([`MctsConfig::with_combat_fix`]).
+    /// 0.05 wherever the menu search plays
+    /// ([`MctsConfig::with_small_margin`]; 0.10 before 2026-12-23).
     pub menu_anchor: f64,
     /// Take the anchor from the heuristic on the *material* leaf (the
     /// pilot's weights with the net slot cleared). The net-leaf heuristic
@@ -533,6 +534,14 @@ pub struct MctsConfig {
     /// Ladder suffix `-anm<hundredths>`; on wherever the menu search plays
     /// ([`MctsConfig::with_combat_fix`]).
     pub menu_anchor_material: bool,
+    /// Exceptions to a small [`menu_anchor`](Self::menu_anchor), so that it
+    /// neither hides a sure win nor repeats November's blunders: a pick that
+    /// wins every rollout is taken; when the anchor loses nearly every one,
+    /// anything clearly better is; and a pick that attacks into a deathtouch
+    /// blocker or chumps at a safe life total still has to clear 0.10
+    /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; on with
+    /// [`MctsConfig::with_small_margin`].
+    pub menu_anchor_rules: bool,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
     /// list in one forward and only its top `menu_cut` moves (plus the
@@ -794,6 +803,7 @@ impl Default for MctsConfig {
             rollout_cheap_attacks_from: None,
             menu_anchor: -1.0,
             menu_anchor_material: false,
+            menu_anchor_rules: false,
             menu_cut: 0,
             policy_prompts: false,
             target_pick_bonus: 0.0,
@@ -880,32 +890,40 @@ impl MctsConfig {
         Self { weights: EvalWeights { rating_fixes: self.weights.rating_fixes | both, ..self.weights }, ..self }
     }
 
-    /// How a FRA duel's search settles a nearly lost position and a near-tie
-    /// with holding (ladder `-wl-hm1`): [`Self::win_discount_wins_only`], and
-    /// a [`Self::hold_margin`] of 0.01. Adopted 2026-12-23 for the client's
-    /// FRA duels (the user's call; ML_NOTES x37c / x37d: FRA 51.1 / 50.6 /
-    /// 51.8 / 50.5). Not for SOS, which read 50.0 / 48.1.
-    pub fn with_fra_endgame(self) -> Self {
-        Self { win_discount_wins_only: true, hold_margin: 0.01, ..self }
+    /// A rollout fills a cast's leftover target slot as the seat would at
+    /// the table (ladder `-xs`, [`Self::rollout_extra_slots`]), adopted
+    /// 2026-12-23 on top of [`Self::with_review_fixes`] (ML_NOTES x62: FRA
+    /// 49.5 / 49.8 on decks rich in such casts; a correctness fix gated for
+    /// no loss, not a gain).
+    pub fn with_extra_slots(self) -> Self {
+        Self { rollout_extra_slots: true, ..self }
     }
 
-    /// The plain mistakes of the 2026-12-22 corpus's 600 FRA games, fixed
-    /// (ladder `-ll-ms-do-ra-rg-cf-cr`; [`super::bot::RF_LIST_FIXES`],
-    /// [`super::bot::RF_RULE_FIXES`] and five search switches). Adopted
-    /// 2026-12-23 for the client's FRA duels on top of
-    /// [`Self::with_fra_endgame`] (the user's call; ML_NOTES x66: 50.97
-    /// +- 1.98 over 1,440 games, no loss). Played on FRA only.
-    pub fn with_fra_corpus_fixes(self) -> Self {
-        let both = super::bot::RF_LIST_FIXES | super::bot::RF_RULE_FIXES;
-        Self {
-            loss_by_turn: true,
-            margin_scaled: true,
-            declare_only: true,
-            reserve_attacks: true,
-            rollout_guards: true,
-            weights: EvalWeights { rating_fixes: self.weights.rating_fixes | both, ..self.weights },
-            ..self
-        }
+    /// The play fixes of the FRA corpus reading (ladder `-pf`,
+    /// [`super::bot::play_fixes`]), adopted 2026-12-23 on top of
+    /// [`Self::with_extra_slots`] (ML_NOTES "x63 gate": SOS sealed 54.4;
+    /// FRA, with [`Self::with_wins_only_discount`], 54.4 / 52.6; blunders
+    /// 93.8 / 98 vs 90.4). The two boost leaks joined on 2026-12-24 ("x67":
+    /// no loss, FRA 50.75, SOS 50.0).
+    pub fn with_play_fixes(self) -> Self {
+        Self { weights: self.weights.with_play_fixes(super::bot::play_fixes::ADOPTED), ..self }
+    }
+
+    /// The sooner-win preference counts wins only, so a lost position is
+    /// played on instead of given up a turn early (ladder `-wl`,
+    /// [`Self::win_discount_wins_only`]). FRA only: gated there with
+    /// [`Self::with_play_fixes`] (ML_NOTES "x63 gate").
+    pub fn with_wins_only_discount(self) -> Self {
+        Self { win_discount_wins_only: true, ..self }
+    }
+
+    /// The search overrules the anchor at 0.05 instead of
+    /// [`Self::with_combat_fix`]'s 0.10, with the exceptions
+    /// [`Self::menu_anchor_rules`] makes (ladder `-anm5-ar`), adopted
+    /// 2026-12-23 on top of [`Self::with_play_fixes`] (ML_NOTES x64: FRA
+    /// 52.5 / 51.6, SOS 52.4, blunders 93.4 / 98 with and without).
+    pub fn with_small_margin(self) -> Self {
+        Self { menu_anchor: 0.05, menu_anchor_rules: true, ..self }
     }
 
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
@@ -961,7 +979,10 @@ impl MctsConfig {
 /// [`MctsConfig::ranked_rollouts`], `rollout_timing`, `reply_margin` in
 /// hundredths and `late_horizon`, `-rx` is `rollout_tricks`, `-cf3` adds
 /// [`RF_NAMED_ONLY`](super::bot::RF_NAMED_ONLY) and `-cr3`
-/// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND).
+/// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND); `-pf` puts the play fixes of
+/// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
+/// ([`play_fixes`](super::bot::play_fixes)); `-ar` is
+/// [`MctsConfig::menu_anchor_rules`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -994,6 +1015,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut search_guards = true;
     // 2026-12-20 PERF (V8): `ca<N>` cheap rollout attacks from depth N.
     let mut cheap_attacks_from = None;
+    // 2026-12-23: `ar` the exceptions to a small anchor margin.
+    let mut anchor_rules = false;
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -1015,6 +1038,12 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             rollout_prompts = true;
         } else if p == "xs" {
             extra_slots = true;
+        } else if p == "ar" {
+            anchor_rules = true;
+        } else if let Some(n) = p.strip_prefix("pf")
+            && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ADOPTED) } else { n.parse::<u32>().ok() }
+        {
+            weights = weights.with_play_fixes(mask);
         } else if p == "hc" {
             hold_all_casts = true;
         } else if p == "sv" {
@@ -1161,6 +1190,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         rollout_cheap_attacks_from: cheap_attacks_from,
         menu_anchor: anchor,
         menu_anchor_material: anchor_material,
+        menu_anchor_rules: anchor_rules,
         menu_cut: cut,
         policy_prompts,
         win_discount,
@@ -1197,6 +1227,49 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         search_guards,
         ..MctsConfig::default()
     })
+}
+
+/// `play_fixes::MENU_SLOTS`: moves the policy ranked out that the search
+/// looks at anyway, in the places of its last picks: the attack with
+/// everybody (three attackers or more), its favourite attack on a
+/// planeswalker, and, when no arm survives the attack and some block does,
+/// its favourite of those. `kept` (the anchor) is never the one displaced.
+fn hold_menu_slots(
+    state: &GameState,
+    seat: usize,
+    moves: &[&GameAction],
+    rank: &dyn Fn(usize) -> f64,
+    kept: Option<usize>,
+    order: &mut [usize],
+) {
+    use crate::game::AttackTarget;
+    let best = |test: &dyn Fn(usize) -> bool| {
+        (0..moves.len()).filter(|&i| test(i)).max_by(|&a, &b| rank(a).partial_cmp(&rank(b)).unwrap_or(std::cmp::Ordering::Equal))
+    };
+    let sent = |i: usize| if let GameAction::DeclareAttackers(v) = moves[i] { v.as_slice() } else { &[] };
+    let mut want: Vec<usize> = kept.into_iter().collect();
+    let most = (0..moves.len()).map(|i| sent(i).len()).max().unwrap_or(0);
+    if most >= 3 {
+        want.extend(best(&|i| sent(i).len() == most && sent(i).iter().all(|a| matches!(a.target, AttackTarget::Player(_)))));
+    }
+    want.extend(best(&|i| sent(i).iter().any(|a| matches!(a.target, AttackTarget::Planeswalker(_)))));
+    let lives = |i: usize| match moves[i] {
+        GameAction::DeclareBlockers(v) => super::bot::play_fixes::block_survives(state, seat, v),
+        _ => false,
+    };
+    if moves.iter().any(|a| matches!(a, GameAction::DeclareBlockers(_)))
+        && !super::bot::play_fixes::block_survives(state, seat, &[])
+        && !order.iter().any(|&i| lives(i))
+    {
+        want.extend(best(&lives));
+    }
+    for i in want.clone() {
+        if !order.contains(&i)
+            && let Some(slot) = order.iter_mut().rev().find(|o| !want.contains(o))
+        {
+            *slot = i;
+        }
+    }
 }
 
 /// The answer to a pending "choose another target" of a cast or loyalty
@@ -1246,7 +1319,7 @@ impl Bot for HoldCasts {
 fn declaration_due(g: &GameState, seat: usize) -> bool {
     match g.step {
         TurnStep::DeclareAttackers => g.attack_declarer() == seat && g.attacking().is_empty(),
-        TurnStep::DeclareBlockers => g.may_declare_blocks(seat) && !g.attacking().is_empty() && !g.blockers_declared(),
+        TurnStep::DeclareBlockers => g.block_declaration_due(seat),
         _ => false,
     }
 }
@@ -1961,11 +2034,13 @@ impl MctsBot {
         }
     }
 
-    /// The bot that plays both seats of a uniform rollout.
+    /// The bot that plays both seats of a uniform rollout
+    /// ([`HeuristicBot::rollout_player`] with the rollout switches on top).
     fn uniform_rollout_bot(&self) -> HeuristicBot {
         use super::bot::{RF_RANKED_PICK, RF_ROLLOUT_GUARDS, RF_ROLLOUT_TRICKS, RF_TIMING};
         let bit = |on: bool, bits: u64| if on { bits } else { 0 };
-        HeuristicBot::unscored_with(
+        HeuristicBot::rollout_player(
+            &self.cfg.weights,
             bit(self.cfg.rollout_guards, RF_ROLLOUT_GUARDS)
                 | bit(self.cfg.ranked_rollouts, RF_RANKED_PICK)
                 | bit(self.cfg.rollout_timing, RF_TIMING)
@@ -2923,7 +2998,7 @@ impl MctsBot {
         let anchor = anchor_key.as_ref().and_then(|k| arms.iter().position(|a| &key(a) == k));
         // `hold_carry`: this turn's earlier main window chose to hold.
         let carried = hold.filter(|_| self.cfg.hold_carry > 0.0 && self.menu_held == Some(state.turn_number));
-        let pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
+        let mut pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
             search_census::add(13, u64::from(open));
             arms[0].clone()
         } else {
@@ -2933,7 +3008,9 @@ impl MctsBot {
             let best = match anchor {
                 Some(a) if a != st.best && st.visits[a] > 0 => {
                     let gap = q(st.best) - q(a);
-                    let margin = if !self.cfg.margin_scaled {
+                    let margin = if self.cfg.menu_anchor_rules && !replying {
+                        self.anchor_margin(state, seat, (q(st.best), &arms[st.best]), (q(a), &arms[a]))
+                    } else if !self.cfg.margin_scaled {
                         full_margin
                     } else if q(st.best) >= CARRY_WIN_NOW || q(a) <= LOSS_BY_TURN_CAP {
                         0.0
@@ -3030,11 +3107,15 @@ impl MctsBot {
             }
             arms[best].clone()
         };
-        let pick = if after_combat && matches!(pick, GameAction::PassPriority) {
-            self.instead_of_the_pass(state, seat).unwrap_or(pick)
-        } else {
-            pick
-        };
+        if after_combat && matches!(pick, GameAction::PassPriority) {
+            pick = self.instead_of_the_pass(state, seat).unwrap_or(pick);
+        }
+        if window == MENU_MAIN
+            && matches!(pick, GameAction::PassPriority)
+            && let Some(land) = super::bot::play_fixes::land_before_passing(state, seat, &self.cfg.weights)
+        {
+            pick = land;
+        }
         if declaring {
             if !self.cfg.menu_declare_fix {
                 self.menu_declared = Some(here);
@@ -3057,6 +3138,23 @@ impl MctsBot {
         let w = &self.cfg.weights;
         let land = self.cfg.land_on_pass.then(|| super::bot::land_drop(state, seat, w)).flatten();
         land.or_else(|| self.cfg.walker_on_pass.then(|| super::bot::pick_loyalty_ability(state, seat, w)).flatten())
+    }
+
+    /// How far above the anchor's mean the search's pick has to be under
+    /// [`MctsConfig::menu_anchor_rules`].
+    fn anchor_margin(&self, state: &GameState, seat: usize, pick: (f64, &GameAction), anchor: (f64, &GameAction)) -> f64 {
+        // `win_discount` pays a loss 0.02 a turn it is put off; two turns of
+        // that is a move that loses about every rollout.
+        let lost = 2.0 * self.cfg.win_discount + 1e-3;
+        if pick.0 >= CARRY_WIN_NOW && anchor.0 < CARRY_WIN_NOW {
+            0.0
+        } else if anchor.0 <= lost {
+            self.cfg.menu_anchor.min(0.01)
+        } else if super::bot::play_fixes::overrule_needs_more(state, seat, pick.1, anchor.1) {
+            self.cfg.menu_anchor.max(0.10)
+        } else {
+            self.cfg.menu_anchor
+        }
     }
 
     /// A menu window's arms, best-first, with their prior logits; the
@@ -3107,6 +3205,13 @@ impl MctsBot {
         let key = |i: usize| scored[i].1 + noise.as_ref().map_or(0.0, |g| g[i]);
         order.sort_by(|&a, &b| key(b).partial_cmp(&key(a)).unwrap_or(std::cmp::Ordering::Equal));
         order.truncate(k);
+        if self.cfg.weights.fixes(super::bot::play_fixes::MENU_SLOTS) {
+            let moves: Vec<&GameAction> = scored.iter().map(|(a, ..)| a).collect();
+            let kept = keep.and_then(|kk| {
+                moves.iter().position(|a| super::decision_menu::key_with(state, seat, a, self.keying()) == kk)
+            });
+            hold_menu_slots(state, seat, &moves, &|i| key(i), kept, &mut order);
+        }
         // The anchor (`MctsConfig::menu_anchor`) takes the last slot when
         // the policy ranked it out.
         if let Some(keep) = keep
@@ -3515,6 +3620,8 @@ impl MctsBot {
 impl Bot for MctsBot {
     fn rewound(&mut self) {
         self.fallback.rewound();
+        self.menu_declared = None;
+        self.menu_predeclared = None;
     }
 
     /// Only the player-slot polarity flag: the search's candidates come from
@@ -3552,6 +3659,12 @@ impl MctsBot {
     /// plain search's arms and the sink returns never passed them.
     fn next_action_untimed(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
         let a = self.searched_action(state, seat)?;
+        // Whoever made it: a declaration with nothing else on the list goes
+        // to the fallback, and an attack with nothing leaves the state as it
+        // was, so the menu would declare again (CR 508.1 is once a combat).
+        if is_declaration(&a) {
+            self.menu_declared = Some((state.turn_number, state.step));
+        }
         if !self.cfg.search_guards {
             return Some(a);
         }
@@ -4275,6 +4388,10 @@ mod tests {
         let material = menu_profile("mcts-net67-menu-mc-df-anm10").expect("the material anchor");
         assert!(material.menu_anchor_material && (material.menu_anchor - 0.10).abs() < 1e-9 && material.menu_arms == 8);
         assert!(!fixed.menu_anchor_material);
+        let ruled = menu_profile("mcts-net67-menu-mc-df-anm5-ar-pf").unwrap();
+        assert!(ruled.menu_anchor_rules && (ruled.menu_anchor - 0.05).abs() < 1e-9 && ruled.menu_arms == 8);
+        assert_eq!(ruled.weights.play_fixes, super::super::bot::play_fixes::ADOPTED, "the ones gated, not every one there is");
+        assert_eq!(menu_profile("mcts-net67-menu-mc-df-pf4").unwrap().weights.play_fixes, 4);
         let all = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-ts-nn-ks").expect("the 2026-11-12 flags");
         assert!((all.win_discount - 0.02).abs() < 1e-9 && all.two_seat_leaf && all.menu_no_noise && all.menu_state_keys);
         assert!(all.menu_declare_fix && all.menu_anchor_material && (all.menu_anchor - 0.10).abs() < 1e-9);
@@ -4307,7 +4424,7 @@ mod tests {
         assert!((c2.pass_margin - 0.03).abs() < 1e-9 && c2.land_on_pass && c2.walker_on_pass);
         let second = crate::server::bot::RF_WIDE_LISTS | crate::server::bot::RF_RULE_FIXES_2;
         assert_eq!(c2.weights.rating_fixes & second, second);
-        assert_eq!(c.weights.rating_fixes & second, 0, "`-cf` is the set x66 gates");
+        assert_eq!(c.weights.rating_fixes & second, 0, "`-cf` is the set x66b gates");
         assert_eq!(c.weights.rating_fixes & crate::server::bot::RF_LIST_FIXES, crate::server::bot::RF_LIST_FIXES);
         // The third: how the playouts pick their spells, and the reply search.
         assert!(!d.ranked_rollouts && !d.rollout_timing && !d.rollout_tricks && d.reply_margin < 0.0);
@@ -4343,15 +4460,22 @@ mod tests {
         let reviewed = MctsConfig { weights: reviewed.weights.evidence(), ..reviewed };
         let client = built.with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
         assert_eq!(format!("{reviewed:?}"), format!("{client:?}"), "the builder is the profiles gated");
-        // 2026-12-23: the client's FRA duels add `-wl-hm1`, then x66's bundle.
-        let fra = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-wl-hm1-ll-ms-do-ra-rg-cf-cr-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea").expect("the FRA client");
-        let fra = MctsConfig { weights: fra.weights.evidence(), ..fra };
-        let built_fra = client.with_fra_endgame().with_fra_corpus_fixes();
-        assert_eq!(format!("{fra:?}"), format!("{built_fra:?}"), "the FRA client is its ladder name");
         // 2026-12-23: the extra-slot answer, opt-in and nothing else.
         let xs = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-xs").expect("parses");
         assert!(xs.rollout_extra_slots && !audited.rollout_extra_slots);
         assert_eq!(format!("{:?}", MctsConfig { rollout_extra_slots: false, ..xs }), format!("{audited:?}"));
+        // Adopted the same day: x62's A, what the client and the lobby play.
+        let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs").expect("x62's A");
+        let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
+        assert_eq!(format!("{gated:?}"), format!("{:?}", client.with_extra_slots()), "the builder is the profile gated");
+        // x63's A sides, the lobby's (SOS) and the client's FRA one, and x64's.
+        let sos = client.with_extra_slots().with_play_fixes();
+        let fra = sos.with_wins_only_discount();
+        for (suffix, built) in [("-pf", sos), ("-pf-wl", fra), ("-pf-anm5-ar", sos.with_small_margin()), ("-pf-wl-anm5-ar", fra.with_small_margin())] {
+            let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");
+            let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
+            assert_eq!(format!("{gated:?}"), format!("{built:?}"), "the builder is the profile gated");
+        }
         assert!(menu_profile("mcts-net67-menu-mc-bogus").is_none());
         assert!(menu_profile("mcts-net67-256").is_none());
     }

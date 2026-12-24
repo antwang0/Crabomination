@@ -228,6 +228,7 @@ pub fn tamiyos_journal() -> CardDefinition {
         triggered_abilities: vec![at_your(TurnStep::Upkeep, crate::effect::shortcut::investigate(1))],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(crate::card::ArtifactSubtype::Clue), 3)),
             effect: Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Hand(PlayerRef::You) },
             ..Default::default()
@@ -713,6 +714,7 @@ pub fn oswald_fiddlebender() -> CardDefinition {
             mana_cost: cost(&[w()]),
             tap_cost: true,
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Search {
                 who: PlayerRef::You,

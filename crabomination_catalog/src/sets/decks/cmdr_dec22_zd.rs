@@ -743,14 +743,13 @@ pub fn nightsnare() -> CardDefinition {
         cost(&[generic(3), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            may(
-                "Choose a nonland card for them to discard (else they discard two)?",
-                Effect::DiscardChosen {
+            Effect::MayPickFromHand {
+                body: Box::new(Effect::DiscardChosen {
                     from: target_filtered(R::OpponentPlayer),
                     count: Value::ONE,
                     filter: R::Nonland,
-                },
-            ),
+                }),
+            },
             Effect::If {
                 cond: Predicate::ValueAtLeast(Value::CardsDiscardedThisEffect, Value::ONE),
                 then: Box::new(Effect::Noop),
@@ -1137,6 +1136,7 @@ pub fn hearthcage_giant() -> CardDefinition {
             ),
         ))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((kind(CreatureType::Elemental), 1)),
             ..act(
                 cost(&[]),
@@ -1339,6 +1339,7 @@ pub fn guardian_of_cloverdell() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(mint(Value::Const(3), kithkin()))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((kind(CreatureType::Kithkin), 1)),
             ..act(cost(&[g()]), gain(1))
         }],

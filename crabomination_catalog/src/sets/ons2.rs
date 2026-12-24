@@ -1233,6 +1233,7 @@ pub fn seaside_haven() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[w(), u()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((
                     R::Creature.and(R::HasCreatureType(CreatureType::Bird)),
                     1,
@@ -1333,6 +1334,7 @@ pub fn starlit_sanctum() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[w()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((cleric(), 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,
@@ -1343,6 +1345,7 @@ pub fn starlit_sanctum() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[b()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((cleric(), 1)),
                 effect: Effect::LoseLife {
                     who: Selector::Player(PlayerRef::Target(0)),
@@ -2345,6 +2348,7 @@ pub fn airdrop_condor() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::Creature.and(R::HasCreatureType(CreatureType::Goblin)),
                 1,

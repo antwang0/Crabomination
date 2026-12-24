@@ -478,6 +478,7 @@ pub fn bubbling_cauldron() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,
@@ -488,6 +489,7 @@ pub fn bubbling_cauldron() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature.and(R::HasName("Festering Newt".into())), 1)),
                 effect: crate::effect::shortcut::drain_life_lost(Value::Const(4)),
                 ..Default::default()

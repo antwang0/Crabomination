@@ -1,11 +1,6 @@
 //! Commander: the cards the **Lorehold Spirit** precon (SOC, Quintorius,
 //! History Chaser) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_quintorius.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Quintorius, Loremaster** — the exiled card is cast as the ability
-//!   resolves (not any time this turn), and goes to the graveyard, not the
-//!   bottom of the library.
 
 use std::sync::Arc;
 
@@ -558,6 +553,7 @@ pub fn quintorius_loremaster() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r(), w()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::HasCreatureType(CreatureType::Spirit)), 1)),
             effect: Effect::Seq(vec![
                 Effect::GrantMayPlay {
