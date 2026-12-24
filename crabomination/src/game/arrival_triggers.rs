@@ -93,6 +93,13 @@ impl GameState {
         Some(CoArrivals { cards, group_was_open })
     }
 
+    /// The battlefield but for what is entering in the event under way: what may
+    /// enter was settled before any of it did (CR 614.12), so a Grafdigger's Cage
+    /// or Kunoros put down first locks out nothing beside it.
+    pub(crate) fn settled_permanents(&self) -> impl Iterator<Item = &CardInstance> {
+        self.battlefield.iter().filter(|c| !self.scratch.unjudged_arrivals.iter().any(|&(id, _)| id == c.id))
+    }
+
     /// Whether a token of `def` could read what entered with it: a batch of
     /// plain tokens (a hundred Treasures) is minted without the lifting. The
     /// tokens of one batch are alike, so its last arrival speaks for the rest.

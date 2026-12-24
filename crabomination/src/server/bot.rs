@@ -41159,8 +41159,7 @@ mod stack_response_tests {
         let tapland = g.add_card_to_hand(0, catalog::forum_of_amity());
         let plains = g.add_card_to_hand(0, catalog::plains());
         g.add_card_to_hand(0, catalog::attended_knight()); // {2}{W}
-        // Wants black, but not soon: a two-drop's need outweighs a play now.
-        g.add_card_to_hand(0, catalog::gravedigger()); // {3}{B}
+        g.add_card_to_hand(0, catalog::sengir_vampire()); // {3}{B}{B}, for later
         assert_eq!(pick_land_to_play(&g, 0, &w), Some(tapland), "a duel keeps its nets' count");
         let isamaru = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
         g.players[0].commanders.push(isamaru);
