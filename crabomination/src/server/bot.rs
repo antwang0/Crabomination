@@ -6126,8 +6126,11 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
                 && counter_cast_mode(&c.definition.effect, w.modal_counters).is_some()
         })
         .collect();
-    // Cheapest answer first — hold the expensive counter for later.
-    counters.sort_by_key(|c| c.definition.cost.cmc());
+    // Cheapest answer first — hold the expensive counter for later. One a
+    // commander makes free (`alt_answer.rs`) costs nothing.
+    counters.sort_by_cached_key(|c| {
+        if super::alt_answer::alt_cast(state, seat, c).is_some_and(|a| a.price == 0) { 0 } else { c.definition.cost.cmc() }
+    });
     // The same affordability pre-filter the main hand sweep runs, for the
     // same reason and now with a number: this path had none, so a counter the
     // board cannot pay for was probed in full — a `GameState` clone, a
@@ -6139,9 +6142,17 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
     // the cheap test already answers.
     let sweep = SweepMana::new(state, seat);
     for c in counters {
-        if !can_afford_in_state_with(state, seat, c, w, &sweep)
-            || !super::pact_guard::pact_payable(state, seat, &c.definition)
+        let affordable = can_afford_in_state_with(state, seat, c, w, &sweep);
+        if let Some(alt) = super::alt_answer::alt_cast(state, seat, c)
+            && (alt.price == 0 || !affordable)
+            && threat >= (bar + alt.price) * w.unit
         {
+            let action = alt.action(c.id, Some(crate::game::Target::Permanent(spell_id)), vec![]);
+            if let Some(next) = state.accept(action.clone()) {
+                return Some(Picked::Probed(action, Box::new(next)));
+            }
+        }
+        if !affordable || !super::pact_guard::pact_payable(state, seat, &c.definition) {
             continue;
         }
         let action = match &c.definition.effect {
@@ -6219,9 +6230,10 @@ fn pick_sweeper_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
     }
     let sweep = SweepMana::new(state, seat);
     for c in shields {
-        if !can_afford_in_state_with(state, seat, c, w, &sweep)
-            || !super::pact_guard::pact_payable(state, seat, &c.definition)
-        {
+        let alt = super::alt_answer::alt_cast(state, seat, c);
+        let affordable = can_afford_in_state_with(state, seat, c, w, &sweep)
+            && super::pact_guard::pact_payable(state, seat, &c.definition);
+        if !affordable && alt.is_none() {
             continue;
         }
         // Every slot on our own side (the slot walker stops after slot 0).
@@ -6232,8 +6244,20 @@ fn pick_sweeper_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
                     None => continue,
                 }
             }
-            eff => state.auto_targets_for_effect_all_slots_x(eff, seat, None, false, Some(c.id), None),
+            eff if eff.requires_target() => {
+                state.auto_targets_for_effect_all_slots_x(eff, seat, None, false, Some(c.id), None)
+            }
+            _ => (None, vec![]),
         };
+        if let Some(alt) = alt.filter(|a| a.price == 0 || !affordable) {
+            let action = alt.action(c.id, target.clone(), additional_targets.clone());
+            if let Some(next) = state.accept(action.clone()) {
+                return Some(Picked::Probed(action, Box::new(next)));
+            }
+        }
+        if !affordable {
+            continue;
+        }
         let action = GameAction::CastSpell {
             card_id: c.id,
             target,
@@ -6730,7 +6754,7 @@ fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
     None
 }
 
-fn pick_defensive_removal(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+pub(super) fn pick_defensive_removal(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     use crate::card::CardType;
     let mut attackers: Vec<CardId> = state
         .attacking()
@@ -6743,33 +6767,40 @@ fn pick_defensive_removal(state: &GameState, seat: usize, w: &EvalWeights) -> Op
     }
     attackers.sort_by_cached_key(|id| std::cmp::Reverse(permanent_value(state, *id, w)));
     let sweep = SweepMana::new(state, seat);
-    for c in state.players[seat]
+    let pod = state.commander_game();
+    for (c, alt) in state.players[seat]
         .hand
         .iter()
         .filter(|c| c.definition.card_types.contains(&CardType::Instant))
-        .filter(|c| can_afford_in_state_with(state, seat, c, w, &sweep))
+        .map(|c| (c, super::alt_answer::alt_cast(state, seat, c).filter(|a| a.price <= 4)))
+        .filter(|(c, alt)| alt.is_some() || can_afford_in_state_with(state, seat, c, w, &sweep))
     {
-        let Some(leaf) = removal_leaf(&c.definition.effect) else { continue };
+        // An exile (Swords to Plowshares) answers any of them; pods only.
+        let exiles = pod && targeted_exile_leaf(&c.definition.effect);
+        let leaf = removal_leaf(&c.definition.effect);
+        if !exiles && leaf.is_none() {
+            continue;
+        }
         for &atk in &attackers {
             // Worth a card: skip chaff attackers.
             if permanent_value(state, atk, w) < 6 * w.unit {
                 continue;
             }
-            if !removal_answers(state, leaf, atk) {
+            if !exiles && !leaf.is_some_and(|l| removal_answers(state, l, atk)) {
                 continue;
             }
-            let action = GameAction::CastSpell {
+            let paid = GameAction::CastSpell {
                 card_id: c.id,
                 target: Some(Target::Permanent(atk)),
                 additional_targets: vec![],
                 mode: None,
                 x_value: None,
             };
-            if !ward_gate_ok(state, seat, &action) {
-                continue;
-            }
-            if state.would_accept(action.clone()) {
-                return Some(action);
+            let free = alt.as_ref().map(|a| a.action(c.id, Some(Target::Permanent(atk)), vec![]));
+            for action in free.into_iter().chain([paid]) {
+                if ward_gate_ok(state, seat, &action) && state.would_accept(action.clone()) {
+                    return Some(action);
+                }
             }
         }
     }
@@ -14091,7 +14122,7 @@ fn cast_candidates_all<'a>(
     gated_block!(mask, spec::ALT_COST, castable, {
     let life = state.players[seat].life.max(0) as u32;
     for c in state.players[seat].hand.iter().filter(|c| match &c.definition.alternative_cost {
-        Some(a) => mana_only_alt_cost(a),
+        Some(a) => mana_only_alt_cost(a) || (state.commander_game() && super::alt_answer::life_only(a, life as i32)),
         None => {
             facts.grants_alt_cost
                 && state.effective_alternative_cost(seat, c.id).is_some_and(|a| {
@@ -23916,6 +23947,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
         }
     }
     let floating = out.total;
+    let pod = state.commander_game();
     let mut amplifiers: Vec<(u32, u32)> = Vec::new();
     // One board-level grant scan for the whole sweep instead of one per
     // untapped permanent (see `GameState::grant_scan`).
@@ -24090,12 +24122,12 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
         }
         let (mut best, mine, colorless, opaque) = permanent_mana_budget(p, &granted, no_tap);
         opaque_source |= opaque;
-        if state.commander_game()
+        if pod
             && let Some(n) = state.live_source_amount(p, &granted, no_tap)
         {
             best = n;
         }
-        if state.commander_game()
+        if pod
             && !p.tapped
             && !p.definition.is_land()
             && let Some((n, colors)) = state.one_shot_mana(p, &granted)
@@ -24103,7 +24135,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             out.one_shot += n;
             out.one_shot_colors = out.one_shot_colors.union(colors);
         }
-        if state.commander_game()
+        if pod
             && !no_tap
             && let Some(amp) = state.mana_amplifier(p, best)
         {
@@ -24154,7 +24186,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             out.total += net;
         }
     }
-    if relax_reachable && state.commander_game() {
+    if relax_reachable && pod {
         out.total = floating + (out.total - floating) * state.mana_production_multiplier_for(seat)
             + state.extra_land_mana(seat);
     }
