@@ -48610,7 +48610,7 @@ impl GameState {
 
             Effect::AdditionalCombatPhaseOnly { count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
-                self.additional_bare_combats = self.additional_bare_combats.saturating_add(n);
+                self.additional_bare_combats = self.additional_bare_combats.saturating_add(n.min(255) as u8);
                 Ok(())
             }
 
