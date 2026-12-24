@@ -977,7 +977,7 @@ Pod seeds 33640-33679; tests `recent_b::cmdr_dec23_l`, `recent_b::unexercised`, 
   ability) on five rich boards beside a twin with a blank effect; what comes out equal did nothing. 8,105 + 8,357 cards, 522 rows, nearly all the board's fault. **Next:** the same over triggered abilities and ETBs.
 - 50 cards sampled at random and read against their oracle text: no bug.
 - **OPEN:** INCOMPLETE_CARDS "Admitted approximations still open".
-- **Gates:** TODO's line 5μ′. callgrind Ir, `--games 6 --threads 1`: fixed 1,240,554,547 -> 1,244,851,907, cube 3,588,564,747 -> 3,621,001,506.
+- **Gates** (TODO's 5μ′, moved verbatim): **Gates (two-hundred-eleventh, `01WRuXc4Ls`, with the tenth's cards in):** suite, client aside, 32,744 / 0 / 16 strict without the precon long pole; goldens hold; clippy (client included) the two stack-size estimates; release-fast builds. `--bench` 194,086, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146 as before; callgrind +0.35 % fixed, +0.90 % cube over both runs. Pods 33640-33649, 15,520 games, 2-8 seats, plain / concede / persons with fuzz / the changed cards dealt in: **0 panics, 0 stalls**, one draw, no `REJECT`. Next seed: claim past 33719 (33650-33679 released). callgrind Ir, `--games 6 --threads 1`: fixed 1,240,554,547 -> 1,244,851,907, cube 3,588,564,747 -> 3,621,001,506.
 
 ## LANDED 2026-12-23 (Commander run, `modern_decks` two-hundred-tenth, `01WRuXc5VV` routine) — stickers as one subsystem (CR 123); a person picks what a cost is paid with
 
