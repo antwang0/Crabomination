@@ -132,11 +132,12 @@ impl GameState {
         let ability = |idx: usize| c.definition.activated_abilities.get(idx);
         let rank = |idx: usize| ability(idx).map_or(0, GameState::mana_source_cost_rank);
         let top = rank(first);
+        let tax = self.mana_source_tax(c.id);
         std::iter::once((first, None))
             .chain(others.filter(|&(i, _)| i != first).map(|(i, col)| (i, Some(col))))
             .filter(|&(i, _)| rank(i) <= top)
             .filter_map(|(i, col)| {
-                let own = ability(i).map_or(0, |a| a.mana_cost.cmc());
+                let own = ability(i).map_or(0, |a| a.mana_cost.cmc()) + tax;
                 let net = self.tap_yield(c, i, col).saturating_sub(own);
                 (net > 0).then_some(((net > left, net.abs_diff(left), own > 0), i, col))
             })
@@ -376,6 +377,53 @@ mod tests {
         g.add_card_to_hand(0, catalog::sol_ring());
         g.add_card_to_hand(0, catalog::ornithopter());
         assert_eq!(mana_upper_bound(&g, 0), 9);
+    }
+
+    /// CR 605.3a — a board of Signets and no land pays for nothing, and says so at
+    /// once (factorial in the Signets: a pod game never ended); one Island pays for
+    /// them all.
+    #[test]
+    fn cr_605_3a_signets_alone_pay_for_nothing_quickly() {
+        let mut g = pod();
+        g.step = TurnStep::PreCombatMain;
+        for _ in 0..14 {
+            ready(&mut g, catalog::dimir_signet);
+        }
+        let rock = g.add_card_to_hand(0, catalog::hedron_archive());
+        let cast = GameAction::CastSpell { card_id: rock, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert!(!g.would_accept(cast.clone()));
+        ready(&mut g, catalog::island);
+        assert!(g.would_accept(cast));
+    }
+
+    /// CR 601.2f — with Skyseer's Chariot naming Mountain a Mountain nets less than
+    /// nothing, so twenty pay for no generic cost, at once (5-seat pod, seed 33771
+    /// game 267 never ended: each asked all the others for its {2}).
+    #[test]
+    fn cr_601_2f_a_taxed_land_pays_for_no_generic_cost() {
+        let mut g = pod();
+        g.step = TurnStep::PreCombatMain;
+        let chariot = g.add_card_to_battlefield(1, catalog::skyseers_chariot());
+        g.battlefield_find_mut(chariot).unwrap().named_card = Some("Mountain".into());
+        for _ in 0..20 {
+            ready(&mut g, catalog::mountain);
+        }
+        let rock = g.add_card_to_hand(0, catalog::hedron_archive());
+        let cast = GameAction::CastSpell { card_id: rock, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert!(!g.would_accept(cast.clone()));
+        for _ in 0..4 {
+            ready(&mut g, catalog::island);
+        }
+        assert!(g.would_accept(cast));
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        let burn = GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(g.would_accept(burn), "two Islands pay a Mountain's {{2}}");
     }
 
     #[test]

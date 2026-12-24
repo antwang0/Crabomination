@@ -114,6 +114,24 @@ impl GameState {
         Ok(())
     }
 
+    /// CR 601.2f — what Skyseer's Chariot adds to a mana ability of `source`, as a
+    /// chosen name.
+    pub(crate) fn mana_source_tax(&self, source: CardId) -> u32 {
+        if !self.board_has_mana_static() {
+            return 0;
+        }
+        let Some(name) = self.battlefield_find(source).map(|c| c.battlefield_name()) else { return 0 };
+        self.battlefield
+            .iter()
+            .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
+            .flat_map(|c| self.live_statics(c).iter())
+            .map(|sa| match sa.effect {
+                StaticEffect::NamedSourcesActivationTax { amount } => amount,
+                _ => 0,
+            })
+            .sum()
+    }
+
     /// CR 602.2b — the generic {N} a non-mana activation of `source` by `p`
     /// costs more: Suppression Field, a filtered or attached tax, Tithe Taker
     /// on its controller's turn, Skyseer's Chariot's chosen name. One walker
