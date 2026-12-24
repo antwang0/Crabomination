@@ -12733,6 +12733,9 @@ scored bot and so is the check, so this flatters it. `+pf:team` on the client's 
 changed. On the scored bot, where it is reached (exploratory, 24 FRA decks, 2,400 pairs a seed): seeds 6723 / 6735 / 6741 won 20 / 0 / 7
 pairs and lost 35 / 0 / 15, 49.7 +- 0.3 and 49.8 +- 0.2. **The team boost after blocks stays off:** one combat reads better with it, but
 the card is worth more held, or in its counter mode. `TEAM_TRICK` is not to be adopted without a price on the card.
+`-vf16-vp`, which checks close combat picks too: 194 of the same 3,005 changed, +1.95 +- 1.25 each, **+0.126 +- 0.082 a decision**
+against +0.108, so by `.ladder/x76/match.sh` (written before this price was read) it is the one that plays the match: attacks +1.6 +- 2.3
+(46), blocks -0.8 +- 3.7 (18).
 
 **x78: the duel fixes help in Commander (12-24).** One seat of the table with the fixes, the others on `dflt`, four new decks a deal:
 
@@ -12746,3 +12749,5 @@ the card is worth more held, or in its counter mode. `TEAM_TRICK` is not to be a
 
 **PROPOSED**, by the rule: every pod seat on `with_fra_fixes`. It changes what "Medium" is in a pod, the lobby's pod bots and the Commander
 goldens, so it is the user's call. The play fixes do nothing in a pod: most of them return at more than two players.
+A whole table of them plays like a table of `dflt` (1,000 pods each, seed 7853: 43.4 turns and 2,269 actions a game against 43.0 and
+2,202, none undecided) at 3.8 times the CPU, about 1 ms an action.
