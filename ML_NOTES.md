@@ -12206,6 +12206,10 @@ from `claude/nifty-ritchie-ixoxn5`, are cited with a `b`: **x63b is this section
 bare number (`.ladder/x63` ... `.ladder/x71`). Several fix the same recorded mistakes as x63 gate's play fixes. After the merge the client
 plays `modern_decks`'s bundle (`-pf-wl-anm5-ar`), which gained more; the `b` runs' switches (`-cf`, `-cr`, `-ms`, `-rg`, ...) stay on the ladder, off.
 
+**The merged client plays the same games as `modern_decks`'s.** The seeds of a recording made there (31001, pinned search) were played again by the
+merged build: seven games to the end and four more until the check was stopped, no action different, and all 759 searches with the same
+estimates. `--bench` counts 499,324 (fixed) and 752,298 (cube) decisions in both, and 24 four-player pods end alike.
+
 ## x63b: 26 FRA puzzles from the recorded games; the deck value refitted to the client's pilot, gate RUNNING (2026-12-23)
 
 Both come out of the 2026-12-22 corpus (`corpora/fra-sealed-2026-12-22`, 600 games by the client's pilot).
@@ -12505,3 +12509,16 @@ landcycles were right (the alternatives -2.0 +- 1.9).
 Rule, set before any game (`.ladder/x73b/run.sh`): the client's pilot with the switch against the client's pilot, FRA sealed, 720 paired games on
 a pinned search stream. PROPOSE at 50 less 0.5 or better and no cell under 47. The match asks for "no loss"; a gain of a few tenths of a
 point is beyond it, so the reason to switch it on is the played-out spots.
+
+**Priced on the client of today, before the match: smaller, and not clear of zero.** The +10 was the old client's. The 2026-12-22 records were
+asked again on the merged build (173 of the 600 stop early there, at a move the engine now refuses). Of the 32 castable landcycles 18
+could be reached, and today's client makes 5 of them. At one in three of all decisions with a castable landcycler in hand (965 spots,
+`corpus_regret --a .. --b .. --classes play --holding ..`) the switch changes 65 answers:
+
+| today's client, without the switch | the switch's move, points a time |
+|---|---|
+| landcycled the card (11) | +4.7 +- 9.2 |
+| did something else, and picks differently from the shorter list (54) | +0.8 +- 2.0 |
+| all 65 | +1.4 +- 2.3 |
+
+That is a changed answer about once in six games for a seat, some +0.2 +- 0.4 points of win chance a game.
