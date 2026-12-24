@@ -579,8 +579,9 @@ pub fn wurmcoil_broodmother() -> CardDefinition {
         ..worm("Wurmcoil Engine", 6, 6, vec![], &[Keyword::Deathtouch, Keyword::Lifelink])
     };
     let larva = TokenDefinition {
+        cost: cost(&[generic(3), b(), b()]),
         triggered_abilities: vec![on_dies(halves(1, 2, 2, 1, vec![Color::Black]))],
-        ..worm("Wurmcoil Larva", 3, 3, vec![Color::Black], &[Keyword::Deathtouch])
+        ..worm("Wurmcoil Larva", 3, 3, vec![Color::Black], &[Keyword::Deathtouch, Keyword::Lifelink])
     };
     CardDefinition {
         keywords: vec![Keyword::Deathtouch, Keyword::Lifelink],

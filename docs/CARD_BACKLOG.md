@@ -177,7 +177,7 @@ on the first entrant; Covercast is read in the hand, the graveyard and on the st
 
 ## Playtest and un-set cards (`decks/playtest_*`), and the last paper gaps
 
-Opened 2026-12-24 (two-hundred-nineteenth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
+Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
 no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
 
 **In:** 199 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
