@@ -3984,7 +3984,7 @@ pub struct GameState {
     /// CR 500.8 — combats banked by `AdditionalCombatPhaseOnly`: no main phase
     /// follows them. Reset at cleanup.
     #[serde(default)]
-    pub additional_bare_combats: u32,
+    pub additional_bare_combats: u8,
     /// The step the turn goes on with once the bare combats under way are over.
     #[serde(default)]
     pub after_bare_combat: Option<TurnStep>,
