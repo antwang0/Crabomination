@@ -12695,3 +12695,20 @@ The scored bot plays out both seats here, so the gains are what that bot makes o
 
 The ladder now prints how many decided games the player who goes first won, so every match above also answers whether the search
 really does worse going first (45-48 % in two readings of 600 games, x67).
+
+**x82, who should go first: REGISTERED (12-24 20:50, x75's match running and unread).** The 1,200 recorded FRA games of the client's
+pilot against itself: the first player won 45.0 +- 4.0 (x65's 600) and 48.2 +- 4.0 (the corpus). Seat 0 always went first there, so
+the seat and the turn are one. Where it comes from, first player minus second after the same number of turns each:
+
+| after turn | life | cards in hand | power on the table | creatures | lands |
+|---|---|---|---|---|---|
+| 4 | +0.2 | -1.1 | +0.1 | 0.0 | 0.0 |
+| 8 | +1.2 | -0.8 | -0.4 | -0.1 | -0.1 |
+| 12 | +1.5 | -0.4 | -1.5 | -0.4 | -0.2 |
+| 16 | -0.3 | -0.2 | -2.7 | -0.8 | 0.0 |
+
+The turn ahead buys 1.5 life by turn 12, and the card not drawn costs 1.5 power by then and 3 by turn 20; the median game lasts 21
+turns. The two corpora agree row for row. No play stands out as wrong: it is what a slow format does. The bots, though, always choose to
+go first when a match of three lets them (`Between::first`, `series`). Rule: let a bot choose to draw in a format iff the first player's
+win rate over search-against-search games there, a pair of games the unit, is wholly below 50 on games these two readings don't
+hold: x75's match for FRA; x80's games and x77's Hard cells for SOS and Cube.
