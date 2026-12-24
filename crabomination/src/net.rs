@@ -64,7 +64,12 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 ///
 /// 8: tables without Universes Beyond ([`TableSettings::no_universes_beyond`]).
 /// An older client isn't told that this is why its player's deck won't do.
-pub const PROTOCOL: u32 = 8;
+///
+/// 9: the brackets of Commander decks ([`LobbyInfo::brackets`]), tables for up
+/// to one ([`TableSettings::max_bracket`]), and each deck's chance to win
+/// ([`ClientMsg::WinOdds`]). An older client shows none of it, and isn't told
+/// that this is why its player's deck won't do.
+pub const PROTOCOL: u32 = 9;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -225,6 +230,9 @@ pub enum ClientMsg {
         #[serde(default)]
         name: String,
     },
+    /// Lobby: show the sender how likely each deck is to win
+    /// ([`LobbyInfo::odds`]) from now on, or no longer.
+    WinOdds { show: bool },
     /// Lobby, between two games of a match ([`LobbyInfo::series`]) or after a
     /// draft ([`DraftStage::Built`]): the sender is ready for the next one, or
     /// not yet. It starts once every player at the table is. `go_first`: if it
@@ -391,6 +399,10 @@ pub struct TableSettings {
     /// other formats have none.
     #[serde(default)]
     pub no_universes_beyond: bool,
+    /// Commander: the highest bracket ([`crate::bracket`]) a deck may be in,
+    /// one that a player brings or a stock one, from 2 to 4. `0`: any.
+    #[serde(default)]
+    pub max_bracket: u8,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -450,6 +462,37 @@ pub struct LobbyInfo {
     /// opened the packs of a Sealed game.
     #[serde(default)]
     pub draft: Option<DraftStage>,
+    /// Commander: the bracket of the deck in each seat, `None` in one that is
+    /// open or held. Empty in the other formats.
+    #[serde(default)]
+    pub brackets: Vec<Option<SeatBracket>>,
+    /// How likely each deck is to win.
+    #[serde(default)]
+    pub odds: Odds,
+}
+
+/// How likely each deck at a table is to win ([`crate::deck_odds`]), as far as
+/// the recipient knows.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Odds {
+    /// Nobody can tell: someone has no deck yet.
+    #[default]
+    None,
+    /// They can ask ([`ClientMsg::WinOdds`]).
+    Ask,
+    /// By seat, in thousandths. In an open one it is the deck that a bot would
+    /// be dealt.
+    Shown(Vec<u16>),
+}
+
+/// The bracket of a deck ([`crate::bracket::Verdict`]), as the players at the
+/// table see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeatBracket {
+    pub bracket: u8,
+    /// Why it isn't a lower one: "4 Game Changers". Of their own deck the
+    /// recipient is told which.
+    pub why: Vec<String>,
 }
 
 /// A table's draft or its Sealed pools, from the start until the host starts

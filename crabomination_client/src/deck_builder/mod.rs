@@ -20,6 +20,7 @@ use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
+use crabomination::bracket::Verdict;
 use crabomination::fra_mode::SealedSet;
 use crabomination::mana::{Color as Mana, ColorSet};
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo};
@@ -176,6 +177,8 @@ struct Bench {
     /// How many there is room for.
     per_page: usize,
     ruling: Ruling,
+    /// In Commander.
+    bracket: Option<Verdict>,
     /// What that, and the net's advice, is of.
     judged: Option<(Deck, MatchFormat, bool)>,
     /// The deck as our table last had it from us, done or not.
@@ -235,7 +238,13 @@ enum Over {
     Leaving,
     /// Which set to open a pool of.
     Pool,
+    /// What makes the deck's bracket, and how likely it is to win a game with
+    /// so many stock decks at the table, once it can be played.
+    Strength { bracket: Verdict, wins: Option<f32> },
 }
+
+/// How many play in the game that is about.
+const POD: usize = 4;
 
 const HAND: usize = 7;
 
@@ -273,6 +282,17 @@ impl Bench {
             }
             self.future.clear();
         }
+    }
+
+    /// What there is to say about it in Commander.
+    fn strength(&self, cards: &Cards) -> Option<Over> {
+        use crabomination::{cube::card_def, deck_odds};
+        let wins = self.ruling.is_ready().then(|| {
+            let [commanders, main] = [Part::Commander, Part::Main].map(|part| self.deck.makes(part, cards));
+            let [commanders, main] = [&commanders, &main].map(|makes| makes.iter().map(|make| card_def(*make)));
+            deck_odds::against_stock(deck_odds::pod_score(commanders, main), POD)
+        });
+        Some(Over::Strength { bracket: self.bracket.clone()?, wins })
     }
 
     /// Where the deck's cards come from.
@@ -392,6 +412,8 @@ enum Act {
     SuggestLands,
     /// Have the net finish the deck, or improve on it.
     Help,
+    /// Tell what makes the bracket, and the chance to win.
+    Strength,
     /// Choose a pool to open, and open it.
     ChoosePool,
     OpenPool(SealedSet),
@@ -845,6 +867,7 @@ fn do_one(
         }
         Act::SuggestLands => bench.change(|deck| deck.suggest_lands(cards, menu.format)),
         Act::Help => bench.help = !bench.thinking,
+        Act::Strength => bench.over = bench.strength(cards),
         Act::ChoosePool => bench.over = Some(Over::Pool),
         Act::OpenPool(set) => bench.open_pool(set),
         Act::Undo => {
@@ -1032,6 +1055,8 @@ fn judge(mut bench: ResMut<Bench>, fields: Res<MenuFields>) {
         return;
     }
     bench.ruling = bench.deck.ruling(format);
+    let commander = format == MatchFormat::Commander && !bench.deck.is_empty();
+    bench.bracket = commander.then(|| crabomination::bracket::check(bench.deck.names()));
     bench.advisor = net::Advisor::of(&bench.deck, format, pooled, cards);
     if bench.advisor.is_none() && bench.filter.order == Order::Net {
         bench.filter.order = Order::Value;
@@ -1173,6 +1198,32 @@ mod tests {
         assert!(b.goes_to(AppState::Menu));
         let saved = saved_decks::find("Krenko, Mob Boss").unwrap();
         assert_eq!(saved.text, "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Lightning Bolt\n");
+    }
+
+    /// A Commander deck has its bracket all along, and once it can be played a
+    /// chance to win too.
+    #[test]
+    fn a_commander_deck_has_a_bracket_and_odds() {
+        let _shelf = TestShelf::take();
+        let list = "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Gamble\n1 Mana Vault\n1 Ruination\n96 Mountain\n";
+        saved_decks::save_as("Krenko", list, None).unwrap();
+        let mut b = Builder::open(MatchFormat::Commander, ToBuild::Saved(saved_decks::find("Krenko").unwrap()));
+        assert_eq!(b.bench().bracket.as_ref().unwrap().bracket, 5);
+        b.act(Act::TakeBack("Ruination"));
+        b.act(Act::Strength);
+        let Some(Over::Strength { bracket, wins }) = b.bench().over.clone() else { panic!() };
+        assert_eq!((bracket.bracket, wins), (4, None), "it is a card short");
+        let why: Vec<_> = bracket.reasons.iter().map(|r| r.naming(9)).collect();
+        assert_eq!(why, ["2 Game Changers, 1 with fast mana: Gamble, Mana Vault"]);
+        b.act(Act::CloseOver);
+        b.act(Act::More(Part::Main, "Mountain"));
+        b.act(Act::Strength);
+        let Some(Over::Strength { wins: Some(wins), .. }) = b.bench().over else { panic!() };
+        assert!((0.0..0.15).contains(&wins), "one goblin and 97 lands: {wins}");
+        b.act(Act::CloseOver);
+        b.app.world_mut().resource_mut::<MenuFields>().format = MatchFormat::Modern;
+        b.app.update();
+        assert_eq!(b.bench().bracket, None);
     }
 
     /// A saved deck opens as it was, is saved over under its new name, and is

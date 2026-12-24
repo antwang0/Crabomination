@@ -4,16 +4,17 @@
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
+use crabomination::bracket::Verdict as BracketVerdict;
 use crabomination::mana::Color as Mana;
 
 use super::cards::{self, Card, Cards, Kind, Order, VALUES};
 use super::deck::{self, Deck, Part, Ruling, Stats};
 use super::net;
-use super::{Act, Bench, Between, Do, Field, HAND, Over, Seek, Supply};
+use super::{Act, Bench, Between, Do, Field, HAND, Over, POD, Seek, Supply};
 use crate::mana_text::{ManaText, mana_text};
 use crate::menu::{FormatPick, MatchFormat, MenuFields};
 use crate::scryfall::card_front_asset_path;
-use crate::systems::lobby_ui::{chat_button, deck_clock};
+use crate::systems::lobby_ui::{chat_button, deck_clock, sentence};
 use crate::systems::ui_card_hover::{PreviewAnchor, UiCardHover};
 use crate::theme::{self, HoverTint, RADIUS_BUTTON, UiFonts};
 use crate::ui_button::Button;
@@ -72,6 +73,8 @@ pub(super) enum Says {
     /// What the deck net makes of the deck, and what it can do for it.
     Rating,
     Help,
+    /// The deck's Commander bracket.
+    Bracket,
     /// A row of the list's.
     Copies(Part, &'static str),
     Section(Part, Option<Kind>),
@@ -90,6 +93,8 @@ pub(super) enum Sometimes {
     Side,
     /// While the deck net knows the cards.
     Net,
+    /// While the deck has a bracket.
+    Bracket,
     /// While the deck has a pool to be built from.
     Pool,
     /// While it could open one.
@@ -406,6 +411,13 @@ fn side(p: &mut ChildSpawnerCommands, f: &UiFonts) {
             let help = button_with(r, f, "", Look::Plain, Act::Help, (Dims(Act::Help), Says::Help));
             with_node(help, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(3.0)));
         });
+        p.spawn((Node { flex_shrink: 0.0, ..row(8.0) }, Sometimes::Bracket)).with_children(|r| {
+            r.spawn((note(f, "Bracket"), TextLayout::no_wrap()));
+            r.spawn((text(f, "", 13.0, theme::text_body()), TextLayout::no_wrap(), Says::Bracket));
+            spacer(r);
+            let why = button(r, f, "Why, and Win Odds", Look::Plain, Act::Strength);
+            with_node(why, |mut n| n.padding = UiRect::axes(Val::Px(9.0), Val::Px(3.0)));
+        });
         curve(p, f);
         // Two lines high, so that what is above it seldom moves.
         p.spawn((Node { flex_shrink: 0.0, min_height: Val::Px(37.0), ..column(3.0) }, Verdict));
@@ -714,6 +726,7 @@ fn say(says: Says, bench: &Bench, format: MatchFormat, stats: &Stats, cards: Opt
         Says::CurveCount(value) => stats.curve[value].to_string(),
         Says::Rating if bench.thinking => "Thinking…".into(),
         Says::Rating => bench.rating.map_or_else(String::new, |rating| rating.words().into()),
+        Says::Bracket => bench.bracket.as_ref().map_or_else(String::new, |b| bracket_title(b.bracket)),
         Says::Help if net::is_whole(deck) => "Improve".into(),
         Says::Help if deck.size() == 0 => "Build".into(),
         Says::Help => "Finish".into(),
@@ -766,6 +779,7 @@ pub(super) fn draw_texts(
             Sometimes::Seeking => bench.seek != Seek::Cards,
             Sometimes::Side => has_side(&bench.deck, fields.format),
             Sometimes::Net => bench.advisor.is_some(),
+            Sometimes::Bracket => bench.bracket.is_some(),
             Sometimes::Pool => !between && bench.deck.has_pool(fields.format),
             Sometimes::NoPool => {
                 !between && fields.format == MatchFormat::Sealed && !bench.deck.has_pool(fields.format)
@@ -1098,6 +1112,7 @@ pub(super) fn draw_over(
                 None => leaving(p, &fonts, &bench.name),
             },
             Over::Pool => choose_pool(p, &fonts),
+            Over::Strength { bracket, wins } => strength(p, &fonts, bracket, *wins),
         });
 }
 
@@ -1187,6 +1202,50 @@ fn leaving_changes(p: &mut ChildSpawnerCommands, f: &UiFonts) {
         });
     })
     .insert(OPAQUE);
+}
+
+/// "4, High-Power".
+fn bracket_title(n: u8) -> String {
+    format!("{n}, {}", crabomination::bracket::name(n))
+}
+
+/// How many cards of each kind there is room to name: a deck can have a lot of
+/// combos.
+const NAMED: usize = 10;
+
+fn strength(p: &mut ChildSpawnerCommands, f: &UiFonts, verdict: &BracketVerdict, wins: Option<f32>) {
+    use crabomination::bracket::allows;
+    let n = verdict.bracket;
+    let mut said = panel(p, f, &format!("Bracket {}", bracket_title(n)), |p| {
+        let line = |p: &mut ChildSpawnerCommands, line: String| {
+            p.spawn(text(f, line, 14.0, theme::text_body()));
+        };
+        match n {
+            2 => line(p, "Nothing in this deck needs a higher one. Bracket 1, Exhibition, has the same rules: \
+                          it is for decks that show off a theme rather than win.".into()),
+            _ => line(p, format!("Bracket {n}: {}. In this deck:", allows(n))),
+        }
+        for reason in &verdict.reasons {
+            p.spawn(text(f, format!("· {}", sentence(&reason.naming(NAMED))), 14.0, theme::TEXT_PRIMARY));
+        }
+        p.spawn(note(f, "By Wizards' rules of December 2026. A list can't tell what you mean by it: a deck that \
+                         keeps to the rules of a bracket can still be too strong for it."));
+        p.spawn((crate::ui_kit::heading(f, "Win odds", 16.0), Node { margin: UiRect::top(Val::Px(6.0)), ..default() }));
+        match wins {
+            None => line(p, "Once the deck is ready to play.".into()),
+            Some(wins) => {
+                p.spawn(text(f, format!("{:.0}%", wins * 100.0), 26.0, theme::ACCENT_GOLD));
+                line(p, format!("at a table with {} stock decks. An even share is {}%.", POD - 1, 100 / POD));
+                p.spawn(note(f, "An estimate for the decks alone, as if the same bot played each of them, by a \
+                                 model that learned from the bots' games."));
+            }
+        }
+        p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {
+            button(r, f, "Close", Look::Primary, Act::CloseOver);
+        });
+    });
+    said.insert(OPAQUE);
+    with_node(said, |mut n| n.max_width = Val::Px(520.0));
 }
 
 fn choose_pool(p: &mut ChildSpawnerCommands, f: &UiFonts) {

@@ -79,6 +79,12 @@ joining games.
   they are. **Invite only** keeps a lobby off the list. **Ban Universes Beyond**
   (Modern, Commander and Cube) keeps out the cards that are only from other
   worlds, such as Marvel or Final Fantasy.
+- At a **Commander** table each seat shows its deck's bracket (Wizards' five
+  Commander Brackets) and why it isn't in a lower one. **Highest bracket** keeps
+  out the decks above it, the bots' too.
+- **Show Win Odds** in a lobby gives each deck's chance to win, by a model
+  trained on bot games: how the decks compare if the same bot plays them all.
+  Everyone sees it only for themselves, and once there are decks to compare.
 - **Best of three** makes it a match for two. Between games you're both back at
   the table: the loser says who goes first, either of you can sideboard, and
   the next game starts when you're both ready.
@@ -93,9 +99,9 @@ joining games.
 - **Minutes to build** limits the time for those decks. When it runs out, the
   server finishes the decks that aren't done, around the cards you had put in,
   and the game starts.
-- Close the game while you draft or build one of those decks, and you can go on
-  where you were: **Back to the Table** in the menu. If you're the host, that opens
-  the table again for everyone.
+- Close the game while you draft or build one of those decks, or between two games
+  of a match, and you can go on where you were: **Back to the Table** in the menu.
+  If you're the host, that opens the table again for everyone.
 - A dropped connection is retried for five minutes. The server holds the seat
   for one minute, or for five after a restart of the server itself. If the
   hosting client goes down, **Rejoin Last Match** hosts the match again.
@@ -114,8 +120,9 @@ joining games.
   carries it. Nothing is encrypted unless a proxy adds it (`wss://`).
 
 A server that outlives your client is `cargo run -p crabomination_server`. It
-keeps running matches, and tables with a draft or decks being built, in
-`saved_matches/` (`CRAB_SAVE_DIR`), so players can rejoin them after a restart. The
+keeps running matches, and tables with a draft, decks being built or a
+best-of-three match, in `saved_matches/` (`CRAB_SAVE_DIR`), so players can rejoin
+them after a restart. The
 files hold every player's hand and library: anyone who can read them can cheat. The
 other options are at the top of
 [`crabomination_server/src/main.rs`](crabomination_server/src/main.rs).
@@ -143,6 +150,10 @@ Decks**, where any deck can be played or changed again.
 Strixhaven or Reality Fracture to build from. For those two sets a trained deck
 net can sort the pool by what it would add next, finish a deck you started,
 swap in a better card and compare your deck with its own.
+
+For a Commander deck it says which **bracket** it is in, and **Why, and Win Odds**
+lists the cards behind that, with the deck's estimated chance to win against three
+of the game's own decks.
 
 **Best of Three** plays a match with the same decks, with a stop at your
 sideboard between games. It's in the menu for a match against a bot, and in the

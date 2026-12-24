@@ -99,6 +99,10 @@ name = "bot_puzzles"
 test = false
 
 [[bin]]
+name = "deck_odds_games"
+test = false
+
+[[bin]]
 name = "dump_cards"
 test = false
 

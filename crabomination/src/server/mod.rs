@@ -1527,6 +1527,7 @@ fn play(
             | ClientMsg::DeckSoFar { .. }
             | ClientMsg::DraftPick { .. }
             | ClientMsg::NewDraft
+            | ClientMsg::WinOdds { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }
             | ClientMsg::ConfigureBot { .. } => {}

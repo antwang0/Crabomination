@@ -19,6 +19,7 @@ pub mod catalog {
 
 mod card_registry;
 pub mod audit;
+pub mod bracket;
 pub mod card_ratings;
 pub mod color_identity;
 
@@ -32,6 +33,7 @@ pub mod cube;
 pub mod decklist;
 pub mod deck_helper;
 pub mod deck_value;
+pub mod deck_odds;
 pub mod deck_policy;
 pub mod decision;
 pub mod demo;

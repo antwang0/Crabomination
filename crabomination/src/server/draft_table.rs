@@ -408,14 +408,10 @@ impl Built {
     /// The decks as they were `saved`. `None` if this version of the game
     /// doesn't have all of their cards.
     fn restore(saved: &SavedDecks, now: Instant) -> Option<Self> {
-        let read = |list: &String| {
-            let read = crate::decklist::parse_decklist(list);
-            read.unknown.is_empty().then(|| Deck::new(&read.main, &read.sideboard))
-        };
-        let read_all = |lists: &[String]| lists.iter().map(read).collect::<Option<Vec<_>>>();
+        let read_all = |lists: &[String]| lists.iter().map(|list| Deck::read(list)).collect::<Option<Vec<_>>>();
         let mut built = Self::new(read_all(&saved.decks)?, read_all(&saved.bots)?);
         for (begun, list) in built.begun.iter_mut().zip(&saved.begun) {
-            *begun = list.as_ref().and_then(read);
+            *begun = list.as_ref().and_then(|list| Deck::read(list));
         }
         let left = |due: u64| Duration::from_secs_f64((due as f64 - unix_now()).max(0.0));
         built.since = (!saved.played).then_some(now);

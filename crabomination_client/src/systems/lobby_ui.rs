@@ -530,6 +530,8 @@ enum Act {
     /// Of the game about to be made, or the host's own.
     ToggleCheats,
     ToggleBeyond,
+    /// The highest bracket for a Commander deck, 0 for any.
+    SetBracket(u8),
     TogglePrivate,
     ToggleMatch,
     ToggleDraft,
@@ -548,6 +550,8 @@ enum Act {
     Remove(usize),
     /// Don't show what this seat's player says, or do again.
     Mute(usize),
+    /// Show how likely each deck is to win, or don't.
+    WinOdds(bool),
     /// Another kind of bot in this seat, run where this one is.
     NextBot(usize),
     /// Move this seat's bot to this machine or the server.
@@ -629,6 +633,7 @@ fn act(
         Act::Watch(match_id) => ClientMsg::SpectateMatch { match_id },
         Act::ToggleCheats
         | Act::ToggleBeyond
+        | Act::SetBracket(_)
         | Act::TogglePrivate
         | Act::ToggleMatch
         | Act::ToggleDraft
@@ -643,6 +648,7 @@ fn act(
                 Act::SetBuildTime(build_minutes) => TableSettings { build_minutes, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
                 Act::ToggleBeyond => TableSettings { no_universes_beyond: !settings.no_universes_beyond, ..settings },
+                Act::SetBracket(max_bracket) => TableSettings { max_bracket, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
                 Act::ToggleDraft => TableSettings { draft: !settings.draft, ..settings },
                 _ => TableSettings { private: !settings.private, ..settings },
@@ -674,6 +680,7 @@ fn act(
         }
         Act::Start => ClientMsg::StartLobby,
         Act::NewDraft => ClientMsg::NewDraft,
+        Act::WinOdds(show) => ClientMsg::WinOdds { show },
         Act::AddBot => ClientMsg::AddBotToLobby,
         // An older server takes away the last bot, which is then the only one
         // offered.
@@ -973,6 +980,9 @@ mod tests {
         });
         press(&mut ann, Act::Start);
         let [anns, bobs] = concede(ann, bob);
+        // Closed on the score, the game has the way back.
+        let saved = crate::storage::load(RESUME_STORAGE_KEY).expect("a way back");
+        assert_eq!(saved.lines().skip(1).collect::<Vec<_>>(), [&bobs, "Modern", "table"]);
 
         let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));
         until(&mut ann, |w| players(w) == 1);
@@ -1010,6 +1020,7 @@ mod tests {
         let [anns, bobs] = concede(ann, bob);
 
         // That was the match: another can be begun.
+        assert!(crate::storage::load(RESUME_STORAGE_KEY).is_none());
         let mut bob = visitor(&host, "Bob", Arrival::PlayAgain(bobs));
         until(&mut bob, |w| players(w) == 1);
         let mut ann = visitor(&host, "Ann", Arrival::PlayAgain(anns));

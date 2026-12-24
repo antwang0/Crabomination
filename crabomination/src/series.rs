@@ -5,7 +5,7 @@
 //! The lobby (`server::lobby`) and the client's matches against a bot both
 //! play one.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,13 @@ impl Deck {
         }
         out
     }
+
+    /// The deck that [`Self::list`] wrote. `None` if this version of the game
+    /// doesn't have all of its cards.
+    pub fn read(list: &str) -> Option<Self> {
+        let read = crate::decklist::parse_decklist(list);
+        read.unknown.is_empty().then(|| Self::new(&read.main, &read.sideboard))
+    }
 }
 
 /// A match being played.
@@ -102,7 +109,12 @@ pub struct Series {
     /// The two seats before a game, but for what is in their decks. The lock
     /// is only there to share it: a `GameState` isn't `Sync`.
     seats: Mutex<GameState>,
+    /// Those as they are written down. They stay the same.
+    seats_text: OnceLock<String>,
     constructed: bool,
+    /// The decks of the first game. What a side has made of its own since is
+    /// for it alone to know.
+    pub began_with: [Cards; 2],
     /// What each side plays the next game with.
     pub decks: [Deck; 2],
     pub standing: Standing,
@@ -112,12 +124,20 @@ impl Series {
     /// The match that `first`, not begun yet and without the players' own
     /// `sides`, is the first game of.
     pub fn new(first: &GameState, sides: [Cards; 2], constructed: bool) -> Self {
-        let main = |seat: usize| first.players[seat].library.iter().map(|c| Arc::clone(&c.definition)).collect();
+        let main = [0, 1].map(|seat: usize| -> Cards {
+            first.players[seat].library.iter().map(|c| Arc::clone(&c.definition)).collect()
+        });
         let [a, b] = sides;
+        let mut seats = first.clone();
+        for player in &mut seats.players {
+            player.library.clear();
+        }
         Self {
-            seats: Mutex::new(first.clone()),
+            seats: Mutex::new(seats),
+            seats_text: OnceLock::new(),
             constructed,
-            decks: [Deck { main: main(0), side: a }, Deck { main: main(1), side: b }],
+            decks: [Deck { main: main[0].clone(), side: a }, Deck { main: main[1].clone(), side: b }],
+            began_with: main,
             standing: Standing::new(first.starting_player),
         }
     }
@@ -128,7 +148,6 @@ impl Series {
         let mut rng = rand::rng();
         state.rng.reseed(rng.random());
         for (seat, deck) in self.decks.iter().enumerate() {
-            state.players[seat].library.clear();
             for card in &deck.main {
                 state.add_card_to_library(seat, card.clone());
             }
@@ -138,6 +157,42 @@ impl Series {
         state.set_starting_player(first);
         state
     }
+
+    /// To write down, for a server that goes on with it ([`Self::restore`]).
+    pub fn save(&self) -> SavedSeries {
+        let seats = self.seats_text.get_or_init(|| {
+            serde_json::to_string(&*self.seats.lock().unwrap_or_else(|p| p.into_inner())).expect("a game can be written down")
+        });
+        let began_with = self.began_with.each_ref().map(|main| Deck { main: main.clone(), side: Cards::new() }.list());
+        let decks = self.decks.each_ref().map(Deck::list);
+        SavedSeries { seats: seats.clone(), constructed: self.constructed, began_with, decks, standing: self.standing }
+    }
+
+    /// The match as it was `saved`. `None` if this version of the game can't
+    /// read it, or doesn't have all of its cards.
+    pub fn restore(saved: &SavedSeries) -> Option<Self> {
+        let ([first_a, first_b], [a, b]) = (&saved.began_with, &saved.decks);
+        let seats: GameState = serde_json::from_str(&saved.seats).ok()?;
+        (seats.players.len() == 2 && saved.standing.chooses < 2).then_some(())?;
+        Some(Self {
+            seats: Mutex::new(seats),
+            seats_text: OnceLock::from(saved.seats.clone()),
+            constructed: saved.constructed,
+            began_with: [Deck::read(first_a)?.main, Deck::read(first_b)?.main],
+            decks: [Deck::read(a)?, Deck::read(b)?],
+            standing: saved.standing,
+        })
+    }
+}
+
+/// A [`Series`] as it is written down.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct SavedSeries {
+    seats: String,
+    constructed: bool,
+    began_with: [String; 2],
+    decks: [String; 2],
+    standing: Standing,
 }
 
 /// Put a player's own sideboard outside the game, for their companion and what
@@ -201,10 +256,34 @@ mod tests {
         assert_eq!((names(&third, 0).0.len(), names(&third, 0).0.contains(&"Shock")), (60, true));
         assert_eq!(third.players[0].sideboard[0].definition.name, out);
 
-        let read = crate::decklist::parse_decklist(&m.decks[0].list());
-        assert!(read.unknown.is_empty());
-        let again = Deck::new(&read.main, &read.sideboard);
+        let again = Deck::read(&m.decks[0].list()).unwrap();
         assert_eq!((again.main.len(), again.side.len()), (60, 1));
         assert!(again.same_cards(&whole) && again.side[0].name == out);
+        assert!(Deck::read("4 Shock\n1 No Such Card").is_none());
+    }
+
+    /// Written down and read again it is the same match: the score, who goes
+    /// first, and the cards each side has, in the deck or beside it.
+    #[test]
+    fn a_match_is_the_same_once_it_is_read_again() {
+        let first = crate::cube::build_cube_state_seeded(5);
+        let mut m = Series::new(&first, [vec![card_arc(crate::catalog::shock)], vec![]], false);
+        m.standing = m.standing.after(Some(1));
+        let saved = serde_json::to_string(&m.save()).unwrap();
+        let back = Series::restore(&serde_json::from_str(&saved).unwrap()).unwrap();
+        assert_eq!(serde_json::to_string(&back.save()).unwrap(), saved);
+        assert_eq!((back.standing, back.standing.wins), (m.standing, [0, 1]));
+        let cards = |state: &GameState| {
+            let names = |player: &crate::player::Player| {
+                let mut names: Vec<_> = player.library.iter().map(|c| c.definition.name).collect();
+                names.sort_unstable();
+                let side: Vec<_> = player.sideboard.iter().map(|c| c.definition.name).collect();
+                (player.name.clone(), player.life, player.wants_ui, names, side)
+            };
+            (state.starting_player, state.players.iter().map(names).collect::<Vec<_>>())
+        };
+        assert_eq!(cards(&m.deal(1)), cards(&back.deal(1)));
+        let broken = saved.replacen("Shock", "Shook", 1);
+        assert!(Series::restore(&serde_json::from_str(&broken).unwrap()).is_none(), "a card nobody knows");
     }
 }

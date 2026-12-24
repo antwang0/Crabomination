@@ -780,9 +780,9 @@ Each a small targeted feature; sweep batch by batch.
   Games on the local network list themselves in the menu (`server::discovery`,
   UDP); an invite (`invite.rs`) carries the server's address and the lobby's
   code. The host's table settings (`TableSettings`): cheats (off by default),
-  invite only, a ban on Universes Beyond, a Commander table's seats (2-4), a timer;
-  and they can take
-  someone off the table. After a match its players can go back to the table
+  invite only, a ban on Universes Beyond, a Commander table's seats (2-4) and
+  highest bracket, a timer; and they can take someone off the table. After a
+  match its players can go back to the table
   (`ClientMsg::PlayAgain`). Remaining ⏳: quick-match; hosting over the internet without
   forwarding a port (UPnP, or a relay).
 - ✅ **The wire** (`server::wire`) — a version handshake (peers from before it
@@ -814,9 +814,12 @@ Each a small targeted feature; sweep batch by batch.
   chess clock (`CRAB_CHESS_CLOCK_SECS`: per-seat match budget, flag fall
   concedes; `ServerMsg::Clock` + a client m:ss chip). For decks drafted or opened
   at a table, minutes to build them (`TableSettings::build_minutes`).
-- ✅ **Drafts and decks in progress** — a table with a draft, or where drafted or
-  Sealed decks are being built, survives its server and its players' clients
-  (`server::draft_table::Saved`).
+- ✅ **Tables where something goes on** — a draft, drafted or Sealed decks being
+  built, or a best-of-three match, in a game or between two — survive their
+  server and their players' clients (`server::lobby::SavedTable`).
+- ✅ **Brackets and win odds at the table** (2026-12-24) — each Commander deck's
+  bracket with the reasons (`crabomination::bracket`), and each deck's chance to
+  win, for whoever asks (`crabomination::deck_odds`, a model of bot games).
 - ⏳ **Friends / invites / ratings / leaderboards**.
 - ⏳ **Free-for-all politics** UI for 3+ player tables.
 
@@ -863,7 +866,8 @@ Each a small targeted feature; sweep batch by batch.
   .dec/.cod, a warning
   for cards whose implementation is partial (no runtime list —
   INCOMPLETE_CARDS is prose).
-- ✅ **Deck stats** (curve, pips, type breakdown), in the deck builder.
+- ✅ **Deck stats** (curve, pips, type breakdown), in the deck builder; for a
+  Commander deck its bracket and estimated chance to win too.
 - ⏳ **Collection tracking**; 🟡 **Scryfall-like card search** over the catalog:
   the deck builder searches names, types and rules text by plain words, and
   filters by colour, type and mana value. ⏳ Query syntax (`o:`, `pow>3`).

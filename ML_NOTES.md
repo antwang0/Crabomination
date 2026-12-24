@@ -11783,3 +11783,80 @@ about 41 %. The buckets are small (a few dozen games each), so read the
 direction, not the slope. The builder therefore says "a bit behind its build"
 and never a percentage. Open: a temperature on the value head's output, fitted
 on held-out races, would make the number itself usable.
+
+## Deck odds: each deck's chance to win, for any table (2026-12-24)
+
+For the lobby's and the deck builder's win odds (`crabomination::deck_odds`).
+The deck value net above is for Sealed and too sure of itself, so this is a
+model of its own, for Commander pods and for duels, judged by its calibration.
+
+**Data.** `deck_odds_games` plays the default heuristic bot (no search) in
+every seat: 20,252 pods of 2 to 4 and 33,959 duels, about an hour on 4
+threads. Pods: the stock Commander decks, as they are and with some cards and
+lands changed. Duels: cube and college decks as dealt, Sealed (SOS, FRA),
+drafts (cube, SOS), and 60-card decks of one to three colors. In the later part
+of them (8,800 pods, 10,000 duels) one changed deck in ten has far too many
+lands or too few.
+
+**Model.** One score a deck, whoever it meets; the chances are the softmax over
+the table. The score is linear: a weight per card name and per word of the
+card's `definition_tokens` (so a card the bots never played still counts),
+both again for commanders, and the 20 `dense` numbers with up to seven bends
+each. A weight per seat is fitted with it and left out of what ships. L-BFGS
+with a penalty per group; about a minute on one core.
+
+**Held out** (a random tenth of the games; "first" = the deck given the best
+chance won):
+
+| | loss | first |
+|---|---|---|
+| pods: a coin | 1.189 | 31.7 % |
+| `dense` alone | 1.139 | 42.6 % |
+| + names, no words | 1.086 | 46.6 % |
+| **all** | **1.054** | **49.0 %** |
+| duels: a coin | 0.693 | 50.0 % |
+| `dense` alone | 0.662 | 59.3 % |
+| + names, no words | 0.657 | 60.7 % |
+| **all** | **0.642** | **63.4 %** |
+
+By kind of duel: 60-card 65.3, cube 62.8, drafts 62.4 / 69.1, college 61.5,
+Sealed 60.4 (SOS) / 58.2 (FRA). With a tenth of the stock *commanders* held
+out, with every game they are in, pods read 47.8 % against 29.6 %: most of it
+carries over to decks it hasn't seen.
+
+Calibration, in ten bins: pods say 6.6 / 11.7 / 15.4 / 19.2 / 23.2 / 27.8 /
+33.0 / 39.4 / 49.4 / 68.6 % and did 6.7 / 11.8 / 16.2 / 20.9 / 22.3 / 29.7 /
+35.7 / 35.9 / 49.2 / 65.9 %. Duels are a little too sure at the ends (says 18.5,
+did 22.6; says 81.5, did 77.4).
+
+**Against a measurement of its own:** the 183 stock decks with a win share from
+six-seat pods (`pod::power_table`) come in much the same order, rank
+correlation 0.74 (`strong_decks_score_high`).
+
+**What it took.**
+- The words need a strong penalty. With weak ones they overfit past a coin on
+  held-out games (1.24 on 1.19). Names 300, words 3e4, commander names 30 and
+  words 1e4: the loss is flat around that (1.053-1.055 for a factor of three
+  either way, 1.065 with names at 100).
+- Bends in `dense` need decks out there. Fitted to playable decks only, it gave
+  a commander with 92 Forests 17 % in a pod; with the lopsided ones 99 lands
+  get 0.3 %.
+
+**What it can't tell.** It is about lists under this bot: combos the bot doesn't
+play out are worth what their cards are, and Ancient Tomb reads as a bad card
+(the bot takes the damage; Sol Ring is the best). It knows nothing of who goes
+first, of synergy beyond the sum, or of who plays.
+
+To fit it again, after a change to the bot or a lot of new cards:
+
+```sh
+cargo build --profile release-fast -p crabomination --bin deck_odds_games
+target/release-fast/deck_odds_games --kind pod --games 1500 --seed 1 --out DIR   # and more seeds
+target/release-fast/deck_odds_games --kind duel --games 5000 --seed 1 --out DIR
+python scripts/deck_odds_fit.py DIR --out nets/deck-odds.json                    # numpy, scipy
+```
+
+One pod game in about 20,000 blows up into a board of tokens so big that each
+decision of the bot takes seconds (`lost_all_abilities` asked per permanent,
+each a walk over the board once it is past the 64 the dispatch lane holds).
+Kill the run then: the finished games are written.

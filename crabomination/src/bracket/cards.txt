@@ -1,0 +1,216 @@
+fast	Ancient Tomb
+fast	Chrome Mox
+fast	Gaea's Cradle
+fast	Gemstone Caverns
+fast	Grim Monolith
+fast	Lion's Eye Diamond
+fast	Mana Vault
+fast	Mishra's Workshop
+fast	Mox Amber
+fast	Mox Diamond
+fast	Mox Opal
+fast	Serra's Sanctum
+changer	Ad Nauseam
+changer	Aura Shards
+changer	Bolas's Citadel
+changer	Braids, Cabal Minion
+changer	Crop Rotation
+changer	Cyclonic Rift
+changer	Demonic Consultation
+changer	Demonic Tutor
+changer	Displacer Kitten
+changer	Drannith Magistrate
+changer	Enlightened Tutor
+changer	Entomb
+changer	Farewell
+changer	Field of the Dead
+changer	Fierce Guardianship
+changer	Force of Will
+changer	Gamble
+changer	Gifts Ungiven
+changer	Glacial Chasm
+changer	Grand Arbiter Augustin IV
+changer	Griselbrand
+changer	Humility
+changer	Imperial Seal
+changer	Intuition
+changer	Jeska's Will
+changer	Mana Drain
+changer	Mystical Tutor
+changer	Narset, Parter of Veils
+changer	Natural Order
+changer	Necropotence
+changer	Notion Thief
+changer	Opposition Agent
+changer	Orcish Bowmasters
+changer	Rhystic Study
+changer	Seedborn Muse
+changer	Smothering Tithe
+changer	Survival of the Fittest
+changer	Sylvan Primordial
+changer	Tainted Pact
+changer	Teferi's Protection
+changer	Tergrid, God of Fright
+changer	Tergrid, God of Fright // Tergrid's Lantern
+changer	Thassa's Oracle
+changer	The One Ring
+changer	The Tabernacle at Pendrell Vale
+changer	Underworld Breach
+changer	Vampiric Tutor
+changer	Worldly Tutor
+denial	Acid Rain
+denial	Apocalypse
+denial	Armageddon
+denial	Back to Basics
+denial	Balance
+denial	Balancing Act
+denial	Bearer of the Heavens
+denial	Bend or Break
+denial	Blood Moon
+denial	Boil
+denial	Boiling Seas
+denial	Boom
+denial	Boom // Bust
+denial	Burning Sands
+denial	Burning of Xinye
+denial	Cataclysm
+denial	Catastrophe
+denial	Chaos Moon
+denial	Choke
+denial	Cleansing
+denial	Contamination
+denial	Conversion
+denial	Curse of Marit Lage
+denial	Death Cloud
+denial	Decree of Annihilation
+denial	Desolation
+denial	Desolation Angel
+denial	Destructive Flow
+denial	Destructive Force
+denial	Devastating Dreams
+denial	Devastation
+denial	Dimensional Breach
+denial	Drought
+denial	Earthlink
+denial	Epicenter
+denial	Fall of the Thran
+denial	Flashfires
+denial	Freyalise's Radiance
+denial	Glaciers
+denial	Global Ruin
+denial	Hall of Gemstone
+denial	Harbinger of the Seas
+denial	Hokori, Dust Drinker
+denial	Illusionary Terrain
+denial	Impending Disaster
+denial	Infernal Darkness
+denial	Jokulhaups
+denial	Keldon Firebombers
+denial	Land Equilibrium
+denial	Limited Resources
+denial	Magus of the Balance
+denial	Magus of the Moon
+denial	Mana Breach
+denial	Mana Vortex
+denial	Mist of Stagnation
+denial	Myojin of Infinite Rage
+denial	Naked Singularity
+denial	Nature's Wrath
+denial	Obliterate
+denial	Omen of Fire
+denial	Once More with Feeling
+denial	Overburden
+denial	Pox Plague
+denial	Quicksilver Fountain
+denial	Raiding Party
+denial	Ravages of War
+denial	Razia's Purification
+denial	Reality Twist
+denial	Realm Razer
+denial	Restore Balance
+denial	Rising Waters
+denial	Ritual of Subdual
+denial	Ruination
+denial	Soulscour
+denial	Stasis
+denial	Static Orb
+denial	Stench of Evil
+denial	Stoneshaker Shaman
+denial	Storm Cauldron
+denial	Strategy, Schmategy
+denial	Sunder
+denial	Sway of the Stars
+denial	Tainted Aether
+denial	Tectonic Break
+denial	Temporal Distortion
+denial	Thieves' Auction
+denial	Thoughts of Ruin
+denial	Tsunami
+denial	Upheaval
+denial	Wake of Destruction
+denial	Wildfire
+denial	Winter Moon
+denial	Winter Orb
+denial	Worldfire
+denial	Worldpurge
+denial	Worldslayer
+denial	Zhao, the Moon Slayer
+turn	Alchemist's Gambit
+turn	Alrund's Epiphany
+turn	Beacon of Tomorrows
+turn	Capture of Jingzhou
+turn	Chance for Glory
+turn	Emrakul, the Aeons Torn
+turn	Expropriate
+turn	Final Fortune
+turn	Gonti's Aether Heart
+turn	H.M.S. Bounty, Unlikely Timeship
+turn	Ichormoon Gauntlet
+turn	Kang the Conqueror
+turn	Karn's Temporal Sundering
+turn	Last Chance
+turn	Lighthouse Chronologist
+turn	Lost Isle Calling
+turn	Magistrate's Scepter
+turn	Magosi, the Waterveil
+turn	Medomai the Ageless
+turn	Mu Yanling
+turn	Nexus of Fate
+turn	Notorious Throng
+turn	Part the Waterveil
+turn	Phone a Friend
+turn	Piece It Together
+turn	Plea for Power
+turn	Ral Zarek
+turn	Regenerations Restored
+turn	Rise of the Eldrazi
+turn	Sage of Hours
+turn	Savor the Moment
+turn	Search the City
+turn	Second Chance
+turn	Seedtime
+turn	Stitch in Time
+turn	Teferi, Master of Time
+turn	Teferi, Timebender
+turn	Temporal Extortion
+turn	Temporal Manipulation
+turn	Temporal Mastery
+turn	Temporal Trespass
+turn	The Legend of Kuruk
+turn	The Legend of Kuruk // Avatar Kuruk
+turn	Time Sieve
+turn	Time Stretch
+turn	Time Vault
+turn	Time Walk
+turn	Time Warp
+turn	Timesifter
+turn	Timestream Navigator
+turn	Twice Upon a Time
+turn	Twice Upon a Time // Unlikely Meeting
+turn	Ugin's Nexus
+turn	Ultimecia, Time Sorceress
+turn	Ultimecia, Time Sorceress // Ultimecia, Omnipotent
+turn	Walk the Aeons
+turn	Wanderwine Prophets
+turn	Warrior's Oath
+turn	Wormfang Manta

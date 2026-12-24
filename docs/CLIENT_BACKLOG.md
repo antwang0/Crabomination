@@ -460,11 +460,43 @@ card, or one between browsers.
   whoever was out stayed on the table behind the menu.
 - ⏳ The bot doesn't sideboard. History lists games, not matches. Leaving in
   the middle forgets the match.
-- ⏳ After a server restart a match goes on as a single game: `TableRecord`
-  doesn't keep the table. A client from before protocol 3 can host a match and
+- ⏳ A client from before protocol 3 can host a match and
   start its next games, but as a guest can't say it's ready. Dropping while in
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
+
+## Brackets, win odds, and matches that survive (2026-12-24) — shipped, with residuals
+
+`crabomination::bracket`, `crabomination::deck_odds`, `series.rs` (`SavedSeries`),
+`server/lobby.rs` (`SavedTable`, `brackets`, `odds`), `systems/lobby_ui/screen.rs`,
+`deck_builder/screen.rs` (`strength`), protocol 9.
+Checked with two clients: a Commander table (both seats' brackets, the limit
+refusing a deck, the odds with a bot and an open seat), the deck builder's panel,
+and a Modern match whose host closed the game in game one and again before game two.
+
+- ✅ **A Commander deck's bracket**, 2 to 5, by Wizards' rules of December 14, 2026:
+  Game Changers and how many of them are fast mana, two-card combos, extra turns,
+  mass land denial. At a table everyone sees each seat's with the reasons, and
+  only its player which cards they are. In the deck builder it changes with the
+  deck, and **Why, and Win Odds** lists the cards.
+- ✅ **Highest bracket**, a rule of the host's (2, 3, 4 or any): it refuses decks
+  above it, takes back those already chosen, and deals the bots only decks that fit.
+- ✅ The lists are `crabomination/src/bracket/*.txt`, by `scripts/brackets.py`: the Game
+  Changers, extra turns and land denial from Scryfall, and 3,082 two-card combos from
+  Commander Spellbook (what it calls casual is left out).
+- ✅ **Show Win Odds** in a lobby, in every format once there are decks: a percentage
+  on each seat, only for whoever asked. In the deck builder a Commander deck's chance
+  at a table with three stock decks. By a model of bot games (ML_NOTES "Deck odds").
+- ✅ **A best-of-three match survives its server** with the score, who goes first, the
+  decks and the sideboarding: between two games, and in the middle of one. The menu's
+  **Back to the Table** leads there after closing the game too.
+- ⏳ The rules change about four times a year: run the script again then (the next
+  dates are in it) and compare the table in `bracket.rs`.
+- ⏳ A deck can't say that it is meant for bracket 1, nor that it is stronger than its
+  list looks. Combos of three cards don't count, nor does a card that only finds
+  the other half.
+- ⏳ The odds know neither who plays nor who goes first. The menu's own deck picker
+  shows its power tiers, not brackets.
 
 ## Without Universes Beyond (2026-12-24) — shipped, with residuals
 
@@ -515,9 +547,7 @@ Not checked live: a browser, a gamepad.
 - ✅ **So does a draft that is still going on**, with every pack and pick, and who has
   said what they take. Checked live too: the host closed the game at pick 6 of a Cube
   draft for two with only their own card chosen, and both were back at it.
-- ⏳ A match between two games is lost with its server, and the sideboarding there is
-  forgotten when the game is closed. A table that only waits for players to join
-  isn't kept either.
+- ⏳ A table that only waits for players to join isn't kept.
 
 ## A time limit for building decks (2026-12-23) — shipped, with residuals
 

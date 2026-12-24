@@ -444,6 +444,12 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 7)
     }
 
+    /// Whether the server knows brackets, and each deck's chance to win
+    /// (protocol 9).
+    pub(crate) fn has_brackets(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 9)
+    }
+
     /// Whether the server's tables can ban Universes Beyond (protocol 8).
     pub(crate) fn has_beyond_ban(&self) -> bool {
         self.version.is_some_and(|v| v.protocol >= 8)
@@ -811,7 +817,17 @@ pub fn poll_net(
                 // Game's over — don't try to reconnect when the socket closes.
                 // Its token still gets us back to the table.
                 resume.again = resume.token.take().filter(|_| link.play_again);
-                crate::storage::remove(RESUME_STORAGE_KEY);
+                let more = link.series.is_some_and(|s| s.after(winner).winner().is_none());
+                match crate::storage::load(RESUME_STORAGE_KEY).filter(|_| more && resume.again.is_some()) {
+                    // Closed now, the game has the way back to the match.
+                    Some(seat) => {
+                        let mut lines: Vec<_> = seat.lines().collect();
+                        lines.resize(3, "");
+                        lines.push("table");
+                        crate::storage::save(RESUME_STORAGE_KEY, &lines.join("\n"));
+                    }
+                    None => crate::storage::remove(RESUME_STORAGE_KEY),
+                }
             }
             // Reconnect: stash the token so a mid-match drop can re-claim the
             // seat — and persist it so a crashed client can rejoin from the

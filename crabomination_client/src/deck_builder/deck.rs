@@ -219,6 +219,11 @@ impl Deck {
         }
     }
 
+    /// What its commanders and its main deck are called.
+    pub(super) fn names(&self) -> impl Iterator<Item = &'static str> {
+        self.commanders.iter().chain(&self.main).map(|(name, _)| *name)
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         *self == Deck::default()
     }

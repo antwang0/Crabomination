@@ -251,6 +251,16 @@ Deck features: seven curve buckets, land count, creature count, five
 colour-pip counts, colour count, average mana value. Separate safetensors
 file, so the shared tensor names don't collide.
 
+### Deck odds
+
+Outside the sealed scope, and not a net: `crabomination::deck_odds` gives any
+two to four decks their chances to win, for the lobby's and the deck builder's
+win odds. A deck gets one score (its cards by name and by descriptor words, its
+commanders again, the deck-shape numbers bent in a few places), and the chances
+are the softmax over the table. `deck_odds_games` plays the bot games,
+`scripts/deck_odds_fit.py` fits by maximum likelihood and writes
+`nets/deck-odds.json`, which is compiled in. Numbers: ML_NOTES "Deck odds".
+
 ---
 
 ## 4. Training loop

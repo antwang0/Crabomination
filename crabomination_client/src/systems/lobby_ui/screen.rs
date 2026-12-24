@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use crabomination::fra_mode::SealedSet;
 use crabomination::net::{
-    BotKind, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, SeriesInfo, TableSettings,
+    BotKind, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, Odds, SeriesInfo, TableSettings,
 };
 
 use super::{Act, Stage, View, Visit};
@@ -43,6 +43,8 @@ pub(super) enum Part {
     // The table of one.
     Title,
     Seats,
+    /// The button for each deck's chance to win.
+    Odds,
     Invite,
     Rules,
     Deck,
@@ -387,6 +389,10 @@ fn about(info: &LobbyInfo) -> String {
     };
     let cheats = if info.settings.allow_cheats { " · cheats on" } else { "" };
     let beyond = if info.settings.no_universes_beyond { " · no Universes Beyond" } else { "" };
+    let bracket = match info.settings.max_bracket {
+        0 => String::new(),
+        n => format!(" · up to bracket {n}"),
+    };
     let timer = match info.settings.move_seconds {
         0 => String::new(),
         secs => format!(" · {} a move", timer_label(secs)),
@@ -397,7 +403,7 @@ fn about(info: &LobbyInfo) -> String {
         format => MatchFormat::from(format).title().into(),
     };
     let best = if info.settings.best_of_three { " · best of three" } else { "" };
-    format!("{format}{best} · {} of {} seats taken{bots}{timer}{beyond}{cheats}", info.players + info.bots, info.capacity)
+    format!("{format}{best} · {} of {} seats taken{bots}{timer}{bracket}{beyond}{cheats}", info.players + info.bots, info.capacity)
 }
 
 /// What the host may set the timer to, in seconds.
@@ -413,6 +419,12 @@ fn timer_label(secs: u16) -> String {
 
 /// What the host may limit the building of the decks to, in minutes.
 const BUILD_TIMES: [u8; 5] = [0, 5, 10, 15, 30];
+
+/// What a deck in bracket `n` may have, as a rule for those at the table.
+fn bracket_rule(n: u8) -> String {
+    use crabomination::bracket;
+    format!("{}: {}.", bracket::name(n), bracket::allows(n))
+}
 
 /// The rules there are to set, besides those of every table.
 #[derive(Debug)]
@@ -430,6 +442,8 @@ struct ToSet {
     matches: bool,
     /// Whether to ban Universes Beyond.
     beyond: bool,
+    /// The highest bracket for a deck.
+    brackets: bool,
     /// Someone could still join.
     open: bool,
 }
@@ -472,6 +486,13 @@ fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings
             }));
         }
     }
+    if to_set.brackets {
+        let label = |n: u8| if n == 0 { "Any".into() } else { n.to_string() };
+        ui::choice(p, f, "Highest bracket", [0, 2, 3, 4].map(|n| (label(n), n == rules.max_bracket, Act::SetBracket(n))));
+        if rules.max_bracket > 0 {
+            p.spawn(note(f, bracket_rule(rules.max_bracket)));
+        }
+    }
     if to_set.beyond {
         let about = "No cards from other worlds, such as Marvel or Final Fantasy.";
         ui::switch(p, f, "Ban Universes Beyond", about, rules.no_universes_beyond, Act::ToggleBeyond);
@@ -495,6 +516,7 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stag
         |main| {
             panel(main, f, "Players", |p| {
                 p.spawn(part(Part::Seats, column(6.0)));
+                p.spawn(part(Part::Odds, row(12.0)));
             });
             let chat = panel(main, f, "Chat", |p| {
                 // The latest at the bottom, and what doesn't fit out of sight
@@ -590,6 +612,44 @@ pub(super) fn ready(info: &LobbyInfo) -> &[bool] {
     }
 }
 
+/// The bracket of the deck in seat `slot`, and why it isn't a lower one.
+fn bracket_line(info: &LobbyInfo, slot: usize) -> Option<String> {
+    let deck = info.brackets.get(slot)?.as_ref()?;
+    let name = crabomination::bracket::name(deck.bracket);
+    let why = if deck.why.is_empty() { String::new() } else { format!(": {}", deck.why.join("; ")) };
+    Some(format!("Bracket {}, {name}{why}", deck.bracket))
+}
+
+/// How likely the deck in seat `slot` is to win, if we asked.
+fn odds_of(r: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, slot: usize) {
+    if let Odds::Shown(odds) = &info.odds
+        && let Some(odds) = odds.get(slot)
+    {
+        r.spawn((
+            text(f, format!("{}%", (odds + 5) / 10), 18.0, theme::ACCENT_GOLD),
+            // All of them in one column.
+            Node { flex_shrink: 0.0, width: Val::Px(44.0), ..default() },
+        ));
+    }
+}
+
+/// The button that shows each deck's chance to win. `open`: a seat has nobody
+/// in it, and still a chance.
+fn odds_box(p: &mut ChildSpawnerCommands, f: &UiFonts, shown: bool, open: bool) {
+    button(p, f, if shown { "Hide Win Odds" } else { "Show Win Odds" }, Look::Plain, Act::WinOdds(!shown));
+    p.spawn((
+        note(f, match (shown, open) {
+            (false, _) => "How likely each deck is to win, by a model that learned from the bots' games.",
+            (true, false) => "An estimate for the decks alone, as if the same bot played each of them.",
+            (true, true) => {
+                "An estimate for the decks alone, as if the same bot played each of them. An open seat has the \
+                 deck that a bot would play there."
+            }
+        }),
+        Node { flex_shrink: 1.0, ..default() },
+    ));
+}
+
 /// `new_server`: it lets the host free any seat, not just the last bot's.
 fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize, new_server: bool, muted: &Muted) {
     let hosting = hosts(info, me);
@@ -601,6 +661,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
             Seat::Player { name, deck, host, you } => {
                 let initial = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
                 badge(r, f, &initial, theme::ACCENT_GOLD, theme::panel_bg());
+                odds_of(r, f, info, slot);
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
                     if own_decks {
@@ -609,6 +670,9 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                         c.spawn(note(f, "Building a deck"));
                     } else if info.draft == Some(DraftStage::Opening) {
                         c.spawn(note(f, "Opening packs"));
+                    }
+                    if let Some(line) = bracket_line(info, slot) {
+                        c.spawn(note(f, line));
                     }
                 });
                 if !you {
@@ -629,6 +693,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
             }
             Seat::Bot(bot) => {
                 badge(r, f, "Bot", theme::chip_ward(), theme::TEXT_PRIMARY);
+                odds_of(r, f, info, slot);
                 bot_seat(r, f, info, bot, me, hosting);
                 // One that drafted a deck stays to play it.
                 if hosting && info.draft.is_none() && (new_server || info.bot_seats.iter().all(|b| b.slot <= slot)) {
@@ -637,6 +702,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
             }
             Seat::Held(held) => {
                 badge(r, f, "", Color::NONE, theme::text_muted());
+                odds_of(r, f, info, slot);
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, format!("{} isn't back yet", held.name), 15.0, theme::text_muted()));
                     c.spawn(note(f, "Their seat is kept for a few minutes."));
@@ -652,6 +718,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
             }
             Seat::Open => {
                 badge(r, f, "", Color::NONE, theme::text_muted());
+                odds_of(r, f, info, slot);
                 r.spawn((
                     text(f, "Open seat", 15.0, theme::text_muted()),
                     Node { flex_grow: 1.0, ..default() },
@@ -710,6 +777,9 @@ fn bot_seat(
     r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
         c.spawn(text(f, kind, 15.0, theme::TEXT_PRIMARY));
         c.spawn(note(f, format!("{skill} · {runs}")));
+        if let Some(line) = bracket_line(info, bot.slot) {
+            c.spawn(note(f, line));
+        }
     });
     let may = host || bot.runner.is_none() || mine;
     // Only a bot the server or this player runs, so that a change never takes
@@ -759,6 +829,10 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, host: bool
             format!("You have {time} for each move. Then the server passes for you.")
         }));
     }
+    if rules.max_bracket > 0 {
+        let n = rules.max_bracket;
+        p.spawn(body(f, format!("Decks up to bracket {n}. {}", bracket_rule(n))));
+    }
     if rules.no_universes_beyond {
         p.spawn(body(f, "Universes Beyond is banned: no cards from other worlds, such as Marvel or Final Fantasy."));
     }
@@ -792,6 +866,7 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
         timer,
         matches: link.has_matches() && !pod && stage != Stage::Between && (!made || seats == 2),
         beyond: open && beyond && link.has_beyond_ban(),
+        brackets: open && pod && link.has_brackets(),
         open,
     }
 }
@@ -1153,6 +1228,18 @@ pub(super) fn fill_parts(
             (Part::Seats, Some((info, me))) => {
                 fill(e, format!("{info:?} {me} {muted:?}"), &mut |p| seat_rows(p, f, info, *me, new_server, &muted));
             }
+            (Part::Odds, Some((info, me))) => {
+                let shown = match &info.odds {
+                    Odds::None => None,
+                    odds => Some(*odds != Odds::Ask),
+                };
+                let open = seats(info, *me).iter().any(|s| matches!(s, Seat::Open));
+                fill(e, format!("{shown:?} {open}"), &mut |p| {
+                    if let Some(shown) = shown {
+                        odds_box(p, f, shown, open);
+                    }
+                });
+            }
             (Part::Invite, Some((info, _))) => {
                 if let Some(invite) = &visit.invite {
                     let copied = visit.copied.as_ref() == Some(&invite.text);
@@ -1241,6 +1328,21 @@ mod tests {
         assert_eq!(seats(&info, 0)[0], player("Ann", None, true, true));
     }
 
+    /// The bracket of each deck that somebody has.
+    #[test]
+    fn a_seat_tells_its_decks_bracket() {
+        let mut info = lobby(&["Ann"], &[1], 4);
+        assert_eq!(bracket_line(&info, 0), None, "an older server");
+        let deck = |bracket, why: &[&str]| {
+            Some(crabomination::net::SeatBracket { bracket, why: why.iter().map(|s| s.to_string()).collect() })
+        };
+        info.brackets = vec![deck(4, &["5 Game Changers", "a two-card combo"]), deck(2, &[]), None, None];
+        let lines = [0, 1, 2].map(|slot| bracket_line(&info, slot));
+        assert_eq!(lines[0].as_deref(), Some("Bracket 4, High-Power: 5 Game Changers; a two-card combo"));
+        assert_eq!(lines[1].as_deref(), Some("Bracket 2, Battlecruiser"));
+        assert_eq!(lines[2], None);
+    }
+
     /// The rules and starting are the host's; everyone else reads along.
     #[test]
     fn only_the_host_starts_the_game() {
@@ -1298,6 +1400,9 @@ mod tests {
         assert!([LobbyFormat::Modern, LobbyFormat::Commander, LobbyFormat::Cube].iter().all(|f| beyond(*f, 8, Stage::Open)));
         assert!(!beyond(LobbyFormat::Sealed, 8, Stage::Open) && !beyond(LobbyFormat::Sos, 8, Stage::Open));
         assert!(!beyond(LobbyFormat::Cube, 8, Stage::Drafted) && !beyond(LobbyFormat::Cube, 7, Stage::Open));
+        let brackets = |format, protocol| to_set(format, dealt, &link(protocol), Stage::Open).brackets;
+        assert!(brackets(LobbyFormat::Commander, 9) && !brackets(LobbyFormat::Commander, 8));
+        assert!(!brackets(LobbyFormat::Modern, 9));
     }
 
     /// On the table's page and in the deck builder.
@@ -1396,6 +1501,8 @@ mod tests {
         assert_eq!(about(&info), "Commander · 2 of 4 seats taken, 1 by a bot · 90 s a move · cheats on");
         (info.settings.move_seconds, info.settings.no_universes_beyond) = (120, true);
         assert!(about(&info).ends_with(" · 2 min a move · no Universes Beyond · cheats on"));
+        info.settings.max_bracket = 3;
+        assert!(about(&info).contains(" · up to bracket 3 · no Universes Beyond"));
         info.settings.best_of_three = true;
         assert!(about(&info).starts_with("Commander · best of three · 2 of 4"));
         (info.format, info.settings.draft) = (LobbyFormat::Cube, true);
