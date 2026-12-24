@@ -186,6 +186,7 @@ ALLOW = {
     ("avalanche_of_sector_7", "TappedForMana"): "a mana ability is an activated ability of the artifact",
     ("reyhan_last_of_the_abzan", "CreatureLeavesBattlefieldNotDying"): "'put into the command zone' (CR 903.9b route)",
     ("syr_vondam_sunstar_exemplar", "CreatureLeavesBattlefieldNotDying"): "'or is put into exile'",
+    ("the_dogronmaster", "DealsDamage"): "the Armadillo Cloak its trigger copies gains life by it",
     ("the_book_of_vile_darkness", "StepBegins(BeginCombat)"): "Vecna has the exiled Hand of Vecna's triggered abilities",
 }
 

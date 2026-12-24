@@ -423,6 +423,10 @@ pub enum CreatureType {
     Tribble,
     // Star Trek (Dathon, D'Vana Tendi, Hemmer).
     Tamarian,
+    // The un-sets' own.
+    Brainiac,
+    Cow,
+    Chicken,
     Orion,
     Aenar,
     Excalbian,

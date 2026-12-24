@@ -7346,13 +7346,22 @@ impl GameState {
     }
 
     /// CR 704.5c / 810.8d — the poison total that loses the game: ten for a
-    /// solo player, fifteen for a shared-pool (2HG) team.
-    #[inline]
+    /// solo player, fifteen for a shared-pool (2HG) team, and more with a
+    /// `PoisonTolerance`. A hot caller checks for ten first: this scans the
+    /// battlefield.
     pub fn poison_loss_threshold(&self, seat: usize) -> u32 {
-        match self.teams.iter().find(|t| t.shared_life.is_some() && t.members.contains(&seat)) {
+        let base = match self.teams.iter().find(|t| t.shared_life.is_some() && t.members.contains(&seat)) {
             Some(_) => 15,
             None => 10,
-        }
+        };
+        let of = |c: &CardInstance| -> u32 {
+            let tolerated = |sa: &crate::card::StaticAbility| match sa.effect {
+                crate::effect::StaticEffect::PoisonTolerance(n) => n,
+                _ => 0,
+            };
+            self.live_statics(c).iter().map(tolerated).sum()
+        };
+        base + self.battlefield.iter().filter(|c| self.same_team(c.controller, seat)).map(of).sum::<u32>()
     }
 
     /// An Equipment attached to `id` matches `filter` (`R::EquippedByMatching`).
@@ -12478,32 +12487,35 @@ impl GameState {
     /// opponent's Abyssal-Persecutor static ("your opponents can't lose").
     /// Concession (CR 104.3a) bypasses this.
     pub fn player_cant_lose_game(&self, seat: usize) -> bool {
-        use crate::effect::StaticEffect;
         if self.players[seat].cant_lose_this_turn {
             return true;
         }
         self.battlefield.iter().any(|src| {
-            self.live_statics(src).iter().any(|sa| match sa.effect {
-                StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose => src.controller == seat,
-                StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
-                _ => false,
-            })
+            self.static_spares_from_loss(src, seat)
         }) || self.granted_cant_lose_controllers().any(|c| c == seat)
             || self.emblem_cant_lose(seat)
+    }
+
+    /// One of `src`'s statics keeps `seat` in the game, its gate read (The Bird
+    /// Champion: "as long as you control twelve or more Birds").
+    fn static_spares_from_loss(&self, src: &crate::card::CardInstance, seat: usize) -> bool {
+        use crate::effect::StaticEffect as S;
+        let spares = |e: &S| match e {
+            S::ControllerCantLoseGame | S::ControllerCantLose => src.controller == seat,
+            S::ControllerCantWinGame => !self.same_team(src.controller, seat),
+            _ => false,
+        };
+        self.live_statics(src).iter().any(|sa| self.active_static_where(&sa.effect, src, spares).is_some())
     }
 
     /// The permanents [`Self::player_cant_lose_game`] reads for `seat` (its own
     /// "can't lose" statics and grants, opponents' "your opponents can't lose").
     /// Diagnostics only.
     pub(crate) fn cant_lose_sources(&self, seat: usize) -> impl Iterator<Item = &crate::card::CardInstance> + '_ {
-        use crate::effect::StaticEffect;
         let kw = crate::card::Keyword::ControllerCantLoseGame;
         self.battlefield.iter().filter(move |src| {
-            self.live_statics(src).iter().any(|sa| match sa.effect {
-                StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose => src.controller == seat,
-                StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
-                _ => false,
-            }) || (src.controller == seat && self.permanent_has_keyword(src.id, &kw))
+            self.static_spares_from_loss(src, seat)
+                || (src.controller == seat && self.permanent_has_keyword(src.id, &kw))
         })
     }
 
@@ -12832,7 +12844,7 @@ impl GameState {
     /// (`Effect::WinGame`, `WinInsteadOfDrawFromEmpty`); elimination-based
     /// endings are already blocked by the paired can't-lose checks.
     pub fn player_cant_win_game(&self, seat: usize) -> bool {
-        use crate::effect::StaticEffect;
+        use crate::effect::StaticEffect as S;
         if self
             .players
             .iter()
@@ -12842,11 +12854,12 @@ impl GameState {
             return true;
         }
         self.battlefield.iter().any(|src| {
-            self.live_statics(src).iter().any(|sa| match sa.effect {
-                StaticEffect::ControllerCantWinGame => src.controller == seat,
-                StaticEffect::ControllerCantLoseGame => !self.same_team(src.controller, seat),
+            let bars = |e: &S| match e {
+                S::ControllerCantWinGame => src.controller == seat,
+                S::ControllerCantLoseGame => !self.same_team(src.controller, seat),
                 _ => false,
-            })
+            };
+            self.live_statics(src).iter().any(|sa| self.active_static_where(&sa.effect, src, bars).is_some())
         })
             || self.granted_cant_lose_controllers().any(|c| !self.same_team(c, seat))
             || (0..self.players.len()).any(|p| !self.same_team(p, seat) && self.emblem_cant_lose(p))
@@ -23296,8 +23309,13 @@ impl GameState {
         if draw_statics
             && !self.in_turn_based_draw
             && !self.in_draw_redirect
-            && let Some(thief) = self.notion_thief_for_draw(p)
+            && let Some((thief, to_treasure)) = self.notion_thief_for_draw(p)
         {
+            if to_treasure {
+                let treasure = crabomination_base::tokens::token_card_arc(&crabomination_base::tokens::treasure_token());
+                self.mint_tokens_scaled(treasure, thief, 1, false, events);
+                return DrawOutcome::Skipped;
+            }
             self.in_draw_redirect = true;
             let out = self.draw_one_outcome(thief, events);
             self.in_draw_redirect = false;
@@ -23796,21 +23814,20 @@ impl GameState {
     }
 
     /// CR 614 — the controller of an opponent-of-`p` Notion Thief whose draw
-    /// redirect (`OpponentExtraDrawsRedirected`) applies to `p`'s draw. Returns
-    /// the first such controller (multiple redirects are a choice; approximated
-    /// as first-found).
-    fn notion_thief_for_draw(&self, p: usize) -> Option<usize> {
-        use crate::effect::StaticEffect;
+    /// redirect (`OpponentExtraDrawsRedirected`) applies to `p`'s draw, and
+    /// whether it makes a Treasure instead (Hullbreacher). Returns the first
+    /// such controller (multiple redirects are a choice; approximated as
+    /// first-found).
+    fn notion_thief_for_draw(&self, p: usize) -> Option<(usize, bool)> {
+        use crate::effect::StaticEffect as S;
         let opps = self.opponents_of(p);
-        self.battlefield
-            .iter()
-            .find(|c| {
-                opps.contains(&c.controller)
-                    && self.live_statics(c).iter().any(|sa| {
-                        matches!(sa.effect, StaticEffect::OpponentExtraDrawsRedirected)
-                    })
+        self.battlefield.iter().filter(|c| opps.contains(&c.controller)).find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
+                S::OpponentExtraDrawsRedirected => Some((c.controller, false)),
+                S::OpponentExtraDrawsBecomeTreasures => Some((c.controller, true)),
+                _ => None,
             })
-            .map(|c| c.controller)
+        })
     }
 
     /// CR 702.94 — Miracle. If `card_id` was `p`'s first draw this turn and has
@@ -34236,14 +34253,6 @@ impl GameState {
     /// [`find_card_zone`](Self::find_card_zone): push-only, so a just-arrived
     /// card (what `on_left_battlefield` and the death paths ask about) hits
     /// first (PERF `(-325)`).
-    /// `EventSpec::batch_counts_card_types` — the number of card types among
-    /// the cards of every event in `events` that `spec` matches (CR 603.2c:
-    /// the one trigger sees the whole batch).
-    /// `EventSpec::batch_counts_subjects` — how many events in `events`
-    /// match `spec`, its filter read with each event's subject bound.
-    /// `EventSpec::batch_counts_card_types` — the number of card types among
-    /// the cards of every event in `events` that `spec` matches (CR 603.2c:
-    /// the one trigger sees the whole batch).
     /// `EventSpec::batch_counts_subjects` — how many events in `events`
     /// match `spec`, its filter read with each event's subject bound.
     pub(crate) fn batch_subject_count(
@@ -36168,6 +36177,7 @@ fn static_effect_to_effects(
             | StaticEffect::GrantConspireToSpells { .. }
             | StaticEffect::LethalDamageByPower { .. }
             | StaticEffect::ExtraLandPerTurn
+            | StaticEffect::AnyNumberOfLandPlays
             | StaticEffect::ExtraLandPerTurnEachPlayer
             | StaticEffect::CostReduction { .. }
             | StaticEffect::AllPlayersSpellsCostLess { .. }
@@ -36376,6 +36386,9 @@ fn static_effect_to_effects(
             | StaticEffect::EchoCostsZero
             // Consulted directly at the turn advance, not a layer effect.
             | StaticEffect::OpponentsSkipExtraTurns
+            | StaticEffect::MaySkipTurnToUntap
+            // Read by `poison_loss_threshold`.
+            | StaticEffect::PoisonTolerance(_)
             | StaticEffect::PlayersSkipExtraTurns
             | StaticEffect::LoyaltyAbilitiesTwiceEachTurn
             // Read by the damage funnels (`scale_damage_to`), not a layer effect.
@@ -37301,6 +37314,7 @@ fn static_effect_to_effects(
             | StaticEffect::DrawsPlusOneWithHandAtMost { .. }
             // Notion Thief — consulted in `draw_one` via `notion_thief_for_draw`.
             | StaticEffect::OpponentExtraDrawsRedirected
+            | StaticEffect::OpponentExtraDrawsBecomeTreasures
             // Varolz — surfaced as granted graveyard abilities, not a layer.
             | StaticEffect::GraveyardCreaturesHaveScavenge
             | StaticEffect::GraveyardCreaturesMayBecomeTokens

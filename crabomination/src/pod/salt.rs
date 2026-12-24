@@ -48,7 +48,8 @@ fn shaker() -> &'static [Grain] {
                 if named.is_some() && !wanted(d.name) {
                     return None;
                 }
-                if named.is_none() && crabomination_catalog::sets::all_factories::is_digital_only(d.name) {
+                use crabomination_catalog::sets::all_factories::{is_digital_only, is_playtest};
+                if named.is_none() && (is_digital_only(d.name) || is_playtest(d.name)) {
                     return None;
                 }
                 let castable = !d.cost.symbols.is_empty() && !d.ante_only;

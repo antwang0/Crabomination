@@ -1062,7 +1062,7 @@ impl GameState {
                         self.in_turn_based_draw = false;
                         // CR 614.1a — Quantum Riddler's "that many plus one".
                         for _ in 0..bonus {
-                            drew = drew && self.draw_one_or_deck(p, &mut events);
+                            drew &= self.draw_one_or_deck(p, &mut events);
                         }
                         if !drew {
                             self.check_state_based_actions_into(&mut events);
@@ -6410,6 +6410,41 @@ impl GameState {
         self.empty_mana_pools();
     }
 
+    /// CR 614.10 — "if you would begin your turn while this is tapped, you may
+    /// skip that turn instead. If you do, untap this" (Time Vault), asked as
+    /// `seat`'s turn would begin. A bot never trades the turn it has for the
+    /// one the Vault owes it.
+    fn offer_turn_skip_to_untap(&mut self, seat: usize) -> bool {
+        use crate::decision::{Decision, DecisionAnswer};
+        let vaults: Vec<_> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.tapped && self.same_team(c.controller, seat))
+            .filter(|c| {
+                self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::MaySkipTurnToUntap))
+            })
+            .map(|c| (c.id, c.definition.name, c.controller))
+            .collect();
+        for (id, name, controller) in vaults {
+            let decision = Decision::OptionalTrigger {
+                source: id,
+                description: format!("Skip your turn to untap {name}?"),
+                kind: OptionalKind::Neutral,
+            };
+            let answer = match self.rehearsed_answer(controller, &decision) {
+                Some(answer) => answer,
+                None => self.decider.decide(&decision),
+            };
+            if matches!(answer, DecisionAnswer::Bool(true)) {
+                if let Some(c) = self.battlefield.find_by_id_mut(id) {
+                    c.tapped = false;
+                }
+                return true;
+            }
+        }
+        false
+    }
+
     /// The end of the turn: consume extra turns / skip-turn debt, advance the
     /// active player and turn number, and sweep expired play permissions.
     fn end_turn(&mut self) {
@@ -6451,7 +6486,7 @@ impl GameState {
         let extra = self.active_member_where(|pl| pl.is_alive() && pl.extra_turns > 0);
         let takes_extra = extra.is_some();
         let active = extra.unwrap_or(active);
-        let denied = takes_extra && self.extra_turn_denied_for(active);
+        let denied = takes_extra && (self.extra_turn_denied_for(active) || self.offer_turn_skip_to_untap(active));
         // CR 500.7 — the newest extra turn is the one taken; its Kang lock
         // bit is spent with it either way.
         let locked = takes_extra && {
@@ -6506,7 +6541,12 @@ impl GameState {
                     }
                 }
                 self.turn_number += 1;
-                let Some(q) = self.active_member_where(|pl| pl.skip_turns > 0) else { break };
+                let Some(q) = self.active_member_where(|pl| pl.skip_turns > 0) else {
+                    if self.offer_turn_skip_to_untap(self.active_player_idx) {
+                        continue;
+                    }
+                    break;
+                };
                 self.players[q].skip_turns -= 1;
                 // Loop again — the current player's turn was just consumed
                 // by the skip and we advance to the next.
@@ -9472,7 +9512,7 @@ impl GameState {
             // other loss.
             let decked = self.players[i].pending_deck_loss;
             let lost = (self.effective_life(i) <= 0 && !unlife(self))
-                || self.effective_poison(i) >= self.poison_loss_threshold(i)
+                || (self.effective_poison(i) >= 10 && self.effective_poison(i) >= self.poison_loss_threshold(i))
                 || lost_to_commander
                 || decked;
             // CR 104.3d — a player who can't lose (Angel's Grace, Platinum
