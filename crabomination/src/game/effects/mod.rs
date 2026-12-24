@@ -42,6 +42,7 @@ mod combat_damage_watch;
 mod connive;
 mod distribute;
 mod seat_mode;
+mod damage_run;
 pub(crate) mod commander;
 mod attach_choice;
 mod aura_search;
@@ -4178,7 +4179,9 @@ impl GameState {
             indestructible.unwrap_or_else(|| c.is_indestructible())
                 || c.counter_count(crate::card::CounterType::Indestructible) > 0
         });
-        if indestructible {
+        // One of a group asked as the event began: what has died of it so far
+        // makes nothing indestructible (Gimli, Mournful Avenger).
+        if indestructible && !(self.scratch.doomed.contains(&cid) && self.battlefield_find(cid).is_some()) {
             return false;
         }
         // CR 122.1c — a Shield counter replaces destruction, removing itself.
@@ -6435,9 +6438,18 @@ impl GameState {
             }
 
             Effect::Seq(steps) => {
+                let mut run = false;
                 for (idx, step) in steps.iter().enumerate() {
                     let before = events.len();
-                    self.run_effect(step, ctx, events)?;
+                    // "… to each creature and each player": one event.
+                    let more = damage_run::is_damage_step(step) && steps.get(idx + 1).is_some_and(damage_run::is_damage_step);
+                    run |= more && self.open_damage_run();
+                    let done = self.run_effect(step, ctx, events);
+                    if run && (!more || done.is_err() || self.suspend_signal.is_some()) {
+                        self.close_damage_run(run, events);
+                        run = false;
+                    }
+                    done?;
                     if idx + 1 < steps.len() {
                         self.end_death_step(events, before);
                     }
@@ -6473,6 +6485,12 @@ impl GameState {
                 self.for_each_chosen(from, body, headless_takes.as_ref(), effect, ctx, events)
             }
             Effect::ForEach { selector, body } => {
+                // "Return all creatures to their owners' hands": one event.
+                if self.commander_game()
+                    && let Some(all) = damage_run::one_removal(selector, body)
+                {
+                    return self.run_effect(&all, ctx, events);
+                }
                 let mut entities = self.resolve_selector(selector, ctx);
                 // CR 614.13 — "choose any number of tokens with different
                 // names; copy each" skips a copy that compounds (a token or
@@ -6488,6 +6506,7 @@ impl GameState {
                 // CR 614.13 / 111.1 — "for each …, create a token" is one
                 // event: the doublings are the ones in place before it.
                 let freeze = self.freeze_token_doublers_for(body, entities.len());
+                let run = entities.len() > 1 && damage_run::is_damage_step(body) && self.open_damage_run();
                 let r = (|| -> Result<(), crate::game::GameError> {
                     for (i, ent) in entities.iter().copied().enumerate() {
                         let mut sub_ctx = ctx.clone();
@@ -6521,6 +6540,7 @@ impl GameState {
                 if freeze {
                     self.scratch.token_doubler_freeze = None;
                 }
+                self.close_damage_run(run, events);
                 r
             }
 
@@ -27995,6 +28015,8 @@ impl GameState {
                     }
                     self.clear_answer_log();
                 }
+                // Upheaval: one event (CR 603.10a).
+                self.open_leave_group(&ents.iter().filter_map(|e| e.as_permanent_id()).collect::<Vec<_>>());
                 for ent in ents {
                     let cid = match ent {
                         EntityRef::Permanent(c) | EntityRef::Card(c) => c,
@@ -28056,6 +28078,7 @@ impl GameState {
                     // chain).
                     self.scratch.last_moved_cards.push(cid);
                 }
+                self.close_leave_group();
                 Ok(())
             }
 

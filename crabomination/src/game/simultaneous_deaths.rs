@@ -15,6 +15,7 @@ use super::types::{GameEvent, TriggerCandidate};
 use crate::card::{CardId, CardInstance};
 use crate::effect::{EventKind, EventScope};
 use crate::game::effects::{EffectContext, events};
+use smallvec::SmallVec;
 
 /// The resolution step (CR 608.2c) of `events` in which `id` died.
 fn death_step(events: &[GameEvent], id: CardId) -> Option<usize> {
@@ -335,13 +336,17 @@ impl GameState {
     /// battlefield. Every per-object exile loop brackets itself with this and
     /// [`close_exile_batch`](Self::close_exile_batch).
     pub(crate) fn open_exile_batch(&mut self, ids: impl IntoIterator<Item = CardId>) -> ExileBatchToken {
-        let n = ids.into_iter().filter(|id| self.battlefield_find(*id).is_some()).take(2).count();
-        (n > 1).then(|| self.scratch.exile_batch.replace(Vec::new()))
+        let ids: SmallVec<[CardId; 8]> = ids.into_iter().filter(|id| self.battlefield_find(*id).is_some()).collect();
+        (ids.len() > 1).then(|| {
+            self.open_leave_group(&ids);
+            self.scratch.exile_batch.replace(Vec::new())
+        })
     }
 
     pub(crate) fn close_exile_batch(&mut self, token: ExileBatchToken) {
         if let Some(outer) = token {
             self.scratch.exile_batch = outer;
+            self.close_leave_group();
         }
     }
 }

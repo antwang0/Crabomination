@@ -7753,6 +7753,10 @@ impl GameState {
     /// for the real sweep after the resolution: Danse Macabre can reanimate a
     /// commander it made someone sacrifice.
     pub(crate) fn check_state_based_actions_mid_resolution(&mut self, events: &mut Vec<GameEvent>) {
+        // More of the same damage event is coming (`damage_run.rs`).
+        if self.scratch.damage_run {
+            return;
+        }
         self.check_state_based_actions_inner(events, true);
     }
 
@@ -8925,41 +8929,20 @@ impl GameState {
                 // destroy funnel pays (CR 603.2d).
                 let fires = self.self_death_trigger_fires(controller, source, id, true);
                 for effect in std::iter::repeat_n(effect, fires) {
-                    // CR 603.3d — a prompting seat names its own targets: outside
-                    // a resolution the trigger goes through the queue that asks
-                    // (Vindictive Lich's per-mode opponents after lethal damage).
-                    if self.trigger_asks_targets(controller, &effect) {
-                        self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
-                            source,
-                            controller,
-                            effect,
-                            subject: Some(crate::game::effects::EntityRef::Permanent(id)),
-                            event_amount: died_ev_amount,
-                            mode: None,
-                            intervening_if: None,
-                            actor: None,
-                            from_mana_ability: false,
-                            x_value: 0,
-                            converged_value: 0,
-                            mana_spent: 0,
-                        });
-                        continue;
-                    }
-                    let (mode, auto_target) =
-                        self.trigger_mode_and_target(&effect, controller, Some(source));
-                    // CR 115.1c — slots past the first (Vindictive Lich), as the
-                    // other death funnel and `push_pending_trigger` fill them.
-                    let additional =
-                        self.auto_extra_targets_for(&effect, source, controller, auto_target.clone());
-                    self.push_trigger_announced(
-                        TriggerPush::new(source, controller, effect)
-                            .target(auto_target)
-                            .additional_targets(additional)
-                            .mode(mode)
-                            .trigger_source(Some(crate::game::effects::EntityRef::Permanent(id)))
-                            .event_amount(died_ev_amount)
-                            .build(),
-                    );
+                    self.push_self_death_trigger(crate::game::types::PendingTriggerPush {
+                        source,
+                        controller,
+                        effect,
+                        subject: Some(crate::game::effects::EntityRef::Permanent(id)),
+                        event_amount: died_ev_amount,
+                        mode: None,
+                        intervening_if: None,
+                        actor: None,
+                        from_mana_ability: false,
+                        x_value: 0,
+                        converged_value: 0,
+                        mana_spent: 0,
+                    });
                 }
             }
             // Persist / Undying (CR 702.79 / 702.93), shared with the destroy /
@@ -9952,7 +9935,11 @@ impl GameState {
             if let (Some(src), crate::card::Zone::Exile) = (slime_redirect, resolved)
                 && slime_power > 0
             {
-                self.place_counters(src, crate::card::CounterType::PlusOnePlusOne, slime_power);
+                if self.scratch.death_group_open {
+                    self.scratch.held_death_growth.push((src, slime_power));
+                } else {
+                    self.place_counters(src, crate::card::CounterType::PlusOnePlusOne, slime_power);
+                }
             }
             // Fire Valentin's reflexive "when you do, …" for the static's
             // controller (CR 603.x reflexive trigger off the replacement).
@@ -10608,40 +10595,20 @@ impl GameState {
             // The target is still picked per fire: the stack grows between
             // them, so the two pushes need not agree.
             for effect in std::iter::repeat_n(effect, fires) {
-                // CR 603.3d — a prompting seat names its own targets, as in
-                // the state-based funnel above.
-                if self.trigger_asks_targets(controller, &effect) {
-                    self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
-                        source,
-                        controller,
-                        effect,
-                        subject: Some(crate::game::effects::EntityRef::Permanent(id)),
-                        event_amount: died_ev_amount,
-                        mode: None,
-                        intervening_if: None,
-                        actor: None,
-                        from_mana_ability: false,
-                        x_value: 0,
-                        converged_value: 0,
-                        mana_spent: 0,
-                    });
-                    continue;
-                }
-                let (mode, auto_target) =
-                    self.trigger_mode_and_target(&effect, controller, Some(source));
-                // CR 115.1c — slots past the first, as `push_pending_trigger`
-                // fills them (Vindictive Lich's three opponents).
-                let additional =
-                    self.auto_extra_targets_for(&effect, source, controller, auto_target.clone());
-                self.push_trigger_announced(
-                    TriggerPush::new(source, controller, effect)
-                        .target(auto_target)
-                        .additional_targets(additional)
-                        .mode(mode)
-                        .trigger_source(Some(crate::game::effects::EntityRef::Permanent(id)))
-                        .event_amount(died_ev_amount)
-                        .build(),
-                );
+                self.push_self_death_trigger(crate::game::types::PendingTriggerPush {
+                    source,
+                    controller,
+                    effect,
+                    subject: Some(crate::game::effects::EntityRef::Permanent(id)),
+                    event_amount: died_ev_amount,
+                    mode: None,
+                    intervening_if: None,
+                    actor: None,
+                    from_mana_ability: false,
+                    x_value: 0,
+                    converged_value: 0,
+                    mana_spent: 0,
+                });
             }
         }
         // CR 702.79 / 702.92 — Persist / Undying apply on *any* death, not

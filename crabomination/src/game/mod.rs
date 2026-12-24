@@ -2682,6 +2682,25 @@ pub struct ResolutionScratch {
     /// (`simultaneous_deaths.rs`). Written only as one dies.
     #[serde(skip)]
     pub(crate) departed_doublers: Vec<CardInstance>,
+    /// A run of damage steps is being dealt: no sweep yet (`damage_run.rs`).
+    #[serde(skip)]
+    pub(crate) damage_run: bool,
+    /// The permanents one effect destroys, none indestructible as it began.
+    #[serde(skip)]
+    pub(crate) doomed: Vec<CardId>,
+    /// Several permanents are dying as one event (`death_governors_last` ..
+    /// `close_death_group`), and what waits for the last of them: their own dies
+    /// triggers, and Ravenous Slime's counters.
+    #[serde(skip)]
+    pub(crate) death_group_open: bool,
+    /// Last known information of permanents leaving as one event, taken before
+    /// the first of them left (`open_leave_group`); read by `lki_clone`.
+    #[serde(skip)]
+    pub(crate) group_lki: Vec<CardInstance>,
+    #[serde(skip)]
+    pub(crate) held_death_triggers: Vec<PendingTriggerPush>,
+    #[serde(skip)]
+    pub(crate) held_death_growth: Vec<(CardId, u32)>,
     /// Cards surveils left on top within the current resolution
     /// (`Value::SurveilKeptOnTopThisEffect`). Here rather than on
     /// `GameState`, whose size is capped (`cow::tests::game_state_stays_small`);
@@ -7401,11 +7420,7 @@ impl GameState {
         // CR 614 — Bloodletter of Aclazotz: an opponent losing life during the
         // Bloodletter controller's turn loses twice that much instead. Applied
         // after the cannot-lose drop so a locked player still loses nothing.
-        let delta = if delta < 0 && self.life_loss_doubled_now(seat) {
-            delta.saturating_mul(2)
-        } else {
-            delta
-        };
+        let delta = if delta < 0 { delta.saturating_mul(self.life_loss_doublings_now(seat)) } else { delta };
         let delta = if delta < 0 { delta.saturating_mul(self.life_loss_multiplier_now(seat)) } else { delta };
         // CR 614 — Enduring Angel replaces a reduction to 0 or less.
         let delta = if delta < 0 && self.battlefield.has_life_static() {
@@ -12329,25 +12344,26 @@ impl GameState {
         })
     }
 
-    /// CR 614 — True if `seat`'s life loss should be doubled right now: it's an
-    /// opponent of a player who controls an `OpponentLifeLossDoubledDuringYourTurn`
-    /// permanent and it's that controller's turn (Bloodletter of Aclazotz).
-    pub fn life_loss_doubled_now(&self, seat: usize) -> bool {
+    /// CR 614 / 616.1 — what Bloodletters of Aclazotz multiply `seat`'s life loss
+    /// by: two for each `OpponentLifeLossDoubledDuringYourTurn` permanent an
+    /// opponent of `seat` controls on their own turn.
+    pub fn life_loss_doublings_now(&self, seat: usize) -> i32 {
         use crate::effect::StaticEffect;
         // The controller test pins `src.controller` to the active seat, so the
         // team question has one answer for every permanent visited — hoisted, it is
         // asked once instead of once per own permanent (it was most of
         // `adjust_life`'s `same_team` calls on `cube`).
-        let active = self.active_player_idx;
-        if self.same_team(seat, active) {
-            return false;
+        if self.same_team(seat, self.active_player_idx) || !self.battlefield.has_life_static() {
+            return 1;
         }
-        self.battlefield.has_life_static() && self.battlefield.iter().any(|src| {
-            self.on_active_team(src.controller)
-                && self.live_statics(src).iter().any(|sa| {
-                    matches!(sa.effect, StaticEffect::OpponentLifeLossDoubledDuringYourTurn)
-                })
-        })
+        let n = self
+            .battlefield
+            .iter()
+            .filter(|src| self.on_active_team(src.controller))
+            .flat_map(|src| self.live_statics(src))
+            .filter(|sa| matches!(sa.effect, StaticEffect::OpponentLifeLossDoubledDuringYourTurn))
+            .count();
+        1 << n.min(16)
     }
 
     /// CR 119.8 — True if `seat` cannot lose life right now. Mirror of
@@ -18462,6 +18478,9 @@ impl GameState {
     /// so `power()` answers what the permanent was. `c` must be the battlefield
     /// instance. LKI only — nothing returns a snapshot to play.
     pub(crate) fn lki_clone(&self, c: &CardInstance) -> CardInstance {
+        if let Some(as_it_began) = self.scratch.group_lki.iter().find(|s| s.id == c.id) {
+            return as_it_began.clone();
+        }
         let mut snap = c.clone();
         // CR 113.10b / 603.10a — a stripped permanent looks back with no
         // printed triggers.
@@ -36806,7 +36825,7 @@ fn static_effect_to_effects(
             | StaticEffect::ControllerCreaturesCombatDamageCantBePrevented
             // Frenzied Baloth — consulted in `apply_prevention_shields`; no layer.
             | StaticEffect::CombatDamageCantBePrevented
-            // Bloodletter — consulted in `adjust_life` via `life_loss_doubled_now`;
+            // Bloodletter — consulted in `adjust_life` via `life_loss_doublings_now`;
             // no layer effect.
             | StaticEffect::OpponentLifeLossDoubledDuringYourTurn
             // ManaProductionDoubled / Tripled — consulted at mana-ability

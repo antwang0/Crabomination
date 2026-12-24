@@ -1,7 +1,7 @@
 //! The two-hundred-fifteenth Commander run: what a seat is asked to pay as
 //! something resolves is what it can really pay.
 
-use crabomination::card::CardId;
+use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
 use crabomination::decision::{Decision, DecisionAnswer};
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
@@ -306,4 +306,103 @@ fn cr_603_2d_spell_damage_chapters_and_damage_to_you_are_doubled() {
     ready(&mut g, 0, realm());
     cast(&mut g, catalog::history_of_benalia(), &[]);
     assert_eq!(tokens(&g, 0).len(), 2, "chapter I twice");
+}
+
+/// CR 120.3 / 704.3 — "X damage to each creature without flying and each player" is
+/// one event: a Fire Servant that dies of it still doubled all of it, whichever
+/// creature the engine hits first.
+#[test]
+fn cr_704_3_nothing_dies_until_all_of_an_earthquake_is_dealt() {
+    for servant_first in [true, false] {
+        let mut g = edh(2);
+        let servant = |g: &mut GameState| ready(g, 0, catalog::fire_servant());
+        let mut fire = None;
+        if servant_first {
+            fire = Some(servant(&mut g));
+        }
+        let giant = ready(&mut g, 1, catalog::hill_giant());
+        let fire = fire.unwrap_or_else(|| servant(&mut g));
+        let before = life(&g, 1);
+        let quake = hand(&mut g, 0, catalog::earthquake());
+        assert!(cast_x(&mut g, quake, &[], Some(2), None));
+        assert!(!on_board(&g, fire) && !on_board(&g, giant), "four to each, first: {servant_first}");
+        assert_eq!(life(&g, 1), before - 4, "and to each player, first: {servant_first}");
+    }
+}
+
+/// CR 700.4 / 701.8 — what one effect destroys dies at once: the others' deaths
+/// don't make Gimli indestructible in time, and Ravenous Slime grows too late.
+#[test]
+fn cr_701_8_a_wrath_asks_who_is_indestructible_before_anything_dies() {
+    let mut g = edh(2);
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::grizzly_bears());
+    }
+    let gimli = ready(&mut g, 0, catalog::gimli_mournful_avenger());
+    cast(&mut g, catalog::day_of_judgment(), &[]);
+    assert!(in_graveyard(&g, 0, gimli));
+
+    let mut g = edh(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let slime = ready(&mut g, 0, catalog::ravenous_slime());
+    let quake = hand(&mut g, 0, catalog::earthquake());
+    assert!(cast_x(&mut g, quake, &[], Some(2), None));
+    assert!(in_graveyard(&g, 0, slime), "it had one toughness as the damage was dealt");
+    assert!(exiled(&g, bear), "and still replaced the death beside its own");
+}
+
+/// CR 603.3d / 603.10a — a dies trigger chooses its targets once everything that
+/// died with the creature has left.
+#[test]
+fn cr_603_3d_a_wrathed_creatures_trigger_can_target_what_died_with_it() {
+    let mut g = edh(2);
+    ready(&mut g, 0, catalog::reveillark());
+    let bears: Vec<CardId> = (0..2).map(|_| ready(&mut g, 0, catalog::grizzly_bears())).collect();
+    script(&mut g, vec![yes(); 4]);
+    cast(&mut g, catalog::day_of_judgment(), &[]);
+    assert!(bears.iter().all(|&b| on_board(&g, b)), "Reveillark left first in battlefield order");
+
+    let mut g = edh(2);
+    ready(&mut g, 0, catalog::careless_celebrant());
+    ready(&mut g, 1, catalog::grizzly_bears());
+    let jace = ready(&mut g, 1, catalog::jace_beleren());
+    g.battlefield_find_mut(jace).unwrap().add_counters(CounterType::Loyalty, 5);
+    let before = count(&g, jace, CounterType::Loyalty);
+    cast(&mut g, catalog::day_of_judgment(), &[]);
+    assert_eq!(count(&g, jace, CounterType::Loyalty), before - 2, "the Bear is dead: the planeswalker takes it");
+}
+
+/// CR 616.1 — two Bloodletters of Aclazotz multiply by four.
+#[test]
+fn cr_616_1_two_bloodletters_quadruple_a_loss() {
+    let mut g = edh(2);
+    for _ in 0..2 {
+        ready(&mut g, 0, catalog::bloodletter_of_aclazotz());
+    }
+    let before = life(&g, 1);
+    cast(&mut g, catalog::lightning_bolt(), &[Target::Player(1)]);
+    assert_eq!(life(&g, 1), before - 12);
+}
+
+/// CR 603.10a / 608.2h — a permanent that left is known as it was before the event:
+/// an anthem or a lord that left with it still counted, whichever went first.
+#[test]
+fn cr_603_10a_an_anthem_that_leaves_with_a_creature_counted_for_it() {
+    for anthem_first in [true, false] {
+        // Rapacious Guest: "leaves the battlefield, target opponent loses life equal to its power".
+        for sweep in [catalog::upheaval(), catalog::planar_cleansing()] {
+            let name = sweep.name;
+            let mut g = edh(2);
+            if anthem_first {
+                ready(&mut g, 0, catalog::glorious_anthem());
+            }
+            ready(&mut g, 0, catalog::rapacious_guest());
+            if !anthem_first {
+                ready(&mut g, 0, catalog::glorious_anthem());
+            }
+            let before = life(&g, 1);
+            cast(&mut g, sweep, &[]);
+            assert_eq!(life(&g, 1), before - 3, "{name}, anthem first: {anthem_first}");
+        }
+    }
 }
