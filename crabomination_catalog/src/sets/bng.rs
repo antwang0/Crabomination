@@ -508,10 +508,10 @@ pub fn glimpse_the_sun_god() -> CardDefinition {
         CardType::Instant,
         // "Tap X target creatures. Scry 1." — the scry shipped missing.
         Effect::Seq(vec![
-            Effect::CapTargetsAtX {
+            Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 20,
-                    min_targets: 1,
+                    min_targets: 0,
                     filter: R::Creature,
                     effect: Box::new(Effect::Tap {
                         what: Selector::Target(0),

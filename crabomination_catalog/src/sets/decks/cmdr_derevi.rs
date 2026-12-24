@@ -272,7 +272,7 @@ pub fn djinn_of_infinite_deceits() -> CardDefinition {
             condition: Some(Predicate::Not(Box::new(during_combat()))),
             effect: Effect::ExchangeControl {
                 a: Selector::TargetFiltered { slot: 0, filter: nonlegendary() },
-                b: Selector::TargetFiltered { slot: 1, filter: nonlegendary() },
+                b: Selector::TargetFiltered { slot: 1, filter: nonlegendary().and(R::OtherThanTargetSlot(0)) },
             },
             ..Default::default()
         }],

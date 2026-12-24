@@ -570,10 +570,10 @@ pub fn rending_vines() -> CardDefinition {
         "Rending Vines",
         cost(&[generic(1), g(), g()]),
         Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(
-                    R::Artifact.or(R::Enchantment).and(R::ManaValueAtMostControllerHand),
-                ),
+            Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ManaValueAtMostControllerHand },
+                then: Box::new(Effect::Destroy { what: target_filtered(R::Artifact.or(R::Enchantment)) }),
+                else_: Box::new(Effect::Noop),
             },
             Effect::Draw { who: Selector::You, amount: Value::ONE },
         ]),
@@ -1711,7 +1711,7 @@ pub fn shifting_borders() -> CardDefinition {
             cost(&[generic(3), u()]),
             Effect::ExchangeControl {
                 a: target_filtered(R::Land),
-                b: Selector::TargetFiltered { slot: 1, filter: R::Land },
+                b: Selector::TargetFiltered { slot: 1, filter: R::Land.and(R::OtherThanTargetSlot(0)) },
             },
         )
     }

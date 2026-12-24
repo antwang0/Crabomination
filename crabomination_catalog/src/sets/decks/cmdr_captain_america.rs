@@ -830,7 +830,14 @@ pub fn avengers_tower() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(4)]),
-                effect: dig_for_hero(3),
+                effect: {
+                    // "In any order".
+                    let mut dig = dig_for_hero(3);
+                    if let Effect::LookPickToHand(pick) = &mut dig {
+                        pick.rest_bottom_random = false;
+                    }
+                    dig
+                },
                 ..Default::default()
             },
         ],

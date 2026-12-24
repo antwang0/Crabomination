@@ -126,10 +126,7 @@ pub fn cheering_crowd() -> CardDefinition {
                     Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                     Effect::AddMana {
                         who: PlayerRef::You,
-                        pool: ManaPayload::Colorless(Value::CountersOn {
-                            what: std::sync::Arc::new(Selector::This),
-                            kind: CounterType::PlusOnePlusOne,
-                        }),
+                        pool: ManaPayload::Colorless(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }),
                     },
                 ])),
             },

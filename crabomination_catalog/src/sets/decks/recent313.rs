@@ -437,7 +437,7 @@ pub fn shunt() -> CardDefinition {
         cost(&[generic(1), r(), r()]),
         false,
         Effect::ChangeSpellTarget {
-            what: target_filtered(R::IsSpellOnStack),
+            what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)),
         },
     )
 }

@@ -2637,8 +2637,7 @@ pub fn zur_eternal_schemer() -> CardDefinition {
 /// Karn, Legacy Reforged — {5} */* legendary artifact Golem, P/T = the
 /// greatest mana value among artifacts you control. Your upkeep adds {C}
 /// per artifact you control, kept through the turn's steps and phases and
-/// spendable on artifacts (`ArtifactOnly` — the card also allows other
-/// abilities; it only forbids nonartifact spells).
+/// not spendable on nonartifact spells.
 pub fn karn_legacy_reforged() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     use crate::mana::SpendRestriction;
@@ -2663,7 +2662,7 @@ pub fn karn_legacy_reforged() -> CardDefinition {
             effect: Effect::AddColorlessKeptThisTurn {
                 who: PlayerRef::You,
                 amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
-                restriction: Some(SpendRestriction::ArtifactOnly),
+                restriction: Some(SpendRestriction::NoNonartifactSpells),
             },
         }],
         ..Default::default()
@@ -4820,6 +4819,7 @@ pub fn azula_cunning_usurper() -> CardDefinition {
                 pay_own_cost: true,
                 any_color: true,
             },
+            Effect::RestrictMayPlayToCasting { what: Selector::CardExiledWithSource },
         ]))],
         ..Default::default()
     }
@@ -5521,6 +5521,7 @@ pub fn ingenuity_engine() -> CardDefinition {
         cost: cost(&[generic(7)]),
         card_types: vec![CardType::Artifact],
         keywords: vec![Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(7)],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             tap_cost: true,
@@ -5575,6 +5576,7 @@ pub fn maelstrom_colossus() -> CardDefinition {
         power: 7,
         toughness: 7,
         keywords: vec![Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(8)],
         ..Default::default()
     }
 }
@@ -7052,7 +7054,7 @@ pub fn akiri_fearless_voyager() -> CardDefinition {
                 description: "Unattach an Equipment to tap its creature and make it indestructible?".into(),
                 body: Box::new(Effect::ChooseOneAmong {
                     what: Selector::EachPermanent(
-                        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToCreature).and(R::ControlledByYou),
+                        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToCreatureYouControl),
                     ),
                     chooser: PlayerRef::You,
                     chosen: Box::new(Effect::Seq(vec![
@@ -7845,7 +7847,7 @@ pub fn wizards_lightning() -> CardDefinition {
         name: "Wizard's Lightning",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
-        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard), 2)],
+        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard).and(R::ControlledByYou), 2)],
         effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::Const(3) },
         ..Default::default()
     }

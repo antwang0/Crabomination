@@ -1907,8 +1907,8 @@ pub fn caged_sun() -> CardDefinition {
                               the chosen color, add an additional one mana of that color.",
                 effect: StaticEffect::ExtraManaOnLandTap {
                     enchanted_only: false,
-                    filter: R::Land,
-                    extra: crate::effect::ExtraManaKind::ChosenColor,
+                    filter: R::Land.and(R::ControlledByYou),
+                    extra: crate::effect::ExtraManaKind::ChosenColorIfProduced,
                     while_monarch: false,
                 },
             },
@@ -2082,13 +2082,13 @@ pub fn psychic_surgery() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LibraryShuffled, EventScope::OpponentControl),
             effect: Effect::MayDo {
-                description: "Look at the top two cards and exile one?".into(),
+                description: "Look at the top two cards?".into(),
                 body: Box::new(Effect::LookTopKeepOneRestToGraveyard {
                     count: Value::Const(2),
                     who: Some(PlayerRef::TriggerEventPlayer),
                     exile_rest: true,
                     rest_bottom_random: false,
-                    up_to: false,
+                    up_to: true,
                 }),
             },
         }],

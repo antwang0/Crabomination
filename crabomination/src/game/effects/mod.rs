@@ -4026,7 +4026,7 @@ impl GameState {
         // "lesser mana value" dig).
         if let Some(stats) = self
             .battlefield_find(id)
-            .map(|c| (c.power(), c.toughness(), c.definition.cost.cmc()))
+            .map(|c| (self.effective_power_on(c), self.effective_toughness_on(c), c.definition.cost.cmc()))
         {
             self.sacrificed_power = Some(stats.0);
             self.sacrificed_toughness = Some(stats.1);
@@ -4415,7 +4415,8 @@ impl GameState {
             })
             .collect();
         for id in targets {
-            let Some(owner) = self.battlefield_find(id).map(|c| c.owner) else { continue };
+            // Its owner's library takes it; its controller reveals.
+            let Some((owner, seat)) = self.battlefield_find(id).map(|c| (c.owner, c.controller)) else { continue };
             self.move_card_to(
                 id,
                 &ZoneDest::Library {
@@ -4427,8 +4428,8 @@ impl GameState {
             );
             let mut passed: Vec<crate::card::CardInstance> = Vec::new();
             let mut found = None;
-            while !self.players[owner].library.is_empty() {
-                let card = self.players[owner].library.remove(0);
+            while !self.players[seat].library.is_empty() {
+                let card = self.players[seat].library.remove(0);
                 if card.definition.is_creature() {
                     found = Some(card);
                     break;
@@ -4436,13 +4437,13 @@ impl GameState {
                 passed.push(card);
             }
             for card in passed {
-                self.players[owner].library.push(card);
+                self.players[seat].library.push(card);
             }
             if let Some(card) = found {
                 self.place_card_in_dest(
                     card,
-                    owner,
-                    &ZoneDest::Battlefield { controller: PlayerRef::Seat(owner), tapped: false },
+                    seat,
+                    &ZoneDest::Battlefield { controller: PlayerRef::Seat(seat), tapped: false },
                     events,
                 );
             }
@@ -5725,7 +5726,11 @@ impl GameState {
                         stashed.push(self.players[p].hand.remove(i));
                     }
                 }
-                self.draw_n(p, stashed.len(), events);
+                // "Put that many cards … into your hand" is no draw (CR 121.5).
+                for _ in 0..stashed.len().min(self.players[p].library.len()) {
+                    let card = self.players[p].library.remove(0);
+                    self.put_in_hand(p, card, crate::card::Zone::Library);
+                }
                 // The order the picks came back in is the order they go back
                 // on top (a UI seat's `ChooseCards` answer is ordered).
                 for card in stashed.into_iter().rev() {
@@ -12596,6 +12601,9 @@ impl GameState {
                 let ents = self.resolve_selector(what, ctx);
                 for (i, ent) in ents.iter().copied().enumerate() {
                     let Some(cid) = ent.as_permanent_id() else { continue };
+                    if self.face_up_barred_by_attachment(cid) {
+                        continue;
+                    }
                     let Some(c) = self.battlefield_find_mut(cid) else { continue };
                     if !c.face_down {
                         continue;
@@ -16021,10 +16029,10 @@ impl GameState {
                     self.destroy_permanent(*cid, *no_regen, events);
                 }
                 self.close_death_group();
+                // Read before the sweep: a token destroyed this way was put there too (CR 111.7).
+                victims.retain(|(cid, _)| self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *cid)));
                 self.check_state_based_actions_mid_resolution(events);
-                for (cid, seat) in victims {
-                    if self.players[seat].graveyard.iter().any(|c| c.id == cid)
-                        || self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == cid))
+                for (_, seat) in victims {
                     {
                         let def = crabomination_base::tokens::token_card_arc(definition);
                         // Cityscape Leveler's Powerstone enters tapped.
@@ -17148,6 +17156,12 @@ impl GameState {
                             }
                         }
                     }
+                    VoteTally::EachOnceForX => {
+                        let runs = options.iter().zip(&votes).filter(|(_, count)| **count > 0).map(|(opt, count)| {
+                            Effect::WithX { x: crate::effect::Value::Const(*count as i32), body: Box::new(opt.effect.clone()) }
+                        });
+                        self.run_effect(&Effect::seq(runs.collect()), ctx, events)?;
+                    }
                     VoteTally::PerVote | VoteTally::PerVoteLastFirst => {
                         // One run per vote, in cast order within each option, so
                         // `PlayerRef::CurrentVoter` names the seat that cast it.
@@ -18194,7 +18208,7 @@ impl GameState {
                 count,
                 exile_rest,
                 rest_bottom_random: _,
-                up_to: _,
+                up_to,
             } => {
                 // Dimir Charm mode 3. Auto-pick: keep the lowest-MV card on
                 // an opponent's library, the highest on your own.
@@ -18205,6 +18219,19 @@ impl GameState {
                     return Ok(());
                 }
                 let ids: Vec<CardId> = self.players[seat].library.iter().take(n).map(|c| c.id).collect();
+                // Psychic Surgery: "you may exile one of those cards. Then put the rest on top".
+                if *up_to && *exile_rest {
+                    let prompt = "Exile one of those cards?";
+                    if let Some(picked) = self.person_picks(ctx.controller, ctx.source, prompt, &ids, (0, 1), PickValue::Gain) {
+                        if let Some(at) = picked.first().and_then(|id| self.players[seat].library.iter().position(|c| c.id == *id)) {
+                            let card = self.players[seat].library.remove(at);
+                            let cid = card.id;
+                            self.exile.push(card);
+                            self.note_exiled_from_library(seat, cid, events);
+                        }
+                        return Ok(());
+                    }
+                }
                 let prompt = "Keep which card on top?";
                 let asked = self.person_picks(ctx.controller, ctx.source, prompt, &ids, (1, 1), PickValue::Gain);
                 let mut top: Vec<crate::card::CardInstance> =
@@ -25421,7 +25448,7 @@ impl GameState {
                         AttackingTokenCleanup::SacrificeAtNextEndStep => AttackingTokenCleanup::None,
                         c => *c,
                     };
-                    return self.join_combat_attacking_chosen(&Selector::ExactObjects(unaimed), at_end, ctx, effect);
+                    return self.join_combat_attacking_chosen(&Selector::ExactObjects(unaimed), at_end, true, ctx, effect);
                 }
                 Ok(())
             }
@@ -25505,7 +25532,10 @@ impl GameState {
             }
 
             Effect::JoinCombatAttackingChosen { what, cleanup } => {
-                self.join_combat_attacking_chosen(what, *cleanup, ctx, effect)
+                self.join_combat_attacking_chosen(what, *cleanup, true, ctx, effect)
+            }
+            Effect::JoinCombatAttackingUntapped { what, cleanup } => {
+                self.join_combat_attacking_chosen(what, *cleanup, false, ctx, effect)
             }
 
             Effect::TokenCopyAttackingUntilEndOfCombat { source, sacrifice } => {
@@ -28426,6 +28456,7 @@ impl GameState {
                 self.join_combat_attacking_chosen(
                     &Selector::ExactObjects(vec![cid]),
                     crate::effect::AttackingTokenCleanup::None,
+                    true,
                     ctx,
                     effect,
                 )
@@ -33968,14 +33999,28 @@ impl GameState {
                     .take(x as usize)
                     .map(|c| c.id)
                     .collect();
+                // "You may put any number of …": headless takes them all.
+                let eligible: Vec<(CardId, String)> = self.players[p]
+                    .library
+                    .iter()
+                    .take(x as usize)
+                    .filter(|c| c.definition.is_permanent() && c.definition.cost.cmc() <= x)
+                    .map(|c| (c.id, c.definition.name.to_string()))
+                    .collect();
+                let all: Vec<CardId> = eligible.iter().map(|(id, _)| *id).collect();
+                let n = all.len() as u32;
+                let picks = if n == 0 {
+                    all
+                } else {
+                    let prompt = "Put any number onto the battlefield".to_string();
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    match self.choose_up_to_cards(p, prompt, source, eligible, n, PickValue::Gain, effect, all) {
+                        Some(picks) => picks,
+                        None => return Ok(()),
+                    }
+                };
                 for cid in revealed {
-                    let deploy = self.players[p]
-                        .library
-                        .iter()
-                        .find(|c| c.id == cid)
-                        .is_some_and(|c| {
-                            c.definition.is_permanent() && c.definition.cost.cmc() <= x
-                        });
+                    let deploy = picks.contains(&cid);
                     let dest = if deploy {
                         ZoneDest::Battlefield { controller: crate::effect::PlayerRef::Seat(p), tapped: false }
                     } else {
@@ -37021,7 +37066,7 @@ impl GameState {
                 };
                 let candidate = self
                     .battlefield_find(pick)
-                    .map(|c| (c.id, c.power(), c.toughness(), c.definition.cost.cmc()));
+                    .map(|c| (c.id, self.effective_power_on(c), self.effective_toughness_on(c), c.definition.cost.cmc()));
                 if let Some((cid, power, toughness, mv)) = candidate {
                     self.sacrificed_power = Some(power);
                     self.sacrificed_toughness = Some(toughness);
@@ -37065,7 +37110,7 @@ impl GameState {
                 let entities = self.resolve_selector(what, ctx);
                 let stats = entities.iter().find_map(|e| e.as_permanent_id()).and_then(|cid| {
                     self.battlefield_find(cid)
-                        .map(|c| (c.power(), c.toughness(), c.definition.cost.cmc()))
+                        .map(|c| (self.effective_power_on(c), self.effective_toughness_on(c), c.definition.cost.cmc()))
                 });
                 if let Some((power, toughness, mv)) = stats {
                     self.sacrificed_power = Some(power);
@@ -41840,6 +41885,8 @@ impl GameState {
                 // opponents' visible cards, else 2.
                 use crate::decision::{Decision, DecisionAnswer};
                 let Some(source) = ctx.source else { return Ok(()) };
+                // "Pay any amount of life": as much as you have (CR 119.4).
+                let max = &if *pays_life { self.players[ctx.controller].life.max(0) as u32 } else { *max };
                 let decision = Decision::ChooseAmount {
                     source,
                     prompt: "Choose a number".to_string(),
@@ -44965,8 +45012,9 @@ impl GameState {
             | Effect::RedirectAllDamageBetweenThisTurn { from, to, .. } => {
                 // CR 615 — a fog scoped to one (source, recipient) pair; CR
                 // 614.9 — or a redirection of what it soaks.
-                let (mut dst, mut dst_player) = (None, None);
-                if let Effect::RedirectAllDamageBetweenThisTurn { redirect_to, .. } = effect {
+                let (mut dst, mut dst_player, mut combat) = (None, None, false);
+                if let Effect::RedirectAllDamageBetweenThisTurn { redirect_to, combat_only, .. } = effect {
+                    combat = *combat_only;
                     for e in self.resolve_selector(redirect_to, ctx) {
                         match e {
                             EntityRef::Permanent(c) => dst = dst.or(Some(c)),
@@ -44990,6 +45038,7 @@ impl GameState {
                             source: Some(*src),
                             redirect_to: dst,
                             redirect_to_player: dst_player,
+                            combat_only: combat,
                             ..Default::default()
                         });
                     }
@@ -45406,14 +45455,21 @@ impl GameState {
             }
 
             Effect::GrantExtraLoyaltyActivations => {
-                // The Chain Veil — one extra loyalty activation per
-                // planeswalker the controller controls, this turn.
-                let n = self
+                // The Chain Veil — each planeswalker its controller has now may
+                // use one of *its* abilities once more this turn. The seat's
+                // tally is for display.
+                let walkers: Vec<CardId> = self
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == ctx.controller && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
-                    .count();
-                self.players[ctx.controller].extra_loyalty_activations += n as u32;
+                    .map(|c| c.id)
+                    .collect();
+                for id in &walkers {
+                    if let Some(c) = self.battlefield_find_mut(*id) {
+                        c.loyalty_extra_this_turn = c.loyalty_extra_this_turn.saturating_add(1);
+                    }
+                }
+                self.players[ctx.controller].extra_loyalty_activations += walkers.len() as u32;
                 Ok(())
             }
 
@@ -48498,13 +48554,14 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::StaticsThisTurn { statics } => {
+            Effect::StaticsThisTurn { statics } | Effect::StaticsUntilYourNextTurn { statics } => {
+                let this_turn = matches!(effect, Effect::StaticsThisTurn { .. });
                 self.players[ctx.controller].emblems.push(crate::player::Emblem {
                     name: String::new(),
                     triggered: Vec::new(),
                     statics: statics.clone(),
-                    this_turn: true,
-                    until_your_next_turn: false,
+                    this_turn,
+                    until_your_next_turn: !this_turn,
                     source: None, boon: None });
                 self.offboard_keyword_grants = true;
                 Ok(())
@@ -48537,9 +48594,13 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::SkipNextCombatPhase { who } => {
+            Effect::SkipNextCombatPhase { who, this_turn } => {
                 for ent in self.resolve_selector(&Selector::Player(who.clone()), ctx) {
                     if let EntityRef::Player(p) = ent {
+                        if *this_turn {
+                            self.players[p].skip_combat_in_turn = self.turn_number;
+                            continue;
+                        }
                         self.players[p].skip_next_combat =
                             self.players[p].skip_next_combat.saturating_add(1);
                     }

@@ -105,14 +105,12 @@ pub fn cartographers_hawk() -> CardDefinition {
     let lands = |who| Value::PermanentCountControlledByMatching(who, R::Land);
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            // The damaged player is slot 0.
-            effect: Effect::If {
-                cond: Predicate::ValueAtLeast(
-                    Value::Diff(std::sync::Arc::new(lands(PlayerRef::Target(0))), std::sync::Arc::new(lands(PlayerRef::You))),
-                    Value::ONE,
-                ),
-                then: Box::new(Effect::Seq(vec![
+            // The damaged player is slot 0; their lands are counted as the damage is dealt.
+            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource).with_filter(Predicate::ValueAtLeast(
+                Value::Diff(std::sync::Arc::new(lands(PlayerRef::Target(0))), std::sync::Arc::new(lands(PlayerRef::You))),
+                Value::ONE,
+            )),
+            effect: Effect::Seq(vec![
                     Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
                     Effect::MayDo {
                         description: "Search your library for a Plains card?".into(),
@@ -123,9 +121,7 @@ pub fn cartographers_hawk() -> CardDefinition {
                             count: Value::ONE,
                         }),
                     },
-                ])),
-                else_: Box::new(Effect::Noop),
-            },
+                ]),
         }],
         ..flier("Cartographer's Hawk", cost(&[generic(1), w()]), vec![CreatureType::Bird], 2, 1)
     }

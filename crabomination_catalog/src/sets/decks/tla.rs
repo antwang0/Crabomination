@@ -4802,7 +4802,7 @@ pub fn allies_at_last() -> CardDefinition {
                 source: Selector::TargetFiltered {
                     slot: 2,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
+                        .and(SelectionRequirement::ControlledByYou).and(SelectionRequirement::OtherThanTargetSlot(1)),
                 },
                 target: opp_target(),
             },

@@ -785,6 +785,10 @@ pub struct PlayerData {
     /// (`FirstBatchKind::LifeLost`).
     #[serde(default)]
     pub life_loss_batches_this_turn: u8,
+    /// Batches this turn of lands put into this graveyard, of nonland cards discarded, and spells
+    /// cast with Treasure mana (the last three `FirstBatchKind`s, in order).
+    #[serde(default)]
+    pub first_batches_this_turn: [u8; 3],
     /// Cards drawn this turn, reset in `do_untap`. Powers Quandrix scaling
     /// (Fractal Anomaly); surfaced in `PlayerView` for UI previews.
     #[serde(default)]
@@ -1595,6 +1599,10 @@ pub struct PlayerData {
     /// back-compat.
     #[serde(default)]
     pub skip_next_combat: u32,
+    /// "… their next combat phase this turn" (Moment of Silence): the turn number
+    /// whose next combat is skipped (0: none), cleared as it is.
+    #[serde(default)]
+    pub skip_combat_in_turn: u32,
     /// "Skips all combat phases of their next turn" (False Peace): pending
     /// turns, consumed at the turn's start into `skips_all_combats_turn`.
     #[serde(default)]
@@ -2004,6 +2012,7 @@ impl Player {
             gained_life_earlier_this_turn: false,
             token_batches_this_turn: 0,
             life_loss_batches_this_turn: 0,
+            first_batches_this_turn: [0; 3],
             surveil_batches_this_turn: 0,
             scry_batches_this_turn: 0,
             cards_drawn_this_turn: 0,
@@ -2211,6 +2220,7 @@ impl Player {
             skip_next_untap_step: 0,
             skip_next_draw_step: 0,
             skip_next_combat: 0,
+            skip_combat_in_turn: 0,
             skip_all_combats_next_turns: 0,
             skips_all_combats_turn: 0,
             next_turn_attack_bans: Vec::new(),

@@ -68,7 +68,6 @@ pub fn dihada_binder_of_wills() -> CardDefinition {
         keyword: k,
         duration: Duration::UntilYourNextUntap,
     };
-    let top_four = || Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(4) };
     CardDefinition {
         name: "Dihada, Binder of Wills",
         cost: cost(&[generic(1), r(), w(), b()]),
@@ -93,25 +92,28 @@ pub fn dihada_binder_of_wills() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -3,
-                // The Treasures count the non-legendary cards among the four
-                // first: they are exactly the ones the dig bins.
-                effect: Effect::Seq(vec![
-                    mint(
-                        Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
-                            inner: std::sync::Arc::new(top_four()),
-                            filter: R::Not(std::sync::Arc::new(legendary())),
-                        })),
-                        crate::game::effects::treasure_token(),
-                    ),
+                // A Treasure for each card this put into the graveyard.
+                effect: Effect::WithX {
+                    x: Value::GraveyardSizeOf(PlayerRef::You),
+                    body: Box::new(Effect::Seq(vec![
                     Effect::LookPickToHand(Box::new(LookPick {
                         who: PlayerRef::You,
                         count: Value::Const(4),
                         rest_to_graveyard: true,
                         pick_filter: Some(legendary()),
                         take: Some(Value::Const(4)),
+                        optional: true,
                         ..Default::default()
                     })),
-                ]),
+                    mint(
+                        Value::Diff(
+                            std::sync::Arc::new(Value::GraveyardSizeOf(PlayerRef::You)),
+                            std::sync::Arc::new(Value::XFromCost),
+                        ),
+                        crate::game::effects::treasure_token(),
+                    ),
+                    ])),
+                },
                 ..Default::default()
             },
             LoyaltyAbility {

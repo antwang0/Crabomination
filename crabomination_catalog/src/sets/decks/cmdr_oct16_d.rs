@@ -2980,6 +2980,7 @@ fn regenerate(mana: ManaCost) -> ActivatedAbility {
 pub fn kathari_remnant() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(4)],
         activated_abilities: vec![regenerate(cost(&[b()]))],
         ..creature("Kathari Remnant", cost(&[generic(2), u(), b()]), vec![CreatureType::Bird, CreatureType::Skeleton], 0, 1)
     }

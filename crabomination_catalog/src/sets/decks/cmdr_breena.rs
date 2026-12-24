@@ -168,21 +168,23 @@ pub fn boreas_charger() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(gap.clone(), Value::ONE),
-                then: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![
-                    // To hand first: the gap is re-read per step, and the
-                    // Plains onto the battlefield would close it by one.
-                    Effect::SearchUpToN {
-                        who: PlayerRef::You,
-                        filter: plains.clone(),
-                        to: ZoneDest::Hand(PlayerRef::You),
-                        count: Value::Diff(std::sync::Arc::new(gap), std::sync::Arc::new(Value::ONE)),
-                    },
-                    Effect::Search {
-                        who: PlayerRef::You,
-                        filter: plains,
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                    },
-                ]))),
+                // One enters, the rest go to hand; the gap is read before it closes by one.
+                then: Box::new(Effect::WithX {
+                    x: gap,
+                    body: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![
+                        Effect::Search {
+                            who: PlayerRef::You,
+                            filter: plains.clone(),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                        },
+                        Effect::SearchUpToN {
+                            who: PlayerRef::You,
+                            filter: plains,
+                            to: ZoneDest::Hand(PlayerRef::You),
+                            count: Value::Diff(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::ONE)),
+                        },
+                    ]))),
+                }),
                 else_: Box::new(Effect::Noop),
             },
         }],

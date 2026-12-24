@@ -2475,13 +2475,6 @@ pub fn slogurk_the_overslime() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(
-                    EventKind::CreatureLeavesBattlefieldNotDying,
-                    EventScope::SelfSource,
-                ),
-                effect: return_lands.clone(),
-            },
-            TriggeredAbility {
-                event: EventSpec::new(
                     EventKind::PermanentLeavesBattlefield,
                     EventScope::SelfSource,
                 ),
@@ -11188,7 +11181,7 @@ pub fn lier_disciple_of_the_drowned() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Spells can't be countered.",
-                effect: StaticEffect::SpellsUncounterable {
+                effect: StaticEffect::SpellsCantBeCounteredMatching {
                     filter: SelectionRequirement::Any,
                 },
             },

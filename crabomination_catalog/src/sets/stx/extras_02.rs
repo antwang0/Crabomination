@@ -1181,7 +1181,7 @@ pub fn anger() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        keywords: vec![Keyword::Haste, Keyword::Landwalk(LandType::Mountain)],
+        keywords: vec![Keyword::Haste],
         static_abilities: vec![StaticAbility {
             description: "As long as this card is in your graveyard and you control a Mountain, creatures you control have this keyword.",
             effect: StaticEffect::GraveyardAnthem {
@@ -1630,7 +1630,7 @@ pub fn step_through() -> CardDefinition {
             Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 1,
-                    filter: SelectionRequirement::Creature,
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanTargetSlot(0)),
                 },
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
             },

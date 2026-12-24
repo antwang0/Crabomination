@@ -693,12 +693,12 @@ pub fn ghastly_demise() -> CardDefinition {
     instant(
         "Ghastly Demise",
         cost(&[b()]),
-        Effect::Destroy {
-            what: target_filtered(
-                R::Creature
-                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))
-                    .and(R::ToughnessAtMostGraveyardCount),
-            ),
+        Effect::If {
+            cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ToughnessAtMostGraveyardCount },
+            then: Box::new(Effect::Destroy {
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
+            }),
+            else_: Box::new(Effect::Noop),
         },
     )
 }

@@ -5125,6 +5125,12 @@ impl SelectionRequirement {
         SelectionRequirement::Any
     }
 
+    /// CR 115.3 — one instance of "target" over several slots: this filter for a slot that must
+    /// differ from every slot in `earlier`.
+    pub fn unlike_slots(self, earlier: std::ops::Range<u8>) -> Self {
+        earlier.fold(self, |f, slot| f.and(Self::OtherThanTargetSlot(slot)))
+    }
+
     /// CR 115.4 — "any target": a creature, player, planeswalker, or battle.
     pub fn any_target() -> Self {
         Self::Creature
@@ -10187,6 +10193,7 @@ macro_rules! eot_wear_off_hot {
         $m!(scalar toughness_bonus, 0);
         $m!(scalar loyalty_uses_this_turn, 0);
         $m!(scalar loyalty_twice_this_turn, false);
+        $m!(scalar loyalty_extra_this_turn, 0);
         $m!(scalar dealt_deathtouch_damage, false);
         $m!(scalar dealt_damage_this_turn, false);
         $m!(scalar dealt_noncombat_damage_this_turn, false);
@@ -11606,6 +11613,8 @@ pub struct CardData {
     /// One-turn "activate loyalty abilities twice" grant (Kaito, Dancing
     /// Shadow's combat-damage rider). Cleared at end-of-turn cleanup.
     pub loyalty_twice_this_turn: bool,
+    /// Extra loyalty activations The Chain Veil gave this planeswalker this turn.
+    pub loyalty_extra_this_turn: u8,
     /// True if this card was cast via an evoke alternative cost — it will
     /// be sacrificed on ETB after its ETB triggers fire.
     pub evoked: bool,
@@ -12924,6 +12933,7 @@ impl CardInstance {
             is_token: false,
             loyalty_uses_this_turn: 0,
             loyalty_twice_this_turn: false,
+            loyalty_extra_this_turn: 0,
             evoked: false,
             dashed: false,
             cast_from_suspend: false,

@@ -487,6 +487,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::HalvedRoundUp(v0)
         | V::HalvedRoundDown(v0)
         | V::Negate(v0)
+        | V::AsTriggered(v0)
         | V::Pow2(v0)
         | V::HalfDown(v0)
         | V::CastCounterRemovalOr(v0) => { p.vals[0] = Some(&**v0); }
@@ -1329,6 +1330,7 @@ impl Effect {
             | Effect::TriggersThisTurn { .. }
             | Effect::StaticsThisTurn { .. }
             | Effect::TriggersUntilYourNextTurn { .. }
+            | Effect::StaticsUntilYourNextTurn { .. }
             | Effect::CapSpellsThisTurn { .. }
             | Effect::CastExiledFreeOwnersLoseLife { .. }
             | Effect::CastExiledFree { .. }
@@ -2041,6 +2043,7 @@ impl Effect {
             Effect::RevealUntilSharesCardTypeToBattlefield { with } => sel_has_target(with),
             Effect::JoinCombatAttacking { what }
             | Effect::JoinCombatAttackingChosen { what, .. }
+            | Effect::JoinCombatAttackingUntapped { what, .. }
             | Effect::JoinCombatAttackingPlayer { what, .. } => sel_has_target(what),
             Effect::Enlist | Effect::NoteExploited => false,
             Effect::EnlistThen { then } => then.requires_target(),
@@ -3216,7 +3219,7 @@ impl Effect {
             Effect::SkipTurns { who, count } => {
                 player_has_target(who) || value_has_target(count)
             }
-            Effect::SkipNextCombatPhase { who } | Effect::SkipCombatPhasesOfNextTurn { who } => player_has_target(who),
+            Effect::SkipNextCombatPhase { who, .. } | Effect::SkipCombatPhasesOfNextTurn { who } => player_has_target(who),
             // Vizkopa Confessor's "**target opponent** reveals that many
             // cards from their hand" — the seat is a target, not a fan-out.
             Effect::PayLifeRevealExileFromHand { opp } => player_has_target(opp),
@@ -3937,7 +3940,7 @@ impl Effect {
             | Effect::RevealHand { who }
             | Effect::RevealTopOfLibrary { who }
             | Effect::ShuffleLibrary { who }
-            | Effect::SkipNextCombatPhase { who }
+            | Effect::SkipNextCombatPhase { who, .. }
             | Effect::SkipCombatPhasesOfNextTurn { who }
             | Effect::PayLifeRevealExileFromHand { opp: who }
             | Effect::ExileFromGraveyard { who, .. }
@@ -4052,7 +4055,7 @@ impl Effect {
             }
             Effect::DelayUntil { body, .. } => body.primary_target_filter(),
             Effect::OptionalTargets { body, .. } => body.primary_target_filter(),
-            Effect::WithX { body, .. } => body.primary_target_filter(),
+            Effect::WithX { body, .. } | Effect::DamageCantBePrevented { body } => body.primary_target_filter(),
             // The copy *source* is the targeted slot ("becomes a copy of
             // target land").
             Effect::BecomeCopyOf { source, .. }
@@ -6042,7 +6045,7 @@ impl Effect {
                 | Effect::RevealHand { who }
                 | Effect::RevealTopOfLibrary { who }
                 | Effect::ShuffleLibrary { who }
-                | Effect::SkipNextCombatPhase { who }
+                | Effect::SkipNextCombatPhase { who, .. }
                 | Effect::SkipCombatPhasesOfNextTurn { who }
                 | Effect::PayLifeRevealExileFromHand { opp: who }
                 | Effect::ExileFromGraveyard { who, .. }
@@ -7053,6 +7056,10 @@ impl Effect {
                 | Effect::OnYourNextNamedSpellThisTurn { body }
                 | Effect::OptionalTargets { body, .. }
                 | Effect::WithX { body, .. }
+                | Effect::DamageCantBePrevented { body }
+                | Effect::RepeatWhileClashWon { body }
+                | Effect::IfTriggerDamageNoncombat { body }
+                | Effect::WithRandomOpponent { body }
                 | Effect::DelayUntil { body, .. } => eff_find(body, slot, mode, kicked),
                 Effect::DelayUntilWithCapture { capture, body, .. } if sel_has_target(capture) => {
                     eff_find(body, slot, mode, kicked)

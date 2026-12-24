@@ -590,7 +590,8 @@ pub fn wulfgar_of_icewind_dale() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If a creature you control attacking causes a triggered ability of a \
                           permanent you control to trigger, it triggers an additional time.",
-            effect: StaticEffect::DoubleControllerAttackTriggers,
+            // Yours attack only on your turn: an opponent's attack on you is no cause.
+            effect: StaticEffect::WhileYourTurn { inner: Box::new(StaticEffect::DoubleControllerAttackTriggers) },
         }],
         ..creature(
             "Wulfgar of Icewind Dale",

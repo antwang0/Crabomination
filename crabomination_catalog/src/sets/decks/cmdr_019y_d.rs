@@ -118,7 +118,7 @@ pub fn ultrons_auxiliary() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::YourControl).tokens_too().with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Artifact.and(R::OtherThanSource),
@@ -200,17 +200,16 @@ pub fn soulbright_seeker() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
-            effect: Effect::NthResolutionThisTurn {
-                branches: vec![
-                    trample(),
-                    trample(),
-                    Effect::Seq(vec![
-                        trample(),
+            effect: Effect::Seq(vec![
+                trample(),
+                Effect::NthResolutionThisTurn {
+                    branches: vec![
+                        Effect::Noop,
+                        Effect::Noop,
                         Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::OfColor(Color::Red, Value::Const(4)) },
-                    ]),
-                    trample(),
-                ],
-            },
+                    ],
+                },
+            ]),
             ..Default::default()
         }],
         ..creature(

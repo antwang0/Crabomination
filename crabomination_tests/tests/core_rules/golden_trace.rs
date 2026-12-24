@@ -591,7 +591,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-24: 1776 -> 2008 actions, 257 -> 311 plays, 52 -> 58 turns — a pod's
     // payment and mana estimate count what each source makes (CR 601.2g,
     // `game/live_mana.rs`): a Sol Ring pays two, a Signet counts at all.
-    (3, 0x903_0001, Some(0), 2008, 311, 58),
+    // 2026-12-24: 2008 -> 2027 actions, 311 -> 324 plays — Yavimaya Elder and
+    // Ranger of Eos search once, Loran's draw is an opponent's (`commander_texts.rs`,
+    // the only definitions changed in these decks; not bisected further).
+    (3, 0x903_0001, Some(0), 2027, 324, 58),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

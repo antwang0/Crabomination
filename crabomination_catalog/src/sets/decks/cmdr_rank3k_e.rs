@@ -88,7 +88,7 @@ pub fn hope_tender() -> CardDefinition {
                 exert_cost: true,
                 effect: Effect::ApplyToTargets {
                     max_targets: 2,
-                    min_targets: 1,
+                    min_targets: 2,
                     filter: R::Land,
                     effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
                 },
@@ -565,7 +565,7 @@ pub fn dyfed_the_guiding_hand() -> CardDefinition {
             LoyaltyAbility { condition: None,
                 loyalty_cost: 0,
                 x_cost: true,
-                effect: Effect::CapTargetsAtX {
+                effect: Effect::TargetsExactlyX {
                     body: Box::new(Effect::ApplyToTargets {
                         max_targets: 20,
                         min_targets: 0,

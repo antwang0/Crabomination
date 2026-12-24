@@ -783,7 +783,7 @@ pub fn aether_tide() -> CardDefinition {
         ..instant(
             "Aether Tide",
             cost(&[x(), u()]),
-            Effect::CapTargetsAtX {
+            Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 20,
                     min_targets: 0,

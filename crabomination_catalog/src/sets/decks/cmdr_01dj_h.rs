@@ -187,8 +187,8 @@ pub fn rampaging_raptor() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: target_filtered(
                     R::Planeswalker
-                        .or(R::HasCardType(CardType::Battle))
-                        .and(R::ControlledByTriggerPlayer),
+                        .and(R::ControlledByTriggerPlayer)
+                        .or(R::HasCardType(CardType::Battle).and(R::ProtectedByOpponent)),
                 ),
                 amount: Value::TriggerEventAmount,
             },

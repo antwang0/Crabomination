@@ -298,7 +298,7 @@ pub fn herald_of_ilharg() -> CardDefinition {
                     cond: trigger_is(R::ManaValueAtLeast(5)),
                     then: Box::new(Effect::DealDamage {
                         to: Selector::Player(PlayerRef::EachOpponent),
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                        amount: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -375,6 +375,7 @@ pub fn ultron_the_annihilator() -> CardDefinition {
             on_attack(make()),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::YourControl)
+                    .tokens_too()
                     .with_filter(trigger_is(R::Artifact.and(R::OtherThanSource))),
                 effect: Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
             },
@@ -555,7 +556,7 @@ pub fn orca_siege_demon() -> CardDefinition {
             },
             on_dies(Effect::DealDamageDivided {
                 total: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                filter: R::Any,
+                filter: R::any_target(),
                 max_targets: 20,
                 retaliate_to_source: false,
             }),

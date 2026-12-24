@@ -45,7 +45,7 @@ pub fn boros_battleshaper() -> CardDefinition {
             filter: R::Creature,
         },
         keyword: kw,
-        duration: Duration::EndOfTurn,
+        duration: Duration::EndOfCombat,
     };
     CardDefinition {
         name: "Boros Battleshaper",

@@ -669,6 +669,7 @@ pub fn monkey_cage() -> CardDefinition {
                         name: "Monkey".into(),
                         power: 2,
                         toughness: 2,
+                        card_types: vec![CardType::Creature],
                         colors: vec![Color::Green],
                         subtypes: Subtypes {
                             creature_types: vec![CreatureType::Monkey],

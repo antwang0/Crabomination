@@ -646,3 +646,47 @@ fn parallax_nexus_returns_the_cards() {
     drain_stack(&mut g);
     assert!(taken.iter().all(|id| g.players[1].hand.iter().any(|c| c.id == *id)));
 }
+
+fn legal(g: &GameState, def: CardDefinition, targets: &[Target]) -> bool {
+    cast(&mut g.clone(), def, targets, None, None).is_some()
+}
+
+/// The two-hundred-twenty-second's rows: whom a slot may name.
+#[test]
+fn a_seated_slot_names_what_is_printed() {
+    let mut g = pod();
+    let a = ready(&mut g, 1, catalog::grizzly_bears());
+    let b = ready(&mut g, 1, catalog::grizzly_bears());
+    let on = Target::Permanent;
+    // CR 115.3 — "two target creatures".
+    assert!(legal(&g, printed(catalog::reckless_spite), &[on(a), on(b)]));
+    assert!(!legal(&g, printed(catalog::reckless_spite), &[on(a), on(a)]));
+    let sick = printed(catalog::homesickness);
+    assert!(legal(&g, sick.clone(), &[Target::Player(0), on(a), on(b)]));
+    assert!(!legal(&g, sick, &[Target::Player(0), on(a), on(a)]));
+    // "Target opponent" is the target, not their creature.
+    let hunt = printed(catalog::end_of_the_hunt);
+    assert!(legal(&g, hunt.clone(), &[Target::Player(1)]));
+    assert!(!legal(&g, hunt.clone(), &[on(a)]) && !legal(&g, hunt, &[Target::Player(0)]));
+}
+
+/// The same run's costs and tokens.
+#[test]
+fn seated_costs_and_tokens_are_printed() {
+    // Brimaz's Cat attacks untapped.
+    let mut g = pod();
+    let brimaz = ready(&mut g, 0, printed(catalog::brimaz_king_of_oreskos));
+    attack(&mut g, brimaz, AttackTarget::Player(1));
+    let cat = g.battlefield.iter().find(|c| c.is_token).unwrap();
+    assert!(!cat.tapped && g.attacking_ids().contains(&cat.id));
+    // Ocelot Pride's Cat is a creature; Coral Barrier's Squid islandwalks.
+    let mut g = pod();
+    ready(&mut g, 0, printed(catalog::ocelot_pride));
+    g.players[0].life_gained_this_turn = 1;
+    until(&mut g, 1, TurnStep::Upkeep);
+    assert!(g.battlefield.iter().any(|c| c.is_token && c.definition.is_creature()));
+    enters(&mut g, 0, printed(catalog::coral_barrier));
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Squid" && !c.definition.keywords.is_empty()));
+    assert_eq!(printed(catalog::tasigur_the_golden_fang).activated_abilities[0].mana_cost.cmc(), 4);
+    assert!(printed(catalog::dehydration).triggered_abilities.is_empty());
+}

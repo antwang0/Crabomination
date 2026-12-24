@@ -2355,7 +2355,7 @@ pub fn deflection() -> CardDefinition {
         "Deflection",
         cost(&[generic(3), u()]),
         CardType::Instant,
-        Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack) },
+        Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)) },
     )
 }
 

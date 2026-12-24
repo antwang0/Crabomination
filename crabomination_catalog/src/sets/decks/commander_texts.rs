@@ -114,6 +114,17 @@ fn removal_first(d: &mut CardDefinition) {
     v.swap(0, 1);
 }
 
+/// "Search for up to two …" is one search (CR 701.19): one ask of each watcher, one shuffle.
+fn one_search(e: &mut Effect) {
+    let searches = std::mem::replace(e, Effect::Noop);
+    *e = Effect::OneSearch { body: Box::new(searches) };
+}
+
+/// "Whenever equipped creature …" is the Equipment's own: its controller's (CR 603.3a).
+fn equipment_trigger(d: &mut CardDefinition) {
+    d.equipped_bonus.as_mut().expect("an Equipment").triggers_on_equipment = true;
+}
+
 /// CR 204.2 — a back face has no mana cost; its indicator is its colour.
 fn back_is(d: &mut CardDefinition, color: Color) {
     d.back_face.as_mut().expect("two faces").color_indicator = vec![color];
@@ -189,10 +200,33 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 count: Value::Const(2),
             }
         }),
+        ("Brimaz, King of Oreskos", |d| {
+            // The attacking token isn't tapped.
+            let Effect::CreateTokenAttacking { definition, .. } = &d.triggered_abilities[0].effect else { unreachable!() };
+            d.triggered_abilities[0].effect = Effect::Seq(vec![
+                Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: definition.clone() },
+                Effect::JoinCombatAttackingUntapped { what: Selector::LastCreatedTokens, cleanup: Default::default() },
+            ]);
+        }),
         ("Broodstar", own_affinity),
         ("Bubble Smuggler", |d| {
             d.triggered_abilities.clear();
             d.turned_face_up_counters = Some((CounterType::PlusOnePlusOne, 4));
+        }),
+        ("Callous Sell-Sword", |d| {
+            if let Some(a) = d.adventure.as_mut()
+                && let Effect::Seq(steps) = &mut a.effect
+                && let Effect::DealDamageEqualToPower { target: Selector::TargetFiltered { filter, .. }, .. } = &mut steps[0]
+            {
+                *filter = R::any_target().and(R::OtherThanTargetSlot(0));
+            }
+        }),
+        ("Cautery Sliver", |d| {
+            if let StaticEffect::GrantActivatedAbility { ability, .. } = &mut d.static_abilities[1].effect
+                && let Effect::PreventNextDamage { target, .. } = &mut ability.effect
+            {
+                *target = tgt(R::Player.or(R::Planeswalker).or(R::Creature.and(kind(CreatureType::Sliver))));
+            }
         }),
         ("Collected Company", may_look),
         ("Collector Ouphe", no_artifact_abilities),
@@ -207,12 +241,30 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *amount = Value::CardsDiscardedThisEffect;
             }
         }),
+        ("Conclave Sledge-Captain", |d| {
+            let grown = d.triggered_abilities[3].clone();
+            for t in &mut d.triggered_abilities[..3] {
+                *t = crate::effect::shortcut::backup_with(1, vec![Keyword::Trample], vec![grown.clone()]);
+            }
+        }),
         ("Conflagrate", |d| any_number(&mut d.effect)),
+        ("Consign // Oblivion", |d| {
+            if let Some(split) = d.split.as_mut()
+                && let Effect::Discard { who, .. } = &mut split.right.effect
+            {
+                *who = tgt(R::OpponentPlayer);
+            }
+        }),
         ("Consign to Memory", |d| {
             d.effect = Effect::ChooseMode(vec![
                 Effect::CounterAbility { what: tgt(R::HasTriggeredAbilityOnStack) },
                 Effect::CounterSpell { what: tgt(R::IsSpellOnStack.and(R::Colorless)) },
             ])
+        }),
+        ("Coral Barrier", |d| {
+            if let Effect::CreateToken { definition, .. } = &mut d.triggered_abilities[0].effect {
+                std::sync::Arc::make_mut(definition).keywords = vec![Keyword::Landwalk(LandType::Island)];
+            }
         }),
         ("Corpse Dance", |d| {
             d.effect = Effect::Seq(vec![
@@ -295,6 +347,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Deep-Cavern Bat", |d| may_pick(&mut d.triggered_abilities[0].effect)),
+        ("Dehydration", |d| d.triggered_abilities.clear()),
         ("Delver of Secrets", |d| back_is(d, Color::Blue)),
         ("Divergent Equation", |d| {
             // "Up to X target instant and/or sorcery cards from your graveyard."
@@ -345,6 +398,18 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     },
                 );
             }
+        }),
+        ("End of the Hunt", |d| {
+            // The player is the target, and picks among ties.
+            let kinds = R::Creature.or(R::Planeswalker);
+            d.effect = Effect::TargetPlayerThen {
+                filter: R::OpponentPlayer,
+                then: Box::new(Effect::PlayerExilesPermanents {
+                    who: PlayerRef::Target(0),
+                    count: Value::ONE,
+                    filter: kinds.clone().and(R::HasGreatestManaValueAmongControlled(arc(kinds))),
+                }),
+            };
         }),
         ("Enlisted Wurm", |d| d.triggered_abilities[0] = cascade(6)),
         ("Faerie Miscreant", |d| {
@@ -406,12 +471,31 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 steps[1] = Effect::Proliferate;
             }
         }),
+        ("Groundswell", |d| {
+            // Landfall counts a land put there, too.
+            if let Effect::If { cond, .. } = &mut d.effect {
+                *cond = Predicate::ValueAtLeast(Value::LandsEnteredThisTurn(PlayerRef::You), Value::ONE);
+            }
+        }),
         ("Hellrider", |d| d.triggered_abilities[0].effect = one_damage(Selector::AttackedByTriggerSource)),
         ("Hero of Oxid Ridge", |d| {
             d.triggered_abilities[0].effect =
                 Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::PowerAtMost(1)), live: true }
         }),
         ("Hinterland Hermit", |d| back_is(d, Color::Red)),
+        ("Homesickness", |d| {
+            if let Effect::OptionalTargets { body, .. } = &mut d.effect
+                && let Effect::Seq(steps) = &mut **body
+            {
+                for step in steps {
+                    if let Effect::Tap { what } | Effect::AddCounter { what, .. } = step
+                        && let Selector::TargetFiltered { slot: 2, filter } = what
+                    {
+                        *filter = R::Creature.and(R::OtherThanTargetSlot(1));
+                    }
+                }
+            }
+        }),
         ("Ichorid", |d| {
             d.triggered_abilities.push(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
@@ -446,10 +530,64 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         }),
         ("Lambholt Elder", |d| back_is(d, Color::Green)),
         ("Lay Down Arms", removal_first),
+        ("Lead the Stampede", |d| {
+            d.effect = Effect::LookPickToHand(Box::new(LookPick {
+                who: PlayerRef::You,
+                count: Value::Const(5),
+                pick_filter: Some(R::Creature),
+                take: Some(Value::Const(5)),
+                optional: true,
+                ..Default::default()
+            }));
+        }),
         ("Leyline of the Guildpact", |d| grant(d, 1, each(yours(R::Nonland)))),
+        ("Liliana, the Last Hope", |d| {
+            if let Effect::Seq(steps) = &mut d.loyalty_abilities[1].effect
+                && let Effect::MayDo { body, .. } = &mut steps[1]
+            {
+                **body = choose_one_then(
+                    Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Creature },
+                    PlayerRef::You,
+                    Effect::Move { what: chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+                );
+            }
+        }),
+        ("Loran of the Third Path", |d| {
+            if let Effect::Seq(steps) = &mut d.activated_abilities[0].effect
+                && let Effect::Draw { who, .. } = &mut steps[1]
+            {
+                *who = tgt(R::OpponentPlayer);
+            }
+        }),
+        ("Lord of the Undead", |d| {
+            if let Effect::Move { what, .. } = &mut d.activated_abilities[0].effect {
+                *what = tgt(kind(CreatureType::Zombie).from_your_graveyard());
+            }
+        }),
+        ("Lorehold, the Historian", |d| {
+            d.triggered_abilities[0].event = EventSpec::new(EventKind::FirstCardDrawnThisTurn, EventScope::YourControl).with_filter(
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+                },
+            );
+        }),
         ("Lunarch Veteran", |d| back_is(d, Color::White)),
         ("Mad Ratter", on_second_draw),
+        ("Make Disappear", |d| {
+            if let Effect::CounterUnlessPaid { mana_cost, .. } = &mut d.effect {
+                *mana_cost = cost(&[generic(2)]);
+            }
+        }),
         ("Malevolent Rumble", may_look),
+        ("Mask of Memory", equipment_trigger),
+        ("Master of Cruelties", |d| {
+            if let Effect::Seq(steps) = &mut d.triggered_abilities[0].effect
+                && let Effect::GrantKeyword { duration, .. } = &mut steps[1]
+            {
+                *duration = Duration::EndOfCombat;
+            }
+        }),
         ("Mausoleum Turnkey", |d| {
             // "Of an opponent's choice".
             d.triggered_abilities[0].effect =
@@ -496,6 +634,21 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             };
         }),
         ("Null Rod", no_artifact_abilities),
+        ("Oblivion Stone", |d| {
+            if let Effect::AddCounter { what, .. } = &mut d.activated_abilities[0].effect {
+                *what = tgt(R::Permanent);
+            }
+        }),
+        ("Ocelot Pride", |d| {
+            // The Cat is a creature.
+            if let Effect::Seq(steps) = &mut d.triggered_abilities[0].effect
+                && let Effect::If { then, .. } = &mut steps[1]
+                && let Effect::Seq(steps) = &mut **then
+                && let Effect::CreateToken { definition, .. } = &mut steps[0]
+            {
+                std::sync::Arc::make_mut(definition).card_types = vec![CardType::Creature];
+            }
+        }),
         ("Oust", |d| {
             if let Effect::Seq(steps) = &mut d.effect
                 && let Effect::GainLife { who, .. } = &mut steps[0]
@@ -589,8 +742,16 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 amount: Value::PowerOf(arc(Selector::Target(0))),
             }
         }),
+        ("Ranger of Eos", |d| one_search(&mut d.triggered_abilities[0].effect)),
         ("Rapid Hybridization", removal_first),
         ("Reality Shift", removal_first),
+        ("Reckless Spite", |d| {
+            if let Effect::Seq(steps) = &mut d.effect
+                && let Effect::Destroy { what: Selector::TargetFiltered { filter, .. } } = &mut steps[1]
+            {
+                *filter = filter.clone().and(R::OtherThanTargetSlot(0));
+            }
+        }),
         ("Reckless Waif", |d| back_is(d, Color::Red)),
         ("Remand", |d| {
             d.effect = Effect::Seq(vec![
@@ -633,6 +794,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 }
             }
         }),
+        ("Rogue's Gloves", equipment_trigger),
         ("Rootwater Hunter", |d| d.activated_abilities[0].effect = one_damage(target_any())),
         ("Sab-Sunen, Luxa Embodied", |d| {
             if let Effect::Seq(steps) = &mut d.triggered_abilities[0].effect
@@ -646,6 +808,18 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
                 one_damage(Selector::Player(PlayerRef::EachOpponent)),
             ])
+        }),
+        ("Scapeshift", |d| {
+            // Every land goes, then one search.
+            d.effect = Effect::Seq(vec![
+                Effect::SacrificeAnyNumber { who: PlayerRef::You, filter: R::Land, per_each: Box::new(Effect::Noop) },
+                Effect::SearchUpToN {
+                    who: PlayerRef::You,
+                    filter: R::Land,
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                    count: Value::SacrificedCount,
+                },
+            ]);
         }),
         ("Scorch Spitter", |d| d.triggered_abilities[0].effect = one_damage(Selector::AttackedBySource)),
         ("Scrapheap Scrounger", |d| {
@@ -681,6 +855,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 effect: StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters,
             });
         }),
+        ("Springbloom Druid", |d| {
+            if let Effect::MaySacrifice { then, .. } = &mut d.triggered_abilities[0].effect {
+                one_search(then);
+            }
+        }),
         ("Stony Silence", no_artifact_abilities),
         ("Stubborn Denial", |d| {
             if let Effect::If { then, .. } = &mut d.effect {
@@ -694,6 +873,10 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             {
                 *live = true;
             }
+        }),
+        ("Tasigur, the Golden Fang", |d| {
+            let pip = || crate::mana::hybrid(Color::Green, Color::Blue);
+            d.activated_abilities[0].mana_cost = cost(&[generic(2), pip(), pip()]);
         }),
         ("Teferi, Time Raveler", |d| {
             // "Up to one target artifact, creature, or enchantment", yours too.
@@ -720,6 +903,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 ..Default::default()
             }))
         }),
+        ("Tooth and Nail", |d| {
+            if let Effect::ChooseMode(modes) = &mut d.effect {
+                one_search(&mut modes[0]);
+            }
+        }),
         ("Tormented Pariah", |d| back_is(d, Color::Red)),
         ("Triumph of Gerrard", |d| {
             // "Target creature you control with the greatest power."
@@ -745,6 +933,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Urza, Chief Artificer", own_affinity),
+        ("Valiant Rescuer", |d| {
+            let event = &mut d.triggered_abilities[0].event;
+            event.once_per_turn = false;
+            event.filter = Some(Predicate::ValueEquals(Value::CardsCycledThisTurn(PlayerRef::You), Value::ONE));
+        }),
         ("Vapor Snag", removal_first),
         ("Vengevine", |d| {
             let third = Predicate::CreaturesCastThisTurnAtLeast { who: PlayerRef::You, at_least: Value::Const(3) };
@@ -773,6 +966,17 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             if let Effect::AddCounter { amount, .. } = &mut d.saga_chapters[2].1 {
                 *amount = Value::Sum(vec![Value::ONE, amount.clone()]);
             }
+        }),
+        ("Yavimaya Elder", |d| {
+            d.triggered_abilities[0].effect = Effect::MayDo {
+                description: "Search for up to two basic lands?".into(),
+                body: Box::new(Effect::SearchUpToN {
+                    who: PlayerRef::You,
+                    filter: R::IsBasicLand,
+                    to: ZoneDest::Hand(PlayerRef::You),
+                    count: Value::Const(2),
+                }),
+            };
         }),
     ]
 }

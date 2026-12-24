@@ -101,7 +101,7 @@ pub fn workshop_assistant() -> CardDefinition {
 /// target spell.
 pub fn wizards_retort() -> CardDefinition {
     CardDefinition {
-        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard), 1)],
+        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard).and(R::ControlledByYou), 1)],
         ..spell(
             "Wizard's Retort",
             cost(&[generic(1), u(), u()]),
@@ -683,7 +683,10 @@ pub fn tatsunari_toad_rider() -> CardDefinition {
     let elusive = || Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: enchantment_cast().with_filter(no_keimi.clone()),
+            event: enchantment_cast().with_filter(Predicate::All(vec![
+                Predicate::CastSpellMatches(R::HasCardType(CardType::Enchantment)),
+                no_keimi.clone(),
+            ])),
             effect: Effect::If { cond: no_keimi, then: Box::new(make(1, keimi)), else_: Box::new(Effect::Noop) },
         }],
         activated_abilities: vec![ActivatedAbility {

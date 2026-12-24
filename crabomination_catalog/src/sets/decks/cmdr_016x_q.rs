@@ -189,7 +189,7 @@ pub fn general_jarkeld() -> CardDefinition {
             condition: Some(crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareBlockers)),
             effect: Effect::SwitchBlockers {
                 first: Selector::TargetFiltered { slot: 0, filter: blocked_attacker() },
-                second: Selector::TargetFiltered { slot: 1, filter: blocked_attacker() },
+                second: Selector::TargetFiltered { slot: 1, filter: blocked_attacker().and(R::OtherThanTargetSlot(0)) },
             },
             ..Default::default()
         }],

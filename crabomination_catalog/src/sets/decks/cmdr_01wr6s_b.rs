@@ -120,7 +120,7 @@ pub fn collectors_case() -> CardDefinition {
 /// Fulgent Distraction — {2}{W} instant. Choose two target creatures; tap
 /// them, then unattach all Equipment from them.
 pub fn fulgent_distraction() -> CardDefinition {
-    let slot = |n: u8| Selector::TargetFiltered { slot: n, filter: R::Creature };
+    let slot = |n: u8| Selector::TargetFiltered { slot: n, filter: R::Creature.unlike_slots(0..n) };
     let equipment_on = |n: u8| {
         Selector::EachPermanent(R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToTargetSlot(n)))
     };

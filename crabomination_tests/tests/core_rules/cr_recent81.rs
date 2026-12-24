@@ -6,7 +6,7 @@
 //!   and a re-locked door goes inert.
 //! - CR 613.4 — a layer-7a CDA sees the layer-4 land types granted this turn.
 
-use crabomination::card::{CounterType, LandType};
+use crabomination::card::LandType;
 use crabomination::catalog;
 use crabomination::game::types::{Attack, AttackTarget, GameAction, TurnStep};
 use crabomination::game::*;
@@ -135,7 +135,9 @@ fn cr_613_4_cda_reads_granted_land_types() {
     let eluge = g.add_card_to_battlefield(0, catalog::eluge_the_shoreless_sea());
     assert_eq!(g.computed_permanent(eluge).unwrap().power, 1, "one printed Island");
     let waste = g.add_card_to_battlefield(0, catalog::wastes());
-    g.battlefield_find_mut(waste).unwrap().add_counters(CounterType::Flood, 1);
+    let flood = catalog::eluge_the_shoreless_sea().triggered_abilities[0].effect.clone();
+    let ctx = crabomination::game::effects::EffectContext::for_ability(eluge, 0, Some(Target::Permanent(waste)));
+    g.resolve_effect(&flood, &ctx).unwrap();
     assert!(
         g.computed_permanent(waste).unwrap().subtypes().land_types.contains(&LandType::Island),
         "layer 4 granted the type"

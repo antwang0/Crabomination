@@ -407,7 +407,8 @@ pub fn enchantment_alteration() -> CardDefinition {
         effect: Effect::ReattachTargetAura {
             aura: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
+                filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
+                    .and(R::AttachedToMatching(std::sync::Arc::new(R::Creature.or(R::Land)))),
             },
             to: Selector::TargetFiltered { slot: 1, filter: R::Creature.or(R::Land) },
         },
@@ -640,10 +641,14 @@ pub fn johan() -> CardDefinition {
                         keyword: Keyword::CantAttack,
                         duration: Duration::EndOfCombat,
                     },
-                    Effect::GrantKeyword {
-                        what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                        keyword: Keyword::Vigilance,
-                        duration: Duration::EndOfCombat,
+                    Effect::If {
+                        cond: Predicate::EntityMatches { what: Selector::This, filter: R::Untapped },
+                        then: Box::new(Effect::GrantKeyword {
+                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                            keyword: Keyword::Vigilance,
+                            duration: Duration::EndOfCombat,
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
             },

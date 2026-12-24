@@ -134,7 +134,7 @@ pub fn coordinated_clobbering() -> CardDefinition {
                 Effect::Tap {
                     what: Selector::TargetFiltered {
                         slot: 2,
-                        filter: mine,
+                        filter: mine.and(R::OtherThanTargetSlot(0)),
                     },
                 },
                 Effect::DealDamageEqualToPower {

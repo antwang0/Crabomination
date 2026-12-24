@@ -40,17 +40,11 @@ pub fn jeong_jeong_the_deserter() -> CardDefinition {
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 },
-                Effect::OnYourNextSpellCastThisTurn {
-                    body: Box::new(Effect::If {
-                        cond: Predicate::EntityMatches {
-                            what: Selector::TriggerSource,
-                            filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
-                        },
-                        then: Box::new(Effect::CopySpellMayChooseTargets {
-                            what: Selector::TriggerSource,
-                            count: Value::ONE,
-                        }),
-                        else_: Box::new(Effect::Noop),
+                Effect::OnYourNextSpellMatchingThisTurn {
+                    filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
+                    body: Box::new(Effect::CopySpellMayChooseTargets {
+                        what: Selector::TriggerSource,
+                        count: Value::ONE,
                     }),
                 },
             ]),

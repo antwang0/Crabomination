@@ -202,11 +202,12 @@ pub fn cleansing_meditation() -> CardDefinition {
     sorcery(
         "Cleansing Meditation",
         cost(&[generic(1), w(), w()]),
-        Effect::Seq(vec![
-            Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) },
-            Effect::If {
-                cond: threshold(),
-                then: Box::new(Effect::Move {
+        // Threshold is read before anything is destroyed.
+        Effect::If {
+            cond: threshold(),
+            then: Box::new(Effect::Seq(vec![
+                Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) },
+                Effect::Move {
                     // "all cards in YOUR graveyard destroyed this way"
                     what: Selector::DestroyedThisResolution {
                         filter: R::Enchantment.and(R::OwnedByYou),
@@ -215,10 +216,10 @@ pub fn cleansing_meditation() -> CardDefinition {
                         controller: PlayerRef::OwnerOfMoved,
                         tapped: false,
                     },
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        ]),
+                },
+            ])),
+            else_: Box::new(Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) }),
+        },
     )
 }
 

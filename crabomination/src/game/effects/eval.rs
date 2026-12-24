@@ -2605,6 +2605,7 @@ impl GameState {
                 .map(|&p| self.players[p].combat_damage_taken_this_turn as i32)
                 .max()
                 .unwrap_or(0),
+            Value::AsTriggered(v) => self.evaluate_value(v, ctx),
             Value::DamageDealtToSourceThisTurn => ctx
                 .source
                 .and_then(|id| {
@@ -4908,6 +4909,10 @@ impl GameState {
                         crate::effect::FirstBatchKind::TokensCreated => pl.token_batches_this_turn == 1,
                         crate::effect::FirstBatchKind::Surveiled => pl.surveil_batches_this_turn == 1,
                         crate::effect::FirstBatchKind::LifeLost => pl.life_loss_batches_this_turn == 1,
+                        crate::effect::FirstBatchKind::LandsToGraveyard => pl.first_batches_this_turn[0] == 1,
+                        crate::effect::FirstBatchKind::NonlandDiscarded => pl.first_batches_this_turn[1] == 1,
+                        // A cast trigger's filter is read before its event is tallied.
+                        crate::effect::FirstBatchKind::TreasureSpellCast => pl.first_batches_this_turn[2] == 0,
                     }
                 })
                 .unwrap_or(false),
@@ -9862,6 +9867,14 @@ impl GameState {
         self.evaluate_requirement_on_card_walk(req, &scratch, controller)
     }
 
+    /// CR 603.10a — an Equipment rode `card`, which has left the battlefield,
+    /// as it left (Stone Haven Outfitter).
+    fn left_equipped(&self, card: &CardInstance) -> bool {
+        self.auras_at_death.get(&card.id).is_some_and(|riders| {
+            riders.iter().any(|(a, _)| self.find_card_anywhere(*a).is_some_and(|o| o.definition.is_equipment()))
+        })
+    }
+
     /// CR 700.9 + 603.10a — was `card`, which has left the battlefield,
     /// modified by what rode it as it left (`auras_at_death`): an Equipment,
     /// or an Aura its controller controlled. Counters are the caller's half.
@@ -10731,7 +10744,7 @@ impl GameState {
             R::IsCommander => self.is_commander_instance(card),
             // CR 301.5 — same reasoning for "equipped" (Rakdos Riteknife's
             // tap-an-equipped-creature cost).
-            R::IsEquipped => self.attached_equipment_count(card.id) > 0,
+            R::IsEquipped => self.attached_equipment_count(card.id) > 0 || self.left_equipped(card),
             R::EquippedByMatching(filter) => self.equipped_by_matching(card.id, filter, controller),
             R::AttachedByMatching(filter) => self.attached_by_matching(card.id, filter, controller),
             R::AttachedToMatching(filter) => self.attached_to_matching(card, filter, controller),

@@ -84,7 +84,7 @@ pub fn preyseizer_dragon() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         as_enters_effect: Some(crate::effect::shortcut::devour(2)),
         triggered_abilities: vec![on_attack(Effect::DealDamage {
-            to: target_filtered(R::Any),
+            to: target_filtered(R::any_target()),
             amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
         })],
         ..creature("Preyseizer Dragon", cost(&[generic(4), r(), r()]), vec![CreatureType::Dragon], 4, 4)

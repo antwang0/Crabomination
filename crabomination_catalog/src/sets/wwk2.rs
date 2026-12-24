@@ -256,7 +256,11 @@ pub fn stone_idol_trap() -> crate::card::CardDefinition {
                     ..Default::default()
                 }),
             },
-            Effect::ExileLastCreatedTokensAtNextEndStep,
+            Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::YourNextEndStep,
+                capture: Selector::LastCreatedToken,
+                body: Box::new(Effect::Exile { what: Selector::Target(0) }),
+            },
         ]),
         ..Default::default()
     }

@@ -117,7 +117,7 @@ pub fn capricious_efreet() -> CardDefinition {
                             std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: yours }),
                             std::sync::Arc::new(Selector::Both(
                                 std::sync::Arc::new(Selector::TargetFiltered { slot: 1, filter: theirs() }),
-                                std::sync::Arc::new(Selector::TargetFiltered { slot: 2, filter: theirs() }),
+                                std::sync::Arc::new(Selector::TargetFiltered { slot: 2, filter: theirs().and(R::OtherThanTargetSlot(1)) }),
                             )),
                         )),
                         count: std::sync::Arc::new(Value::ONE),

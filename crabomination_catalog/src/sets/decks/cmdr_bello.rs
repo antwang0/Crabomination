@@ -9,7 +9,7 @@ use crate::card::{
     TokenDefinition, TriggeredAbility, Value, Zone,
 };
 use crate::effect::shortcut::{choose_one_then, chosen_one, etb, mint_treasures, target_filtered};
-use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, ZoneDest};
+use crate::effect::{Duration, Effect, FirstBatchKind, ManaPayload, PlayerRef, Predicate, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, cost, g, generic, r};
 use std::sync::Arc;
@@ -443,8 +443,10 @@ pub fn rain_of_riches() -> CardDefinition {
             etb(mint_treasures(2)),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(cast_with_treasure())
-                    .once_per_turn(),
+                    .with_filter(Predicate::All(vec![
+                        cast_with_treasure(),
+                        Predicate::FirstBatchThisTurn { who: PlayerRef::You, kind: FirstBatchKind::TreasureSpellCast },
+                    ])),
                 effect: cascade_for_trigger_source(),
             },
         ],

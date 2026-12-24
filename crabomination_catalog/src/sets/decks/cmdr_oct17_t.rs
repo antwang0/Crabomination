@@ -333,7 +333,7 @@ pub fn velvetwing_butterflies() -> CardDefinition {
                 min: 1,
                 body: Box::new(Effect::Seq(vec![
                     Effect::Tap { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
+                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
                 ])),
             },
         })),

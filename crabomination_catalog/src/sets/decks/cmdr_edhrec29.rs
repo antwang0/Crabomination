@@ -243,14 +243,17 @@ pub fn heiko_yamazaki_the_general() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![attacks_alone(
             R::HasCreatureType(CreatureType::Samurai).or(R::HasCreatureType(CreatureType::Warrior)),
-            Effect::GrantMayPlay {
-                what: target_filtered(R::Artifact.from_your_graveyard()),
-                duration: MayPlayDuration::EndOfThisTurn,
-                to_owner: false,
-                exile_after: false,
-                pay_own_cost: true,
-                any_color: false,
-            },
+            Effect::Seq(vec![
+                Effect::GrantMayPlay {
+                    what: target_filtered(R::Artifact.from_your_graveyard()),
+                    duration: MayPlayDuration::EndOfThisTurn,
+                    to_owner: false,
+                    exile_after: false,
+                    pay_own_cost: true,
+                    any_color: false,
+                },
+                Effect::RestrictMayPlayToCasting { what: Selector::Target(0) },
+            ]),
         )],
         ..legend("Heiko Yamazaki, the General", cost(&[generic(3), r()]), vec![CreatureType::Human, CreatureType::Samurai], 3, 3)
     }

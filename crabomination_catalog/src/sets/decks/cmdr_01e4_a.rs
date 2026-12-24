@@ -6229,7 +6229,7 @@ pub fn expose_evil() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Seq(vec![
                     Effect::Tap { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
+                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
                 ])),
             },
             crate::effect::shortcut::investigate(1),
@@ -8995,9 +8995,12 @@ pub fn thriving_ibex() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::AddEnergy(Value::Const(2))),
-            on_attack(Effect::PayEnergyValue {
-                amount: Value::Const(2),
-                then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+            on_attack(Effect::MayDo {
+                description: "Pay {E}{E} for a +1/+1 counter?".into(),
+                body: Box::new(Effect::PayEnergy {
+                    amount: 2,
+                    then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                }),
             }),
         ],
         ..creature("Thriving Ibex", cost(&[generic(3), w()]), vec![CreatureType::Goat], 2, 4)

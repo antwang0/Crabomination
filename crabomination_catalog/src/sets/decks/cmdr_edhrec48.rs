@@ -211,7 +211,7 @@ pub fn axis_of_mortality() -> CardDefinition {
             description: "Have two target players exchange life totals?".into(),
             body: Box::new(Effect::ExchangeLifeTotals {
                 a: Selector::TargetFiltered { slot: 0, filter: R::Player },
-                b: Selector::TargetFiltered { slot: 1, filter: R::Player },
+                b: Selector::TargetFiltered { slot: 1, filter: R::Player.and(R::OtherThanTargetSlot(0)) },
             }),
         })],
         ..Default::default()

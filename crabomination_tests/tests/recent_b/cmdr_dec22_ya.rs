@@ -397,8 +397,8 @@ fn undercity_necrolisk_wants_another_body() {
 #[test]
 fn cr_602_1a_a_sacrifice_cost_may_take_its_own_source() {
     for (def, target) in [
-        (catalog::tymaret_the_murder_king(), Some(Target::Player(1))),
-        (catalog::toxrill_the_corrosive(), None),
+        // Not Tymaret, the Murder King: his is "Sacrifice another creature".
+        (catalog::toxrill_the_corrosive(), None::<Target>),
         (catalog::phyrexian_ghoul(), None),
         (catalog::atogatog(), None),
     ] {

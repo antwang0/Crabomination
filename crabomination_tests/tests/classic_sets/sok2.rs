@@ -211,21 +211,17 @@ fn oppressive_will_taxes_by_your_hand() {
     assert!(g.players[1].graveyard.iter().any(|c| c.id == bears), "countered — no mana to pay 4");
 }
 
-/// Rending Vines only kills what your hand can pay for.
+/// Rending Vines asks its hand-size question as it resolves: a big target is legal, survives, and the card is drawn.
 #[test]
 fn rending_vines_is_gated_on_your_hand_size() {
     let mut g = two_player_game();
     let big = g.add_card_to_battlefield(1, catalog::wurmcoil_engine()); // MV 6
     let vines = g.add_card_to_hand(0, catalog::rending_vines());
+    g.add_card_to_library(0, catalog::island());
     g.players[0].mana_pool.add(Color::Green, 3);
-    let err = g.perform_action(GameAction::CastSpell {
-        card_id: vines,
-        target: Some(Target::Permanent(big)),
-        additional_targets: vec![],
-        mode: None,
-        x_value: None,
-    });
-    assert!(err.is_err(), "MV 6 is out of reach on a one-card hand");
+    cast(&mut g, vines, Some(Target::Permanent(big)));
+    assert!(g.battlefield_find(big).is_some());
+    assert_eq!(g.players[0].hand.len(), 1);
 }
 
 /// Thoughts of Ruin costs each player a land per card in your hand.

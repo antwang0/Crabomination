@@ -343,6 +343,9 @@ pub(crate) fn block_partners(kws: &[Keyword]) -> usize {
     kws.iter().map(|k| if let Keyword::CantBlockUnlessOthersBlock(n) = k { *n as usize } else { 0 }).max().unwrap_or(0)
 }
 
+/// `(listener, effect, controller, filter, batch index)` of a "whenever combat damage is dealt to you".
+type DealtCombatDamageListener = (CardId, Effect, usize, Option<crate::effect::Predicate>, Option<usize>);
+
 impl GameState {
     /// "Prevent all combat damage … this combat" ends with it (CR 511.3).
     pub(crate) fn end_this_combat_prevention(&mut self) {
@@ -5934,6 +5937,9 @@ impl GameState {
             &[EventKind::DealsCombatDamageToPlayer, EventKind::DealsCombatDamage, EventKind::DealsDamage]
         };
         self.fire_combat_damage_triggers(source, kinds, Target::Permanent(damaged), amount, &granted, true);
+        if is_pw {
+            self.fire_planeswalker_dealt_combat_damage(damaged, source, amount);
+        }
     }
 
     /// Ironscale: if `recipient` has the static and `dealt > 0`, add one
@@ -6907,6 +6913,7 @@ impl GameState {
                         &granted,
                         true,
                     );
+                    self.fire_planeswalker_dealt_combat_damage(pw_id, atk.id, amount);
                 }
                 let mut spill_dealt = 0;
                 if let Some(p) = spill_to
@@ -7794,8 +7801,7 @@ impl GameState {
         // and "one or more" batch slot are honoured as the dispatcher would
         // (Norn's Decree: one poison for a whole swing, opponents' creatures
         // only).
-        type Listener = (CardId, Effect, usize, Option<crate::effect::Predicate>, Option<usize>);
-        let mut listeners: Vec<Listener> = Vec::new();
+        let mut listeners: Vec<DealtCombatDamageListener> = Vec::new();
         let listens = |ta: &crate::card::TriggeredAbility| {
             ta.event.kind == EventKind::ControllerDealtCombatDamage
                 && ta.event.scope == crate::effect::EventScope::SelfSource
@@ -7827,21 +7833,7 @@ impl GameState {
         // "Whenever combat damage is dealt to you …, if this card is in your
         // graveyard" (Vengeful Pharaoh): the damaged player's graveyard
         // listens too, behind its own trigger lane (PERF `(-210)`'s word).
-        if self.players[damaged_player].graveyard.has_graveyard_trigger() {
-            for c in &self.players[damaged_player].graveyard {
-                for (i, ta) in c.definition.triggered_abilities.iter().enumerate() {
-                    if ta.event.kind == EventKind::ControllerDealtCombatDamage && ta.event.scope.from_graveyard() {
-                        listeners.push((
-                            c.id,
-                            ta.effect.clone(),
-                            damaged_player,
-                            ta.event.filter.clone(),
-                            ta.event.once_per_batch.then_some(i),
-                        ));
-                    }
-                }
-            }
-        }
+        self.graveyard_dealt_combat_damage_listeners(damaged_player, &mut listeners);
         // A this-turn emblem's "whenever a creature deals combat damage to
         // you" (Right of Vengeance) listens for the damaged player too.
         for em in &self.players[damaged_player].emblems {
@@ -7850,6 +7842,45 @@ impl GameState {
                 listeners.push((src, ta.effect.clone(), damaged_player, ta.event.filter.clone(), None));
             }
         }
+        self.fire_dealt_combat_damage_listeners(listeners, source, damaged_player, damage_amount);
+    }
+
+    /// The damaged player's graveyard half of "whenever combat damage is dealt to you".
+    fn graveyard_dealt_combat_damage_listeners(&self, damaged_player: usize, listeners: &mut Vec<DealtCombatDamageListener>) {
+        if !self.players[damaged_player].graveyard.has_graveyard_trigger() {
+            return;
+        }
+        for c in &self.players[damaged_player].graveyard {
+            for (i, ta) in c.definition.triggered_abilities.iter().enumerate() {
+                if ta.event.kind == EventKind::ControllerDealtCombatDamage && ta.event.scope.from_graveyard() {
+                    listeners.push((
+                        c.id,
+                        ta.effect.clone(),
+                        damaged_player,
+                        ta.event.filter.clone(),
+                        ta.event.once_per_batch.then_some(i),
+                    ));
+                }
+            }
+        }
+    }
+
+    /// "… or a planeswalker you control" (Vengeful Pharaoh, the one graveyard listener), one trigger with a hit on
+    /// the player in the same step.
+    fn fire_planeswalker_dealt_combat_damage(&mut self, planeswalker: CardId, source: CardId, amount: u32) {
+        let Some(seat) = self.battlefield_find(planeswalker).map(|c| c.controller) else { return };
+        let mut listeners = Vec::new();
+        self.graveyard_dealt_combat_damage_listeners(seat, &mut listeners);
+        self.fire_dealt_combat_damage_listeners(listeners, source, seat, amount);
+    }
+
+    fn fire_dealt_combat_damage_listeners(
+        &mut self,
+        listeners: Vec<DealtCombatDamageListener>,
+        source: CardId,
+        damaged_player: usize,
+        damage_amount: u32,
+    ) {
         for (listener, effect, controller, filter, batch) in listeners {
             let dealer = Some(crate::game::effects::EntityRef::Permanent(source));
             if let Some(f) = &filter {
@@ -8534,7 +8565,23 @@ impl GameState {
                             continue;
                         }
                         for t in &gy_card.definition.triggered_abilities {
-                            if t.event.kind == *kind && t.event.scope.from_graveyard() {
+                            // Read the filter before the card counts as fired: a later
+                            // dealer may be the one it asks for (Auntie's Snitch).
+                            let asked = |pred: &crate::effect::Predicate| {
+                                let mut ctx = crate::game::effects::EffectContext::for_trigger(
+                                    gy_card.id,
+                                    gy_card.owner,
+                                    Some(default_target.clone()),
+                                    0,
+                                );
+                                ctx.trigger_source = Some(crate::game::effects::EntityRef::Permanent(source));
+                                ctx.event_amount = damage_amount;
+                                self.evaluate_predicate(pred, &ctx)
+                            };
+                            if t.event.kind == *kind
+                                && t.event.scope.from_graveyard()
+                                && t.event.filter.as_ref().is_none_or(asked)
+                            {
                                 by_kind[i].push((
                                     gy_card.id,
                                     t.effect.clone(),

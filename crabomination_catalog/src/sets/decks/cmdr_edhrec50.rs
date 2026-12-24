@@ -82,7 +82,7 @@ pub fn fblthp_impossibly_lost() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
-                .once_per_batch()
+                .once_per_batch_across_players()
                 .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::Seq(vec![
                 Effect::Draw { who: Selector::You, amount: Value::Const(2) },

@@ -445,7 +445,7 @@ pub fn calix_guided_by_fate() -> CardDefinition {
         // damage to a player, you may create a token that's a copy of a
         // nonlegendary enchantment you control. Do this only once each turn."
         // `AnyPlayer` + a dealer filter is the "X or Y you control" shape
-        // (Cabal Slaver's idiom); the copy source is a targeted choice.
+        // (Cabal Slaver's idiom); the copy source is chosen as it resolves.
         crate::effect::shortcut::once_each_turn_on_take(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer)
                 .dealt_by(SelectionRequirement::ControlledByYou.and(
@@ -455,16 +455,19 @@ pub fn calix_guided_by_fate() -> CardDefinition {
                 .once_per_turn(),
             effect: Effect::MayDo {
                 description: "Create a token copy of a nonlegendary enchantment you control?".into(),
-                body: Box::new(Effect::CreateTokenCopyOf {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    source: target_filtered(
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(
                         SelectionRequirement::Enchantment
                             .and(SelectionRequirement::ControlledByYou)
                             .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasSupertype(
                                 Supertype::Legendary,
                             )))),
                     ),
+                    PlayerRef::You,
+                    Effect::CreateTokenCopyOf {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    source: crate::effect::shortcut::chosen_one(),
                     extra_creature_types: vec![],
                     extra_card_types: vec![],
                     override_pt: None,
@@ -476,7 +479,8 @@ pub fn calix_guided_by_fate() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
-                }),
+                    },
+                )),
             },
         })],
         ..Default::default()

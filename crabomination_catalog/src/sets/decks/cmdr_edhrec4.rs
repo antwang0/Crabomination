@@ -326,7 +326,7 @@ pub fn wrathful_red_dragon() -> CardDefinition {
             effect: Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
                 to: target_filtered(
-                    R::Creature.and(not_dragon()).or(R::Player).or(R::Planeswalker.and(not_dragon())),
+                    R::Creature.and(not_dragon()).or(R::Player).or(R::Planeswalker.and(not_dragon())).or(R::HasCardType(CardType::Battle)),
                 ),
                 amount: Value::TriggerEventAmount,
             },
@@ -2135,7 +2135,7 @@ pub fn friendly_rivalry() -> CardDefinition {
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::DealDamageFrom {
-                    source: Selector::TargetFiltered { slot: 2, filter: your_legend().and(R::NameDiffersFromOtherTargets) },
+                    source: Selector::TargetFiltered { slot: 2, filter: your_legend().and(R::OtherThanTargetSlot(0)) },
                     to: Selector::Target(1),
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(2))),
                 },
@@ -3197,7 +3197,7 @@ pub fn super_soldier_serum() -> CardDefinition {
             max_targets: 20,
             min_targets: 0,
             filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ControlledByYou),
-            effect: Box::new(Effect::Attach { what: Selector::Target(0), to: Selector::This }),
+            effect: Box::new(Effect::Attach { what: Selector::Target(0), to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) }),
         },
     };
     let mut blocks = attach();
@@ -3213,6 +3213,7 @@ pub fn super_soldier_serum() -> CardDefinition {
             effect: StaticEffect::AttachedHasSupertype(Supertype::Legendary),
         }],
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             power: 2,
             toughness: 2,
             keywords: vec![Keyword::FirstStrike, Keyword::Vigilance],
