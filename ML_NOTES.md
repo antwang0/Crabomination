@@ -12726,3 +12726,10 @@ is never cast in combat (59 of 61 casts in our own main phase): no picker casts 
 **Games that wouldn't load.** `GameState::search_batch` became a byte on 12-24 and every record and save made before it was refused, the
 corpora too; records from before October 18 were refused already (`copier_repeat`, then an `Option`). Both read their old shapes now, and
 `a_record_from_an_earlier_build_loads` holds a cut-down record of 12-22 against the next such change.
+
+**x76, priced at the recorded decisions (12-24).** `-vf16` (3,005 spots, 143 moves changed): +2.26 +- 1.57 points where it changes the
+move, +0.108 +- 0.076 a decision; creatures cast in the first main phase +4.4 +- 3.0 (40), passes and loyalty nothing. The judge is the
+scored bot and so is the check, so this flatters it. `+pf:team` on the client's pilot: 0 of 405 decisions with Charge the Sanctum in hand
+changed. On the scored bot, where it is reached (exploratory, 24 FRA decks, 2,400 pairs a seed): seeds 6723 / 6735 / 6741 won 20 / 0 / 7
+pairs and lost 35 / 0 / 15, 49.7 +- 0.3 and 49.8 +- 0.2. **The team boost after blocks stays off:** one combat reads better with it, but
+the card is worth more held, or in its counter mode. `TEAM_TRICK` is not to be adopted without a price on the card.
