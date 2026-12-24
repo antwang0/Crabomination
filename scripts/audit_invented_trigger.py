@@ -164,6 +164,7 @@ def slug(name):
 # factory. Each row is `(fn, label): reason`. A row here is NOT a pass for the
 # card's body — it says the *event* is the right device for that clause.
 ALLOW = {
+    ("sandcloud_harbinger", "LandPlayed"): "\"whenever a player plays a Desert\"",
     # CR 603.8 state triggers. "When you control no Islands, sacrifice this"
     # has no timing at all; the engine checks it at upkeep.
     # Documented approximations, each with its note in the factory.

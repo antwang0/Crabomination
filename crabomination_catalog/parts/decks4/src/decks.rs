@@ -1658,3 +1658,19 @@ pub use cmdr_dec23_j::*;
 #[path = "../../../src/sets/decks/cmdr_dec23_k.rs"]
 mod cmdr_dec23_k;
 pub use cmdr_dec23_k::*;
+#[path = "../../../src/sets/decks/alchemy_kit.rs"]
+mod alchemy_kit;
+#[path = "../../../src/sets/decks/alchemy_a.rs"]
+mod alchemy_a;
+pub use alchemy_a::*;
+#[path = "../../../src/sets/decks/alchemy_books.rs"]
+mod alchemy_books;
+#[path = "../../../src/sets/decks/alchemy_b.rs"]
+mod alchemy_b;
+pub use alchemy_b::*;
+#[path = "../../../src/sets/decks/alchemy_c.rs"]
+mod alchemy_c;
+pub use alchemy_c::*;
+#[path = "../../../src/sets/decks/alchemy_d.rs"]
+mod alchemy_d;
+pub use alchemy_d::*;

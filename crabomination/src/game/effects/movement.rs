@@ -3560,6 +3560,11 @@ impl GameState {
             let next = (**next).clone();
             return self.place_card_in_dest(card, default_player, &next, events);
         }
+        if let ZoneDest::Library { who, pos: LibraryPosition::WithinTop(n) } = dest {
+            let at = rand::RngExt::random_range(&mut self.rng.draw(), 0..(*n).max(1));
+            let next = ZoneDest::Library { who: who.clone(), pos: LibraryPosition::FromTop(at) };
+            return self.place_card_in_dest(card, default_player, &next, events);
+        }
         // Attached placement is `Effect::Move`'s (it needs the host and the
         // CR 303.4i check); a bare placement just enters.
         if let ZoneDest::BattlefieldAttached { .. } = dest {
@@ -3702,7 +3707,8 @@ impl GameState {
                 match pos {
                     // Unflattened only when no effect context reached it: no
                     // X, so the top.
-                    LibraryPosition::Top | LibraryPosition::BeneathTopX => {
+                    // `WithinTop` was rolled on the way in.
+                    LibraryPosition::Top | LibraryPosition::BeneathTopX | LibraryPosition::WithinTop(_) => {
                         self.players[p].library.insert(0, card)
                     }
                     LibraryPosition::Bottom => self.players[p].library.push(card),

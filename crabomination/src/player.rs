@@ -66,6 +66,10 @@ pub struct Emblem {
     /// creating card, a real emblem (CR 114) has none (`CardId(0)`).
     #[serde(default)]
     pub source: Option<crate::card::CardId>,
+    /// Arena's boons: `(id, uses left)` of one that goes away once it has
+    /// triggered that often (`Effect::GetBoon`).
+    #[serde(default)]
+    pub boon: Option<(u32, u32)>,
 }
 
 /// CR 702.50 — a resolved Epic spell, snapshotted for the per-upkeep copy.

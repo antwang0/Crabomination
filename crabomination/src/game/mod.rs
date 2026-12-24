@@ -2600,6 +2600,10 @@ pub struct ColdState {
     /// game without sticker cards never writes it.
     #[serde(default)]
     pub(crate) sticker_sheets: Vec<(usize, [u8; crate::sticker::SHEETS_PER_PLAYER])>,
+    /// The cards conjured this game (`Effect::Conjure`): real cards that were
+    /// in no starting deck.
+    #[serde(default)]
+    pub(crate) conjured_cards: Vec<CardId>,
     /// CR 123.6e — the unique vowels on the name sticker the most recent
     /// `Effect::PutSticker` put on something (0 when it put none), read
     /// by `Value::NameStickerUniqueVowels`. Here rather than on `GameState`
@@ -32888,6 +32892,19 @@ impl GameState {
             }));
             return Ok(events);
         }
+        // What it did to itself "perpetually" as it resolved.
+        let mut card = card;
+        if let Some(def) = self
+            .scratch
+            .resolving_spell_snapshot
+            .as_ref()
+            .filter(|s| s.card_id == card.id)
+            .map(|s| &s.definition)
+            .filter(|d| d.unmodified.is_some() && !std::sync::Arc::ptr_eq(d, &card.definition))
+            .cloned()
+        {
+            card.set_definition(def);
+        }
         // CR 702.50 — Epic: on resolution the caster snapshots the spell
         // (copied at each of their upkeeps) and can't cast spells for the
         // rest of the game. Copies don't carry the epic ability (702.50a).
@@ -34548,7 +34565,9 @@ fn event_amount(event: &GameEvent) -> u32 {
         GameEvent::DiscardedBatch { count, .. } => *count,
         GameEvent::ScryPerformed { bottomed, .. } => *bottomed as u32,
         GameEvent::CardsExiledFromHandOrBy { count, .. } => *count,
-        GameEvent::CardsPutIntoLibrary { count, .. } => *count,
+        GameEvent::CardsPutIntoLibrary { count, .. }
+        | GameEvent::Sought { count, .. }
+        | GameEvent::Conjured { count, .. } => *count,
         GameEvent::Clashed { won, .. } => u32::from(*won),
         GameEvent::CounterAdded { count, .. } | GameEvent::KeywordCounterAdded { count, .. } => *count,
         GameEvent::CounterRemoved { count, .. } => *count,
@@ -36864,6 +36883,7 @@ fn static_effect_to_effects(
             | StaticEffect::DiesToLibraryTopInstead { .. }
             | StaticEffect::DiesToOwnersHandInstead { .. }
             | StaticEffect::SelfDiesToHandLocked
+            | StaticEffect::SelfDiesShuffledIntoLibrary
             | StaticEffect::DiesToExileInstead { .. }
             | StaticEffect::SelfDiesToExileWithCounters { .. }
             // OpponentsCantCastChosenColor (Iona) — gated at the cast

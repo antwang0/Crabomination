@@ -500,6 +500,9 @@ pub enum Selector {
     TopOfLibraryUntilMvAtLeast { who: PlayerRef, threshold: Value },
     /// Bottom `count` cards of `who`'s library.
     BottomOfLibrary { who: PlayerRef, count: Value },
+    /// Every `filter` card you own, wherever it is: "cards you own named …",
+    /// permanents and spells included.
+    CardsYouOwn(SelectionRequirement),
     /// Every card in `who`'s zone matching `filter`.
     CardsInZone { who: PlayerRef, zone: Zone, filter: SelectionRequirement },
 
@@ -774,6 +777,8 @@ pub enum Value {
     /// Life `who` has gained this turn (CR 119.3; `Player.life_gained_this_turn`).
     /// Accomplished Alchemist.
     LifeGainedThisTurn(PlayerRef),
+    /// Arena's intensity of the source, a resolving spell included.
+    SourceIntensity,
     /// CR 700.2 — the dilemmas `who` faced this turn (mode choices for a spell
     /// or ability; `Player.dilemmas_faced_this_turn`). The Caretaker.
     DilemmasFacedThisTurn(PlayerRef),
@@ -2103,6 +2108,16 @@ pub enum Predicate {
     /// `GameState.current_turn_is_extra`. Medomai the Ageless's
     /// "can't attack during extra turns".
     IsExtraTurn,
+    /// `who` has cast a `filter` spell this turn, read off the card where it is
+    /// now (Current Curriculum's first Merfolk spell).
+    CastMatchingSpellThisTurn { who: PlayerRef, filter: SelectionRequirement },
+    /// Whether the boon `id` still has a use (`Effect::GetBoon`).
+    BoonReady(u32),
+    /// `Effect::MarkTriggeredOnce` was run for the source.
+    SourceTriggeredOnce,
+    /// CR 103.1 — `who` took the first turn of the game (Radiant Smite's "if
+    /// you weren't the starting player").
+    WasStartingPlayer { who: PlayerRef },
     /// CR 500.7 — the controller has begun an extra turn this game (H.M.S.
     /// Bounty's "haven't begun an extra turn this game", negated). Backed by
     /// `Player.extra_turns_begun`.
@@ -3050,6 +3065,8 @@ pub enum LibraryPosition {
     /// seventh). With fewer than N cards it goes on the bottom (CR 401.7).
     /// `FromTop(0)` is `Top`.
     FromTop(usize),
+    /// "Into the top N cards of [the] library at random".
+    WithinTop(usize),
     /// "Just beneath the top X cards" — `FromTop(X)` with the resolving
     /// spell's X (Unexpectedly Absent). Flattened to `FromTop` while the
     /// destination is resolved against the effect's context.
@@ -3787,12 +3804,106 @@ pub enum KeywordAct {
     /// spell or ability (`GameEvent::FacedDilemma`), only while a listener is
     /// out. Star Trek: Elim Garak, Obsidian Order Operative.
     FacedDilemma,
+    /// The actor conjured one or more cards at once; the amount is how many.
+    Conjured,
+    /// The actor sought one or more cards (Vexyr); the amount is how many.
+    Sought,
     /// CR 701.52a — the actor rolled to visit their Attractions; the result is
     /// the amount ("if you roll a 6" — "Lifetime" Pass Holder).
     RolledToVisit,
     /// "Whenever you clash" (CR 701.30): the actor took part in a clash, won or
     /// not, after it ends; the amount is 1 for the winner, else 0.
     Clashed,
+}
+
+/// What `Effect::Conjure` makes and where it goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conjure {
+    /// Owns what is conjured, and makes any choice in it.
+    pub who: PlayerRef,
+    pub what: Conjured,
+    /// How many times over.
+    pub count: Value,
+    pub to: ZoneDest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Conjured {
+    /// One of each of these cards.
+    Named(Vec<String>),
+    /// "Draft a card from [a] spellbook": three of these at random, one kept.
+    Draft(Vec<String>),
+    /// "A card of your choice from [a] spellbook".
+    ChosenFrom(Vec<String>),
+    /// "A random card from [a] spellbook".
+    RandomFrom(Vec<String>),
+    /// "A random [filter] card", out of everything the catalog has.
+    RandomMatching(SelectionRequirement),
+    /// "For each number between 1 and X, a random [filter] card with that mana
+    /// value" (Ornate Imitations).
+    RandomPerManaValueUpToX(SelectionRequirement),
+    /// "A duplicate of [it]", perpetual changes included.
+    DuplicateOf(Selector),
+}
+
+/// What `Effect::Perpetually` does to a card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Perpetual {
+    /// "gets +X/+Y".
+    pub pump: Option<(Value, Value)>,
+    /// "has base power and toughness X/Y".
+    pub base_pt: Option<(Value, Value)>,
+    /// "gains '[It] costs {X} less to cast'"; a negative amount costs more.
+    pub cost_less: Option<Value>,
+    /// "loses all abilities", before anything it gains.
+    pub loses_abilities: bool,
+    pub loses_double_team: bool,
+    /// "loses this ability": the last self-trigger on this event goes.
+    pub loses_trigger: Option<EventKind>,
+    /// "base power perpetually becomes X".
+    pub base_power: Option<Value>,
+    /// "gains 'You may pay [cost] rather than pay this spell's mana cost.'"
+    pub castable_for: Option<crate::mana::ManaCost>,
+    pub keywords: Vec<crate::card::Keyword>,
+    /// "becomes a [type] in addition to its other types".
+    pub creature_types: Vec<crate::card::CreatureType>,
+    pub card_types: Vec<crate::card::CardType>,
+    pub artifact_subtypes: Vec<crate::card::ArtifactSubtype>,
+    /// "becomes [color]", in place of its colors.
+    pub colors: Option<Vec<Color>>,
+    pub triggered: Vec<TriggeredAbility>,
+    pub activated: Vec<ActivatedAbility>,
+    pub statics: Vec<StaticAbility>,
+    /// "intensifies by N".
+    pub intensify: Option<Value>,
+}
+
+impl Perpetual {
+    /// Whether a player would want this done to a card of their own.
+    pub fn is_a_gift(&self) -> bool {
+        let up = |v: &Value| Effect::value_is_non_negative(v);
+        let shrinks = self.pump.as_ref().is_some_and(|(p, t)| !up(p) || !up(t));
+        !(shrinks
+            || self.loses_abilities
+            || self.base_power.is_some()
+            || self.cost_less.as_ref().is_some_and(|v| !up(v))
+            || self.keywords.iter().any(|k| !Effect::keyword_is_friendly(k))
+            || self.statics.iter().any(|s| {
+                matches!(s.effect, StaticEffect::PreventUntap { .. } | StaticEffect::KeepsDamageThroughCleanup)
+            }))
+    }
+
+    /// For a mode picker.
+    pub fn short_text(&self) -> String {
+        match (&self.pump, self.keywords.first(), &self.cost_less) {
+            (Some((Value::Const(p), Value::Const(t))), ..) => format!("perpetual {p:+}/{t:+}"),
+            (Some(_), ..) => "perpetual size change".into(),
+            (None, Some(k), _) => format!("perpetual {}", format!("{k:?}").to_lowercase()),
+            (None, None, Some(_)) => "perpetual cost change".into(),
+            _ => "perpetual change".into(),
+        }
+    }
 }
 
 /// What `Effect::PutSticker` puts, and where. The putter is the controller and
@@ -6816,6 +6927,34 @@ pub enum Effect {
     /// CR 701.52 — seek `count` `filter` cards: random picks from `who`'s
     /// library, no choice and no shuffle (Tarkir: Dragonstorm).
     Seek { who: PlayerRef, filter: SelectionRequirement, count: Value, to: ZoneDest },
+    /// Arena's "conjure": create cards that weren't in the game (real cards,
+    /// not tokens) and put them where told. They are `Selector::LastMoved`.
+    Conjure(Box<Conjure>),
+    /// Arena's "perpetually": change the cards named for the rest of the game,
+    /// whatever zone they go to.
+    Perpetually { what: Selector, change: Box<Perpetual> },
+    /// The owner of the first of `with` seeks `count` cards that share a card
+    /// type with it, or that don't (Diviner of Fates, Anguished Recollection).
+    SeekByCardType { with: Selector, count: Value, shares: bool },
+    /// "You get a one-time boon with '[trigger]'": an emblem that lasts for
+    /// `uses` of its triggers.
+    GetBoon { uses: u32, trigger: Box<TriggeredAbility> },
+    /// "[That creature] enters with an additional [keyword] counter on it", of
+    /// a spell on the stack.
+    SpellEntersWithKeywordCounter { what: Selector, keyword: crate::card::Keyword },
+    /// The boon `id` has triggered: one use of it goes.
+    SpendBoon { id: u32 },
+    /// "This ability triggers only once": the source's trigger has fired
+    /// (`Predicate::SourceTriggeredOnce`), until it changes zones.
+    MarkTriggeredOnce,
+    /// Those of `what` still in a hand are discarded, or exiled.
+    DiscardThese { what: Selector, exile: bool },
+    /// "Discard those cards at the beginning of [`kind`]" (Perilous Iteration):
+    /// `what` is read now. `exile`: exiled instead (Thoughtweft's Call).
+    DiscardTheseLater { what: Selector, kind: DelayedTriggerKind, exile: bool },
+    /// Arena's double team trigger: if this is a nontoken creature, conjure a
+    /// duplicate of it into your hand, then both perpetually lose double team.
+    DoubleTeam,
     /// Return `count` random `filter` cards from `who`'s graveyard to hand
     /// (Charmbreaker Devils); stops when out of matches.
     ReturnRandomFromGraveyard { who: PlayerRef, filter: SelectionRequirement, count: Value },

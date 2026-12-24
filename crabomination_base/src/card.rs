@@ -567,7 +567,7 @@ pub enum EnchantmentSubtype {
 /// Spell subtypes (for instants/sorceries).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpellSubtype {
-    Adventure, Lesson, Trap, Arcane,
+    Adventure, Lesson, Trap, Arcane, Chorus,
 }
 
 /// Battle subtypes (CR 310.4). Siege is the only printed one.
@@ -752,6 +752,7 @@ impl CounterType {
             CounterType::Paralyzation => "Paralyzation",
             CounterType::Reprieve => "Reprieve",
             CounterType::Sleight => "Sleight",
+            CounterType::Wreck => "Wreck",
             CounterType::Velocity => "Velocity",
             CounterType::Vitality => "Vitality",
             CounterType::Vortex => "Vortex",
@@ -1522,6 +1523,8 @@ pub enum CounterType {
     Wage,
     /// Chromatic Armor.
     Sleight,
+    /// Spectacle of Destruction.
+    Wreck,
 }
 
 /// Every zone a card can occupy.
@@ -6233,6 +6236,14 @@ pub struct CardDefinition {
     /// [`CardDefinition::copiable`].
     #[serde(skip)]
     pub unstickered: Option<(Arc<CardDefinition>, u8)>,
+    /// Set on a card an effect changed "perpetually": the definition the first
+    /// change went on over. The changes aren't copiable values either.
+    #[serde(default, with = "crate::def_wire::opt")]
+    pub unmodified: Option<Arc<CardDefinition>>,
+    /// Arena's intensity: the printed starting intensity, then what it has
+    /// intensified to ("intensify" is a perpetual change).
+    #[serde(default)]
+    pub intensity: u32,
     pub cost: ManaCost,
     pub supertypes: Vec<Supertype>,
     pub card_types: Vec<CardType>,
@@ -8767,7 +8778,8 @@ impl CardDefinition {
     /// CR 123.1 / 707.2 — this definition's copiable values: itself, or, on a
     /// stickered definition, the one under the stickers.
     pub fn copiable(self: &Arc<Self>) -> Arc<Self> {
-        Arc::clone(self.unstickered.as_ref().map_or(self, |(d, _)| d))
+        let base = self.unstickered.as_ref().map_or(self, |(d, _)| d);
+        Arc::clone(base.unmodified.as_ref().unwrap_or(base))
     }
 
     /// `Arc::new(self.clone())` in its own frame: a `CardDefinition` is
@@ -12753,7 +12765,7 @@ impl CardInstance {
         // CR 123.1 — a new object has no stickers: one built from a stickered
         // definition (a token copy of a stickered permanent) gets its
         // copiable values.
-        let definition = if definition.unstickered.is_some() {
+        let definition = if definition.unstickered.is_some() || definition.unmodified.is_some() {
             definition.copiable()
         } else {
             definition

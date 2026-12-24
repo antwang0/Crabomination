@@ -199,6 +199,9 @@ fn filter_can_match_land(f: &SelectionRequirement) -> bool {
     }
 }
 
+/// The `exhausted_abilities` slot of `Effect::MarkTriggeredOnce`, past any ability index.
+pub(crate) const TRIGGERED_ONCE: usize = usize::MAX;
+
 impl GameState {
     /// `R::StartedTurnUntapped` — on the battlefield since before this turn
     /// and untapped as it began (`CardInstance::tapped_at_turn_start`).
@@ -4476,6 +4479,7 @@ impl GameState {
                     .filter(|c| !c.is_token && c.definition.name == name)
                     .count() as i32
             }
+            Value::SourceIntensity => ctx.source.map_or(0, |s| self.intensity_of(s) as i32),
             Value::RememberedAmountOfSource => {
                 let Some(src) = ctx.source else { return 0 };
                 self.find_card_anywhere(src)
@@ -5198,6 +5202,22 @@ impl GameState {
                 ctx.source.is_some_and(|id| self.turn.battle_attackers_this_turn.contains(&id))
             }
             Predicate::IsExtraTurn => self.current_turn_is_extra,
+            Predicate::CastMatchingSpellThisTurn { who, filter } => {
+                self.resolve_players(who, ctx).into_iter().any(|p| {
+                    self.players[p].spell_ids_cast_this_turn.iter().any(|id| {
+                        self.find_card_anywhere(*id).is_some_and(|c| self.evaluate_requirement_on_card(filter, c, p))
+                    })
+                })
+            }
+            Predicate::BoonReady(id) => self
+                .players
+                .iter()
+                .any(|p| p.emblems.iter().any(|e| e.boon.is_some_and(|(b, n)| b == *id && n > 0))),
+            Predicate::SourceTriggeredOnce => ctx
+                .source
+                .and_then(|s| self.battlefield_find(s))
+                .is_some_and(|c| c.exhausted_abilities.contains(&TRIGGERED_ONCE)),
+            Predicate::WasStartingPlayer { who } => self.resolve_player(who, ctx) == Some(self.starting_player),
             Predicate::YouHaveBegunAnExtraTurnThisGame => {
                 self.players.get(ctx.controller).is_some_and(|p| p.extra_turns_begun > 0)
             }

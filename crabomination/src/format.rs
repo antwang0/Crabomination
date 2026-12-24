@@ -260,6 +260,8 @@ pub enum DeckError {
     SideboardNotAllowed { found: u32 },
     /// CR 407.3 — an ante-only card in a deck that isn't playing for ante.
     AnteCardOutsideAnteGame { card_name: &'static str },
+    /// One of Arena's own cards in a paper format.
+    DigitalOnlyCard { card_name: &'static str },
     /// Sovereign's Realm — "your starting deck can't have basic land cards".
     BasicLandsForbidden { card_name: &'static str },
 }
@@ -275,6 +277,9 @@ impl std::fmt::Display for DeckError {
             }
             DeckError::TooManyCopies { card_name, found, maximum } => {
                 write!(f, "{card_name}: {found} copies, maximum is {maximum}")
+            }
+            DeckError::DigitalOnlyCard { card_name } => {
+                write!(f, "{card_name} exists only on MTG Arena")
             }
             DeckError::BannedCard { card_name } => {
                 write!(f, "{card_name} is banned in this format")
@@ -385,6 +390,14 @@ pub fn validate_deck_refs(deck: &[&CardDefinition], format: Format) -> Result<()
                 found: *count,
                 maximum: *max,
             });
+        }
+    }
+
+    if !matches!(format, Format::Freeform | Format::Draft | Format::Sealed) {
+        for name in copy_counts.keys() {
+            if crate::catalog::sets::all_factories::is_digital_only(name) {
+                errors.push(DeckError::DigitalOnlyCard { card_name: name });
+            }
         }
     }
 

@@ -213,6 +213,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::BlockingCreatures
         | S::CreaturesBlockingTriggerSource
         | S::CreatorOfSource
+        | S::CardsYouOwn(_)
         | S::TokensCreatedBySource
         | S::CreaturesBlockedBySourceThisTurn
         | S::CreaturesThatSaddledSource
@@ -435,6 +436,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::NonartifactCreaturesDestroyedThisResolution
         | V::SameNamedInAllGraveyards
         | V::RememberedAmountOfSource
+        | V::SourceIntensity
         | V::NameStickerUniqueVowels
         | V::DistinctDungeonsCompleted => {}
         V::Sum(l0) => { p.list = l0.as_slice(); }
@@ -2535,6 +2537,24 @@ impl Effect {
             Effect::SearchPickedBy { who, picker, to, .. } => {
                 player_has_target(who) || player_has_target(picker) || zonedest_has_target(to)
             }
+            Effect::DoubleTeam | Effect::GetBoon { .. } | Effect::SpendBoon { .. } | Effect::MarkTriggeredOnce => false,
+            Effect::SpellEntersWithKeywordCounter { what, .. } => sel_has_target(what),
+            Effect::SeekByCardType { with, count, .. } => sel_has_target(with) || value_has_target(count),
+            Effect::DiscardThese { what, .. } | Effect::DiscardTheseLater { what, .. } => sel_has_target(what),
+            Effect::Conjure(c) => {
+                player_has_target(&c.who)
+                    || value_has_target(&c.count)
+                    || zonedest_has_target(&c.to)
+                    || matches!(&c.what, crate::effect::Conjured::DuplicateOf(s) if sel_has_target(s))
+            }
+            Effect::Perpetually { what, change } => {
+                sel_has_target(what)
+                    || [&change.pump, &change.base_pt]
+                        .into_iter()
+                        .flatten()
+                        .any(|(p, t)| value_has_target(p) || value_has_target(t))
+                    || [&change.cost_less, &change.intensify, &change.base_power].into_iter().flatten().any(value_has_target)
+            }
             Effect::Seek { who, to, count, .. } => {
                 player_has_target(who) || zonedest_has_target(to) || value_has_target(count)
             }
@@ -4088,6 +4108,11 @@ impl Effect {
             | Effect::Repeat { body, .. }
             | Effect::ForEach { body, .. } => body.primary_target_filter(),
             Effect::Endure { target, .. } => sel_filter(target),
+            Effect::Perpetually { what, .. } => sel_filter(what),
+            Effect::Conjure(c) => match &c.what {
+                crate::effect::Conjured::DuplicateOf(s) => sel_filter(s),
+                _ => implicit_player_if_bare_player_ref(&c.who),
+            },
             // Earthbend targets a land you control (CR 701.66a).
             Effect::Earthbend { .. } => Some(&EARTHBEND_TARGET),
             Effect::Airbend { what } => sel_filter(what),
@@ -4504,6 +4529,9 @@ impl Effect {
                 // (Tragic Slip, Last Gasp) want opponent targets.
                 Self::value_is_non_negative(power) && Self::value_is_non_negative(toughness)
             }
+            Effect::Perpetually { change, .. } => change.is_a_gift(),
+            // A duplicate leaves its original alone (Sinister Reflections).
+            Effect::Conjure(_) => true,
             // SetBasePT to 0/N (Square Up) is hostile when the base
             // power drops below the printed body — used as a removal-
             // adjacent effect to neutralize attackers. The bot prefers
@@ -5434,6 +5462,19 @@ impl Effect {
             Effect::KindleTheCarnage => {
                 "discard at random → deal its mana value to each creature, repeatable".into()
             }
+            Effect::Seek { count: Value::Const(1), .. } => "seek a card".into(),
+            Effect::Seek { .. } => "seek cards".into(),
+            Effect::Conjure(c) => {
+                use crate::effect::Conjured as C;
+                match &c.what {
+                    C::Named(names) => format!("conjure {}", names.join(" and ")),
+                    C::Draft(_) => "draft a card from a spellbook".into(),
+                    C::ChosenFrom(_) | C::RandomFrom(_) => "conjure a card from a spellbook".into(),
+                    C::RandomMatching(_) | C::RandomPerManaValueUpToX(_) => "conjure a random card".into(),
+                    C::DuplicateOf(_) => format!("conjure a duplicate of {}", self.target_phrase()),
+                }
+            }
+            Effect::Perpetually { change, .. } => change.short_text(),
             Effect::ChooseTwoColorsForSource => "choose two colors".into(),
             Effect::GainLifePerChosenColorOfCast => {
                 "gain 1 life per chosen color the cast spell is".into()
@@ -5743,7 +5784,7 @@ impl Effect {
         }
     }
 
-    fn value_is_non_negative(v: &Value) -> bool {
+    pub(crate) fn value_is_non_negative(v: &Value) -> bool {
         match v {
             Value::Const(n) => *n >= 0,
             // "-X/-X where X is …" (Grim Hireling's sacrificed Treasures): a
@@ -5760,7 +5801,7 @@ impl Effect {
         }
     }
 
-    fn keyword_is_friendly(kw: &Keyword) -> bool {
+    pub(crate) fn keyword_is_friendly(kw: &Keyword) -> bool {
         // Most keywords benefit the bearer, so a grant defaults to a friendly
         // pick. The exceptions are the "can't act" / restriction keywords —
         // a "target creature can't block" grant should hit an *opponent's*
@@ -6875,6 +6916,11 @@ impl Effect {
                 Effect::Incubate { who, .. } => pref_find(who, slot),
                 Effect::CreateTokenCopiesHasteSac { source, .. } => sel_find(source, slot),
                 Effect::Endure { target, .. } => sel_find(target, slot),
+                Effect::Perpetually { what, .. } => sel_find(what, slot),
+                Effect::Conjure(c) => match &c.what {
+                    crate::effect::Conjured::DuplicateOf(s) => sel_find(s, slot),
+                    _ => pref_find(&c.who, slot),
+                },
                 Effect::Airbend { what } => sel_find(what, slot),
                 Effect::LifeGainLockThisTurn { who }
                 | Effect::LifeLockThisTurn { who }

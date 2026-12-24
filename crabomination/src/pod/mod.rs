@@ -39525,6 +39525,7 @@ fn owned_card_counts(g: &GameState) -> Vec<Vec<crate::card::CardId>> {
         };
         for part in parts {
             if !part.is_token
+                && !g.is_conjured(part.id)
                 && let Some(slot) = n.get_mut(part.owner)
             {
                 slot.push(part.id);

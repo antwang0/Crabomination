@@ -2070,6 +2070,23 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
+## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-sixteenth, `01WRuXc4pN` routine) — Arena's own cards
+
+Pod seeds 33840-33859; tests `recent_b::alchemy_{a,b,c,d}`, `recent_b::cmdr_dec24_d`.
+
+- ✅ **372 digital-only cards and the verbs they print** (`effects/digital.rs`): `Effect::Conjure` (named, drafted from a spellbook, chosen, random out of the catalog, a duplicate), `Perpetually` (P/T, keywords, abilities, costs,
+  intensity; follows the card through every zone, a merge, a copy's return and a reload), `DoubleTeam`, `GetBoon` / `SpendBoon`, `SeekByCardType`, `KeywordAct::{Sought, Conjured}`, `Predicate::WasStartingPlayer`.
+- ✅ CR 707.2: a perpetual change isn't copiable (`CardDefinition::copiable` strips it); a duplicate has it.
+- ✅ CR 903.5a: a constructed or Commander deck with one is refused (`DeckError::DigitalOnlyCard`); draft, sealed and freeform take them. A random conjure draws from cards legal in decks.
+- ✅ **CR 603.2d — echo, cumulative upkeep and the other upkeep / end-step keywords trigger an additional time** (`keyword_ticks.rs` asked no doubler).
+- ✅ CR 614.1a: `StaticEffect::SelfDiesShuffledIntoLibrary` (Saiba Syphoner). The pod's card-conservation check counts conjured cards apart.
+- 💡 `scripts/digital_gaps.py` lists what is missing, by mechanic; `--book "<card>"` prints a spellbook.
+- **Dropped, not faked:** Head of the Class, Tomakul Phoenix, Cloudsculpt Armorer (counters of any kind removed), Kithkin Brinefarer (any card put into your hand from your library).
+
+### The Commander NEXT's line 3θ′ as `01WRuXc4pN` (two-hundred-sixteenth) found it (moved verbatim, 2026-12-24)
+
+3θ′. **Two-hundred-seventh (`01WRuXc4Pb`): a Commander deck plays the printed text of the frozen cards** — `catalog::commander_text` (`decks/commander_texts.rs`, ~80 rows) corrects a card whose duel definition is held for the nets as `seat_commanders` seats a deck; duels stay byte-identical. **⚠ A wrong card in `cube` / `sos` / the `fixed` decks gets a row there; any other card is fixed where it is defined. A test that adds such a card to a board by hand gets the duel text: wrap it in `commander_text`.** 💡 **The method: cards with one encoding must print one text** (`scripts/audit_same_encoding.py`, seconds a run; about 1 row in 10 is a bug): some 30 found (Lich's Tomb, Empyrial Archangel, Planar Void, Pristine Angel, Null Rod ..). Read to row ~400 of effects, all of the trigger heads and unit statics; activation costs, activation conditions and static conditions read too ("sacrifice a …" may take its own source: some 280 abilities refused it); so are spells' later target slots. and every mode against its bullet. Dry by now: go to the relations of `meta_sweep`, not back to this. **Fixed too:** "instead of any other type" keeps the amount of mana (CR 614); the payer tapped rocks Karn had locked. **OPEN:** ENGINE_BACKLOG two-hundred-seventh.
+
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-fifteenth, `01WRuXc4aj` routine) — what triggers an additional time; one event's dead leave together; what a resolution can charge
 
 Pod seeds 33800-33839; tests `recent_b::cmdr_dec24_d`.
@@ -2088,7 +2105,7 @@ Pod seeds 33800-33839; tests `recent_b::cmdr_dec24_d`.
 - 💡 **Four more relations in `scripts/inert_census.rs`** (its header; a debug build runs one in 2-4 minutes, `cargo build -p crabomination_tests --example` after copying it): `MANA=1` (a charge off a pool against off lands: read clean),
   `TWICE=1` (a doubled trigger against the ability printed twice), `STAT=1` (a second copy of a static that adds nothing: one bug in 588 rows), `ORDER=1` (a permanent that came first against one that came last: the
   death group's four bugs). ⚠ `cargo test --example X` builds a harness, not the example.
-- **OPEN:** cumulative upkeep, echo and the mana riders' triggers (Path of Ancestry) ask no doubler. At the next net retrain drop `commander_game()` from `open_damage_run`, `death_governors_last` and `open_leave_group`.
+- **OPEN:** the mana riders' triggers (Path of Ancestry) ask no doubler (echo and cumulative upkeep: the two-hundred-sixteenth's). At the next net retrain drop `commander_game()` from `open_damage_run`, `death_governors_last` and `open_leave_group`.
 
 ### The Commander NEXT's lines 3μ′ and 3ν′ as `01WRuXc4aj` (two-hundred-fifteenth) found them (moved verbatim, 2026-12-24)
 

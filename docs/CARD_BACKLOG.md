@@ -22,6 +22,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 
 | Set / topic | Status | Lines |
 | --- | --- | --- |
+| [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | open — 372 in, 422 left | 40 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -141,6 +142,36 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 
 # Open
 
+
+
+## Arena's own cards (`decks/alchemy_*`)
+
+Opened 2026-12-24 (two-hundred-sixteenth): every paper card but the un-sets' physical ones is in, so this is the frontier.
+`scripts/digital_gaps.py` lists what is missing (`--mechanic` counts, `--book "<card>"` prints a spellbook). Legal in no
+paper format (`all_factories::is_digital_only`, `DeckError::DigitalOnlyCard`); pods deal them only under
+`CRAB_POD_SALT=n CRAB_POD_SALT_NAMES="A|B"`.
+
+**In:** seek (`Effect::Seek`, CR 701.52; `KeywordAct::Sought`), conjure (`Effect::Conjure` over `Conjured`: named, spellbook
+draft / choice / random, a random catalog card by filter, a duplicate; `KeywordAct::Conjured`, `GameState::is_conjured`),
+"perpetually" (`Effect::Perpetually` over `Perpetual`, written into the definition with the old one kept in
+`CardDefinition::unmodified`), double team (`Effect::DoubleTeam`), boons (`Effect::GetBoon`), intensity
+(`CardDefinition::intensity`, `Value::SourceIntensity`), "the starting player" (`Predicate::WasStartingPlayer`), "triggers
+only once" (`Effect::MarkTriggeredOnce`). `alchemy_kit.rs` has the shorthand.
+
+**Left, by what it needs:**
+
+- *specialize* (~66): six faces and a discard to pick one; nothing models a card with five backs.
+- *prismatic* (~25): "you may spend mana as though it were mana of any color to cast this", as a perpetual change.
+- *heist* (9): three random nonlands of an opponent's library looked at, one exiled face down, castable off any mana.
+- *incorporate* (6): a perpetual addition to a mana cost.
+- *"isn't from your starting deck"* (Actualize, ~8): `is_conjured` is the engine half; no filter reads it off a spell.
+- *"seek from among the top ten"* (Trove Mage, Grow Old Together, Chronicler of Worship): `Seek` reads the whole library.
+- *a spell's first targeting discount in colored mana* (Head of the Class), *pay {X} equal to its power* (Tomakul Phoenix),
+  *exchange base power for good* (High Fae Prankster, missing from Thoughtsteal Sprites' book).
+- The rest are compositions of what is in.
+
+**Approximations:** Celestial Vault's cards are exiled face up; a "random" card with the greatest mana value (Fuel Tank
+Feaster) is the first of them; two uses of one boon on the stack at once both resolve.
 
 ## The COMMANDER top-1000 gap — eight cards, and the two leads that were already shipped
 

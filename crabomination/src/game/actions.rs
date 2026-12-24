@@ -1468,6 +1468,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::DiesToLibraryTopInstead { .. }
             | SE::DiesToOwnersHandInstead { .. }
             | SE::SelfDiesToHandLocked
+            | SE::SelfDiesShuffledIntoLibrary
             | SE::DiesToExileInstead { .. }
             | SE::ExileCardsBoundForGraveyard { .. }
             | SE::EnchantedPlayersGraveyardCardsGoToLibraryBottom

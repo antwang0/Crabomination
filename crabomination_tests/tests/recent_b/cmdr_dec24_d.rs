@@ -406,3 +406,27 @@ fn cr_603_10a_an_anthem_that_leaves_with_a_creature_counted_for_it() {
         }
     }
 }
+
+/// CR 603.2d / 702.32a / 702.24a — a keyword's upkeep trigger is doubled like a printed one: two fade counters go, two age
+/// counters come.
+#[test]
+fn cr_603_2d_keyword_upkeep_triggers_are_doubled() {
+    for doubled in [false, true] {
+        let mut g = edh(2);
+        if doubled {
+            ready(&mut g, 0, realm());
+        }
+        let fader = enters(&mut g, 0, catalog::jolting_merfolk());
+        let remora = enters(&mut g, 0, catalog::mystic_remora());
+        let before = count(&g, fader, CounterType::Fade);
+        until(&mut g, 1, TurnStep::PreCombatMain);
+        flood(&mut g, 0);
+        until(&mut g, 0, TurnStep::Upkeep);
+        settle(&mut g);
+        let n = 1 + u32::from(doubled);
+        assert_eq!(before - count(&g, fader, CounterType::Fade), n);
+        if let Some(c) = g.battlefield_find(remora) {
+            assert_eq!(c.counter_count(CounterType::Age), n);
+        }
+    }
+}

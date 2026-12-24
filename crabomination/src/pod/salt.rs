@@ -28,7 +28,7 @@ struct Grain {
     identity: ColorSet,
 }
 
-/// Every castable catalog card outside the seated decks, in catalog order.
+/// Every castable paper catalog card outside the seated decks, in catalog order.
 /// Seated is judged by factory address — a duplicate the linker split only
 /// salts a card that is played already.
 fn shaker() -> &'static [Grain] {
@@ -46,6 +46,9 @@ fn shaker() -> &'static [Grain] {
             .filter_map(|factory| {
                 let d = factory();
                 if named.is_some() && !wanted(d.name) {
+                    return None;
+                }
+                if named.is_none() && crabomination_catalog::sets::all_factories::is_digital_only(d.name) {
                     return None;
                 }
                 let castable = !d.cost.symbols.is_empty() && !d.ante_only;

@@ -9761,6 +9761,11 @@ impl GameState {
                             if crate::game::layers::requirement_matches_card(filter, &card, ctrl))
                     })
                 });
+            // Saiba Syphoner — the same, shuffled in.
+            let shuffled_in = own_statics
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::SelfDiesShuffledIntoLibrary));
+            let library_top_redirect = library_top_redirect || shuffled_in;
             // CR 614 — "…would die, return it to its owner's hand instead"
             // (Necromancer's Magemark). Same site as the library-top redirect.
             let hand_redirect = self
@@ -9896,7 +9901,12 @@ impl GameState {
             if card.is_token && resolved != crate::card::Zone::Graveyard {
                 self.token_deaths_replaced.insert(id);
             }
+            let shuffle_seat =
+                (shuffled_in && resolved == crate::card::Zone::Library).then_some(card.owner);
             self.place_card_at_resolved_zone_from(card, resolved, own_flags_live);
+            if let Some(seat) = shuffle_seat {
+                self.shuffle_library(seat, &mut Vec::new());
+            }
             // Rayami's blood counter goes on the exiled card, after the zone
             // change has dropped its battlefield counters (CR 122.2).
             if let (Some((kind, holder)), crate::card::Zone::Exile) = (rayami_counter, resolved)

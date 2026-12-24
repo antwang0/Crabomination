@@ -7,6 +7,7 @@
 //! [`GameEvent`]s.
 
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
+mod digital;
 mod distinct_mv_return;
 mod life_redistribute;
 mod fog_scope;
@@ -29593,24 +29594,60 @@ impl GameState {
             }
 
             Effect::Seek { who, filter, count, to } => {
-                use rand::seq::IndexedRandom;
-                let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
-                let n = self.evaluate_value(count, ctx).max(0) as usize;
-                let filter = filter.resolve_x(ctx.x_value).resolve_converge(ctx.converged_value);
-                for _ in 0..n {
-                    // CR 701.52a — randomly choose from the matching cards.
-                    let ids: Vec<crate::card::CardId> = self.players[p]
-                        .library
-                        .iter()
-                        .filter(|c| self.evaluate_requirement_on_card(&filter, c, p))
-                        .map(|c| c.id)
-                        .collect();
-                    let Some(&pick) = ids.choose(&mut self.rng.draw()) else { break };
-                    let Some(card) = Self::take_card(&mut self.players[p].library, pick)
-                    else { break };
-                    self.place_card_in_dest(card, p, to, events);
-                    self.scratch.last_moved_cards.push(pick);
+                self.seek(who, filter, count, to, ctx, events);
+                Ok(())
+            }
+            Effect::Conjure(c) => self.conjure(c, effect, ctx, events),
+            Effect::Perpetually { what, change } => {
+                self.change_perpetually(what, change, ctx);
+                Ok(())
+            }
+            Effect::SeekByCardType { with, count, shares } => {
+                self.seek_by_card_type(with, count, *shares, ctx, events);
+                Ok(())
+            }
+            Effect::GetBoon { uses, trigger, .. } => {
+                self.get_boon(*uses, trigger, ctx);
+                Ok(())
+            }
+            Effect::SpellEntersWithKeywordCounter { what, keyword } => {
+                self.spell_enters_with_keyword_counter(what, keyword, ctx);
+                Ok(())
+            }
+            Effect::SpendBoon { id } => {
+                self.spend_boon(*id);
+                Ok(())
+            }
+            Effect::MarkTriggeredOnce => {
+                if let Some(c) = ctx.source.and_then(|s| self.battlefield_find_mut(s)) {
+                    c.exhausted_abilities.push(eval::TRIGGERED_ONCE);
                 }
+                Ok(())
+            }
+            Effect::DiscardThese { what, exile } => {
+                let holder = |g: &Self, id| g.players.iter().position(|p| p.hand.iter().any(|c| c.id == id));
+                let mut ids = self.selected_cards(what, ctx);
+                ids.retain(|&id| holder(self, id).is_some());
+                if *exile {
+                    return self.run_effect(&Effect::Exile { what: Selector::ExactObjects(ids) }, ctx, events);
+                }
+                for id in ids {
+                    if let Some(p) = holder(self, id) {
+                        self.discard_card(p, id, events);
+                    }
+                }
+                Ok(())
+            }
+            Effect::DiscardTheseLater { what, kind, exile } => {
+                let ids = self.selected_cards(what, ctx);
+                if ids.is_empty() {
+                    return Ok(());
+                }
+                let body = Box::new(Effect::DiscardThese { what: Selector::ExactObjects(ids), exile: *exile });
+                self.run_effect(&Effect::DelayUntil { kind: *kind, body }, ctx, events)
+            }
+            Effect::DoubleTeam => {
+                self.double_team(ctx, events);
                 Ok(())
             }
 
@@ -48180,8 +48217,7 @@ impl GameState {
                             statics: statics.clone(),
                             this_turn: false,
                             until_your_next_turn: false,
-                            source: None,
-                        });
+                            source: None, boon: None });
                         self.offboard_keyword_grants = true;
                     }
                 }
@@ -48202,8 +48238,7 @@ impl GameState {
                     statics: statics.clone(),
                     this_turn: true,
                     until_your_next_turn: false,
-                    source: None,
-                });
+                    source: None, boon: None });
                 self.offboard_keyword_grants = true;
                 Ok(())
             }
@@ -48219,8 +48254,7 @@ impl GameState {
                     statics: Vec::new(),
                     this_turn,
                     until_your_next_turn: !this_turn,
-                    source: ctx.source,
-                });
+                    source: ctx.source, boon: None });
                 Ok(())
             }
 
@@ -49677,6 +49711,22 @@ impl GameState {
                     out.extend(lib.iter().skip(lib.len().saturating_sub(n)).map(|c| EntityRef::Card(c.id)));
                 }
                 out
+            }
+            Selector::CardsYouOwn(filter) => {
+                let seat = ctx.controller;
+                let filter = filter.resolve_x(ctx.x_value);
+                self.cards_owned_by(seat)
+                    .into_iter()
+                    .filter(|c| self.evaluate_requirement_on_card(&filter, c, seat))
+                    .map(|c| {
+                        if self.battlefield_find(c.id).is_some() {
+                            EntityRef::Permanent(c.id)
+                        } else {
+                            EntityRef::Card(c.id)
+                        }
+                    })
+                    .chain(self.resolving_spell_matching(&filter, ctx).map(EntityRef::Card))
+                    .collect()
             }
             Selector::CardsInZone { who, zone, filter } => {
                 // Multi-player resolver, so EachPlayer / EachOpponent aggregate

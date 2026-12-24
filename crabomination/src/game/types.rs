@@ -2997,6 +2997,10 @@ pub enum GameEvent {
     /// CR 701.51c — `player` opened an Attraction: `card_id` entered from
     /// their Attraction deck.
     AttractionOpened { card_id: CardId, player: usize },
+    /// `player` conjured `count` cards at once, `card_id` the first.
+    Conjured { player: usize, count: u32, card_id: CardId },
+    /// `player` sought `count` cards at once (CR 701.52).
+    Sought { player: usize, count: u32 },
     /// CR 702.159b — `player` claimed the prize of the Attraction `card_id`.
     PrizeClaimed { card_id: CardId, player: usize },
     /// `KeywordAct::DidAtRandom` — `player` did something at random (Chira).

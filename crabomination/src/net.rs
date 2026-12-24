@@ -3643,6 +3643,10 @@ pub enum GameEventWire {
     AttractionVisited { card_id: CardId },
     /// Wire mirror of `GameEvent::AttractionOpened` (CR 701.51c).
     AttractionOpened { card_id: CardId, player: usize },
+    /// Wire mirror of `GameEvent::Conjured`.
+    Conjured { player: usize, count: u32, card_id: CardId },
+    /// Wire mirror of `GameEvent::Sought`.
+    Sought { player: usize, count: u32 },
     /// Wire mirror of `GameEvent::PrizeClaimed` (CR 702.159b).
     PrizeClaimed { card_id: CardId, player: usize },
     /// Wire mirror of `GameEvent::DeathStepEnded` (CR 608.2c).
@@ -3706,6 +3710,10 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::AttractionOpened { card_id, player } => {
                 GameEventWire::AttractionOpened { card_id: *card_id, player: *player }
             }
+            GameEvent::Conjured { player, count, card_id } => {
+                GameEventWire::Conjured { player: *player, count: *count, card_id: *card_id }
+            }
+            GameEvent::Sought { player, count } => GameEventWire::Sought { player: *player, count: *count },
             GameEvent::PrizeClaimed { card_id, player } => {
                 GameEventWire::PrizeClaimed { card_id: *card_id, player: *player }
             }
@@ -4195,6 +4203,12 @@ impl GameEventWire {
             }
             E::AttractionVisited { card_id } => format!("{} was visited", name(*card_id)),
             E::AttractionOpened { card_id, player } => format!("{} opened {}", pn(*player), name(*card_id)),
+            E::Conjured { player, count, .. } => {
+                format!("{} conjured {count} card{}", pn(*player), if *count == 1 { "" } else { "s" })
+            }
+            E::Sought { player, count } => {
+                format!("{} sought {count} card{}", pn(*player), if *count == 1 { "" } else { "s" })
+            }
             E::PrizeClaimed { card_id, player } => format!("{} claimed the prize of {}", pn(*player), name(*card_id)),
             // Engine-internal; the server never sends it.
             E::DeathStepEnded | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::Clashed { .. } | E::FacedDilemma { .. } => String::new(),

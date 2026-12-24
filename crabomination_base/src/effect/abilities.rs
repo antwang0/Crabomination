@@ -4348,6 +4348,9 @@ pub enum StaticEffect {
     /// hand instead. Until that player's next turn, that player … can't play it."
     /// (Firestorm Phoenix; `Player::hand_cards_locked`).
     SelfDiesToHandLocked,
+    /// CR 614.1a — this permanent's own: "If this would die, shuffle it into
+    /// its owner's library instead" (Saiba Syphoner).
+    SelfDiesShuffledIntoLibrary,
     /// CR 614 — "If a [matching permanent] you control would die, exile it
     /// instead" (Lorcan, Warlock Collector's Warlocks). Read against the
     /// battlefield (layered) permanent just before it leaves, so a type an

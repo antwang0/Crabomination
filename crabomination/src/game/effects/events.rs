@@ -106,6 +106,8 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::StickerPlaced { .. }
         | E::AttractionOpened { .. }
         | E::PrizeClaimed { .. }
+        | E::Sought { .. }
+        | E::Conjured { .. }
         | E::DidAtRandom { .. }
         | E::Clashed { .. }
         | E::FacedDilemma { .. }
@@ -337,6 +339,8 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::StickerPlaced(kinds), GameEvent::StickerPlaced { kind, .. }) => kinds.meets(*kind),
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
+        (A::Sought, GameEvent::Sought { .. }) => true,
+        (A::Conjured, GameEvent::Conjured { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
         (A::Clashed, GameEvent::Clashed { .. }) => true,
         (A::FacedDilemma, GameEvent::FacedDilemma { .. }) => true,
@@ -1670,6 +1674,8 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::FacedDilemma { player }
         | GameEvent::AttractionOpened { player, .. }
         | GameEvent::PrizeClaimed { player, .. }
+        | GameEvent::Sought { player, .. }
+        | GameEvent::Conjured { player, .. }
         | GameEvent::CardsPutIntoLibrary { player, .. }
         | GameEvent::TappedForTeamwork { controller: player, .. }
         | GameEvent::ScryPerformed { player, .. }
@@ -1880,6 +1886,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         | GameEvent::TappedForTeamwork { card_id, .. }
         | GameEvent::StickerPlaced { card_id, .. }
         | GameEvent::AttractionOpened { card_id, .. }
+        | GameEvent::Conjured { card_id, .. }
         | GameEvent::PrizeClaimed { card_id, .. } => {
             Some(EntityRef::Permanent(*card_id))
         }
@@ -2257,6 +2264,8 @@ mod tests {
             E::StickerPlaced { card_id: c, player: 0, kind: crate::sticker::StickerKinds::ART },
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },
+            E::Sought { player: 0, count: 1 },
+            E::Conjured { player: 0, count: 1, card_id: c },
             E::DidAtRandom { player: 0 },
             E::Clashed { player: 0, won: true },
             E::FacedDilemma { player: 0 },
@@ -2460,6 +2469,8 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::StickerPlaced(crate::sticker::StickerKinds::ANY)),
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
+            K::Performed(crate::effect::KeywordAct::Sought),
+            K::Performed(crate::effect::KeywordAct::Conjured),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),
             K::Performed(crate::effect::KeywordAct::Clashed),
             K::Performed(crate::effect::KeywordAct::FacedDilemma),

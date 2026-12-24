@@ -94,7 +94,11 @@ impl GameState {
     /// (CR 400.7: blinked in response, it is a new one).
     fn push_keyword_tick(&mut self, id: CardId, tick: KeywordTick) {
         let effect = self.only_while_same_object(id, Effect::KeywordTick(tick));
-        self.push_tick_effect(id, effect);
+        // CR 603.2d — a permanent's keyword trigger is doubled like a printed one.
+        let fires = self.trigger_fires(self.active_player_idx, id);
+        for effect in std::iter::repeat_n(effect, fires) {
+            self.push_tick_effect(id, effect);
+        }
     }
 
     /// [`Effect::KeywordTick`] resolving. `ctx.source` is on the battlefield
