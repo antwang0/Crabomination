@@ -15,7 +15,7 @@
 //! - `CRAB_UPNP=1` — have the router let players in from the internet, if it
 //!   does UPnP: it passes these ports on to this machine while the server runs.
 //!   The address to give them is printed.
-//! - `CRAB_BOT=1` — seat each client against a `HeuristicBot` instead of
+//! - `CRAB_BOT=1` — seat each client against the lobby's bot instead of
 //!   pairing two clients.
 //! - `CRAB_FORMAT` — what is played without lobbies: `cube`, `sos`, `commander`
 //!   or `sealed`, with decks dealt or built for both; anything else → the BRG /
@@ -59,11 +59,11 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crabomination::net::{LobbyFormat, TableSettings};
-use crabomination::server::lobby::LobbyActivity;
+use crabomination::net::{BotKind, LobbyFormat, TableSettings};
+use crabomination::server::lobby::{LobbyActivity, build_bot};
 use crabomination::server::net_eval;
 use crabomination::server::{
-    discovery, port_map, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
+    discovery, port_map, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, LobbyOptions,
     MatchOptions, MatchOutcome, SeatOccupant, SnapshotSink,
 };
 
@@ -602,12 +602,12 @@ fn run_bot_match(stream: TcpStream, peer: std::net::SocketAddr, format: Format) 
         Err(e) => { eprintln!("tcp_seat failed for {peer}: {e}"); return; }
     };
     let started = Instant::now();
+    let state = format.build();
+    let bot = || SeatOccupant::Bot(build_bot(BotKind::Standard, &state, format.to_lobby()));
+    let bots: Vec<SeatOccupant> = (1..state.players.len()).map(|_| bot()).collect();
     let Some(outcome) = run_match_caught(
-        format.build(),
-        vec![
-            SeatOccupant::Human(seat),
-            SeatOccupant::Bot(Box::new(HeuristicBot::new())),
-        ],
+        state,
+        std::iter::once(SeatOccupant::Human(seat)).chain(bots).collect(),
         None,
         &format!("bot match {peer}, format={}", format.label()),
     ) else {
