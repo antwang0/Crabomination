@@ -34,6 +34,8 @@ pub enum Tone {
     Ready,
     /// A state worth knowing that isn't a change: tapped, summoning sick.
     Muted,
+    /// Why the card can't be played now (`systems::why_not`).
+    Blocked,
 }
 
 impl Tone {
@@ -44,6 +46,7 @@ impl Tone {
             Tone::Down => theme::text_danger(),
             Tone::Ready => theme::TEXT_INFO,
             Tone::Muted => theme::text_muted(),
+            Tone::Blocked => theme::ACCENT_ORANGE,
         }
     }
 }

@@ -1084,6 +1084,11 @@ pub struct ClientView {
     /// up before the click commits them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_tap_preview: Vec<(CardId, Vec<CardId>)>,
+    /// Why each other card in the viewer's hand can't be played now, in words
+    /// (mana as `{R}`), for the card a player points at. A card in one of the
+    /// lists below has another way to be played. Empty off-priority.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub why_not: Vec<(CardId, String)>,
     /// The viewer's win chance by the value net (`net_eval::viewer_win_prob`),
     /// for the client's meter: a duel, with a net loaded. `None` otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1352,7 +1357,7 @@ impl ClientView {
             ($($field:ident),* $(,)?) => { $(self.$field = Default::default();)* };
         }
         clear!(
-            pending_decision, attackable_players, castable_hand, auto_tap_preview, back_castable_hand,
+            pending_decision, attackable_players, castable_hand, why_not, auto_tap_preview, back_castable_hand,
             prepare_castable, spliceable_hand, pitchable_hand, kickable_hand, kicker_option_sets, buyback_hand,
             bestowable_hand, miracle_hand, free_castable_hand, may_play_castable, may_play_lands, bargainable_hand,
             squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand, multikickable_hand,

@@ -1553,7 +1553,7 @@ impl ChessClock {
 
 /// `text` with each card the server gives by number (`CardId(42)`) named, as
 /// far as `cv` shows it.
-fn name_cards(text: &str, cv: &crabomination::net::ClientView) -> String {
+pub(crate) fn name_cards(text: &str, cv: &crabomination::net::ClientView) -> String {
     const MARK: &str = "CardId(";
     let mut out = String::new();
     let mut rest = text;

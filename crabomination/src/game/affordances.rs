@@ -72,7 +72,8 @@ pub(crate) enum Probe {
     /// It returned `Ok` only by suspending a bot seat into a replay modal;
     /// the suspended state.
     Suspended(GameState),
-    Rejected,
+    /// The engine refused it, and why.
+    Rejected(crate::game::GameError),
 }
 
 impl GameState {
@@ -287,7 +288,7 @@ impl GameState {
     pub(crate) fn accept_on(template: &GameState, action: GameAction) -> Option<GameState> {
         match Self::probe_on(template, action) {
             Probe::Accepted(g) => Some(g),
-            Probe::Suspended(_) | Probe::Rejected => None,
+            Probe::Suspended(_) | Probe::Rejected(_) => None,
         }
     }
 
@@ -318,11 +319,11 @@ impl GameState {
                 result = probe.perform_action_inner(action);
                 probe.players[acting].manual_mana = true;
             }
-            let mut ok = result.is_ok();
+            let mut refused = result.err();
             // An "up to N targets" cast suspends for its next optional slot;
             // declining is always legal, so the probe declines and reads the
             // result (Fireball was otherwise never accepted for a bot).
-            if ok
+            if refused.is_none()
                 && !template.players.get(acting).is_some_and(|p| p.manual_mana)
                 && probe.pending_decision.as_ref().is_some_and(|pd| {
                     matches!(
@@ -333,32 +334,32 @@ impl GameState {
                         && matches!(pd.decision, crate::decision::Decision::ChooseTarget { optional: true, .. })
                 })
             {
-                ok = probe
+                refused = probe
                     .perform_action_inner(GameAction::SubmitDecision(crate::decision::DecisionAnswer::DeclineTarget))
-                    .is_ok();
+                    .err();
             }
             // A hand-paying seat's activation asks its cost picks (which
             // graveyard card to exile) before the mana is checked, so the
             // ask read as "activatable" with no mana to finish it (Gallia,
             // Tragic Host offered on three lands). Re-run with the engine
             // choosing; a refusal there is a refusal.
-            if ok
+            if refused.is_none()
                 && manual
                 && probe.pending_decision.as_ref().is_some_and(|pd| pd.resume.is_action_replay())
                 && let Some(action) = auto_retry
             {
                 let mut auto = template.clone();
                 auto.players[acting].manual_mana = false;
-                if auto.perform_action_inner(action).is_err() || auto.settle_target_asks().is_err() {
-                    return Probe::Rejected;
+                if let Err(why) = auto.perform_action_inner(action).and_then(|_| auto.settle_target_asks()) {
+                    return Probe::Rejected(why);
                 }
             }
             if let Some((all, coll)) = before {
                 let (a2, c2) = probe.resolution_scratch_fingerprint();
                 scratch_census::tick(all == a2, coll == c2);
             }
-            if !ok {
-                return Probe::Rejected;
+            if let Some(why) = refused {
+                return Probe::Rejected(why);
             }
             probe.clear_stale_target_suppression();
             if template.suspended_without_completing(&probe, acting) {
@@ -436,6 +437,19 @@ impl GameState {
         template: &GameState,
         caster: usize,
     ) -> Vec<(CardId, Vec<CardId>)> {
+        self.hand_plays_on(template, caster).0
+    }
+
+    /// [`castable_hand_cards_with_taps_on`], and with it why each other card
+    /// is refused.
+    ///
+    /// [`castable_hand_cards_with_taps_on`]: Self::castable_hand_cards_with_taps_on
+    #[allow(clippy::type_complexity)]
+    fn hand_plays_on(
+        &self,
+        template: &GameState,
+        caster: usize,
+    ) -> (Vec<(CardId, Vec<CardId>)>, Vec<(CardId, crate::game::GameError)>) {
         // Snapshot what each probe needs up front so the immutable borrow
         // of `self.players[caster].hand` is released before the cloning
         // probes run. The effect is cloned only for targeted non-lands.
@@ -453,10 +467,23 @@ impl GameState {
             })
             .collect();
 
-        let mut out = Vec::new();
+        let (mut out, mut refused) = (Vec::new(), Vec::new());
         for (id, is_land, targeted_effect, mode_count) in &hand {
+            let mut why = None;
+            let mut accept = |action: GameAction| match Self::probe_on(template, action) {
+                Probe::Accepted(after) => Some(after),
+                Probe::Suspended(_) => None,
+                // Of a modal spell's modes, one short of mana says more than
+                // one with nothing to target.
+                Probe::Rejected(error) => {
+                    if !matches!(why, Some(crate::game::GameError::Mana(_))) {
+                        why = Some(error);
+                    }
+                    None
+                }
+            };
             let accepted = if *is_land {
-                Self::would_accept_on(template, GameAction::PlayLand(*id)).then(Vec::new)
+                accept(GameAction::PlayLand(*id)).map(|_| Vec::new())
             } else {
                 // A modal spell is castable if ANY mode is (each mode has
                 // its own target pool); everything else probes the single
@@ -472,7 +499,7 @@ impl GameState {
                         Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, mode),
                         None => (None, Vec::new()),
                     };
-                    let after = Self::accept_on(template, GameAction::CastSpell {
+                    let after = accept(GameAction::CastSpell {
                         card_id: *id,
                         target,
                         additional_targets,
@@ -484,9 +511,11 @@ impl GameState {
             };
             if let Some(taps) = accepted {
                 out.push((*id, taps));
+            } else if let Some(why) = why {
+                refused.push((*id, why));
             }
         }
-        out
+        (out, refused)
     }
 
     /// The permanents `caster` controlled untapped in `before` that `after`
@@ -1956,8 +1985,9 @@ impl GameState {
         let activatable_abilities = self.activatable_abilities_on(&template, seat, true);
         let mut activatable_permanents: Vec<CardId> = activatable_abilities.iter().map(|(id, _)| *id).collect();
         activatable_permanents.dedup();
-        let castable_with_taps = self.castable_hand_cards_with_taps_on(&template, seat);
+        let (castable_with_taps, refused) = self.hand_plays_on(&template, seat);
         HandAffordances {
+            refused,
             castable: castable_with_taps.iter().map(|(id, _)| *id).collect(),
             auto_tap_sources: castable_with_taps,
             // Pitchable is a pure structural filter (no dry-run), so it

@@ -393,7 +393,7 @@ fn accepts(g: &GameState, seat: usize, a: &GameAction) -> bool {
     use crate::game::affordances::Probe;
     match GameState::probe_on(g, a.clone()) {
         Probe::Accepted(_) => true,
-        Probe::Rejected => false,
+        Probe::Rejected(_) => false,
         Probe::Suspended(probe) => some_answer_completes(&probe, seat),
     }
 }

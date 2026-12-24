@@ -185,6 +185,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         // for every affordance category, instead of a `GameState` clone per
         // candidate per category. Runs on every accepted action for the
         // priority seat: the projection's hot path.
+        why_not: viewer.map(|seat| crate::server::why_not::reasons(state, seat, &affordances.refused)).unwrap_or_default(),
         castable_hand: affordances.castable,
         auto_tap_preview: affordances.auto_tap_sources,
         win_estimate: viewer.and_then(|v| crate::server::net_eval::viewer_win_prob(state, v)),

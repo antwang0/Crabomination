@@ -1366,6 +1366,10 @@ impl Clone for LayerFreeze {
 #[derive(Debug, Clone, Default)]
 pub struct HandAffordances {
     pub castable: Vec<CardId>,
+    /// Each hand card not in `castable`, with the engine's refusal
+    /// (`server::why_not` puts it in words). It may have another way to be
+    /// played, in one of the lists below.
+    pub refused: Vec<(CardId, GameError)>,
     /// Each `castable` card with the permanents paying for it would tap or
     /// sacrifice (the auto-tapper's choice), for the client's hover preview.
     pub auto_tap_sources: Vec<(CardId, Vec<CardId>)>,
