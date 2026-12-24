@@ -108,7 +108,11 @@ fn every_copy(state: &GameState, body: &Effect, runs_away: fn(&GameState, usize,
 /// Calix, Guided by Fate's "a nonlegendary enchantment you control".
 fn copy_choice(e: &Effect) -> Option<&crate::effect::Selector> {
     use crate::effect::Selector;
-    let Effect::ChooseOneAmong { what, chosen, .. } = e else { return None };
+    let (what, chosen) = match e {
+        Effect::ChooseOneAmong { what, chosen, .. } => (what, chosen),
+        Effect::Seq(steps) => return steps.iter().find_map(copy_choice),
+        _ => return None,
+    };
     chosen
         .any_nested(&|e| {
             matches!(
