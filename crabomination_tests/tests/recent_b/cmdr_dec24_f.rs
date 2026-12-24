@@ -486,3 +486,177 @@ fn the_voices_token_is_defined_by_its_count() {
     resolve(&mut g, &shrink, token, 1);
     assert_eq!(pt(&g, token), (1, 1));
 }
+
+/// Power Pack offers only the card its own hit exiled.
+#[test]
+fn power_pack_casts_that_card() {
+    let mut g = pod(2);
+    let pack = ready(&mut g, 0, catalog::power_pack());
+    let hit = catalog::power_pack().triggered_abilities[0].effect.clone();
+    let old = bury(&mut g, 0, catalog::lightning_bolt());
+    resolve(&mut g, &Effect::ExileWithSource { what: at(old) }, pack, 0);
+    let new = bury(&mut g, 0, catalog::opt());
+    resolve(&mut g, &hit, pack, 0);
+    assert!(exiled(&g, new));
+    script(&mut g, [yes(), yes()]);
+    upkeep(&mut g, 0);
+    assert!(exiled(&g, old), "the old card isn't offered again");
+    assert_eq!(life(&g, 1), 20);
+}
+
+/// Akiri draws once per player attacked by an equipped creature.
+#[test]
+fn akiri_draws_per_player() {
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::akiri_fearless_voyager());
+    let mut arm = || {
+        let c = ready(&mut g, 0, bear());
+        let e = ready(&mut g, 0, catalog::bonesplitter());
+        g.battlefield_find_mut(e).unwrap().attached_to = Some(c);
+        c
+    };
+    let (a, b) = (arm(), arm());
+    assert!(attack_all(&mut g, &[(a, 1), (b, 2)]));
+    drain_stack(&mut g);
+    assert_eq!(cards(&g, 0), 2);
+}
+
+/// Hobgoblin Bandit Lord counts itself the turn it enters.
+#[test]
+fn the_bandit_lord_counts_itself() {
+    let mut g = pod(2);
+    let lord = enters(&mut g, 0, with(catalog::hobgoblin_bandit_lord(), Keyword::Haste));
+    assert!(activate(&mut g, lord, 0, &[Target::Player(1)]));
+    assert_eq!(life(&g, 1), 19);
+}
+
+/// A God-Eternal exiled out of a graveyard stays exiled; off the battlefield it may go home.
+#[test]
+fn a_god_eternal_is_exiled_from_the_graveyard() {
+    let mut g = pod(2);
+    let kefnet = bury(&mut g, 0, catalog::god_eternal_kefnet());
+    script(&mut g, [yes()]);
+    resolve(&mut g, &Effect::Exile { what: at(kefnet) }, kefnet, 1);
+    assert!(exiled(&g, kefnet));
+    let bontu = ready(&mut g, 0, catalog::god_eternal_bontu());
+    script(&mut g, [yes()]);
+    resolve(&mut g, &Effect::Exile { what: at(bontu) }, bontu, 1);
+    assert_eq!(g.players[0].library.iter().position(|c| c.id == bontu), Some(2));
+}
+
+/// Raffine and Spymaster's Vault connive: the creature that does is the one targeted.
+#[test]
+fn raffine_connives() {
+    for (def, index) in [(catalog::raffine_scheming_seer(), None), (catalog::spymasters_vault(), Some(1))] {
+        let effect = match index {
+            Some(i) => def.activated_abilities[i as usize].effect.clone(),
+            None => def.triggered_abilities[0].effect.clone(),
+        };
+        assert!(matches!(effect, Effect::Connive { .. }));
+    }
+}
+
+/// Impulsive Maneuvers' flip is about the next combat damage only.
+#[test]
+fn impulsive_maneuvers_is_one_shot() {
+    for (doubled, dealt) in [(true, 4), (false, 0)] {
+        let mut g = pod(2);
+        let grizzly = ready(&mut g, 0, bear());
+        assert!(attack(&mut g, grizzly, 1));
+        resolve(&mut g, &Effect::NextCombatDamageThisTurn { what: at(grizzly), doubled }, grizzly, 0);
+        resolve(&mut g, &Effect::DealDamageFrom {
+            source: at(grizzly),
+            to: Selector::Player(PlayerRef::Seat(1)),
+            amount: Value::ONE,
+        }, grizzly, 0);
+        assert_eq!(life(&g, 1), 19, "noncombat damage is as it was");
+        combat(&mut g);
+        assert_eq!(life(&g, 1), 19 - dealt);
+        // The next combat is an ordinary one.
+        g.battlefield_find_mut(grizzly).unwrap().tapped = false;
+        assert!(attack(&mut g, grizzly, 1));
+        combat(&mut g);
+        assert_eq!(life(&g, 1), 17 - dealt);
+    }
+}
+
+/// Harald's first chapter reaches a card it has just milled.
+#[test]
+fn harald_finds_a_milled_elf() {
+    let mut g = pod(2);
+    let harald = ready(&mut g, 0, catalog::harald_unites_the_elves());
+    let elf = on_top(&mut g, 0, catalog::llanowar_elves());
+    script(&mut g, [DecisionAnswer::Cards(vec![elf])]);
+    let chapter = catalog::harald_unites_the_elves().saga_chapters[0].1.clone();
+    resolve(&mut g, &chapter, harald, 0);
+    assert!(on_board(&g, elf));
+}
+
+/// Nissa, Worldwaker untaps up to four target Forests.
+#[test]
+fn nissa_untaps_four_forests() {
+    let mut g = pod(2);
+    let nissa = ready(&mut g, 0, catalog::nissa_worldwaker());
+    let forests: Vec<CardId> = (0..4).map(|_| ready(&mut g, 0, catalog::forest())).collect();
+    for &f in &forests {
+        g.battlefield_find_mut(f).unwrap().tapped = true;
+    }
+    let mut ctx = crabomination::game::effects::EffectContext::for_ability(nissa, 0, Some(perm(forests[0])));
+    ctx.targets = forests.iter().map(|&f| perm(f)).collect();
+    let untap = catalog::nissa_worldwaker().loyalty_abilities[1].effect.clone();
+    g.resolve_effect(&untap, &ctx).unwrap();
+    assert!(forests.iter().all(|&f| !tapped(&g, f)));
+}
+
+/// Druid Class: the extra land play is a static, gone with the Class.
+#[test]
+fn druid_class_level_two_is_static() {
+    let mut g = pod(2);
+    let class = ready(&mut g, 0, catalog::druid_class());
+    g.battlefield_find_mut(class).unwrap().class_level = 2;
+    let (a, b) = (hand(&mut g, 0, catalog::forest()), hand(&mut g, 0, catalog::forest()));
+    let play = crabomination::game::GameAction::PlayLand;
+    g.perform_action(play(a)).unwrap();
+    drain_stack(&mut g);
+    let mut gone = g.clone();
+    destroy(&mut gone, class);
+    gone.priority.player_with_priority = 0;
+    assert!(gone.perform_action(play(b)).is_err());
+    g.priority.player_with_priority = 0;
+    g.perform_action(play(b)).unwrap();
+}
+
+/// CR 603.3a — an Equipment's own trigger is its controller's, whoever controls the creature.
+#[test]
+fn cr_603_3a_the_beatstick_pays_its_owner() {
+    let mut g = pod(2);
+    let grizzly = ready(&mut g, 0, bear());
+    let stick = ready(&mut g, 1, catalog::beamtown_beatstick());
+    g.battlefield_find_mut(stick).unwrap().attached_to = Some(grizzly);
+    assert!(attack(&mut g, grizzly, 1));
+    combat(&mut g);
+    assert_eq!((tokens(&g, 0).len(), tokens(&g, 1).len()), (0, 1));
+}
+
+/// Grolnok: another Grolnok may play what the first one's croak counters mark.
+#[test]
+fn grolnok_reads_the_counters() {
+    let mut g = pod(2);
+    let first = ready(&mut g, 0, catalog::grolnok_the_omnivore());
+    let card = on_top(&mut g, 0, bear());
+    resolve(&mut g, &Effect::Mill { who: Selector::You, amount: Value::ONE }, first, 0);
+    assert!(exiled(&g, card));
+    destroy(&mut g, first);
+    enters(&mut g, 0, catalog::grolnok_the_omnivore());
+    let marked = g.exile.iter().find(|c| c.id == card).unwrap();
+    assert!(marked.may_play_until.is_some());
+}
+
+/// Snort spares its caster, whoever's turn it is.
+#[test]
+fn snort_spares_the_caster() {
+    let mut g = pod(3);
+    script(&mut g, [yes(), yes(), yes()]);
+    cast(&mut g, catalog::snort(), &[]);
+    assert_eq!([life(&g, 0), life(&g, 1), life(&g, 2)], [20, 15, 15]);
+}

@@ -845,7 +845,7 @@ impl GameState {
         // there on a Frenzied Saddlebrute waiver, which covers only that
         // source's controller's opponents.
         if defender.is_some()
-            && !kws.contains(&Keyword::Haste)
+            && !kws.iter().any(|k| matches!(k, Keyword::Haste | Keyword::AttacksAsThoughHaste))
             && self.battlefield_find(id).is_some_and(|c| c.summoning_sick)
             && !self.attack_as_though_haste(p, defender)
         {

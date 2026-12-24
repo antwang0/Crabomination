@@ -337,9 +337,8 @@ pub fn stitcher_geralf() -> CardDefinition {
                     chooser: PlayerRef::You,
                     count: Value::Const(2),
                     up_to: true,
-                    chosen: Box::new(Effect::Move {
+                    chosen: Box::new(Effect::ExileWithSource {
                         what: Selector::SeparatedPile { chosen: true },
-                        to: ZoneDest::Exile,
                     }),
                     other: Box::new(Effect::Noop),
                 },

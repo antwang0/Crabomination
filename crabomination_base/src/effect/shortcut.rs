@@ -2638,25 +2638,9 @@ pub fn forecast(mana_cost: crate::mana::ManaCost, effect: Effect) -> ActivatedAb
     }
 }
 
-/// Connive N (CR 702.158) — "Draw N cards, then discard N cards. For
-/// each nonland card discarded this way, put a +1/+1 counter on this
-/// creature." Built from `Draw` + `Discard` + an `AddCounter` whose
-/// amount reads `DiscardedThisResolution { Nonland }` (the discard
-/// scratch is captured within the same resolution). The discarder
-/// chooses which cards to pitch (AutoDecider pitches from the front).
+/// "This creature connives N" (CR 701.50): the event, its replacements and all.
 pub fn connive(n: i32) -> Effect {
-    use crate::card::CounterType;
-    Effect::Seq(vec![
-        Effect::Draw { who: Selector::You, amount: Value::Const(n) },
-        Effect::Discard { who: Selector::You, amount: Value::Const(n), random: false },
-        Effect::AddCounter {
-            what: Selector::This,
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::count(Selector::DiscardedThisResolution {
-                filter: SelectionRequirement::Nonland,
-            }),
-        },
-    ])
+    Effect::Connive { what: Selector::This, amount: Value::Const(n) }
 }
 
 /// Bolster N (CR 701.39a) — N +1/+1 counters on a creature you control with the

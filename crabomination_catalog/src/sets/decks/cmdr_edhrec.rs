@@ -7038,7 +7038,7 @@ pub fn akiri_fearless_voyager() -> CardDefinition {
         power: 3,
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YouAttackedPlayer)
+            event: EventSpec::new(EventKind::Attacks, EventScope::YouAttackedPlayer)
                 // Once per player attacked (CR 506.2), by an equipped creature.
                 .with_filter(Predicate::PlayerAttackedByMatching {
                     player: PlayerRef::Triggerer,

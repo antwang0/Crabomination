@@ -524,12 +524,14 @@ pub fn power_pack() -> CardDefinition {
                     who: PlayerRef::You,
                     filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                 },
-                Effect::DelayUntil {
+                // "That card": not one an earlier hit exiled and you declined.
+                Effect::DelayUntilWithCapture {
                     kind: DelayedTriggerKind::YourNextUpkeep,
+                    capture: Selector::ExiledThisResolution { filter: R::Any },
                     body: Box::new(may(
                         "Cast the exiled card without paying its mana cost?",
                         Effect::CastWithoutPayingImmediate {
-                            what: Selector::CardExiledWithSource,
+                            what: Selector::Target(0),
                             source_zone: Zone::Exile,
                             exile_after: true,
                             copy: false,
