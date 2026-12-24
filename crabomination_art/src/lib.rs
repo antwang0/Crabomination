@@ -11,23 +11,25 @@
 //!
 //! # Design
 //!
-//! Each card we want to render is described by a [`CardImage`]. Single-
-//! faced cards round-trip through Scryfall via `cards/named?exact=NAME`
-//! plus `format=image`; multi-faced cards (transform / MDFC) need
-//! special handling because Scryfall keys those by the **front** face
-//! name and exposes the back face only through `face=back`. Naively
-//! querying with the back-face name returns 404 for most MDFCs (the
-//! back name isn't a registered card name). The robust path is:
+//! Each card we want to render is described by a [`CardImage`]. Scryfall's
+//! `cards/named?exact=NAME` says where the pictures of a card's faces are.
+//! Multi-faced cards (transform / MDFC) need special handling because
+//! Scryfall keys those by the **front** face name. Naively querying with the
+//! back-face name returns 404 for most MDFCs (the back name isn't a
+//! registered card name). The robust path is:
 //!
 //! 1. Identify each card image as either a `Front(name)` or
 //!    `MdfcBack { front, back }`.
-//! 2. For `MdfcBack`, query by the **front** name with `face=back`,
+//! 2. For `MdfcBack`, query by the **front** name, take its second face,
 //!    save under the **back** name's filename so the runtime can load
 //!    it via [`card_back_face_filename`].
 //! 3. On `exact` failure, fall back to `fuzzy` once before giving up
 //!    -- this catches cards whose Scryfall display name has
 //!    apostrophe / quote / set-symbol punctuation we'd otherwise
 //!    miss-encode.
+//! 4. If that printing is Universes Beyond (a Lightning Bolt with a Marvel
+//!    hero on it) and the card has others, take one of those
+//!    ([`own_printing`]).
 //!
 //! Callers walk their catalog into a [`SpecSet`] (where the front-and-back
 //! relationship is naturally available) and hand its specs to
@@ -67,7 +69,7 @@ pub enum CardImage {
     /// Single-faced card. Looked up on Scryfall by `name`.
     Front(&'static str),
     /// Modal-double-faced / transform back face. Looked up by the
-    /// **front** face's name with `face=back`, saved under the back
+    /// **front** face's name, saved under the back
     /// face's filename ([`card_back_face_filename`]) so the asset loader
     /// can retrieve it.
     MdfcBack {
@@ -100,6 +102,18 @@ impl CardImage {
         match self {
             CardImage::Front(n) | CardImage::Token { name: n } => card_filename(n),
             CardImage::MdfcBack { back, .. } => card_back_face_filename(back),
+        }
+    }
+
+    /// Whether there are printings of it from Universes Beyond and others.
+    /// Any token may have some.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn has_crossover(&self) -> bool {
+        static NAMES: std::sync::LazyLock<std::collections::HashSet<&str>> =
+            std::sync::LazyLock::new(|| include_str!("crossover_printings.txt").lines().collect());
+        match self {
+            CardImage::Front(name) | CardImage::MdfcBack { front: name, .. } => NAMES.contains(scryfall_lookup_name(name)),
+            CardImage::Token { .. } => true,
         }
     }
 
@@ -154,6 +168,40 @@ fn load_unavailable(cards_dir: &Path) -> std::collections::HashSet<String> {
         .unwrap_or_default()
 }
 
+/// Marks when this asset dir's art began to leave out Universes Beyond.
+#[cfg(not(target_arch = "wasm32"))]
+const OWN_ART_MARKER: &str = ".without_universes_beyond";
+
+/// The pictures an asset dir has.
+#[cfg(not(target_arch = "wasm32"))]
+struct Stored<'a> {
+    cards_dir: &'a Path,
+    /// Those before then may be a card's Universes Beyond printing although it
+    /// has others.
+    since: Option<std::time::SystemTime>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<'a> Stored<'a> {
+    /// Of `cards_dir`, which is marked the first time.
+    fn open(cards_dir: &'a Path) -> Self {
+        let marker = cards_dir.join(OWN_ART_MARKER);
+        if !marker.exists() {
+            let _ = fs::write(&marker, "Older pictures are fetched again if the card has Universes Beyond printings.\n");
+        }
+        let since = marker.metadata().and_then(|m| m.modified()).ok();
+        Self { cards_dir, since }
+    }
+
+    /// Whether there is one of `spec` that will do. One that won't stays
+    /// until there is another.
+    fn has(&self, spec: &CardImage) -> bool {
+        let Ok(file) = self.cards_dir.join(spec.filename()).metadata() else { return false };
+        let old = || self.since.is_some_and(|since| file.modified().is_ok_and(|at| at < since));
+        !(spec.has_crossover() && old())
+    }
+}
+
 /// Append `filename` to the negative-cache manifest. Best-effort: a write
 /// failure just means the card is re-checked next launch.
 #[cfg(not(target_arch = "wasm32"))]
@@ -196,7 +244,7 @@ pub const TOKEN_NAMES: &[&str] = &[
 
 /// The images a set of card definitions needs, deduplicated: every front,
 /// every MDFC back with its front→back link (so the prefetcher can query
-/// Scryfall by the front name with `face=back` — querying by back name alone
+/// Scryfall by the front name — querying by back name alone
 /// 404s for most MDFCs), and every SOS preparation card's inset spell.
 ///
 /// Callers visit the demo (Modern) decks and every card the registry knows
@@ -391,12 +439,13 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
         by_file.entry(spec.filename()).or_insert(spec);
     }
     let unavailable = load_unavailable(&cards_dir);
+    let stored = Stored::open(&cards_dir);
     // Whether a download is needed for `file`: in the catalog walk (nothing
     // to look it up by otherwise), real, not known missing, not on disk.
     let needed = |file: &String| {
         by_file
             .get(file)
-            .filter(|spec| !spec.is_fictional() && !unavailable.contains(file) && !cards_dir.join(file).exists())
+            .filter(|spec| !spec.is_fictional() && !unavailable.contains(file) && !stored.has(spec))
     };
     let bulk: std::sync::OnceLock<Option<BulkIndex>> = std::sync::OnceLock::new();
     let bulk_started = std::sync::atomic::AtomicBool::new(false);
@@ -529,8 +578,9 @@ pub fn ensure_card_images_with_progress(
     // Work queue: the genuinely fetchable, genuinely missing set, and the
     // progress denominator.
     let mut pending: Vec<&CardImage> = Vec::new();
+    let stored = Stored::open(&cards_dir);
     for spec in specs {
-        if cards_dir.join(spec.filename()).exists() {
+        if stored.has(spec) {
             continue;
         }
         if spec.is_fictional() {
@@ -781,42 +831,119 @@ const BULK_THRESHOLD: usize = 50;
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct BulkIndex {
-    cards: Vec<BulkImages>,
+    cards: Vec<Images>,
     /// Lowercased full names ("Wear // Tear").
     by_name: std::collections::HashMap<String, usize>,
     /// Lowercased face names, consulted after `by_name`.
     by_face: std::collections::HashMap<String, usize>,
 }
 
-/// A card's `large` image URLs: its one image, or one a face.
+/// Where a printing's images are: its one image, or one a face.
 #[cfg(not(target_arch = "wasm32"))]
-struct BulkImages {
+#[derive(Debug, Clone, PartialEq)]
+struct Images {
     whole: Option<String>,
     faces: Vec<Option<String>>,
+    /// They show another world though the card has been in Magic's own: there
+    /// are others to look for ([`own_printing`]).
+    crossover: bool,
 }
 
-/// The fields of a bulk card object the index reads.
+#[cfg(not(target_arch = "wasm32"))]
+impl Images {
+    /// The one `spec` names.
+    fn url(&self, spec: &CardImage) -> Option<&str> {
+        let face = |i: usize| self.faces.get(i).and_then(|f| f.as_deref());
+        match spec {
+            CardImage::MdfcBack { .. } => face(1),
+            // A card's one image, else its front face's — also when it is
+            // named by another face, as `cards/named` does.
+            CardImage::Front(_) | CardImage::Token { .. } => self.whole.as_deref().or_else(|| face(0)),
+        }
+    }
+}
+
+/// A printing of a card or token, as Scryfall describes it: what is read of
+/// it.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(serde::Deserialize)]
-struct BulkCard {
+struct Printing {
     name: String,
     layout: String,
-    image_uris: Option<BulkUris>,
+    image_uris: Option<ImageUris>,
     #[serde(default)]
-    card_faces: Vec<BulkFace>,
+    card_faces: Vec<PrintedFace>,
+    #[serde(default)]
+    promo_types: Vec<String>,
+    security_stamp: Option<String>,
+    // What it looks like.
+    /// The name it has on it instead of the card's.
+    flavor_name: Option<String>,
+    #[serde(default)]
+    promo: bool,
+    #[serde(default)]
+    digital: bool,
+    #[serde(default)]
+    full_art: bool,
+    #[serde(default)]
+    textless: bool,
+    #[serde(default)]
+    border_color: String,
+    #[serde(default)]
+    frame_effects: Vec<String>,
+    #[serde(default)]
+    image_status: String,
+    // Of a token.
+    #[serde(default)]
+    colors: Vec<String>,
+    #[serde(default)]
+    power: String,
+    #[serde(default)]
+    toughness: String,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(serde::Deserialize)]
-struct BulkFace {
+struct PrintedFace {
     name: String,
-    image_uris: Option<BulkUris>,
+    image_uris: Option<ImageUris>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(serde::Deserialize)]
-struct BulkUris {
+struct ImageUris {
     large: Option<String>,
+    normal: Option<String>,
+    png: Option<String>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Printing {
+    fn is_beyond(&self) -> bool {
+        self.promo_types.iter().any(|t| t == "universesbeyond") || self.security_stamp.as_deref() == Some("triangle")
+    }
+
+    /// Whether it looks different from most, by why it was made.
+    fn is_special(&self) -> bool {
+        const SHOWY: [&str; 4] = ["showcase", "extendedart", "inverted", "etched"];
+        self.promo
+            || self.full_art
+            || self.textless
+            || self.flavor_name.is_some()
+            || !matches!(self.border_color.as_str(), "black" | "white")
+            || self.frame_effects.iter().any(|e| SHOWY.contains(&e.as_str()))
+    }
+
+    fn images(self) -> Images {
+        let crossover = self.is_beyond()
+            && !crabomination_base::universes_beyond::is_universes_beyond(self.name.split(" // ").next().unwrap_or_default());
+        let url = |uris: Option<ImageUris>| uris.and_then(|u| u.large.or(u.normal).or(u.png));
+        Images {
+            whole: url(self.image_uris),
+            faces: self.card_faces.into_iter().map(|f| url(f.image_uris)).collect(),
+            crossover,
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -851,7 +978,7 @@ impl BulkIndex {
         if line.is_empty() || line == "[" || line == "]" {
             return Ok(());
         }
-        let card: BulkCard = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        let card: Printing = serde_json::from_str(line).map_err(|e| e.to_string())?;
         // Art-series cards and tokens reuse real cards' names (an art card
         // "Brightglass Gearhulk // Brightglass Gearhulk", a "Soldier" token);
         // indexed, one would stand in for the card. Tokens are fetched by
@@ -864,61 +991,73 @@ impl BulkIndex {
         for face in &card.card_faces {
             self.by_face.entry(face.name.to_lowercase()).or_insert(i);
         }
-        let large = |uris: Option<BulkUris>| uris.and_then(|u| u.large);
-        self.cards.push(BulkImages {
-            whole: large(card.image_uris),
-            faces: card.card_faces.into_iter().map(|f| large(f.image_uris)).collect(),
-        });
+        self.cards.push(card.images());
         Ok(())
     }
 
-    /// The image `spec` names: what `cards/named?format=image` would have
-    /// redirected to. `None` sends the spec to that lookup.
-    fn image_url(&self, spec: &CardImage) -> Option<&str> {
-        let card = |name: &str| {
-            let key = scryfall_lookup_name(name).to_lowercase();
-            self.by_name.get(&key).or_else(|| self.by_face.get(&key)).map(|&i| &self.cards[i])
-        };
-        match spec {
-            // A card's one image, else its front face's — also when it is
-            // named by another face, as `cards/named` does.
-            CardImage::Front(name) => {
-                let c = card(name)?;
-                c.whole.as_deref().or_else(|| c.faces.first().and_then(|f| f.as_deref()))
-            }
-            CardImage::MdfcBack { front, .. } => card(front)?.faces.get(1)?.as_deref(),
-            CardImage::Token { .. } => None,
-        }
+    /// The images of the card `spec` is of. `None` sends it to the per-card
+    /// lookup.
+    fn images(&self, spec: &CardImage) -> Option<&Images> {
+        let (CardImage::Front(name) | CardImage::MdfcBack { front: name, .. }) = spec else { return None };
+        let key = scryfall_lookup_name(name).to_lowercase();
+        self.by_name.get(&key).or_else(|| self.by_face.get(&key)).map(|&i| &self.cards[i])
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 /// The image's bytes, and for a token the [`TokenArtFace`] of the printing
 /// they show (saved beside it, [`token_face_path`]).
+#[cfg(not(target_arch = "wasm32"))]
 fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Vec<u8>, Option<TokenArtFace>), LookupError> {
-    if let Some(url) = bulk.and_then(|b| b.image_url(spec)) {
-        return Ok((as_jpeg(scryfall_get_bytes(url)?).map_err(LookupError::Other)?, None));
+    let name = match spec {
+        CardImage::Token { name } => return download_token_image(name).map(|(bytes, face)| (bytes, Some(face))),
+        CardImage::Front(name) | CardImage::MdfcBack { front: name, .. } => scryfall_lookup_name(name),
+    };
+    let mut images = match bulk.and_then(|b| b.images(spec)).filter(|images| images.url(spec).is_some()) {
+        Some(images) => images.clone(),
+        None => match try_lookup("exact", name) {
+            // Only an exact 404 is worth a fuzzy retry.
+            Err(LookupError::NotFound) => try_lookup("fuzzy", name),
+            other => other,
+        }?,
+    };
+    if images.crossover {
+        // It is still the card if there is no other after all.
+        images = match printings(&format!("!\"{name}\"")) {
+            Ok(all) => own_printing(all, name).map(Printing::images).filter(|own| own.url(spec).is_some()).unwrap_or(images),
+            Err(LookupError::NotFound | LookupError::Unavailable) => images,
+            Err(e) => return Err(e),
+        };
     }
-    match spec {
-        CardImage::Token { name } => download_token_image(name).map(|(bytes, face)| (bytes, Some(face))),
-        spec => {
-            // Query parameters: which name to look up, and whether to ask
-            // Scryfall for the back face.
-            let (lookup_name, face_param) = match spec {
-                CardImage::Front(n) => (scryfall_lookup_name(n), ""),
-                CardImage::MdfcBack { front, .. } => (scryfall_lookup_name(front), "&face=back"),
-                CardImage::Token { .. } => unreachable!("handled above"),
-            };
-            let bytes = match try_lookup("exact", lookup_name, face_param) {
-                // Only an exact 404 is worth a fuzzy retry. A 422
-                // (`Unavailable`, e.g. no back face) won't be fixed by
-                // fuzzing the name, so don't spend a second request on it.
-                Err(LookupError::NotFound) => try_lookup("fuzzy", lookup_name, face_param),
-                other => other,
-            }?;
-            Ok((as_jpeg(bytes).map_err(LookupError::Other)?, None))
-        }
+    let url = images.url(spec).ok_or(LookupError::Unavailable)?;
+    Ok((as_jpeg(scryfall_get_bytes(url)?).map_err(LookupError::Other)?, None))
+}
+
+/// The printings that Scryfall finds for `query`, the newest first: 175 at
+/// most.
+#[cfg(not(target_arch = "wasm32"))]
+fn printings(query: &str) -> Result<Vec<Printing>, LookupError> {
+    #[derive(serde::Deserialize)]
+    struct Found {
+        data: Vec<Printing>,
     }
+    let url = format!("https://api.scryfall.com/cards/search?unique=prints&order=released&q={}", urlenccode(query));
+    let found: Found =
+        serde_json::from_slice(&scryfall_get_bytes(&url)?).map_err(|e| LookupError::Other(e.to_string()))?;
+    Ok(found.data)
+}
+
+/// Which of the printings of `name`, the newest first, to show: the newest
+/// that isn't Universes Beyond, of those on paper that look as most cards do
+/// if there are any.
+#[cfg(not(target_arch = "wasm32"))]
+fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
+    let is = |other: &str| other.eq_ignore_ascii_case(name);
+    printings
+        .into_iter()
+        // The search also finds cards that have it as part of theirs.
+        .filter(|p| is(&p.name) || p.card_faces.iter().any(|f| is(&f.name)))
+        .filter(|p| !p.is_beyond() && !matches!(p.image_status.as_str(), "missing" | "placeholder"))
+        .min_by_key(|p| (p.digital, p.is_special(), p.image_status != "highres_scan"))
 }
 
 /// Tokens (Clue / Treasure / Bird / etc.) aren't card names on
@@ -926,49 +1065,37 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
 /// Two-step fetch:
 ///
 /// 1. `cards/search?q=is:token !"<name>"` returns the token printings
-///    *named exactly* `<name>`; we pick the first result. It searched by
-///    type (`t:<name>`) until 2026-09-29, and the first token with the
-///    type in its line is often a *named* one: "Soldier" fetched Ajani's
-///    Pridemate (a 2/2 Cat Soldier), which then stood in for every 1/1
-///    Soldier token. See [`purge_type_matched_token_art`].
+///    *named exactly* `<name>`; we pick the first result that isn't Universes
+///    Beyond, if there is one. It searched by type (`t:<name>`) until
+///    2026-09-29, and the first token with the type in its line is often a
+///    *named* one: "Soldier" fetched Ajani's Pridemate (a 2/2 Cat Soldier),
+///    which then stood in for every 1/1 Soldier token. See
+///    [`purge_type_matched_token_art`].
 /// 2. Pull `image_uris.large` (or `normal`, then `png`, as fallbacks) and
 ///    download the actual image bytes.
-///
-/// Scryfall returns the token regardless of which set it came from,
-/// so `unique=art` is plenty -- we don't care about printing variants.
 #[cfg(not(target_arch = "wasm32"))]
 fn download_token_image(token_name: &str) -> Result<(Vec<u8>, TokenArtFace), LookupError> {
-    let search_url = format!(
-        "https://api.scryfall.com/cards/search?unique=art&q=is%3Atoken+{}",
-        urlenccode(&format!("!\"{token_name}\"")),
-    );
-    let body = scryfall_get_bytes(&search_url)?;
-    let parsed: serde_json::Value =
-        serde_json::from_slice(&body).map_err(|e| LookupError::Other(e.to_string()))?;
-    // The first single-faced printing named exactly this. `!"name"` also
-    // matches a double-faced token with a face of that name ("Goblin //
-    // Soldier", "Dinosaur // Treasure"), and those sort first and carry
-    // their art per face. None — treat as unavailable (placeholder), not a
-    // transient error, so it's negative-cached.
-    let first = parsed["data"]
-        .as_array()
-        .and_then(|a| {
-            a.iter().find(|c| c["name"].as_str() == Some(token_name) && c["image_uris"].is_object())
-        })
-        .ok_or(LookupError::Unavailable)?;
-    let img_url = ["large", "normal", "png"]
-        .iter()
-        .find_map(|v| first["image_uris"][v].as_str())
-        .ok_or(LookupError::Unavailable)?;
+    let token = token_printing(printings(&format!("is:token !\"{token_name}\""))?, token_name).ok_or(LookupError::Unavailable)?;
     let face = TokenArtFace {
-        colors: first["colors"]
-            .as_array()
-            .map(|cs| cs.iter().filter_map(|c| c.as_str()).collect::<String>())
-            .unwrap_or_default(),
-        power: first["power"].as_str().unwrap_or_default().to_string(),
-        toughness: first["toughness"].as_str().unwrap_or_default().to_string(),
+        colors: token.colors.concat(),
+        power: token.power.clone(),
+        toughness: token.toughness.clone(),
     };
-    Ok((as_jpeg(scryfall_get_bytes(img_url)?).map_err(LookupError::Other)?, face))
+    let images = token.images();
+    let url = images.whole.ok_or(LookupError::Unavailable)?;
+    Ok((as_jpeg(scryfall_get_bytes(&url)?).map_err(LookupError::Other)?, face))
+}
+
+/// Which printing of the token `name` to show: the first single-faced one
+/// named exactly this. `!"name"` also matches a double-faced token with a face
+/// of that name ("Goblin // Soldier", "Dinosaur // Treasure"), and those sort
+/// first and carry their art per face. None — treat as unavailable
+/// (placeholder), not a transient error, so it's negative-cached.
+#[cfg(not(target_arch = "wasm32"))]
+fn token_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
+    let named = printings.into_iter().filter(|p| p.name == name && p.image_uris.is_some());
+    // The first of the least.
+    named.min_by_key(Printing::is_beyond)
 }
 
 /// What the downloaded art of a token shows: the printing's colours
@@ -1104,17 +1231,12 @@ impl std::fmt::Display for LookupError {
 
 impl std::error::Error for LookupError {}
 
+/// The card with this name, by an `exact` or a `fuzzy` match.
 #[cfg(not(target_arch = "wasm32"))]
-fn try_lookup(
-    matcher: &'static str,
-    lookup_name: &str,
-    face_param: &str,
-) -> Result<Vec<u8>, LookupError> {
-    let url = format!(
-        "https://api.scryfall.com/cards/named?{matcher}={}&format=image&version=large{face_param}",
-        urlenccode(lookup_name),
-    );
-    scryfall_get_bytes(&url)
+fn try_lookup(matcher: &'static str, name: &str) -> Result<Images, LookupError> {
+    let body = scryfall_get_bytes(&format!("https://api.scryfall.com/cards/named?{matcher}={}", urlenccode(name)))?;
+    let card: Printing = serde_json::from_slice(&body).map_err(|e| LookupError::Other(e.to_string()))?;
+    Ok(card.images())
 }
 
 /// Identify the client to Scryfall. Their API guidelines ask every caller to
@@ -1478,7 +1600,7 @@ mod tests {
         assert_eq!(as_jpeg(jpeg.clone()).unwrap(), jpeg);
     }
 
-    /// The bulk file answers what `cards/named?format=image` would have:
+    /// The bulk file answers what `cards/named` would have:
     /// a card's one image or its front face's, an MDFC's back face by its
     /// front's name, and never an art-series card or a token sharing a name.
     #[test]
@@ -1496,7 +1618,7 @@ mod tests {
         ] {
             index.add_line(line).unwrap();
         }
-        let url = |spec: CardImage| index.image_url(&spec).map(str::to_owned);
+        let url = |spec: CardImage| index.images(&spec).and_then(|images| images.url(&spec)).map(str::to_owned);
         assert_eq!(url(CardImage::Front("Brightglass Gearhulk")).as_deref(), Some("gearhulk"), "not the art card");
         assert_eq!(url(CardImage::Front("Cragcrown Pathway")).as_deref(), Some("crag"));
         assert_eq!(url(CardImage::Front("Timbercrown Pathway")).as_deref(), Some("crag"), "named by a face: the front");
@@ -1510,6 +1632,81 @@ mod tests {
         assert_eq!(url(CardImage::Front("Soldier")), None, "tokens are not indexed");
         assert_eq!(url(CardImage::Token { name: "Soldier" }), None, "tokens are searched for");
         assert_eq!(url(CardImage::Front("Jokulhaups")), None);
+    }
+
+    /// Some of what Scryfall says of a printing, and the rest.
+    fn printing(image: &str, rest: &str) -> String {
+        format!(
+            r#"{{"name":"Shock","layout":"normal","image_status":"highres_scan","border_color":"black","image_uris":{{"large":"{image}"}},"promo":false,"digital":false{rest}}}"#
+        )
+    }
+
+    /// A card that has been in Magic's own world is shown there: as the newest
+    /// ordinary one on paper, or else as it is.
+    #[test]
+    fn a_reprint_from_another_world_is_not_shown() {
+        let beyond = r#","promo_types":["universesbeyond"],"security_stamp":"triangle""#;
+        let read = |line: &str| serde_json::from_str::<Printing>(line).unwrap();
+        // Scryfall's own choice says whether to look for another.
+        let mut index = BulkIndex::default();
+        index.add_line(&printing("avatar", beyond)).unwrap();
+        index.add_line(&printing("ring", beyond).replace("Shock", "The One Ring")).unwrap();
+        index.add_line(&printing("bolt", "").replace("Shock", "Lightning Bolt")).unwrap();
+        let crossover = |name| index.images(&CardImage::Front(name)).unwrap().crossover;
+        assert_eq!(["Shock", "The One Ring", "Lightning Bolt"].map(crossover), [true, false, false]);
+
+        let shown = |printings: &[String]| {
+            let printings = printings.iter().map(|p| read(p)).collect();
+            own_printing(printings, "Shock").and_then(|p| p.images().whole)
+        };
+        let newest_first = [
+            printing("avatar", beyond),
+            printing("aftershock", "").replace("Shock", "Aftershock"),
+            printing("arena", "").replace(r#""digital":false"#, r#""digital":true"#),
+            printing("showcase", r#","frame_effects":["showcase"]"#),
+            printing("gold", "").replace(r#""border_color":"black""#, r#""border_color":"gold""#),
+            printing("promo", "").replace(r#""promo":false"#, r#""promo":true"#),
+            printing("blurry", "").replace("highres_scan", "lowres"),
+            printing("foundations", r#","frame_effects":["legendary"]"#),
+            printing("stronghold", ""),
+        ];
+        let best = [Some("foundations"), Some("blurry"), Some("showcase"), Some("arena"), None];
+        let left = [&newest_first[..], &newest_first[..7], &newest_first[..6], &newest_first[..3], &newest_first[..2]];
+        for (left, best) in left.iter().zip(best) {
+            assert_eq!(shown(left).as_deref(), best);
+        }
+
+        let token = |name: &str, image: &str, rest: &str| {
+            read(&printing(image, rest).replace("Shock", name).replace("normal", "token"))
+        };
+        let picked = |printings| token_printing(printings, "Food").map(|p| p.images());
+        let hobbits = || token("Food", "hobbits", beyond);
+        let both = vec![token("Food // Soldier", "both", ""), hobbits(), token("Food", "eldraine", "")];
+        assert_eq!(picked(both).unwrap().whole.as_deref(), Some("eldraine"));
+        assert_eq!(picked(vec![hobbits()]).unwrap().whole.as_deref(), Some("hobbits"), "better than none");
+    }
+
+    /// The pictures from before are fetched again where they may be another
+    /// world's, and kept until there is a new one.
+    #[test]
+    fn art_from_before_is_replaced_where_it_may_be_beyond() {
+        let cards = std::env::temp_dir().join(format!("crab-scryfall-beyond-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&cards);
+        fs::create_dir_all(&cards).unwrap();
+        let [shock, ring, bird] = [CardImage::Front("Shock (Modern)"), CardImage::Front("The One Ring"), CardImage::Token { name: "Bird" }];
+        let save = |spec: &CardImage, age: u64| {
+            let file = fs::File::create(cards.join(spec.filename())).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
+        };
+        for spec in [&shock, &ring, &bird] {
+            save(spec, 60);
+        }
+        let has = |spec| Stored::open(&cards).has(spec);
+        assert_eq!([&shock, &ring, &bird].map(has), [false, true, false]);
+        save(&shock, 0);
+        assert_eq!([&shock, &bird].map(has), [true, false], "also the next time");
+        assert!(!has(&CardImage::Front("Forest")), "there is none");
+        let _ = fs::remove_dir_all(&cards);
     }
 
     #[test]

@@ -27,10 +27,12 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::game::GameState;
+use crate::is_universes_beyond;
 use crate::net::{
     BotKind, ClientMsg, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, SeriesInfo, ServerMsg,
     SpectatableInfo, TableSettings,
 };
+use crate::pod::power::{MIDDLE, balanced_field_of};
 use crate::series::{self, Series};
 
 use super::draft_table::{self, Built, DROPPED_PICK, Limit, Opening, Picking, Saved, TableDraft};
@@ -273,7 +275,8 @@ fn seats_of(settings: TableSettings) -> usize {
 /// one power-balanced stock deck for each seat rather than the field's
 /// first ones. A draft's or a Sealed one's is only there for its seats: it has
 /// no decks yet. The lobby's capacity is read from this state's player count,
-/// so the two can never disagree.
+/// so the two can never disagree. The Modern decks and the college ones have
+/// no Universes Beyond cards to leave out.
 fn build_lobby_state(format: LobbyFormat, settings: TableSettings) -> (GameState, Vec<crate::pod::PodDeck>) {
     use rand::RngExt;
     let seats = seats_of(settings);
@@ -281,15 +284,31 @@ fn build_lobby_state(format: LobbyFormat, settings: TableSettings) -> (GameState
         LobbyFormat::Cube | LobbyFormat::Sos if settings.draft => (undealt(seats), Vec::new()),
         LobbyFormat::Sealed => (undealt(seats), Vec::new()),
         LobbyFormat::Modern => (crate::demo::build_demo_state(), Vec::new()),
+        LobbyFormat::Cube if settings.no_universes_beyond => {
+            (crate::cube::build_cube_state_without(is_universes_beyond), Vec::new())
+        }
         LobbyFormat::Cube => (crate::cube::build_cube_state(), Vec::new()),
         LobbyFormat::Sos => (crate::sos_mode::build_sos_state(), Vec::new()),
         LobbyFormat::Commander => {
             let mut rng = rand::rng();
-            let field = crate::pod::power::balanced_field(seats, crate::pod::power::MIDDLE, rng.random());
+            let mut decks = crate::pod::target_decks();
+            if settings.no_universes_beyond {
+                decks.retain(|d| beyond(d.commanders.iter().chain(d.main)).is_empty());
+            }
+            let field = balanced_field_of(decks, seats, MIDDLE, rng.random());
             let seats: Vec<crate::pod::SeatDeck<'_>> = field.iter().map(crate::pod::SeatDeck::from).collect();
             (crate::demo::build_commander_pod_seeded(&seats, rng.random()), field)
         }
     }
+}
+
+/// Which of `cards` are Universes Beyond, each named once.
+fn beyond<'a>(cards: impl IntoIterator<Item = &'a crate::cube::CardFactory>) -> Vec<&'static str> {
+    let mut names: Vec<_> =
+        cards.into_iter().map(|f| crate::cube::card_def(*f).name).filter(|n| is_universes_beyond(n)).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
 }
 
 /// So many seats, without decks.
@@ -336,6 +355,17 @@ struct LobbyDeck {
     /// The commander name(s), " + "-joined, which everyone in the lobby sees;
     /// or what its player calls it, which only they do.
     label: String,
+}
+
+impl LobbyDeck {
+    /// Why a table without Universes Beyond doesn't take it, if it doesn't.
+    fn banned(&self) -> Option<String> {
+        let cards = beyond(self.commanders.iter().chain(&self.main).chain(&self.side));
+        (!cards.is_empty()).then(|| {
+            let cards = crate::format::error_summary(&cards, 3);
+            format!("Universes Beyond is banned at this table, and your deck has {cards}")
+        })
+    }
 }
 
 /// What a Modern lobby calls a deck to the other players: its name would tell
@@ -624,6 +654,25 @@ impl Lobby {
         Ok(())
     }
 
+    /// Take away the decks with Universes Beyond cards, and say why to whoever
+    /// is there.
+    fn take_banned_decks(&mut self) -> Vec<(ConnId, String)> {
+        let mut told = Vec::new();
+        let regulars = self.regulars.iter_mut().map(|who| (None, &mut who.deck));
+        let seats = self.seats.iter_mut().filter_map(|s| match s {
+            Slot::Human { conn, deck, .. } => Some((Some(*conn), deck)),
+            Slot::Held { who, .. } | Slot::Bot { instead_of: Some(who), .. } => Some((None, &mut who.deck)),
+            Slot::Bot { instead_of: None, .. } => None,
+        });
+        for (conn, deck) in seats.chain(regulars) {
+            if let Some(why) = deck.as_ref().and_then(LobbyDeck::banned) {
+                *deck = None;
+                told.extend(conn.map(|conn| (conn, why)));
+            }
+        }
+        told
+    }
+
     /// The table to come back to after the match this lobby starts. The match
     /// has yet to give out the players' next tokens.
     fn table(&self) -> Table {
@@ -824,7 +873,7 @@ impl SavedTable {
 
     /// The table, for the first of its players to come back to from `now` on.
     fn restore(self, now: Instant) -> Option<Table> {
-        let draft = TableDraft::restore(&self.draft, self.format, self.settings.set, self.seats.len(), now)?;
+        let draft = TableDraft::restore(&self.draft, self.format, self.settings, self.seats.len(), now)?;
         let seats = self.seats.into_iter().map(|s| match s {
             SavedSeat::Player { token, name } => TableSeat::Player(Regular { token, name, deck: None }),
             SavedSeat::Bot { kind, runner } => TableSeat::Bot { kind, runner },
@@ -1081,7 +1130,10 @@ impl LobbyManager {
         let best_of_three = asked.best_of_three && (usual == 0 || (draft || sealed) && seats == 2);
         let set = if sealed { asked.set } else { Default::default() };
         let build_minutes = if draft || sealed { asked.build_minutes.min(MOST_BUILD_MINUTES) } else { 0 };
-        TableSettings { seats, move_seconds, best_of_three, draft, set, build_minutes, ..asked }
+        // The other packs have none.
+        let no_universes_beyond = asked.no_universes_beyond
+            && matches!(format, LobbyFormat::Modern | LobbyFormat::Commander | LobbyFormat::Cube);
+        TableSettings { seats, move_seconds, best_of_three, draft, set, build_minutes, no_universes_beyond, ..asked }
     }
 
     /// A lobby code no table has, open or being played at.
@@ -1101,20 +1153,36 @@ impl LobbyManager {
         let Some(lobby_id) = self.host_lobby(conn, &mut out) else { return out };
         let at = self.lobbies.iter().position(|l| l.id == lobby_id).expect("host_lobby names a live lobby");
         let was = self.lobbies[at].settings;
-        // The seats of a draft that has begun are those it has.
-        let settings = match self.lobbies[at].draft {
-            Some(_) => TableSettings { seats: was.seats, draft: was.draft, set: was.set, ..settings },
-            None => settings,
+        // The seats of a draft that has begun are those it has, and so are the
+        // cards. So are those of a match.
+        let begun = self.lobbies[at].draft.is_some();
+        let settings = TableSettings {
+            seats: if begun { was.seats } else { settings.seats },
+            draft: if begun { was.draft } else { settings.draft },
+            set: if begun { was.set } else { settings.set },
+            no_universes_beyond: if begun || self.lobbies[at].between.is_some() {
+                was.no_universes_beyond
+            } else {
+                settings.no_universes_beyond
+            },
+            ..settings
         };
         let settings = self.tidy(settings, self.lobbies[at].format, was.seats);
         let lobby = &mut self.lobbies[at];
-        if (settings.seats, settings.draft) != (was.seats, was.draft)
+        let dealt = |s: TableSettings| (s.seats, s.draft, s.no_universes_beyond);
+        if dealt(settings) != dealt(was)
             && let Err(message) = lobby.resize(settings)
         {
             out.send(conn, ServerMsg::LobbyError { message });
             return out;
         }
         lobby.settings = settings;
+        if settings.no_universes_beyond && !was.no_universes_beyond {
+            for (theirs, why) in lobby.take_banned_decks() {
+                let message = format!("{why}. Choose another, or play the one you are dealt");
+                out.send(theirs, ServerMsg::LobbyError { message });
+            }
+        }
         if let Some(TableDraft::Built(built)) = &mut lobby.draft
             && settings.build_minutes != was.build_minutes
         {
@@ -1587,7 +1655,7 @@ impl LobbyManager {
     fn start_draft(&mut self, lobby_id: u64, now: Instant, out: &mut LobbyOutcome) {
         let Some(lobby) = self.lobbies.iter_mut().find(|l| l.id == lobby_id) else { return };
         let (what, begun) = match draft_table::pool(lobby.format) {
-            Some(pool) => ("draft", TableDraft::Picking(Picking::new(pool, lobby.seats.len(), now))),
+            Some(pool) => ("draft", TableDraft::Picking(Picking::new(pool, lobby.settings, lobby.seats.len(), now))),
             None => ("table", TableDraft::Opening(Opening::new(lobby.settings.set, lobby.seats.len()))),
         };
         let old = lobby.seats.iter().find_map(|s| match s {
@@ -1876,7 +1944,12 @@ impl LobbyManager {
             out.send(conn, ServerMsg::LobbyError { message });
             return out;
         }
-        let read = match read_deck(lobby.format, text, name) {
+        let no_beyond = lobby.settings.no_universes_beyond;
+        let allowed = |deck: Option<LobbyDeck>| match deck.as_ref().and_then(LobbyDeck::banned) {
+            Some(why) if no_beyond => Err(why),
+            _ => Ok(deck),
+        };
+        let read = match read_deck(lobby.format, text, name).and_then(allowed) {
             Ok(read) => read,
             Err(message) => {
                 out.send(conn, ServerMsg::LobbyError { message });
@@ -3299,6 +3372,65 @@ mod tests {
         };
         assert_eq!((bears(0), bears(1)), (4, 0));
         assert_eq!(start.state.players[1].library.len(), crate::demo::goryos_vengeance_deck().len());
+    }
+
+    /// A host bans Universes Beyond: no stock deck, dealt deck or pack has any,
+    /// nobody can bring one, and those who had are told.
+    #[test]
+    fn a_table_can_ban_universes_beyond() {
+        let ban = TableSettings { no_universes_beyond: true, ..Default::default() };
+        let in_game = |state: &GameState| {
+            let cards = state.players.iter().flat_map(|p| p.library.iter().chain(&p.hand).chain(&p.command).chain(&p.sideboard));
+            cards.map(|c| c.definition.name).filter(|n| is_universes_beyond(n)).collect::<Vec<_>>()
+        };
+        // Where it isn't a choice, there are none.
+        let sets = crate::fra_mode::FRA_SHEET.iter().map(|(name, _)| *name);
+        let sets = sets.chain(crate::sos_mode::all_sos_cards().into_iter().map(|f| crate::cube::card_def(f).name));
+        assert_eq!(sets.filter(|n| is_universes_beyond(n)).count(), 0);
+        assert_eq!(in_game(&build_lobby_state(LobbyFormat::Modern, ban).0), [""; 0]);
+        // Where it is, there are some, and enough is left without.
+        assert!(!beyond(&crate::draft::draft_pool()).is_empty());
+        let mut draft = Picking::new(crate::draft::DraftPool::Cube, ban, 2, Instant::now());
+        for _ in 0..10 {
+            assert_eq!(in_game(&build_lobby_state(LobbyFormat::Cube, ban).0), [""; 0]);
+            assert_eq!(in_game(&build_lobby_state(LobbyFormat::Commander, TableSettings { seats: 4, ..ban }).0), [""; 0]);
+        }
+        while !draft.over() {
+            let view = draft.view(0, Vec::new(), None, Instant::now());
+            assert!(!view.pack.is_empty() && !view.pack.iter().any(|n| is_universes_beyond(n)), "{:?}", view.pack);
+            draft.pass(Instant::now());
+        }
+        let mut m = LobbyManager::new();
+        for c in 1..=2 {
+            m.register(ConnId(c));
+        }
+        assert!(!create(&mut m, 1, LobbyFormat::Sealed, ban).settings.no_universes_beyond, "nothing to ban");
+        m.handle(ConnId(1), ClientMsg::LeaveLobby);
+        let lobby_id = create(&mut m, 1, LobbyFormat::Modern, TableSettings::default()).id;
+        m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id });
+        let deck = |m: &mut LobbyManager, conn, text: &str| {
+            m.handle(ConnId(conn), ClientMsg::SetLobbyDeck { decklist: text.into(), name: "Mine".into() })
+        };
+        let ringed = "56 Swamp\n1 The One Ring\n3 Orcish Bowmasters\n\nSideboard\n3 Duress\n";
+        assert!(!refused(&deck(&mut m, 1, BURN)));
+        assert!(!refused(&deck(&mut m, 2, ringed)));
+        let out = m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings: ban });
+        let told: Vec<_> = out.sends.iter().filter(|(_, m)| matches!(m, ServerMsg::LobbyError { .. })).map(|(c, _)| *c).collect();
+        assert_eq!(told, [ConnId(2)]);
+        assert!(lobby_error(&out).unwrap().contains("Orcish Bowmasters; The One Ring"), "{:?}", lobby_error(&out));
+        let info = info_for(&out, ConnId(1));
+        assert_eq!((info.settings, info.member_decks), (ban, vec![Some("Mine".into()), None]));
+        assert!(refused(&deck(&mut m, 2, ringed)));
+        assert!(refused(&deck(&mut m, 2, &BURN.replace("Duress", "Orcish Bowmasters"))), "nor in the sideboard");
+        assert!(!refused(&deck(&mut m, 2, BURN)));
+        // A draft goes on with the cards it began with.
+        m.handle(ConnId(2), ClientMsg::LeaveLobby);
+        m.handle(ConnId(1), ClientMsg::LeaveLobby);
+        create(&mut m, 1, LobbyFormat::Cube, TableSettings { draft: true, ..ban });
+        m.handle(ConnId(1), ClientMsg::StartLobby);
+        let settings = TableSettings { allow_cheats: true, ..Default::default() };
+        let settings = info_for(&m.handle(ConnId(1), ClientMsg::ConfigureLobby { settings }), ConnId(1)).settings;
+        assert!(settings.no_universes_beyond && settings.allow_cheats);
     }
 
     /// `conn` opens a lobby: how it looks to them.
@@ -4765,7 +4897,7 @@ mod flood_tests {
 
         /// Wait until the server counts `n` connections.
         fn holds(&self, n: usize) {
-            let deadline = Instant::now() + Duration::from_secs(20);
+            let deadline = Instant::now() + HANGS;
             while Arc::strong_count(&self.guard) - 1 != n {
                 assert!(Instant::now() < deadline, "{} connections, not {n}", Arc::strong_count(&self.guard) - 1);
                 thread::sleep(Duration::from_millis(5));
@@ -4793,9 +4925,14 @@ mod flood_tests {
         }
     }
 
-    /// The first message `pick` takes, within twenty seconds.
+    /// How long a test waits for the server before it takes it to hang. Opening
+    /// the packs of a Sealed table takes a debug build ten seconds on a busy
+    /// computer.
+    const HANGS: Duration = Duration::from_secs(120);
+
+    /// The first message `pick` takes.
     fn wait_for<T>(c: &crate::server::ClientChannel, mut pick: impl FnMut(ServerMsg) -> Option<T>) -> T {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + HANGS;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             if let Some(t) = pick(c.rx.recv_timeout(left).expect("still connected, and in time")) {

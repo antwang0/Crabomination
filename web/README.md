@@ -60,8 +60,10 @@ images from their unlimited image host. Per-card API lookups are left for
 tokens and the few names the bulk file misses, at Scryfall's 2/second limit.
 A full fill on 2026-10-07 took 8m20s: 22,184 images, 3.7 GB. A rerun skips
 what is on disk and what Scryfall has no art for (`cards/.unavailable.txt`),
-so run it again after a deploy that adds cards. The native client runs the
-same prefetch at launch into its own asset dir.
+so run it again after a deploy that adds cards. Cards that Universes Beyond
+reprinted get a picture from Magic's own world; the first run of a version
+from 2026-12-24 or later fetches those (about 1,500) and the tokens again.
+The native client runs the same prefetch at launch into its own asset dir.
 
 ## Deploying to a VM
 

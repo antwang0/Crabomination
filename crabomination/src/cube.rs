@@ -306,7 +306,13 @@ const CARDS_PER_COLOR: usize = 17;
 /// `wants_ui` so all decisions surface as `pending_decision` for UI/bot
 /// handling.
 pub fn build_cube_state() -> GameState {
-    build_cube_state_with(&mut rand::rng())
+    build_cube_state_with(&mut rand::rng(), None)
+}
+
+/// [`build_cube_state`] from what is left of the cube without the cards whose
+/// names are `banned`.
+pub fn build_cube_state_without(banned: fn(&str) -> bool) -> GameState {
+    build_cube_state_with(&mut rand::rng(), Some(banned))
 }
 
 /// [`build_cube_state`] from a fixed seed: same decks, same shuffle, and
@@ -314,12 +320,12 @@ pub fn build_cube_state() -> GameState {
 /// this so a hang is reproducible; only a real server match wants entropy.
 pub fn build_cube_state_seeded(seed: u64) -> GameState {
     use rand::SeedableRng;
-    let state = build_cube_state_with(&mut rand::rngs::StdRng::seed_from_u64(seed));
+    let state = build_cube_state_with(&mut rand::rngs::StdRng::seed_from_u64(seed), None);
     state.rng.reseed(seed);
     state
 }
 
-fn build_cube_state_with<R: Rng>(rng: &mut R) -> GameState {
+fn build_cube_state_with<R: Rng>(rng: &mut R, banned: Option<fn(&str) -> bool>) -> GameState {
     let mut state = GameState::new(vec![Player::new(0, "P0"), Player::new(1, "P1")]);
 
     let p0_colors = random_color_pair(rng);
@@ -328,8 +334,8 @@ fn build_cube_state_with<R: Rng>(rng: &mut R) -> GameState {
     state.players[0].name = format!("P0 ({})", color_pair_name(p0_colors));
     state.players[1].name = format!("P1 ({})", color_pair_name(p1_colors));
 
-    let p0_deck = cube_deck(p0_colors, rng);
-    let p1_deck = cube_deck(p1_colors, rng);
+    let p0_deck = cube_deck_without(p0_colors, rng, banned);
+    let p1_deck = cube_deck_without(p1_colors, rng, banned);
 
     for &f in &p0_deck {
         state.add_card_to_library(0, card_arc(f));
@@ -416,6 +422,16 @@ pub fn color_pair_name(colors: [Color; 2]) -> String {
 
 /// Assemble a 60-card cube deck for the given color pair.
 pub fn cube_deck<R: Rng>(colors: [Color; 2], rng: &mut R) -> Vec<CardFactory> {
+    cube_deck_without(colors, rng, None)
+}
+
+fn cube_deck_without<R: Rng>(colors: [Color; 2], rng: &mut R, banned: Option<fn(&str) -> bool>) -> Vec<CardFactory> {
+    let left = |mut pool: Vec<CardFactory>| {
+        if let Some(banned) = banned {
+            pool.retain(|f| !banned(card_def(*f).name));
+        }
+        pool
+    };
     let mut deck: Vec<CardFactory> = Vec::with_capacity(60);
     // Single counts map shared across all `sample_with_cap` calls so a
     // two-color card that appears in both color pools (e.g. `terminate`
@@ -432,11 +448,11 @@ pub fn cube_deck<R: Rng>(colors: [Color; 2], rng: &mut R) -> Vec<CardFactory> {
 
     // Colorless utility artifacts — capped to one or two copies typically
     // because the pool is small.
-    sample_with_cap(&mut deck, &mut counts, &colorless_pool(), COLORLESS_COUNT, rng);
+    sample_with_cap(&mut deck, &mut counts, &left(colorless_pool()), COLORLESS_COUNT, rng);
 
     // Per-color picks.
-    sample_with_cap(&mut deck, &mut counts, &color_pool(colors[0], colors), CARDS_PER_COLOR, rng);
-    sample_with_cap(&mut deck, &mut counts, &color_pool(colors[1], colors), CARDS_PER_COLOR, rng);
+    sample_with_cap(&mut deck, &mut counts, &left(color_pool(colors[0], colors)), CARDS_PER_COLOR, rng);
+    sample_with_cap(&mut deck, &mut counts, &left(color_pool(colors[1], colors)), CARDS_PER_COLOR, rng);
 
     deck
 }

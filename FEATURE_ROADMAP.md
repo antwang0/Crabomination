@@ -780,7 +780,8 @@ Each a small targeted feature; sweep batch by batch.
   Games on the local network list themselves in the menu (`server::discovery`,
   UDP); an invite (`invite.rs`) carries the server's address and the lobby's
   code. The host's table settings (`TableSettings`): cheats (off by default),
-  invite only, a Commander table's seats (2-4), a timer; and they can take
+  invite only, a ban on Universes Beyond, a Commander table's seats (2-4), a timer;
+  and they can take
   someone off the table. After a match its players can go back to the table
   (`ClientMsg::PlayAgain`). Remaining ⏳: quick-match; hosting over the internet without
   forwarding a port (UPnP, or a relay).

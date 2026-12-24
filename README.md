@@ -76,7 +76,9 @@ joining games.
   watch one, or start your own.
 - The host sets the table's rules in the lobby. **Cheats** (the debug console)
   are off unless the host turns them on, and everyone at the table sees when
-  they are. **Invite only** keeps a lobby off the list.
+  they are. **Invite only** keeps a lobby off the list. **Ban Universes Beyond**
+  (Modern, Commander and Cube) keeps out the cards that are only from other
+  worlds, such as Marvel or Final Fantasy.
 - **Best of three** makes it a match for two. Between games you're both back at
   the table: the loser says who goes first, either of you can sideboard, and
   the next game starts when you're both ready.
@@ -209,4 +211,5 @@ Crabomination is unofficial Fan Content permitted under the
 [Wizards of the Coast Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
 It is not approved or endorsed by Wizards. Portions of the materials used are
 property of Wizards of the Coast. ©Wizards of the Coast LLC. Card images are
-fetched from Scryfall at runtime.
+fetched from Scryfall at runtime. A card that has been printed in Magic's own world
+is shown that way, not as its Universes Beyond printing.

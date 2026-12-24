@@ -444,6 +444,11 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 7)
     }
 
+    /// Whether the server's tables can ban Universes Beyond (protocol 8).
+    pub(crate) fn has_beyond_ban(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 8)
+    }
+
     /// Whether someone plays `seat`, not only a bot: also someone who lost the
     /// connection.
     pub(crate) fn has_player(&self, seat: usize) -> bool {

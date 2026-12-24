@@ -548,8 +548,7 @@ pub fn sync_game_visuals(
             // For MDFC cards (Pathways), paint the back-child with the
             // back face's Scryfall image instead of the cardback so a
             // 180° flip animation reveals the alternate face. Uses the
-            // `_back`-suffixed asset path that the prefetch downloaded
-            // with `face=back`.
+            // `_back`-suffixed asset path that the prefetch downloaded.
             let back_mat = if let Some(back_name) = known.back_face_name.as_deref() {
                 card_back_face_material(back_name, &mut materials, &asset_server)
             } else {

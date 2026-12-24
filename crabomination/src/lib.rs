@@ -25,6 +25,7 @@ pub mod color_identity;
 /// `CopyVec` — a `SmallVec` whose `Clone` is a memcpy; see the module.
 pub use crabomination_base::copyvec;
 pub use crabomination_base::oftenempty;
+pub use crabomination_base::universes_beyond::is_universes_beyond;
 pub mod cow;
 pub mod crossplay;
 pub mod cube;

@@ -529,6 +529,7 @@ enum Act {
     Watch(u64),
     /// Of the game about to be made, or the host's own.
     ToggleCheats,
+    ToggleBeyond,
     TogglePrivate,
     ToggleMatch,
     ToggleDraft,
@@ -627,6 +628,7 @@ fn act(
         Act::Join(lobby_id) => ClientMsg::JoinLobby { lobby_id },
         Act::Watch(match_id) => ClientMsg::SpectateMatch { match_id },
         Act::ToggleCheats
+        | Act::ToggleBeyond
         | Act::TogglePrivate
         | Act::ToggleMatch
         | Act::ToggleDraft
@@ -640,6 +642,7 @@ fn act(
                 Act::SetTimer(move_seconds) => TableSettings { move_seconds, ..settings },
                 Act::SetBuildTime(build_minutes) => TableSettings { build_minutes, ..settings },
                 Act::ToggleCheats => TableSettings { allow_cheats: !settings.allow_cheats, ..settings },
+                Act::ToggleBeyond => TableSettings { no_universes_beyond: !settings.no_universes_beyond, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
                 Act::ToggleDraft => TableSettings { draft: !settings.draft, ..settings },
                 _ => TableSettings { private: !settings.private, ..settings },

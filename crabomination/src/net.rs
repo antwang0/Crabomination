@@ -61,7 +61,10 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// with [`ClientMsg::DeckSoFar`]. An older client is told in words, and when
 /// time is up its player gets a bot's deck unless the table has one from them.
 /// The first servers of it forgot such a deck once its player was gone.
-pub const PROTOCOL: u32 = 7;
+///
+/// 8: tables without Universes Beyond ([`TableSettings::no_universes_beyond`]).
+/// An older client isn't told that this is why its player's deck won't do.
+pub const PROTOCOL: u32 = 8;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -383,6 +386,11 @@ pub struct TableSettings {
     /// starts. `0`: as long as it takes.
     #[serde(default)]
     pub build_minutes: u8,
+    /// No Universes Beyond cards ([`crate::is_universes_beyond`]) in the decks
+    /// that players bring, the stock ones, or a Cube draft. The packs of the
+    /// other formats have none.
+    #[serde(default)]
+    pub no_universes_beyond: bool,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to

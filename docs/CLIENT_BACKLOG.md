@@ -466,6 +466,31 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## Without Universes Beyond (2026-12-24) — shipped, with residuals
+
+`crabomination_base::universes_beyond`, `server/lobby.rs`,
+`systems/lobby_ui/screen.rs`, `crabomination_art`, protocol 8. The switch was
+checked live under Xvfb with two clients at a Modern table, the pictures against
+the real Scryfall: 90 cards and tokens, 20 of them asked for one by one and 70
+through the bulk file. Not checked live: a Cube or Commander table with the ban
+(they have a test), a browser.
+
+- ✅ **What it is**: a card that every printing of is Universes Beyond, by
+  Scryfall's marks (`scripts/universes_beyond.py`, 3,741 cards). A reprint with
+  Marvel art on it is still the card, and so is one Arena has in Magic's own world
+  under the same name. Dungeons & Dragons isn't Universes Beyond.
+- ✅ **Ban Universes Beyond**, a switch of the host's at a Modern, Commander or
+  Cube table: for the decks players bring (commanders and sideboards too), the
+  Commander decks the table deals (about 1,000 of 6,400 are left), a dealt Cube deck and
+  a Cube draft. The others are told by a line in the rules and in the list of
+  games. Turning it on takes back the decks that have such cards, and says which
+  cards those are. Strixhaven and Sealed packs have none, so there is no switch.
+- ✅ **A card's picture** is of Magic's own world if it has been printed there:
+  the newest printing that looks like most, before promos, showcases and
+  Arena's. Older pictures of the cards that have both, and of all tokens, are
+  fetched again the first time a match needs them.
+- ⏳ New sets need the script run again. Until then their cards aren't banned.
+
 ## A deck you can come back to (2026-12-23) — shipped, with residuals
 
 `server/draft_table.rs` (`Built::begun`, `TableDraft::save`, `restore`),

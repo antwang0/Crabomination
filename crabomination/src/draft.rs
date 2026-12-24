@@ -1192,14 +1192,14 @@ impl DraftPod {
         }
     }
 
-    /// The pod as it was `saved`. `None` if this version of the game doesn't
-    /// have all of its cards.
-    pub fn restore(kind: DraftPool, saved: &SavedPod) -> Option<Self> {
+    /// The pod as it was `saved`, which drafts from `pool`. `None` if this
+    /// version of the game doesn't have all of its cards.
+    pub fn restore(kind: DraftPool, pool: Vec<CardFactory>, saved: &SavedPod) -> Option<Self> {
         let cards = |names: &Vec<String>| -> Option<Vec<CardFactory>> {
             names.iter().map(|name| crate::card_registry::factory_by_name(name)).collect()
         };
         let packs = |packs: &Vec<Vec<String>>| -> Option<Vec<_>> { packs.iter().map(cards).collect() };
-        let mut pod = Self::empty(kind, kind.factories());
+        let mut pod = Self::empty(kind, pool);
         (pod.pack_round, pod.pick_in_round) = (saved.pack_round, saved.pick_in_round);
         pod.packs = saved.packs.iter().map(packs).collect::<Option<_>>()?;
         pod.picks = saved.picks.iter().map(cards).collect::<Option<_>>()?;

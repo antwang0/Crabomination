@@ -386,6 +386,7 @@ fn about(info: &LobbyInfo) -> String {
         n => format!(", {n} by bots"),
     };
     let cheats = if info.settings.allow_cheats { " · cheats on" } else { "" };
+    let beyond = if info.settings.no_universes_beyond { " · no Universes Beyond" } else { "" };
     let timer = match info.settings.move_seconds {
         0 => String::new(),
         secs => format!(" · {} a move", timer_label(secs)),
@@ -396,7 +397,7 @@ fn about(info: &LobbyInfo) -> String {
         format => MatchFormat::from(format).title().into(),
     };
     let best = if info.settings.best_of_three { " · best of three" } else { "" };
-    format!("{format}{best} · {} of {} seats taken{bots}{timer}{cheats}", info.players + info.bots, info.capacity)
+    format!("{format}{best} · {} of {} seats taken{bots}{timer}{beyond}{cheats}", info.players + info.bots, info.capacity)
 }
 
 /// What the host may set the timer to, in seconds.
@@ -427,6 +428,8 @@ struct ToSet {
     timer: bool,
     /// Best of three.
     matches: bool,
+    /// Whether to ban Universes Beyond.
+    beyond: bool,
     /// Someone could still join.
     open: bool,
 }
@@ -468,6 +471,10 @@ fn rule_switches(p: &mut ChildSpawnerCommands, f: &UiFonts, rules: TableSettings
                 "For each move. When it runs out, the server passes for that player."
             }));
         }
+    }
+    if to_set.beyond {
+        let about = "No cards from other worlds, such as Marvel or Final Fantasy.";
+        ui::switch(p, f, "Ban Universes Beyond", about, rules.no_universes_beyond, Act::ToggleBeyond);
     }
     if to_set.open {
         ui::switch(p, f, "Invite only", "Not listed: others need the invite.", rules.private, Act::TogglePrivate);
@@ -752,6 +759,9 @@ fn rules(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, host: bool
             format!("You have {time} for each move. Then the server passes for you.")
         }));
     }
+    if rules.no_universes_beyond {
+        p.spawn(body(f, "Universes Beyond is banned: no cards from other worlds, such as Marvel or Final Fantasy."));
+    }
     if Stage::of(info) == Stage::Open {
         p.spawn(body(f, if rules.private { "Invite only." } else { "Anyone on this server can join." }));
     }
@@ -764,6 +774,8 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
     let (pod, timer, open) = (format == LobbyFormat::Commander, link.has_table_rules(), stage == Stage::Open);
     let draft = matches!(format, LobbyFormat::Cube | LobbyFormat::Sos) && link.has_drafts();
     let packs = format == LobbyFormat::Sealed;
+    // The packs of the others have no such cards.
+    let beyond = matches!(format, LobbyFormat::Modern | LobbyFormat::Commander | LobbyFormat::Cube);
     // Of decks that are made at the table.
     let made = draft && rules.draft || packs;
     // Nobody has said anything yet: the server's choice.
@@ -779,6 +791,7 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
         build: made && link.has_deck_limit() && stage != Stage::Between,
         timer,
         matches: link.has_matches() && !pod && stage != Stage::Between && (!made || seats == 2),
+        beyond: open && beyond && link.has_beyond_ban(),
         open,
     }
 }
@@ -1280,6 +1293,11 @@ mod tests {
         assert!(build(LobbyFormat::Sealed, dealt, 7, Stage::Open) && !build(LobbyFormat::Sealed, dealt, 6, Stage::Open));
         assert!(build(LobbyFormat::Cube, draft, 7, Stage::Drafted) && !build(LobbyFormat::Cube, dealt, 7, Stage::Open));
         assert!(!build(LobbyFormat::Sealed, dealt, 7, Stage::Between));
+        // And whether to ban cards there may be in them.
+        let beyond = |format, protocol, stage| to_set(format, dealt, &link(protocol), stage).beyond;
+        assert!([LobbyFormat::Modern, LobbyFormat::Commander, LobbyFormat::Cube].iter().all(|f| beyond(*f, 8, Stage::Open)));
+        assert!(!beyond(LobbyFormat::Sealed, 8, Stage::Open) && !beyond(LobbyFormat::Sos, 8, Stage::Open));
+        assert!(!beyond(LobbyFormat::Cube, 8, Stage::Drafted) && !beyond(LobbyFormat::Cube, 7, Stage::Open));
     }
 
     /// On the table's page and in the deck builder.
@@ -1376,8 +1394,8 @@ mod tests {
         assert_eq!(about(&info), "Commander · 2 of 4 seats taken, 1 by a bot · cheats on");
         info.settings.move_seconds = 90;
         assert_eq!(about(&info), "Commander · 2 of 4 seats taken, 1 by a bot · 90 s a move · cheats on");
-        info.settings.move_seconds = 120;
-        assert!(about(&info).contains(" · 2 min a move"));
+        (info.settings.move_seconds, info.settings.no_universes_beyond) = (120, true);
+        assert!(about(&info).ends_with(" · 2 min a move · no Universes Beyond · cheats on"));
         info.settings.best_of_three = true;
         assert!(about(&info).starts_with("Commander · best of three · 2 of 4"));
         (info.format, info.settings.draft) = (LobbyFormat::Cube, true);
