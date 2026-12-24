@@ -682,7 +682,14 @@ pub fn mogis_god_of_slaughter() -> CardDefinition {
 pub fn athreos_god_of_passage() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
+                // "You own": a stolen one of yours counts, one you stole doesn't.
+                crate::card::Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: crate::card::SelectionRequirement::OwnedByYou
+                        .and(crate::card::SelectionRequirement::OtherThanSource),
+                },
+            ),
             effect: Effect::TargetPlayerThen {
                 filter: crate::card::SelectionRequirement::OpponentPlayer,
                 then: Box::new(Effect::UnlessPlayerPays {

@@ -1094,7 +1094,7 @@ mod recent78 {
             additional_targets: vec![], mode: None, x_value: None,
         }).expect("enchant");
         drain_stack(&mut g);
-        assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Haste), "granted haste");
+        assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::AttacksAsThoughHaste), "attacks as though hasty");
         // Tap the bear, then the {0} untap ability should free it.
         if let Some(c) = g.battlefield.iter_mut().find(|c| c.id == bear) { c.tapped = true; }
         g.perform_action(GameAction::ActivateAbility {

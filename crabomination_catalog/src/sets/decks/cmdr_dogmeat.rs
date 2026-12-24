@@ -533,7 +533,7 @@ pub fn grim_reapers_sprint() -> CardDefinition {
             Effect::Untap { what: yours(R::Creature), up_to: None },
             Effect::If {
                 cond: Predicate::YourMainPhase,
-                then: Box::new(Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE }),
+                then: Box::new(Effect::AdditionalCombatPhaseOnly { count: Value::ONE }),
                 else_: Box::new(Effect::Noop),
             },
         ]))],

@@ -1901,7 +1901,7 @@ pub fn genesis_hydra() -> CardDefinition {
             Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
                 count: Value::XFromCost,
-                pick_filter: Some(R::Nonland.and(R::ManaValueAtMostXFromCost)),
+                pick_filter: Some(R::PermanentCard.and(R::Nonland).and(R::ManaValueAtMostXFromCost)),
                 take: Some(Value::Const(1)),
                 to_battlefield: true,
                 optional: true,
@@ -2877,10 +2877,12 @@ pub fn nissa_worldwaker() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Untap {
-                    what: target_filtered(R::HasLandType(LandType::Forest)),
-                    up_to: Some(Value::Const(4)),
-                }) },
+                effect: Effect::ApplyToTargets {
+                    max_targets: 4,
+                    min_targets: 0,
+                    filter: R::HasLandType(LandType::Forest),
+                    effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
+                },
                 ..Default::default()
             },
             LoyaltyAbility {

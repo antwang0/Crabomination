@@ -384,6 +384,7 @@ pub(crate) fn map_effect_duration(
         // Only a `BecomeCopyOfFor` copy uses it, and `TurnFaceDown` ends that
         // (`temporary_copies`); as a layer effect it would never end on time.
         crate::effect::Duration::UntilTurnedFaceDown => EffectDuration::Indefinite,
+        crate::effect::Duration::UntilCreatureSpellCast => EffectDuration::UntilCreatureSpellCast,
         crate::effect::Duration::WhileHasCounter(kind) => EffectDuration::WhileHasCounter(kind),
         crate::effect::Duration::WhileHasKeywordCounter(kind) => EffectDuration::WhileHasKeywordCounter(kind),
         crate::effect::Duration::WhileTapped => EffectDuration::WhileTapped,
@@ -9533,7 +9534,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::DealDamageExcessTo { to, amount, excess_to, condition } => {
+            Effect::DealDamageExcessTo { source, to, amount, excess_to, condition } => {
                 // CR 120.4a — the damage event is split before it's dealt: the
                 // creature takes exactly lethal and the remainder lands on
                 // `excess_to`.
@@ -9542,8 +9543,11 @@ impl GameState {
                     return Ok(());
                 }
                 let redirect = condition.as_ref().is_none_or(|p| self.evaluate_predicate(p, ctx));
-                let deathtouch = ctx
-                    .source
+                let dealer = match source {
+                    Some(sel) => self.resolve_selector(sel, ctx).into_iter().find_map(|e| e.as_permanent_id()),
+                    None => ctx.source,
+                };
+                let deathtouch = dealer
                     .and_then(|s| self.computed_permanent(s))
                     .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Deathtouch));
                 let mut spill = 0u32;
@@ -9557,12 +9561,12 @@ impl GameState {
                     let dealt = lethal.map_or(amt, |l| amt.min(l));
                     spill += amt - dealt;
                     if dealt > 0 {
-                        self.deal_damage_to_from(ent, dealt, ctx.source, events);
+                        self.deal_damage_to_from(ent, dealt, dealer, events);
                     }
                 }
                 if spill > 0 {
                     for ent in self.resolve_selector(excess_to, ctx) {
-                        self.deal_damage_to_from(ent, spill, ctx.source, events);
+                        self.deal_damage_to_from(ent, spill, dealer, events);
                     }
                 }
                 self.check_state_based_actions_mid_resolution(events);
@@ -16218,10 +16222,11 @@ impl GameState {
                 }
                 Ok(())
             }
-            Effect::ExileIfLeavesBattlefield { what } => {
+            Effect::ExileIfLeavesBattlefield { what } | Effect::ExileIfLeavesBattlefieldThisTurn { what } => {
+                let eot = matches!(effect, Effect::ExileIfLeavesBattlefieldThisTurn { .. });
                 for ent in self.resolve_selector(what, ctx) {
                     if let Some(cid) = ent.as_permanent_id() {
-                        self.exile_if_leaves_battlefield(cid);
+                        self.exile_if_leaves_battlefield(cid, eot);
                     }
                 }
                 Ok(())
@@ -25369,6 +25374,10 @@ impl GameState {
                     (self.evaluate_value(pv, ctx), self.evaluate_value(tv, ctx))
                 });
                 let def = token_arc_with_pt(definition, dyn_pt);
+                // CR 508.4 — what an unnamed "attacking" attacks is its controller's
+                // choice, once the token is there.
+                let picks = defender.is_none() && self.picks_what_it_attacks(p, target);
+                let mut unaimed: Vec<CardId> = Vec::new();
                 for _ in 0..n {
                     let id = self.mint_token_onto_battlefield(def.clone(), p, true, events);
                     if base == 1 && n > 1 {
@@ -25390,6 +25399,10 @@ impl GameState {
                             expires_after_turn: None,
                         });
                     }
+                    if picks {
+                        unaimed.push(id);
+                        continue;
+                    }
                     // Join combat tapped + attacking (CR 508.3a) — bypasses the
                     // declare-attackers timing/sickness gates, like Ninjutsu.
                     if self.put_into_combat_attacking(id, target) {
@@ -25403,6 +25416,13 @@ impl GameState {
                     }
                 }
                 self.record_token_twins(&twins);
+                if !unaimed.is_empty() {
+                    let at_end = match cleanup {
+                        AttackingTokenCleanup::SacrificeAtNextEndStep => AttackingTokenCleanup::None,
+                        c => *c,
+                    };
+                    return self.join_combat_attacking_chosen(&Selector::ExactObjects(unaimed), at_end, ctx, effect);
+                }
                 Ok(())
             }
 
@@ -28896,7 +28916,7 @@ impl GameState {
                         ctx,
                         events,
                     );
-                    self.exile_if_leaves_battlefield(cid);
+                    self.exile_if_leaves_battlefield(cid, false);
                     if let Some(c) = self.battlefield_find_mut(cid) {
                         c.bake_grant().triggered_abilities.push(crate::card::TriggeredAbility {
                             event: crate::card::EventSpec::new(
@@ -43496,6 +43516,15 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::NextCombatDamageThisTurn { what, doubled } => {
+                for ent in self.resolve_selector(what, ctx) {
+                    if let Some(id) = ent.as_permanent_id() {
+                        self.turn.next_combat_damage.push((id, *doubled));
+                    }
+                }
+                Ok(())
+            }
+
             Effect::CoinFlipDoubleOrPreventNextDamage { what } => {
                 // Desperate Gambit — one flip decides whether the chosen
                 // source's next damage this turn doubles or is prevented.
@@ -48577,6 +48606,12 @@ impl GameState {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 self.additional_post_main_combats =
                     self.additional_post_main_combats.saturating_add(n);
+                Ok(())
+            }
+
+            Effect::AdditionalCombatPhaseOnly { count } => {
+                let n = self.evaluate_value(count, ctx).max(0) as u32;
+                self.additional_bare_combats = self.additional_bare_combats.saturating_add(n);
                 Ok(())
             }
 

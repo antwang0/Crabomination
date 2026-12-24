@@ -13,6 +13,10 @@ impl GameState {
     /// A precombat-main bank runs after the turn's scheduled combat (unless
     /// that one is skipped), and combats banked "after this combat" run first.
     pub(crate) fn last_added_combat_number(&self) -> u32 {
+        // A bare combat comes straight after this main phase, before any other.
+        if self.additional_bare_combats > 0 {
+            return self.combat_phases_this_turn.saturating_add(self.additional_bare_combats);
+        }
         let before_combat = matches!(
             self.step,
             TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain

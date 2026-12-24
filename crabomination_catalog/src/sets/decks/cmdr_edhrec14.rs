@@ -1412,7 +1412,7 @@ pub fn bonus_round() -> CardDefinition {
                 }),
                 effect: Effect::AsPlayer {
                     who: PlayerRef::Triggerer,
-                    body: Box::new(Effect::CopySpell { what: Selector::TriggerSource, count: Value::ONE }),
+                    body: Box::new(Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::ONE }),
                 },
             }],
         },
@@ -1882,15 +1882,18 @@ pub fn harald_unites_the_elves() -> CardDefinition {
                 1,
                 Effect::Seq(vec![
                     Effect::Mill { who: Selector::You, amount: Value::Const(3) },
-                    Effect::ApplyToTargets {
-                        max_targets: 1,
-                        min_targets: 0,
-                        filter: elf_or_tyvar.from_your_graveyard(),
-                        effect: Box::new(Effect::Move {
-                            what: Selector::Target(0),
+                    // Untargeted: a card just milled is one of them.
+                    crate::effect::shortcut::choose_up_to_one_then(
+                        Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: elf_or_tyvar,
+                        },
+                        Effect::Move {
+                            what: crate::effect::shortcut::chosen_one(),
                             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                        }),
-                    },
+                        },
+                    ),
                 ]),
             ),
             (

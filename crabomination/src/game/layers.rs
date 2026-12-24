@@ -73,6 +73,8 @@ pub enum EffectDuration {
     WhileSourceAttached,
     /// Indefinite (e.g. counters, "for as long as" effects).
     Indefinite,
+    /// Ends as any player casts a creature spell (Soul Sculptor).
+    UntilCreatureSpellCast,
     /// CR 611.2b — "for as long as you control [the source]": ends when the
     /// source leaves the battlefield or `player` stops controlling it.
     WhileSourceControlledBy { player: usize },

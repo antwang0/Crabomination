@@ -26569,6 +26569,7 @@ fn is_boon_player_aura(def: &CardDefinition) -> bool {
                     | Effect::AdditionalUpkeepStep { .. }
                     | Effect::AdditionalCombatPhase { .. }
                     | Effect::AdditionalCombatPhaseAfterMain { .. }
+                    | Effect::AdditionalCombatPhaseOnly { .. }
             )
         })
 }

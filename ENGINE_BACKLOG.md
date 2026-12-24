@@ -2074,10 +2074,38 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## CLAIMED 2026-12-24 (`modern_decks` two-hundred-twenty-first, `01WRuXc57a` routine) — seated cards read against their printed text
+## LANDED 2026-12-24 (`modern_decks` two-hundred-twenty-first, `01WRuXc57a` routine) — the 6,500 most-seated cards read against their printed text
 
-The 6,500 most-seated unfrozen cards with 170+ characters of text (`oracle_beside_def.py`, seat count down); the "Read against the
-oracle, still open" rows of INCOMPLETE_CARDS; pod seeds 33960-33999.
+Tests `recent_b::cmdr_dec24_f`. Method: `oracle_beside_def.py` with the type line, colours and descriptions taken out (~130k tokens a 650-card
+part), ten read-only readers, each find checked against the variant's arm before it was written down. 1.0-1.5 finds a hundred cards at every seat rank:
+the top 650 were no cleaner than the last. A find that looked like a class was then run over the whole dump.
+
+- ✅ **CR 508.4: a token "tapped and attacking" attacks what its controller picks** (~60 cards; it always followed the source, else the first
+  opponent), and so do nine cards that put a card in attacking. Only a seat that is asked anything is asked; a headless one keeps the old default.
+- ✅ **CR 500.8: "after this main phase, there is an additional combat phase"** brought a main phase nobody printed, and ran after the turn's own
+  combat when cast precombat: `Effect::AdditionalCombatPhaseOnly` (Moraug, Last Night Together, Full Throttle, Grim Reaper's Sprint).
+- ✅ **CR 603.10a: `AnotherOfYours` read a dead creature's owner**: a stolen creature that died triggered its owner's Garna and not the thief's (75
+  cards). Athreos, "another creature you own", had been right by that mistake.
+- ✅ **"Connives" was a draw, a discard and a counter** in `shortcut::connive`, Raffine and Spymaster's Vault (~20 cards): nothing that watches or
+  replaces a connive saw it.
+- ✅ **"~ or another nontoken …"**: a token copy didn't hear itself (22 cards; `TriggerSourceIsSelf` beside the filter).
+- ✅ **"The first … each turn" as `once_per_turn` alone** forgets what happened before the permanent arrived (10 cards): add
+  `FirstLifeGainThisTurn`, `FirstBatchThisTurn`, `CastSpellFirstMatchingThisTurn` or a count.
+- ✅ **"Transformed under its owner's control"** (8), **"you may choose new targets for the copy"** (6), **"your commander"** without `OwnedByYou`
+  (4), **"whenever you play a card"** on a land that was put (4), **"face down"** exiled face up (9), **"any target"** without battles (5), an
+  attachment's own trigger given to the creature's controller (6; CR 603.3a), "that creature deals damage" dealt by the spell (2).
+- ✅ A cost paid as `SacrificePermanent { This }` in a "you may … if you do" was offered with the permanent gone (`may_cost.rs`).
+- ✅ Artist's Talent's level-3 bonus: `noncombat_damage_bonus_for` skipped gated statics.
+- ✅ The recorded approximations of Soul Sculptor (`Duration::UntilCreatureSpellCast`), Guardian Beast (`OthersCantGainControlOfYour`, read by
+  `change_control`), Elemental Expressionist (`ExileIfLeavesBattlefieldThisTurn`), Impulsive Maneuvers (`NextCombatDamageThisTurn`), Liquid Fire (its
+  split is a mode).
+- 📐 Census recipes that paid, all over `beside.txt`: a keyword the text has and the definition doesn't (connive), `once_per_turn` beside "first",
+  `CopySpell {` beside "new targets", `NotToken` beside "or another nontoken".
+- 💡 Unread: ~3,800 seated cards of 170+ characters (seat count 3 and under) and ~9,600 shorter ones. Open rows: INCOMPLETE_CARDS' last list.
+
+### The Commander NEXT's line 3π′ as `01WRuXc57a` (two-hundred-twenty-first) found it (moved verbatim, 2026-12-24)
+
+3π′. **Two-hundred-fifteenth (`01WRuXc4aj`): what triggers an additional time does, and what one event removes leaves together** — `GameState::trigger_fires` / `attack_caused_fires` / `repeat_fires` are the one count (Roaming Throne, Delney, Harmonic Prodigy and Isshin did nothing for most damage and attack triggers). **⚠ A new site that pushes a permanent's trigger beside the dispatcher asks one of them. ⚠ An effect that removes several permanents brackets its loop: `death_governors_last` .. `close_death_group`, or `open_leave_group` .. `close_leave_group`; consecutive damage steps are one event (`effects/damage_run.rs`). ⚠ A payment's ceiling asked mid-resolution is `most_payable`, never a count of sources.** 💡 `scripts/inert_census.rs` has nine relations; `ORDER=1` (a permanent that came first against last) and `TWICE=1` paid. **Best next moves:** `ORDER=1` over instants and activated abilities (a sweep's loop in battlefield order), a relation for *entering* together (`ORDER` with a mass reanimation of three), then a `--card-census`.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-nineteenth, `01WRuXc44v` routine) — shipped cards read against their printed text
 

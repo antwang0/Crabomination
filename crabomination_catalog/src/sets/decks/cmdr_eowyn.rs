@@ -203,7 +203,7 @@ pub fn archivist_of_gondor() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl).with_filter(
                     Predicate::All(vec![
-                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsCommander },
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsCommander.and(R::OwnedByYou) },
                         no_monarch(),
                     ]),
                 ),

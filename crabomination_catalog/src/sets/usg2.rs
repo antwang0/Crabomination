@@ -2765,21 +2765,21 @@ pub fn metrognome() -> CardDefinition {
 }
 
 /// Soul Sculptor — {2}{W} 1/1 that files a creature down to a blank
-/// enchantment. The printed "until a player casts a creature spell" end
-/// condition is indefinite here.
+/// enchantment until a player casts a creature spell.
 pub fn soul_sculptor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::SetCardTypesTo {
+                Effect::SetCardTypesFor {
                     what: target_filtered(R::Creature),
                     card_types: vec![CardType::Enchantment],
+                    duration: Duration::UntilCreatureSpellCast,
                 },
                 Effect::LoseAllAbilities {
                     what: Selector::Target(0),
-                    duration: Duration::Permanent,
+                    duration: Duration::UntilCreatureSpellCast,
                 },
             ]),
             ..Default::default()

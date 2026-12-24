@@ -1509,7 +1509,7 @@ pub fn brass_herald() -> CardDefinition {
                 toughness: 1,
                 exclude_source: false,
                 opponents: false,
-                all_players: false,
+                all_players: true,
                 per_counter: None,
             },
         }],

@@ -9,7 +9,7 @@ use crate::card::{
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value, WardCost, Zone,
 };
 use crate::effect::shortcut::{
-    etb, investigate, on_attack, on_dies, raid_value, target_any, target_filtered,
+    etb, on_attack, on_dies, raid_value, target_any, target_filtered,
 };
 use crate::effect::{LookPick, Duration, ManaPayload, PlayerRef, ZoneDest};
 use crate::game::TurnStep;
@@ -5542,7 +5542,11 @@ pub fn raven_eagle() -> CardDefinition {
                     })),
                     Value::Const(1),
                 ),
-                then: Box::new(investigate(1)),
+                then: Box::new(Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(crabomination_base::tokens::clue_token()),
+                }),
                 else_: Box::new(Effect::Noop),
             },
         ])) };
@@ -6157,15 +6161,15 @@ pub fn toph_hardheaded_teacher() -> CardDefinition {
             etb(Effect::MayDiscard {
                 description: "Discard a card to return an instant or sorcery?".into(),
                 count: Value::ONE,
-                then: Box::new(Effect::Reflexive {
-                    body: Box::new(Effect::Move {
+                then: Box::new({
+                    Effect::Move {
                         what: target_filtered(
                             SelectionRequirement::HasCardType(CardType::Instant)
                                 .or(SelectionRequirement::HasCardType(CardType::Sorcery))
                                 .and(SelectionRequirement::InYourGraveyard),
                         ),
                         to: ZoneDest::Hand(PlayerRef::You),
-                    }),
+                    }
                 }),
                 else_: None,
             }),

@@ -229,6 +229,7 @@ pub fn glimmer_lens() -> CardDefinition {
         cost(&[generic(1), w()]),
         cost(&[generic(1), w()]),
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::AttackedWithCountAtLeast { who: PlayerRef::You, at_least: 2 },
@@ -248,6 +249,7 @@ pub fn hexplate_wallbreaker() -> CardDefinition {
         cost(&[generic(3), r(), r()]),
         cost(&[generic(3), r()]),
         EquipBonus {
+            triggers_on_equipment: true,
             power: 2,
             toughness: 2,
             triggered_abilities: vec![TriggeredAbility {

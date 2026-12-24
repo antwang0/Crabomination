@@ -641,7 +641,7 @@ pub fn chaos_lord() -> CardDefinition {
         static_abilities: vec![stat(
             "This creature can attack as though it had haste unless it entered this turn.",
             StaticEffect::SelfHasKeywordWhile {
-                keyword: Keyword::Haste,
+                keyword: Keyword::AttacksAsThoughHaste,
                 condition: R::EnteredThisTurn.negate(),
             },
         )],

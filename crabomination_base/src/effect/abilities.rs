@@ -1560,6 +1560,9 @@ pub enum StaticEffect {
     /// clause also blanks the colour of cards in other zones, which nothing in
     /// the engine reads.
     GrantColorless { applies_to: Selector },
+    /// "Other players can't gain control of [filter you control]" (Guardian
+    /// Beast). Read by `change_control`.
+    OthersCantGainControlOfYour { filter: SelectionRequirement },
     /// CR 613.1e — "all cards that aren't on the battlefield [and] spells are
     /// colorless" (Mycosynth Lattice's off-battlefield half; `GrantColorless`
     /// covers its permanents). Read by `off_battlefield_colors`.

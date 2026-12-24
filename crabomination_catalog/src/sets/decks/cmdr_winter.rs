@@ -551,7 +551,13 @@ pub fn rendmaw_creaking_nest() -> CardDefinition {
         triggered_abilities: vec![
             etb(birds.clone()),
             played(EventKind::SpellCast),
-            played(EventKind::LandPlayed),
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(Predicate::All(vec![
+                    crate::effect::shortcut::land_was_played(),
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: multi_typed() },
+                ])),
+                effect: birds.clone(),
+            },
         ],
         ..creature(
             "Rendmaw, Creaking Nest",

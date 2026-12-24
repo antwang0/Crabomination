@@ -37,11 +37,16 @@ pub fn scrapshooter() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::SourceGiftPromised),
+            // A trigger of its own: no target, no card lost with it.
+            effect: Effect::Draw {
+                who: Selector::Player(PlayerRef::ChosenPlayerOfSource),
+                amount: Value::ONE,
+            },
+        },
+        TriggeredAbility {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
+                .with_filter(Predicate::SourceGiftPromised),
             effect: Effect::Seq(vec![
-                Effect::Draw {
-                    who: Selector::Player(PlayerRef::ChosenPlayerOfSource),
-                    amount: Value::ONE,
-                },
                 Effect::Destroy {
                     what: target_filtered(
                         (R::Artifact.or(R::Enchantment)).and(R::ControlledByOpponent),

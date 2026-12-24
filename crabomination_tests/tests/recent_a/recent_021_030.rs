@@ -1989,13 +1989,13 @@ mod recent24 {
         let ft = g.add_card_to_hand(0, catalog::full_throttle());
         let atk = g.add_card_to_battlefield(0, catalog::canyon_vaulter());
         ready(&mut g);
-        let combats_before = g.additional_post_main_combats;
+        let combats_before = g.additional_bare_combats;
         g.perform_action(GameAction::CastSpell {
             card_id: ft, target: None, additional_targets: vec![], mode: None, x_value: None,
         })
         .expect("cast Full Throttle");
         drain_stack(&mut g);
-        assert_eq!(g.additional_post_main_combats, combats_before + 2, "two additional combats queued");
+        assert_eq!(g.additional_bare_combats, combats_before + 2, "two additional combats queued");
 
         // Mark the creature as a tapped attacker, then enter a fresh Begin
         // Combat: the delayed rider untaps it so it can attack again.

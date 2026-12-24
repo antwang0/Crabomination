@@ -17940,12 +17940,10 @@ pub fn heat_shimmer() -> CardDefinition {
         name: "Heat Shimmer",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::CreateTokenCopiesHasteSac {
-            who: PlayerRef::You,
-            count: Value::Const(1),
-            source: target_filtered(SelectionRequirement::Creature),
-            exile: true,
-        },
+        effect: crate::effect::shortcut::token_copy_haste_until_end_step(
+            target_filtered(SelectionRequirement::Creature),
+            true,
+        ),
         ..Default::default()
     }
 }
@@ -24649,10 +24647,11 @@ pub fn boggart_shenanigans() -> CardDefinition {
             ..Default::default()
         },
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: SelectionRequirement::HasCreatureType(CreatureType::Goblin),
+                    filter: SelectionRequirement::HasCreatureType(CreatureType::Goblin)
+                        .and(SelectionRequirement::OtherThanSource),
                 },
             ),
             effect: Effect::MayDo {
@@ -24743,6 +24742,7 @@ pub fn goblin_bomb() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             remove_counter_cost: Some((CounterType::Fuse, 5)),
+            sac_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(SelectionRequirement::Player.or(SelectionRequirement::Planeswalker)),
                 amount: Value::Const(20),
@@ -46095,7 +46095,7 @@ pub fn yorion_sky_nomad() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Flying, Keyword::Companion],
         companion: Some(crate::card::CompanionRule::DeckSizeAtLeastOverMinimum(20)),
-        triggered_abilities: vec![etb(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
+        triggered_abilities: vec![etb(Effect::ChooseSomeAmong {
             what: Selector::ControlledBy {
                 who: PlayerRef::You,
                 // "you own and control" — a stolen permanent stays put.
@@ -46103,6 +46103,14 @@ pub fn yorion_sky_nomad() -> CardDefinition {
                     .and(SelectionRequirement::Nonland)
                     .and(SelectionRequirement::OwnedByYou),
             },
+            chooser: PlayerRef::You,
+            count: Value::Const(99),
+            up_to: true,
+            chosen: Box::new(Effect::ExileReturnToOwnerNextEndStep {
+                tapped: false,
+                what: Selector::SeparatedPile { chosen: true },
+            }),
+            other: Box::new(Effect::Noop),
         })],
         ..Default::default()
     }
@@ -53597,27 +53605,10 @@ pub fn raffine_scheming_seer() -> CardDefinition {
         ],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
-                Effect::Draw {
-                    who: Selector::You,
-                    amount: x.clone(),
-                },
-                Effect::Discard {
-                    who: Selector::You,
-                    amount: x,
-                    random: false,
-                },
-                Effect::AddCounter {
-                    what: Selector::TargetFiltered {
-                        slot: 0,
-                        filter: SelectionRequirement::IsAttacking,
-                    },
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::count(Selector::DiscardedThisResolution {
-                        filter: SelectionRequirement::Nonland,
-                    }),
-                },
-            ]),
+            effect: Effect::Connive {
+                what: target_filtered(SelectionRequirement::Creature.and(SelectionRequirement::IsAttacking)),
+                amount: x,
+            },
         }],
         ..Default::default()
     }
@@ -55036,16 +55027,23 @@ pub fn oblivion_sower() -> CardDefinition {
                     link_to_source: false,
                     face_down: false,
                 },
-                Effect::Move {
+                Effect::ChooseSomeAmong {
                     what: Selector::CardsInZone {
                         who: PlayerRef::Target(0),
                         zone: crate::card::Zone::Exile,
                         filter: SelectionRequirement::Land,
                     },
+                    chooser: PlayerRef::You,
+                    count: Value::Const(99),
+                    up_to: true,
+                    other: Box::new(Effect::Noop),
+                    chosen: Box::new(Effect::Move {
+                    what: Selector::SeparatedPile { chosen: true },
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,
                     },
+                    }),
                 },
             ]),
         }],
@@ -55198,14 +55196,12 @@ pub fn six() -> CardDefinition {
         power: 2,
         toughness: 4,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![on_attack(Effect::LookPickToHand(Box::new(LookPick {
-            who: PlayerRef::You,
-            count: Value::Const(3),
-            rest_to_graveyard: true,
-            pick_filter: Some(SelectionRequirement::Land),
+        triggered_abilities: vec![on_attack(Effect::MillThenToHand {
+            amount: Value::Const(3),
+            filter: SelectionRequirement::Land,
             optional: true,
-    ..Default::default()
-})))],
+            otherwise: None,
+        })],
         static_abilities: vec![StaticAbility {
             description: "During your turn, nonland permanent cards in your graveyard have retrace.",
             effect: StaticEffect::GraveyardPermanentsHaveRetraceDuringYourTurn,
@@ -55688,6 +55684,7 @@ pub fn ajani_nacatl_pariah() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours)
+                    .once_per_batch()
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::HasCreatureType(CreatureType::Cat),
@@ -56634,11 +56631,13 @@ pub fn voice_of_resurgence() -> CardDefinition {
             },
             static_abilities: vec![StaticAbility {
                 description: "Power/toughness each equal the number of creatures you control.",
-                effect: StaticEffect::PumpSelfByControlledPermanents {
-                    filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
-                    per_power: 1,
-                    per_toughness: 1,
+                effect: StaticEffect::SelfBasePtFromValue {
+                    power: Value::count(Selector::EachPermanent(
+                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                    )),
+                    toughness: Value::count(Selector::EachPermanent(
+                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                    )),
                 },
             }],
             ..Default::default()
@@ -56746,6 +56745,11 @@ pub fn ox_of_agonas() -> CardDefinition {
         power: 4,
         toughness: 2,
         keywords: vec![Keyword::Escape(cost(&[r(), r()]), 8)],
+        // "Escapes with a +1/+1 counter on it."
+        enters_with_counters: Some((
+            CounterType::PlusOnePlusOne,
+            Value::OneIf(Box::new(Predicate::SourceCastFromEscape)),
+        )),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
@@ -56757,16 +56761,6 @@ pub fn ox_of_agonas() -> CardDefinition {
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::Const(3),
-                },
-                // CR 702.139e rider — escapes with a +1/+1 counter.
-                Effect::If {
-                    cond: Predicate::SourceCastFromEscape,
-                    then: Box::new(Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::Const(1),
-                    }),
-                    else_: Box::new(Effect::Noop),
                 },
             ]),
         }],
@@ -57967,7 +57961,7 @@ pub fn sword_of_hearth_and_home() -> CardDefinition {
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
-                    tapped: true,
+                    tapped: false,
                 },
             },
         ]),
@@ -58131,10 +58125,10 @@ pub fn anax_hardened_in_the_forge() -> CardDefinition {
         }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches {
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsToken)),
-                },
+                }]),
             ),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
@@ -65612,18 +65606,18 @@ pub fn auspicious_starrix() -> CardDefinition {
         power: 6,
         toughness: 6,
         mutate: Some(cost(&[generic(5), g()])),
-        triggered_abilities: vec![on_mutate(Effect::RevealUntilFind {
+        triggered_abilities: vec![on_mutate(Effect::Repeat { count: Value::MutateCount, body: Box::new(Effect::RevealUntilFind {
             who: PlayerRef::You,
             find: SelectionRequirement::Permanent,
             to: ZoneDest::Battlefield {
                 controller: PlayerRef::You,
                 tapped: false,
             },
-            cap: Value::MutateCount,
+            cap: Value::LibrarySizeOf(PlayerRef::You),
             life_per_revealed: 0,
             // The other exiled cards stay in exile.
             miss_dest: crate::effect::RevealMissDest::Exile,
-        })],
+        }) })],
         ..Default::default()
     }
 }
@@ -66276,6 +66270,7 @@ pub fn ram_through() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamageExcessTo {
+            source: Some(mine.clone()),
             to: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
@@ -67104,15 +67099,9 @@ pub fn temur_charm() -> CardDefinition {
                 extra_generic: None,
                 if_paid: None,
             },
-            Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::PowerAtMost(3)),
-                ),
-                body: Box::new(Effect::GrantKeyword {
-                    what: Selector::TriggerSource,
-                    keyword: Keyword::CantBlock,
-                    duration: Duration::EndOfTurn,
-                }),
+            Effect::MatchingCantBlockThisTurn {
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::PowerAtMost(3)),
+                live: true,
             },
         ]),
         ..Default::default()

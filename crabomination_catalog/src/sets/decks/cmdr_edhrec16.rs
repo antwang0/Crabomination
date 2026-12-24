@@ -263,7 +263,8 @@ pub fn raph_mikey_troublemakers() -> CardDefinition {
                 life_per_revealed: 0,
                 miss_dest: crate::effect::RevealMissDest::BottomRandom,
             },
-            Effect::JoinCombatAttacking { what: Selector::LastMoved },
+            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
         ]))],
         ..legend(
             "Raph & Mikey, Troublemakers",

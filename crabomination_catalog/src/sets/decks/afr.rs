@@ -359,10 +359,10 @@ pub fn radiant_solar() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Lifelink],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches {
+                .with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::NotToken),
-                }),
+                }])),
             effect: Effect::Venture,
         }],
         activated_abilities: vec![ActivatedAbility {

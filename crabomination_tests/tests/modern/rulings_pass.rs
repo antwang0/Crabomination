@@ -1884,6 +1884,9 @@ fn yorion_leaves_a_stolen_permanent_alone() {
     let stolen = g.add_card_to_battlefield(1, catalog::sol_ring());
     g.battlefield_find_mut(stolen).unwrap().controller = 0;
     let etb = catalog::yorion_sky_nomad().triggered_abilities[0].effect.clone();
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Cards(vec![mine, stolen]),
+    ]));
     resolve_trigger(&mut g, yorion, &etb);
     assert!(g.battlefield_find(mine).is_none(), "your own Sol Ring is exiled");
     assert_eq!(g.battlefield_find(stolen).map(|c| c.controller), Some(0), "the stolen one stays yours");

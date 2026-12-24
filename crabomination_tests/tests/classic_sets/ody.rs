@@ -1868,12 +1868,20 @@ fn karmic_justice_answers_noncreature_removal() {
 /// Liquid Fire splits its five points.
 #[test]
 fn liquid_fire_splits_five_damage() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = main_phase();
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::liquid_fire());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
-    cast(&mut g, 0, spell, Some(Target::Permanent(bear)));
+    // The split is the spell's mode, chosen as it is cast.
+    mana(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: Some(2),
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_none(), "2 damage killed the 2/2");
     assert_eq!(g.players[1].life, 17, "the other 3 went to the face");
 }

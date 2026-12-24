@@ -921,7 +921,7 @@ pub fn wkabi_shield_of_the_nation() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(Predicate::All(vec![
-                Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::IsCommander },
+                Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::IsCommander.and(R::OwnedByYou) },
                 Predicate::SelectorExists(Selector::EachPermanent(yours(R::Artifact.and(R::ManaValueAtLeast(4))))),
             ])),
             effect: make(Value::ONE, rhino),

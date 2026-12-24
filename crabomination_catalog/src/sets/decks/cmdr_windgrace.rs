@@ -216,7 +216,7 @@ pub fn flameblast_dragon() -> CardDefinition {
                 extra: cost(&[r()]),
                 description: "Pay {X}{R}: X damage to any target".into(),
                 body: Box::new(Effect::DealDamage {
-                    to: target_filtered(R::Creature.or(R::Planeswalker).or(R::Player)),
+                    to: target_filtered(R::any_target()),
                     amount: Value::XFromCost,
                 }),
             },

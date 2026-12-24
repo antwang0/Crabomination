@@ -804,7 +804,8 @@ pub fn kari_zev_crew_of_two() -> CardDefinition {
         triggered_abilities: vec![filtered(
             on_attack(seq(vec![
                 conjure("Ragavan, Nimble Pilferer", onto_battlefield(true)),
-                Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                 Effect::ReturnToOwnersHandAtNextEndStep { what: Selector::LastMoved },
             ])),
             not(control(kind(C::Monkey).and(R::HasSupertype(Supertype::Legendary)))),
@@ -1622,7 +1623,10 @@ pub fn masterpiece_vault() -> CardDefinition {
 pub fn celestial_vault() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![
-            tap_act(cost(&[w()]), draft(books::CELESTIAL_VAULT, ZoneDest::ExileWithSourceStamp)),
+            tap_act(
+                cost(&[w()]),
+                Effect::ExileFaceDown { body: Box::new(draft(books::CELESTIAL_VAULT, ZoneDest::ExileWithSourceStamp)) },
+            ),
             sac_act(
                 cost(&[generic(1)]),
                 Effect::Move { what: Selector::CardExiledWithSource, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },

@@ -759,6 +759,31 @@ impl GameState {
             next = TurnStep::BeginCombat;
         }
 
+        // CR 500.8 — "after this main phase, there is an additional combat
+        // phase" and no main phase after it: straight in from either main, and
+        // back to whatever that main was going to.
+        if skips_all {
+            self.additional_bare_combats = 0;
+        }
+        if self.additional_bare_combats > 0
+            && matches!(self.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
+        {
+            self.additional_bare_combats -= 1;
+            self.after_bare_combat = Some(next);
+            next = TurnStep::BeginCombat;
+        } else if self.step == TurnStep::EndCombat
+            && next == TurnStep::PostCombatMain
+            && let Some(then) = self.after_bare_combat
+        {
+            if self.additional_bare_combats > 0 {
+                self.additional_bare_combats -= 1;
+                next = TurnStep::BeginCombat;
+            } else {
+                self.after_bare_combat = None;
+                next = then;
+            }
+        }
+
         // CR 500.8 — "an additional beginning phase after this phase" (Sphinx
         // of the Second Sun): leaving the postcombat main with one banked, the
         // turn runs an extra untap / upkeep / draw, then moves on to the end
@@ -4324,7 +4349,8 @@ impl GameState {
         use crate::effect::StaticEffect as SE;
         let Some(src) = source else { return amount };
         // Two Gambits on one source are two replacements of the same event.
-        let gambits = self.turn.double_next_damage_from.iter().filter(|&&d| d == src).count();
+        let gambits = self.turn.double_next_damage_from.iter().filter(|&&d| d == src).count()
+            + self.turn.next_combat_damage.iter().filter(|&&e| e == (src, true)).count();
         let amount = amount.saturating_mul(1u32 << gambits.min(8));
         if amount == 0 || !self.battlefield.has_damage_scaler(crate::game::card_can_scale_damage) {
             return amount;
@@ -6126,6 +6152,8 @@ impl GameState {
         self.additional_combat_phases = 0;
         self.combat_chooser = None;
         self.additional_post_main_combats = 0;
+        self.additional_bare_combats = 0;
+        self.after_bare_combat = None;
         self.combat_phases_this_turn = 0;
         self.permanents_enter_tapped_this_turn = false;
         for pl in self.players.iter_mut() {
@@ -6216,6 +6244,9 @@ impl GameState {
         // Close the "if it would die this turn, exile it instead" window
         // (Wilt in the Heat).
         clear_turn!(self.dies_to_exile_eot);
+        if self.replacement_effects.iter().any(|r| r.until_eot) {
+            self.replacement_effects.retain(|r| !r.until_eot);
+        }
         clear_turn!(self.dies_exiled_with);
         clear_turn!(self.turned_face_up_this_turn);
         clear_turn!(self.fought_this_turn);
@@ -6377,6 +6408,7 @@ impl GameState {
         clear_turn!(self.noncombat_damage_bonus_this_turn);
         // Desperate Gambit's unspent doubler expires with the turn.
         clear_turn!(self.double_next_damage_from);
+        clear_turn!(self.next_combat_damage);
         self.damaged_creatures_die_this_turn = false;
         if self.turn.damaged_opponent_creatures_die_for != 0 {
             self.turn.damaged_opponent_creatures_die_for = 0;

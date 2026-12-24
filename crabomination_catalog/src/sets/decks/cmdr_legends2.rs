@@ -369,7 +369,7 @@ pub fn narset_enlightened_exile() -> CardDefinition {
                         R::Noncreature.and(R::Nonland).and(R::InGraveyard).and(R::ManaValueLessThanSourcePower),
                     ),
                 },
-                Effect::CopyCardAndCastFree { what: Selector::CardExiledWithSource },
+                Effect::CopyCardAndCastFree { what: Selector::Target(0) },
             ]),
         }],
         ..legend(
@@ -672,7 +672,7 @@ pub fn jeska_thrice_reborn() -> CardDefinition {
                 effect: Effect::ApplyToTargets {
                     max_targets: 3,
                     min_targets: 0,
-                    filter: R::Creature.or(R::Planeswalker).or(R::Player),
+                    filter: R::any_target(),
                     effect: Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost }),
                 },
                 ..Default::default()

@@ -3283,6 +3283,8 @@ pub enum Keyword {
     /// "…and can attack as though it didn't have defender" (The Pride of Hull
     /// Clade). Granted, never printed.
     AttacksAsThoughNoDefender,
+    /// "Can attack as though it had haste" (Instill Energy): no {T} abilities.
+    AttacksAsThoughHaste,
     /// "This creature can't be blocked if you've cast N or more spells this
     /// turn" (Illvoi Infiltrator — N=2). Game-state-dependent, so it's enforced
     /// in the stateful block-declaration path (`declare_blockers`) rather than

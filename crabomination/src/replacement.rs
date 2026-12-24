@@ -55,6 +55,9 @@ pub struct ReplacementEffect {
     /// always treats this as mandatory; Phase L wires the decision.
     #[serde(default)]
     pub optional: bool,
+    /// "Until end of turn": dropped at cleanup (Elemental Expressionist).
+    #[serde(default)]
+    pub until_eot: bool,
 }
 
 /// Max registry walks per zone change (each fires at most one replacement):

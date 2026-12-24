@@ -276,8 +276,8 @@ fn willie_lumpkins_mail_buys_peace() {
     let (mine, others) = (g.players[0].hand.len(), g.players[1].hand.len());
     connect(&mut g, &[(willie, 1)]);
     assert_eq!((g.players[0].hand.len(), g.players[1].hand.len()), (mine + 1, others + 1));
-    let kws = g.computed_permanent(theirs).unwrap().keywords().to_vec();
-    assert!(kws.iter().any(|k| matches!(k, Keyword::CantAttackPlayer(0))), "{kws:?}");
+    // The player is barred, whatever they control by then.
+    assert!(g.battlefield_find(theirs).is_some() && !g.players[1].next_turn_attack_bans.is_empty());
 }
 
 // ── Noncreature-spell payoffs ────────────────────────────────────────────────

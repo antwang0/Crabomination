@@ -411,7 +411,7 @@ pub fn instill_energy() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::Haste],
+            keywords: vec![Keyword::AttacksAsThoughHaste],
             ..Default::default()
         }),
         activated_abilities: vec![ActivatedAbility {
