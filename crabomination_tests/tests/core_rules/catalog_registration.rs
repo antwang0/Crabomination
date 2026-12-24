@@ -311,12 +311,20 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     // "Beam me up {cost}" (Star Trek) is flashback plus returning a creature
     // you control to its owner's hand: the keyword carries the graveyard cast.
     ("Boarding Action", "flashback"),
+    // "Cast this from your graveyard … If it would be put into your graveyard, exile it
+    // instead": flashback at its own cost, under `flashback_condition`.
+    ("Eelectrocute", "flashback"),
+    // "As an additional cost to cast this spell, you may pay …": `Keyword::PaidNotKicked` takes the kicker out of it.
+    ("Undergrowth", "kicker"),
     ("There's Coffee in that Nebula", "flashback"),
     ("Final Frontier", "flashback"),
     ("Open Communications", "flashback"),
     ("Federation Resupply", "flashback"),
     ("Pure Energy", "flashback"),
     ("Energize", "flashback"),
+    ("Adversary by Algorithm", "flashback"),
+    ("Transporter Malfunction", "flashback"),
+    ("Pattern Buffer Preservation", "flashback"),
     // "can't be blocked by creatures with greater power" is skulk's reminder
     // text, printed without the keyword (CR 702.118a).
     ("Locke, Treasure Hunter", "skulk"),
@@ -334,6 +342,9 @@ const ALLOWED_MODELLING: &[(&str, &str)] = &[
     // costs" is Escape 1 at its mana cost, with the exiled card filtered
     // (`CardDefinition::escape_exile_filter`).
     ("Helbrute", "escape"),
+    // "By exiling four instant and/or sorcery cards from your graveyard in
+    // addition to paying its other costs", the same shape.
+    ("Demilich", "escape"),
     // Pit Scorpion predates the keyword: "whenever this deals damage to a
     // player, that player gets a poison counter". Poisonous is combat-only,
     // so this is an approximation and not an equivalence.
@@ -886,12 +897,9 @@ fn every_card_has_the_subtypes_its_printing_has() {
         // A name here is a claim about the *cache*, never about the card.
         if matches!(
             def.name,
-            // A theme-deck placeholder: the cache holds `type_line: "Card"`
-            // and `oracle_text: "(Theme color: {B})"`.
-            "Bounty Hunter"
-                // Strixhaven reprinted both as `Sorcery — Lesson`; the cache
-                // holds the older same-named card, which is a plain Sorcery.
-                | "Brilliant Plan"
+            // Strixhaven reprinted both as `Sorcery — Lesson`; the cache
+            // holds the older same-named card, which is a plain Sorcery.
+            "Brilliant Plan"
                 | "Reduce to Ashes"
                 // A Cave in its Lost Caverns printing; the cache's entry has
                 // no subtype, so the two are not the same card and this
@@ -996,6 +1004,7 @@ const FREE_ACTIVATION_ALLOWED: &[(&str, &str)] = &[
     ("Frenetic Sliver", "printed `{0}:` flip granted to all Slivers — a win exiles the Sliver, a loss sacrifices it, so each activation removes its source"),
     ("Hopping Automaton", "printed `{0}: This creature gets -1/-1 and gains flying …`"),
     ("Hyalopterous Lemure", "printed `{0}: This creature gets -1/-0 and gains flying until end of turn.`"),
+    ("Jodah's Avenger", "printed `{0}: Until end of turn, this creature gets -1/-1 and …`"),
     ("Knowledge Vault", "printed `{0}: Sacrifice this artifact. If you do, …` — the sacrifice is its first step"),
     ("Lancers en-Kor", "printed `{0}:` damage-shift (the en-Kor cycle)"),
     ("Mist Dragon", "printed `{0}: gains flying` / `{0}: loses flying`"),
@@ -1018,6 +1027,7 @@ const FREE_ACTIVATION_ALLOWED: &[(&str, &str)] = &[
     // is correctly costed. Primitive job: a self-regenerating static.
     ("Clergy of the Holy Nimbus", "static regeneration modelled as a free activation"),
     ("Primordial Mist", "cost: exile a face-down permanent you control (modeled as the ability's target), so each activation spends one"),
+    ("Varchild's Crusader", "printed `{0}: … can't be blocked this turn except by Walls. Sacrifice it at the beginning of the next end step.`"),
 ];
 
 /// **A `condition` is not a cost, and a sacrifice in the EFFECT is not one
@@ -1291,7 +1301,7 @@ fn a_land_type_setting_aura_takes_the_lands_abilities() {
 #[test]
 fn a_card_that_prints_losing_all_abilities_strips_them() {
     /// Everything that reaches `Modification::RemoveAllAbilities`.
-    const STRIPPERS: [&str; 9] = [
+    const STRIPPERS: [&str; 11] = [
         "remove_abilities: true",
         "RemoveAllAbilities",
         "LoseAllAbilities",
@@ -1300,11 +1310,15 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
         "CreaturesLoseAllAbilities",
         // Titania's Song's own static, which strips the whole artifact class.
         "NoncreatureArtifactsLoseAbilities",
+        // Spark Rupture: each planeswalker with loyalty.
+        "LoyalPlaneswalkersAreCreatures",
         // CR 613's full rewrite: "becomes a 3/3 Elk with no abilities".
         "ResetCreature",
         "BecomeCreatureType",
         // Blood Sun: every land, mana abilities spared.
         "LandsLoseNonManaAbilities",
+        // Yixlid Jailer: cards in graveyards.
+        "GraveyardCardsLoseAbilities",
     ];
     let cache_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/.scryfall_cache.json");
@@ -1350,6 +1364,7 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
 /// ability wants a primitive the engine does not have. **An entry is a filed
 /// card job, not a pass** — the card is missing an ability until it is done.
 const PRINTED_TAP_ALLOWED: &[(&str, &str)] = &[
+    ("Sarpadian Empires, Vol. VII", "the {3}, {T} ability is on each entry mode's own static, one per token"),
     ("Biomancer's Familiar", "\"the next time target creature adapts this turn, it \
       adapts as though it had no +1/+1 counters\" — adapt is an `Effect::If` on a \
       counter test, not a keyword, so there is nothing for a delayed modifier to hook"),
@@ -2432,9 +2447,8 @@ fn every_card_carries_its_printed_numbers() {
         .collect();
 
     // A card the cache holds under the same name but a different frame:
-    // "Bounty Hunter" resolves to a non-Magic `Card` type line, and
-    // "Maraxus of Keld" to the Vanguard avatar rather than the creature.
-    const HOMONYMS: &[&str] = &["Bounty Hunter", "Maraxus of Keld"];
+    // "Maraxus of Keld" resolves to the Vanguard avatar rather than the creature.
+    const HOMONYMS: &[&str] = &["Maraxus of Keld"];
 
     let numeric = |v: Option<&serde_json::Value>| -> Option<i32> {
         v.and_then(|v| v.as_str()).and_then(|s| s.parse::<i32>().ok())
@@ -2831,7 +2845,7 @@ fn every_card_carries_its_printed_type_line() {
         .filter(|(_, v)| v.is_object())
         .map(|(k, v)| (k.to_lowercase(), v))
         .collect();
-    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Bounty Hunter", "Resurgent Belief"];
+    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief"];
     let normalize = |w: &str| match w.replace(['-', '\'', '\u{2019}'], "").as_str() {
         // `{:?}` spellings the printed words do not match letter for letter.
         "Urzas" => "Urza".to_string(),
@@ -3595,9 +3609,10 @@ fn every_granted_trigger_kind_reaches_a_walk_that_reads_its_bucket() {
     const READS: &[(&str, &str, &str)] = &[
         // `dispatch_triggers_for_events` skips these; the self-ETB pushes in
         // `finalize_cast` / `play_land` read printed + statics (Lavabelly
-        // Sliver); an attachment or an instance grant cannot exist before
-        // the permanent enters.
-        ("EntersBattlefield", "SelfSource", "ps"),
+        // Sliver); an instance grant is one made to the spell, which the
+        // resolution adds as it bakes it (Cherished Hatchling). An attachment
+        // cannot exist before the permanent enters.
+        ("EntersBattlefield", "SelfSource", "pis"),
         // The per-attacker walk in `declare_attackers_banded`.
         ("Attacks", "SelfSource", "pise"),
         // `remove_to_graveyard_with_triggers` (printed, instance, equip) plus
@@ -3841,10 +3856,10 @@ fn cr_903_4_computed_color_identity_matches_scryfall() {
 const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
     // Approximated text drops a printed colored symbol.
     ("Balduvian Fallen", "the \"+1/+0 for each {R} spent\" cumulative-upkeep payoff is dropped"),
+    // A meld result is never a deck's card; Scryfall gives it its halves' {B}.
+    ("Chittering Host", "colorless meld result, no color of its own"),
     // A printed face the catalog has not implemented at all.
     // No primitive for "pay {W}{U}{B}{R}{G} rather than the mana cost".
-    // Scryfall resolves the name to a different card than the catalog's.
-    ("Bounty Hunter", "the cache entry is the Vanguard avatar; the catalog holds the creature"),
 ];
 
 /// CR 701.27a — any double-faced card can transform, a modal one included: a

@@ -67,9 +67,9 @@ pub enum PickValue {
     /// battlefield, "choose N to keep"), or the pick *is* the mechanism and
     /// a wider one digs deeper (Scroll Rack). Take the best, up to `max`.
     Gain,
-    /// A `Cost` pick whose first N candidates, in offered order, are free to
-    /// give up — the arm's own `AmountKind::Cost { free }` read ("sacrifice any
-    /// number", cheapest first). A headless policy names exactly those.
+    /// The first N candidates, in offered order, are the arm's own pick: free
+    /// to give up ("sacrifice any number", `AmountKind::Cost { free }`), or the
+    /// same-side moves of an attach gather. A headless policy names exactly those.
     Free(u32),
 }
 
@@ -207,6 +207,9 @@ pub enum OptionalKind {
     /// Yes gives up a card or permanent (an "unless they sacrifice / discard"
     /// tax) so the seat doesn't lose `loss` life (Tomb of Annihilation).
     GiveUpToAvoidLifeLoss { loss: u32 },
+    /// Game of Chaos: the flip's winner may flip again for `stake` life
+    /// against `against`.
+    FlipAgain { stake: u32, against: usize },
 }
 
 impl OptionalKind {
@@ -236,6 +239,7 @@ impl OptionalKind {
             | OptionalKind::TemptingOffer
             | OptionalKind::PeaceOffer { .. }
             | OptionalKind::PushYourLuck { .. }
+            | OptionalKind::FlipAgain { .. }
             | OptionalKind::Demonstrate => false,
         }
     }
@@ -807,7 +811,7 @@ impl Decider for AutoDecider {
             Decision::CombatDamageOrder { .. } => DecisionAnswer::DamageOrder(vec![]),
             // CR 700.2d — keep the card's sensible default mode picks.
             Decision::ChooseModes { default, .. } => DecisionAnswer::Modes(default.clone()),
-            // CR 701.45 — prefer fetching a Lesson (card advantage) over
+            // CR 701.48 — prefer fetching a Lesson (card advantage) over
             // rummaging; the decision is only surfaced when a Lesson exists.
             Decision::Learn { lessons, .. } => DecisionAnswer::Learn(
                 lessons

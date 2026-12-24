@@ -26,7 +26,7 @@ fn island_gated(
         },
         power: p,
         toughness: t,
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(LandType::Island)))],
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::HasLandType(LandType::Island)))],
         ..Default::default()
     }
 }
@@ -87,7 +87,7 @@ pub fn phantasmal_terrain() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land is the chosen type.",
             effect: StaticEffect::LandTypeChangerChosen {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 replace: true,
             },
         }],

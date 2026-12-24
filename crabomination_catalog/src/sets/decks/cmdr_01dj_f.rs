@@ -141,7 +141,7 @@ pub fn the_balrog_flame_of_udun() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                     pos: LibraryPosition::Bottom,
                 },
             },

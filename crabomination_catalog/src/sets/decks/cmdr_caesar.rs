@@ -47,7 +47,7 @@ fn make(token: TokenDefinition, n: Value) -> Effect {
 }
 
 fn quests() -> Value {
-    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Quest }
+    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Quest }
 }
 
 fn yours(filter: R) -> R {
@@ -109,7 +109,7 @@ pub fn aradesh_the_founder() -> CardDefinition {
                     },
                     Effect::If {
                         cond: Predicate::ValueAtLeast(
-                            Value::PowerOf(Box::new(Selector::TriggerSource)),
+                            Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                             Value::Const(4),
                         ),
                         then: Box::new(draw(1)),
@@ -337,11 +337,11 @@ pub fn craig_boone_novac_guard() -> CardDefinition {
     let shot = Effect::OptionalTargets {
         min: 0,
         body: Box::new(Effect::PlayersMayAccept {
-            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             description: "Take the damage yourself to spare your creature?".into(),
             on_accept: Box::new(Effect::Noop),
             if_any: Box::new(Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: quests(),
             }),
             otherwise: Box::new(Effect::DealDamage { to: target_filtered(R::Creature), amount: quests() }),
@@ -479,6 +479,7 @@ pub fn kellogg_dangerous_mind() -> CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Haste],
         triggered_abilities: vec![on_attack(mint_treasures(1))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 5)),
             sorcery_speed: true,
             effect: Effect::GainControlWhileYouControlSource { what: target_filtered(R::Creature) },
@@ -504,7 +505,7 @@ pub fn legate_lanius_caesars_ace() -> CardDefinition {
                 body: Box::new(Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::Triggerer),
                     count: Value::DivDown(
-                        Box::new(Value::Sum(vec![
+                        std::sync::Arc::new(Value::Sum(vec![
                             Value::PermanentCountControlledByMatching(PlayerRef::Triggerer, R::Creature),
                             Value::Const(9),
                         ])),
@@ -579,7 +580,7 @@ pub fn maccready_lamplight_mayor() -> CardDefinition {
                 ),
                 effect: Effect::Seq(vec![
                     Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         amount: Value::Const(2),
                     },
                     Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
@@ -682,7 +683,7 @@ pub fn mysterious_stranger() -> CardDefinition {
                     Value::Const(2),
                 ),
                 then: Box::new(Effect::CopyCardAndCastFree {
-                    what: Selector::RandomOf(Box::new(Selector::ExiledThisResolution { filter: spells() })),
+                    what: Selector::RandomOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: spells() })),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -1044,7 +1045,7 @@ pub fn yes_man_personal_securitron() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::CreateToken {
-                who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                 count: quests(),
                 definition: Arc::new(TokenDefinition { tapped: true, ..white_soldier() }),
             },

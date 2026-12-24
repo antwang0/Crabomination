@@ -366,11 +366,11 @@ pub fn detention_sphere() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Exile target nonland permanent?".into(),
                 body: Box::new(Effect::ExileUntilSourceLeaves {
-                    what: Selector::SharingNameWith(Box::new(Selector::TargetFiltered {
+                    what: Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered {
                         slot: 0,
                         filter: SelectionRequirement::Permanent
                             .and(SelectionRequirement::Nonland)
-                            .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasName(
+                            .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasName(
                                 "Detention Sphere".into(),
                             )))),
                     })),
@@ -654,7 +654,7 @@ pub fn prismari_eruption() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::ForEach {
                 selector: Selector::EachPermanent(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::HasKeyword(
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasKeyword(
                         Keyword::Flying,
                     ))),
                 )),
@@ -1350,7 +1350,7 @@ pub fn quandrix_manipulator() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::Creature),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -1569,14 +1569,14 @@ pub fn mob_mentality() -> CardDefinition {
                     Selector::EachPermanent(
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasCreatureType(
+                            .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasCreatureType(
                                 crate::card::CreatureType::Wall,
                             ))))
-                            .and(SelectionRequirement::Not(Box::new(SelectionRequirement::IsAttacking))),
+                            .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsAttacking))),
                     ),
                 )))),
             effect: Effect::PumpPT {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::count(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::IsAttacking),
                 )),

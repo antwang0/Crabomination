@@ -19,12 +19,17 @@ pub(crate) fn delayed_kind_from_effect(
 ) -> DelayedKind {
     match k {
         DelayedTriggerKind::WhenSourceLeavesOrUntaps => DelayedKind::WhenCardLeavesOrUntaps(source),
+        DelayedTriggerKind::WhenYouLoseSource => DelayedKind::WhenPlayerLosesSource { card: source, player: controller },
         // No permanent to watch: nothing can be lost, so it never fires.
         DelayedTriggerKind::WhenYouLoseControlOfTarget => {
             DelayedKind::WhenPlayerLosesControlOf { card: target_card.unwrap_or(crate::card::CardId(0)), player: controller }
         }
         DelayedTriggerKind::WhenYouCastTargetThisTurn => {
             DelayedKind::WhenPlayerCastsCard { card: target_card.unwrap_or(crate::card::CardId(0)), player: controller }
+        }
+        // One watcher per opponent; the registrar names each in `target_player`.
+        DelayedTriggerKind::EachOpponentsFirstSpell => {
+            DelayedKind::PlayersNextSpell { player: target_player.unwrap_or(controller) }
         }
         // `after_turn` one back lets this turn's end step count when it is
         // the controller's and hasn't begun yet.
@@ -151,6 +156,47 @@ pub(crate) fn object_bound_body(body: &crate::effect::Effect) -> Option<bool> {
         Selector::Target(0) => Some(false),
         _ => None,
     }
+}
+
+impl crate::game::GameState {
+    /// CR 400.7 — a delayed `body` whose steps take the source or slot 0 (`slot0`,
+    /// the target as captured) off the battlefield does so to that object alone: a
+    /// blinked one is new (Thawing Glaciers, Junkyo Bell, Goblin Sappers).
+    pub(crate) fn bind_delayed_objects(
+        &self,
+        body: &crate::effect::Effect,
+        source: crate::card::CardId,
+        slot0: Option<&crate::game::types::Target>,
+    ) -> crate::effect::Effect {
+        use crate::effect::Effect;
+        use crate::game::types::Target;
+        if let Effect::Seq(steps) = body {
+            return Effect::Seq(steps.iter().map(|s| self.bind_delayed_objects(s, source, slot0)).collect());
+        }
+        if let Effect::If { cond, then, else_ } = body {
+            let bind = |e: &Effect| Box::new(self.bind_delayed_objects(e, source, slot0));
+            return Effect::If { cond: cond.clone(), then: bind(then), else_: bind(else_) };
+        }
+        match (object_bound_body(body), slot0) {
+            (Some(true), _) if self.battlefield_find(source).is_some() => self.only_while_same_object(source, body.clone()),
+            (Some(false), Some(Target::Permanent(id))) if self.battlefield_find(*id).is_some() => {
+                self.only_while_captured_object(*id, body.clone())
+            }
+            _ => body.clone(),
+        }
+    }
+}
+
+/// A plain delayed body that takes "it" (the token just made) off the
+/// battlefield — sacrifice, exile or move `LastCreatedToken` (Kiki-Jiki).
+pub(crate) fn names_last_created_token(body: &crate::effect::Effect) -> bool {
+    use crate::effect::{Effect, Selector};
+    matches!(
+        body,
+        Effect::Move { what: Selector::LastCreatedToken, .. }
+            | Effect::Exile { what: Selector::LastCreatedToken }
+            | Effect::SacrificeSelected { what: Selector::LastCreatedToken }
+    )
 }
 
 impl crate::game::GameState {

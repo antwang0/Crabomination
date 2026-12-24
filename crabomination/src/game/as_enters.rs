@@ -79,9 +79,13 @@ impl GameState {
         self.computed_permanent(card_id).map_or(0, |cp| cp.keywords().iter().filter(|k| *k == kw).count())
     }
 
-    /// Ask `decision` of `seat` off the stack, as `drive_suspensions` does:
-    /// a prompting seat has nowhere to park it, so its policy answers.
+    /// Ask `decision` of `seat` off the stack, as `drive_suspensions` does: a
+    /// person through `rehearsal.rs`; a bot has nowhere to park it, so its
+    /// policy answers.
     pub(crate) fn ask_entering(&mut self, seat: usize, decision: &crate::decision::Decision) -> crate::decision::DecisionAnswer {
+        if let Some(answer) = self.rehearsed_answer(seat, decision) {
+            return answer;
+        }
         if self.seat_prompts(seat) {
             crate::server::bot::decide_pending_policy(
                 self,
@@ -161,13 +165,49 @@ impl GameState {
     /// creature this turn and needs the haste to.
     fn riot_prefers_haste(&self, card_id: CardId, ctrl: usize) -> bool {
         use crate::game::types::TurnStep;
-        self.active_player_idx == ctrl
+        self.on_active_team(ctrl)
             && self.step < TurnStep::DeclareAttackers
             && self.battlefield.find_by_id(card_id).is_some_and(|c| {
                 c.summoning_sick
                     && !c.has_keyword(&crate::card::Keyword::Haste)
                     && self.computed_permanent(card_id).is_some_and(|cp| cp.power > 0 && !cp.keywords().contains(&crate::card::Keyword::Haste))
             })
+    }
+
+    /// A prompting seat's `enters_as_choice` body (Primal Clay, Corrupted
+    /// Shapeshifter), read statically — a probe can't run mid-entry: power
+    /// (none with defender, more with evasion) plus toughness, which counts
+    /// double while the opponents' creatures could kill the seat. Ties keep
+    /// the earlier mode.
+    pub(crate) fn entering_body_pick(&self, seat: usize, modes: &[crate::card::EntersChoiceMode]) -> usize {
+        use crate::card::Keyword;
+        let threat: i32 = self
+            .battlefield
+            .iter()
+            .filter(|c| !self.same_team(c.controller, seat) && self.players.get(c.controller).is_some_and(|p| p.is_alive()))
+            .filter_map(|c| self.computed_permanent_on(c))
+            .filter(|cp| cp.card_types().contains(&crate::card::CardType::Creature))
+            .map(|cp| cp.power.clamp(0, 1_000))
+            .fold(0, i32::saturating_add);
+        let pressed = self.players.get(seat).is_some_and(|p| threat >= p.life);
+        let score = |m: &crate::card::EntersChoiceMode| {
+            let has = |k: Keyword| m.keywords.contains(&k);
+            let (p, t) = (m.power.max(0), m.toughness.max(0));
+            let offence = if has(Keyword::Defender) {
+                0
+            } else {
+                p * if has(Keyword::Flying) || has(Keyword::Menace) || has(Keyword::Trample) { 3 } else { 2 }
+            };
+            let vigilance = if has(Keyword::Vigilance) { t / 2 } else { 0 };
+            offence + t * if pressed { 2 } else { 1 } + vigilance
+        };
+        let mut best = 0;
+        for (i, m) in modes.iter().enumerate().skip(1) {
+            if score(m) > score(&modes[best]) {
+                best = i;
+            }
+        }
+        best
     }
 
     /// One battlefield lookup answering "does any of the three appliers have
@@ -184,8 +224,9 @@ impl GameState {
         }) && !self.lost_all_abilities(card_id)
     }
 
-    /// The two mode pickers, which answer through the decider directly and so
-    /// never suspend. Split out so the land drop can run them *after* its
+    /// The two mode pickers, which never suspend: a prompting seat's body pick
+    /// is [`entering_body_pick`](Self::entering_body_pick); `enter_modes` (the
+    /// Siege cycle) takes the decider's answer, mode 0 for a prompting seat. Split out so the land drop can run them *after* its
     /// `as_enters_effect` resumes.
     pub(crate) fn apply_as_enters_mode_pickers(&mut self, card_id: CardId) {
         self.apply_enters_as_choice(card_id);

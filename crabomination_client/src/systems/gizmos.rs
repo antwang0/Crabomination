@@ -115,7 +115,7 @@ pub fn draw_active_seat_glow(
         return;
     }
     let n = cv.players.len();
-    if n <= 2 && cv.active_player == cv.your_seat {
+    if n <= 2 && cv.has_turn(cv.your_seat) {
         return;
     }
     let spread = crate::card::Spread::of(&cv.battlefield, n);
@@ -346,7 +346,7 @@ pub fn draw_drag_arrow(
     let over_seat = (mode == DragMode::Attack)
         .then(|| chips.iter().find(|(i, _)| **i == Interaction::Hovered).map(|(_, p)| p.seat))
         .flatten()
-        .filter(|seat| *seat < n_seats && *seat != cv.active_player);
+        .filter(|seat| *seat < n_seats && !cv.has_turn(*seat));
     let (to, snapped) = if let Some(id) = over_card {
         match spots.chip(id, 0.18) {
             Some((at, _)) => (at, true),
@@ -466,6 +466,14 @@ pub(crate) fn stack_arrow_emphasis(index: usize, len: usize, source: CardId, hov
     }
 }
 
+/// A hover over an unrelated permanent must leave the normal stack visible.
+fn inspected_target(stack: &[StackItemView], card: Option<CardId>) -> Option<Target> {
+    let target = Target::Permanent(card?);
+    stack.iter().any(|item| matches!(item, StackItemView::Known(k)
+        if k.target.as_ref() == Some(&target) || k.additional_targets.contains(&target)))
+        .then_some(target)
+}
+
 /// Arrows from each spell or ability on the stack to its targets. A spell
 /// hangs in the stack lane beside the table (`framing::stack_lane`), facing
 /// the camera; its arrow leaves from the card's bottom edge, in front of the
@@ -475,6 +483,7 @@ pub fn draw_stack_arrows(
     view: Res<CurrentView>,
     stack_cards: Query<(&Transform, &GameCardId), With<StackCard>>,
     hovered_stack_card: Query<&GameCardId, (With<crate::card::CardHovered>, With<StackCard>)>,
+    hovered_permanent: Query<&GameCardId, (With<CardHovered>, With<BattlefieldCard>)>,
     ui_cards: crate::systems::ui_card_hover::UiCardSources,
     board: BoardSpots,
     mut arrows: ResMut<Arrows>,
@@ -491,6 +500,12 @@ pub fn draw_stack_arrows(
         .map(|g| g.0)
         .or_else(|| ui_cards.hovered().and_then(|(card, _)| card.id))
         .filter(|id| is_stack_source(*id));
+
+    let incoming = if hovered.is_none() {
+        inspected_target(&cv.stack, hovered_permanent.single().ok().map(|g| g.0))
+    } else {
+        None
+    };
 
     // (where an arrow from it starts, where one at it ends)
     let mut stack_pos: HashMap<CardId, (Vec3, Vec3)> = HashMap::new();
@@ -509,7 +524,12 @@ pub fn draw_stack_arrows(
     for (index, item) in cv.stack.iter().enumerate() {
         let StackItemView::Known(known) = item else { continue };
         let source_id = known.source;
-        let (alpha, weight) = match stack_arrow_emphasis(index, len, source_id, hovered) {
+        let emphasis = if incoming.is_some() {
+            StackArrowEmphasis::Full
+        } else {
+            stack_arrow_emphasis(index, len, source_id, hovered)
+        };
+        let (alpha, weight) = match emphasis {
             StackArrowEmphasis::Full => (1.0, 1.0),
             StackArrowEmphasis::Faded => (0.3, 0.7),
             StackArrowEmphasis::Hidden => continue,
@@ -518,30 +538,40 @@ pub fn draw_stack_arrows(
         let from = stack_pos.get(&source_id).map(|p| p.0).or_else(|| spots.centre(source_id, 0.2));
         // A target can be a battlefield permanent, a player zone, or
         // another spell on the stack (counter magic).
-        let resolve = |target: &Target| match target {
-            Target::Permanent(id) => spots
-                .centre(*id, 0.2)
-                .or_else(|| stack_pos.get(id).map(|p| p.1))
-                .map(|at| (End::Card(*id), at)),
-            Target::Player(idx) => (*idx < n_seats).then(|| {
-                let mut p = player_hand_anchor(*idx, viewer, n_seats);
-                p.y = 0.2;
-                (End::Seat(*idx), p)
-            }),
+        let resolve = |target: &Target| {
+            if incoming.as_ref().is_some_and(|t| t != target) {
+                return None;
+            }
+            match target {
+                Target::Permanent(id) => spots
+                    .centre(*id, 0.2)
+                    .or_else(|| stack_pos.get(id).map(|p| p.1))
+                    .map(|at| (End::Card(*id), at)),
+                Target::Player(idx) => (*idx < n_seats).then(|| {
+                    let mut p = player_hand_anchor(*idx, viewer, n_seats);
+                    p.y = 0.2;
+                    (End::Seat(*idx), p)
+                }),
+            }
         };
 
         let Some(from) = from else { continue };
         let source = End::Card(source_id);
+        let (primary, extra, colour) = if known.kind == crabomination::net::StackItemKind::Trigger {
+            (Cue::Ability, Cue::AbilityExtra, Color::srgb(0.68, 0.4, 1.0))
+        } else {
+            (Cue::Stack, Cue::StackExtra, orange)
+        };
         if let Some((end, to)) = known.target.as_ref().and_then(resolve) {
-            arrows.arrow(ArrowKey::new(Cue::Stack, source, end), from, to, orange.with_alpha(alpha), weight);
+            arrows.arrow(ArrowKey::new(primary, source, end), from, to, colour.with_alpha(alpha), weight);
         }
         // Slots 1+ — every extra target of a multi-target spell, a little
         // thinner so the primary stays legible when a spell fans out
         // (Forked Bolt, Cone of Flame).
         for t in &known.additional_targets {
             if let Some((end, to)) = resolve(t) {
-                let key = ArrowKey::new(Cue::StackExtra, source, end);
-                arrows.arrow(key, from, to, Color::srgba(1.0, 0.45, 0.05, 0.8 * alpha), 0.75 * weight);
+                let key = ArrowKey::new(extra, source, end);
+                arrows.arrow(key, from, to, colour.with_alpha(0.8 * alpha), 0.75 * weight);
             }
         }
     }
@@ -576,13 +606,7 @@ pub fn draw_attack_plan_arrows(
     mut arrows: ResMut<Arrows>,
 ) {
     let Some(cv) = &view.0 else { return };
-    if cv.step != TurnStep::DeclareAttackers
-        || cv.active_player != cv.your_seat
-        || cv.priority != cv.your_seat
-    {
-        return;
-    }
-    if attacking.plan.is_empty() {
+    if attacking.plan.is_empty() || !crate::systems::game_ui::table_awareness::planning_attack(cv) {
         return;
     }
 
@@ -725,6 +749,24 @@ pub fn draw_auto_tap_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inspection_finds_primary_and_extra_targets_only() {
+        let stack = [StackItemView::Known(crabomination::net::KnownStackItem {
+            source: CardId(1),
+            controller: 0,
+            name: "Forked Bolt".into(),
+            target_label: None,
+            target: Some(Target::Permanent(CardId(2))),
+            additional_targets: vec![Target::Permanent(CardId(3))],
+            kind: crabomination::net::StackItemKind::Spell,
+        })];
+        for id in [CardId(2), CardId(3)] {
+            assert_eq!(inspected_target(&stack, Some(id)), Some(Target::Permanent(id)));
+        }
+        assert_eq!(inspected_target(&stack, Some(CardId(4))), None);
+        assert_eq!(inspected_target(&stack, None), None);
+    }
 
     #[test]
     fn the_next_stack_item_leads_and_a_hovered_one_stands_alone() {

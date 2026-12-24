@@ -77,7 +77,7 @@ pub fn find_the_path() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Add {G}{G}.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colors(vec![Color::Green, Color::Green]) },

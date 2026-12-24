@@ -40,6 +40,8 @@ pub enum Cue {
     Stack,
     /// ... and to each further target.
     StackExtra,
+    Ability,
+    AbilityExtra,
     /// A declared block.
     Block,
     /// The selected blocker to an attacker it could block.
@@ -95,7 +97,7 @@ impl ArrowKey {
 
 #[derive(Clone, Copy, Debug)]
 enum Shape {
-    Arrow { from: Vec3, to: Vec3, weight: f32, trim: [f32; 2] },
+    Arrow { from: Vec3, to: Vec3, weight: f32, trim: [f32; 2], lane: f32 },
     Ring { centre: Vec3, radius: f32, normal: Vec3 },
     Cord { from: Vec3, to: Vec3, weight: f32 },
 }
@@ -112,6 +114,28 @@ struct Mark {
 pub struct Arrows(Vec<(ArrowKey, Mark)>);
 
 impl Arrows {
+    /// Spread converging stack ribbons in submission order (bottom to top).
+    /// Keep each end pinned to its original visible spot, even on covered cards.
+    fn separate_stack_arrows(&mut self) {
+        let mut groups = HashMap::<End, (usize, usize)>::new();
+        for (key, _) in &self.0 {
+            if matches!(key.cue, Cue::Stack | Cue::StackExtra | Cue::Ability | Cue::AbilityExtra) {
+                groups.entry(key.to).or_default().0 += 1;
+            }
+        }
+        for (key, mark) in &mut self.0 {
+            if !matches!(key.cue, Cue::Stack | Cue::StackExtra | Cue::Ability | Cue::AbilityExtra) {
+                continue;
+            }
+            let (count, index) = groups.get_mut(&key.to).unwrap();
+            if let Shape::Arrow { lane, .. } = &mut mark.shape {
+                let span = (*count - 1) as f32;
+                *lane = (*index as f32 - span * 0.5) * (3.0 / span.max(1.0)).min(1.1);
+                *index += 1;
+            }
+        }
+    }
+
     /// An arrow from `from` to `to`, `weight` times the usual thickness.
     /// `colour`'s alpha fades the whole arrow.
     pub fn arrow(&mut self, key: ArrowKey, from: Vec3, to: Vec3, colour: Color, weight: f32) {
@@ -122,7 +146,7 @@ impl Arrows {
     /// source and `trim[1]` at the target: an arrow between two combat
     /// chips meets their rims rather than running under them.
     pub fn arrow_trimmed(&mut self, key: ArrowKey, from: Vec3, to: Vec3, colour: Color, weight: f32, trim: [f32; 2]) {
-        self.0.push((key, Mark { shape: Shape::Arrow { from, to, weight, trim }, colour }));
+        self.0.push((key, Mark { shape: Shape::Arrow { from, to, weight, trim, lane: 0.0 }, colour }));
     }
 
     /// A cord from `from` to `to`: an arrow's arc and colours, without the
@@ -193,7 +217,7 @@ struct Row {
 
 /// The arrow's curve: a quadratic Bézier that peaks over the midpoint of the
 /// span, higher for a longer span.
-fn curve(from: Vec3, to: Vec3) -> impl Fn(f32) -> Vec3 {
+pub(super) fn curve(from: Vec3, to: Vec3) -> impl Fn(f32) -> Vec3 {
     let peak = (from.distance(to) * ARC_RISE).clamp(ARC_MIN, ARC_MAX);
     let control = (from + to) / 2.0 + Vec3::Y * 2.0 * peak;
     move |s| from * (1.0 - s) * (1.0 - s) + control * 2.0 * s * (1.0 - s) + to * s * s
@@ -225,8 +249,9 @@ struct Sampled {
 }
 
 impl Sampled {
-    fn new(from: Vec3, to: Vec3) -> Self {
-        let point = curve(from, to);
+    fn new(from: Vec3, to: Vec3, bend: Vec3) -> Self {
+        let base = curve(from, to);
+        let point = |t: f32| base(t) + bend * (4.0 * t * (1.0 - t));
         let samples: Vec<Vec3> = (0..=CURVE_SAMPLES).map(|i| point(i as f32 / CURVE_SAMPLES as f32)).collect();
         let mut lengths = vec![0.0];
         for pair in samples.windows(2) {
@@ -252,8 +277,8 @@ impl Sampled {
 /// The rows of an arrow from `from` to `to`, tail to tip, grown `grow` of
 /// the way (0-1) along its curve, with `trim` of the curve left bare at
 /// each end (never more than a third of it).
-fn arrow_rows(from: Vec3, to: Vec3, weight: f32, grow: f32, trim: [f32; 2]) -> Vec<Row> {
-    let curve = Sampled::new(from, to);
+fn arrow_rows(from: Vec3, to: Vec3, weight: f32, grow: f32, trim: [f32; 2], bend: Vec3) -> Vec<Row> {
+    let curve = Sampled::new(from, to, bend);
     let total = curve.total();
     let start = trim[0].min(total / 3.0);
     let shown = (total - start - trim[1].min(total / 3.0)) * grow.clamp(0.0, 1.0);
@@ -290,10 +315,98 @@ fn arrow_rows(from: Vec3, to: Vec3, weight: f32, grow: f32, trim: [f32; 2]) -> V
     rows
 }
 
+/// The head carries the relationship even in monochrome. Attacks
+/// have a crossguard, blocks a shield and abilities a diamond.
+fn style_arrow(cue: Cue, rows: &mut [Row]) {
+    if rows.len() < HEAD_ROWS + 2 { return; }
+    let start = rows.len() - HEAD_ROWS - 1;
+    let width = rows[start].half;
+    for (i, row) in rows[start..].iter_mut().enumerate() {
+        let t = i as f32 / HEAD_ROWS as f32;
+        row.half = width * match cue {
+            Cue::Block | Cue::BlockCandidate | Cue::BlockPlan => 1.15 * (1.0 - t.powi(3)),
+            Cue::Ability | Cue::AbilityExtra => 1.15 * (1.0 - (2.0 * t - 1.0).abs()),
+            Cue::Attack | Cue::AttackPlan if i == 0 => 1.4,
+            Cue::Attack | Cue::AttackPlan => 0.68 * (1.0 - t),
+            _ => return,
+        };
+    }
+}
+
+fn lane_bend(from: Vec3, to: Vec3, eye: Vec3, lane: f32) -> Vec3 {
+    let side = (to - from).cross(eye - from).normalize_or_zero();
+    side * lane * (from.distance(to) / 6.0).min(1.0)
+}
+
+#[derive(Component)]
+pub struct ArrowCaption;
+
+/// Place labels on prominent arrows only, following the same bends as the
+/// meshes. Keep the nodes across frames to avoid reshaping unchanged text.
+pub fn place_captions(
+    mut commands: Commands,
+    mut queue: ResMut<Arrows>,
+    view: Res<crate::net_plugin::CurrentView>,
+    fonts: Res<crate::theme::UiFonts>,
+    scale: Res<UiScale>,
+    camera: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
+    mut labels: Query<(Entity, &mut Text, &mut Node, &mut TextColor), With<ArrowCaption>>,
+) {
+    use crabomination::net::StackItemView;
+    queue.separate_stack_arrows();
+    let mut existing = labels.iter_mut();
+    let mut anchors: Vec<Vec2> = Vec::new();
+    if let (Some(cv), Ok((cam, eye))) = (&view.0, camera.single()) {
+        for (key, mark) in &queue.0 {
+            if mark.colour.alpha() < 0.7 || !matches!(key.cue, Cue::Stack | Cue::Ability | Cue::StackExtra | Cue::AbilityExtra) {
+                continue;
+            }
+            let Shape::Arrow { from, to, lane, .. } = mark.shape else { continue };
+            let End::Card(id) = key.from else { continue };
+            let Some(item) = cv.stack.iter().rev().find_map(|s| match s {
+                StackItemView::Known(k) if k.source == id => Some(k),
+                _ => None,
+            }) else { continue };
+            let extra = matches!(key.cue, Cue::StackExtra | Cue::AbilityExtra);
+            let label = if extra { &item.name } else { item.target_label.as_ref().unwrap_or(&item.name) };
+            let bend = lane_bend(from, to, eye.translation(), lane);
+            let point = |t| curve(from, to)(t) + bend * (4.0 * t * (1.0 - t));
+            let Some(at) = [0.62, 0.4, 0.78].into_iter()
+                .filter_map(|t| crate::theme::project_to_ui(cam, eye, &scale, point(t)))
+                .find(|a| anchors.iter().all(|b| (a.x - b.x).abs() > 168.0 || (a.y - b.y).abs() > 25.0))
+            else { continue };
+            anchors.push(at);
+            let ink = if matches!(key.cue, Cue::Ability | Cue::AbilityExtra) {
+                Color::srgb(0.84, 0.74, 1.0)
+            } else { Color::srgb(1.0, 0.83, 0.42) };
+            if let Some((_, mut text, mut node, mut colour)) = existing.next() {
+                if text.0 != *label { text.0.clone_from(label); }
+                if colour.0 != ink { colour.0 = ink; }
+                crate::theme::place_overlay(&mut node, Some(at));
+            } else {
+                commands.spawn((
+                    ArrowCaption, crate::systems::game_ui::InGameRoot,
+                    Text::new(label.clone()), fonts.tf(13.0), TextColor(ink),
+                    Node {
+                        position_type: PositionType::Absolute, left: Val::Px(at.x), top: Val::Px(at.y),
+                        padding: UiRect::axes(Val::Px(7.0), Val::Px(3.0)),
+                        border_radius: BorderRadius::all(Val::Px(7.0)),
+                        max_width: Val::Px(180.0), ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.035, 0.04, 0.08, 0.96)),
+                    UiTransform::from_translation(Val2::percent(-50.0, -50.0)),
+                    GlobalZIndex(crate::theme::layer::CARD_OVERLAY + 1), Pickable::IGNORE,
+                ));
+            }
+        }
+    }
+    for (e, ..) in existing { commands.entity(e).despawn(); }
+}
+
 /// The rows of a cord from `from` to `to`, grown `grow` of the way along
 /// its curve: even along its length, narrowing into each end.
 fn cord_rows(from: Vec3, to: Vec3, weight: f32, grow: f32) -> Vec<Row> {
-    let curve = Sampled::new(from, to);
+    let curve = Sampled::new(from, to, Vec3::ZERO);
     let shown = curve.total() * grow.clamp(0.0, 1.0);
     if shown < 0.05 {
         return Vec::new();
@@ -572,9 +685,12 @@ pub fn render_arrows(
         let colour = l.mark.colour.to_linear();
         let alpha = colour.alpha * (1.0 - l.gone / FADE_SECS);
         let geometry = match l.mark.shape {
-            Shape::Arrow { from, to, weight, trim } => {
+            Shape::Arrow { from, to, weight, trim, lane } => {
+                let bend = lane_bend(from, to, eye, lane);
                 let trim = seen_trim(from, to, trim, eye);
-                ribbon(&arrow_rows(from, to, weight, grow, trim), eye, colour, alpha, phase)
+                let mut rows = arrow_rows(from, to, weight, grow, trim, bend);
+                style_arrow(key.cue, &mut rows);
+                ribbon(&rows, eye, colour, alpha, phase)
             }
             Shape::Ring { centre, radius, normal } => {
                 ring(centre, radius, normal, colour, alpha, grow, phase * 0.25, RingStyle::of(key.cue))
@@ -611,8 +727,41 @@ mod tests {
     }
 
     #[test]
+    fn arrow_heads_are_distinct_with_identical_endpoints() {
+        let mut shapes = Vec::new();
+        for cue in [Cue::Attack, Cue::Block, Cue::Stack, Cue::Ability] {
+            let mut rows = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2], Vec3::ZERO);
+            style_arrow(cue, &mut rows);
+            assert!(rows.last().unwrap().at.distance(TO) < 0.02);
+            let widths: Vec<_> = rows.iter().map(|r| r.half).collect();
+            assert!(!shapes.contains(&widths));
+            shapes.push(widths);
+        }
+    }
+
+    #[test]
+    fn shared_targets_fan_out_and_keep_their_endpoints() {
+        let mut queue = Arrows::default();
+        for (cue, seat, target) in [(Cue::Stack, 0, 2), (Cue::StackExtra, 1, 2), (Cue::Stack, 0, 3)] {
+            let key = ArrowKey::new(cue, End::Seat(seat), End::Seat(target));
+            queue.arrow(key, FROM, TO, Color::WHITE, 1.0);
+        }
+        queue.separate_stack_arrows();
+        let lanes: Vec<_> = queue.0.iter().map(|(_, m)| {
+            let Shape::Arrow { lane, .. } = m.shape else { unreachable!() };
+            lane
+        }).collect();
+        assert!(lanes[0] < 0.0);
+        assert_eq!(lanes[0], -lanes[1]);
+        assert_eq!(lanes[2], 0.0);
+        let rows = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2], Vec3::X * lanes[0]);
+        assert!(rows[0].at.distance(FROM) < 1e-3);
+        assert!(rows.last().unwrap().at.distance(TO) < 0.02);
+    }
+
+    #[test]
     fn an_arrow_runs_from_its_source_to_a_point_at_its_target() {
-        let rows = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2]);
+        let rows = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2], Vec3::ZERO);
         let (first, last) = (rows[0], rows[rows.len() - 1]);
         assert!(first.at.distance(FROM) < 1e-3, "{first:?}");
         assert!(last.at.distance(TO) < 0.02, "{last:?}");
@@ -628,17 +777,17 @@ mod tests {
 
     #[test]
     fn a_growing_arrow_ends_part_way_along_its_curve() {
-        let full = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2]);
-        let half = arrow_rows(FROM, TO, 1.0, 0.5, [0.0; 2]);
+        let full = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2], Vec3::ZERO);
+        let half = arrow_rows(FROM, TO, 1.0, 0.5, [0.0; 2], Vec3::ZERO);
         let (full_len, half_len) = (full.last().unwrap().arc, half.last().unwrap().arc);
         assert!((half_len - full_len / 2.0).abs() < 1e-3, "{half_len} of {full_len}");
-        assert!(arrow_rows(FROM, TO, 1.0, 0.0, [0.0; 2]).is_empty());
+        assert!(arrow_rows(FROM, TO, 1.0, 0.0, [0.0; 2], Vec3::ZERO).is_empty());
     }
 
     #[test]
     fn a_trimmed_arrow_leaves_its_ends_bare() {
-        let full = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2]);
-        let trimmed = arrow_rows(FROM, TO, 1.0, 1.0, [0.5, 0.8]);
+        let full = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2], Vec3::ZERO);
+        let trimmed = arrow_rows(FROM, TO, 1.0, 1.0, [0.5, 0.8], Vec3::ZERO);
         let (first, last) = (trimmed[0], trimmed[trimmed.len() - 1]);
         // Near its ends the curve is all but straight, so the bare stretch
         // is about as long as the chord.
@@ -667,7 +816,7 @@ mod tests {
     #[test]
     fn the_ribbon_faces_the_camera() {
         let eye = Vec3::new(0.0, 30.0, 25.0);
-        let rows = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2]);
+        let rows = arrow_rows(FROM, TO, 1.0, 1.0, [0.0; 2], Vec3::ZERO);
         let g = ribbon(&rows, eye, LinearRgba::RED, 1.0, 0.0);
         let n = COLUMNS.len();
         for (i, row) in rows.iter().enumerate().filter(|(_, r)| r.half > 0.0) {

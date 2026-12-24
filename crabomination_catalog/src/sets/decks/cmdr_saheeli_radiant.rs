@@ -213,7 +213,7 @@ pub fn aethertide_whale() -> CardDefinition {
         triggered_abilities: vec![etb(energy(6))],
         activated_abilities: vec![energy_ability(
             4,
-            Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+            Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
         )],
         ..creature("Aethertide Whale", cost(&[generic(4), u(), u()]), vec![CreatureType::Whale], 6, 4)
     }
@@ -222,7 +222,7 @@ pub fn aethertide_whale() -> CardDefinition {
 /// Aetherwind Basker — trample; entering or attacking gets {E} per creature
 /// you control; pay {E}: +1/+1 until end of turn.
 pub fn aetherwind_basker() -> CardDefinition {
-    let per_creature = || Effect::AddEnergy(Value::CountOf(Box::new(yours(R::Creature))));
+    let per_creature = || Effect::AddEnergy(Value::CountOf(std::sync::Arc::new(yours(R::Creature))));
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(per_creature()), on_attack(per_creature())],
@@ -299,7 +299,7 @@ pub fn confiscation_coup() -> CardDefinition {
             Effect::MayDo {
                 description: "Pay energy to gain control?".into(),
                 body: Box::new(Effect::PayEnergyValue {
-                    amount: Value::ManaValueOf(Box::new(it())),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(it())),
                     then: Box::new(Effect::GainControl { what: it(), to: None, duration: Duration::Permanent }),
                 }),
             },
@@ -521,7 +521,7 @@ pub fn rampaging_aetherhood() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::Seq(vec![
-                Effect::AddEnergy(Value::PowerOf(Box::new(Selector::This))),
+                Effect::AddEnergy(Value::PowerOf(std::sync::Arc::new(Selector::This))),
                 Effect::PayAnyEnergy {
                     then: Box::new(Effect::AddCounter {
                         what: Selector::This,

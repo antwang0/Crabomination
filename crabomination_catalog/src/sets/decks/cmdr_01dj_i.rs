@@ -153,7 +153,7 @@ pub fn return_to_the_sewers() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Creature),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::OwnerChoice,
                 },
             },
@@ -295,10 +295,10 @@ pub fn passenger_ferry() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayPay {
             description: "Pay {U} to make another attacker unblockable?".into(),
             mana_cost: cost(&[u()]),
-            body: Box::new(grant(
+            body: Box::new(Effect::ReflexiveTrigger { body: Box::new(grant(
                 target_filtered(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
                 Keyword::Unblockable,
-            )),
+            )) }),
             else_: None,
         })],
         ..vehicle("Passenger Ferry", cost(&[generic(3)]), 4, 3, 2)
@@ -517,8 +517,8 @@ pub fn burning_hands() -> CardDefinition {
                     what: Selector::Target(0),
                     filter: R::HasColor(Color::Green),
                 }),
-                then: Box::new(Value::Const(6)),
-                else_: Box::new(Value::Const(2)),
+                then: std::sync::Arc::new(Value::Const(6)),
+                else_: std::sync::Arc::new(Value::Const(2)),
             },
         },
     )

@@ -143,7 +143,7 @@ pub fn dinosaur_egg() -> CardDefinition {
             evolve(),
             on_dies(Effect::MayDo {
                 description: "Discover X, where X is its toughness".into(),
-                body: Box::new(Effect::Discover { n: Value::ToughnessOf(Box::new(Selector::This)), filter: None }),
+                body: Box::new(Effect::Discover { n: Value::ToughnessOf(std::sync::Arc::new(Selector::This)), filter: None }),
             }),
         ],
         ..creature("Dinosaur Egg", cost(&[generic(1), g()]), vec![CreatureType::Dinosaur, CreatureType::Egg], 0, 3)
@@ -544,11 +544,11 @@ pub fn zacama_primal_calamity() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Reach, Keyword::Vigilance, Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Untap { what: Selector::EachPermanent(yours(R::Land)), up_to: None }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), r()]),

@@ -252,14 +252,14 @@ pub fn dragons_approach() -> CardDefinition {
                     body: Box::new(Effect::Seq(vec![
                         Effect::Move {
                             what: Selector::Take {
-                                inner: Box::new(Selector::CardsInZone {
+                                inner: std::sync::Arc::new(Selector::CardsInZone {
                                     who: PlayerRef::You,
                                     zone: crate::card::Zone::Graveyard,
                                     filter: SelectionRequirement::HasName(
                                         "Dragon's Approach".into(),
                                     ),
                                 }),
-                                count: Box::new(Value::Const(4)),
+                                count: std::sync::Arc::new(Value::Const(4)),
                             },
                             to: ZoneDest::Exile,
                         },
@@ -365,13 +365,13 @@ pub fn divine_gambit() -> CardDefinition {
                 to: ZoneDest::Exile,
             },
             Effect::MayDoBy {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 description: "Put a permanent card from your hand onto the battlefield?".into(),
                 // The asked seat picks which card (`MayDoBy` runs the body
                 // as that seat).
                 body: Box::new(Effect::MoveChosen {
                     from: Selector::CardsInZone {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         zone: Zone::Hand,
                         filter: SelectionRequirement::Permanent,
                     },
@@ -379,7 +379,7 @@ pub fn divine_gambit() -> CardDefinition {
                     count: Value::ONE,
                     up_to: false,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         tapped: false,
                     },
                 }),
@@ -521,7 +521,7 @@ pub fn plargg_dean_of_chaos() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::RevealUntilMayCastFree {
                     max_mv: Value::Const(3),
-                    filter: Some(SelectionRequirement::Not(Box::new(SelectionRequirement::HasSupertype(
+                    filter: Some(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasSupertype(
                         crate::card::Supertype::Legendary,
                     )))),
                 },
@@ -542,15 +542,10 @@ pub fn plargg_dean_of_chaos() -> CardDefinition {
 /// {1}, {T}: Each opponent mills a card for each life you gained this
 /// turn. / {4}, {T}: Exile four target cards from a single graveyard.
 /// Draw a card."
-///
-/// Ability 3's "four target cards from a single graveyard" rides
-/// `ExileUpToNFromGraveyards { single: true }` (the Rag Dealer
-/// resolution-time pick, not stack targeting — SIMPLIFIED but the same
-/// board result).
 pub fn pestilent_cauldron() -> CardDefinition {
     use crate::effect::shortcut::mint_pests;
     // Back face — Restorative Burst, {3}{G}{G} Sorcery: "Return up to two
-    // creature, land, and/or planeswalker cards from your graveyard to
+    // target creature, land, and/or planeswalker cards from your graveyard to
     // your hand. Each player gains 4 life. Exile Restorative Burst."
     use crate::mana::g;
     let restorative_burst = CardDefinition {
@@ -559,12 +554,12 @@ pub fn pestilent_cauldron() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         exile_on_resolve: true,
         effect: Effect::Seq(vec![
-            Effect::ReturnGraveyardCardsToHand {
-                filter: SelectionRequirement::Creature
+            crate::effect::shortcut::return_up_to_targets_to_hand(
+                2,
+                SelectionRequirement::Creature
                     .or(SelectionRequirement::HasCardType(CardType::Land))
                     .or(SelectionRequirement::Planeswalker),
-                max: Value::Const(2),
-            },
+            ),
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::EachPlayer),
                 amount: Value::Const(4),
@@ -594,15 +589,17 @@ pub fn pestilent_cauldron() -> CardDefinition {
                 },
                 ..Default::default()
             },
-            // {4}, {T}: exile four cards from a single graveyard; draw.
+            // {4}, {T}: exile four target cards from a single graveyard; draw.
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(4)]),
                 effect: Effect::Seq(vec![
-                    Effect::ExileUpToNFromGraveyards {
-                        count: Value::Const(4),
-                        of: None,
-                        single: true,
+                    Effect::ApplyToTargets {
+                        max_targets: 4,
+                        min_targets: 4,
+                        filter: SelectionRequirement::InGraveyard
+                            .and(SelectionRequirement::SameGraveyardAsTargetSlot(0)),
+                        effect: Box::new(Effect::Exile { what: Selector::Target(0) }),
                     },
                     Effect::Draw {
                         who: Selector::You,
@@ -912,7 +909,7 @@ pub fn postmortem_lunge() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueEquals(
-                    Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     Value::XFromCost,
                 ),
                 then: Box::new(Effect::Seq(vec![
@@ -936,7 +933,7 @@ pub fn postmortem_lunge() -> CardDefinition {
                         body: Box::new(Effect::Move {
                             // CR 400.7 — one that left the battlefield is a new object: it stays.
                             what: Selector::MatchingAmong {
-                                inner: Box::new(Selector::Target(0)),
+                                inner: std::sync::Arc::new(Selector::Target(0)),
                                 filter: crate::card::SelectionRequirement::OnBattlefield,
                             },
                             to: ZoneDest::Exile,
@@ -1122,7 +1119,7 @@ pub fn inscription_of_insight() -> CardDefinition {
                     filter: SelectionRequirement::Creature,
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 },
                 // Mode 1: scry 2, then draw two.
@@ -1250,7 +1247,7 @@ pub fn manifold_key() -> CardDefinition {
 /// scales with the live land count.
 pub fn leyline_invocation() -> CardDefinition {
     use crate::card::TokenDefinition;
-    let lands_you_control = Value::CountOf(Box::new(Selector::EachPermanent(
+    let lands_you_control = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
         SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
     )));
     CardDefinition {
@@ -1470,7 +1467,7 @@ pub fn maelstrom_muse() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(
             Effect::GrantNextInstantOrSorceryDiscountThisTurn {
-                amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         )],
         ..Default::default()
@@ -1664,10 +1661,10 @@ pub fn cleansing_wildfire() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::Land),
             },
             Effect::Search {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: true,
                 },
             },

@@ -129,9 +129,8 @@ pub fn teysa_envoy_of_ghosts() -> CardDefinition {
     }
 }
 
-/// Scab-Clan Giant — {4}{R}{G} 4/5 Giant Warrior. When it enters, it fights
-/// target creature an opponent controls. (The printed "chosen at random" is
-/// approximated by a normal target.)
+/// Scab-Clan Giant — {4}{R}{G} 4/5 Giant Warrior. When it enters, it fights target creature
+/// an opponent controls.
 pub fn scab_clan_giant() -> CardDefinition {
     CardDefinition {
         name: "Scab-Clan Giant",
@@ -142,7 +141,7 @@ pub fn scab_clan_giant() -> CardDefinition {
         toughness: 5,
         triggered_abilities: vec![etb(Effect::Fight {
             attacker: Selector::This,
-            defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+            defender: target_filtered(R::Creature.and(R::ControlledByOpponent).and(R::TargetChosenAtRandom)),
         })],
         ..Default::default()
     }
@@ -205,7 +204,8 @@ pub fn beck_call() -> CardDefinition {
         name: "Beck // Call",
         cost: cost(&[g(), u()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::CreaturesYouControlEnteringThisTurn {
+        effect: Effect::WheneverCreatureEntersThisTurn {
+            filter: R::Creature,
             body: Box::new(Effect::MayDo {
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw {

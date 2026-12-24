@@ -113,7 +113,7 @@ pub fn update_hint(
                     }
                 }
                 _ => (
-                    format!("{} item(s) on stack. {pass} = let it resolve.", cv.stack.len()),
+                    format!("{} on the stack. {pass} = let it resolve.", crate::ui_kit::count(cv.stack.len(), "item")),
                     theme::ACCENT_GOLD,
                     13.0_f32,
                 ),
@@ -146,6 +146,7 @@ pub fn update_hint(
     // and (when it's the viewer) whose creatures they're picking from.
     if let Some(chooser) = cv.combat_chooser
         && matches!(cv.step, TurnStep::DeclareAttackers | TurnStep::DeclareBlockers)
+        && !combat_choice_made(cv, &blocking)
     {
         let attacks = cv.step == TurnStep::DeclareAttackers;
         let what = if attacks { "attackers" } else { "blocks" };
@@ -174,22 +175,25 @@ pub fn update_hint(
     // — the whole window in which you respond to their spell — that the
     // opponent was "thinking", while the game sat waiting on the viewer.
     let you_have_priority = cv.priority == your_seat;
-    let body = match (you_have_priority, cv.active_player == your_seat, cv.step) {
+    let body = match (you_have_priority, cv.has_turn(your_seat), cv.step) {
         (true, true, TurnStep::PreCombatMain) | (true, true, TurnStep::PostCombatMain) => {
             format!("Click / Enter to play. Tab / ← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
         }
         // Declared once a combat (CR 508.1): what is left is the window after.
-        (true, true, TurnStep::DeclareAttackers) if cv.battlefield.iter().any(|c| c.attacking) => {
+        (true, true, TurnStep::DeclareAttackers) if !super::table_awareness::planning_attack(cv) => {
             format!("Your attack is in. {pass} = go on to blocks.")
         }
         (true, true, TurnStep::DeclareAttackers) if attack_all(cv).next().is_none() => {
             format!("No creature of yours can attack. {pass} to go on.")
         }
         (true, true, TurnStep::DeclareAttackers) => {
-            format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).")
+            let of_theirs = |id: &CardId| cv.battlefield.iter().any(|c| c.id == *id && c.controller != your_seat);
+            let team = if cv.legal_attackers.iter().any(of_theirs) { " Your team attacks together." } else { "" };
+            format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).{team}")
         }
+        // The active player gets priority here only once blocks are in
+        // (CR 509.4).
         (true, true, TurnStep::DeclareBlockers) => {
-            // The defenders act first here: with priority back, they have.
             format!("Blocks are in. {pass} = go on to combat damage.")
         }
         (true, true, _) => format!("You have priority. {pass} to pass."),
@@ -207,6 +211,15 @@ pub fn update_hint(
         (false, ..) => String::new(),
     };
     apply_hint(&mut t, body, theme::ACCENT_GOLD, 13.0);
+}
+
+/// Are this step's attackers (or blocks) declared already? What is left of
+/// the step is for responses.
+fn combat_choice_made(cv: &crabomination::net::ClientView, blocking: &BlockingState) -> bool {
+    match cv.step {
+        TurnStep::DeclareAttackers => cv.battlefield.iter().any(|c| c.attacking),
+        _ => blocking.declared || cv.battlefield.iter().any(|c| !c.blocking_attackers.is_empty()),
+    }
 }
 
 /// Apply `(text, colour, size)` to the hint chip, skipping the write
@@ -245,5 +258,71 @@ pub fn sync_hint_chip_visibility(
     let target = if shown { Display::Flex } else { Display::None };
     if chip.display != target {
         chip.display = target;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hint line for `cv`, with nothing being picked.
+    fn hint(cv: crabomination::net::ClientView) -> String {
+        let mut app = App::new();
+        app.insert_resource(CurrentView(Some(cv)))
+            .init_resource::<TargetingState>()
+            .init_resource::<crate::game::LegalTargets>()
+            .init_resource::<BlockingState>()
+            .init_resource::<crate::keybinds::Keybinds>()
+            .add_systems(Update, update_hint);
+        let line = app.world_mut().spawn((crate::mana_text::ManaText::new("", 13.0, theme::ACCENT_GOLD), HintText)).id();
+        app.update();
+        app.world().get::<crate::mana_text::ManaText>(line).unwrap().text().to_string()
+    }
+
+    /// The combat hints follow the declaration: "Attack with all" went on
+    /// showing after the attack, "Opponent is assigning blocks" after the
+    /// blocks.
+    #[test]
+    fn combat_hints_move_on_once_declared() {
+        let mut state = crabomination::demo::build_demo_state_seeded(7);
+        state.add_card_to_battlefield(0, crabomination::catalog::grizzly_bears());
+        let mut cv = crabomination::server::view::project(&state, 0);
+        (cv.active_player, cv.priority, cv.step) = (0, 0, TurnStep::DeclareAttackers);
+        cv.pending_decision = None;
+        cv.legal_attackers.clear();
+        assert!(hint(cv.clone()).starts_with("No creature of yours can attack."));
+        cv.legal_attackers = vec![cv.battlefield[0].id];
+        assert!(hint(cv.clone()).contains("Attack with all") && !hint(cv.clone()).contains("team"));
+        // CR 805: a teammate declares for the team whose turn it is.
+        let mut team = cv.clone();
+        team.shared_team_turns = true;
+        for p in &mut team.players {
+            p.team = 0;
+        }
+        (team.your_seat, team.priority) = (1, 1);
+        assert!(team.has_turn(1) && hint(team).ends_with("Your team attacks together."));
+        cv.battlefield[0].attacking = true;
+        assert!(hint(cv.clone()).starts_with("Your attack is in."), "{}", hint(cv.clone()));
+        cv.step = TurnStep::DeclareBlockers;
+        assert!(hint(cv).starts_with("Blocks are in."));
+    }
+
+    /// A counterspell's target is named: it is on the stack, not the table.
+    #[test]
+    fn a_spell_target_is_named() {
+        let state = crabomination::demo::build_demo_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        let id = CardId(4242);
+        cv.stack = vec![StackItemView::Known(crabomination::net::KnownStackItem {
+            target_label: None,
+            source: id,
+            controller: 1,
+            name: "Lightning Bolt".into(),
+            target: None,
+            additional_targets: vec![],
+            kind: crabomination::net::StackItemKind::Spell,
+        })];
+        assert_eq!(super::super::stack_panel::target_display(&cv, &Target::Permanent(id)), "Lightning Bolt");
+        assert_eq!(super::super::stack_panel::target_display(&cv, &Target::Permanent(CardId(4243))), "a card you can't see");
     }
 }

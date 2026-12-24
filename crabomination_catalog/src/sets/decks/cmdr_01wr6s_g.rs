@@ -110,7 +110,7 @@ pub fn tal_shiar_analyst() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::Creature)) },
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(std::sync::Arc::new(R::Creature)) },
             ),
             effect: Effect::Untap { what: Selector::This, up_to: None },
         }],
@@ -135,7 +135,7 @@ pub fn khaaaaaaaaaaaannn() -> CardDefinition {
             Effect::ExileIfWouldDieThisTurn { what: Selector::Target(0) },
             Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
     )
@@ -178,7 +178,7 @@ pub fn heirs_of_stromkirk() -> CardDefinition {
 /// artifact creatures and/or red creatures.
 pub fn skirk_shaman() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::Artifact.or(R::HasColor(Color::Red))))],
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::Artifact.or(R::HasColor(Color::Red))))],
         ..creature(
             "Skirk Shaman",
             cost(&[generic(1), r(), r()]),
@@ -332,7 +332,7 @@ pub fn kai_winn_faithless_leader() -> CardDefinition {
     };
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        as_enters_effect: Some(Effect::NameCard { what: Selector::This, restrict_to: Some(R::Not(Box::new(R::Land))) }),
+        as_enters_effect: Some(Effect::NameCard { what: Selector::This, restrict_to: Some(R::Not(std::sync::Arc::new(R::Land))) }),
         triggered_abilities: vec![punish(EventKind::SpellCast), punish(EventKind::AbilityActivated)],
         ..creature(
             "Kai Winn, Faithless Leader",
@@ -431,7 +431,7 @@ pub fn in_the_pale_moonlight() -> CardDefinition {
                 Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::EachOpponent),
                     count: Value::ONE,
-                    filter: R::Creature.and(R::Not(Box::new(R::IsToken))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))),
                 },
             ),
             (2, investigate(1)),
@@ -463,7 +463,7 @@ pub fn shatter_assumptions() -> CardDefinition {
         cost(&[generic(1), crate::mana::b(), crate::mana::b()]),
         CardType::Sorcery,
         Effect::ChooseMode(vec![
-            discard_all(R::Colorless.and(R::Not(Box::new(R::Land)))),
+            discard_all(R::Colorless.and(R::Not(std::sync::Arc::new(R::Land)))),
             discard_all(R::Multicolored),
         ]),
     )

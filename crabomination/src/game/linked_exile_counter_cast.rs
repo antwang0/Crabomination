@@ -18,7 +18,7 @@ impl GameState {
     /// source's grant, when one covers it right now.
     pub(crate) fn linked_exile_counter_cast(&self, p: usize, card: &CardInstance) -> Option<u32> {
         let src = card.exiled_with?;
-        if card.owner != p || self.active_player_idx != p || !card.definition.card_types.contains(&CardType::Creature)
+        if card.owner != p || !self.on_active_team(p) || !card.definition.card_types.contains(&CardType::Creature)
         {
             return None;
         }
@@ -129,6 +129,41 @@ impl GameState {
 
     /// Remove `n` counters from among creatures `p` controls.
     pub(crate) fn drain_creature_counters(&mut self, p: usize, n: u32, events: &mut Vec<GameEvent>) {
+        if n == 0 {
+            return;
+        }
+        // A person names the creature of each counter, and which kind of several.
+        let mut n = n;
+        while n > 0 {
+            let holders: Vec<crate::card::CardId> = self.counter_drain_holders(p, &[]).into_iter().map(|(id, _)| id).collect();
+            let value = crate::decision::PickValue::Cost;
+            let Some(id) = self
+                .person_picks(p, None, "Remove a counter from which creature?", &holders, (1, 1), value)
+                .and_then(|v| v.first().copied())
+            else {
+                break;
+            };
+            let kinds: Vec<CounterType> = self.battlefield.find_by_id(id).map_or(Vec::new(), |c| {
+                c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| *k).collect()
+            });
+            let kind = self
+                .person_picks_option(p, Some(id), "Remove which counter?", kinds.len(), || {
+                    kinds.iter().map(|k| format!("{k:?}")).collect()
+                })
+                .map(|i| kinds[i]);
+            let removed = match kind {
+                Some(k) => {
+                    let took = self.battlefield.find_by_id_mut(id).map_or(0, |c| c.remove_counters(k, 1));
+                    events.push(GameEvent::CounterRemoved { card_id: id, counter_type: k, count: took });
+                    took > 0
+                }
+                None => self.remove_one_counter(id, events),
+            };
+            if !removed {
+                break;
+            }
+            n -= 1;
+        }
         if n == 0 {
             return;
         }

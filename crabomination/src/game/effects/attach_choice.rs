@@ -127,13 +127,25 @@ impl GameState {
             Target::Player(p) => p != me,
             Target::Permanent(h) => self.battlefield_find(h).is_some_and(|c| c.controller != me),
         };
+        // CR 614.13 — a host copier (Helm of the Host) never joins a token
+        // doubler: its copy each combat compounds (981 Mondraks, `--a dflt`
+        // 31975 6 seats game 129, through Ardenn).
+        let doubler_host = matches!(host, Target::Permanent(h)
+            if self.battlefield_find(h).is_some_and(Self::multiplies_tokens));
         let auto: Vec<CardId> = candidates
             .iter()
             .map(|(id, _)| *id)
             .filter(|&id| {
-                self.battlefield_find(id).is_some_and(|c| c.controller == me) && hostile_host(self, id) == host_hostile
+                self.battlefield_find(id).is_some_and(|c| {
+                    c.controller == me && !(doubler_host && Self::copies_its_host(&c.definition))
+                }) && hostile_host(self, id) == host_hostile
             })
             .collect();
+        // The headless pick leads and a policy seat takes exactly it
+        // (`PickValue::Free`): a plain `Gain` took every attachment onto any
+        // host, an opponent's included. A human seat still sees them all.
+        let mut candidates = candidates;
+        candidates.sort_by_key(|(id, _)| !auto.contains(id));
         let max = candidates.len() as u32;
         // CR 601.2c — attachments chosen as targets ("attach any number of
         // target Equipment" — Thorin, Mountain-king) were picked on the stack.
@@ -146,7 +158,7 @@ impl GameState {
             ctx.source.unwrap_or(CardId(0)),
             candidates,
             max,
-            PickValue::Gain,
+            PickValue::Free(auto.len() as u32),
             effect,
             auto,
         )
@@ -316,5 +328,49 @@ impl GameState {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::decision::{Decision, DecisionAnswer, PickValue};
+    use crate::game::Target;
+    use crate::game::effects::EffectContext;
+
+    /// CR 614.13 — Ardenn's gather leads with the same-side moves as a free
+    /// pick, so a policy seat takes exactly those: aimed at an opponent's
+    /// Mondrak it moved Helm of the Host and Robe there, and Helm's copy each
+    /// combat made 981 Mondraks (`--a dflt` 31975 6 seats game 129). Helm
+    /// never joins a token doubler of our own either.
+    #[test]
+    fn cr_614_13_an_attach_gather_keeps_helm_off_a_doubler_and_gear_on_our_side() {
+        let ask = |theirs: bool| {
+            let mut g = crate::game::multi_player_game(2);
+            let ardenn = g.add_card_to_battlefield(0, crate::catalog::ardenn_intrepid_archaeologist());
+            let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+            let mondrak = g.add_card_to_battlefield(usize::from(theirs), crate::catalog::mondrak_glory_dominus());
+            let helm = g.add_card_to_battlefield(0, crate::catalog::helm_of_the_host());
+            let blade = g.add_card_to_battlefield(0, crate::catalog::bonesplitter());
+            for id in [helm, blade] {
+                g.battlefield_find_mut(id).unwrap().attached_to = Some(bear);
+            }
+            g.players[0].wants_ui = true;
+            let effect = crate::catalog::ardenn_intrepid_archaeologist().triggered_abilities[0].effect.clone();
+            let ctx = EffectContext::for_spell_with_source(ardenn, "Ardenn", 0, Some(Target::Permanent(mondrak)), vec![], 0, 0, 0, 0);
+            g.run_effect(&effect, &ctx, &mut Vec::new()).expect("resolve");
+            let decision = g.suspend_signal.as_ref().map(|s| s.0.clone()).expect("asked");
+            assert!(matches!(decision, Decision::ChooseCards { max: 2, .. }), "{decision:?}: a human sees both");
+            let w = crate::server::bot::EvalWeights::default();
+            match crate::server::bot::decide_pending_policy(&g, 0, &w, &decision, false) {
+                DecisionAnswer::Cards(picked) => (decision, picked, blade),
+                other => panic!("{other:?}"),
+            }
+        };
+        let (decision, picked, blade) = ask(false);
+        assert!(matches!(decision, Decision::ChooseCards { value: PickValue::Free(1), .. }), "{decision:?}");
+        assert_eq!(picked, vec![blade], "our doubler takes the Bonesplitter, not Helm");
+        let (decision, picked, _) = ask(true);
+        assert!(matches!(decision, Decision::ChooseCards { value: PickValue::Free(0), .. }), "{decision:?}");
+        assert!(picked.is_empty(), "nothing moves onto an opponent's creature: {picked:?}");
     }
 }

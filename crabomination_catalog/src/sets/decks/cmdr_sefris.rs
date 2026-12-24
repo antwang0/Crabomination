@@ -2,12 +2,6 @@
 //! Hidden Ways) needed beyond what the catalog had (Extract Brain is
 //! `cmdr_gonti`'s). Tests in
 //! `tests/recent_b/cmdr_sefris.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Grave Endeavor** — its counters go on after the creature enters
-//!   rather than with it.
-//! - **Nihiloor** — the creature tapped for the steal is always Nihiloor
-//!   itself, and only one opponent's creature is taken.
 
 use std::sync::Arc;
 
@@ -249,7 +243,7 @@ pub fn midnight_pathlighter() -> CardDefinition {
             description: "Creatures you control can't be blocked except by legendary creatures.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasSupertype(Supertype::Legendary))),
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))),
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -274,7 +268,7 @@ pub fn minimus_containment() -> CardDefinition {
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
-        effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land)))) },
+        effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land)))) },
         equipped_bonus: Some(EquipBonus {
             set_card_types: Some(vec![CardType::Artifact]),
             set_artifact_types: Some(vec![ArtifactSubtype::Treasure]),
@@ -321,7 +315,7 @@ pub fn minn_wily_illusionist() -> CardDefinition {
                     },
                 ),
                 effect: Effect::WithX {
-                    x: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    x: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     body: Box::new(Effect::PutFromHandOntoBattlefield {
                         who: PlayerRef::You,
                         filter: R::PermanentCard.and(R::ManaValueAtMostXFromCost),
@@ -371,7 +365,7 @@ pub fn nihiloor() -> CardDefinition {
         Value::ONE,
         true,
         Effect::WithX {
-            x: Value::PowerOf(Box::new(crate::effect::shortcut::chosen_one())),
+            x: Value::PowerOf(std::sync::Arc::new(crate::effect::shortcut::chosen_one())),
             body: Box::new(Effect::Seq(vec![
                 Effect::Tap { what: crate::effect::shortcut::chosen_one() },
                 Effect::Reflexive {
@@ -391,13 +385,13 @@ pub fn nihiloor() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Not(Box::new(R::OwnedByYou)),
+                        filter: R::Not(std::sync::Arc::new(R::OwnedByYou)),
                     },
                 ),
                 effect: Effect::Seq(vec![
                     Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
                     Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                        who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         amount: Value::Const(2),
                     },
                 ]),
@@ -579,7 +573,7 @@ pub fn vanish_into_memory() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::Exile { what: target_filtered(R::Creature) },
-            draw(Value::PowerOf(Box::new(Selector::Target(0)))),
+            draw(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
             Effect::DelayUntilWithCapture {
                 kind: DelayedTriggerKind::YourNextUpkeep,
                 capture: Selector::Target(0),
@@ -590,7 +584,7 @@ pub fn vanish_into_memory() -> CardDefinition {
                     },
                     Effect::Discard {
                         who: Selector::You,
-                        amount: Value::ToughnessOf(Box::new(Selector::TargetFiltered {
+                        amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TargetFiltered {
                             slot: 0,
                             filter: R::OnBattlefield,
                         })),
@@ -617,7 +611,7 @@ pub fn wand_of_orcus() -> CardDefinition {
     });
     let deathtouch = || {
         Effect::Seq(vec![
-            Effect::GrantKeyword { what: Selector::AttachedTo(Box::new(Selector::This)), keyword: Keyword::Deathtouch, duration: Duration::EndOfTurn },
+            Effect::GrantKeyword { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), keyword: Keyword::Deathtouch, duration: Duration::EndOfTurn },
             Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Zombie).and(R::ControlledByYou)),
                 keyword: Keyword::Deathtouch,

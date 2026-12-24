@@ -96,7 +96,7 @@ fn aura(name: &'static str, c: ManaCost, enchant: R) -> CardDefinition {
 }
 
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn upkeep(scope: EventScope) -> EventSpec {
@@ -148,7 +148,7 @@ pub fn arcades_sabboth() -> CardDefinition {
                 filter: R::Creature
                     .and(R::ControlledByYou)
                     .and(R::Untapped)
-                    .and(R::Not(Box::new(R::IsAttacking))),
+                    .and(R::Not(std::sync::Arc::new(R::IsAttacking))),
                 power: 0,
                 toughness: 2,
                 keywords: vec![],
@@ -239,8 +239,10 @@ pub fn vaevictis_asmadi() -> CardDefinition {
 // ── The Glyph cycle ────────────────────────────────────────────────────────
 
 /// Everything the targeted Wall blocked this turn.
+/// "Creatures blocked by target Wall this turn" — the Wall is the slot.
 fn blocked_by_target() -> Selector {
-    Selector::CreaturesBlockedByThisTurn(Box::new(target()))
+    let wall = R::Creature.and(R::HasCreatureType(CreatureType::Wall));
+    Selector::CreaturesBlockedByThisTurn(std::sync::Arc::new(target_filtered(wall)))
 }
 
 fn glyph(name: &'static str, c: ManaCost, effect: Effect) -> CardDefinition {
@@ -320,7 +322,7 @@ pub fn glyph_of_delusion() -> CardDefinition {
             Effect::AddCounter {
                 what: target_filtered(R::Creature),
                 kind: CounterType::Glyph,
-                amount: Value::PowerOf(Box::new(target())),
+                amount: Value::PowerOf(std::sync::Arc::new(target())),
             },
             Effect::GrantKeyword {
                 what: target(),
@@ -559,7 +561,7 @@ pub fn time_elemental() -> CardDefinition {
             tap_cost: true,
             mana_cost: cost(&[generic(2), u(), u()]),
             effect: Effect::Move {
-                what: target_filtered(R::Permanent.and(R::Not(Box::new(R::IsEnchanted)))),
+                what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::IsEnchanted)))),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
             ..Default::default()
@@ -571,7 +573,7 @@ pub fn time_elemental() -> CardDefinition {
 /// Evil Eye of Orms-by-Gore — everything else stays home.
 pub fn evil_eye_of_orms_by_gore() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(
             CreatureType::Wall,
         )))],
         static_abilities: vec![StaticAbility {
@@ -580,7 +582,7 @@ pub fn evil_eye_of_orms_by_gore() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     R::Creature
                         .and(R::ControlledByYou)
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Eye)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Eye)))),
                 ),
                 keyword: Keyword::CantAttack,
             },
@@ -599,8 +601,8 @@ pub fn akron_legionnaire() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     R::Creature
                         .and(R::ControlledByYou)
-                        .and(R::Not(Box::new(R::HasName("Akron Legionnaire".into()))))
-                        .and(R::Not(Box::new(R::Artifact))),
+                        .and(R::Not(std::sync::Arc::new(R::HasName("Akron Legionnaire".into()))))
+                        .and(R::Not(std::sync::Arc::new(R::Artifact))),
                 ),
                 keyword: Keyword::CantAttack,
             },
@@ -683,9 +685,9 @@ pub fn storm_world() -> CardDefinition {
             event: upkeep(EventScope::AnyPlayer),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ActivePlayer),
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::Const(4)),
-                    Box::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::Const(4)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ActivePlayer)),
                 ))),
             },
         }],
@@ -702,7 +704,7 @@ pub fn the_abyss() -> CardDefinition {
             event: upkeep(EventScope::AnyPlayer),
             effect: Effect::PlayerChoosesToDestroy {
                 who: PlayerRef::ActivePlayer,
-                filter: R::Creature.and(R::Not(Box::new(R::Artifact))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                 no_regen: true,
             },
         }],
@@ -715,16 +717,18 @@ pub fn invoke_prejudice() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
-                Predicate::Not(Box::new(Predicate::TargetSharesColorWithControlled {
-                    slot: 0,
-                    filter: R::Creature.and(R::ControlledByYou),
-                })),
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::Creature.and(
+                        R::SharesColorWithYourPermanentMatching(std::sync::Arc::new(R::Creature)).negate(),
+                    ),
+                },
             ),
             effect: Effect::CounterUnlessPaid {
                 what: Selector::TriggerSource,
                 mana_cost: ManaCost::default(),
                 exile: false,
-                extra_generic: Some(Value::ManaValueOf(Box::new(Selector::TriggerSource))),
+                extra_generic: Some(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
                 if_paid: None,
             },
         }],
@@ -748,8 +752,8 @@ pub fn angelic_voices() -> CardDefinition {
                     Selector::EachPermanent(
                         R::Creature
                             .and(R::ControlledByYou)
-                            .and(R::Not(Box::new(R::Artifact)))
-                            .and(R::Not(Box::new(R::HasColor(Color::White)))),
+                            .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                            .and(R::Not(std::sync::Arc::new(R::HasColor(Color::White)))),
                     ),
                 ))),
             },
@@ -762,6 +766,7 @@ pub fn angelic_voices() -> CardDefinition {
 pub fn horror_of_horrors() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land.and(R::HasLandType(LandType::Swamp)), 1)),
             effect: Effect::Regenerate {
                 what: target_filtered(R::Creature.and(R::HasColor(Color::Black))),
@@ -813,7 +818,7 @@ pub fn venarian_gold() -> CardDefinition {
                 // controller" (the Wanderlust shape; under
                 // `EnchantedBySource` a step trigger never fired — 2026-09-10).
                 event: upkeep(EventScope::AnyPlayer)
-                    .with_filter(Predicate::ActivePlayerControls(Box::new(host()))),
+                    .with_filter(Predicate::ActivePlayerControls(std::sync::Arc::new(host()))),
                 effect: Effect::RemoveCounter {
                     what: host(),
                     kind: CounterType::Sleep,
@@ -856,26 +861,32 @@ pub fn infinite_authority() -> CardDefinition {
     }
 }
 
-/// Spectral Cloak's black cousin: Imprison's simplified half — the host can't
-/// attack or block. (The printed pay-{1}-or-destroy-the-Aura clauses have no
-/// engine analog.)
+/// Imprison — {B} Aura. Whenever its host's {T} ability (not a mana one) is activated, you may
+/// pay {1}: counter it. Whenever its host attacks or blocks, you may pay {1}: tap it and
+/// remove it from combat, unblocking what it alone blocked. Unpaid, Imprison is destroyed.
 pub fn imprison() -> CardDefinition {
+    let pay = |then: Effect| Effect::MayPay {
+        description: "Pay {1}? If you don't, Imprison is destroyed.".into(),
+        mana_cost: cost(&[generic(1)]),
+        body: Box::new(then),
+        else_: Some(Box::new(Effect::Destroy { what: Selector::This })),
+    };
+    let stop = || pay(Effect::Seq(vec![
+        Effect::Tap { what: Selector::TriggerSource },
+        Effect::RemoveFromCombatUnblocking { what: Selector::TriggerSource },
+    ]));
+    let on_host = |kind: EventKind, effect: Effect| TriggeredAbility {
+        event: EventSpec::new(kind, EventScope::EnchantedBySource),
+        effect,
+    };
     CardDefinition {
-        static_abilities: vec![
-            StaticAbility {
-                description: "Enchanted creature can't attack.",
-                effect: StaticEffect::GrantKeyword {
-                    applies_to: host(),
-                    keyword: Keyword::CantAttack,
-                },
-            },
-            StaticAbility {
-                description: "Enchanted creature can't block.",
-                effect: StaticEffect::GrantKeyword {
-                    applies_to: host(),
-                    keyword: Keyword::CantBlock,
-                },
-            },
+        triggered_abilities: vec![
+            on_host(
+                EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::NonManaTap),
+                pay(Effect::CounterAbility { what: Selector::TriggerSource }),
+            ),
+            on_host(EventKind::Attacks, stop()),
+            on_host(EventKind::Blocks, stop()),
         ],
         ..aura("Imprison", cost(&[b()]), R::Creature)
     }
@@ -889,7 +900,7 @@ pub fn takklemaggot() -> CardDefinition {
             // (the Wanderlust shape; under `EnchantedBySource` a step trigger
             // never fired — 2026-09-10).
             event: upkeep(EventScope::AnyPlayer)
-                .with_filter(Predicate::ActivePlayerControls(Box::new(host()))),
+                .with_filter(Predicate::ActivePlayerControls(std::sync::Arc::new(host()))),
             effect: Effect::AddCounter {
                 what: host(),
                 kind: CounterType::MinusZeroMinusOne,
@@ -913,7 +924,7 @@ pub fn al_abaras_carpet() -> CardDefinition {
             effect: Effect::PreventAllCombatDamageByMatchingThisTurn {
                 filter: R::Creature
                     .and(R::IsAttacking)
-                    .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             },
             ..Default::default()
         }],
@@ -935,7 +946,7 @@ pub fn kry_shield() -> CardDefinition {
                 Effect::PumpPT {
                     what: target(),
                     power: Value::ZERO,
-                    toughness: Value::ManaValueOf(Box::new(target())),
+                    toughness: Value::ManaValueOf(std::sync::Arc::new(target())),
                     duration: Duration::EndOfTurn,
                 },
             ]),
@@ -984,15 +995,13 @@ pub fn forethought_amulet() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If an instant or sorcery source would deal 3 or more damage to you, it \
                           deals 2 damage to you instead.",
-            effect: StaticEffect::CapLargeDamage { at_least: 3, capped: 2 },
+            effect: StaticEffect::CapSpellDamageToYou { at_least: 3, capped: 2 },
         }],
         ..artifact("Forethought Amulet", cost(&[generic(5)]), vec![])
     }
 }
 
-/// North Star — your spells ignore their colours for the turn. (The printed
-/// "for one spell this turn" narrowing isn't modelled; the permission runs to
-/// cleanup.)
+/// North Star — {4}, {T}: for one spell this turn, mana of any type pays its mana cost.
 pub fn north_star() -> CardDefinition {
     artifact(
         "North Star",
@@ -1000,7 +1009,7 @@ pub fn north_star() -> CardDefinition {
         vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(4)]),
-            effect: Effect::MaySpendManaAsAnyColorThisTurn { who: PlayerRef::You },
+            effect: Effect::MaySpendManaAsAnyTypeOnOneSpell { who: PlayerRef::You },
             ..Default::default()
         }],
     )
@@ -1026,7 +1035,7 @@ pub fn triassic_egg() -> CardDefinition {
                 sac_cost: true,
                 condition: Some(Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Hatchling,
                     },
                     Value::Const(2),
@@ -1051,7 +1060,7 @@ pub fn hellfire() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Destroy {
                 what: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 ),
             },
             Effect::DealDamage {
@@ -1072,7 +1081,7 @@ pub fn typhoon() -> CardDefinition {
         cost(&[generic(2), g()]),
         Effect::DealDamage {
             to: Selector::Player(PlayerRef::EachOpponent),
-            amount: Value::CountOf(Box::new(Selector::ControlledBy {
+            amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                 who: PlayerRef::EachOpponent,
                 filter: R::Land.and(R::HasLandType(LandType::Island)),
             })),
@@ -1115,7 +1124,7 @@ pub fn energy_tap() -> CardDefinition {
             },
             Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::Colorless(Value::ManaValueOf(Box::new(target()))),
+                pool: ManaPayload::Colorless(Value::ManaValueOf(std::sync::Arc::new(target()))),
             },
         ]),
     )
@@ -1147,11 +1156,11 @@ pub fn blood_lust() -> CardDefinition {
         Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: Value::Const(4),
-            toughness: Value::Negate(Box::new(Value::Min(
-                Box::new(Value::Const(4)),
-                Box::new(Value::Diff(
-                    Box::new(Value::ToughnessOf(Box::new(target()))),
-                    Box::new(Value::ONE),
+            toughness: Value::Negate(std::sync::Arc::new(Value::Min(
+                std::sync::Arc::new(Value::Const(4)),
+                std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::ToughnessOf(std::sync::Arc::new(target()))),
+                    std::sync::Arc::new(Value::ONE),
                 )),
             ))),
             duration: Duration::EndOfTurn,
@@ -1201,9 +1210,10 @@ pub fn feint() -> CardDefinition {
             Effect::Seq(vec![
                 // "Creatures blocking target attacking creature": an attacker's
                 // combat partners are exactly its blockers.
-                Effect::Tap { what: Selector::CreaturesInCombatWith(Box::new(Selector::Target(0))) },
+                Effect::Tap { what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::Target(0))) },
                 Effect::PreventAllCombatDamageInvolving {
                     target: target_filtered(R::Creature.and(R::IsAttacking)),
+                    this_combat: false,
                 },
             ]),
         )
@@ -1219,7 +1229,7 @@ pub fn reincarnation() -> CardDefinition {
             body: Box::new(Effect::Move {
                 what: target_filtered(R::Creature.and(R::InGraveyard)),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(target())),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(target())),
                     tapped: false,
                 },
             }),

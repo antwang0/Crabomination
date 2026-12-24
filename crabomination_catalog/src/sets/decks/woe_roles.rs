@@ -92,7 +92,7 @@ pub(crate) fn young_hero_role() -> TokenDefinition {
                 // attacker's toughness is 3 or less (TriggerSource = attacker).
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::ValueAtMost(
-                        Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                         Value::Const(3),
                     ),
                 ),

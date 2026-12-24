@@ -196,7 +196,7 @@ pub fn ricochet_trap() -> crate::card::CardDefinition {
                 types: vec![],
             },
         )),
-        effect: Effect::ChooseNewTargetsForSpell {
+        effect: Effect::ChangeSpellTarget {
             what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)),
         },
         ..Default::default()
@@ -274,7 +274,7 @@ pub fn agadeem_occultist() -> crate::card::CardDefinition {
                 what: target_filtered(
                     R::Creature
                         .and(R::InOpponentGraveyard)
-                        .and(R::ManaValueAtMostControlledCount(Box::new(R::HasCreatureType(
+                        .and(R::ManaValueAtMostControlledCount(std::sync::Arc::new(R::HasCreatureType(
                             CreatureType::Ally,
                         )))),
                 ),
@@ -340,7 +340,7 @@ pub fn tuktuk_scrapper() -> crate::card::CardDefinition {
                         filter: R::InGraveyard,
                     },
                     then: Box::new(Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                         amount: ally_count(),
                     }),
                     else_: Box::new(Effect::Noop),
@@ -759,7 +759,7 @@ pub fn dead_reckoning() -> crate::card::CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::InYourGraveyard)),
@@ -788,7 +788,7 @@ pub fn feral_contest() -> crate::card::CardDefinition {
                 amount: Value::Const(1),
             },
             Effect::MustBlockTarget {
-                blocker: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                blocker: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
                 attacker: Selector::Target(0),
             },
         ]),
@@ -893,7 +893,7 @@ pub fn surrakar_banisher() -> crate::card::CardDefinition {
             description: "Return target tapped creature to its owner's hand".into(),
             body: Box::new(Effect::Move {
                 what: target_filtered(R::Creature.and(R::Tapped)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature("Surrakar Banisher", cost(&[generic(4), u()]), vec![CreatureType::Surrakar], 3, 3)
@@ -986,7 +986,7 @@ pub fn kazuul_tyrant_of_the_cliffs() -> crate::card::CardDefinition {
             effect: Effect::UnlessPlayerPays {
                 // The attacker's controller — a bare `Target(0)` named no one
                 // and minted the Ogre without ever asking.
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 cost: WardCost::Mana(cost(&[generic(3)])),
                 then: Box::new(Effect::CreateToken {
                     who: PlayerRef::You,
@@ -1046,14 +1046,9 @@ pub fn razor_boomerang() -> crate::card::CardDefinition {
 pub fn vapor_snare() -> crate::card::CardDefinition {
     crate::card::CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![
-            TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::GainControlWhileSourceRemains {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
-            },
-        },
-            TriggeredAbility {
+                        TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::types::TurnStep::Upkeep),
                 EventScope::YourControl,

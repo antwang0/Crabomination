@@ -299,7 +299,7 @@ pub fn emet_selch_of_the_third_seat() -> CardDefinition {
 pub fn estinien_varlineau() -> CardDefinition {
     let x = || Value::PlayersDealtCombatDamageThisTurnBy {
         who: PlayerRef::EachOpponent,
-        by: Box::new(R::IsSource.or(R::HasCreatureType(CreatureType::Dragon))),
+        by: std::sync::Arc::new(R::IsSource.or(R::HasCreatureType(CreatureType::Dragon))),
     };
     legendary(CardDefinition {
         triggered_abilities: vec![
@@ -377,8 +377,8 @@ pub fn fandaniel_telophoroi_ascian() -> CardDefinition {
                         otherwise: Box::new(Effect::LoseLife {
                             who: Selector::Player(PlayerRef::Triggerer),
                             amount: Value::Times(
-                                Box::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: instant_or_sorcery() }),
-                                Box::new(Value::Const(2)),
+                                std::sync::Arc::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: instant_or_sorcery() }),
+                                std::sync::Arc::new(Value::Const(2)),
                             ),
                         }),
                     }),
@@ -398,7 +398,7 @@ pub fn fandaniel_telophoroi_ascian() -> CardDefinition {
 /// G'raha Tia, Scion Reborn — lifelink; once a turn, a noncreature spell lets
 /// you pay life equal to its mana value for a Hero with that many counters.
 pub fn graha_tia_scion_reborn() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     legendary(CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![crate::effect::shortcut::once_each_turn_on_take(TriggeredAbility {
@@ -597,7 +597,7 @@ pub fn lyse_hext() -> CardDefinition {
 /// you draw per tapped creature its controller has, and it loses all
 /// abilities and can't attack or block.
 pub fn observed_stasis() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Observed Stasis",
         cost: cost(&[generic(3), u()]),
@@ -613,7 +613,7 @@ pub fn observed_stasis() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::RemoveFromCombat { what: enchanted() },
             draw(Value::PermanentCountControlledByMatching(
-                PlayerRef::ControllerOf(Box::new(enchanted())),
+                PlayerRef::ControllerOf(std::sync::Arc::new(enchanted())),
                 R::Creature.and(R::Tapped),
             )),
         ]))],
@@ -640,7 +640,7 @@ pub fn papalymo_totolymo() -> CardDefinition {
                     then: Box::new(Effect::Sacrifice {
                         who: Selector::Player(PlayerRef::Triggerer),
                         count: Value::ONE,
-                        filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+                        filter: R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
                     }),
                     else_: Box::new(Effect::Noop),
                 }),

@@ -62,8 +62,7 @@ impl GameState {
         if !candidates.is_empty() {
             candidates.sort_by_key(|(id, _, mv)| (std::cmp::Reverse(*mv), *id));
             let auto = vec![candidates[0].0];
-            let picked = self
-                .choose_up_to_cards(
+            let Some(picked) = self.choose_up_to_cards(
                     p,
                     format!("P{p}: exile a card from your hand with time counters equal to its mana value"),
                     ctx.source.unwrap_or(CardId(0)),
@@ -73,7 +72,9 @@ impl GameState {
                     effect,
                     auto.clone(),
                 )
-                .unwrap_or_default();
+            else {
+                return Ok(()); // suspended for the pick
+            };
             // Mandatory: an empty answer takes the default pick.
             let cid = picked.iter().copied().find(|id| candidates.iter().any(|(c, _, _)| c == id)).unwrap_or(auto[0]);
             let mv = candidates.iter().find(|(c, _, _)| *c == cid).map_or(0, |(_, _, mv)| *mv);
@@ -339,18 +340,7 @@ impl GameState {
         if !self.pay_mana_cost_with_picks(me, &cost, None, events) {
             return Ok(());
         }
-        self.run_effect(
-            &Effect::CastWithoutPayingImmediate {
-                what: Selector::Target(0),
-                source_zone: crate::card::Zone::Hand,
-                exile_after: false,
-                copy: false,
-                reduce_generic: 0,
-                pay_own_cost: false,
-            },
-            &EffectContext { targets: vec![crate::game::types::Target::Permanent(pick)], ..ctx.clone() },
-            events,
-        )
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events)
     }
 
     /// `Effect::AcquireAbilitiesOfExiledWithSource` — the activated and

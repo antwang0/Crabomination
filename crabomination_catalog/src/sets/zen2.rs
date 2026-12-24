@@ -121,7 +121,7 @@ pub fn pitfall_trap() -> CardDefinition {
         Predicate::ValueEquals(Value::count(attackers()), Value::Const(1)),
         Effect::Destroy {
             what: target_filtered(
-                R::Creature.and(R::IsAttacking).and(R::Not(Box::new(R::HasKeyword(
+                R::Creature.and(R::IsAttacking).and(R::Not(std::sync::Arc::new(R::HasKeyword(
                     Keyword::Flying,
                 )))),
             ),
@@ -603,11 +603,11 @@ pub fn goblin_ruinblaster() -> CardDefinition {
 pub fn heartstabber_mosquito() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[generic(2), b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Destroy { what: target_filtered(R::Creature) }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Heartstabber Mosquito", cost(&[generic(3), b()]), vec![CreatureType::Insect], 2, 2)
     }
 }
@@ -617,13 +617,13 @@ pub fn heartstabber_mosquito() -> CardDefinition {
 pub fn mold_shambler() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(1), g()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Destroy {
                 what: target_filtered(R::Permanent.and(R::Noncreature)),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Mold Shambler",
             cost(&[generic(3), g()]),
@@ -639,13 +639,13 @@ pub fn mold_shambler() -> CardDefinition {
 pub fn oran_rief_recluse() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Kicker(cost(&[generic(2), g()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Destroy {
                 what: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Oran-Rief Recluse", cost(&[generic(2), g()]), vec![CreatureType::Spider], 1, 3)
     }
 }
@@ -655,7 +655,7 @@ pub fn oran_rief_recluse() -> CardDefinition {
 pub fn kor_aeronaut() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[generic(1), w()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
@@ -663,7 +663,7 @@ pub fn kor_aeronaut() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Kor Aeronaut",
             cost(&[w(), w()]),
@@ -1077,7 +1077,7 @@ pub fn desecrated_earth() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Land) },
             Effect::Discard {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(1),
                 random: false,
             },
@@ -1095,7 +1095,7 @@ pub fn narrow_escape() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Permanent.and(R::ControlledByYou)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::GainLife { who: Selector::You, amount: Value::Const(4) },
         ]),
@@ -1112,8 +1112,8 @@ pub fn landbind_ritual() -> CardDefinition {
         effect: Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::count(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     R::HasLandType(LandType::Plains).and(R::ControlledByYou),
                 ))),
             ),
@@ -1205,6 +1205,7 @@ pub fn carnage_altar() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
             ..Default::default()
@@ -1252,7 +1253,7 @@ pub fn blazing_torch() -> CardDefinition {
         },
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
         equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::CantBeBlockedBy(Box::new(
+            keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(
                 R::HasCreatureType(CreatureType::Vampire)
                     .or(R::HasCreatureType(CreatureType::Zombie)),
             ))],
@@ -1301,7 +1302,7 @@ pub fn mire_blight() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
             effect: Effect::Destroy {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura("Mire Blight", cost(&[b()]), EquipBonus::default())
@@ -1430,7 +1431,7 @@ pub fn armament_master() -> CardDefinition {
 pub fn blade_of_the_bloodchief() -> CardDefinition {
     // The Equipment's own trigger (CR 603.3a): the counters go on whatever it
     // equips as the ability resolves.
-    let wearer = || Selector::AttachedTo(Box::new(Selector::This));
+    let wearer = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     let counters = |n: i32| Effect::AddCounter {
         what: wearer(),
         kind: CounterType::PlusOnePlusOne,
@@ -1486,7 +1487,7 @@ pub fn grappling_hook() -> CardDefinition {
                     description: "Target creature blocks the equipped creature if able".into(),
                     body: Box::new(Effect::MustBlockTarget {
                         blocker: target_filtered(R::Creature),
-                        attacker: Selector::AttachedTo(Box::new(Selector::This)),
+                        attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     }),
                 },
             }],
@@ -1564,10 +1565,7 @@ pub fn predatory_urge() -> CardDefinition {
         EquipBonus {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::Fight {
-                    attacker: Selector::This,
-                    defender: target_filtered(R::Creature),
-                },
+                effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
                 ..Default::default()
             }],
             ..Default::default()
@@ -1688,7 +1686,7 @@ pub fn merfolk_seastalkers() -> CardDefinition {
             mana_cost: cost(&[generic(2), u()]),
             effect: Effect::Tap {
                 what: target_filtered(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
             },
             ..Default::default()
@@ -1861,7 +1859,7 @@ pub fn electropotence() -> CardDefinition {
                 mana_cost: cost(&[generic(2), r()]),
                 body: Box::new(Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
                 else_: None,
             },
@@ -2100,7 +2098,7 @@ pub fn bloodchief_ascension() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "That player loses 2 life and you gain 2".into(),
                     body: Box::new(Effect::Drain {
-                        from: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                        from: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         to: Selector::You,
                         amount: Value::Const(2),
                     }),

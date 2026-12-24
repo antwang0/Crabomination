@@ -313,8 +313,8 @@ pub fn dead_iron_sledge() -> CardDefinition {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::Destroy {
             what: Selector::Both(
-                Box::new(Selector::AttachedTo(Box::new(Selector::This))),
-                Box::new(Selector::CreaturesInCombatWith(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
+                std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             ),
         },
     };
@@ -358,7 +358,7 @@ pub fn disarm() -> CardDefinition {
         cost(&[u()]),
         false,
         Effect::Unattach {
-            what: Selector::AttachedToMe(Box::new(target_filtered(R::Creature))),
+            what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
         },
     )
 }
@@ -539,8 +539,8 @@ pub fn auriok_bladewarden() -> CardDefinition {
             tap_cost: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -604,7 +604,7 @@ pub fn looming_hoverguard() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(R::Artifact),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Top,
             },
         })],
@@ -690,8 +690,8 @@ pub fn reiver_demon() -> CardDefinition {
             effect: Effect::DestroyNoRegen {
                 what: Selector::EachPermanent(
                     R::Creature
-                        .and(R::Not(Box::new(R::Artifact)))
-                        .and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                        .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 ),
             },
         }],
@@ -756,9 +756,7 @@ pub fn nim_devourer() -> CardDefinition {
 /// Domineer — an Aura that steals the artifact creature it enchants.
 pub fn domineer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura(
             "Domineer",
             cost(&[generic(1), u(), u()]),
@@ -833,6 +831,7 @@ pub fn pentavus() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Flying],
+        subtypes: crate::card::Subtypes { creature_types: vec![crate::card::CreatureType::Pentavite], ..Default::default() },
         ..Default::default()
     };
     CardDefinition {
@@ -850,7 +849,8 @@ pub fn pentavus() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
-                sac_other_filter: Some((R::HasName("Pentavite".into()), 1)),
+                sac_other_may_be_source: true,
+                sac_other_filter: Some((R::HasCreatureType(crate::card::CreatureType::Pentavite), 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
@@ -949,7 +949,7 @@ pub fn jinxed_choker() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: Selector::You,
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     },
                 },
@@ -1007,7 +1007,7 @@ pub fn lightning_coils() -> CardDefinition {
                     Effect::CreateToken {
                         who: PlayerRef::You,
                         count: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Charge,
                         },
                         definition: std::sync::Arc::new(TokenDefinition {

@@ -120,6 +120,10 @@ SOURCE_ALLOWLIST = {
 # Slot-relative rows whose two slots cannot name one object anyway, so the
 # printed "another" costs nothing. Same keying and the same staleness rule.
 SLOT_ALLOWLIST = {
+    "primitive_justice": (
+        "one `ApplyToTargets` instance capped at 1 + the times paid: CR 115.3 "
+        "forbids the repeat (`distinct_target_count`), as its ruling says"
+    ),
     "comet_storm": (
         "one `ApplyToTargets` instance, so CR 115.3's within-one-instance "
         "distinctness already forbids the repeat (`distinct_target_count`)"
@@ -144,13 +148,6 @@ SLOT_ALLOWLIST = {
         "activation is the fighter — source-relative, and it carries "
         "`OtherThanSource`. The paragraph split cannot see the nesting: the "
         "earlier \"target creatures\" is the strive spell's own slot"
-    ),
-    "cultural_exchange": (
-        "printed \"target player\" / \"another target player\", modelled as "
-        "`ExchangeControlChoosing` between **you** and an opponent, so there "
-        "are no two player slots to hang the atom on. ⚠ That is a narrowing "
-        "with teeth at N seats — the printed card can swap two *opponents'* "
-        "creatures and this cannot; INCOMPLETE_CARDS carries it"
     ),
     "stiltzkin_moogle_merchant": (
         "slot 0 is a **player** and slot 1 a permanent, so they are never the "

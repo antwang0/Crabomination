@@ -251,7 +251,7 @@ pub fn lilianas_devotee() -> CardDefinition {
 /// by your Zombies; −3 your graveyard's Zombies are castable this turn.
 pub fn liliana_untouched_by_death() -> CardDefinition {
     let zombies = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(zombie().and(R::ControlledByYou))))
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(zombie().and(R::ControlledByYou))))
     };
     CardDefinition {
         name: "Liliana, Untouched by Death",
@@ -289,8 +289,8 @@ pub fn liliana_untouched_by_death() -> CardDefinition {
                 loyalty_cost: -2,
                 effect: Effect::PumpPT {
                     what: target_filtered(R::Creature),
-                    power: Value::Times(Box::new(zombies()), Box::new(Value::Const(-1))),
-                    toughness: Value::Times(Box::new(zombies()), Box::new(Value::Const(-1))),
+                    power: Value::Times(std::sync::Arc::new(zombies()), std::sync::Arc::new(Value::Const(-1))),
+                    toughness: Value::Times(std::sync::Arc::new(zombies()), std::sync::Arc::new(Value::Const(-1))),
                     duration: Duration::EndOfTurn,
                 },
                 ..Default::default()
@@ -322,7 +322,7 @@ pub fn lotleth_giant() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_filtered(R::OpponentPlayer),
-            amount: Value::CountOf(Box::new(Selector::CardsInZone {
+            amount: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
                 filter: R::Creature,
@@ -438,10 +438,10 @@ pub fn unbreathing_horde() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Sum(vec![
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     zombie().and(R::ControlledByYou).and(R::OtherThanSource),
                 ))),
-                Value::CountOf(Box::new(Selector::CardsInZone {
+                Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Graveyard,
                     filter: zombie(),

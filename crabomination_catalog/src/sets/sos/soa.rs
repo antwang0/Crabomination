@@ -84,28 +84,20 @@ pub fn reprieve() -> CardDefinition {
 
 /// Return to the Ranks — {X}{W}{W} Sorcery, Convoke. "Return X target
 /// creature cards with mana value 2 or less from your graveyard to the
-/// battlefield." The X picks are player-chosen via `Effect::MoveChosen`
-/// (`Decision::ChooseCards`; auto decider maximizes).
+/// battlefield."
 pub fn return_to_the_ranks() -> CardDefinition {
-    use crate::effect::ZoneRef;
     CardDefinition {
         name: "Return to the Ranks",
         cost: cost(&[x(), w(), w()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Convoke],
-        effect: Effect::MoveChosen {
-            from: Selector::EachMatching {
-                zone: ZoneRef::Graveyard(PlayerRef::You),
-                filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ManaValueAtMost(2)),
-            },
-            filter: None,
-            count: Value::XFromCost,
-            up_to: false,
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::You,
-                tapped: false,
-            },
+        effect: Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMost(2)).and(SelectionRequirement::InYourGraveyard),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } }),
+            }),
         },
         ..Default::default()
     }
@@ -138,7 +130,7 @@ pub fn winds_of_abandon() -> CardDefinition {
         // controller (the engine's ControllerOf LKI only covers destroys);
         // the board result is order-independent here.
         effect: Effect::Seq(vec![
-            compensate(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+            compensate(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
             Effect::Exile {
                 what: target_filtered(not_yours()),
             },
@@ -150,7 +142,7 @@ pub fn winds_of_abandon() -> CardDefinition {
             effect_override: Some(Effect::ForEach {
                 selector: Selector::EachPermanent(not_yours()),
                 body: Box::new(Effect::Seq(vec![
-                    compensate(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    compensate(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     Effect::Move {
                         what: Selector::TriggerSource,
                         to: ZoneDest::Exile,
@@ -288,7 +280,7 @@ pub fn berserk() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::PumpPT {
                 what: target_filtered(SelectionRequirement::Creature),
-                power: Value::PowerOf(Box::new(Selector::Target(0))),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },

@@ -12,7 +12,10 @@
 //! key exactly as it answers a click.
 
 use bevy::prelude::*;
+use crabomination::card::CardId;
 
+use crate::card::{GameCardId, HandCard};
+use crate::net_plugin::CurrentView;
 use crate::systems::decision_ui::hand_picks;
 use crate::systems::kb_cursor::{KbSelection, KeyboardCursor};
 use crate::systems::reactions::ReactionPanel;
@@ -22,8 +25,23 @@ use crate::ui_button::{Button, Interaction};
 /// release).
 #[derive(Resource, Default)]
 pub struct ModalFocus {
+    /// The focused stop: a button, or the entity of a card in the 3-D hand.
     pub focused: Option<Entity>,
     pressed: Option<Entity>,
+    /// Where `focused` is in the walk.
+    at: usize,
+    /// The card in hand `focused` is, if it is one.
+    card: Option<CardId>,
+    /// The modal is being respawned as it was (a card moved in an order, a
+    /// scry tile flipped): stay at the same place in the new one.
+    keep_place: bool,
+}
+
+impl ModalFocus {
+    /// The open modal is about to be respawned with its contents rearranged.
+    pub fn respawning(&mut self) {
+        self.keep_place = true;
+    }
 }
 
 /// The button the ring starts on, where that isn't a modal's first.
@@ -39,13 +57,18 @@ pub type ModalRoots = Or<(
     With<crate::systems::game_ui::SplitCastModal>,
     With<crate::systems::game_ui::SpreeModal>,
     With<crate::systems::game_ui::HelperTapModal>,
-    With<crate::systems::game_ui::AbilityMenu>,
-    With<crate::systems::game_ui::hand_menu::HandMenu>,
     With<crate::systems::game_over::GameOverModalRoot>,
     With<crate::systems::intro::IntroPanel>,
+    MenuRoots,
     With<crate::lesson::panel::WaitsForNext>,
     With<ReactionPanel>,
 )>;
+
+/// The ones that are a menu beside a card. Space is the key for passing, so
+/// it does nothing here: it neither passes with a menu open (the menu has the
+/// keys, `Pickers::menu_has_keys`) nor uses the ability the ring is on. Enter
+/// does that.
+pub type MenuRoots = Or<(With<crate::systems::game_ui::AbilityMenu>, With<crate::systems::game_ui::hand_menu::HandMenu>)>;
 
 /// Whether a keyboard-walkable modal is up — `kb_cursor` yields then.
 pub fn modal_open(roots: &Query<(), ModalRoots>) -> bool {
@@ -86,15 +109,17 @@ pub fn modal_keyboard_nav(
     mut commands: Commands,
     keyboard: Res<ButtonInput<KeyCode>>,
     text_input: crate::systems::input_guard::TextInputGuard,
+    settings: Res<crate::systems::quality::SettingsOpen>,
+    view: Res<CurrentView>,
     roots: Query<Entity, ModalRoots>,
+    menus: Query<(), MenuRoots>,
     reactions: Query<Entity, With<ReactionPanel>>,
     children: Query<&Children>,
     buttons: Query<(), With<Button>>,
     start: Query<(), With<StartHere>>,
+    hand: Query<(Entity, &GameCardId, &HandCard)>,
     mut interactions: Query<&mut Interaction>,
     mut focus: ResMut<ModalFocus>,
-    view: Res<crate::net_plugin::CurrentView>,
-    hand: Query<(Entity, &crate::card::GameCardId, &crate::card::HandCard)>,
     mut cursor: ResMut<KeyboardCursor>,
 ) {
     // Release last frame's key press, so a handler sees one press.
@@ -112,7 +137,8 @@ pub fn modal_keyboard_nav(
     // holds them in.
     let mut fan: Vec<_> = hand.iter().filter(|(_, card, _)| picks.contains(&card.0)).collect();
     fan.sort_by_key(|(_, _, at)| at.slot);
-    let mut list: Vec<Entity> = fan.into_iter().map(|(e, ..)| e).collect();
+    let cards: Vec<(Entity, CardId)> = fan.into_iter().map(|(e, card, _)| (e, card.0)).collect();
+    let mut list: Vec<Entity> = cards.iter().map(|(e, _)| *e).collect();
     for root in modals {
         buttons_under(root, &children, &buttons, &mut list);
     }
@@ -120,10 +146,21 @@ pub fn modal_keyboard_nav(
         if let Some(old) = focus.focused.take() {
             commands.entity(old).try_remove::<Outline>();
         }
+        if let Some(card) = focus.card.take()
+            && cursor.selection == Some(KbSelection::Hand(card))
+        {
+            cursor.selection = None;
+        }
         return;
     }
-    if text_input.typing() {
+    // Typing, or the pause menu is over the modal: the keys are theirs.
+    if text_input.typing() || settings.0 {
         return;
+    }
+    // The mouse took the hand over (`drop_kb_selection_on_mouse`): Enter
+    // picks nothing now, and the next step goes on from the same card.
+    if focus.card.is_some_and(|id| cursor.selection != Some(KbSelection::Hand(id))) {
+        focus.card = None;
     }
     let shift = keyboard.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let delta = if keyboard.just_pressed(KeyCode::Tab) {
@@ -137,99 +174,38 @@ pub fn modal_keyboard_nav(
     };
     let stale = focus.focused.is_none_or(|f| !list.contains(&f));
     let next = match (delta, stale) {
+        (None, true) if focus.keep_place => list.get(focus.at.min(list.len() - 1)).copied(),
         (Some(d), _) => step(&list, focus.focused.filter(|_| !stale), d),
         (None, true) => list.iter().copied().find(|e| start.contains(*e)).or_else(|| step(&list, None, 0)),
         (None, false) => focus.focused,
     };
+    if stale {
+        focus.keep_place = false;
+    }
     if next != focus.focused {
         if let Some(old) = focus.focused {
             commands.entity(old).try_remove::<Outline>();
         }
-        if let Some(new) = next {
+        // A card in hand shows its focus the way the selection cursor does,
+        // and on a button that cursor has no card for Enter to pick as well.
+        let card = next.and_then(|n| cards.iter().find(|(e, _)| *e == n)).map(|(_, id)| *id);
+        if focus.card.is_some() || !cards.is_empty() {
+            cursor.selection = card.map(KbSelection::Hand);
+        }
+        if let Some(new) = next.filter(|_| card.is_none()) {
             commands.entity(new).insert(Outline::new(Val::Px(2.0), Val::Px(1.0), crate::theme::ACCENT_YELLOW));
         }
-        focus.focused = next;
-        if let Some((_, card, _)) = next.and_then(|e| hand.get(e).ok()) {
-            cursor.selection = Some(KbSelection::Hand(card.0));
-        } else if !picks.is_empty() {
-            cursor.selection = None;
-        }
+        (focus.focused, focus.card) = (next, card);
     }
-    if keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space])
+    focus.at = next.and_then(|n| list.iter().position(|e| *e == n)).unwrap_or(0);
+    let space_presses = on_top.is_some() || menus.is_empty();
+    if (keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
+        || (space_presses && keyboard.just_pressed(KeyCode::Space)))
         && let Some(f) = focus.focused
         && let Ok(mut i) = interactions.get_mut(f)
     {
         *i = Interaction::Pressed;
         focus.pressed = Some(f);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn focus_steps_and_wraps() {
-        let list: Vec<Entity> = (1..=3).map(Entity::from_raw_u32).map(Option::unwrap).collect();
-        assert_eq!(step(&list, None, 1), Some(list[0]), "the first press lands on the first button");
-        assert_eq!(step(&list, Some(list[0]), 1), Some(list[1]));
-        assert_eq!(step(&list, Some(list[2]), 1), Some(list[0]), "wraps forward");
-        assert_eq!(step(&list, Some(list[0]), -1), Some(list[2]), "wraps back");
-        assert_eq!(step(&[], None, 1), None);
-    }
-
-    /// The ring starts on a button the player can see, never on the dim
-    /// behind the panel (a `Button` too, to take the clicks that miss it),
-    /// and cards to pick from the hand come before the buttons.
-    #[test]
-    fn the_ring_starts_on_the_panel_or_the_hand() {
-        use crate::card::{GameCardId, HandCard};
-        let mut app = App::new();
-        app.init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<crate::systems::chat::ChatInputState>()
-            .init_resource::<crate::systems::debug_console::DebugConsoleState>()
-            .init_resource::<crate::systems::export_prompt::ExportPromptState>()
-            .init_resource::<crate::systems::game_over::AutoRematchState>()
-            .init_resource::<crate::net_plugin::CurrentView>()
-            .init_resource::<KeyboardCursor>()
-            .init_resource::<ModalFocus>()
-            .add_systems(Update, modal_keyboard_nav);
-        let root = app.world_mut().spawn((crate::systems::decision_ui::DecisionModal, Button, Interaction::None)).id();
-        let ok = app.world_mut().spawn((Button, Interaction::None, ChildOf(root))).id();
-        app.update();
-        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(ok));
-        // Or on the one that says so, in the next one to open.
-        app.world_mut().entity_mut(root).despawn();
-        let root = app.world_mut().spawn((crate::systems::decision_ui::DecisionModal, Button, Interaction::None)).id();
-        let ok = app.world_mut().spawn((Button, Interaction::None, ChildOf(root))).id();
-        let main = app.world_mut().spawn((Button, Interaction::None, StartHere, ChildOf(root))).id();
-        app.update();
-        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(main));
-        app.world_mut().entity_mut(main).despawn();
-        app.update();
-        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(ok));
-
-        let mut g = crabomination::game::two_player_game();
-        // Fanned the other way round from the hand's own order.
-        let hand: Vec<_> = (0..2).map(|_| g.add_card_to_hand(0, crabomination::catalog::grizzly_bears())).collect();
-        let mut cv = crabomination::server::view::project(&g, 0);
-        cv.pending_decision = Some(crabomination::net::PendingDecisionView {
-            acting_player: 0,
-            decision: Some(crabomination::net::DecisionWire::PutOnLibrary {
-                player: 0,
-                count: 1,
-                hand: hand.iter().map(|id| (*id, "A card".into())).collect(),
-                bottom: false,
-            }),
-            cancellable: false,
-            source_name: None,
-        });
-        let fanned = [1, 0].map(|slot| app.world_mut().spawn((HandCard { slot: 1 - slot }, GameCardId(hand[slot]))).id());
-        app.world_mut().resource_mut::<crate::net_plugin::CurrentView>().0 = Some(cv);
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::ArrowLeft);
-        app.update();
-        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(fanned[1]), "left of the first button is the hand");
-        assert_eq!(app.world().resource::<KeyboardCursor>().selection, Some(KbSelection::Hand(hand[0])));
     }
 }
 
@@ -256,5 +232,155 @@ pub fn peek_under_decision_modals(
     let want = if held { Visibility::Hidden } else { Visibility::Inherited };
     for mut visibility in &mut modals {
         visibility.set_if_neq(want);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_steps_and_wraps() {
+        let list: Vec<Entity> = (1..=3).map(Entity::from_raw_u32).map(Option::unwrap).collect();
+        assert_eq!(step(&list, None, 1), Some(list[0]), "the first press lands on the first button");
+        assert_eq!(step(&list, Some(list[0]), 1), Some(list[1]));
+        assert_eq!(step(&list, Some(list[2]), 1), Some(list[0]), "wraps forward");
+        assert_eq!(step(&list, Some(list[0]), -1), Some(list[2]), "wraps back");
+        assert_eq!(step(&[], None, 1), None);
+    }
+
+    /// The ring starts on a button the player can see, or on the one that says
+    /// so, and cards to pick from the hand come before the buttons, as fanned.
+    #[test]
+    fn the_ring_starts_on_the_panel_or_the_hand() {
+        let (mut app, root, buttons) = modal_app(None);
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(buttons[0]));
+        // Or on the one that says so, in the next one to open.
+        app.world_mut().entity_mut(root).despawn();
+        let (_, [ok, main]) = spawn_modal(&mut app);
+        app.world_mut().entity_mut(main).insert(StartHere);
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(main));
+        app.world_mut().entity_mut(main).despawn();
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(ok));
+
+        let mut g = crabomination::game::two_player_game();
+        // Fanned the other way round from the hand's own order.
+        let hand: Vec<_> = (0..2).map(|_| g.add_card_to_hand(0, crabomination::catalog::grizzly_bears())).collect();
+        let mut cv = crabomination::server::view::project(&g, 0);
+        cv.pending_decision = Some(crabomination::net::PendingDecisionView {
+            acting_player: 0,
+            decision: Some(crabomination::net::DecisionWire::PutOnLibrary {
+                player: 0,
+                count: 1,
+                hand: hand.iter().map(|id| (*id, "A card".into())).collect(),
+                bottom: false,
+            }),
+            cancellable: false,
+            source_name: None,
+        });
+        let fanned = [1, 0].map(|slot| app.world_mut().spawn((HandCard { slot: 1 - slot }, GameCardId(hand[slot]))).id());
+        app.world_mut().resource_mut::<CurrentView>().0 = Some(cv);
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(fanned[1]), "left of the first button is the hand");
+        assert_eq!(app.world().resource::<KeyboardCursor>().selection, Some(KbSelection::Hand(hand[0])));
+    }
+
+    /// An app with one modal of two buttons under a click-blocking root, and
+    /// `cv` on screen.
+    fn modal_app(cv: Option<crabomination::net::ClientView>) -> (App, Entity, [Entity; 2]) {
+        let mut app = App::new();
+        app.insert_resource(CurrentView(cv))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ModalFocus>()
+            .init_resource::<KeyboardCursor>()
+            .init_resource::<crate::systems::quality::SettingsOpen>()
+            .init_resource::<crate::systems::chat::ChatInputState>()
+            .init_resource::<crate::systems::debug_console::DebugConsoleState>()
+            .init_resource::<crate::systems::export_prompt::ExportPromptState>()
+            .init_resource::<crate::systems::game_over::AutoRematchState>()
+            .add_systems(Update, modal_keyboard_nav);
+        let (root, buttons) = spawn_modal(&mut app);
+        (app, root, buttons)
+    }
+
+    fn spawn_modal(app: &mut App) -> (Entity, [Entity; 2]) {
+        let world = app.world_mut();
+        let buttons = [world.spawn(Button).id(), world.spawn(Button).id()];
+        let root = world.spawn((Button, crate::systems::decision_ui::DecisionModal)).add_children(&buttons).id();
+        (root, buttons)
+    }
+
+    fn tap(app: &mut App, key: KeyCode) {
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(key);
+        keys.clear();
+    }
+
+    /// Focus starts on a button that shows it, not on the root that only
+    /// blocks clicks, and a modal rebuilt in place keeps it where it was.
+    #[test]
+    fn focus_starts_on_a_button_and_survives_a_respawn() {
+        let (mut app, root, buttons) = modal_app(None);
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(buttons[0]));
+        tap(&mut app, KeyCode::Tab);
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(buttons[1]));
+
+        app.world_mut().resource_mut::<ModalFocus>().respawning();
+        app.world_mut().entity_mut(root).despawn();
+        app.update();
+        let (_, rebuilt) = spawn_modal(&mut app);
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(rebuilt[1]));
+
+        // A new modal starts over.
+        let old = app.world_mut().query_filtered::<Entity, ModalRoots>().single(app.world()).unwrap();
+        app.world_mut().entity_mut(old).despawn();
+        app.update();
+        let (_, fresh) = spawn_modal(&mut app);
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(fresh[0]));
+    }
+
+    /// A discard is answerable by keyboard: the focus walks the hand cards it
+    /// may take, then the buttons, and the mouse takes the cards back.
+    #[test]
+    fn a_pick_from_the_hand_walks_the_hand() {
+        let mut state = crabomination::game::two_player_game();
+        let ids: Vec<CardId> =
+            (0..2).map(|_| state.add_card_to_hand(0, crabomination::catalog::grizzly_bears())).collect();
+        let mut cv = crabomination::server::view::project(&state, 0);
+        cv.pending_decision = Some(crabomination::net::PendingDecisionView {
+            acting_player: 0,
+            decision: Some(crabomination::net::DecisionWire::Discard {
+                player: 0,
+                count: 1,
+                hand: ids.iter().map(|id| (*id, "Grizzly Bears".into())).collect(),
+            }),
+            cancellable: false,
+            source_name: None,
+        });
+        let (mut app, ..) = modal_app(Some(cv));
+        for (slot, id) in ids.iter().enumerate() {
+            app.world_mut().spawn((GameCardId(*id), HandCard { slot }));
+        }
+        let on = |app: &App| app.world().resource::<KeyboardCursor>().selection;
+        app.update();
+        assert_eq!(on(&app), Some(KbSelection::Hand(ids[0])), "starts on the cards");
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(on(&app), Some(KbSelection::Hand(ids[1])));
+        tap(&mut app, KeyCode::Tab);
+        assert_eq!(on(&app), None, "a button leaves no card for Enter to pick");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(on(&app), Some(KbSelection::Hand(ids[1])));
+        app.world_mut().resource_mut::<KeyboardCursor>().selection = None;
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().card, None, "the mouse took over");
+        assert_eq!(on(&app), None, "and keeps it");
     }
 }

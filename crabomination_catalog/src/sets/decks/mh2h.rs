@@ -70,7 +70,7 @@ pub fn arcus_acolyte() -> CardDefinition {
                     R::Creature
                         .and(R::ControlledByYou)
                         .and(R::OtherThanSource)
-                        .and(R::Not(Box::new(R::WithCounter(
+                        .and(R::Not(std::sync::Arc::new(R::WithCounter(
                             CounterType::PlusOnePlusOne,
                         )))),
                 ),
@@ -128,7 +128,7 @@ pub fn shattered_ego() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), u(), u()]),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Library {
                     who: PlayerRef::OwnerOfMoved,
                     pos: LibraryPosition::FromTop(2),
@@ -257,6 +257,7 @@ pub fn lonis_cryptozoologist() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(crate::card::ArtifactSubtype::Clue), 1)),
             sac_other_x: true,
             effect: Effect::OpponentRevealsPickToBattlefield {

@@ -40,7 +40,31 @@ kind needs arms in `counter_coins.rs` and `counter_tooltip.rs`.)
 Shipped rows were dropped in the same pass unless they carried an open
 residual; bodies are otherwise verbatim.
 
-## UI ideas from a third screenshot read (2026-12-13) — open (five shipped)
+## Open, seen while fixing batch 25's client items (2026-12-23)
+
+- `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
+- A debug state that fails to load silently becomes a bot game.
+- The UI font draws Q almost like O: "Hint (Q)" reads as "Hint (O)", which is the game log's key.
+- Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
+- Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
+  buttons, chess clock, animated and transformed cards, pad input.
+
+## Combat and spell feedback (2026-12-17)
+
+- The dark stat badge shows current power and remaining toughness. A gold
+  arrow points to estimated remaining toughness after combat. A red skull
+  means a projected death. The estimate assumes default damage assignments.
+- Hover a keyword medallion for a reminder. The stopwatch flags a temporary
+  stat change, saddle or attack restriction. Hold Alt for the card details.
+- The leading stack arrow shows its direct effect when known. Ability
+  arrows have violet diamond heads, blocks have shields and attack plans
+  have a crossguard. The client infers resolution from a shrinking stack
+  and suppresses the pulse for spells reported countered.
+- A matching removal and addition on different cards in consecutive
+  events animates a transfer. For a visual check use the layout fixture
+  with `--stack-depth 3 --impacts 0.2` or `--combat declared`.
+
+## UI ideas from a third screenshot read (2026-12-13) — open (six shipped)
 
 12 harness screens at 1920x1080 (duel, pod, stack, scry, triggers, attack
 plan, hover, settings, puzzle, menu, deck picker, draft), read against this
@@ -78,12 +102,10 @@ fixtures (`scripts/client_shot.sh`), not in a played game.
   column beside the pack" (fewer columns, taller cards), not a scale.
 - ✅ **An empty game log is a blank dark bar.** It now reads "Game log:
   nothing yet" (`LogEmptyHint`) until the first entry.
-- **A two-digit count on a counter coin doesn't read at 1080p.** Seen:
-  Walking Ballista's eleven +1/+1 counters show as a smudge on the coin
-  (`count_font_size` bottoms out at 10 px; the ink is the kind's colour
-  at 20 %). The tag beside it could carry the count once the coin is too
-  small for it. (First filed as "keyword strips run under P/T chips": a
-  full-size crop shows a gap, it was the downscale.)
+- ✅ **Two-digit counter quantities** (2026-12-17). The coin carries one
+  symbol and the dark tag beside it shows the quantity and type together.
+  Checked Walking Ballista’s “11× +1/+1” in the 1920×1080 duel fixture
+  with `--stack-depth 5`.
 - **The hand sits on the land row.** Seen: in a duel at 1080p the fan covers
   the lower third of the viewer's land / artifact row. Sink the hand below
   the edge until hovered (rises on hover), which also frees room for the
@@ -275,7 +297,7 @@ answer lives now; paths are `crabomination_client/src/` unless they start with
   (`visual_sync::sync_battlefield_faces`), and a back face finds its art
   (`scryfall::card_asset_path`: the prefetch saves it as `<back>_back.jpg`).
 - ✅ A card that leaves flies to where it went: graveyard, exile, command zone
-  or library (`visual_sync::resting_place`).
+  or library (`visual_sync::gone_to`).
 - ✅ The combat preview is of the damage still to come (server
   `view::combat_preview`); so is the lethal-commander banner
   (`commander_ui::strikes_left`).
@@ -283,7 +305,7 @@ answer lives now; paths are `crabomination_client/src/` unless they start with
   hint line says what comes next, for attacks and blocks.
 - ✅ "Zzz" shows on a creature only in its controller's turn.
 - ✅ The low-life alarm asks what the worst single opponent could do
-  (`player_stats::worst_attack`), not all of them together.
+  (`player_stats::viewer_threatened`), not all of them together.
 - ✅ The Alt peek and the zone browsers follow the game while open, the
   browsers at the same scroll. A double-faced card shows its other face.
 - ✅ The chess clock starts with the match and stops with it, and a seat is not
@@ -484,7 +506,10 @@ card, or one between browsers.
 - ✅ **Variant**: Planechase, Archenemy (the leader is you, a bot or anyone) and
   Emperor, against bots and at a table (`crabomination::variant`). The plane and
   the archenemy's schemes are chips at a seat that show their card, the planar die
-  is a button, and the log says what came up.
+  is a button, and the log says what came up. The archenemy's opponents take one
+  turn together (CR 805: `ClientView::has_turn` asks whose it is, never
+  `active_player == your_seat`), and a person in the team, not a bot, declares its
+  attack (`primary_player`).
 - ✅ **Your own cube** (`cubes.rs`): paste a list, keep it, draft it.
 - ✅ **The game log** has tabs for kinds of events, a search and Copy, and a chat
   scrolls back (`systems/game_ui/log.rs`, `systems/scroll.rs`).
@@ -497,6 +522,11 @@ card, or one between browsers.
   planes and schemes had none, a neighbour's hand lay on your board with five or six
   seats, and a host's rules pushed the lobby's chat out of the window (each column
   scrolls by itself now).
+- ✅ Fixed on the way: a pass sent while the bots were still thinking counted for the
+  player's next window, so Next Turn pressed at the wrong moment ended their main
+  phase before it began (`server/mod.rs`, `bots_moved`: a pass or an answer from
+  before the bots moved is dropped). Between games of a match the deck was listed in
+  the order it had been shuffled in.
 - ⏳ Behind a provider's shared address nobody can host: that takes a relay.
 - ⏳ Bots don't go by a plane or a scheme, only by the board.
 - ⏳ A token that is there before its picture keeps its drawn face; the next one has
@@ -986,12 +1016,26 @@ match's events (casts and their targets, attackers, blockers, activations)
 and the final board, so a rejected submission never counts. Harness:
 `--puzzle N`.
 
+## Opponent strength (2026-12-23) — shipped
+
+The menu's "Opponent: Easy / Medium / Hard" button (`menu::BotStrength`,
+saved as `gameplay.bot_strength`, default Hard) picks the bots of a local
+game: Hard is the search pilot, Medium the rule-based bot with the FRA
+fixes, Easy the same bot on `EvalWeights::baseline`. No bot searches in a
+pod, so Medium and Hard are one bot there and the button says so. Hints,
+spectated bot games and a LAN host's bot seats don't read it. The gaps
+between the three have not been measured.
+
 ## Post-game turning points (2026-11-15) — shipped
 
 `systems::win_swings` keeps each duel's win-chance readings with the log
 line before each; the game-over screen lists the three biggest falls
 ("Turn 5: 62 % → 35 % after Bot 1 cast Wrath of God"; drops under 8 points
 are noise). Needs the meter's estimate (a duel, a net loaded).
+2026-12-23: above them, the same readings as a line, one point a turn
+(`spawn_win_graph`; hover a turn for its number, the listed turns dotted),
+left out under two turns of data. A take-back across a turn keeps the
+readings before it. `--game-over` stages the screen for a screenshot.
 
 ## Win-chance meter (2026-11-15) — shipped
 
@@ -2138,8 +2182,8 @@ Cross-references the detailed entries below where one exists.
   card-art tiles: the top item gets a large gold-framed tile with a
   "resolves next" line, the rest smaller thumbnail rows, each with a
   controller-colored edge strip (green = yours / orange = opponent's);
-  the footer offers a "Let resolve ▶" button while the viewer holds
-  priority (else "Waiting for <name>…"). Hidden items show the cardback.
+  the action column now has one contextual Pass / Resolve button.
+  Hidden items show the cardback.
   ✅ Hover a tile → large preview (`ui_card_hover`); ✅ click → the log
   scrolls to the newest line about that object and flashes it
   (`systems::log_links`, 2026-11-15).
@@ -2488,3 +2532,22 @@ in `framing::hud_rects` — a slot system that reported real rects would let
 it use space an empty log or a short chip row leaves.
 
 ---
+
+## Client bot speed + live hint (2026-12-01)
+Client pilot, FRA sealed, release-fast, 1 game thread, `CRAB_MCTS_TIMING=1`:
+base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
+6.7 % (so forward batching can't pay: dropped). What landed:
+- `MctsConfig::menu_threads` (menu rollouts in parallel, seeded so the
+  answer is unchanged): mt4 p50 0.069 / p90 0.106, mt8 0.043 / 0.068. The
+  client uses cores-2 clamped 1..12 (`CRAB_BOT_MENU_THREADS`).
+- `stop_margin` / `stop_min_visits` (stop when the leader can't be caught):
+  sm10 p50 0.205, sm20 0.182, i.e. no gain, so it's off (`CRAB_BOT_STOP_MARGIN`).
+- Client cap of 2 s per decision (`CRAB_BOT_DEADLINE_MS`).
+- Hint: `server::hint` runs on a thread with a `mcts::with_progress` observer
+  and streams `ServerMsg::HintProgress` (leader, win %, runner-up,
+  done/budget). It is prefetched when the human gets priority
+  (`CRAB_HINT_PREFETCH`), and stale jobs are cancelled on a state change.
+- Horizon 2 vs 3 turns: p50 0.103 / p90 0.255, but strength is 49.2 / 48.0
+  (FRA, 48 decks × 20, s43 / s97). That fails, so it stays at 3 (`CRAB_BOT_HORIZON`).
+- Not applicable: subtree reuse. The root search is flat, so there is no
+  tree to keep, and an identical re-ask is the hint prefetch.

@@ -1199,7 +1199,7 @@ pub fn quandrix_symmetrist_b104() -> CardDefinition {
             ),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::CountersOn {
-                what: Box::new(Selector::Target(0)),
+                what: std::sync::Arc::new(Selector::Target(0)),
                 kind: CounterType::PlusOnePlusOne,
             },
         })],

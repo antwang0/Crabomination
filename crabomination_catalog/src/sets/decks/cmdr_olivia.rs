@@ -95,6 +95,7 @@ pub fn olivia_opulent_outlaw() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 2)),
             sorcery_speed: true,
             effect: Effect::AddCounter {
@@ -185,7 +186,7 @@ pub fn back_in_town() -> CardDefinition {
 /// dying feeds its controller's opponents a card and 2 life.
 pub fn bounty_board() -> CardDefinition {
     let their_opponents =
-        || PlayerRef::OpponentOf(Box::new(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))));
+        || PlayerRef::OpponentOf(Box::new(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))));
     CardDefinition {
         name: "Bounty Board",
         cost: cost(&[generic(3)]),
@@ -235,8 +236,8 @@ pub fn charred_graverobber() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastFromEscape),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..creature(
@@ -269,7 +270,7 @@ pub fn dead_before_sunrise() -> CardDefinition {
                     tap_cost: true,
                     effect: Effect::DealDamage {
                         to: target_filtered(R::Creature),
-                        amount: Value::PowerOf(Box::new(Selector::This)),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     },
                     ..Default::default()
                 }),
@@ -290,7 +291,7 @@ pub fn dire_fleet_ravager() -> CardDefinition {
             body: Box::new(Effect::LoseLife {
                 who: Selector::You,
                 // ceil(L / 3) = floor((L + 2) / 3) for L >= 0.
-                amount: Value::DivDown(Box::new(Value::Sum(vec![Value::LifeOf(PlayerRef::You), Value::Const(2)])), 3),
+                amount: Value::DivDown(std::sync::Arc::new(Value::Sum(vec![Value::LifeOf(PlayerRef::You), Value::Const(2)])), 3),
             }),
         })],
         ..creature(
@@ -315,7 +316,7 @@ pub fn discreet_retreat() -> CardDefinition {
         static_abilities: vec![static_ab(
             "Enchanted land has \"{T}: Add two mana of any one color. Spend this mana only to cast outlaw spells or activate abilities of outlaw sources.\"",
             StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::AddMana {
@@ -362,7 +363,7 @@ pub fn glittering_stockpile() -> CardDefinition {
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::AnyOneColor(Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Stash,
                     }),
                 },
@@ -424,11 +425,11 @@ pub fn mari_the_killing_quill() -> CardDefinition {
     };
     let marked = || {
         Selector::Take {
-            inner: Box::new(Selector::EachMatching {
+            inner: std::sync::Arc::new(Selector::EachMatching {
                 zone: ZoneRef::Exile,
                 filter: R::WithCounter(CounterType::Hit).and(R::OwnedByDefendingPlayer),
             }),
-            count: Box::new(Value::ONE),
+            count: std::sync::Arc::new(Value::ONE),
         }
     };
     CardDefinition {
@@ -550,7 +551,7 @@ pub fn misfortune_teller() -> CardDefinition {
 /// Mistmeadow Skulk — lifelink, protection from mana value 3 or greater.
 pub fn mistmeadow_skulk() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Lifelink, Keyword::ProtectionFromMatching(Box::new(R::ManaValueAtLeast(3)))],
+        keywords: vec![Keyword::Lifelink, Keyword::ProtectionFromMatching(std::sync::Arc::new(R::ManaValueAtLeast(3)))],
         ..creature(
             "Mistmeadow Skulk",
             cost(&[generic(1), w()]),

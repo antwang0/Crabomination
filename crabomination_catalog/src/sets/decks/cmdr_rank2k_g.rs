@@ -156,16 +156,16 @@ pub fn battlegrace_angel() -> CardDefinition {
     }
 }
 
-/// Blightning — {1}{B}{R} sorcery: 3 damage to a player, who discards two.
-/// (Planeswalker targets are not offered.)
+/// Blightning — {1}{B}{R} sorcery: 3 damage to a player or planeswalker; that
+/// player or its controller discards two.
 pub fn blightning() -> CardDefinition {
     spell(
         "Blightning",
         cost(&[generic(1), b(), r()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::DealDamage { to: target_filtered(R::Player), amount: Value::Const(3) },
-            Effect::Discard { who: Selector::Target(0), amount: Value::Const(2), random: false },
+            Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(3) },
+            Effect::Discard { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))), amount: Value::Const(2), random: false },
         ]),
     )
 }
@@ -260,7 +260,7 @@ pub fn flitterwing_nuisance() -> CardDefinition {
         enters_with_counters: Some((CounterType::MinusOneMinusOne, Value::ONE)),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), u()]),
-            remove_counter_among_filter: Some((None, 1, R::Not(Box::new(R::OtherThanSource)))),
+            remove_counter_among_filter: Some((None, 1, R::Not(std::sync::Arc::new(R::OtherThanSource)))),
             // "… combat damage to a player or planeswalker" (CR 510.2): both kinds.
             effect: Effect::Seq(
                 [EventKind::DealsCombatDamageToPlayer, EventKind::DealsCombatDamageToPlaneswalker]

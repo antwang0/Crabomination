@@ -226,6 +226,7 @@ pub fn nemata_grove_guardian() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(
@@ -468,7 +469,7 @@ pub fn strafe() -> CardDefinition {
     sorcery(
         "Strafe",
         cost(&[r()]),
-        deal(3, target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Red)))))),
+        deal(3, target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Red)))))),
     )
 }
 
@@ -591,7 +592,7 @@ fn lair(name: &'static str, colors: Vec<Color>) -> CardDefinition {
         card_types: vec![CardType::Land],
         subtypes: Subtypes { land_types: vec![LandType::Lair], ..Default::default() },
         triggered_abilities: vec![etb(Effect::SacrificeSourceUnlessReturn {
-            filter: R::Land.and(R::Not(Box::new(R::HasLandType(LandType::Lair)))),
+            filter: R::Land.and(R::Not(std::sync::Arc::new(R::HasLandType(LandType::Lair)))),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -692,11 +693,11 @@ pub fn draco() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::SacrificeSourceUnlessPayValue {
-                generic: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::Const(10)),
-                    Box::new(Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::DomainCount(PlayerRef::You)),
+                generic: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::Const(10)),
+                    std::sync::Arc::new(Value::Times(
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::DomainCount(PlayerRef::You)),
                     )),
                 ))),
             },
@@ -857,10 +858,10 @@ pub fn planeswalkers_scorn() -> CardDefinition {
         true,
         Effect::PumpPT {
             what: Selector::TargetFiltered { slot: 1, filter: R::Creature },
-            power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::LastRevealedManaValue)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::LastRevealedManaValue)),
             toughness: Value::Times(
-                Box::new(Value::Const(-1)),
-                Box::new(Value::LastRevealedManaValue),
+                std::sync::Arc::new(Value::Const(-1)),
+                std::sync::Arc::new(Value::LastRevealedManaValue),
             ),
             duration: Duration::EndOfTurn,
         },
@@ -1000,7 +1001,7 @@ pub fn rushing_river() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(R::Permanent.and(R::Nonland)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::If {
                     cond: Predicate::SpellWasKicked,
@@ -1009,7 +1010,7 @@ pub fn rushing_river() -> CardDefinition {
                             slot: 1,
                             filter: R::Permanent.and(R::Nonland).and(R::OtherThanTargetSlot(0)),
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -1062,8 +1063,8 @@ pub fn primal_growth() -> CardDefinition {
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 count: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(2)),
-                    else_: Box::new(Value::ONE),
+                    then: std::sync::Arc::new(Value::Const(2)),
+                    else_: std::sync::Arc::new(Value::ONE),
                 },
             },
         )
@@ -1083,11 +1084,11 @@ pub fn pollen_remedy() -> CardDefinition {
             Effect::PreventNextDamageDivided {
                 total: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(6)),
-                    else_: Box::new(Value::Const(3)),
+                    then: std::sync::Arc::new(Value::Const(6)),
+                    else_: std::sync::Arc::new(Value::Const(3)),
                 },
                 filter: R::any_target(),
-                max_targets: 3,
+                max_targets: 6,
             },
         )
     }
@@ -1098,7 +1099,7 @@ pub fn pollen_remedy() -> CardDefinition {
 pub fn waterspout_elemental() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[u()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::Move {
@@ -1108,7 +1109,7 @@ pub fn waterspout_elemental() -> CardDefinition {
                 Effect::SkipTurns { who: PlayerRef::You, count: Value::ONE },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Waterspout Elemental",
             cost(&[generic(3), u(), u()]),
@@ -1347,10 +1348,7 @@ pub fn tahngarth_talruum_hero() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
             tap_cost: true,
-            effect: Effect::Fight {
-                attacker: Selector::This,
-                defender: target_filtered(R::Creature),
-            },
+            effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
             ..Default::default()
         }],
         ..creature(
@@ -1394,12 +1392,12 @@ pub fn nightscape_battlemage() -> CardDefinition {
         [cost(&[generic(2), u()]), cost(&[generic(2), r()])],
         [
             Effect::ApplyToTargets {
-                filter: R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 max_targets: 2,
                 min_targets: 0,
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             Effect::Destroy { what: target_filtered(R::Land) },
@@ -1417,7 +1415,7 @@ pub fn stormscape_battlemage() -> CardDefinition {
         [
             Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
             Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
         ],
     )
@@ -1585,7 +1583,7 @@ pub fn surprise_deployment() -> CardDefinition {
             cost(&[generic(3), w()]),
             Effect::PutFromHandOntoBattlefield {
                 who: PlayerRef::You,
-                filter: R::Creature.and(R::Not(Box::new(R::HasColor(Color::White)))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::White)))),
                 count: Value::ONE,
                 tapped: false,
                 haste: false,
@@ -1809,10 +1807,10 @@ pub fn planeswalkers_mischief() -> CardDefinition {
                             capture: Selector::LastMoved,
                             body: Box::new(Effect::Move {
                                 what: Selector::MatchingAmong {
-                                    inner: Box::new(Selector::Target(0)),
+                                    inner: std::sync::Arc::new(Selector::Target(0)),
                                     filter: R::InExile,
                                 },
-                                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                             }),
                         },
                     ])),

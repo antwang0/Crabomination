@@ -34,7 +34,7 @@ fn on(kind: EventKind, scope: EventScope, effect: Effect) -> TriggeredAbility {
 }
 
 fn theirs() -> R {
-    R::Creature.and(R::Not(Box::new(R::ControlledByYou)))
+    R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))
 }
 
 fn mine() -> R {
@@ -48,7 +48,7 @@ fn mine() -> R {
 /// on it. Your upkeep, with counters: you may remove them all and exile each
 /// other nonland permanent with mana value up to the number removed.
 pub fn sarulf_realm_eater() -> CardDefinition {
-    let counters = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         triggered_abilities: vec![
             on(
@@ -192,7 +192,7 @@ pub fn hidetsugu_devouring_chaos() -> CardDefinition {
                     Effect::If {
                         cond: Predicate::SelectorExists(exiled()),
                         then: Box::new(Effect::WithX {
-                            x: Value::ManaValueOf(Box::new(exiled())),
+                            x: Value::ManaValueOf(std::sync::Arc::new(exiled())),
                             body: Box::new(Effect::ReflexiveTrigger {
                                 body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
                             }),
@@ -341,7 +341,7 @@ pub fn acererak_the_archlich() -> CardDefinition {
         ..Default::default()
     });
     let token_for_acererak = Effect::CreateToken {
-        who: PlayerRef::ControllerOf(Box::new(Selector::This)),
+        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
         count: Value::ONE,
         definition: zombie,
     };
@@ -354,7 +354,7 @@ pub fn acererak_the_archlich() -> CardDefinition {
                         name: "Tomb of Annihilation".into(),
                     }))),
                 effect: Effect::Seq(vec![
-                    Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+                    Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
                     Effect::Venture,
                 ]),
             },

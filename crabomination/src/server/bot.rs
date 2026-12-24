@@ -306,48 +306,51 @@ impl BotStep {
     }
 }
 
+#[path = "play_fixes.rs"]
+pub mod play_fixes;
+
 /// [`EvalWeights::rating_fixes`] bit: discards and loots shed the
 /// lowest-*valued* card (`card_ratings`), not the most expensive, and an
 /// optional discard is declined when the pitch is worth more than the gain.
-pub const RF_DISCARD: u32 = 1 << 0;
+pub const RF_DISCARD: u64 = 1 << 0;
 /// [`EvalWeights::rating_fixes`] bit: aim fixes. An optional hostile slot is
 /// left empty when only our own permanents fit; bounce counts as hostile; a
 /// second answer isn't stacked on a target our own pending spell handles.
-pub const RF_AIM: u32 = 1 << 1;
+pub const RF_AIM: u64 = 1 << 1;
 /// [`EvalWeights::rating_fixes`] bit: a damage / removal loyalty ability aims
 /// at what it kills, and isn't forced when it kills nothing.
-pub const RF_LOYALTY_AIM: u32 = 1 << 2;
+pub const RF_LOYALTY_AIM: u64 = 1 << 2;
 /// [`EvalWeights::rating_fixes`] bit: an until-end-of-turn −X/−X is scored
 /// by what dies (sweeps and single shots), not at the no-change baseline.
-pub const RF_SHRINK_EVAL: u32 = 1 << 3;
+pub const RF_SHRINK_EVAL: u64 = 1 << 3;
 /// [`EvalWeights::rating_fixes`] bit: an option settle values a known card on
 /// top of a library (Clash of Elements' owner's choice).
-pub const RF_LIBRARY_TOP: u32 = 1 << 4;
+pub const RF_LIBRARY_TOP: u64 = 1 << 4;
 /// [`EvalWeights::rating_fixes`] bit: the keyword-shield sink runs in duels
 /// (Liliana the Faultless), not only for a commander.
-pub const RF_DUEL_SHIELD: u32 = 1 << 5;
+pub const RF_DUEL_SHIELD: u64 = 1 << 5;
 /// [`EvalWeights::rating_fixes`] bit: timing. A tap-to-loot ability waits for
 /// the second main phase when its creature could attack; an instant with a
 /// rider on an attacking target waits for an attacker; flash creatures and
 /// instant removal may be held for the opponent's turn.
-pub const RF_TIMING: u32 = 1 << 6;
+pub const RF_TIMING: u64 = 1 << 6;
 /// [`EvalWeights::rating_fixes`] bit: graveyard picks by card value. An
 /// engine-picked "exile a card from your graveyard" cost spends the least
 /// valuable card (the seat flag `Player::gy_value_picks`; lowest mana value
 /// exiled Guiding Hydra 25 of 28 times for Gallia, Tragic Host); a
 /// graveyard ability's return-to-hand takes the most valuable card, so an X
 /// creature is not read as a one-drop.
-pub const RF_GRAVEYARD: u32 = 1 << 7;
+pub const RF_GRAVEYARD: u64 = 1 << 7;
 /// [`EvalWeights::rating_fixes`] bit: a modal removal spell's draw-a-card
 /// mode is held while the hand has other plays (Surgical Precision was
 /// cycled in 373 of 673 casts, half of them by our third turn).
-pub const RF_MODE_HOLD: u32 = 1 << 8;
+pub const RF_MODE_HOLD: u64 = 1 << 8;
 /// [`EvalWeights::rating_fixes`] bit: a cast whose point provably misses is
 /// not offered. "Target opponent sacrifices a creature; you gain 2 life"
 /// with nothing to sacrifice (Break Under Pressure, 12 of 153 casts), and a
 /// reanimation aimed at an X creature that returns with no counters and dies
 /// (Guiding Hydra, 7 times, 3 of them Liliana the Repentant's one exhaust).
-pub const RF_WHIFF: u32 = 1 << 9;
+pub const RF_WHIFF: u64 = 1 << 9;
 /// [`EvalWeights::rating_fixes`] bit: when the blocks the greedy pass picks
 /// leave lethal damage unblocked, the block menu also offers a plan that
 /// assigns blockers afresh to cover it ([`lethal_cover_candidates`]). Every
@@ -355,7 +358,7 @@ pub const RF_WHIFF: u32 = 1 << 9;
 /// greedy spent on a ground attacker never moved to the attacking flier
 /// (trace `fx_main/6ec71ab83a1b4bcd_0_0_34` T19: dead at 2 life with three
 /// idle ground blockers).
-pub const RF_BLOCK_COVER: u32 = 1 << 10;
+pub const RF_BLOCK_COVER: u64 = 1 << 10;
 /// [`EvalWeights::rating_fixes`] bit (engine-read, `Player::rating_fixes`):
 /// a bot seat chooses its own modal trigger's mode when a mode targets
 /// (`trigger_mode_to_ask` asked hand-paying seats only, so the engine took
@@ -363,13 +366,13 @@ pub const RF_BLOCK_COVER: u32 = 1 << 10;
 /// casts, Yuriko, Hope from the Shadows surveiled 0 of 39 times), and the
 /// automatic fallback leaves a hostile mode whose only target is our own
 /// for another legal mode, not only for an empty `Noop` one.
-pub const RF_TRIGGER_MODE: u32 = 1 << 11;
+pub const RF_TRIGGER_MODE: u64 = 1 << 11;
 /// [`EvalWeights::rating_fixes`] bit: no cast or activated ability aims a
 /// hostile effect at our own permanent, or a pump / untap at an opponent's
 /// creature before combat damage ([`rf_polarity_misaimed`], checked on the
 /// bot's final action); a trigger's friendly target defaults to our own
 /// creature (Rampart Hunter's +2/+2 deathtouch went to the opponent's Lyra).
-pub const RF_POLARITY: u32 = 1 << 12;
+pub const RF_POLARITY: u64 = 1 << 12;
 /// [`EvalWeights::rating_fixes`] bit: once blocks are in, every pump-shaped
 /// activated ability of ours (a self or team pump, a combat keyword, an
 /// until-end-of-turn combat trigger) is priced by the combat sim against
@@ -378,7 +381,7 @@ pub const RF_POLARITY: u32 = 1 << 12;
 /// Pegasus' team pump (Commander-only) were never activated in a duel, and
 /// Lyra, Tolarian Archangel drew only after combat (36 of 36). Lyra's
 /// grant is also kept out of the post-combat generic sink.
-pub const RF_ABILITY: u32 = 1 << 13;
+pub const RF_ABILITY: u64 = 1 << 13;
 /// [`EvalWeights::rating_fixes`] bit: card picks. A discard-cost draw needs a
 /// card worth shedding ([`rummage_has_fodder`]); an any-card tutor takes a
 /// basic only when short of lands (Curse-Marred Demon fetched a basic 106 of
@@ -387,14 +390,14 @@ pub const RF_ABILITY: u32 = 1 << 13;
 /// losing at least as much as it killed 11 of 76 times); a planeswalker's −X
 /// is capped at what its target needs (Chandra, Chill of Compliance spent all
 /// her loyalty every time, dying 13 of 53).
-pub const RF_PICKS: u32 = 1 << 14;
+pub const RF_PICKS: u64 = 1 << 14;
 /// [`EvalWeights::rating_fixes`] bit: combat sums. A trick reads every
 /// blocker on our creature together ([`pick_combat_trick`]; gang-blocked
 /// attackers were saved 6 times in 152); a combat ability isn't bought for
 /// a keyword the creature already has, nor a pump for a fight already won
 /// both ways; a team pump isn't cast after combat damage on the opponent's
 /// turn.
-pub const RF_GANG: u32 = 1 << 15;
+pub const RF_GANG: u64 = 1 << 15;
 /// [`EvalWeights::rating_fixes`] bit: payoffs priced. A "may discard: N
 /// damage" pays only for a kill, lethal, or a surplus land (Tether
 /// Technician pitched spells for 2 face damage ~130 times); a "may
@@ -403,12 +406,12 @@ pub const RF_GANG: u32 = 1 << 15;
 /// best card or none; X spells never resolve at X=0 for nothing; a forced
 /// discard keeps a land that brings a spell in reach; a modal ETB prefers a
 /// mode that does something.
-pub const RF_PAYOFF: u32 = 1 << 16;
+pub const RF_PAYOFF: u64 = 1 << 16;
 /// [`EvalWeights::rating_fixes`] bit: tempo. After a held flash play the
 /// main phase still spends leftover mana on sorcery-speed cards; a
 /// counterspell prices planeswalkers, reanimation and (in duels too)
 /// untargeted sweepers beyond their mana value.
-pub const RF_TEMPO: u32 = 1 << 17;
+pub const RF_TEMPO: u64 = 1 << 17;
 /// [`EvalWeights::rating_fixes`] bit: mana. A hybrid pip is paid by either
 /// half — the mulligan's early-play check and the land picker demanded both
 /// (106 of 198 mid-land mulligans had a castable hybrid early play); the
@@ -416,16 +419,16 @@ pub const RF_TEMPO: u32 = 1 << 17;
 /// entering untapped (a tapped dual over an untapped basic stranded a
 /// one-more-mana spell 170 times); the London bottom sheds surplus lands
 /// first, not the expensive spells (five-land keeps from a mulligan).
-pub const RF_MANA: u32 = 1 << 18;
+pub const RF_MANA: u64 = 1 << 18;
 /// [`RF_MANA`]'s London-bottom half, split out for the gate: the opening
 /// hand's bottom follows `london_kept`.
-pub const RF_BOTTOM: u32 = 1 << 20;
+pub const RF_BOTTOM: u64 = 1 << 20;
 /// [`RF_MANA`]'s land-drop half, split out for the gate: coverage, then
 /// "casts something now", then tapped/untapped.
-pub const RF_LANDS: u32 = 1 << 21;
+pub const RF_LANDS: u64 = 1 << 21;
 /// [`RF_MANA`]'s auto-tap half, split out for the gate: a generic pip spares
 /// the last untapped source of a colour another hand card needs.
-pub const RF_AUTOTAP: u32 = 1 << 22;
+pub const RF_AUTOTAP: u64 = 1 << 22;
 /// [`EvalWeights::rating_fixes`] bit: combat. Lethal at the face counts an
 /// attacker no opposing creature can block at full power (fliers went at a
 /// Jace token for lethal); trample and lifelink pass the `attack_trades`
@@ -433,7 +436,7 @@ pub const RF_AUTOTAP: u32 = 1 << 22;
 /// stay home ([`hold_back_for_crack_back`]); the greedy block model the
 /// attack sims assume takes a free kill before a trade; a chump needs a
 /// swing that threatens.
-pub const RF_COMBAT: u32 = 1 << 19;
+pub const RF_COMBAT: u64 = 1 << 19;
 /// [`EvalWeights::rating_fixes`] bit: a basic-land fetch (landcycling,
 /// tutors) first takes the land that makes the most hand spells castable on
 /// colour ([`rank_library_search`]), then the pip-demand order. The demand
@@ -441,37 +444,186 @@ pub const RF_COMBAT: u32 = 1 << 19;
 /// outvoted one {G} with white on the board and no green, and a W/B deck
 /// splashing four green cards fetched a Plains or Swamp in 15 of 22
 /// green-starved cycles (`.ladder/x26`, 2026-12-05).
-pub const RF_FETCH: u32 = 1 << 23;
+pub const RF_FETCH: u64 = 1 << 23;
 /// [`EvalWeights::rating_fixes`] bit: `color_fixing` landcycling counts a
 /// colour with up to six sources left (library + graveyard) as a splash, not
 /// four ([`cycling::pick_landcycle`](super::cycling::pick_landcycle)). A W/B
 /// deck with four Forests and a green-making Annex cycled Witchstalker in 22
 /// of 124 green-starved turns: five sources was a "main colour"
 /// (`.ladder/x26`, 2026-12-05).
-pub const RF_SPLASH: u32 = 1 << 24;
+pub const RF_SPLASH: u64 = 1 << 24;
 /// Inverted: set turns OFF the decking and Fog guards (`decking_misplay`,
 /// `fog_wasted`, `pick_deckout_refill`), which are on everywhere. The
 /// ladder's `-nd` arm; blunder set v7 (2026-12-09). Not in
 /// [`RATING_FIX_NAMES`]: `rf:all` must not turn the guards off.
-pub const RF_NO_DECKING: u32 = 1 << 25;
+pub const RF_NO_DECKING: u64 = 1 << 25;
 /// [`EvalWeights::rating_fixes`] bit: in a duel, crack a free land fetch
 /// (Evolving Wilds) for a colour the hand is missing
 /// ([`land_ramp::pick_land_fix`](super::land_ramp::pick_land_fix); needs
 /// `color_fixing`). Blunder set v8's four-colour fetch items (2026-12-09).
-pub const RF_LAND_FIX: u32 = 1 << 26;
+pub const RF_LAND_FIX: u64 = 1 << 26;
 /// [`EvalWeights::rating_fixes`] bit: a held pump goes on an unblocked
 /// attacker when it makes the damage at a player lethal
 /// ([`pick_combat_trick`] read only blocked fights: a 2/2 with Giant Growth
 /// swung at an empty board at 5 life and kept the Growth). Blunder set's
 /// `pump_then_attack_for_lethal` (2026-12-10).
-pub const RF_FACE_PUMP: u32 = 1 << 27;
+pub const RF_FACE_PUMP: u64 = 1 << 27;
 /// [`EvalWeights::rating_fixes`] bit: in a duel, when the opponent's next
 /// swing is still lethal with the auto-targeter's creature gone, a removal
 /// spell is re-aimed at a creature whose loss stops that
 /// ([`rf_evader_aim`]: two walls hold the 3/3 and Murder took it, leaving
 /// the 2/2 flier to kill a seat at 2). Blunder set's `kill_the_flier`
 /// (2026-12-10).
-pub const RF_EVADER_AIM: u32 = 1 << 28;
+pub const RF_EVADER_AIM: u64 = 1 << 28;
+/// [`EvalWeights::rating_fixes`] bit: the land picker reads whether a land
+/// enters tapped off the engine's own dry run of the drop, not off a printed
+/// "enters tapped". The check, slow, battle and "unless you control a
+/// planeswalker" lands all counted as untapped, so a dual that entered
+/// tapped was played over the basic that cast the spell in hand
+/// (`fra_play_the_untapped_land`). The menu search weighs its own land
+/// drops and does not ask this picker (ML_NOTES x64b).
+pub const RF_ENTRY_TAPPED: u64 = 1 << 29;
+/// [`EvalWeights::rating_fixes`] bit, the search's list only: one entry per
+/// loyalty ability. The menu offered every ability once per X, 67 % of the
+/// 3,204 activations in the 2026-12-22 corpus carried a meaningless one, and
+/// the copies filled the eight arms (Garruk, Veiled Butcher's +2: 85 of 86).
+pub const RF_LOYALTY_COPIES: u64 = 1 << 30;
+/// [`EvalWeights::rating_fixes`] bit, the search's list only: no gift to an
+/// opposing creature at any step: a beneficial Aura (Ferocity of the Hunt,
+/// 13 of 60), or a counter / flying after combat damage, where
+/// [`RF_POLARITY`] stops looking (Tomik, Orzhov Lawmage, 4 of 5).
+pub const RF_GIFTS: u64 = 1 << 31;
+/// [`EvalWeights::rating_fixes`] bit, the search's list only: a buff that
+/// lasts this turn waits for the fight, or isn't bought once it is over
+/// ([`fight_buff_out_of_season`]). Of 62 Tethermage's Advantages cast before
+/// attacks 47 bought 2 damage or nothing; 147 of 427 own-turn activations
+/// bought nothing.
+pub const RF_BUFF_SEASON: u64 = 1 << 32;
+/// [`EvalWeights::rating_fixes`] bit, the search's list only: a flash
+/// creature waits for the opponent's turn, as [`RF_TIMING`] has the scored
+/// bot do (28 of 33 were cast in the own main phase).
+pub const RF_FLASH_WAIT: u64 = 1 << 33;
+/// [`EvalWeights::rating_fixes`] bit: [`RF_POLARITY`]'s test on the cast
+/// candidates themselves, not only on the final pick, where a veto passes
+/// the step. For the rollouts' uniform bot, which draws among them.
+pub const RF_CAST_AIM: u64 = 1 << 34;
+/// [`EvalWeights::rating_fixes`] bit: a fair trade only. An attacker whose
+/// blocker trades with it stays home when that blocker is worth less than
+/// half of it ([`fair_trades`]): of 59 attackers of 8+ power and toughness
+/// sent into an untapped deathtoucher, usually a 1/1, 47 died. Off: 49.87
+/// alone and the one bit left out of [`RF_RULE_FIXES`] (ML_NOTES x65b).
+pub const RF_FAIR_TRADE: u64 = 1 << 35;
+/// [`EvalWeights::rating_fixes`] bit: past an opposing planeswalker, a
+/// trampler's blocker cancels only its own toughness (Ghalta 11/11 attacked
+/// Jace with the player at 3 behind one 3/5).
+pub const RF_TRAMPLE_LETHAL: u64 = 1 << 36;
+/// [`EvalWeights::rating_fixes`] bit: [`lethal_cover_candidates`] reads the
+/// damage an attacker deals (Ghalta the Immovable's is its toughness), and
+/// tries the biggest attackers first when the most constrained first dies.
+pub const RF_COVER_DAMAGE: u64 = 1 << 37;
+/// [`EvalWeights::rating_fixes`] bit: a card returned from our own graveyard
+/// is the best one that can be used soon ([`graveyard_return_pick`]). The
+/// ask is labelled a cost, so 38 of 39 took the cheapest.
+pub const RF_RETURNS: u64 = 1 << 38;
+/// [`EvalWeights::rating_fixes`] bit: scry and surveil keep a land while the
+/// hand holds a spell one or two lands away. The fixed five-source rule
+/// binned 87 of 88.
+pub const RF_KEEP_LAND: u64 = 1 << 39;
+/// [`EvalWeights::rating_fixes`] bit: a token with a real body is worth it
+/// when something of ours is sacrificed, and an optional sacrifice is
+/// compared with its payoff (a 4/6 flier went for a Cadet).
+pub const RF_TOKEN_BODY: u64 = 1 << 40;
+/// [`EvalWeights::rating_fixes`] bit: a mode that gives haste to a creature
+/// that could not attack is worth the attack (Hungering Puppetbeast, 0 of 21).
+pub const RF_HASTE_MODE: u64 = 1 << 41;
+/// [`EvalWeights::rating_fixes`] bit: a combat trick's first strike and
+/// +1/+1 counters count in the fight (Charge the Sanctum missed 10 of 20
+/// windows it alone would have won).
+pub const RF_TRICK_STRIKE: u64 = 1 << 42;
+/// The rule fixes from the 2026-12-22 corpus (ladder suffix `-cr`), without
+/// [`RF_FAIR_TRADE`]: with it the eight read 49.96 on FRA (ML_NOTES x65b).
+pub const RF_RULE_FIXES: u64 = RF_TRAMPLE_LETHAL
+    | RF_COVER_DAMAGE
+    | RF_RETURNS
+    | RF_KEEP_LAND
+    | RF_TOKEN_BODY
+    | RF_HASTE_MODE
+    | RF_TRICK_STRIKE;
+/// The search-list fixes from the 2026-12-22 corpus (ladder suffix `-cf`).
+pub const RF_LIST_FIXES: u64 = RF_LOYALTY_COPIES | RF_GIFTS | RF_BUFF_SEASON | RF_FLASH_WAIT;
+/// [`EvalWeights::rating_fixes`] bit: no second answer for a creature an Aura
+/// already holds tapped ([`answers_a_held_body`]): 7 of 63 taps, kills and
+/// Auras made while Infinite Coursework was out went at its host.
+pub const RF_HELD_BODY: u64 = 1 << 43;
+/// [`EvalWeights::rating_fixes`] bit, the search's list only (ladder suffix
+/// `-cf2`): a list of attacks or blocks past the cap keeps the plans that
+/// matter: the rule's block and its one-creature changes, everyone attacking
+/// and all but one, then by the number of creatures. The cut dropped the
+/// oldest creatures from every plan (blocks: 58 of 4,293 decisions).
+pub const RF_WIDE_LISTS: u64 = 1 << 44;
+/// [`EvalWeights::rating_fixes`] bit: a generic pip spares the sources of the
+/// hand cards the leftover mana still casts, hybrids included. In place of
+/// [`RF_AUTOTAP`], which also spared a colour for cards far too expensive
+/// and skipped hybrids: 24 of the 29 payments that stranded a card.
+pub const RF_TAP_PLAN: u64 = 1 << 45;
+/// [`EvalWeights::rating_fixes`] bit: once combat damage is dealt, no instant
+/// that helps the opponent's attacker (Academic Ascent for its Jace, 11 of 29
+/// windows, 10 with no creature of our own).
+pub const RF_LATE_GIFT: u64 = 1 << 46;
+/// [`EvalWeights::rating_fixes`] bit: a discard for "N damage to any target"
+/// is weighed against what it kills (Tether Technician pitched Ruric Thar
+/// for a 1/1; about 7 of 23).
+pub const RF_KILL_PRICE: u64 = 1 << 47;
+/// [`EvalWeights::rating_fixes`] bit: the land picker takes the land that
+/// lets the hand spend the most mana over this turn and the next
+/// ([`two_turn_mana`]), then this turn, then [`RF_LANDS`]'s order.
+pub const RF_LAND_PLAN: u64 = 1 << 48;
+/// [`EvalWeights::rating_fixes`] bit: a mulligan's bottom card is a land
+/// while the hand holds five (6 of 16 bottomed a spell). [`RF_BOTTOM`], the
+/// wider rule, failed its gate.
+pub const RF_FIVE_LANDS: u64 = 1 << 49;
+/// The search's playouts only (`MctsConfig::ranked_rollouts`): the unscored
+/// pilot takes its best-ranked castable card ([`score_candidate`], ties at
+/// random) instead of a random one, and holds what [`waits_for_their_turn`]
+/// under [`RF_TIMING`].
+pub const RF_RANKED_PICK: u64 = 1 << 50;
+/// The search's move list drops a copy of a move that leaves its target or
+/// mode open beside the ones that name it: the same play, aimed by the
+/// engine, taking one of the eight places searched (finding 08.1). A mode is
+/// chosen as the spell is cast anyway (CR 601.2b).
+pub const RF_NAMED_ONLY: u64 = 1 << 51;
+/// Short of lands (three or fewer, none in hand) with two hand spells out of
+/// reach, scry and surveil put away a spell the lands can't cast yet: the
+/// next card may be the land (finding 08.2; kept 47 of 55 times).
+pub const RF_DIG_LAND: u64 = 1 << 52;
+/// What `MctsConfig::rollout_guards` gives the playouts' bot.
+pub(crate) const RF_ROLLOUT_GUARDS: u64 = RF_AIM | RF_POLARITY | RF_CAST_AIM;
+/// What `MctsConfig::rollout_tricks` gives it, with
+/// [`EvalWeights::trick_riders`].
+pub(crate) const RF_ROLLOUT_TRICKS: u64 = RF_TRICK_STRIKE | RF_FACE_PUMP;
+/// The second round of rule fixes from the 2026-12-22 corpus (ladder suffix
+/// `-cr2`).
+pub const RF_RULE_FIXES_2: u64 =
+    RF_HELD_BODY | RF_TAP_PLAN | RF_LATE_GIFT | RF_KILL_PRICE | RF_LAND_PLAN | RF_FIVE_LANDS;
+
+/// [`RF_AUTOTAP`] counting only the hand cards the lands left over could
+/// cast, hybrid costs included (`play_fixes::AUTOTAP` sets it). A six-drop
+/// that couldn't be cast anyway "needed" the last Plains as much as a
+/// one-drop needed the last Forest, and board order chose (corpus finding
+/// 02.3). Not in [`RATING_FIX_NAMES`]: it goes with the play fixes. The same
+/// finding as [`RF_TAP_PLAN`], built on another branch; the client plays this one.
+pub const RF_TAP_CASTABLE: u64 = 1 << 53;
+
+/// The bits a seat carries for the engine ([`crate::player::Player`]'s
+/// `rating_fixes`, 32 bits): the low ones as they are, but bits 30 and 31,
+/// search-list bits the engine never reads, carry [`RF_TAP_PLAN`] and
+/// [`RF_TAP_CASTABLE`].
+pub(crate) const fn seat_fixes(mask: u64) -> u32 {
+    let low = mask & u32::MAX as u64 & !(RF_LOYALTY_COPIES | RF_GIFTS);
+    let plan = if mask & RF_TAP_PLAN != 0 { RF_LOYALTY_COPIES } else { 0 };
+    let castable = if mask & RF_TAP_CASTABLE != 0 { RF_GIFTS } else { 0 };
+    (low | plan | castable) as u32
+}
 
 /// `CRAB_AUDIT46_OFF=<mask>`: turns off the x46 deck audit's fixes, for an
 /// A/B (all on by default; read once). [`A46_SELF_KILL`] a cast whose fixed
@@ -495,9 +647,10 @@ pub(crate) const A46_FIGHT_HOLD: u32 = 16;
 /// its gate (FRA s43 49.2, 2026-12-02). `combat`, `mana`, `lands` and
 /// `autotap` joined 2026-12-02 (`.ladder/x20/rf7g`: each alone passes every
 /// cell; the four on the seventeen vs the seventeen FRA 53.0 / 54.1 / 52.7 /
-/// 53.1, SOS 53.0 / 52.2, cube 50.3 / 50.5). `+rf:<names>` still sets an
-/// exact mask; `+rf:none` is the pre-adoption profile.
-pub const RF_ADOPTED: u32 = RF_DISCARD
+/// 53.1, SOS 53.0 / 52.2, cube 50.3 / 50.5). `entry` joined 2026-12-23
+/// (`.ladder/x64`). `+rf:<names>` still sets an exact mask; `+rf:none` is
+/// the pre-adoption profile.
+pub const RF_ADOPTED: u64 = RF_DISCARD
     | RF_AIM
     | RF_LOYALTY_AIM
     | RF_SHRINK_EVAL
@@ -517,9 +670,10 @@ pub const RF_ADOPTED: u32 = RF_DISCARD
     | RF_COMBAT
     | RF_MANA
     | RF_LANDS
-    | RF_AUTOTAP;
+    | RF_AUTOTAP
+    | RF_ENTRY_TAPPED;
 /// Every [`EvalWeights::rating_fixes`] bit by ladder name.
-pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
+pub const RATING_FIX_NAMES: &[(&str, u64)] = &[
     ("discard", RF_DISCARD),
     ("aim", RF_AIM),
     ("loyaim", RF_LOYALTY_AIM),
@@ -548,11 +702,34 @@ pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
     ("fetchfix", RF_LAND_FIX),
     ("facepump", RF_FACE_PUMP),
     ("evader", RF_EVADER_AIM),
+    ("entry", RF_ENTRY_TAPPED),
+    ("loyaltycopies", RF_LOYALTY_COPIES),
+    ("gifts", RF_GIFTS),
+    ("buffseason", RF_BUFF_SEASON),
+    ("flashwait", RF_FLASH_WAIT),
+    ("castaim", RF_CAST_AIM),
+    ("fairtrade", RF_FAIR_TRADE),
+    ("tramplelethal", RF_TRAMPLE_LETHAL),
+    ("coverdamage", RF_COVER_DAMAGE),
+    ("returns", RF_RETURNS),
+    ("keepland", RF_KEEP_LAND),
+    ("tokenbody", RF_TOKEN_BODY),
+    ("hastemode", RF_HASTE_MODE),
+    ("trickstrike", RF_TRICK_STRIKE),
+    ("heldbody", RF_HELD_BODY),
+    ("widelists", RF_WIDE_LISTS),
+    ("tapplan", RF_TAP_PLAN),
+    ("lategift", RF_LATE_GIFT),
+    ("killprice", RF_KILL_PRICE),
+    ("landplan", RF_LAND_PLAN),
+    ("fivelands", RF_FIVE_LANDS),
+    ("namedonly", RF_NAMED_ONLY),
+    ("digland", RF_DIG_LAND),
 ];
 
 /// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask;
 /// `"adopted"` among the names is [`RF_ADOPTED`] (`adopted,facepump`).
-pub fn rating_fix_mask(names: &str) -> Option<u32> {
+pub fn rating_fix_mask(names: &str) -> Option<u64> {
     if names == "all" {
         return Some(RATING_FIX_NAMES.iter().fold(0, |m, (_, b)| m | b));
     }
@@ -1250,7 +1427,11 @@ pub struct EvalWeights {
     /// The 2026-11-26 "FRA ratings the bots distort" fixes, one bit each
     /// (the `RF_*` constants) so each can be gated alone: profile
     /// `fixes+rf:<names>` in `bot_ladder`. Zero in the default profile; [`with_fra_fixes`](Self::with_fra_fixes) carries [`RF_ADOPTED`] (2026-11-29).
-    pub rating_fixes: u32,
+    pub rating_fixes: u64,
+    /// The fixes from the FRA corpus reading of 2026-12-23, one bit each
+    /// ([`play_fixes`]); set with
+    /// [`with_play_fixes`](Self::with_play_fixes). Ladder `-pf`.
+    pub play_fixes: u32,
     /// MCTS, own post-combat main: a creature cast whose searched mean is
     /// within 0.02 of "pass" is cast. The rollout after a pass casts it next
     /// turn, so the arms tie and noise picked pass: the client pilot idled
@@ -1990,6 +2171,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -2145,6 +2327,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -2283,6 +2466,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -3458,6 +3642,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -3617,6 +3802,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -3923,6 +4109,7 @@ impl EvalWeights {
             skip_noop_casts: false,
             loyalty_fixes: false,
             rating_fixes: 0,
+            play_fixes: 0,
             mcts_cast_ties: false,
             counter_reserve: false,
             counter_bar_low: false,
@@ -4091,6 +4278,59 @@ pub struct HeuristicBot {
 }
 
 impl HeuristicBot {
+    /// `seat`'s attack declaration, `seat` being the active player.
+    fn choose_attacks(&self, state: &GameState, seat: usize) -> Vec<Attack> {
+        // CR 104.4b — an optional attack loop the bot isn't
+        // winning (Godo + Helm of the Host: every fresh token's
+        // first attack banks another combat) ends with the bot:
+        // past the cap it declares only the forced attackers.
+        if !state.players[seat].commanders.is_empty()
+            && state.combat_phases_this_turn > MAX_VOLUNTARY_COMBATS_PER_TURN
+        {
+            let forced = super::pod_attack::fit_attacker_caps(state, seat, forced_attacks(state));
+            let forced = super::pod_attack::settle_declaration(state, seat, forced);
+            return forced;
+        }
+        let cheap_now = super::mcts::rollout_cheap_attacks::now(state.turn_number);
+        let scored = match super::mcts::rollout_attack_census::bucket(state.turn_number) {
+            // PERF "(V8)" step 0: price cheap attacks deep in rollouts.
+            Some(b) => {
+                let t = std::time::Instant::now();
+                let scored = pick_attacks_scored(state, seat, &self.weights);
+                let scored_ns = t.elapsed().as_nanos() as u64;
+                let t = std::time::Instant::now();
+                let cheap = pick_attacks_w(state, seat, &self.weights);
+                super::mcts::rollout_attack_census::record(b, cheap != scored, scored_ns, t.elapsed().as_nanos() as u64);
+                if cheap_now { cheap } else { scored }
+            }
+            // PERF "(V8)": the greedy pick deep in a rollout.
+            None if cheap_now => pick_attacks_w(state, seat, &self.weights),
+            None => pick_attacks_scored(state, seat, &self.weights),
+        };
+        let attacks = board_bound_attacks(state, scored);
+        let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
+        let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
+        let attacks = add_free_attackers(state, seat, attacks, &self.weights);
+        let attacks = add_pressure_trades(state, seat, attacks, &self.weights);
+        let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
+        let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
+        let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
+        let attacks = if self.weights.rating_fixes & RF_NO_DECKING == 0 && !state.players[seat].commanders.is_empty() {
+            super::pod_attack::drop_decking_attacks(state, seat, attacks)
+        } else {
+            attacks
+        };
+        let attacks = super::pod_attack::drop_self_draining_lifelinkers(state, seat, attacks);
+        let attacks = super::commander_guard::hold_back_for_commanders(state, seat, attacks);
+        // The gate again on what the stages left: a trim the engine
+        // rejected (Soldiers aimed at a seat they can't attack) kept
+        // Myrel, and the re-aim then sent Myrel alone — 879 Soldiers
+        // to 1,744 (6 seats 32040 game 716).
+        let attacks = super::land_return_gate::trim_attacks_spending_returning_lands(state, seat, attacks);
+        let attacks = super::end_step_mint::trim_attacks_outgrowing(state, seat, attacks);
+        super::declaration_repair::repair_attacks(state, seat, board_bound_attacks(state, attacks))
+    }
+
     pub fn new() -> Self {
         Self {
             loop_memo: Default::default(),
@@ -4121,6 +4361,18 @@ impl HeuristicBot {
         Self { scored: false, ..Self::new() }
     }
 
+    /// [`uniform_baseline`](Self::uniform_baseline) with rating fixes `fixes`:
+    /// the search's playouts add the own-goal guards
+    /// (`MctsConfig::rollout_guards`: a cast that harms our own creature or
+    /// helps theirs is not among the ones it draws from), the ranked pick and
+    /// the tricks ([`RF_ROLLOUT_TRICKS`], which turn on `trick_riders`).
+    pub(crate) fn unscored_with(fixes: u64) -> Self {
+        let mut bot = Self::uniform_baseline();
+        bot.weights.rating_fixes |= fixes;
+        bot.weights.trick_riders |= fixes & RF_ROLLOUT_TRICKS == RF_ROLLOUT_TRICKS;
+        bot
+    }
+
     fn sync_step(&mut self, state: &GameState) {
         let key = (state.turn_number, state.step, state.active_player_idx);
         if self.last_step_key != Some(key) {
@@ -4129,6 +4381,9 @@ impl HeuristicBot {
             self.blocks_declared = false;
             self.optional_yes_this_step = 0;
         }
+        // A bot that joins mid-step (a rollout's, a reloaded game's) finds the
+        // attack already in; the engine takes one a step.
+        self.attackers_declared |= state.attack_is_in();
     }
 
     /// Is this combat step's declaration still to be made? For the Monte
@@ -4181,7 +4436,7 @@ impl Bot for HeuristicBot {
             player.tap_timing = self.weights.tap_timing;
             player.color_fixing = self.weights.color_fixing;
             player.gy_value_picks = self.weights.rating_fixes & RF_GRAVEYARD != 0;
-            player.rating_fixes = self.weights.rating_fixes;
+            player.rating_fixes = seat_fixes(self.weights.rating_fixes);
         }
     }
 
@@ -4251,7 +4506,7 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
     // Every picker, not only the main phase's cast candidates (the
     // defensive and end-step removal paths cast it too).
     let vetoed = (w.hold_removal && wasted_removal(state, seat, &a))
-        || (w.rating_fixes & RF_POLARITY != 0 && rf_polarity_misaimed(state, seat, &a))
+        || (w.rating_fixes & RF_POLARITY != 0 && polarity_misaimed(state, seat, &a, w.fixes(play_fixes::GIFT)))
         || (w.rating_fixes & RF_PICKS != 0 && returns_duplicate_legend(state, seat, &a))
         || (w.rating_fixes & RF_PICKS != 0 && bounces_own_for_nothing(state, seat, &a))
         || (w.rating_fixes & RF_POLARITY != 0 && team_pump_with_no_team(state, seat, &a))
@@ -4263,7 +4518,7 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
 
 /// The effect `a` resolves (a hand cast's mode, an activated ability), or
 /// `None` for anything else.
-fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Option<&'s Effect> {
+pub(super) fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Option<&'s Effect> {
     match a {
         GameAction::CastSpell { card_id, mode, .. } => {
             let c = state.players[seat].hand.iter().find(|c| c.id == *card_id)?;
@@ -4287,9 +4542,34 @@ fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Optio
 /// ([`fixed_self_harm`]) is at least `seat`'s life, unless it also takes
 /// every opponent to 0 (a draw at worst). Cast Away Doubt (draw two, 2
 /// damage to each player) at 1-2 life lost 3-4 games in 400 (x46 audit).
-fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
-    let Some(eff) = action_effect(state, seat, a) else { return false };
-    let harm = fixed_self_harm(eff);
+///
+/// Pods: the damage part is scaled by the seat's damage multipliers and the
+/// copies its spell copiers make, and an all-dead table is no exception — a
+/// draw where the seat was alive and level. Flame Rift under Fiery
+/// Emancipation with Pyromancer's Goggles dealt 24 to every seat at 20 life,
+/// an eight-seat draw (31965 game 175).
+pub(super) fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    // Commander: a permanent's own ETB harm too (`x_self_harm::etb_self_harm`).
+    let (etb_loss, etb_damage) =
+        if state.commander_game() { super::x_self_harm::etb_self_harm(state, seat, a) } else { (0, 0) };
+    let Some(eff) = action_effect(state, seat, a).or((etb_loss + etb_damage > 0).then_some(&Effect::Noop)) else {
+        return false;
+    };
+    // Commander: an each-player burn sized by the payer's own board too.
+    let board_damage =
+        if state.commander_game() { super::x_self_harm::per_permanent_self_damage(state, seat, eff) } else { 0 };
+    let harm = fixed_self_harm(eff).saturating_add(etb_loss).saturating_add(etb_damage).saturating_add(board_damage);
+    if state.players.len() > 2 {
+        let loss = self_life_loss(eff).saturating_add(etb_loss);
+        let copies = a
+            .cast_card_id()
+            .and_then(|id| state.players[seat].hand.iter().find(|c| c.id == id))
+            .filter(|c| !c.definition.is_permanent())
+            .map_or(0, |c| super::x_self_harm::copy_sources(state, seat, &c.definition) as i32);
+        let damage = (harm - loss).saturating_mul(super::x_self_harm::damage_factor(state, seat));
+        let total = loss.saturating_add(damage).saturating_mul(1 + copies);
+        return total > 0 && total >= state.effective_life(seat);
+    }
     if harm <= 0 || harm < state.effective_life(seat) {
         return false;
     }
@@ -4298,7 +4578,7 @@ fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
         .players
         .iter()
         .enumerate()
-        .filter(|(i, p)| *i != seat && !p.eliminated)
+        .filter(|(i, p)| !state.same_team(*i, seat) && !p.eliminated)
         .all(|(i, _)| to_each >= state.effective_life(i))
 }
 
@@ -4334,7 +4614,7 @@ fn each_player_damage(eff: &Effect) -> i32 {
 /// planeswalker entering under its control sets off (Liliana the
 /// Repentant: mill two), once, when `a` casts one or puts one onto the
 /// battlefield.
-fn own_mills(state: &GameState, seat: usize, a: &GameAction, eff: &Effect) -> u32 {
+pub(super) fn own_mills(state: &GameState, seat: usize, a: &GameAction, eff: &Effect) -> u32 {
     use crate::effect::{EventKind, EventScope, PlayerRef as P, Selector, Value, ZoneDest};
     let mills_of = |e: &Effect| {
         let n = std::cell::Cell::new(0u32);
@@ -4385,7 +4665,7 @@ fn refills_library(eff: &Effect, own: bool) -> bool {
 }
 
 /// Constant draws `eff` makes its controller take.
-fn own_draws(eff: &Effect) -> u32 {
+pub(super) fn own_draws(eff: &Effect) -> u32 {
     use crate::effect::{PlayerRef as P, Selector};
     let n = std::cell::Cell::new(0u32);
     eff.any_nested(&|e| {
@@ -4416,7 +4696,7 @@ pub(super) fn wins_on_empty_draw(state: &GameState, seat: usize) -> bool {
 fn decking_misplay(state: &GameState, seat: usize, a: &GameAction) -> bool {
     let Some(eff) = action_effect(state, seat, a) else { return false };
     let mine = state.players[seat].library.len();
-    let theirs = state.players.iter().enumerate().any(|(i, p)| i != seat && !p.eliminated && p.library.is_empty());
+    let theirs = state.players.iter().enumerate().any(|(i, p)| !state.same_team(i, seat) && !p.eliminated && p.library.is_empty());
     let draws = own_draws(eff) as usize;
     let mut decks_self = !refills_library(eff, true) && draws > mine && !wins_on_empty_draw(state, seat);
     // A self-mill that leaves the library empty loses at the next draw
@@ -4439,7 +4719,7 @@ fn fog_wasted(state: &GameState, seat: usize, a: &GameAction) -> bool {
     if !matches!(a, GameAction::CastSpell { .. }) || !eff.any_nested(&|e| matches!(e, Effect::PreventAllCombatDamageThisTurn)) {
         return false;
     }
-    if state.active_player_idx == seat {
+    if state.on_active_team(seat) {
         return false;
     }
     let blocks = state.block_map_snapshot();
@@ -4499,6 +4779,15 @@ pub(super) fn settle_search_action(state: &GameState, seat: usize, action: &Game
 /// cast that does nothing, and a combat buy that changes nothing
 /// (`RF_GANG`). Each mirrors its builder's rule, flags included.
 fn candidate_filter_rejects(state: &GameState, seat: usize, a: &GameAction, w: &EvalWeights) -> bool {
+    if w.rating_fixes & RF_LIST_FIXES != 0 && list_fix_rejects(state, seat, a, w.rating_fixes) {
+        return true;
+    }
+    if (w.rating_fixes & RF_HELD_BODY != 0 && answers_a_held_body(state, seat, a))
+        || (w.fixes(play_fixes::PUMP_HOLD) && play_fixes::boost_misses_its_moment(state, seat, a, w))
+        || (w.fixes(play_fixes::FLASH) && play_fixes::flash_creature_too_early(state, seat, a))
+    {
+        return true;
+    }
     match a {
         GameAction::CastSpell { card_id, target, mode, x_value, .. } => {
             let Some(c) = state.players[seat].hand.iter().find(|c| c.id == *card_id) else { return false };
@@ -4544,6 +4833,222 @@ fn candidate_filter_rejects(state: &GameState, seat: usize, a: &GameAction, w: &
         }
         _ => false,
     }
+}
+
+/// [`RF_LIST_FIXES`]: moves the search's menu lists and the scored bot never
+/// proposes.
+fn list_fix_rejects(state: &GameState, seat: usize, a: &GameAction, fixes: u64) -> bool {
+    if fixes & RF_LOYALTY_COPIES != 0
+        && let GameAction::ActivateLoyaltyAbility { card_id, ability_index, x_value: Some(_), .. } = a
+        && let Some(c) = state.battlefield_find(*card_id)
+    {
+        return crate::game::effective_loyalty_abilities(state, c).get(*ability_index).is_some_and(|l| !l.x_cost);
+    }
+    (fixes & RF_GIFTS != 0 && gives_to_an_opponent(state, seat, a))
+        || (fixes & RF_BUFF_SEASON != 0 && fight_buff_out_of_season(state, seat, a))
+        || (fixes & RF_FLASH_WAIT != 0 && flash_body_can_wait(state, seat, a))
+}
+
+/// [`RF_GIFTS`]: a beneficial Aura cast on, or a friendly effect aimed at, an
+/// opposing creature, whatever the step.
+fn gives_to_an_opponent(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    if let GameAction::CastSpell { card_id, target: Some(Target::Permanent(t)), .. } = a
+        && state.players[seat].hand.iter().find(|c| c.id == *card_id).is_some_and(|c| is_beneficial_aura(&c.definition))
+        && state.battlefield_find(*t).is_some_and(|c| !state.same_team(c.controller, seat))
+    {
+        return true;
+    }
+    polarity_misaimed(state, seat, a, true)
+}
+
+/// [`RF_HELD_BODY`]: `a` aims a hostile effect at an opposing creature an Aura
+/// already keeps tapped. A tap or a hostile Aura there does nothing while the
+/// Aura stays. A kill counts too when the Aura also took the abilities and
+/// another opposing creature is free to be the target.
+fn answers_a_held_body(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    use crate::card::StaticEffect;
+    let Some((def, view, spell, Some(Target::Permanent(t)))) = aimed_effect(state, seat, a) else { return false };
+    let Some(body) = state.battlefield_find(*t) else { return false };
+    if !body.tapped || state.same_team(body.controller, seat) || !state.computed_is_creature(body) {
+        return false;
+    }
+    let holder = |id: CardId| {
+        state.battlefield.iter().find(|c| {
+            c.attached_to == Some(id)
+                && state
+                    .live_statics(c)
+                    .iter()
+                    .any(|s| matches!(s.effect, StaticEffect::PreventUntapGlobal { condition: None, .. }))
+        })
+    };
+    let Some(aura) = holder(*t) else { return false };
+    if spell && is_hostile_aura(def) {
+        return true;
+    }
+    if !hostile_to_target(view) {
+        return false;
+    }
+    let kills = view.any_nested(&|e| {
+        !matches!(e, Effect::Seq(_) | Effect::Tap { .. } | Effect::AddCounter { .. }) && hostile_to_target(e)
+    });
+    let blanked = aura.definition.equipped_bonus.as_ref().is_some_and(|b| b.remove_abilities);
+    let other = || {
+        state.battlefield.iter().any(|c| {
+            c.controller == body.controller && c.id != *t && state.computed_is_creature(c) && holder(c.id).is_none()
+        })
+    };
+    !kills || (blanked && other())
+}
+
+/// The card, the effect it resolves (its mode's), whether it is a spell cast
+/// from hand, and the first target of a cast or an activated ability.
+fn aimed_effect<'a>(
+    state: &'a GameState,
+    seat: usize,
+    a: &'a GameAction,
+) -> Option<(&'a CardDefinition, &'a Effect, bool, Option<&'a Target>)> {
+    match a {
+        GameAction::CastSpell { card_id, target, mode, .. } => {
+            let def = &state.players[seat].hand.iter().find(|c| c.id == *card_id)?.definition;
+            Some((def, cast_mode_view(def, *mode).unwrap_or(&def.effect), true, target.as_ref()))
+        }
+        GameAction::ActivateAbility { card_id, ability_index, target, .. } => {
+            let def = &state.find_card_anywhere(*card_id)?.definition;
+            Some((def, &def.activated_abilities.get(*ability_index)?.effect, false, target.as_ref()))
+        }
+        _ => None,
+    }
+}
+
+/// [`RF_LATE_GIFT`]: [`gives_to_an_opponent`] once combat damage is dealt,
+/// where [`RF_POLARITY`] stops looking.
+fn gives_after_damage(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    state.step >= TurnStep::CombatDamage && gives_to_an_opponent(state, seat, a)
+}
+
+/// [`RF_FLASH_WAIT`]: a flash creature cast on `seat`'s own empty-stack main
+/// phase. One with an enters trigger may come down before combat (Divining
+/// Duelist taps a blocker).
+fn flash_body_can_wait(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    use crate::card::{CardType, Keyword};
+    let GameAction::CastSpell { card_id, .. } = a else { return false };
+    if !state.on_active_team(seat)
+        || !state.stack.is_empty()
+        || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
+    {
+        return false;
+    }
+    let Some(c) = state.players[seat].hand.iter().find(|c| c.id == *card_id) else { return false };
+    let d = &c.definition;
+    d.card_types.contains(&CardType::Creature)
+        && d.keywords.has_kw(&Keyword::Flash)
+        && (state.step == TurnStep::PostCombatMain
+            || !d.triggered_abilities.iter().any(|t| t.event.kind == crate::effect::EventKind::EntersBattlefield))
+}
+
+/// What a buff that ends this turn does beside its power and toughness.
+#[derive(Default)]
+struct FightBuff {
+    /// It also leaves something behind (a +1/+1 counter).
+    lasting: bool,
+    /// It untaps its target.
+    untaps: bool,
+}
+
+/// `e` as a [`FightBuff`]: every clause a +P/+T with neither side negative,
+/// or a keyword that only matters while damage is dealt, until end of turn
+/// (or combat), an untap or a +1/+1 counter, with at least one of the first
+/// two. A keyword that decides who can block (flying, menace, haste, ...)
+/// or any other clause is not one.
+fn fight_buff(e: &Effect) -> Option<FightBuff> {
+    use crate::card::{CounterType, Keyword as K};
+    use crate::effect::{Duration as D, Selector, Value};
+    fn walk(e: &Effect, out: &mut FightBuff, buffs: &mut bool) -> bool {
+        let this_turn = |d: &D| matches!(d, D::EndOfTurn | D::EndOfCombat);
+        let fights = |k: &K| {
+            matches!(
+                k,
+                K::FirstStrike | K::DoubleStrike | K::Reach | K::Deathtouch | K::Lifelink | K::Trample | K::Indestructible
+            )
+        };
+        match e {
+            Effect::PumpPT { what, power, toughness, duration } => {
+                *buffs = true;
+                let own = matches!(what, Selector::This);
+                let up = |v: &Value| own || matches!(v, Value::Const(n) if *n >= 0);
+                this_turn(duration) && up(power) && up(toughness)
+            }
+            Effect::GrantKeyword { keyword, duration, .. } => {
+                *buffs = true;
+                this_turn(duration) && fights(keyword)
+            }
+            Effect::GrantKeywords { keywords, duration, .. } => {
+                *buffs = true;
+                this_turn(duration) && keywords.iter().all(fights)
+            }
+            Effect::Untap { .. } => {
+                out.untaps = true;
+                true
+            }
+            Effect::AddCounter { kind: CounterType::PlusOnePlusOne, .. } => {
+                out.lasting = true;
+                true
+            }
+            Effect::Seq(v) => v.iter().all(|x| walk(x, out, buffs)),
+            _ => false,
+        }
+    }
+    let (mut out, mut buffs) = (FightBuff::default(), false);
+    (walk(e, &mut out, &mut buffs) && buffs).then_some(out)
+}
+
+/// [`RF_BUFF_SEASON`]: a [`fight_buff`] that could be cast or bought in the
+/// fight itself, on `seat`'s own turn with an empty stack: before combat (it
+/// warns the blockers; the combat pickers use it once blocks are in), or
+/// after it, when it does nothing. An untap that frees a tapped creature of
+/// ours, a counter after combat and a cost that is more than mana are left
+/// to the search.
+fn fight_buff_out_of_season(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    use crate::card::{CardType, Keyword};
+    if !state.on_active_team(seat) || !state.stack.is_empty() || state.players.len() != 2 {
+        return false;
+    }
+    let before = state.step == TurnStep::PreCombatMain;
+    let after = matches!(state.step, TurnStep::EndCombat | TurnStep::PostCombatMain | TurnStep::End);
+    if !before && !after {
+        return false;
+    }
+    let (buff, target) = match a {
+        GameAction::CastSpell { card_id, mode, target, .. } => {
+            let Some(c) = state.players[seat].hand.iter().find(|c| c.id == *card_id) else { return false };
+            let d = &c.definition;
+            if !d.card_types.contains(&CardType::Instant) && !d.keywords.has_kw(&Keyword::Flash) {
+                return false;
+            }
+            (fight_buff(cast_mode_view(d, *mode).unwrap_or(&d.effect)), target)
+        }
+        GameAction::ActivateAbility { card_id, ability_index, target, .. } => {
+            let Some(ab) =
+                state.battlefield_find(*card_id).and_then(|c| c.definition.activated_abilities.get(*ability_index))
+            else {
+                return false;
+            };
+            if ab.sorcery_speed || ab.sac_cost || ab.discard_cost.is_some() || ab.life_cost > 0 {
+                return false;
+            }
+            (fight_buff(&ab.effect), target)
+        }
+        _ => return false,
+    };
+    let Some(buff) = buff else { return false };
+    let frees = buff.untaps
+        && match target {
+            Some(Target::Permanent(t)) => {
+                state.battlefield_find(*t).is_some_and(|c| c.tapped && state.same_team(c.controller, seat))
+            }
+            _ => true,
+        };
+    !frees && !(after && buff.lasting)
 }
 
 /// CR 117.3c — activating an ability hands priority back to its activator, so
@@ -4609,11 +5114,21 @@ impl HeuristicBot {
                 if matches!(pending.decision, crate::decision::Decision::OptionalTrigger { .. })
                     && answer == crate::decision::DecisionAnswer::Bool(true)
                 {
-                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP || state.stack.len() >= OPTIONAL_LOOP_STACK {
+                    // A free pay that denies an opponent's mint is no loop
+                    // to stop: the cap declined Charismatic Conqueror's taps.
+                    if (self.optional_yes_this_step >= OPTIONAL_LOOP_CAP
+                        || state.stack.len() >= OPTIONAL_LOOP_STACK
+                        || super::may_gate::may_body_passes_board_gate(state, seat))
+                        && !super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
+                    {
                         answer = crate::decision::DecisionAnswer::Bool(false);
                     } else {
                         self.optional_yes_this_step += 1;
                     }
+                } else if answer == crate::decision::DecisionAnswer::Bool(false)
+                    && super::may_gate::free_pay_denies_a_crowded_mint(state, seat)
+                {
+                    answer = crate::decision::DecisionAnswer::Bool(true);
                 }
                 // An "up to N" upside is the same stop (CR 733.2): a token copy
                 // of a nonlegendary Esper Terra takes up to three lore counters
@@ -4639,26 +5154,38 @@ impl HeuristicBot {
             return None;
         }
 
-        let is_active = state.active_player_idx == seat;
+        let is_active = state.on_active_team(seat);
 
         if self.weights.rating_fixes & RF_NO_DECKING == 0
             && let Some(a) = pick_deckout_refill(state, seat)
         {
             return Some(BotStep::plain(a));
         }
+        if let Some(a) = pick_break_win_lock(state, seat, &self.weights) {
+            return Some(BotStep::plain(a));
+        }
+        if let Some(a) = pick_break_table_burn(state, seat, &self.weights) {
+            return Some(BotStep::plain(a));
+        }
+
+        // CR 509.1 — nobody acts before blocks are declared, so the attacked
+        // seat's removal is for the declare attackers step.
+        if state.step == TurnStep::DeclareAttackers
+            && !is_active
+            && state.stack.is_empty()
+            && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
+        {
+            return Some(BotStep::plain(a));
+        }
 
         match state.step {
             TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
-                if !self.blocks_declared && !state.attacking().is_empty() {
-                    // Kill the biggest attacker BEFORE committing blocks —
-                    // removal cast here shrinks the combat the blocks then
-                    // answer. Validated actions only, so a resolved kill
-                    // falls through to the block declaration next tick.
-                    if !is_active
-                        && let Some(a) = pick_defensive_removal_any(state, seat, &self.weights)
-                    {
-                        return Some(BotStep::plain(a));
-                    }
+                // At three or more seats the engine says whose turn it is. Once
+                // a step: a refused declaration is followed by a pass.
+                let due = !self.blocks_declared
+                    && !state.attacking().is_empty()
+                    && (state.players.len() == 2 || state.block_declaration_due(seat));
+                if due {
                     self.blocks_declared = true;
                     // On our own turn we're choosing the *defender's* blocks
                     // (Master Warcraft, Invasion Plans), so submit only what
@@ -4671,6 +5198,14 @@ impl HeuristicBot {
                     };
                     if !is_active && self.weights.rating_fixes & RF_COMBAT != 0 {
                         drop_idle_chumps(state, seat, &mut blocks);
+                    }
+                    // CR 509.1c — what each defender owes binds the seat choosing
+                    // for them too: a "must be blocked if able" attacker (Fear of
+                    // Being Hunted) left alone sank the whole declaration.
+                    if is_active && !state.players[seat].commanders.is_empty() {
+                        for q in (0..state.players.len()).filter(|&q| q != seat && state.players[q].is_alive()) {
+                            repair_block_candidate(state, q, &mut blocks);
+                        }
                     }
                     // CR 509.1b — the count rule once more on the plan as
                     // submitted: a lone blocker on an attacker given menace
@@ -4689,6 +5224,8 @@ impl HeuristicBot {
                         }
                         drop_partial_all_blocks(state, seat, &mut blocks);
                         drop_lone_cant_block_alone(state, &mut blocks);
+                        drop_board_bound_blocks(state, &mut blocks);
+                        blocks = super::declaration_repair::repair_blocks(state, seat, blocks);
                     }
                     Some(BotStep::plain(GameAction::DeclareBlockers(blocks)))
                 } else if state.blockers_declared() && state.stack.is_empty() {
@@ -4755,29 +5292,10 @@ impl HeuristicBot {
             TurnStep::DeclareAttackers if is_active && state.attack_declarer() == seat => {
                 if !self.attackers_declared {
                     self.attackers_declared = true;
-                    // CR 104.4b — an optional attack loop the bot isn't
-                    // winning (Godo + Helm of the Host: every fresh token's
-                    // first attack banks another combat) ends with the bot:
-                    // past the cap it declares only the forced attackers.
-                    if !state.players[seat].commanders.is_empty()
-                        && state.combat_phases_this_turn > MAX_VOLUNTARY_COMBATS_PER_TURN
-                    {
-                        let forced = super::pod_attack::fit_attacker_caps(state, seat, forced_attacks(state));
-                        let forced = super::pod_attack::settle_declaration(state, seat, forced);
-                        return Some(BotStep::plain(GameAction::DeclareAttackers(forced)));
-                    }
-                    let attacks = board_bound_attacks(state, pick_attacks_scored(state, seat, &self.weights));
-                    let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
-                    let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
-                    let attacks = add_free_attackers(state, seat, attacks, &self.weights);
-                    let attacks = add_pressure_trades(state, seat, attacks, &self.weights);
-                    let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
-                    let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
-                    let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
-                    let attacks = if self.weights.rating_fixes & RF_NO_DECKING == 0 && !state.players[seat].commanders.is_empty() {
-                        super::pod_attack::drop_decking_attacks(state, seat, attacks)
+                    let attacks = if state.turn_is_shared() {
+                        super::team_attack::pick(state, |solo, q| self.choose_attacks(solo, q))
                     } else {
-                        attacks
+                        self.choose_attacks(state, seat)
                     };
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
                 } else if self.weights.rating_fixes & RF_ABILITY != 0
@@ -4875,6 +5393,14 @@ impl HeuristicBot {
                 {
                     return Some(BotStep::plain(a));
                 }
+                // Pods: a swing lethal through every chump goes to combat
+                // before the casts and sinks (`server/lethal_swing.rs`).
+                if super::lethal_swing::lethal_swing_first(state, seat) {
+                    return Some(BotStep::plain(GameAction::PassPriority));
+                }
+                if let Some(a) = super::lethal_swing::pick_pump_swing(state, seat, &self.weights) {
+                    return Some(BotStep::plain(a));
+                }
                 let action = main_phase_action_with(state, seat, self.scored, &self.weights);
                 // CR 702.143a — nothing better to do: foretell with the idle mana.
                 if matches!(action.action, GameAction::PassPriority)
@@ -4894,6 +5420,7 @@ impl HeuristicBot {
                         .or_else(|| super::counter_sink::pick_monstrosity(state, seat))
                         .or_else(|| super::modal_wipe::pick_modal_wipe(state, seat))
                         .or_else(|| super::channel::pick_channel(state, seat, &self.weights))
+                        .or_else(|| super::channel::pick_transmute(state, seat))
                         .or_else(|| super::goad_attach::pick_goad_attach(state, seat))
                         .or_else(|| super::graveyard_hate::pick_sorcery_graveyard_hate(state, seat))
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
@@ -5021,15 +5548,27 @@ pub(crate) fn decide_pending_policy(
     // resolve: an attack sim's gain pick probed every candidate and held a
     // 6-seat strict sweep block past 20 minutes (seed 2943032).
     if !eval_modes {
+        if let Some(no) = super::loop_hazard::declined_in_probe(decision) {
+            return no;
+        }
         return super::loop_hazard::in_lookahead(decide);
     }
     let answer = decide();
     // CR 104.4b — an optional target that starts a mandatory loop stays empty.
     if let crate::decision::Decision::ChooseTarget { optional: true, .. } = decision
         && matches!(answer, crate::decision::DecisionAnswer::Target(_))
-        && super::loop_hazard::answer_starts_loop(state, seat, &answer, w)
+        && super::loop_hazard::answer_starts_loop(state, seat, &answer, crate::decision::DecisionAnswer::DeclineTarget, w)
     {
         return crate::decision::DecisionAnswer::DeclineTarget;
+    }
+    // ... and so does a "you may" whose yes starts one: Replication Technique
+    // demonstrated on Naru Meha under Twinning Staff (8 seats 32232 game 938).
+    let no = crate::decision::DecisionAnswer::Bool(false);
+    if let crate::decision::Decision::OptionalTrigger { .. } = decision
+        && matches!(answer, crate::decision::DecisionAnswer::Bool(true))
+        && super::loop_hazard::answer_starts_loop(state, seat, &answer, no.clone(), w)
+    {
+        return no;
     }
     answer
 }
@@ -5056,11 +5595,37 @@ fn decide_pending_policy_inner(
         }
         return decide_pending_policy_inner(state, seat, w, &d, eval_modes);
     }
+    // CR 707.2 — a blink of a doubler under Preston, the Vanisher copies it.
+    // CR 603.10a — a removed permanent's leave mints (The Ooze) land too.
+    // So does a counter put on a power-counting leave minter (Nadier).
+    if let crate::decision::Decision::ChooseTarget { legal, optional: true, .. } = decision
+        && state.commander_game()
+        && super::copy_pick::blink_all_runaway(state, legal)
+    {
+        return crate::decision::DecisionAnswer::DeclineTarget;
+    }
+    if let crate::decision::Decision::ChooseTarget { legal, .. } = decision
+        && let Some(safe) = super::copy_pick::blink_safe_targets(state, legal)
+            .or_else(|| super::copy_pick::removal_safe_targets(state, legal))
+            .or_else(|| super::copy_pick::counter_safe_targets(state, legal))
+    {
+        let mut d = decision.clone();
+        if let crate::decision::Decision::ChooseTarget { legal, .. } = &mut d {
+            *legal = safe;
+        }
+        return decide_pending_policy_inner(state, seat, w, &d, eval_modes);
+    }
     match decision {
         // CR 903.9a — the owner's "may": a commander on an Adventure stays in
         // exile, where its creature half is cast with no tax (CR 716.4).
         crate::decision::Decision::CommanderRedirect { commander, would_be: crate::card::Zone::Exile }
             if state.exile.iter().any(|c| c.id == *commander && c.on_adventure) =>
+        {
+            crate::decision::DecisionAnswer::Bool(false)
+        }
+        // ... as does one that comes back by itself (undying, an Ojer, a flicker).
+        crate::decision::Decision::CommanderRedirect { commander, would_be }
+            if state.commander_comes_back(*commander, *would_be) =>
         {
             crate::decision::DecisionAnswer::Bool(false)
         }
@@ -5090,6 +5655,9 @@ fn decide_pending_policy_inner(
                 }
                 None => candidates.clone(),
             };
+            if landfall_search_holds(state, seat) {
+                return crate::decision::DecisionAnswer::Search(None);
+            }
             decide_library_search(state, seat, &pickable, w)
         }
         // Unlike AutoDecider (which declines *every* "you may"
@@ -5160,7 +5728,16 @@ fn decide_pending_policy_inner(
                 }
                 None => candidates,
             };
+            let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates)
+                .or_else(|| super::copy_pick::trim_runaway_copy_pile(state, *source, candidates))
+                .or_else(|| super::copy_pick::trim_runaway_blink_pile(state, seat, *source, candidates, *min));
+            let candidates = trimmed.as_deref().unwrap_or(candidates);
             super::copy_pick::decide_copy_source(state, seat, w, *source, candidates, *min)
+                .or_else(|| {
+                    (w.rating_fixes & RF_RETURNS != 0 && *max == 1)
+                        .then(|| graveyard_return_pick(state, seat, candidates))
+                        .flatten()
+                })
                 .unwrap_or_else(|| decide_choose_cards(w, state, seat, *value, candidates, *min, *max))
         }
         // London mulligan bottoming (CR 103.5) and "put N cards
@@ -5188,7 +5765,14 @@ fn decide_pending_policy_inner(
             )
         }
         crate::decision::Decision::PutOnLibrary { player, count, hand } if *player == seat => {
-            let order = shed_order(w, state, seat, hand);
+            let mut order = shed_order(w, state, seat, hand);
+            if w.rating_fixes & RF_FIVE_LANDS != 0
+                && state.turn_number <= 1
+                && !state.battlefield.iter().any(|c| c.controller == seat && c.definition.is_land())
+                && hand.len() == state.players[seat].hand.len()
+            {
+                bottom_lands_past_four(state, seat, &mut order);
+            }
             crate::decision::DecisionAnswer::PutOnLibrary(
                 order.into_iter().take(*count).collect(),
             )
@@ -5233,10 +5817,55 @@ fn decide_pending_policy_inner(
         // engine's outcome-aware pick (`GameState::trigger_slot_pick`): the
         // polarity guess below blinked the biggest creature on every cast and
         // fought losing fights (2026-11-22).
+        // An optional blink of a creature whose ETB mints pass the board gate
+        // stays empty (`may_gate.rs`: five Conjurer's Closets on Avenger).
+        // Pods: nor one whose re-entry ETB kills its controller (Themberchaud).
+        crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
+            if super::may_gate::trim_self_killing_blinks(state, seat, legal).is_some() =>
+        {
+            let rest = super::may_gate::trim_self_killing_blinks(state, seat, legal).expect("guarded");
+            if rest.is_empty() {
+                return crate::decision::DecisionAnswer::DeclineTarget;
+            }
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = rest;
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
+        crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
+            if super::may_gate::trim_board_bound_blinks(state, legal).is_some() =>
+        {
+            let rest = super::may_gate::trim_board_bound_blinks(state, legal).expect("guarded");
+            if rest.is_empty() {
+                return crate::decision::DecisionAnswer::DeclineTarget;
+            }
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = rest;
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
         crate::decision::Decision::ChooseTarget { legal, optional, .. }
             if engine_trigger_answer(state, legal, *optional).is_some() =>
         {
             engine_trigger_answer(state, legal, *optional).expect("guarded")
+        }
+        // A further optional slot of a hostile multi-target ability skips our
+        // own side; one only our side fits stays empty (`damage_pick.rs`).
+        crate::decision::Decision::ChooseTarget { legal, optional: true, .. }
+            if (state.players.len() > 2 || w.rating_fixes & RF_AIM != 0)
+                && super::damage_pick::trim_own_side_of_hostile_slot(state, seat, legal).is_some() =>
+        {
+            let rest = super::damage_pick::trim_own_side_of_hostile_slot(state, seat, legal).expect("guarded");
+            if rest.is_empty() {
+                return crate::decision::DecisionAnswer::DeclineTarget;
+            }
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = rest;
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
         }
         // A trigger's further "up to N" slot (`game/trigger_slots.rs`) leads
         // with the engine's own fill and is only asked while that fill runs:
@@ -5264,9 +5893,17 @@ fn decide_pending_policy_inner(
         crate::decision::Decision::OrderTriggers { .. } if super::trigger_order::order(state, seat).is_some() => {
             super::trigger_order::order(state, seat).expect("guarded")
         }
-        // `burn_for_lethal`: a damage trigger that kills the opponent hits them.
+        // Pods: a damage trigger in a runaway chain goes face (`damage_pick.rs`).
         crate::decision::Decision::ChooseTarget { legal, .. }
-            if w.burn_for_lethal && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
+            if state.commander_game() && super::damage_pick::runaway_face(state, seat, legal).is_some() =>
+        {
+            crate::decision::DecisionAnswer::Target(super::damage_pick::runaway_face(state, seat, legal).expect("guarded"))
+        }
+        // `burn_for_lethal` (always on in pods): a damage trigger that kills
+        // an opponent hits them.
+        crate::decision::Decision::ChooseTarget { legal, .. }
+            if (w.burn_for_lethal || state.commander_game())
+                && super::damage_pick::lethal_face(state, seat, legal).is_some() =>
         {
             crate::decision::DecisionAnswer::Target(super::damage_pick::lethal_face(state, seat, legal).expect("guarded"))
         }
@@ -5291,11 +5928,27 @@ fn decide_pending_policy_inner(
             }
             decide_pending_policy_inner(state, seat, w, &d, eval_modes)
         }
+        // A hostile trigger skips an opposing permanent whose targeting fires
+        // that opponent's targeted answer (`retaliation.rs`: two Scalelord
+        // Reckoners re-aimed each other's Dragons to the board cap).
+        crate::decision::Decision::ChooseTarget { legal, .. }
+            if super::retaliation::trim_provoking(state, seat, legal).is_some() =>
+        {
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = super::retaliation::trim_provoking(state, seat, legal).expect("guarded");
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
         // `RF_POLARITY`: a friendly trigger (Rampart Hunter's +2/+2 and
         // deathtouch) picks among our own creatures, a hostile one (Yuriko's
-        // -X/-0) among the opponent's, when both sides are legal.
+        // -X/-0) among the opponent's, when both sides are legal. Always on
+        // in pods, where every seat is asked: Tenured Inkcaster's +1/+1
+        // counter and The Ozolith's counters went to an opponent's best
+        // creature (32001 game 98). Duels keep their recorded line.
         crate::decision::Decision::ChooseTarget { legal, .. }
-            if w.rating_fixes & RF_POLARITY != 0 && trigger_polarity_trim(state, seat, legal).is_some() =>
+            if (w.rating_fixes & RF_POLARITY != 0 || state.players.len() > 2)
+                && trigger_polarity_trim(state, seat, legal).is_some() =>
         {
             let mut d = decision.clone();
             if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
@@ -5309,6 +5962,11 @@ fn decide_pending_policy_inner(
             if w.rating_fixes & RF_AIM != 0 && hostile_slot_fits_only_own(state, seat, legal) =>
         {
             crate::decision::DecisionAnswer::DeclineTarget
+        }
+        // Pods: a removal trigger takes the attack lock that keeps our board
+        // home (`GameState::attack_lock_pick`: Peacekeeper).
+        crate::decision::Decision::ChooseTarget { legal, .. } if state.trigger_attack_lock_pick(seat, legal).is_some() => {
+            crate::decision::DecisionAnswer::Target(state.trigger_attack_lock_pick(seat, legal).expect("guarded"))
         }
         crate::decision::Decision::ChooseTarget { legal, optional, .. } if !legal.is_empty() => {
             // Round 53: judge the corner candidates by settled outcome at
@@ -5341,7 +5999,14 @@ fn decide_pending_policy_inner(
                     let spare = (state.effective_life(seat) - 10).max(0) as u32;
                     spare.min(*max).min(3)
                 }
-                AmountKind::LifeOfRemaining => max.saturating_sub(10).min(3),
+                AmountKind::LifeOfRemaining => {
+                    // `life - max` is what this seat already bid; the rounds
+                    // repeat while anyone pays, so a seat at 1,182 life minted
+                    // 887 Rats three at a time (pod 32096). Ten a resolution.
+                    let life = state.players[seat].life.clamp(0, i32::from(u16::MAX)) as u32;
+                    let bid = life.saturating_sub(*max);
+                    max.saturating_sub(10).min(3).min(10u32.saturating_sub(bid))
+                }
                 AmountKind::Mana => {
                     // A `MayPayX` mana prompt: the engine's `max` is the pool
                     // plus every untapped source, and a greedy `max` would tap
@@ -5375,7 +6040,8 @@ fn decide_pending_policy_inner(
         // that wastes every scry and surveil under bot play.
         // Bottom flood and unplayable spells, draw wants first.
         crate::decision::Decision::Scry { player, cards, mode } if *player == seat => {
-            decide_scry(state, seat, cards, *mode)
+            let wanted = if w.fixes(play_fixes::SURVEIL) { play_fixes::lands_wanted(state, seat) } else { 5 };
+            decide_scry_with(state, seat, cards, *mode, wanted, w.rating_fixes)
         }
         // Prismatic Strands names the color hitting the bot hardest. The ask
         // comes while it resolves, off every zone: the paused resume holds it
@@ -5597,7 +6263,6 @@ pub(super) fn forced_attacks(state: &GameState) -> Vec<Attack> {
     let active = state.active_player_idx;
     let statics = crate::game::combat::attack_static_scan(state);
     let caps = state.attack_power_caps(statics);
-    let defenders = state.attackable_players_for(active);
     let mut out = Vec::new();
     let mut if_another = Vec::new();
     // CR 508.1d — the engine's own requirement set and ability test: a
@@ -5620,17 +6285,7 @@ pub(super) fn forced_attacks(state: &GameState) -> Vec<Attack> {
         if !state.attacker_is_able(active, c, Some(&cp), &caps, statics) {
             continue;
         }
-        let open = |q: usize| {
-            let atk = Attack { attacker: c.id, target: AttackTarget::Player(q) };
-            state.attacker_target_block(active, c.id, kws, Some(q)).is_none()
-                && state.attack_target_prohibited(&atk, statics).is_none()
-        };
-        let obeys = |q: usize| state.attack_target_obeys_most(active, c.id, AttackTarget::Player(q));
-        let Some(q) = defenders.iter().copied().find(|&q| open(q) && obeys(q)).or_else(|| defenders.iter().copied().find(|&q| open(q)))
-        else {
-            continue;
-        };
-        let atk = Attack { attacker: c.id, target: AttackTarget::Player(q) };
+        let Some(atk) = super::declaration_repair::obliged_aim(state, active, c.id, statics) else { continue };
         if must { out.push(atk) } else { if_another.push(atk) }
     }
     // Ekundu Cyclops joins only an attack someone else started.
@@ -5714,6 +6369,7 @@ fn forced_blocks(state: &GameState) -> Vec<(CardId, CardId)> {
                 state.defender_for(atk.target).is_some_and(|d| state.same_team(c.controller, d))
                     && !used.contains(&c.id)
                     && state.blocker_can_block_attacker(c.id, atk.attacker)
+                    && (!all || state.lure_binds(c, atk.attacker))
             })
             .map(|c| c.id)
             .collect();
@@ -5752,13 +6408,7 @@ fn attacker_damage_value_hinted(
         None => state.computed_permanent(id),
     };
     if let Some(cp) = computed {
-        let mut base = if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByToughness) {
-            cp.toughness
-        } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
-            -cp.power
-        } else {
-            cp.power
-        };
+        let mut base = crate::game::combat::combat_damage_value(&cp);
         // CR 702.121 — Melee grows the attacker +1/+1 per opponent it attacks
         // this combat. In a duel that's a guaranteed +1 the moment it's
         // declared, so the planner should weigh it in.
@@ -5767,7 +6417,7 @@ fn attacker_damage_value_hinted(
         }
         base
     } else {
-        state.battlefield_find(id).map(|c| c.power()).unwrap_or(0)
+        state.battlefield_find(id).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0)
     }
 }
 
@@ -5782,7 +6432,7 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         let StackItem::Spell { card, caster, target, uncounterable, .. } = si else {
             return None;
         };
-        if *caster == seat || *uncounterable || state.spell_uncounterable_now(*caster, card) {
+        if state.same_team(*caster, seat) || *uncounterable || state.spell_uncounterable_now(*caster, card) {
             return None;
         }
         // Score the spell like a candidate play of the caster's: mana
@@ -5889,8 +6539,11 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
                 && counter_cast_mode(&c.definition.effect, w.modal_counters).is_some()
         })
         .collect();
-    // Cheapest answer first — hold the expensive counter for later.
-    counters.sort_by_key(|c| c.definition.cost.cmc());
+    // Cheapest answer first — hold the expensive counter for later. One a
+    // commander makes free (`alt_answer.rs`) costs nothing.
+    counters.sort_by_cached_key(|c| {
+        if super::alt_answer::alt_cast(state, seat, c).is_some_and(|a| a.price == 0) { 0 } else { c.definition.cost.cmc() }
+    });
     // The same affordability pre-filter the main hand sweep runs, for the
     // same reason and now with a number: this path had none, so a counter the
     // board cannot pay for was probed in full — a `GameState` clone, a
@@ -5902,9 +6555,17 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
     // the cheap test already answers.
     let sweep = SweepMana::new(state, seat);
     for c in counters {
-        if !can_afford_in_state_with(state, seat, c, w, &sweep)
-            || !super::pact_guard::pact_payable(state, seat, &c.definition)
+        let affordable = can_afford_in_state_with(state, seat, c, w, &sweep);
+        if let Some(alt) = super::alt_answer::alt_cast(state, seat, c)
+            && (alt.price == 0 || !affordable)
+            && threat >= (bar + alt.price) * w.unit
         {
+            let action = alt.action(c.id, Some(crate::game::Target::Permanent(spell_id)), vec![]);
+            if let Some(next) = state.accept(action.clone()) {
+                return Some(Picked::Probed(action, Box::new(next)));
+            }
+        }
+        if !affordable || !super::pact_guard::pact_payable(state, seat, &c.definition) {
             continue;
         }
         let action = match &c.definition.effect {
@@ -5982,9 +6643,10 @@ fn pick_sweeper_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
     }
     let sweep = SweepMana::new(state, seat);
     for c in shields {
-        if !can_afford_in_state_with(state, seat, c, w, &sweep)
-            || !super::pact_guard::pact_payable(state, seat, &c.definition)
-        {
+        let alt = super::alt_answer::alt_cast(state, seat, c);
+        let affordable = can_afford_in_state_with(state, seat, c, w, &sweep)
+            && super::pact_guard::pact_payable(state, seat, &c.definition);
+        if !affordable && alt.is_none() {
             continue;
         }
         // Every slot on our own side (the slot walker stops after slot 0).
@@ -5995,8 +6657,20 @@ fn pick_sweeper_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
                     None => continue,
                 }
             }
-            eff => state.auto_targets_for_effect_all_slots_x(eff, seat, None, false, Some(c.id), None),
+            eff if eff.requires_target() => {
+                state.auto_targets_for_effect_all_slots_x(eff, seat, None, false, Some(c.id), None)
+            }
+            _ => (None, vec![]),
         };
+        if let Some(alt) = alt.filter(|a| a.price == 0 || !affordable) {
+            let action = alt.action(c.id, target.clone(), additional_targets.clone());
+            if let Some(next) = state.accept(action.clone()) {
+                return Some(Picked::Probed(action, Box::new(next)));
+            }
+        }
+        if !affordable {
+            continue;
+        }
         let action = GameAction::CastSpell {
             card_id: c.id,
             target,
@@ -6038,7 +6712,8 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
         .iter()
         .filter(|c| {
             c.definition.card_types.contains(&crate::card::CardType::Instant)
-                && effect_retargets_spell(&c.definition.effect)
+                && (effect_retargets_spell(&c.definition.effect)
+                    || super::spell_response::spree_answer(state, c, spell_id, effect_retargets_spell).is_some())
         })
         .collect();
     if deflectors.is_empty() {
@@ -6048,6 +6723,9 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
     for c in deflectors {
         let target = Some(Target::Permanent(spell_id));
         let mut tries = Vec::with_capacity(2);
+        let spree = super::spell_response::spree_answer(state, c, spell_id, effect_retargets_spell);
+        let is_spree = spree.is_some();
+        tries.extend(spree);
         if c.definition.alternative_cost.is_some() {
             tries.push(GameAction::CastSpellAlternative {
                 card_id: c.id,
@@ -6058,7 +6736,7 @@ fn pick_retarget_shield(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
                 x_value: None,
             });
         }
-        if can_afford_in_state_with(state, seat, c, w, &sweep) {
+        if !is_spree && can_afford_in_state_with(state, seat, c, w, &sweep) {
             tries.push(GameAction::CastSpell {
                 card_id: c.id,
                 target,
@@ -6109,7 +6787,8 @@ fn effect_shields_permanents(eff: &Effect) -> bool {
     match eff {
         Effect::PhaseOut { .. }
         | Effect::ExileReturnNextEndStep { .. }
-        | Effect::ExileReturnToOwnerNextEndStep { .. } => true,
+        | Effect::ExileReturnToOwnerNextEndStep { .. }
+        | Effect::ExileReturnAtOwnersNextEndStep { .. } => true,
         Effect::GrantKeyword { keyword: crate::card::Keyword::Indestructible, .. } => true,
         Effect::ApplyToTargets { effect, .. } => effect_shields_permanents(effect),
         Effect::Seq(v) => v.iter().any(effect_shields_permanents),
@@ -6130,7 +6809,7 @@ fn pick_ability_counter_response(
     // Topmost opponent ability on the stack — counter the most recent one,
     // named by its own id (CR 115.1; an unstamped fixture by its source).
     let source = state.stack.iter().rev().find_map(|si| match si {
-        StackItem::Trigger { source, controller, ability_id, .. } if *controller != seat => {
+        StackItem::Trigger { source, controller, ability_id, .. } if !state.same_team(*controller, seat) => {
             Some(if *ability_id != 0 { crate::card::CardId(*ability_id) } else { *source })
         }
         _ => None,
@@ -6201,13 +6880,13 @@ fn pick_buff_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
         let StackItem::Spell { card, caster, target, .. } = si else {
             return None;
         };
-        if *caster == seat {
+        if state.same_team(*caster, seat) {
             return None;
         }
         let Some(Target::Permanent(id)) = target else {
             return None;
         };
-        let theirs = state.battlefield_find(*id).is_some_and(|c| c.controller != seat);
+        let theirs = state.battlefield_find(*id).is_some_and(|c| !state.same_team(c.controller, seat));
         if !theirs {
             return None;
         }
@@ -6323,7 +7002,176 @@ fn removal_answers(state: &GameState, leaf: &Effect, target: CardId) -> bool {
     }
 }
 
-fn pick_defensive_removal(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+/// A first-leaf targeted exile (Swords to Plowshares): answers any target.
+fn targeted_exile_leaf(e: &Effect) -> bool {
+    use crate::effect::Selector;
+    match e {
+        Effect::Exile { what } => matches!(what, Selector::Target(_) | Selector::TargetFiltered { .. }),
+        Effect::Seq(v) => v.first().is_some_and(targeted_exile_leaf),
+        _ => false,
+    }
+}
+
+/// CR 104.3d — an opponent at 0 or less life is still in the game only
+/// because of `seat`'s own "your opponents can't lose" permanent (Abyssal
+/// Persecutor) or that opponent's own "you can't lose" one (Platinum Angel,
+/// or Absorbing Man copying it): kill it with a removal spell in hand. The
+/// ordinary removal walk aims at the best opposing creature, so the opponent
+/// never lost — a 6-seat pod ran 25 turns with one seat at -56,058 life
+/// (32010 game 1911). Not while `seat` is at 0 or less itself (another
+/// seat's lock may be what keeps it in the game: the all-seats-dead stall of
+/// pod seed 31834 stays legal). Another seat's Persecutor keeping a losing
+/// opponent in is a lock too (three Persecutors on two seats held -524 and
+/// -186 to an action cap: 4 seats 32183 game 301); a seat a loss waits on
+/// (empty-library draw, ten poison) keeps the lock that shields it.
+fn pick_break_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    use crate::effect::StaticEffect;
+    let doomed = |p: &crate::player::Player| p.life <= 0 || p.pending_deck_loss || p.poison_counters >= 10;
+    let losing: smallvec::SmallVec<[usize; 4]> = state
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| *i != seat && p.is_alive() && doomed(p) && !state.same_team(*i, seat))
+        .map(|(i, _)| i)
+        .collect();
+    if losing.is_empty() || doomed(&state.players[seat]) {
+        return None;
+    }
+    let kw = crate::card::Keyword::ControllerCantLoseGame;
+    let locks: smallvec::SmallVec<[CardId; 2]> = state
+        .battlefield
+        .iter()
+        .filter(|c| {
+            let cant_win = || state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame));
+            if c.controller == seat {
+                cant_win()
+            } else {
+                (losing.contains(&c.controller)
+                    && (state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose))
+                        || state.permanent_has_keyword(c.id, &kw)))
+                    || (losing.iter().any(|&l| l != c.controller && !state.same_team(l, c.controller)) && cant_win())
+            }
+        })
+        .map(|c| c.id)
+        .collect();
+    if locks.is_empty() {
+        return None;
+    }
+    let sweep = SweepMana::new(state, seat);
+    for c in state.players[seat].hand.iter().filter(|c| can_afford_in_state_with(state, seat, c, w, &sweep)) {
+        let exiles = targeted_exile_leaf(&c.definition.effect);
+        let leaf = removal_leaf(&c.definition.effect);
+        if leaf.is_none() && !exiles {
+            continue;
+        }
+        for &lock in &locks {
+            if !exiles && !leaf.is_some_and(|leaf| removal_answers(state, leaf, lock)) {
+                continue;
+            }
+            let action = GameAction::CastSpell {
+                card_id: c.id,
+                target: Some(Target::Permanent(lock)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            };
+            if ward_gate_ok(state, seat, &action) && state.would_accept(action.clone()) {
+                return Some(action);
+            }
+        }
+    }
+    None
+}
+
+/// Damage a permanent's own upkeep trigger deals to each player the next time
+/// it fires — the Descent into Avernus shape: put N counters on it, then deal
+/// damage equal to its counters of that kind to each player. 0 for any other
+/// permanent.
+fn next_upkeep_table_damage(c: &crate::card::CardInstance) -> u32 {
+    use crate::effect::{PlayerRef, Selector, Value};
+    for t in &c.definition.triggered_abilities {
+        if !matches!(t.event.kind, crate::effect::EventKind::StepBegins(TurnStep::Upkeep)) {
+            continue;
+        }
+        let Effect::Seq(steps) = &t.effect else { continue };
+        let mut added = None;
+        for e in steps {
+            match e {
+                Effect::AddCounter { what: Selector::This, kind, amount: Value::Const(n) } => {
+                    added = Some((*kind, *n));
+                }
+                Effect::DealDamage {
+                    to: Selector::Player(PlayerRef::EachPlayer),
+                    amount: Value::CountersOn { what, kind },
+                } if matches!(**what, Selector::This) => {
+                    let more = added.filter(|(k, _)| k == kind).map_or(0, |(_, n)| n.max(0) as u32);
+                    return c.counter_count(*kind) + more;
+                }
+                _ => {}
+            }
+        }
+    }
+    0
+}
+
+/// CR 104.4a — a symmetric upkeep burn (Descent into Avernus) will deal
+/// `seat` lethal damage at its controller's next upkeep: destroy it with a
+/// removal spell in hand, even when it is `seat`'s own (the polarity screens
+/// refuse a hostile spell at an own permanent). Its controller's own upkeep
+/// killing it and the last opponents together was the commonest undecided
+/// pod game (CR 104.4a draws; seed 31860, 8 seats, games 55 and 178).
+/// CR 104.4a — an opponent's Divine Intervention with its last counter left:
+/// the next upkeep draws the game. An answer keeps the table playing (three
+/// 32060-32064 pods drew to one with a seat at 125 life).
+fn draws_at_next_upkeep(c: &crate::card::CardInstance) -> bool {
+    c.definition.enters_with_counters.as_ref().is_some_and(|(k, _)| c.counter_count(*k) <= 1)
+        && c.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&|e| matches!(e, Effect::GameIsADraw)))
+}
+
+fn pick_break_table_burn(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    // The hand first: it is short, and the screen runs inside every rollout.
+    if !state.players[seat].hand.iter().any(|c| removal_leaf(&c.definition.effect).is_some()) {
+        return None;
+    }
+    let life = state.players[seat].life;
+    // A fresh Descent (no counters yet) deals 2: skip the counterless
+    // permanents unless that kills.
+    let burns: smallvec::SmallVec<[CardId; 2]> = state
+        .battlefield
+        .iter()
+        .filter(|c| (life <= 2 || !c.counters.is_empty()) && !c.definition.triggered_abilities.is_empty())
+        .filter(|c| {
+            let x = next_upkeep_table_damage(c);
+            (x > 0 && x as i32 >= life) || (!state.same_team(c.controller, seat) && draws_at_next_upkeep(c))
+        })
+        .map(|c| c.id)
+        .collect();
+    if burns.is_empty() {
+        return None;
+    }
+    let sweep = SweepMana::new(state, seat);
+    for c in state.players[seat].hand.iter().filter(|c| can_afford_in_state_with(state, seat, c, w, &sweep)) {
+        let Some(leaf) = removal_leaf(&c.definition.effect) else { continue };
+        for &burn in &burns {
+            if !removal_answers(state, leaf, burn) {
+                continue;
+            }
+            let action = GameAction::CastSpell {
+                card_id: c.id,
+                target: Some(Target::Permanent(burn)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            };
+            if ward_gate_ok(state, seat, &action) && state.would_accept(action.clone()) {
+                return Some(action);
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn pick_defensive_removal(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     use crate::card::CardType;
     let mut attackers: Vec<CardId> = state
         .attacking()
@@ -6336,33 +7184,40 @@ fn pick_defensive_removal(state: &GameState, seat: usize, w: &EvalWeights) -> Op
     }
     attackers.sort_by_cached_key(|id| std::cmp::Reverse(permanent_value(state, *id, w)));
     let sweep = SweepMana::new(state, seat);
-    for c in state.players[seat]
+    let pod = state.commander_game();
+    for (c, alt) in state.players[seat]
         .hand
         .iter()
         .filter(|c| c.definition.card_types.contains(&CardType::Instant))
-        .filter(|c| can_afford_in_state_with(state, seat, c, w, &sweep))
+        .map(|c| (c, super::alt_answer::alt_cast(state, seat, c).filter(|a| a.price <= 4)))
+        .filter(|(c, alt)| alt.is_some() || can_afford_in_state_with(state, seat, c, w, &sweep))
     {
-        let Some(leaf) = removal_leaf(&c.definition.effect) else { continue };
+        // An exile (Swords to Plowshares) answers any of them; pods only.
+        let exiles = pod && targeted_exile_leaf(&c.definition.effect);
+        let leaf = removal_leaf(&c.definition.effect);
+        if !exiles && leaf.is_none() {
+            continue;
+        }
         for &atk in &attackers {
             // Worth a card: skip chaff attackers.
             if permanent_value(state, atk, w) < 6 * w.unit {
                 continue;
             }
-            if !removal_answers(state, leaf, atk) {
+            if !exiles && !leaf.is_some_and(|l| removal_answers(state, l, atk)) {
                 continue;
             }
-            let action = GameAction::CastSpell {
+            let paid = GameAction::CastSpell {
                 card_id: c.id,
                 target: Some(Target::Permanent(atk)),
                 additional_targets: vec![],
                 mode: None,
                 x_value: None,
             };
-            if !ward_gate_ok(state, seat, &action) {
-                continue;
-            }
-            if state.would_accept(action.clone()) {
-                return Some(action);
+            let free = alt.as_ref().map(|a| a.action(c.id, Some(Target::Permanent(atk)), vec![]));
+            for action in free.into_iter().chain([paid]) {
+                if ward_gate_ok(state, seat, &action) && state.would_accept(action.clone()) {
+                    return Some(action);
+                }
             }
         }
     }
@@ -6626,8 +7481,17 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
     let makes_tokens = def.effect.any_nested(&|e| {
         matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. })
     });
+    // The mint already stacked counts, and the copy's own: Twinning Staff
+    // tokens copied Second Harvest over 424 waiting copies on a 170-permanent
+    // board (6 seats 32721 game 938).
+    let copy_overflows = || {
+        let mut ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+        ctx.source = Some(spell_id);
+        state.battlefield.len() as i64 + state.pending_stack_tokens() + state.effect_token_estimate(&def.effect, &ctx)
+            >= crate::recommend::BOARD_GATE as i64
+    };
     if makes_tokens
-        && (state.battlefield.len() >= crate::recommend::BOARD_GATE
+        && (copy_overflows()
             || super::renewal_guard::board_is_saturated(state, seat)
             || super::renewal_guard::board_is_cluttered(state, seat))
     {
@@ -6648,6 +7512,11 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
             x_value: None,
         })
         .find(|a| state.would_accept(a.clone()))
+        .or_else(|| {
+            let hand = state.players[seat].hand.iter().filter(|c| c.id != spell_id && c.definition.is_instant());
+            hand.filter_map(|c| super::spell_response::spree_answer(state, c, spell_id, super::spell_response::copies_if_a_spell))
+                .find(|a| state.would_accept(a.clone()))
+        })
         .or_else(|| super::spell_response::graveyard_copy_casts(state, seat, spell_id, effect_copies_target_spell))
         .or_else(|| super::spell_response::ability_copy_activations(state, seat, spell_id, effect_copies_target_spell))
 }
@@ -6660,7 +7529,7 @@ fn pick_copy_response(state: &GameState, seat: usize, w: &EvalWeights) -> Option
 fn pick_their_combat_cast(state: &GameState, seat: usize, scored: bool, w: &EvalWeights) -> Option<GameAction> {
     if w.rating_fixes & RF_TIMING == 0
         || state.players.len() != 2
-        || state.active_player_idx == seat
+        || state.on_active_team(seat)
         || !state.stack.is_empty()
         || state.step != TurnStep::DeclareAttackers
         || !state.attacking().iter().any(|a| state.defender_for(a.target) == Some(seat))
@@ -6702,7 +7571,7 @@ fn pick_their_combat_cast(state: &GameState, seat: usize, scored: bool, w: &Eval
 /// Sworn to Darkness card a 300-game 32-seat census never saw played. The
 /// main enumerator builds the cast (X, targets); the dry run is the gate.
 fn pick_combat_only_instant(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
-    if state.active_player_idx == seat
+    if state.on_active_team(seat)
         || !state.stack.is_empty()
         || state.step != TurnStep::DeclareAttackers
     {
@@ -6879,12 +7748,21 @@ pub(crate) fn land_covers(card: &CardDefinition, missing: crate::mana::ColorSet)
     card.is_land() && land_color_output(card).intersects(missing)
 }
 
-/// Choose which land to play this turn. Among the lands the engine would
-/// accept, prefer the one that covers the most colors the bot's hand wants
-/// but can't yet produce from the lands it already controls — basic
-/// mana-fixing so a green hand doesn't strand its spells behind a Mountain.
-/// Falls back to the first playable land when nothing improves color
-/// coverage (or no land needs fixing).
+/// Does `c`, a land in hand, enter tapped if it is dropped now? `after` is
+/// the engine's dry run of that drop. With [`RF_ENTRY_TAPPED`] the board it
+/// left answers, so "enters tapped unless ..." is judged by its condition and
+/// Amulet-style statics count; an entry still asking its controller something
+/// (pay 2 life, reveal a card) keeps the printed answer.
+fn drop_enters_tapped(after: &GameState, c: &crate::card::CardInstance, w: &EvalWeights) -> bool {
+    if w.rating_fixes & RF_ENTRY_TAPPED != 0
+        && after.pending_decision.is_none()
+        && let Some(land) = after.battlefield_find(c.id)
+    {
+        return land.tapped;
+    }
+    land_enters_tapped(&c.definition)
+}
+
 /// Does this land's own printed static say it enters tapped? (A
 /// `StaticEffect::EntersTapped` on the card itself — school lands, guild
 /// gates. Statics granted by *other* permanents aren't the land's
@@ -6945,6 +7823,107 @@ fn holds_land_for_etb_discard(state: &GameState, seat: usize) -> bool {
         })
 }
 
+/// [`RF_LAND_PLAN`]: the most mana `seat`'s hand can spend over this turn and
+/// the next if it drops `land` now (`tapped`: it enters tapped) and the best
+/// other land in hand next turn, and how much of it is spent this turn. Mana
+/// sources are the seat's lands and its free mana abilities, one mana each.
+fn two_turn_mana(state: &GameState, seat: usize, land: CardId, tapped: bool) -> (u32, u32) {
+    use crate::game::pip_match::{coloured_pips, match_pips};
+    use crate::mana::ColorSet;
+    let hand = &state.players[seat].hand;
+    let Some(drop) = hand.iter().find(|c| c.id == land).map(|c| land_color_output(&c.definition)) else { return (0, 0) };
+    let (mut now, mut all) = (Vec::new(), Vec::new());
+    for c in state.battlefield.iter().filter(|c| c.controller == seat) {
+        let out = land_color_output(&c.definition);
+        if !c.definition.is_land() && out == ColorSet::empty() {
+            continue;
+        }
+        all.push(out);
+        if !c.tapped && !(c.summoning_sick && c.definition.is_creature()) {
+            now.push(out);
+        }
+    }
+    all.push(drop);
+    if !tapped {
+        now.push(drop);
+    }
+    // The next drop, one of each kind; `None` when this is the last land.
+    let mut drops: Vec<Option<ColorSet>> = Vec::new();
+    for c in hand.iter().filter(|c| c.id != land && c.definition.is_land() && !land_enters_tapped(&c.definition)) {
+        let out = Some(land_color_output(&c.definition));
+        if !drops.contains(&out) {
+            drops.push(out);
+        }
+    }
+    if drops.is_empty() {
+        drops.push(None);
+    }
+    let spells: Vec<(u32, Vec<ColorSet>)> = hand
+        .iter()
+        .filter(|c| !c.definition.is_land() && (1..=all.len() as u32 + 1).contains(&c.definition.cost.cmc()))
+        .take(7)
+        .map(|c| {
+            let mut pips = Vec::new();
+            coloured_pips(&c.definition.cost, &mut pips);
+            (c.definition.cost.cmc(), pips)
+        })
+        .collect();
+    let sets = 1usize << spells.len();
+    let members = |set: usize| spells.iter().enumerate().filter(move |(i, _)| set & (1 << i) != 0).map(|(_, s)| s);
+    let mana: Vec<u32> = (0..sets).map(|set| members(set).map(|s| s.0).sum()).collect();
+    let pays = |set: usize, sources: &[ColorSet]| {
+        let pips: Vec<ColorSet> = members(set).flat_map(|s| s.1.iter().copied()).collect();
+        mana[set] as usize <= sources.len() && match_pips(&pips, sources, u32::MAX).is_some()
+    };
+    let mut next = vec![false; sets];
+    for d in drops {
+        let mut sources = all.clone();
+        sources.extend(d);
+        for (set, ok) in next.iter_mut().enumerate() {
+            *ok = *ok || pays(set, &sources);
+        }
+    }
+    let mut best = (0, 0);
+    for first in (0..sets).filter(|&set| pays(set, &now)) {
+        let rest = (sets - 1) & !first;
+        let mut second = rest;
+        loop {
+            if next[second] {
+                best = best.max((mana[first] + mana[second], mana[first]));
+            }
+            if second == 0 {
+                break;
+            }
+            second = (second - 1) & rest;
+        }
+    }
+    best
+}
+
+/// [`pick_land_to_play`] as an action, for the search's `land_on_pass`.
+pub(super) fn land_drop(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    pick_land_to_play(state, seat, w).map(GameAction::PlayLand)
+}
+
+/// `a` casts a permanent from `seat`'s hand that has no flash and is not an
+/// Aura: after combat, holding it hides it and buys nothing else.
+pub(super) fn casts_plain_permanent(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    use crate::card::{EnchantmentSubtype, Keyword};
+    let GameAction::CastSpell { card_id, .. } = a else { return false };
+    state.players[seat].hand.iter().find(|c| c.id == *card_id).is_some_and(|c| {
+        let d = &c.definition;
+        d.is_permanent()
+            && !d.keywords.has_kw(&Keyword::Flash)
+            && !d.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura)
+    })
+}
+
+/// Choose which land to play this turn. Among the lands the engine would
+/// accept, prefer the one that covers the most colors the bot's hand wants
+/// but can't yet produce from the lands it already controls — basic
+/// mana-fixing so a green hand doesn't strand its spells behind a Mountain.
+/// Falls back to the first playable land when nothing improves color
+/// coverage (or no land needs fixing).
 fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<CardId> {
     use crate::mana::{Color, ColorSet};
     const WUBRG: [Color; 5] =
@@ -7029,11 +8008,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         // (hybrid pips by either half), then — when some land does that —
         // entering untapped, and when none does, entering tapped (the
         // tapland's free turn). Hand order used to break every tie.
-        let untapped_now = state
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-            .count();
+        let untapped_now = ready_mana(state, seat, false) as usize;
         let enables = |out: ColorSet, tapped: bool| -> bool {
             let mana = untapped_now + usize::from(!tapped);
             let colors = if tapped { have } else { have.union(out) };
@@ -7048,20 +8023,24 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
             if no_land_yet && bounces_a_land_on_entry(&c.definition) {
                 continue;
             }
-            if !state.would_accept(GameAction::PlayLand(c.id)) {
+            let Some(after) = state.accept(GameAction::PlayLand(c.id)) else {
                 continue;
-            }
+            };
             let out = land_color_output(&c.definition);
             let coverage = 2 * needed.iter().filter(|&&col| out.contains(col)).count()
                 + usize::from(converge_want && fresh_color(out));
-            let tapped = land_enters_tapped(&c.definition);
+            let tapped = drop_enters_tapped(&after, c, w);
             cands.push((c.id, coverage, enables(out, tapped), tapped));
         }
         let any_enables = cands.iter().any(|c| c.2);
+        // [`RF_LAND_PLAN`]: the mana the hand spends this turn and next goes
+        // first; what is left to the old order is a tie in that.
+        let plan = w.rating_fixes & RF_LAND_PLAN != 0 && cands.len() > 1;
         // Stable max: the first of equals (hand order) still wins a full tie.
-        let mut best: Option<(CardId, (usize, bool, bool))> = None;
+        let mut best: Option<(CardId, ((u32, u32), usize, bool, bool))> = None;
         for (id, cov, en, tapped) in cands {
-            let key = (cov, en, if any_enables { !tapped } else { tapped });
+            let mana = if plan { two_turn_mana(state, seat, id, tapped) } else { (0, 0) };
+            let key = (mana, cov, en && !plan, if any_enables && !plan { !tapped } else { tapped });
             if best.is_none_or(|(_, k)| key > k) {
                 best = Some((id, key));
             }
@@ -7109,11 +8088,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
     // not of the turn: an untapped source adds mana and a color now, a
     // tapped one adds neither until next turn. So the question is asked
     // per candidate rather than once.
-    let untapped_now = state
-        .battlefield
-        .iter()
-        .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-        .count();
+    let untapped_now = ready_mana(state, seat, false) as usize;
     let enables_a_cast = |out: ColorSet, tapped: bool| -> bool {
         let mana = untapped_now + usize::from(!tapped);
         let colors = if tapped { have } else { have.union(out) };
@@ -7129,9 +8104,9 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         if no_land_yet && bounces_a_land_on_entry(&c.definition) {
             continue;
         }
-        if !state.would_accept(GameAction::PlayLand(c.id)) {
+        let Some(after) = state.accept(GameAction::PlayLand(c.id)) else {
             continue;
-        }
+        };
         let out = land_color_output(&c.definition);
         let mut score: i32 =
             needed.iter().filter(|&&col| out.contains(col)).map(|&col| urgency(col) as i32).sum();
@@ -7146,7 +8121,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         if !needed.is_empty() || out != ColorSet::empty() {
             score += 1;
         }
-        let tapped = land_enters_tapped(&c.definition);
+        let tapped = drop_enters_tapped(&after, c, w);
         // A land that turns on a spell this turn is worth more than the
         // fixing it promises for later; a tapland that promises fixing
         // costs almost nothing on a turn with no play.
@@ -7214,7 +8189,7 @@ pub fn decide_optional_trigger(
         // opinion reads material, and a card in hand has none.
         K::MayBody
             if w.rating_fixes & RF_DISCARD != 0
-                && may_discard_overpays(state, seat, source, description, w.rating_fixes & RF_PAYOFF != 0) =>
+                && may_discard_overpays(state, seat, source, description, w) =>
         {
             (false, false)
         }
@@ -7226,6 +8201,15 @@ pub fn decide_optional_trigger(
             if optional_trigger_def(state, source)
                 .and_then(|d| optional_trigger_body(d, description))
                 .is_some_and(|b| token_offer_on_full_board(state, source, b)) =>
+        {
+            (false, false)
+        }
+        // CR 603.10a — a counter hoard moved under a per-counter leave mint
+        // (The Ozolith beside The Ooze): final, as the token decline above.
+        K::MayBody
+            if optional_trigger_def(state, source)
+                .and_then(|d| optional_trigger_body(d, description))
+                .is_some_and(|b| super::leave_mint::counter_move_outgrows_board(state, seat, source, b)) =>
         {
             (false, false)
         }
@@ -7268,6 +8252,13 @@ pub fn decide_optional_trigger(
         }
         // A card or permanent is worth more than a few life with a cushion left.
         K::GiveUpToAvoidLifeLoss { loss } => (life_after(*loss) <= 10, false),
+        // Game of Chaos: stop while the opponent is dead and we are not (both
+        // at 0 is a CR 104.4a draw); from 0 or below only a flip can help;
+        // otherwise flip while a lost flip leaves us alive.
+        K::FlipAgain { stake, against } => {
+            let (mine, theirs) = (state.effective_life(seat), state.effective_life(*against));
+            (mine <= 0 || (theirs > 0 && i64::from(mine) > i64::from(*stake)), false)
+        }
         K::PayLife { life, purpose } => {
             let ok = match purpose {
                 // Losing the permanent is the alternative, so the buffer can
@@ -7289,7 +8280,12 @@ pub fn decide_optional_trigger(
             let ok = sacrifice_fodder_available(state, seat)
                 && !(w.rating_fixes & RF_PAYOFF != 0 && edict_payoff_has_no_victim(state, seat, source, description))
                 && optional_trigger_beneficial(state, source, description);
-            (ok, true)
+            // [`RF_TOKEN_BODY`]: what it costs against what it buys.
+            let pays = || {
+                let settled = |yes| settle_answer(state, seat, w, crate::decision::DecisionAnswer::Bool(yes));
+                settled(true).zip(settled(false)).is_none_or(|(yes, no)| yes > no)
+            };
+            (ok && (w.rating_fixes & RF_TOKEN_BODY == 0 || !eval_modes || pays()), true)
         }
         K::DiscardForPayoff { count } => {
             let spare = state.players[seat].hand.len() > *count as usize + 2;
@@ -7345,6 +8341,10 @@ pub fn decide_optional_trigger(
     };
     if !take && priced && eval_modes {
         decide_optional_by_outcome(state, seat, w).unwrap_or(false)
+    } else if take && eval_modes && w.fixes(play_fixes::TOKENS) && matches!(kind, K::SacrificeForPayoff) {
+        // The yes is priced too: a 4/6 flier went for the opponent's token.
+        let after = |yes| settle_answer(state, seat, w, crate::decision::DecisionAnswer::Bool(yes));
+        !matches!((after(true), after(false)), (Some(y), Some(n)) if y < n)
     } else {
         take
     }
@@ -7584,6 +8584,18 @@ fn cast_misaimed_at_own(state: &GameState, seat: usize, action: &GameAction) -> 
         && target_polarity_misaimed(state, seat, eff, *mode, target.as_ref(), additional_targets)
 }
 
+/// `eff` moves `source`'s own counters onto its target ("move all counters
+/// from The Ozolith onto target creature") and they are more +1/+1 than
+/// -1/-1: a gift to the target.
+fn moves_good_counters(state: &GameState, source: CardId, eff: &Effect) -> bool {
+    use crate::card::CounterType;
+    use crate::effect::Selector;
+    eff.any_nested(&|e| matches!(e, Effect::MoveAllCounters { from: Selector::This, .. }))
+        && state.battlefield_find(source).is_some_and(|c| {
+            c.counter_count(CounterType::PlusOnePlusOne) > c.counter_count(CounterType::MinusOneMinusOne)
+        })
+}
+
 /// [`RF_POLARITY`]: `eff` (a mode's view) does something to its target its
 /// controller doesn't want — damage, destroy, exile, fight, tap, a stun or
 /// -1/-1 counter, a negative pump, a restricting keyword.
@@ -7619,7 +8631,7 @@ fn trigger_polarity_trim(state: &GameState, seat: usize, legal: &[Target]) -> Op
     }
     let view = pending.effect.targeting_view(pending.mode);
     let hostile = hostile_to_target(view);
-    let friendly = !hostile && view.prefers_friendly_target();
+    let friendly = !hostile && (view.prefers_friendly_target() || moves_good_counters(state, pending.source, view));
     if !hostile && !friendly {
         return None;
     }
@@ -7703,10 +8715,10 @@ fn bounces_own_for_nothing(state: &GameState, seat: usize, action: &GameAction) 
 /// (3+), so it can block on the opponent's turn — when they have a creature.
 /// Hapatra, the Desert Frost's {2}{U} untap was never used (52 chances).
 fn pick_end_step_untap(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.step != TurnStep::End || state.active_player_idx != seat || !state.stack.is_empty() {
+    if state.step != TurnStep::End || !state.on_active_team(seat) || !state.stack.is_empty() {
         return None;
     }
-    if !state.battlefield.iter().any(|c| c.controller != seat && state.computed_is_creature(c)) {
+    if !state.battlefield.iter().any(|c| !state.same_team(c.controller, seat) && state.computed_is_creature(c)) {
         return None;
     }
     let budget = mana_upper_bound(state, seat);
@@ -7746,7 +8758,7 @@ fn pick_end_step_untap(state: &GameState, seat: usize) -> Option<GameAction> {
 /// (other than `except`) its mana could pay for — what an ability spent now
 /// must leave open, or the card is stranded. 0 on the opponent's turn.
 pub(super) fn own_turn_spell_reserve(state: &GameState, seat: usize, except: Option<CardId>) -> u32 {
-    if state.active_player_idx != seat {
+    if !state.on_active_team(seat) {
         return 0;
     }
     let budget = mana_upper_bound(state, seat);
@@ -7764,7 +8776,7 @@ pub(super) fn own_turn_spell_reserve(state: &GameState, seat: usize, except: Opt
 /// Doom's {3} — taken in a main phase with nothing better to do, when the
 /// card is three or more lands from castable. Never used in 220 chances.
 fn pick_hand_ramp(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !state.stack.is_empty() || state.active_player_idx != seat {
+    if !state.stack.is_empty() || !state.on_active_team(seat) {
         return None;
     }
     let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count() as u32;
@@ -7807,7 +8819,7 @@ fn pick_hand_ramp(state: &GameState, seat: usize) -> Option<GameAction> {
 /// Emrakuls the ramp exiled stayed there (0 casts, seats on 12 lands).
 /// Narrow on purpose: our own card, mana value 7+, granted to us.
 fn pick_exiled_bomb_cast(state: &GameState, seat: usize) -> Option<GameAction> {
-    if !state.stack.is_empty() || state.active_player_idx != seat {
+    if !state.stack.is_empty() || !state.on_active_team(seat) {
         return None;
     }
     let budget = mana_upper_bound(state, seat);
@@ -7908,7 +8920,7 @@ fn team_pump_after_combat(state: &GameState, seat: usize, action: &GameAction) -
         state.step,
         TurnStep::CombatDamage | TurnStep::EndCombat | TurnStep::PostCombatMain | TurnStep::End | TurnStep::Cleanup
     );
-    let idle_defence = state.active_player_idx != seat
+    let idle_defence = !state.on_active_team(seat)
         && state.step == TurnStep::DeclareBlockers
         && state.blockers_declared()
         && !state.block_map_snapshot().into_iter().any(|(b, _)| state.battlefield_find(b).is_some_and(|c| c.controller == seat));
@@ -7934,6 +8946,14 @@ fn is_hostile_aura(def: &CardDefinition) -> bool {
 /// (52 of 58). The hand-cast guard ([`cast_misaimed_at_own`]) saw only
 /// damage / destroy / exile, and no ability at all.
 pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    polarity_misaimed(state, seat, action, false)
+}
+
+/// [`rf_polarity_misaimed`]; `any_step` ([`play_fixes::GIFT`]) refuses a gift
+/// to an opposing creature after combat too, in the later slots as in the
+/// first, and an Aura that helps what it enchants (Ferocity of the Hunt went
+/// on theirs in 13 of 60 casts).
+fn polarity_misaimed(state: &GameState, seat: usize, action: &GameAction, any_step: bool) -> bool {
     // Which effect the action resolves, and whether it is a spell cast from
     // its card (the only case a hostile Aura applies). Loyalty abilities and
     // prepared spells too: the search's menu offers them at every target,
@@ -7987,7 +9007,8 @@ pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &Game
     // A pure boon's later slots ("up to two target creatures each get
     // +1/+1 and gain flying"): the menu fills every slot, so one can land
     // on an opponent's creature while slot 0 is ours.
-    if view.prefers_friendly_target() && !hostile_to_target(view) && state.step < TurnStep::CombatDamage {
+    let before_damage = any_step || state.step < TurnStep::CombatDamage;
+    if view.prefers_friendly_target() && !hostile_to_target(view) && before_damage {
         let theirs_slot = extras.iter().enumerate().any(|(i, t)| {
             let Target::Permanent(id) = t else { return false };
             !view.target_filter_for_slot_in_mode_kicked(u8::try_from(i + 1).unwrap_or(u8::MAX), None, false).is_some_and(requirement_restricts_to_your_creatures)
@@ -8011,6 +9032,9 @@ pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &Game
     if ours {
         return hostile;
     }
+    if any_step && matches!(src, Src::Spell) && is_beneficial_aura(def) && state.computed_is_creature(tcard) {
+        return true;
+    }
     if hostile || !view.prefers_friendly_target() || !state.computed_is_creature(tcard) {
         return false;
     }
@@ -8023,7 +9047,7 @@ pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &Game
     // until-end-of-turn grant made in a main phase lasts into this turn's
     // combat (an FRA client game, 2026-12-07: the bot's Tomik, Orzhov
     // Lawmage gave the opponent's creature flying).
-    untaps || lasting || state.step < TurnStep::CombatDamage
+    untaps || lasting || before_damage
 }
 
 /// `eff` returns its slot-0 target from the battlefield to a hand.
@@ -8453,7 +9477,8 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     body.map(|b| !effect_imposes_self_cost(b)).unwrap_or(true)
 }
 
-/// Would taking this "you may draw" deck `seat` (CR 704.5b)? The prompt's
+/// Would taking this "you may draw" deck `seat` (CR 704.5b), or, in a pod,
+/// only swell a hand of three full grips? The prompt's
 /// `MayDo` body when the source shows one — its own draws (`You`) against the
 /// library — else the engine's own "Draw a card?" ask (The Second Doctor's
 /// each-player draw) against an empty library.
@@ -8463,18 +9488,42 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
     if library == 0 && description.starts_with("Draw") {
         return true;
     }
-    fn draws(e: &Effect) -> usize {
+    // A computed amount is read off the suspended trigger in Commander games
+    // (CR 107.3): Mister Negative's "draw that many" after a 96-life swap
+    // decked its seat beside the kill, a draw (6 seats seed 3235630).
+    fn draws(state: &GameState, e: &Effect, ctx: Option<&crate::game::effects::EffectContext>) -> usize {
         match e {
             Effect::Draw { who: Selector::You, amount: Value::Const(n) } => (*n).max(0) as usize,
-            Effect::Draw { who: Selector::You, .. } => 1,
-            Effect::Seq(v) => v.iter().map(draws).sum(),
+            Effect::Draw { who: Selector::You, amount } => ctx.map_or(1, |c| state.evaluate_value(amount, c).max(0) as usize),
+            Effect::Seq(v) => v.iter().map(|e| draws(state, e, ctx)).sum(),
+            Effect::WithX { x, body } => match ctx {
+                Some(c) => {
+                    let mut c = c.clone();
+                    c.x_value = state.evaluate_value(x, &c).max(0) as u32;
+                    draws(state, body, Some(&c))
+                }
+                None => 0,
+            },
             _ => 0,
         }
     }
+    let ctx = state.pending_decision.as_ref().and_then(|pd| match &pd.resume {
+        crate::game::types::ResumeContext::Trigger { source: s, controller, target, mode, .. }
+            if *s == source && state.commander_game() =>
+        {
+            Some(crate::game::effects::EffectContext::for_trigger(source, *controller, target.clone(), *mode))
+        }
+        _ => None,
+    });
     let Some(def) = optional_trigger_def(state, source) else { return false };
+    // Pods: a hand of three full grips has no use for more and only feeds an
+    // opponent's "whenever you draw" loop — 24 Consecrated Sphinxes across five
+    // seats traded draws to the action cap (7 seats 32096 game 2621). A duel
+    // keeps its line (a cube game's 21-card hand moved its pool).
+    let surplus = state.players.len() > 2 && state.players[seat].hand.len() >= 3 * 7;
     optional_trigger_body(def, description).is_some_and(|b| {
-        let n = draws(b);
-        n > 0 && library < n
+        let n = draws(state, b, ctx.as_ref());
+        n > 0 && (library < n || surplus)
     })
 }
 
@@ -8562,7 +9611,7 @@ fn aura_offer_lifts_it_off_another_seat(state: &GameState, body: &Effect) -> boo
 /// The `MayDo` body whose description matches the prompt: the card's spell
 /// effect, its triggered abilities, or a static-ability reflexive
 /// (`when_you_do` — Valentin's exile-replacement reflexive lives on a static).
-fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Option<&'a Effect> {
+pub(super) fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Option<&'a Effect> {
     find_maydo_body(&def.effect, description)
         .or_else(|| def.triggered_abilities.iter().find_map(|t| find_maydo_body(&t.effect, description)))
         .or_else(|| def.activated_abilities.iter().find_map(|a| find_maydo_body(&a.effect, description)))
@@ -8578,9 +9627,11 @@ fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Opti
 
 /// A "you may create a token" on a board at the gate, or on an overkill /
 /// cluttered board of its controller's, only grows the board; so does a copy
-/// of a doubler past the doubling ceiling.
+/// of a doubler past the doubling ceiling, or a fifth copy of an entry listener.
 fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -> bool {
     super::renewal_guard::token_copy_of_runaway_doubler(state, body)
+        || super::renewal_guard::token_copy_of_runaway_minter(state, body)
+        || super::renewal_guard::token_copy_of_crowded_entry_listener(state, body)
         || (ability_makes_token(body) || super::renewal_guard::makes_token_copy(body))
         && (state.battlefield.len() >= crate::recommend::BOARD_GATE
             || state.battlefield.find_by_id(source).is_some_and(|c| {
@@ -8589,7 +9640,7 @@ fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -
             }))
 }
 
-fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefinition> {
+pub(super) fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefinition> {
     state
         .battlefield
         .find_by_id(source)
@@ -8626,7 +9677,7 @@ fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefini
 /// keyed on their description, so the bot's self-cost screen (e.g. a "you may
 /// pay {2}: each player loses 3 life" body it shouldn't auto-accept) applies to
 /// both shapes.
-fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Effect> {
+pub(super) fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Effect> {
     // Through every wrapper (`for_each_inner`): a hand-named list missed
     // `EachPlayerDoes`, so "each player may wheel" (Arc of Fortune) slipped
     // past the deck-out screen and two seats drew into empty libraries.
@@ -9065,8 +10116,18 @@ fn life_value(life: i32, w: &EvalWeights) -> i32 {
 /// thing to lose (it can't be recast and vanishes on leaving), so it sorts
 /// strictly below every real card, even a bare land of `permanent_value` 0.
 fn sacrifice_keep_value(state: &GameState, id: crate::card::CardId, w: &EvalWeights) -> i32 {
-    if state.battlefield_find(id).is_some_and(|c| c.is_token) {
-        return -1;
+    if let Some(c) = state.battlefield_find(id).filter(|c| c.is_token) {
+        // [`RF_TOKEN_BODY`]: a 4/4 token is a creature; a Cadet or a
+        // Treasure is still the thing to lose.
+        let body = w.rating_fixes & RF_TOKEN_BODY != 0
+            && state.computed_is_creature(c)
+            && state.computed_permanent(id).is_some_and(|cp| cp.power.saturating_add(cp.toughness) >= 5);
+        if !body {
+            // `play_fixes::TOKENS`: a 3/3 token is a 3/3. One less, so it goes
+            // before a card of the same worth.
+            let body = w.fixes(play_fixes::TOKENS) && state.computed_is_creature(c);
+            return if body { permanent_value(state, id, w) - 1 } else { -1 };
+        }
     }
     permanent_value(state, id, w)
 }
@@ -9147,7 +10208,7 @@ pub fn decide_choose_target(
         .collect();
     let opp_perms = || {
         legal.iter().filter_map(|t| match t {
-            Target::Permanent(id) if owner(*id).is_some_and(|o| o != seat) => Some(*id),
+            Target::Permanent(id) if owner(*id).is_some_and(|o| !state.same_team(o, seat)) => Some(*id),
             _ => None,
         })
     };
@@ -9166,7 +10227,7 @@ pub fn decide_choose_target(
     let redirect = |p: usize| state.damage_redirect_target(crate::game::effects::EntityRef::Player(p));
     let players = || {
         legal.iter().filter_map(|t| match t {
-            Target::Player(p) if *p != seat => Some(*p),
+            Target::Player(p) if !state.same_team(*p, seat) => Some(*p),
             _ => None,
         })
     };
@@ -9480,6 +10541,135 @@ pub(crate) fn decide_choose_cards_for_test(
     decide_choose_cards(w, state, seat, value, candidates, min, max)
 }
 
+/// [`RF_RETURNS`]: the pick when the pending target ask is a card of our own
+/// graveyard that comes back to our hand or the battlefield: the best rated,
+/// for the hand among those castable with one more land than now. `None`
+/// for any other ask.
+fn graveyard_return_pick(
+    state: &GameState,
+    seat: usize,
+    candidates: &[(crate::card::CardId, String)],
+) -> Option<crate::decision::DecisionAnswer> {
+    use crate::effect::{Selector, ZoneDest};
+    use crate::game::types::ResumeContext as R;
+    let own: Option<Vec<&crate::card::CardInstance>> =
+        candidates.iter().map(|(id, _)| state.players[seat].graveyard.iter().find(|c| c.id == *id)).collect();
+    let own = own.filter(|v| v.len() > 1)?;
+    let eff = match &state.pending_decision.as_ref()?.resume {
+        R::CastSlot0TargetPick { caster, action } if *caster == seat => match &**action {
+            GameAction::ActivateLoyaltyAbility { card_id, ability_index, .. } => {
+                &state.battlefield_find(*card_id)?.definition.loyalty_abilities.get(*ability_index)?.effect
+            }
+            a => action_effect(state, seat, a)?,
+        },
+        R::TriggerTargetPick { pending, chooser, .. } if chooser.unwrap_or(pending.controller) == seat => {
+            pending.effect.targeting_view(pending.mode)
+        }
+        _ => return None,
+    };
+    let (mut to_hand, mut to_play) = (false, false);
+    let mut walk = vec![eff];
+    while let Some(e) = walk.pop() {
+        if let Effect::Move { what: Selector::Target(_) | Selector::TargetFiltered { .. }, to } = e {
+            to_hand |= matches!(to, ZoneDest::Hand(_));
+            to_play |= matches!(to, ZoneDest::Battlefield { .. });
+        }
+        if let Effect::Seq(v) = e {
+            walk.extend(v.iter());
+        }
+    }
+    if !to_hand && !to_play {
+        return None;
+    }
+    let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();
+    let soon = |c: &crate::card::CardInstance| to_play || c.definition.cost.cmc() as usize <= lands + 1;
+    own.into_iter()
+        .max_by_key(|c| (soon(c), card_value10(&c.definition), std::cmp::Reverse(c.id)))
+        .map(|c| crate::decision::DecisionAnswer::Cards(vec![c.id]))
+}
+
+/// CR 701.19b — a search may find nothing: a land search onto the battlefield
+/// stops where its landfall fan-out passes the board gate or deepens a
+/// `OPTIONAL_LOOP_STACK` stack. The Earth King fetched basics one by one
+/// under 324 Scute Swarms, 4,096 triggers (8 seats 32121 game 2114).
+fn landfall_search_holds(state: &GameState, seat: usize) -> bool {
+    use crate::game::types::{PendingEffectState as P, ResumeContext as R};
+    let in_progress = match state.pending_decision.as_ref().map(|d| &d.resume) {
+        Some(R::Spell { in_progress, .. } | R::Trigger { in_progress, .. } | R::Ability { in_progress, .. }) => in_progress,
+        _ => return false,
+    };
+    if !matches!(in_progress, P::SearchPending { player, to: crate::effect::ZoneDest::Battlefield { .. }, .. } if *player == seat) {
+        return false;
+    }
+    let fan_out = state.landfall_token_estimate(seat);
+    fan_out > 0
+        && (state.battlefield.len() as i64 + 1 + state.pending_stack_tokens() + fan_out
+            > crate::recommend::BOARD_GATE as i64
+            || state.stack.len() >= OPTIONAL_LOOP_STACK)
+}
+
+/// The land-drop board gate (the land play in `main_phase_action_with`)
+/// for an optional "put onto the battlefield" pick: a land whose landfall
+/// fan-out carries the board past `BOARD_GATE`, or adds to an optional loop's
+/// deep stack (`OPTIONAL_LOOP_STACK`), is held. Kodama of the East Tree put
+/// lands under ~190 Scute Swarms (8-seat pod seed 3196524, board cap).
+/// Token triggers already waiting on the stack land first, and a deep stack
+/// prices the fan-out on any board: Meloku bounced a land per Illusion and
+/// Kodama put each back under 28 Scute Swarms, stacking 1,100 landfall
+/// copies on a board too small for the estimate to read (8 seats 32161
+/// game 2983). Estimated on the first land asked about.
+struct LandfallGate<'a> {
+    state: &'a GameState,
+    seat: usize,
+    over: std::cell::OnceCell<bool>,
+}
+
+impl<'a> LandfallGate<'a> {
+    fn new(state: &'a GameState, seat: usize) -> Self {
+        Self { state, seat, over: std::cell::OnceCell::new() }
+    }
+
+    fn holds(&self, def: &crate::card::CardDefinition) -> bool {
+        def.is_land()
+            && *self.over.get_or_init(|| {
+                let fan_out = if self.state.stack.len() >= 4 {
+                    self.state.landfall_token_estimate_any_board(self.seat)
+                } else {
+                    self.state.landfall_token_estimate(self.seat)
+                };
+                let waiting = if fan_out > 0 { self.state.pending_stack_tokens() } else { 0 };
+                self.state.battlefield.len() as i64 + 1 + fan_out + waiting > crate::recommend::BOARD_GATE as i64
+                    || (fan_out > 0 && self.state.stack.len() >= OPTIONAL_LOOP_STACK)
+            })
+    }
+}
+
+/// `candidates` less the cards whose pick, as the pending trigger's target,
+/// resolves into a mandatory loop (`loop_hazard::pick_starts_loop`);
+/// `None` when the ask isn't `seat`'s trigger target pick, or when no card
+/// (or every card) loops.
+fn loop_free_trigger_picks(
+    state: &GameState,
+    seat: usize,
+    w: &EvalWeights,
+    candidates: &[(crate::card::CardId, String)],
+) -> Option<Vec<(crate::card::CardId, String)>> {
+    let crate::game::types::ResumeContext::TriggerTargetPick { pending, chooser, .. } = &state.pending_decision.as_ref()?.resume
+    else {
+        return None;
+    };
+    // One probe per candidate: bounded as the headless pick's avoid list.
+    if chooser.unwrap_or(pending.controller) != seat || !(2..=16).contains(&candidates.len()) {
+        return None;
+    }
+    let kept: Vec<_> = candidates
+        .iter()
+        .filter(|(id, _)| !super::loop_hazard::pick_starts_loop(state, seat, crate::decision::DecisionAnswer::Cards(vec![*id]), w))
+        .cloned()
+        .collect();
+    (!kept.is_empty() && kept.len() < candidates.len()).then_some(kept)
+}
+
 fn decide_choose_cards(
     w: &EvalWeights,
     state: &GameState,
@@ -9495,6 +10685,18 @@ fn decide_choose_cards(
         return DecisionAnswer::Cards(candidates.iter().take(n).map(|(id, _)| *id).collect());
     }
     let gain = matches!(value, crate::decision::PickValue::Gain);
+    // CR 104.4b — a trigger's off-board target pick passes over a card that
+    // resolves into a mandatory loop, as the headless pick does: Guardian
+    // Scalelord returned Draconic Visitor beside Ganax (each Treasure a Dragon)
+    // and drew a 20-10 game (2 seats 32366 game 1267).
+    let safe;
+    let candidates = match loop_free_trigger_picks(state, seat, w, candidates) {
+        Some(v) => {
+            safe = v;
+            &safe[..]
+        }
+        None => candidates,
+    };
     // **An answer shorter than `min` is rejected, and a rejected answer ends
     // the match**: `drive_bots` counts only accepted actions as progress, so a
     // seat that can only propose one illegal answer stops proposing anything.
@@ -9535,12 +10737,14 @@ fn decide_choose_cards(
         // one whose arrival starts a mandatory loop (Minion of the Mighty
         // putting Draconic Visitor beside Ganax: every Dragon's Treasure is a
         // Dragon, pod seed 10893 board-capped).
+        let land_held = LandfallGate::new(state, seat);
         let mut ranked: Vec<(crate::card::CardId, i32, i32)> = candidates
             .iter()
             .filter_map(|(id, _)| {
                 let c = state.players[seat].hand.iter().find(|c| c.id == *id)?;
-                (!super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
-                    .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
+                (!land_held.holds(&c.definition)
+                    && !super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
+                .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
             })
             .collect();
         // Biggest first: highest mana value, then highest power.
@@ -9565,12 +10769,14 @@ fn decide_choose_cards(
     if all_in_library && gain {
         // CR 104.4b — a card whose arrival starts a mandatory loop stays put
         // (Gishath revealing Polyraptor beside Marauding Raptor drew pods).
+        let land_held = LandfallGate::new(state, seat);
         let mut ranked: Vec<(crate::card::CardId, i32, i32)> = candidates
             .iter()
             .filter_map(|(id, _)| {
                 let c = in_a_library(*id)?;
-                (!super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
-                    .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
+                (!land_held.holds(&c.definition)
+                    && !super::loop_hazard::entry_starts_loop(state, seat, &c.definition.arc(), w))
+                .then_some((*id, c.definition.cost.cmc() as i32, c.definition.power))
             })
             .collect();
         ranked.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));
@@ -9642,7 +10848,7 @@ fn decide_choose_cards(
                 // Only enemy creatures; prefer untapped (tapping a tapped
                 // creature is wasted) and higher power.
                 (!state.same_team(c.controller, seat))
-                    .then_some((*id, c.power().saturating_add(if c.tapped { -100 } else { 0 })))
+                    .then_some((*id, super::heuristic_pt::power(state, c).saturating_add(if c.tapped { -100 } else { 0 })))
             })
             .collect();
         ranked.sort_by_key(|b| std::cmp::Reverse(b.1));
@@ -9662,6 +10868,12 @@ fn decide_choose_cards(
             }
         }
         return fill_to_min(chosen);
+    }
+    let duel_return = w.fixes(play_fixes::GRAVE_PICK) && super::zone_picks::asks_for_a_return(state);
+    if (gain || duel_return)
+        && let Some(answer) = super::zone_picks::pick_from_graveyards(state, seat, candidates, max, duel_return)
+    {
+        return answer;
     }
     let owner_of = |id: crate::card::CardId| -> Option<usize> {
         state
@@ -9820,6 +11032,28 @@ fn shed_order(
     scored.into_iter().map(|(_, id)| id).collect()
 }
 
+/// [`RF_FIVE_LANDS`]: move an opening hand's lands past four to the front of
+/// `order`, each time one whose colours the most other kept lands make.
+fn bottom_lands_past_four(state: &GameState, seat: usize, order: &mut Vec<CardId>) {
+    let output = |id: CardId| {
+        let c = state.players[seat].hand.iter().find(|c| c.id == id)?;
+        c.definition.is_land().then(|| land_color_output(&c.definition))
+    };
+    let mut lands: Vec<(CardId, crate::mana::ColorSet)> = order.iter().filter_map(|&id| Some((id, output(id)?))).collect();
+    let mut front = Vec::new();
+    while lands.len() > 4 {
+        let spare = (0..lands.len())
+            .max_by_key(|&i| {
+                let covered = lands.iter().enumerate().filter(|&(j, l)| j != i && lands[i].1.0 & !l.1.0 == 0).count();
+                (covered, std::cmp::Reverse(i))
+            })
+            .expect("more than four");
+        front.push(lands.remove(spare).0);
+    }
+    order.retain(|id| !front.contains(id));
+    order.splice(0..0, front);
+}
+
 /// An average spell in [`card_value10`] units (`card_ratings` scores average
 /// about 7).
 const AVERAGE_CARD10: i64 = 70;
@@ -9829,7 +11063,7 @@ const AVERAGE_CARD10: i64 = 70;
 /// builder's own static fallback rebuilt from the definition
 /// (`CardBrief::base_score + quality`, which `draft::score_brief_rated` uses
 /// for an unlisted card). A mana rock is rated like any other spell.
-fn card_value10(def: &CardDefinition) -> i64 {
+pub(super) fn card_value10(def: &CardDefinition) -> i64 {
     let score = crate::card_ratings::rated_score(def.name).unwrap_or_else(|| {
         use crate::card::CardType;
         let pips: u32 = crate::draft::pip_counts(&def.cost).iter().map(|(_, n)| n).sum();
@@ -9847,6 +11081,18 @@ fn card_value10(def: &CardDefinition) -> i64 {
             + crate::draft::card_quality(def)
     });
     i64::from(score) * 10
+}
+
+/// A permanent in play in [`card_value10`]'s units: a card by its rating, a
+/// token by its body (a 1/1 is 30, a 3/3 is 60), a walker token as two.
+fn body_value10(state: &GameState, c: &crate::card::CardInstance) -> i64 {
+    if !c.is_token {
+        return card_value10(&c.definition);
+    }
+    if c.definition.is_planeswalker() {
+        return 45;
+    }
+    15 + 15 * state.computed_permanent(c.id).map_or(0, |cp| i64::from(cp.power.max(0)))
 }
 
 /// [`card_value10`] plus a castability term kept well inside the rating
@@ -9946,7 +11192,8 @@ fn hand_keep_values(
 ///   castable Way of the Wildspeaker to fetch Way of the Healer);
 /// - a plain draw: an average card each, plus a standard deviation — declined
 ///   only when every card in hand is well above average.
-fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, description: &str, payoff: bool) -> bool {
+fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, description: &str, w: &EvalWeights) -> bool {
+    let payoff = w.rating_fixes & RF_PAYOFF != 0;
     use crate::effect::{PlayerRef, Selector, Value, ZoneDest};
     fn find<'a>(eff: &'a Effect, desc: &str) -> Option<(&'a Value, &'a Effect)> {
         match eff {
@@ -10011,19 +11258,27 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
         Effect::Reflexive { body } if payoff => {
             let Effect::DealDamage { amount: Value::Const(d), .. } = &**body else { return false };
             let d = *d;
-            let kills = state.battlefield.iter().filter(|c| c.controller != seat).any(|c| {
+            let dies = |c: &&crate::card::CardInstance| {
                 if state.computed_is_creature(c) {
                     state.computed_permanent(c.id).is_some_and(|cp| cp.toughness - c.damage as i32 <= d)
                 } else {
                     c.definition.is_planeswalker()
                         && (c.counter_count(crate::card::CounterType::Loyalty) as i32) <= d
                 }
-            });
+            };
+            let kill = state
+                .battlefield
+                .iter()
+                .filter(|c| !state.same_team(c.controller, seat))
+                .filter(dies)
+                .map(|c| body_value10(state, c))
+                .max();
             let lethal = (0..state.players.len()).any(|p| p != seat && !state.same_team(p, seat) && state.players[p].life <= d);
-            if kills || lethal {
+            if lethal || (kill.is_some() && w.rating_fixes & RF_KILL_PRICE == 0) {
                 return false;
             }
-            20
+            // [`RF_KILL_PRICE`]: the kill's worth, plus a standard deviation.
+            kill.map_or(20, |v| v + 30)
         }
         _ => return false,
     };
@@ -10034,17 +11289,33 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
 /// card on top — a no-op that wastes every scry in the catalog (the SOS
 /// school lands alone surveil in every college deck). The land logic is
 /// the discard ranker's (see [`hand_worst_first`]): a land is wanted
-/// while total sources — in play plus in hand — run below the
-/// five-source buffer, surplus past it; a spell is kept unless its cost
+/// while total sources — in play plus in hand — run below `lands_wanted`
+/// (five; what the hand waits for under `play_fixes::SURVEIL`), surplus past it; a spell is kept unless its cost
 /// sits more than two land drops beyond what the bot can see. Kept cards
 /// are ordered most-wanted first (index 0 is the next draw). Cards not
 /// in the bot's own library (an opponent-library scry) score neutral and
 /// keep the engine's order.
+#[cfg(test)]
 fn decide_scry(
     state: &GameState,
     seat: usize,
     cards: &[(crate::card::CardId, String)],
     mode: crate::decision::ScryMode,
+    lands_wanted: usize,
+) -> crate::decision::DecisionAnswer {
+    decide_scry_with(state, seat, cards, mode, lands_wanted, 0)
+}
+
+/// [`decide_scry`] under rating fixes `fixes`: [`RF_KEEP_LAND`] wants lands
+/// past `lands_wanted` sources for a hand spell of up to seven mana that is
+/// one or two sources away, [`RF_DIG_LAND`] digs for one when short.
+fn decide_scry_with(
+    state: &GameState,
+    seat: usize,
+    cards: &[(crate::card::CardId, String)],
+    mode: crate::decision::ScryMode,
+    lands_wanted: usize,
+    fixes: u64,
 ) -> crate::decision::DecisionAnswer {
     use crate::decision::ScryMode;
     // Another player's library (Portent, Ransack): score for its owner, and
@@ -10063,6 +11334,18 @@ fn decide_scry(
     let lands_in_hand =
         state.players[seat].hand.iter().filter(|c| c.definition.is_land()).count();
     let sources = lands_in_play + lands_in_hand;
+    let digs = fixes & RF_DIG_LAND != 0
+        && chooser == seat
+        && lands_in_play <= 3
+        && lands_in_hand == 0
+        && state.players[seat].hand.iter().filter(|c| c.definition.cost.cmc() as usize > lands_in_play).count() >= 2;
+    let wants_land = sources < lands_wanted
+        || (fixes & RF_KEEP_LAND != 0
+            && chooser == seat
+            && state.players[seat].hand.iter().any(|c| {
+                let cmc = c.definition.cost.cmc() as usize;
+                !c.definition.is_land() && cmc <= 7 && (sources + 1..=sources + 2).contains(&cmc)
+            }));
     let missing = missing_colors(state, seat, None);
     // Higher draws sooner; below zero means "don't draw this at all".
     let mut scored: Vec<(i64, crate::card::CardId)> = cards
@@ -10080,7 +11363,7 @@ fn decide_scry(
                 // have — it is the card that casts the spell.
                 Some(d) if land_covers(d, missing) => 600,
                 Some(d) if d.is_land() => {
-                    if sources < 5 {
+                    if wants_land {
                         500
                     } else {
                         -100
@@ -10088,7 +11371,8 @@ fn decide_scry(
                 }
                 Some(d) => {
                     let cmc = d.cost.cmc() as i64;
-                    if cmc > sources as i64 + 2 { -50 } else { 100 - cmc }
+                    let reach = if digs { 0 } else { 2 };
+                    if cmc > sources as i64 + reach { -50 } else { 100 - cmc }
                 }
             };
             (score, *id)
@@ -10221,6 +11505,41 @@ fn decide_target_by_outcome(
     }
 }
 
+/// [`RF_HASTE_MODE`]: what the attacks our creatures that came in this turn
+/// can make because they have haste are worth, before combat on our own turn,
+/// where no block both kills the attacker and lives: the evaluation with that
+/// damage off an opponent's life, less the evaluation as it stands. Asked of
+/// the evaluation, not in `w.unit`s: a net's scale is a win chance in 10,000ths,
+/// where six units is nothing.
+fn hasty_attack_value(state: &GameState, seat: usize, w: &EvalWeights) -> i32 {
+    use crate::card::Keyword;
+    if !state.on_active_team(seat) || state.step != TurnStep::PreCombatMain {
+        return 0;
+    }
+    let Some(foe) = (0..state.players.len()).find(|&p| !state.same_team(p, seat) && state.players[p].is_alive()) else {
+        return 0;
+    };
+    let blockers: Vec<&crate::card::CardInstance> = state
+        .battlefield
+        .iter()
+        .filter(|c| !state.same_team(c.controller, seat) && !c.tapped && state.computed_is_creature(c))
+        .collect();
+    let damage = state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == seat && c.summoning_sick && !c.tapped && state.computed_is_creature(c))
+        .filter_map(|c| Some((c, state.computed_permanent(c.id)?)))
+        .filter(|(_, cp)| cp.keywords().has_kw(&Keyword::Haste) && !cp.keywords().has_kw(&Keyword::CantAttack))
+        .filter(|(c, _)| attack_is_safe_guarded(state, c, &blockers, false, false))
+        .fold(0i32, |v, (_, cp)| v.saturating_add(cp.power.max(0)));
+    if damage == 0 {
+        return 0;
+    }
+    let mut hit = state.clone();
+    hit.players[foe].life -= damage;
+    eval_material(&hit, seat, w).saturating_sub(eval_material(state, seat, w))
+}
+
 /// A mid-resolution modal by settled outcome. A mode whose settled board passes
 /// the board gate ranks below every mode that doesn't: Ghalta and Mavren's "X
 /// Vampires" under Mondrak and Parallel Lives made 952 of them mid-attack, an
@@ -10233,7 +11552,17 @@ fn decide_mode_by_outcome(
     num_modes: usize,
     w: &EvalWeights,
 ) -> usize {
-    let overflow = |g: &GameState| if g.battlefield.len() > crate::recommend::BOARD_GATE { -100_000_000 } else { 0 };
+    let haste = w.fixes(play_fixes::HASTE);
+    let overflow = |g: &GameState| {
+        let gate = if g.battlefield.len() > crate::recommend::BOARD_GATE { -100_000_000 } else { 0 };
+        gate + if haste {
+            play_fixes::haste_term(g, seat, w)
+        } else if w.rating_fixes & RF_HASTE_MODE != 0 {
+            hasty_attack_value(g, seat, w)
+        } else {
+            0
+        }
+    };
     let mut best: Option<(i32, usize)> = None;
     for m in 0..num_modes {
         let Some(score) =
@@ -10706,7 +12035,7 @@ fn decide_mulligan(
         .sum();
     // The player who isn't the starting player sees one more card before
     // their first real turn, which is what rescues a marginal hand.
-    let on_draw = state.active_player_idx != seat;
+    let on_draw = !state.on_active_team(seat);
 
     let keepable = if hand.len() <= 3 {
         // Below four cards the next mulligan costs more than the hand.
@@ -10853,6 +12182,7 @@ struct BoardFacts {
     /// A `CreatureSpellsGainOffspring` static is on the board (Zinnia), so a
     /// hand creature with no kicker of its own has one to pay.
     grants_offspring: bool,
+    grants_sticker_kicker: bool,
     /// A `GrantConspireToSpells` static is on the board (Wort).
     grants_conspire: bool,
     /// A `GraveyardCardsHaveEscape*` static is on the board (Kotis).
@@ -10889,6 +12219,7 @@ impl BoardFacts {
             grants_delve: false,
             prepared: false,
             grants_offspring: false,
+            grants_sticker_kicker: false,
             grants_conspire: false,
             grants_escape: false,
             grants_retrace: state.players[seat].emblems.iter().any(|em| {
@@ -10924,6 +12255,7 @@ impl BoardFacts {
                         f.grants_convoke = true
                     }
                     SE::CreatureSpellsGainOffspring { .. } => f.grants_offspring = true,
+                    SE::CreatureSpellsHaveStickerKicker { .. } => f.grants_sticker_kicker = true,
                     SE::SpellsYouCastHaveDelve => f.grants_delve = true,
                     SE::GrantConspireToSpells { .. } => f.grants_conspire = true,
                     SE::FirstInstantSorceryHasCasualty(_) => f.grants_casualty = true,
@@ -10951,6 +12283,7 @@ impl BoardFacts {
                     }
                     SE::FiveColorAlternativeCost
                     | SE::GenericAlternativeCostForFilter { .. }
+                    | SE::AlternativeCostForFilter { .. }
                     | SE::GrantWarpToHandCards { .. }
                     | SE::EnergyAlternativeCostForFilter { .. }
                     | SE::LifeAlternativeCostOncePerYourTurn { .. }
@@ -10958,6 +12291,7 @@ impl BoardFacts {
                     // Multiverse) were invisible here, so neither was used.
                     | SE::ZeroAlternativeCostOncePerTurn { .. }
                     | SE::ZeroAlternativeCostOncePerYourTurn { .. }
+                    | SE::FirstSpellOnOwnTurnFree
                     | SE::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
                     // Henzie's granted blitz, Ashling's granted evoke.
                     | SE::GrantBlitzToSpells { .. }
@@ -11012,6 +12346,9 @@ fn hand_specialties(state: &GameState, seat: usize, facts: &BoardFacts) -> u32 {
         }
         if facts.grants_offspring && def.is_creature() {
             m |= spec::KICKER;
+        }
+        if facts.grants_sticker_kicker && def.is_creature() {
+            m |= spec::KICKERS;
         }
         if facts.grants_casualty && (def.is_instant() || def.is_sorcery()) {
             m |= spec::SAC_EXTRA;
@@ -11142,7 +12479,9 @@ fn graveyard_specialties(state: &GameState, seat: usize) -> u32 {
         if def.static_abilities.iter().any(|sa| {
             matches!(
                 sa.effect,
-                crate::effect::StaticEffect::CastSelfFromGraveyard | crate::effect::StaticEffect::CastSelfFromGraveyardWithCost(_)
+                crate::effect::StaticEffect::CastSelfFromGraveyard
+                    | crate::effect::StaticEffect::CastSelfFromGraveyardForMore { .. }
+                    | crate::effect::StaticEffect::CastSelfFromGraveyardWithCost(_)
             )
         }) {
             m |= spec::GY_GRANT;
@@ -11185,14 +12524,14 @@ fn may_play_specialty(state: &GameState, seat: usize) -> u32 {
 }
 
 /// True for an alternative cost the bot can pay with mana alone — no pitch,
-/// no sacrifice, no graveyard exile, no life (Dash CR 702.110, Blitz 702.152,
-/// Spectacle 702.111). Offering (CR 702.48) sacrifices one of the bot's own
+/// no sacrifice, no life (Dash CR 702.110, Blitz 702.152, Spectacle 702.111).
+/// Named graveyard cards (Stalwart Valkyrie) are free fuel the engine picks. Offering (CR 702.48) sacrifices one of the bot's own
 /// creatures for a tempo cut it rarely wants, so it casts normally instead.
 /// One predicate for both the hand and the command-zone candidate blocks.
 fn mana_only_alt_cost(a: &crate::card::AlternativeCost) -> bool {
     a.exile_filter.is_none()
         && a.sacrifice_permanents.is_none()
-        && a.exile_from_graveyard_count == 0
+        && (a.exile_from_graveyard_count == 0 || a.exile_from_graveyard_filter.is_some())
         && a.life_cost == 0
         && !a.evoke_sacrifice
         && a.offering.is_none()
@@ -11224,6 +12563,12 @@ pub(super) fn cast_candidates<'a>(
     }
     if w.hold_removal {
         out.retain(|(a, _)| !wasted_removal(state, seat, a));
+    }
+    if w.rating_fixes & RF_CAST_AIM != 0 {
+        out.retain(|(a, _)| !rf_polarity_misaimed(state, seat, a));
+    }
+    if w.rating_fixes & RF_HELD_BODY != 0 {
+        out.retain(|(a, _)| !answers_a_held_body(state, seat, a));
     }
     out
 }
@@ -11300,7 +12645,7 @@ fn counter_read_holds(state: &GameState, seat: usize, w: &EvalWeights) -> bool {
 fn counter_reserve_filter(state: &GameState, seat: usize, w: &EvalWeights, out: &mut Vec<(GameAction, bool)>) {
     use crate::card::CardType;
     if state.players.len() != 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || state.players[1 - seat].hand.is_empty()
     {
@@ -11368,7 +12713,7 @@ fn cast_candidates_all<'a>(
         | if w.may_play { may_play_specialty(state, seat) } else { 0 }
         | if facts.prepared { spec::PREPARED } else { 0 }
         | if (facts.grants_gy_cast
-            && (state.active_player_idx == seat || facts.grants_gy_cast_any_turn)
+            && (state.on_active_team(seat) || facts.grants_gy_cast_any_turn)
             // Coram casts from ANY graveyard, so an empty own one isn't a skip.
             && (!state.players[seat].graveyard.is_empty() || state.has_milled_play_permission(seat)))
             || (state.graveyard_creature_cast_live(seat) && !state.players[seat].graveyard.is_empty())
@@ -11548,13 +12893,25 @@ fn cast_candidates_all<'a>(
             // without this a Rancor walks the OPPONENT's creatures first.
             // No friendly host at all → skip the candidate rather than
             // let the fallback pump an opposing creature.
-            let (target, additional_targets) = if is_beneficial_aura(&c.definition) {
+            let (target, additional_targets) = if GameState::copies_its_host(&c.definition)
+                && c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
+            {
+                match super::aura_host::copying_aura_host(state, seat, c.id, &c.definition, w) {
+                    Some(t) => (Some(t), Vec::new()),
+                    None => continue,
+                }
+            } else if is_beneficial_aura(&c.definition) {
                 match beneficial_aura_host(state, seat, c, w) {
                     Some(t) => (Some(t), Vec::new()),
                     None => continue,
                 }
             } else if is_boon_player_aura(&c.definition) {
                 (Some(crate::game::Target::Player(seat)), Vec::new())
+            } else if super::aura_host::is_redirect_aura(&c.definition) {
+                match super::aura_host::redirect_aura_host(state, seat, c, w) {
+                    Some(t) => (Some(t), Vec::new()),
+                    None => continue,
+                }
             } else if mode_effect.requires_target() && c.definition.cost_per_extra_target.is_some() {
                 // CR 601.2f strive / Fireball — each target beyond the first costs
                 // more, and X already spent the whole pool: the slot walker's
@@ -11699,7 +13056,7 @@ fn cast_candidates_all<'a>(
             // `burn_creature_arms`: any-target damage gets the creature it
             // kills and the best creature as arms, the eval picking the side.
             let face_lethal = w.burn_for_lethal
-                && matches!(target, Some(Target::Player(p)) if p != seat
+                && matches!(target, Some(Target::Player(p)) if !state.same_team(p, seat)
                     && face_damage(mode_effect).is_some_and(|d| d >= state.effective_life(p)));
             let burn_arms: Vec<Target> = if w.burn_creature_arms && swap.is_none() && aimed_at_player && is_spell && !face_lethal {
                 let mut arms: Vec<Target> = Vec::with_capacity(2);
@@ -11742,7 +13099,7 @@ fn cast_candidates_all<'a>(
                 && let Some(req) = mode_effect.target_filter_for_slot_in_mode_kicked(0, mode, false)
             {
                 let other = if *p == seat {
-                    state.first_opponent_of(seat).unwrap_or((seat + 1) % state.players.len())
+                    state.default_hostile_opponent(seat).unwrap_or((seat + 1) % state.players.len())
                 } else {
                     seat
                 };
@@ -12317,7 +13674,9 @@ fn cast_candidates_all<'a>(
     for c in state.players[seat]
         .hand
         .iter()
-        .filter(|c| !c.definition.kicker_options.is_empty())
+        .filter(|c| {
+            !c.definition.kicker_options.is_empty() || (facts.grants_sticker_kicker && c.definition.is_creature())
+        })
     {
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
@@ -12334,9 +13693,15 @@ fn cast_candidates_all<'a>(
         if facts.grants_offspring && state.granted_offspring_beside_own(seat, &c.definition).is_some() {
             opts.push(crate::card::GRANTED_OFFSPRING_OPTION);
         }
+        if facts.grants_sticker_kicker && c.definition.is_creature() {
+            opts.push(crate::card::GRANTED_STICKER_KICKER_OPTION);
+        }
         let n = opts.len() as u32;
         let mut best: Option<GameAction> = None;
-        for mask in (1u32..(1 << n)).rev() {
+        // Most options first; within a count the higher indices first.
+        let mut masks: Vec<u32> = (1u32..(1 << n)).rev().collect();
+        masks.sort_by_key(|m| std::cmp::Reverse(m.count_ones()));
+        for mask in masks {
             let kickers: Vec<u8> =
                 opts.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, &o)| o).collect();
             let action = GameAction::CastSpellKickers {
@@ -13023,8 +14388,18 @@ fn cast_candidates_all<'a>(
             } else {
                 target
             };
+            // Pods: an X that only an additional cost pays (Conflagrate's
+            // discards) is named, or the cast is for nothing.
+            let x_value = if state.players[seat].commanders.is_empty() {
+                None
+            } else {
+                match state.flashback_cost_x(seat, c) {
+                    Some((_, 0)) => continue,
+                    x => x.map(|(_, spend)| spend),
+                }
+            };
             let action = GameAction::CastFlashback {
-                card_id: c.id, target, additional_targets, mode: None, x_value: None,
+                card_id: c.id, target, additional_targets, mode: None, x_value,
             };
             // 67 % of the simulator's flashback casts failed their payment
             // (170 of 252 at the seventy-first tip). `flashback_cost_shift`
@@ -13042,6 +14417,18 @@ fn cast_candidates_all<'a>(
             // target (creature backs need none).
             let back = c.definition.back_face.as_deref();
             let (target, additional_targets) = match back {
+                // CR 614.13 — a copying Aura back (Ghastly Mimicry) skips a
+                // token doubler as the front-face cast does: disturbed on an
+                // opponent's Mondrak it made 932 (7 seats 32191 game 2211).
+                Some(b)
+                    if GameState::copies_its_host(b)
+                        && b.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura) =>
+                {
+                    match super::aura_host::copying_aura_host(state, seat, c.id, b, w) {
+                        Some(t) => (Some(t), vec![]),
+                        None => continue,
+                    }
+                }
                 Some(b) if b.effect.requires_target() => {
                     let (t, extras) =
                         state.auto_targets_for_effect_all_slots(&b.effect, seat, None);
@@ -13295,6 +14682,9 @@ fn cast_candidates_all<'a>(
     for c in state.exile.iter().filter(|c| c.owner == seat) {
         let action = if c.on_adventure && c.definition.is_land() {
             // CR 716.3d — a land half is played, not cast (FIN's Town cycle).
+            if !land_drop_fits_board(state, seat) {
+                continue;
+            }
             GameAction::PlayLand(c.id)
         } else if c.on_adventure || c.self_exile_castable() {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
@@ -13432,7 +14822,7 @@ fn cast_candidates_all<'a>(
     gated_block!(mask, spec::ALT_COST, castable, {
     let life = state.players[seat].life.max(0) as u32;
     for c in state.players[seat].hand.iter().filter(|c| match &c.definition.alternative_cost {
-        Some(a) => mana_only_alt_cost(a),
+        Some(a) => mana_only_alt_cost(a) || (state.commander_game() && super::alt_answer::life_only(a, life as i32)),
         None => {
             facts.grants_alt_cost
                 && state.effective_alternative_cost(seat, c.id).is_some_and(|a| {
@@ -13516,12 +14906,7 @@ fn cast_candidates_all<'a>(
     // auto-aimed targets, lazily validated like the main block, capped
     // at the two cheapest: this fn runs inside the attack simulations.
     if w.ability_arms {
-        let available = state.players[seat].mana_pool.total()
-            + state
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-                .count() as u32;
+        let available = ready_mana(state, seat, true);
         let mut ability_cands: Vec<(u32, GameAction)> = Vec::new();
         for c in state.battlefield.iter().filter(|c| c.controller == seat) {
             for (i, ab) in c.definition.activated_abilities.iter().enumerate() {
@@ -13624,14 +15009,39 @@ fn cast_candidates_all<'a>(
         _ => None,
     }) {
         Some(card_id) => {
+            let mut targets = Vec::new();
             let made = match a {
-                GameAction::CastSpell { target, additional_targets, x_value, .. } => {
-                    let targets: Vec<_> = target.iter().chain(additional_targets).cloned().collect();
+                // Every cast that names its targets is priced on them: an
+                // entwined Mirage Mockery read no target and priced 0 copies
+                // of a Mondrak (3 seats 32092 game 890).
+                GameAction::CastSpell { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellKickers { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellKicked { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellMultikicked { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellBuyback { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellEntwine { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellCasualty { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellBargain { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellSpliced { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellReplicate { target, additional_targets, x_value, .. }
+                | GameAction::CastSpellConspire { target, additional_targets, x_value, .. } => {
+                    targets.extend(target.iter().chain(additional_targets).cloned());
                     state.spell_token_estimate_cast(card_id, seat, &targets, x_value.unwrap_or(0))
                 }
                 _ => state.spell_token_estimate(card_id, seat),
             };
+            // The stack's sibling bound: Prismari's granted storm stacked
+            // 526 spells in one turn (`--a dflt` 7 seats 32093 game 25).
+            // The copy count is at most the turn's tallies, so a short stack
+            // never walks the statics.
+            let stacked = state.stack_spell_count() + 1;
+            let most = state.spells_cast_this_turn.max(state.permanents_to_graveyard_this_turn) as usize;
+            let fits = |extra: usize| stacked + extra < crate::recommend::STACK_GATE;
             state.battlefield.len() as i64 + made <= crate::recommend::BOARD_GATE as i64
+                && state.stack.len() as i64 + state.token_entry_trigger_load(card_id, seat, &targets, made)
+                    <= (crate::recommend::MAX_STACK_ITEMS / 2) as i64
+                && (fits(most)
+                    || fits(state.find_card_anywhere(card_id).map_or(0, |c| state.storm_copy_estimate(c, seat))))
         }
         None => true,
     });
@@ -13970,6 +15380,7 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::GraveyardCreaturesHaveScavenge
+                        | crate::effect::StaticEffect::GraveyardCreaturesMayBecomeTokens
                         | crate::effect::StaticEffect::GraveyardCardsHaveEncore { .. }
                         | crate::effect::StaticEffect::GraveyardCardsHaveUnearth { .. }
                 )
@@ -14155,9 +15566,7 @@ fn main_phase_action_with(
     // Board-bound gate, the land-drop twin of the cast and attack ones: a
     // land whose landfall fan-out (a board of Scute Swarms doubling) would
     // carry the battlefield past `MAX_BATTLEFIELD` is held.
-    let can_play_land = state.can_player_play_land(seat)
-        && state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat)
-            <= crate::recommend::BOARD_GATE as i64;
+    let can_play_land = state.can_player_play_land(seat) && land_drop_fits_board(state, seat);
     if can_play_land
         && let Some(land_id) = pick_land_to_play(state, seat, w)
     {
@@ -14239,7 +15648,20 @@ fn main_phase_action_with(
         let is_is_spell = |a: &GameAction| {
             matches!(a, GameAction::CastSpell { card_id, .. } if is_instant_or_sorcery_in_hand(state, seat, *card_id))
         };
-        if !scored {
+        if !scored && w.rating_fixes & RF_RANKED_PICK != 0 {
+            let wait = w.rating_fixes & RF_TIMING != 0 && state.on_active_team(seat);
+            let mut ranked: Vec<(i32, GameAction)> = pool
+                .into_iter()
+                .filter(|(a, _)| !(wait && waits_for_their_turn(state, seat, a)))
+                .map(|(a, _)| (score_candidate(state, seat, &a, w) * 4 + jitter_below(8) as i32, a))
+                .collect();
+            ranked.sort_by_key(|&(s, _)| std::cmp::Reverse(s));
+            for (_, action) in ranked {
+                if let Some(g) = GameState::accept_on(state, action.clone()) {
+                    return BotStep { action, settled: Some(Box::new(g)) };
+                }
+            }
+        } else if !scored {
             // Uniform baseline: validate everything (the historical
             // behavior) and sample.
             let valid: Vec<GameAction> = pool
@@ -14377,7 +15799,7 @@ fn main_phase_action_with(
             let mut rest: Vec<(i32, Finalist)> = Vec::new();
             let timing = w.rating_fixes & RF_TIMING != 0
                 && state.players.len() == 2
-                && state.active_player_idx == seat
+                && state.on_active_team(seat)
                 && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain);
             let want_rest = w.hold_sick_next || menu_census::on() || timing;
             if let Some(mut best) = pick_by_outcome_with_cut(
@@ -14438,7 +15860,7 @@ fn main_phase_action_with(
                         }
                     }
                 }
-                let own_main = state.active_player_idx == seat
+                let own_main = state.on_active_team(seat)
                     && matches!(
                         state.step,
                         TurnStep::PreCombatMain | TurnStep::PostCombatMain
@@ -14557,7 +15979,30 @@ fn leftover_sorcery_cast(state: &GameState, seat: usize, budget: u32, baseline: 
     best.map(|(_, a)| a)
 }
 
+/// [`sinks_wait_for_own_triggers`]'s depth floor.
+const SINK_DEFER_STACK_FLOOR: usize = 4;
+
+/// Commander games: the stack is at least [`SINK_DEFER_STACK_FLOOR`] deep
+/// and every item on it is a trigger `seat` controls. Each sink is priced by
+/// settling the whole stack (`evaluate_action_sequence` →
+/// `settle_to_quiescence`), so a deep pile of the seat's own triggers made
+/// every priority pass seconds (PERF ninety-fourth: 7-13 Lonis investigate
+/// triggers, 4.6-7.2 s a pass). Nothing is lost by passing: the seat gets
+/// priority again after each resolution (CR 117.3b), and the sinks run once
+/// the pile is under the floor. Duels never take it (`commander_game`), so
+/// `--bench`, the pools and the nets are untouched.
+fn sinks_wait_for_own_triggers(state: &GameState, seat: usize) -> bool {
+    state.stack.len() >= SINK_DEFER_STACK_FLOOR
+        && state.stack.iter().all(|item| {
+            matches!(item, crate::game::StackItem::Trigger { controller, activated: false, .. } if *controller == seat)
+        })
+        && state.commander_game()
+}
+
 fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have_mana: &SweepMana<'a>) -> BotStep {
+    if sinks_wait_for_own_triggers(state, seat) {
+        return BotStep::plain(GameAction::PassPriority);
+    }
     // Below here the bot has no cast and no land, and every generator that
     // follows used to take its own walk of the seat's board to ask "is there
     // anything here for me". One walk answers all of them — see `sink`.
@@ -14801,7 +16246,10 @@ fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have
 /// invisible to all of them; `sac_sinks_priced` is the gate and its doc has
 /// the board that found it.
 fn ability_sacrifices_a_permanent(ab: &crate::effect::ActivatedAbility) -> bool {
-    ab.sac_cost || ab.sac_other_filter.is_some() || ab.sac_other_second.is_some()
+    ab.sac_cost
+        || ab.sac_other_filter.is_some()
+        || ab.sac_other_second.is_some()
+        || !ab.sac_other_each.is_empty()
 }
 
 /// [`ability_sacrifices_a_permanent`] behind [`EvalWeights::sac_sinks_priced`],
@@ -15037,7 +16485,7 @@ pub(super) fn pick_token_maker(state: &GameState, seat: usize, w: &EvalWeights) 
     // before combat can't attack, and its mana may come from creatures that
     // could have (Citanul Hierophants tapping Saprolings for Selesnya
     // Guildmage left a 900-Saproling board that never swung).
-    if state.active_player_idx == seat
+    if state.on_active_team(seat)
         && matches!(state.step, TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain)
     {
         return None;
@@ -15433,7 +16881,7 @@ fn pick_card_draw_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Op
             // (Arni, Humble Scribe looted precombat 114 times in 197).
             if w.rating_fixes & RF_TIMING != 0
                 && ab.tap_cost
-                && state.active_player_idx == seat
+                && state.on_active_team(seat)
                 && state.step == TurnStep::PreCombatMain
                 && !card.tapped
                 && state.computed_is_creature(card)
@@ -16034,7 +17482,7 @@ fn effect_reanimates_from_graveyard(eff: &Effect) -> bool {
 /// creature/Spacecraft from your graveyard to the battlefield"), aimed at the
 /// engine's auto-picked best graveyard target. Skips when nothing legal exists.
 /// Dry-run-gated so cost / sorcery-speed timing bottom out in `would_accept`.
-fn pick_battlefield_reanimate(state: &GameState, seat: usize, rating_fixes: u32) -> Option<GameAction> {
+fn pick_battlefield_reanimate(state: &GameState, seat: usize, rating_fixes: u64) -> Option<GameAction> {
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
             if super::keyword_shield::exile_mass_return(&ab.effect).is_some() {
@@ -16060,12 +17508,7 @@ fn pick_battlefield_reanimate(state: &GameState, seat: usize, rating_fixes: u32)
             // mana value X" — Shelob): the largest X the lands cover, walked
             // down to the first that has a target.
             let (target, x_value) = if ab.mana_cost.has_x() {
-                let available = state.players[seat].mana_pool.total()
-                    + state
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped)
-                        .count() as u32;
+                let available = ready_mana(state, seat, true);
                 let top = available.saturating_sub(ab.mana_cost.cmc());
                 match (1..=top).rev().take(16).find_map(|x| {
                     state
@@ -16443,11 +17886,13 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         }
         // A granted Equipment (Arterial Alchemy's Blood, Bludgeon Brawl's
         // artifacts) carries its equip cost on the static, not the card.
-        let printed = eq.definition.is_equipment() && eq.definition.has_equip().is_some();
+        let printed = eq.definition.is_equipment()
+            && state.printed_keyword_cost(eq.id, eq.definition.has_equip()).is_some();
         // "Equip legendary creature {2}" as the only equip cost (Excalibur):
         // offered only onto a host that matches.
         let filtered_only = !printed
             && eq.definition.is_equipment()
+            && !state.lost_all_abilities(eq.id)
             && eq.definition.equip_filtered_cost.as_ref().is_some_and(|(f, _)| {
                 state.evaluate_requirement_static(f, &Target::Permanent(target), seat, None)
             });
@@ -16462,6 +17907,14 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         // Its equip is already on the stack (an instant-speed equip, Leonin
         // Shikari): a second one only pays again.
         if state.keyword_ability_pending(eq.id) {
+            continue;
+        }
+        // CR 614.13 — an Equipment whose own trigger copies its host (Helm of
+        // the Host) never goes on a token doubler: the mandatory copy each
+        // combat compounds, 981 Mondraks (`--a dflt` 31975 6 seats game 129).
+        if state.battlefield_find(target).is_some_and(GameState::multiplies_tokens)
+            && GameState::copies_its_host(&eq.definition)
+        {
             continue;
         }
         // CR 301.5c — an Equipment that is also a creature (an animated
@@ -16540,7 +17993,7 @@ fn pick_attach_ability(state: &GameState, seat: usize) -> Option<GameAction> {
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.definition.is_creature())
-        .max_by_key(|c| c.power())
+        .max_by_key(|c| super::heuristic_pt::power(state, c))
         .map(|c| c.id)?;
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
@@ -16642,7 +18095,7 @@ fn loyalty_damage_aim(
 /// that require a target. Prefers a +loyalty ability when available
 /// (preserves the walker for next turn), falling back to the ability with
 /// the smallest absolute loyalty cost so we don't suicide-ult immediately.
-fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+pub(super) fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     for card in &state.battlefield {
         if card.controller != seat {
             continue;
@@ -16900,7 +18353,7 @@ fn add_free_attackers(state: &GameState, seat: usize, mut attacks: Vec<Attack>, 
                     let k = bcp.keywords();
                     deathtouch |= k.has_kw(&Keyword::Deathtouch);
                     // `blocker_damage`'s rule, on the computed body already in hand.
-                    let dealt = if k.has_kw(&Keyword::AssignsCombatDamageByToughness) { bcp.toughness } else { bcp.power };
+                    let dealt = crate::game::combat::combat_damage_value(&bcp);
                     damage = damage.saturating_add(dealt.max(0).saturating_mul(if k.has_kw(&Keyword::DoubleStrike) { 2 } else { 1 }));
                 }
             }
@@ -16957,7 +18410,7 @@ fn add_pressure_trades(state: &GameState, seat: usize, mut attacks: Vec<Attack>,
         }
         let Some(card) = state.battlefield.find_by_id(id) else { continue };
         let (_, every_killer_dies) = block_outcomes(state, card, &blockers);
-        if every_killer_dies {
+        if every_killer_dies && !(w.fixes(play_fixes::TRADE_VALUE) && play_fixes::trades_down(state, card, &blockers)) {
             attacks.push(Attack { attacker: id, target: AttackTarget::Player(opp) });
         }
     }
@@ -16967,33 +18420,184 @@ fn add_pressure_trades(state: &GameState, seat: usize, mut attacks: Vec<Attack>,
     attacks
 }
 
+/// The land-drop board gate, shared by every bot land play: false when
+/// `seat`'s landfall fan-out (a board of Scute Swarms) would carry the
+/// battlefield past `BOARD_GATE`. The MCTS arm list skipped it, and 853
+/// Swarms stacked 854 empty triggers per land (audit 31973 4 seats seed
+/// 3201060, 336 s for one game).
+pub(super) fn land_drop_fits_board(state: &GameState, seat: usize) -> bool {
+    state.battlefield.len() as i64 + 1 + state.landfall_token_estimate(seat) <= crate::recommend::BOARD_GATE as i64
+}
+
 fn board_bound_attacks(state: &GameState, attacks: Vec<Attack>) -> Vec<Attack> {
     use crate::recommend::BOARD_GATE;
+    // CR 508.1f — the triggers resolve after the declaration taps the
+    // attackers: Aang and Katara's "X = tapped artifacts and/or creatures"
+    // read 0 before it, and 41 copies made 949 Allies (audit 31959 5 seats).
+    let mints_on_attack = |id| {
+        state.battlefield_find(id).is_some_and(|c| {
+            c.definition.triggered_abilities.iter().any(|t| {
+                t.event.kind == crate::card::EventKind::Attacks
+                    && t.effect.any_nested(&|e| {
+                        matches!(e, crate::effect::Effect::CreateToken { .. } | crate::effect::Effect::CreateTokenAttacking { .. })
+                    })
+            })
+        })
+    };
+    let tapped;
+    let view = if attacks.iter().any(|a| mints_on_attack(a.attacker)) {
+        let mut g = state.clone();
+        for a in &attacks {
+            let vigilant = state.computed_permanent(a.attacker).is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Vigilance));
+            if let Some(c) = g.battlefield_find_mut(a.attacker).filter(|c| !c.tapped && !vigilant) {
+                c.tapped = true;
+            }
+        }
+        // CR 702.116a — myriad's tapped and attacking copies (one per other
+        // opponent) resolve first and count too: four The Master, Multiplied
+        // and 20 Aang and Katara under it made 931 Allies (7 seats 32301 game 654).
+        for a in &attacks {
+            let Some(c) = state.battlefield_find(a.attacker) else { continue };
+            let is_myriad = |t: &crate::card::TriggeredAbility| {
+                t.event.kind == crate::card::EventKind::Attacks
+                    && matches!(t.effect, crate::effect::Effect::Myriad | crate::effect::Effect::CopiesAttackEachOtherOpponent { .. })
+            };
+            let myriad = c.definition.triggered_abilities.iter().any(is_myriad)
+                || state.granted_triggers(a.attacker).any(is_myriad)
+                || state.statics_granted_triggers_for(c).iter().any(is_myriad);
+            if !myriad || !matches!(a.target, AttackTarget::Player(_)) {
+                continue;
+            }
+            for _ in 1..state.opponents_of(c.controller).len() {
+                let copy = g.add_card_to_battlefield(c.controller, (**c.definition).clone());
+                if let Some(t) = g.battlefield_find_mut(copy) {
+                    t.tapped = true;
+                    t.is_token = true;
+                }
+            }
+        }
+        tapped = g;
+        &tapped
+    } else {
+        state
+    };
     let start = state.battlefield.len() as i64;
     let mut board = start;
-    let mut kept = Vec::with_capacity(attacks.len());
-    for a in &attacks {
-        let (n, scales, fires) = state.attack_token_estimate(a.attacker);
-        if n == 0 {
-            kept.push(*a);
+    let crowded = state.battlefield.len() >= BOARD_GATE / 16;
+    // On a board already past the gate the bound is half the room left below
+    // `MAX_BATTLEFIELD`: against the bare gate one token per hit dropped every
+    // seat's attackers, and a 769-Scute board froze the table's combat for 50
+    // turns (7 seats 32231 game 2072, 192 s).
+    let gate = (BOARD_GATE as i64).max(start + (crate::recommend::MAX_BATTLEFIELD as i64 - start).max(0) / 2);
+    // CR 614.13 — a token doubler copied by its own attack or hit compounds
+    // the next one: two stolen Exalted Sunborns under Impostor Syndrome went
+    // 2 -> 6 -> 70 doublings in one combat, 924 Edeas (4 seats 31995 game 301).
+    let mut doublings: Option<u32> = None;
+    // A "whenever you attack" mint scaled by the attacker count: Rabble
+    // Rousing under Anointed Procession and Parallel Lives put four Citizens
+    // per attacker past the board (588 attackers, audit 31999 7 seats seed
+    // 3202112). `per` each kept attacker, `flat` once.
+    let seat = attacks.first().and_then(|a| state.battlefield_find(a.attacker)).map(|c| c.controller);
+    let (e1, e2) = seat.map_or((0, 0), |p| (state.you_attack_token_estimate(p, 1), state.you_attack_token_estimate(p, 2)));
+    let per = (e2 - e1).max(0);
+    let mut flat = (e1 - per).max(0);
+    // An attacker's own mint resolves after every "whenever you attack" one,
+    // so it is priced last and reads their tokens (Cadira's Rabbit per token
+    // after Rabble Rousing's Citizens: 6 seats 32140 game 625).
+    let est: Vec<(i64, i64, usize)> = attacks.iter().map(|a| view.attack_token_estimate(a.attacker)).collect();
+    // CR 603.2d — every hit fires each "deals combat damage to a player"
+    // trigger that hears it, once more per Felix Five-Boots; their triggers
+    // fill a stack budget and their tokens the board (read on a crowded board).
+    let heard = |c: &crate::game::CardInstance| {
+        c.definition.triggered_abilities.iter().any(|t| t.event.kind == crate::card::EventKind::DealsCombatDamageToPlayer)
+    };
+    let hits: Vec<(i64, i64)> = match seat.filter(|_| crowded && state.battlefield.iter().any(heard)) {
+        Some(p) => {
+            let felix = state.combat_damage_to_player_extra_fires(p);
+            attacks.iter().map(|a| state.combat_hit_load(a.attacker, felix)).collect()
+        }
+        None => Vec::new(),
+    };
+    let mut stacked = state.stack.len() as i64;
+    let mut order: Vec<usize> = (0..attacks.len()).collect();
+    if per > 0 {
+        order.sort_by_key(|&i| est[i].0 > 0 || est[i].1 > 0);
+    }
+    let mut kept_at = Vec::with_capacity(attacks.len());
+    for i in order {
+        let a = &attacks[i];
+        if let Some(c) = state.battlefield_find(a.attacker)
+            && let w = GameState::token_multiplier_weight(c)
+            && w > 0
+            && state.combat_copies_attacker(a.attacker)
+        {
+            let k = *doublings.get_or_insert_with(|| state.token_doubling_equivalents(c.controller));
+            let made = 1u32.checked_shl(k).unwrap_or(u32::MAX).min(crate::recommend::MAX_BATTLEFIELD as u32);
+            let after = k.saturating_add(made.saturating_mul(w));
+            if after >= crate::recommend::TOKEN_DOUBLER_CEILING {
+                continue;
+            }
+            doublings = Some(after);
+        }
+        // Its death in combat mints too, read on a crowded board or for a
+        // token multiplier (whose death-copy compounds from any board): Ojer
+        // Taq swung into deathtouch under Ratadrabik and three Drivnods.
+        // A mintless death never trims: on a board already past the gate the
+        // bare sum dropped every attacker, and 845 Scute Swarms never swung
+        // again (6 seats 32141 game 1363, 130 turns).
+        if let Some(c) = state.battlefield_find(a.attacker)
+            && (crowded || GameState::token_multiplier_weight(c) > 0)
+            && let d = state.sacrifice_token_estimate(c.controller, a.attacker)
+            && d > 0
+            && board.saturating_add(d) > gate
+        {
             continue;
         }
-        // Each fire resolves on its own; a board-scaling one also copies
-        // what the fires before it made (they entered this turn too).
-        let mut after = board;
-        for _ in 0..fires {
-            after += if scales { n + (after - start) } else { n };
+        // A blocker that mints "that many" for the damage (Hornet Nest).
+        if board.saturating_add(super::pod_attack::blocker_damage_mint(state, a)) > gate {
+            continue;
         }
-        if after > BOARD_GATE as i64 {
+        let (trig, toks) = hits.get(i).copied().unwrap_or((0, 0));
+        if trig > 0 && stacked + trig > (crate::recommend::MAX_STACK_ITEMS / 2) as i64 {
+            continue;
+        }
+        let (n, growth, fires) = est[i];
+        if n == 0 && per + flat == 0 && toks == 0 {
+            stacked += trig;
+            kept_at.push(i);
+            continue;
+        }
+        // Each fire resolves on its own; a board-scaling one also reads
+        // what the fires before it made (they entered this turn too).
+        let mut after = board.saturating_add(per).saturating_add(flat).saturating_add(toks);
+        for _ in 0..if n == 0 && growth == 0 { 0 } else { fires } {
+            after = after.saturating_add(n.saturating_add(growth.saturating_mul(after - start)));
+        }
+        if after > gate {
             continue;
         }
         board = after;
-        kept.push(*a);
+        flat = 0;
+        stacked += trig;
+        kept_at.push(i);
     }
-    if kept.len() == attacks.len() || !state.would_accept(GameAction::DeclareAttackers(kept.clone())) {
-        return attacks;
+    kept_at.sort_unstable();
+    let kept: Vec<Attack> = kept_at.iter().map(|&i| attacks[i]).collect();
+    if kept.len() == attacks.len() || state.would_accept(GameAction::DeclareAttackers(kept.clone())) {
+        return kept;
     }
-    kept
+    // CR 508.1d — a trim that drops an obliged attacker is illegal: put back
+    // only those (from the swing, aimed as it aimed them), not the whole swing.
+    if let Some(seat) = seat {
+        let caps = state.attack_power_caps(crate::game::combat::attack_static_scan(state));
+        let mut ids: Vec<CardId> = kept.iter().map(|a| a.attacker).collect();
+        restore_forced_attackers(state, seat, &caps, &mut ids);
+        let repaired: Vec<Attack> = attacks.iter().filter(|a| ids.contains(&a.attacker)).copied().collect();
+        if repaired.len() < attacks.len() && state.would_accept(GameAction::DeclareAttackers(repaired.clone())) {
+            return repaired;
+        }
+    }
+    attacks
 }
 
 pub fn pick_attacks(state: &GameState, seat: usize) -> Vec<Attack> {
@@ -17001,7 +18605,7 @@ pub fn pick_attacks(state: &GameState, seat: usize) -> Vec<Attack> {
     // computed P/T) run once per candidate attacker — share one gather, the
     // same way `pick_blocks` does. Matters most inside the attack/block sims,
     // which call this on a freshly cloned (and therefore unfrozen) state.
-    let attacks = state.with_frozen_layers(|state| pick_attacks_inner(state, seat, false, 0, false, false, false, false));
+    let attacks = state.with_frozen_layers(|state| pick_attacks_inner(state, seat, false, 0, false, false, false, 0, 0));
     super::pod_attack::trim_life_taxed_attacks(state, seat, attacks)
 }
 
@@ -17020,7 +18624,8 @@ pub fn pick_attacks_w(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<At
             w.lethal_over_walkers,
             w.attack_trades,
             w.no_empty_attacks,
-            w.rating_fixes & RF_COMBAT != 0,
+            w.rating_fixes,
+            w.play_fixes,
         )
     })
 }
@@ -17070,7 +18675,7 @@ fn attack_is_safe_guarded(
     if c.has_keyword(&Keyword::Menace) && eligible.len() < 2 {
         return true;
     }
-    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && c.power() >= 1;
+    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && super::heuristic_pt::power(state, c) >= 1;
     if deathtouch {
         // CR 702.2: whatever blocks it dies — at worst an even trade.
         return true;
@@ -17085,8 +18690,8 @@ fn attack_is_safe_guarded(
     if racing {
         return true;
     }
-    let max_power = eligible.iter().map(|b| b.power()).max().unwrap_or(0);
-    c.power() > max_power
+    let max_power = eligible.iter().map(|b| super::heuristic_pt::power(state, b)).max().unwrap_or(0);
+    super::heuristic_pt::power(state, c) > max_power
 }
 
 /// Does anything `seat` controls trigger on attacking ("whenever this / a
@@ -17112,11 +18717,11 @@ fn seat_has_attack_trigger(state: &GameState, seat: usize) -> bool {
 /// which the power read already over-counts, and the layer walk stays off
 /// the common path.
 fn blocker_damage(state: &GameState, b: &crate::card::CardInstance) -> i32 {
-    let (p, t) = (b.power(), b.toughness());
+    let (p, t) = (super::heuristic_pt::power(state, b), super::heuristic_pt::toughness(state, b));
     if t > p
         && state
             .computed_permanent_on(b)
-            .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::AssignsCombatDamageByToughness))
+            .is_some_and(|cp| crate::game::combat::assigns_by_toughness(&cp))
     {
         t
     } else {
@@ -17131,14 +18736,14 @@ fn block_outcomes(
 ) -> (bool, bool) {
     use crate::card::Keyword;
     let strikes_first = c.has_keyword(&Keyword::FirstStrike) || c.has_keyword(&Keyword::DoubleStrike);
-    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && c.power() >= 1;
+    let deathtouch = c.has_keyword(&Keyword::Deathtouch) && super::heuristic_pt::power(state, c) >= 1;
     let mut killer = false;
     let mut every_killer_dies = true;
     for b in blockers.iter().filter(|b| state.blocker_can_block_attacker(b.id, c.id)) {
         let b_strikes_first = b.has_keyword(&Keyword::FirstStrike) || b.has_keyword(&Keyword::DoubleStrike);
-        let c_kills_b = deathtouch || c.power() >= b.toughness();
+        let c_kills_b = deathtouch || super::heuristic_pt::power(state, c) >= super::heuristic_pt::toughness(state, b);
         let b_damage = blocker_damage(state, b);
-        let b_kills_c = (b.has_keyword(&Keyword::Deathtouch) && b_damage >= 1) || b_damage >= c.toughness();
+        let b_kills_c = (b.has_keyword(&Keyword::Deathtouch) && b_damage >= 1) || b_damage >= super::heuristic_pt::toughness(state, c);
         // First strike: `c` kills `b` before `b` deals damage, unless `b`
         // strikes first too.
         let b_kills_c = b_kills_c && !(strikes_first && c_kills_b && !b_strikes_first);
@@ -17150,6 +18755,17 @@ fn block_outcomes(
         }
     }
     (killer, every_killer_dies)
+}
+
+/// [`RF_FAIR_TRADE`]: every blocker that would trade with `c` is worth at
+/// least half of it, by [`permanent_value`].
+fn fair_trades(state: &GameState, c: &crate::card::CardInstance, blockers: &[&crate::card::CardInstance]) -> bool {
+    let w = EvalWeights::default();
+    let worth = permanent_value(state, c.id, &w);
+    blockers
+        .iter()
+        .filter(|b| block_outcomes(state, c, &[**b]).0)
+        .all(|b| permanent_value(state, b.id, &w).saturating_mul(2) >= worth)
 }
 
 /// Turns for `clock` damage a turn to finish `life`, without the overflow the
@@ -17381,9 +18997,11 @@ fn pick_attacks_inner(
     lethal_over_walkers: bool,
     trades: bool,
     no_empty: bool,
-    rf_combat: bool,
+    rating: u64,
+    fixes: u32,
 ) -> Vec<Attack> {
     use crate::card::Keyword;
+    let rf_combat = rating & RF_COMBAT != 0;
     let target_player = attack_target_player(state, seat, leader_target);
     // Filter on `controller`, not `owner`: cards that have
     // changed control (Threaten / Mind Control / etc.) are
@@ -17479,12 +19097,13 @@ fn pick_attacks_inner(
                 && !c.has_keyword(&Keyword::Defender)
                 && !c.has_keyword(&Keyword::CantAttack)
         })
-        .fold(0i32, |a, c| a.saturating_add(c.power().max(0)));
+        .fold(0i32, |a, c| a.saturating_add(super::heuristic_pt::power(state, c).max(0)));
     let racing = total_raw_power > 0 && opp_clock > 0 && {
         let our_turns = turns_to_lethal(opp_life, total_raw_power);
         let their_turns = turns_to_lethal(state.effective_life(seat), opp_clock);
         our_turns < their_turns && our_turns <= 5
     };
+    let kills_unblocked = lethal_swing;
     let lethal_swing = lethal_swing || racing;
     // The second whole-board walk, and a plain loop for the same reason as
     // `raw_attackers` above.
@@ -17543,9 +19162,16 @@ fn pick_attacks_inner(
                 return attack_is_safe_guarded(state, c, &opp_blockers, all_in_guarded, racing);
             }
             // Always attack on lethal swings — the bot
-            // would rather suicide than miss a kill.
+            // would rather suicide than miss a kill. Ahead in a race is no
+            // reason to lose the big creature to a 1/1 deathtouch
+            // (`play_fixes::TRADE_VALUE`, [`RF_FAIR_TRADE`]): it counts every
+            // attacker as unblocked.
+            let poor_trade = || {
+                (fixes & play_fixes::TRADE_VALUE != 0 && play_fixes::trades_down(state, c, &opp_blockers))
+                    || (rating & RF_FAIR_TRADE != 0 && !fair_trades(state, c, &opp_blockers))
+            };
             if lethal_swing {
-                return true;
+                return kills_unblocked || !poor_trade();
             }
             // CR 615.1 — don't swing with a creature whose
             // combat damage is prevented this turn (Fog /
@@ -17614,7 +19240,7 @@ fn pick_attacks_inner(
             // with it dies (CR 702.2), so blocking is at
             // best an even trade for the opponent — swinging
             // is always at least fine.
-            if kw & combat_kw::DEATHTOUCH != 0 && c.power() >= 1 {
+            if kw & combat_kw::DEATHTOUCH != 0 && super::heuristic_pt::power(state, c) >= 1 {
                 return true;
             }
             // Menace (CR 702.111): needs two+ blockers. If
@@ -17640,10 +19266,10 @@ fn pick_attacks_inner(
                 let max_blocker_toughness: i32 = opp_blockers
                     .iter()
                     .filter(|b| b.combat_keywords() & combat_kw::FLYING == 0 || flying)
-                    .map(|b| b.toughness())
+                    .map(|b| super::heuristic_pt::toughness(state, b))
                     .max()
                     .unwrap_or(0);
-                if c.power() > max_blocker_toughness {
+                if super::heuristic_pt::power(state, c) > max_blocker_toughness {
                     return true;
                 }
             }
@@ -17652,7 +19278,7 @@ fn pick_attacks_inner(
             if trades {
                 let (killer, every_killer_dies) = block_outcomes(state, c, &opp_blockers);
                 let finality = c.counter_count(crate::card::CounterType::Finality) > 0;
-                return !killer || (every_killer_dies && !finality);
+                return !killer || (every_killer_dies && !finality && !poor_trade());
             }
             // Hold back if a deathtouch blocker exists
             // and we don't outsize the biggest blocker.
@@ -17667,7 +19293,7 @@ fn pick_attacks_inner(
             // Push (claude/modern_decks, batches 192-197).
             if c.counter_count(crate::card::CounterType::Finality) > 0
                 && !flying
-                && max_ground_blocker_power >= c.toughness()
+                && max_ground_blocker_power >= super::heuristic_pt::toughness(state, c)
             {
                 return false;
             }
@@ -17675,8 +19301,8 @@ fn pick_attacks_inner(
             // blocker power and we wouldn't kill them
             // (basic suicide filter).
             if !flying
-                && max_ground_blocker_power >= c.toughness()
-                && c.power() <= max_ground_blocker_power
+                && max_ground_blocker_power >= super::heuristic_pt::toughness(state, c)
+                && super::heuristic_pt::power(state, c) <= max_ground_blocker_power
             {
                 return false;
             }
@@ -17826,12 +19452,20 @@ fn pick_attacks_inner(
         })
         .collect();
     walker_targets.sort_by_key(|(_, l)| *l);
-    let total_power: i32 = attackers
-        .iter()
-        .filter_map(|id| {
-            state.battlefield.iter().find(|c| c.id == *id).map(|c| c.power())
-        })
-        .fold(0i32, i32::saturating_add);
+    // CR 613.4 — in a Commander game an attacker's power is its computed
+    // power: the printed-plus-counters read saw 108-power equipped Thorins as
+    // 3s and spent them on a 4-loyalty Domri while the last opponent sat on
+    // 43 (7 seats 32364 game 1358). The duel keeps the old read (frozen pools).
+    let computed = state.commander_game();
+    let atk_power = |id: CardId| -> i32 {
+        let c = state.battlefield.find_by_id(id);
+        if computed {
+            c.and_then(|c| state.computed_permanent_on(c)).map(|cp| cp.power).or(c.map(|c| c.power())).unwrap_or(0)
+        } else {
+            c.map(|c| c.power()).unwrap_or(0)
+        }
+    };
+    let total_power: i32 = attackers.iter().map(|&id| atk_power(id)).fold(0i32, i32::saturating_add);
     // `lethal_over_walkers`: the face damage that survives the defender's
     // best blocks — the attackers' powers less the biggest one per untapped
     // creature that could block — already kills the player, so no walker.
@@ -17859,8 +19493,20 @@ fn pick_attacks_inner(
                 .map(|c| c.id)
                 .collect();
             let (mut free, mut blockable) = (0i32, Vec::new());
+            // [`RF_TRAMPLE_LETHAL`]: what one blocker can soak of a trampler.
+            let wall = opp
+                .iter()
+                .filter_map(|b| state.computed_permanent(*b).map(|cp| cp.toughness.max(0)))
+                .max()
+                .unwrap_or(0);
             for id in attackers.iter() {
-                let p = state.computed_permanent(*id).map_or(0, |cp| cp.power.max(0));
+                let cp = state.computed_permanent(*id);
+                let mut p = cp.as_ref().map_or(0, |cp| cp.power.max(0));
+                if rating & RF_TRAMPLE_LETHAL != 0 && cp.is_some_and(|cp| cp.keywords().has_kw(&Keyword::Trample)) {
+                    let past = p.saturating_sub(wall).max(0);
+                    free = free.saturating_add(past);
+                    p -= past;
+                }
                 if opp.iter().all(|b| !state.blocker_can_block_attacker(*b, *id)) {
                     free = free.saturating_add(p);
                 } else {
@@ -17869,6 +19515,9 @@ fn pick_attacks_inner(
             }
             blockable.sort_unstable_by(|a, b| b.cmp(a));
             through = through.max(free.saturating_add(blockable.iter().skip(opp.len()).fold(0, |a, b| a.saturating_add(*b))));
+            if fixes & play_fixes::LETHAL_SUMS != 0 {
+                through = through.max(play_fixes::damage_through_blocks(state, &attackers, &opp));
+            }
         }
         if through >= state.players[target_player].life {
             walker_targets.clear();
@@ -17888,21 +19537,10 @@ fn pick_attacks_inner(
         // when possible. (Suicide-by-blocker is still
         // not modeled here.)
         let mut budget = loyalty as i32;
-        attackers.sort_by_cached_key(|id| {
-            state
-                .battlefield
-                .iter()
-                .find(|c| c.id == *id)
-                .map(|c| c.power())
-                .unwrap_or(0)
-        });
+        attackers.sort_by_cached_key(|&id| atk_power(id));
         let mut remaining: Vec<crate::card::CardId> = Vec::with_capacity(attackers.len());
         for id in attackers.drain(..) {
-            let pow = state
-                .battlefield
-                .find_by_id(id)
-                .map(|c| c.power())
-                .unwrap_or(0);
+            let pow = atk_power(id);
             if budget > 0 && pow > 0 {
                 attacks.push(Attack {
                     attacker: id,
@@ -17939,8 +19577,7 @@ fn pick_attacks_inner(
             return true;
         }
         let ok = |q: usize| {
-            state.players[q].is_alive()
-                && !state.same_team(seat, q)
+            state.player_open_to_attack(seat, q, state.attack_restriction())
                 && state.players[q].attacked_players_this_turn.contains(&seat)
         };
         if let AttackTarget::Player(q) = a.target
@@ -18247,6 +19884,7 @@ pub(crate) fn trim_attacks_to_payable_tax(
     {
         attacks.clear();
     }
+    super::pod_attack::drop_unpartnered(state, attacks);
 }
 
 /// The attack declaration, chosen by search rather than by rule.
@@ -18311,7 +19949,7 @@ pub(crate) fn attack_candidates_for_mcts(
     if greedy.len() > 1 {
         let mut order: Vec<usize> = (0..greedy.len()).collect();
         order.sort_by_cached_key(|&i| {
-            state.battlefield_find(greedy[i].attacker).map(|c| c.toughness()).unwrap_or(0)
+            state.battlefield_find(greedy[i].attacker).map(|c| super::heuristic_pt::toughness(state, c)).unwrap_or(0)
         });
         for &i in order.iter().take(w.attack_search as usize) {
             let mut alt = greedy.clone();
@@ -18349,10 +19987,10 @@ pub(crate) fn attack_candidates_for_mcts(
             .iter()
             .enumerate()
             .filter(|(_, a)| {
-                state.battlefield_find(a.attacker).map(|c| c.power()).unwrap_or(0) >= 2
+                state.battlefield_find(a.attacker).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0) >= 2
             })
             .min_by_key(|(_, a)| {
-                state.battlefield_find(a.attacker).map(|c| c.power()).unwrap_or(0)
+                state.battlefield_find(a.attacker).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0)
             })
             .map(|(i, _)| i)
     {
@@ -18621,7 +20259,7 @@ const CHAIN_BUDGET_BOARD: u64 = 64;
 /// (seed 2941252, 1.7 s a sim on the audit build).
 fn attack_chain_sim_budget(state: &GameState, seat: usize, w: &EvalWeights) -> u64 {
     let turns = if w.pod_horizon && state.battlefield.len() <= POD_HORIZON_MAX_BOARD {
-        state.players.iter().enumerate().filter(|&(i, p)| i != seat && p.is_alive()).count().max(1) as u64
+        state.players.iter().enumerate().filter(|&(i, p)| !state.same_team(i, seat) && p.is_alive()).count().max(1) as u64
     } else {
         1
     };
@@ -19776,7 +21414,7 @@ fn simulate_attack_leaf(
     // next seat's. Zero extra turns in a duel, and none on a board past
     // `POD_HORIZON_MAX_BOARD` (see there).
     let extra_turns = if w.pod_horizon && g.battlefield.len() <= POD_HORIZON_MAX_BOARD {
-        let opponents = g.players.iter().enumerate().filter(|&(i, p)| i != seat && p.is_alive()).count();
+        let opponents = g.players.iter().enumerate().filter(|&(i, p)| !g.same_team(i, seat) && p.is_alive()).count();
         opponents.saturating_sub(1) as u32
     } else {
         0
@@ -19822,6 +21460,9 @@ fn simulate_attack_leaf(
             }
         }
         fuel = fuel.checked_sub(1)?;
+        if sim_ran_away(&g) {
+            return None;
+        }
         if g.pending_decision.is_some() {
             let Some(answer) = super::sim_answer::sim_pending_answer(&g, w, &mut sim_yes) else { break };
             dry_run(&mut g, GameAction::SubmitDecision(answer)).ok()?;
@@ -19840,8 +21481,14 @@ fn simulate_attack_leaf(
             }
             TurnStep::DeclareBlockers if !declared.contains(&key) && !g.attacking().is_empty() => {
                 let turn = g.turn_number;
-                match (0..g.players.len())
-                    .find(|&s| g.may_declare_blocks(s) && !blocked.contains(&(turn, s)))
+                let next = if g.more_blocks_due() {
+                    g.block_declarer_due()
+                } else {
+                    (0..g.players.len()).find(|&s| g.may_declare_blocks(s))
+                };
+                match next
+                    .filter(|&s| !blocked.contains(&(turn, s)))
+                    .or_else(|| (0..g.players.len()).find(|&s| g.may_declare_blocks(s) && !blocked.contains(&(turn, s))))
                 {
                     Some(defender) => {
                         if each_defender {
@@ -19889,6 +21536,15 @@ fn simulate_attack_leaf(
         }
     }
     Some(g)
+}
+
+/// A combat sim whose board passed [`crate::recommend::BOARD_GATE`] can't
+/// complete in budget: every later step re-reads a board of ~1,000 (a sim's
+/// future turn ran three Shelobs' myriad copies to 1,010 permanents and 938
+/// triggers, one pod attack decision past an hour — 6 seats `--a dflt` 32053
+/// game 422). Unscored, as when the fuel runs out.
+fn sim_ran_away(g: &GameState) -> bool {
+    g.battlefield.len() > crate::recommend::BOARD_GATE
 }
 
 fn simulate_attack_outcome_once(
@@ -19998,7 +21654,7 @@ fn sim_spell_action_with(g: &GameState, w: &EvalWeights, allow_main: bool) -> Op
         || (g.step == TurnStep::DeclareBlockers && g.blockers_declared())
         || (allow_main
             && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
-            && g.active_player_idx == p);
+            && g.on_active_team(p));
     if !window {
         debug_assert!(
             g.with_frozen_layers(|g| sim_spell_action_inner(g, w, allow_main)).is_none(),
@@ -20024,7 +21680,7 @@ fn sim_spell_action_inner(g: &GameState, w: &EvalWeights, allow_main: bool) -> O
     }
     if allow_main
         && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
-        && g.active_player_idx == p
+        && g.on_active_team(p)
     {
         let mut ranked: Vec<(i32, GameAction, bool)> = cast_candidates(g, p, w, None)
             .into_iter()
@@ -20106,7 +21762,7 @@ pub(crate) fn block_candidates_for_mcts(
     if greedy.len() > 1 {
         let mut order: Vec<usize> = (0..greedy.len()).collect();
         order.sort_by_cached_key(|&i| {
-            state.battlefield_find(greedy[i].0).map(|c| c.toughness()).unwrap_or(0)
+            state.battlefield_find(greedy[i].0).map(|c| super::heuristic_pt::toughness(state, c)).unwrap_or(0)
         });
         for &i in order.iter().take(w.block_search as usize) {
             let mut alt = greedy.clone();
@@ -20266,12 +21922,12 @@ fn enforce_block_requirements(
             .filter(|b| {
                 b.controller == seat
                     && !state.is_blocking(b.id)
-                    && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                    && (!blocks.iter().any(|(bid, _)| *bid == b.id) || state.block_may_give_way(b.id, blocks))
                     && matches(b.id)
                     && state.block_requirement_able(b, atk.attacker)
                     && state.blocker_can_block_attacker(b.id, atk.attacker)
             })
-            .min_by_key(|b| b.power())
+            .min_by_key(|b| super::heuristic_pt::power(state, b))
             .map(|b| b.id);
         if let Some(b) = pick {
             pin(blocks, b, atk.attacker);
@@ -20298,7 +21954,7 @@ fn enforce_block_requirements(
                 .filter(|b| {
                     b.controller == seat
                         && !state.is_blocking(b.id)
-                        && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                        && (!blocks.iter().any(|(bid, _)| *bid == b.id) || state.block_may_give_way(b.id, blocks))
                         && state.block_requirement_able(b, atk.attacker)
                         && state.blocker_can_block_attacker(b.id, atk.attacker)
                 })
@@ -20308,7 +21964,7 @@ fn enforce_block_requirements(
             if idle.len() < need {
                 continue;
             }
-            idle.sort_by_key(|b| (b.power(), b.id));
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
             for b in idle.into_iter().take(need) {
                 pin(blocks, b.id, atk.attacker);
             }
@@ -20333,7 +21989,7 @@ fn enforce_block_requirements(
                 .filter(|b| {
                     b.controller == seat
                         && !state.is_blocking(b.id)
-                        && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                        && (!blocks.iter().any(|(bid, _)| *bid == b.id) || state.block_may_give_way(b.id, blocks))
                         && state.block_requirement_able(b, atk.attacker)
                         && state.blocker_can_block_attacker(b.id, atk.attacker)
                 })
@@ -20341,7 +21997,7 @@ fn enforce_block_requirements(
             if on + idle.len() < n {
                 continue;
             }
-            idle.sort_by_key(|b| (b.power(), b.id));
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
             for b in idle.into_iter().take(n - on) {
                 pin(blocks, b.id, atk.attacker);
             }
@@ -20378,7 +22034,7 @@ fn enforce_block_requirements(
         for b in state.battlefield.iter() {
             if b.controller != seat
                 || state.blocks(b.id, a_id)
-                || !state.block_requirement_able(b, a_id)
+                || !state.lure_binds(b, a_id)
             {
                 continue;
             }
@@ -20443,9 +22099,57 @@ fn enforce_block_requirements(
             .min_by_key(|a| state.computed_permanent(*a).map_or(0, |cp| cp.power));
         if let Some(a_id) = into {
             pin(blocks, b.id, a_id);
+        } else if let Some((a_id, gang)) = gang_for_obliged(state, seat, b, blocks) {
+            for id in gang {
+                pin(blocks, id, a_id);
+            }
         }
     }
     forced
+}
+
+/// CR 509.1c — an obliged body no attacker takes alone (each has menace) blocks
+/// with the cheapest idle bodies that fill the count: a Berserker's Frenzy that
+/// obliged two of them had both stay home, and the declaration was refused.
+fn gang_for_obliged(
+    state: &GameState,
+    seat: usize,
+    obliged: &crate::card::CardInstance,
+    blocks: &[(CardId, CardId)],
+) -> Option<(CardId, Vec<CardId>)> {
+    let able = |b: &crate::card::CardInstance, a: CardId| {
+        state.block_requirement_able(b, a) && state.blocker_can_block_attacker(b.id, a)
+    };
+    state
+        .attacking()
+        .iter()
+        .filter(|a| state.defender_for(a.target) == Some(seat))
+        .map(|a| a.attacker)
+        .filter(|&a| state.block_requirement_binds(a) && able(obliged, a))
+        .filter_map(|a| {
+            let cp = state.computed_permanent(a)?;
+            let on = blocks.iter().filter(|(_, aid)| *aid == a).count() + state.blocker_count_of(a);
+            let more = min_blockers_required_kws(cp.keywords()).saturating_sub(on + 1);
+            let mut idle: Vec<&crate::card::CardInstance> = state
+                .battlefield
+                .iter()
+                .filter(|b| {
+                    b.controller == seat
+                        && b.id != obliged.id
+                        && !state.is_blocking(b.id)
+                        && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                        && able(b, a)
+                })
+                .collect();
+            if idle.len() < more {
+                return None;
+            }
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
+            let gang = std::iter::once(obliged.id).chain(idle.into_iter().take(more).map(|b| b.id)).collect();
+            Some((cp.power, a, gang))
+        })
+        .min_by_key(|(power, a, _)| (*power, *a))
+        .map(|(_, a, gang)| (a, gang))
 }
 
 fn repair_block_candidate(state: &GameState, seat: usize, blocks: &mut Vec<(CardId, CardId)>) {
@@ -20646,12 +22350,12 @@ fn block_chain_candidate(
             }
         }
         for (j, (a, _)) in attackers.iter().enumerate() {
-            let a_tough = a.toughness().saturating_sub(a.damage.min(i32::MAX as u32) as i32);
+            let a_tough = super::heuristic_pt::toughness(state, a).saturating_sub(a.damage.min(i32::MAX as u32) as i32);
             let already: i32 = current
                 .iter()
                 .filter(|(_, aid)| *aid == a.id)
                 .filter_map(|(bid, _)| state.battlefield_find(*bid))
-                .fold(0i32, |a, b| a.saturating_add(b.power().max(0)));
+                .fold(0i32, |a, b| a.saturating_add(super::heuristic_pt::power(state, b).max(0)));
             if already >= a_tough {
                 continue;
             }
@@ -20662,7 +22366,7 @@ fn block_chain_candidate(
                     continue;
                 }
                 gang.push(blockers[i].0.id);
-                dmg = dmg.saturating_add(blockers[i].0.power().max(0));
+                dmg = dmg.saturating_add(super::heuristic_pt::power(state, blockers[i].0).max(0));
                 if blockers[i].1.keywords().has_kw(&Keyword::Deathtouch) || dmg >= a_tough {
                     break;
                 }
@@ -20742,6 +22446,30 @@ fn drop_idle_chumps(state: &GameState, seat: usize, blocks: &mut Vec<(CardId, Ca
         dies && !kills && !returns
     };
     let trimmed: Vec<(CardId, CardId)> = blocks.iter().copied().filter(|p| !chump(p)).collect();
+    if trimmed.len() != blocks.len() && state.would_accept(GameAction::DeclareBlockers(trimmed.clone())) {
+        *blocks = trimmed;
+    }
+}
+
+/// CR 603.10a — a blocker whose combat death would mint past the board gate
+/// stays home: an 18,008-toughness Cankerbloom blocked a deathtouch Noxious
+/// Gearhulk into its controller's The Ooze (8 seats 32150 game 457).
+fn drop_board_bound_blocks(state: &GameState, blocks: &mut Vec<(CardId, CardId)>) {
+    let pt = |id: CardId| {
+        state.computed_permanent(id).map(|cp| (cp.power, cp.toughness, cp.keywords().has_kw(&crate::card::Keyword::Deathtouch)))
+    };
+    let room = crate::recommend::BOARD_GATE as i64 - state.battlefield.len() as i64;
+    let mut minted = 0i64;
+    let mut trimmed = Vec::with_capacity(blocks.len());
+    for &(b, a) in blocks.iter() {
+        let dies = matches!((pt(b), pt(a)), (Some((_, bt, _)), Some((ap, _, adt))) if ap >= bt || (adt && ap >= 1));
+        let d = if dies { state.battlefield_find(b).map_or(0, |c| state.sacrifice_token_estimate(c.controller, b)) } else { 0 };
+        if d > 0 && minted.saturating_add(d) > room {
+            continue;
+        }
+        minted = minted.saturating_add(d);
+        trimmed.push((b, a));
+    }
     if trimmed.len() != blocks.len() && state.would_accept(GameAction::DeclareBlockers(trimmed.clone())) {
         *blocks = trimmed;
     }
@@ -20920,7 +22648,18 @@ fn lethal_cover_candidates(
         .filter(|a| state.defender_for(a.target) == Some(seat))
         .filter_map(|a| Some((state.battlefield_find(a.attacker)?, state.computed_permanent(a.attacker)?)))
         .collect();
-    let power = |i: usize| attackers[i].1.power.max(0);
+    let by_damage = w.fixes(play_fixes::LETHAL_SUMS);
+    let cover_damage = w.rating_fixes & RF_COVER_DAMAGE != 0;
+    let power = |i: usize| {
+        let (c, cp) = &attackers[i];
+        if by_damage {
+            crate::game::combat::combat_damage_value(cp).max(0)
+        } else if cover_damage {
+            attacker_damage_value_on(state, c).max(0)
+        } else {
+            cp.power.max(0)
+        }
+    };
     let unblocked = |blocked: &dyn Fn(CardId) -> bool| {
         (0..attackers.len()).filter(|&i| !blocked(attackers[i].0.id)).fold(0i32, |s, i| s.saturating_add(power(i)))
     };
@@ -20968,30 +22707,34 @@ fn lethal_cover_candidates(
     let mut order: Vec<usize> = (0..attackers.len()).filter(|&a| power(a) > 0).collect();
     let all_free = vec![true; blockers.len()];
     order.sort_by_key(|&a| (options(a, &all_free), std::cmp::Reverse(power(a))));
-    let mut free = all_free;
     // (attacker index, its blockers) in cover order.
-    let mut cover: Vec<(usize, Vec<usize>)> = Vec::new();
-    for &a in &order {
-        let need = min_blockers_required(attackers[a].0).max(1);
-        let mut picks: Vec<usize> = (0..blockers.len()).filter(|&b| free[b] && can[a][b]).collect();
-        if picks.len() < need {
-            continue;
+    let cover_in = |order: &[usize]| {
+        let mut free = all_free.clone();
+        let mut cover: Vec<(usize, Vec<usize>)> = Vec::new();
+        for &a in order {
+            let need = min_blockers_required(attackers[a].0).max(1);
+            let mut picks: Vec<usize> = (0..blockers.len()).filter(|&b| free[b] && can[a][b]).collect();
+            if picks.len() < need {
+                continue;
+            }
+            // A trampler takes a blocker that soaks all of it if one is free
+            // (the cheapest such), else the toughest: the cheapest chump let
+            // the excess through.
+            let short = |b: usize| tramples(a) && tough_left(blockers[b].0.id) < power(a);
+            picks.sort_by_cached_key(|&b| {
+                let elsewhere = order.iter().filter(|&&o| o != a && can[o][b]).count();
+                let toughness = if short(b) { std::cmp::Reverse(tough_left(blockers[b].0.id)) } else { std::cmp::Reverse(0) };
+                (short(b), toughness, elsewhere, permanent_value(state, blockers[b].0.id, w))
+            });
+            picks.truncate(need);
+            for &b in &picks {
+                free[b] = false;
+            }
+            cover.push((a, picks));
         }
-        // A trampler takes a blocker that soaks all of it if one is free
-        // (the cheapest such), else the toughest: the cheapest chump let
-        // the excess through.
-        let short = |b: usize| tramples(a) && tough_left(blockers[b].0.id) < power(a);
-        picks.sort_by_cached_key(|&b| {
-            let elsewhere = order.iter().filter(|&&o| o != a && can[o][b]).count();
-            let toughness = if short(b) { std::cmp::Reverse(tough_left(blockers[b].0.id)) } else { std::cmp::Reverse(0) };
-            (short(b), toughness, elsewhere, permanent_value(state, blockers[b].0.id, w))
-        });
-        picks.truncate(need);
-        for &b in &picks {
-            free[b] = false;
-        }
-        cover.push((a, picks));
-    }
+        cover
+    };
+    let mut cover = cover_in(&order);
     let plan = |cover: &[(usize, Vec<usize>)]| -> Vec<(CardId, CardId)> {
         cover.iter().flat_map(|(a, bs)| bs.iter().map(|&b| (blockers[b].0.id, attackers[*a].0.id))).collect()
     };
@@ -21002,6 +22745,10 @@ fn lethal_cover_candidates(
             unblocked(&|id| cover.iter().any(|(a, _)| attackers[*a].0.id == id)) < life
         }
     };
+    if cover_damage && !survives(&cover) {
+        order.sort_by_key(|&a| (std::cmp::Reverse(power(a)), options(a, &all_free)));
+        cover = cover_in(&order);
+    }
     if !survives(&cover) {
         return Vec::new();
     }
@@ -21072,7 +22819,7 @@ fn gang_block_candidates(
             Some(cp) => cp.keywords().has_kw(&Keyword::Flying),
             None => atk.has_keyword(&Keyword::Flying),
         };
-        let a_tough = atk.toughness().saturating_sub(atk.damage.min(i32::MAX as u32) as i32);
+        let a_tough = super::heuristic_pt::toughness(state, atk).saturating_sub(atk.damage.min(i32::MAX as u32) as i32);
         let mut gang: Vec<CardId> = Vec::new();
         let mut dmg = 0i32;
         for (b, bcp) in &idle {
@@ -21084,7 +22831,7 @@ fn gang_block_candidates(
                 continue;
             }
             gang.push(b.id);
-            dmg = dmg.saturating_add(b.power().max(0));
+            dmg = dmg.saturating_add(super::heuristic_pt::power(state, b).max(0));
             if bcp.keywords().has_kw(&Keyword::Deathtouch) || dmg >= a_tough {
                 break;
             }
@@ -21560,6 +23307,9 @@ fn simulate_block_leaf(
     let mut sim_yes = 0u16;
     while !g.is_game_over() && g.turn_number == turn && g.step < TurnStep::EndCombat {
         fuel = fuel.checked_sub(1)?;
+        if sim_ran_away(&g) {
+            return None;
+        }
         if g.pending_decision.is_some() {
             let Some(answer) = super::sim_answer::sim_pending_answer(&g, w, &mut sim_yes) else { break };
             dry_run(&mut g, GameAction::SubmitDecision(answer)).ok()?;
@@ -21599,6 +23349,11 @@ fn simulate_block_outcome_once(
 
 fn pick_blocks(state: &GameState, seat: usize) -> Vec<(CardId, CardId)> {
     pick_blocks_with(state, seat, false)
+}
+
+/// The rule's greedy block plan, for the search's list when it is cut.
+pub(super) fn greedy_blocks(state: &GameState, seat: usize, w: &EvalWeights) -> Vec<(CardId, CardId)> {
+    pick_blocks_with(state, seat, w.rating_fixes & RF_COMBAT != 0)
 }
 
 /// [`pick_blocks`], with `clean_first` ([`RF_COMBAT`]) for the attack
@@ -21691,7 +23446,7 @@ fn trim_blocks_to_payable_tax(
         if !taxed_board {
             return 0;
         }
-        blocks.iter().filter(|(b, _)| *b == blocker).map(|(_, a)| state.enchanted_attacker_block_tax(*a)).sum()
+        blocks.iter().filter(|(b, _)| *b == blocker).map(|(_, a)| state.assignment_block_tax(blocker, *a)).sum()
     };
     let cost = |blocker: CardId| -> (u32, u32) {
         let (mana, life) = if taxed_board { state.block_tax_for(blocker) } else { (0, 0) };
@@ -21809,6 +23564,20 @@ fn drop_lone_cant_block_alone(state: &GameState, blocks: &mut Vec<(CardId, CardI
             .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::CantAttackOrBlockAlone))
     {
         blocks.clear();
+    }
+    // CR 509.1b — nor one short of the others it must block beside.
+    let blocking = |blocks: &[(CardId, CardId)]| {
+        let mut ids: Vec<CardId> = state.block_map().keys().copied().chain(blocks.iter().map(|b| b.0)).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.len()
+    };
+    while let Some(&(short, _)) = blocks.iter().find(|(b, _)| {
+        state
+            .computed_permanent(*b)
+            .is_some_and(|cp| crate::game::combat::block_partners(cp.keywords()) >= blocking(blocks))
+    }) {
+        blocks.retain(|(b, _)| *b != short);
     }
 }
 
@@ -22015,8 +23784,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 // overflowed it in a 25-seat debug pod.
                 power: attacker_damage_value_on(state, a)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
-                toughness: a
-                    .toughness()
+                toughness: super::heuristic_pt::toughness(state, a)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
                 flying: akw & combat_kw::FLYING != 0,
                 deathtouch: akw & combat_kw::DEATHTOUCH != 0,
@@ -22076,7 +23844,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                         None => akw & combat_kw::INFECT != 0,
                     };
                     if infect {
-                        p = p.saturating_add(a.power().max(0) as u32);
+                        p = p.saturating_add(super::heuristic_pt::power(state, a).max(0) as u32);
                     }
                     p += match &cp {
                         Some(c) => crate::game::combat::toxic_poison_value(c.keywords()),
@@ -22112,7 +23880,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 && let Some(a) = state.battlefield.find_by_id(atk.attacker)
             {
                 let e = pw_attackers.entry_or_default(pw);
-                e.0 = e.0.saturating_add(a.power().max(0) as u32);
+                e.0 = e.0.saturating_add(super::heuristic_pt::power(state, a).max(0) as u32);
                 e.1.push(atk.attacker);
             }
         }
@@ -22141,7 +23909,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
     // life. (Measured at zero incidence in four 4,000-game pod A/Bs — the
     // precon fields almost never kill by commander damage — and kept as the
     // rules fix it is.) No commanders, no walk: the duel path pays nothing.
-    let commander_lethal: crate::game::types::SmallIdSet<CardId> = if state.commander_damage.is_empty() {
+    let commander_lethal: crate::game::types::SmallIdSet<CardId> = if !state.commander_game() {
         Default::default()
     } else {
         attacker_info
@@ -22150,7 +23918,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
             .filter_map(|a| {
                 let cmd = state.commander_card_of(a.id)?;
                 let dealt = state.commander_damage.get(&(seat, cmd)).copied().unwrap_or(0);
-                (dealt.saturating_add(a.power.max(0) as u32) >= 21).then_some(a.id)
+                let hit = super::heuristic_pt::commander_hit(state, a.card, a.power);
+                (dealt.saturating_add(hit) >= 21).then_some(a.id)
             })
             .collect()
     };
@@ -22187,9 +23956,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 card: c,
                 view: cp,
                 // Clamped like `AttackerFacts`' pair.
-                power: c.power().clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
-                toughness: c
-                    .toughness()
+                power: super::heuristic_pt::power(state, c).clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
+                toughness: super::heuristic_pt::toughness(state, c)
                     .clamp(-crate::player::SCALE_CEILING, crate::player::SCALE_CEILING),
                 flying: v.kw & combat_kw::FLYING != 0,
                 reach: v.kw & combat_kw::REACH != 0,
@@ -22410,8 +24178,8 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
             .map(|(c, cp)| {
                 (
                     c.id,
-                    c.power(),
-                    c.toughness(),
+                    super::heuristic_pt::power(state, c),
+                    super::heuristic_pt::toughness(state, c),
                     cp.keywords().has_kw(&Keyword::Flying),
                     cp.keywords().has_kw(&Keyword::Reach),
                     cp.keywords().has_kw(&Keyword::Deathtouch),
@@ -22495,7 +24263,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                     && state.block_requirement_able(c, *a_id)
                     && state.blocker_can_block_attacker(c.id, *a_id)
             })
-            .min_by_key(|(c, _)| c.power())
+            .min_by_key(|(c, _)| super::heuristic_pt::power(state, c))
         {
             assignments.push((idle.id, *a_id));
         }
@@ -22535,7 +24303,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                     !assignments.iter().any(|(bid, _)| *bid == c.id)
                         && state.blocker_can_block_attacker(c.id, *a_id)
                 })
-                .min_by_key(|(c, _)| c.power());
+                .min_by_key(|(c, _)| super::heuristic_pt::power(state, c));
             match extra {
                 Some((c, _)) => {
                     assignments.push((c.id, *a_id));
@@ -22604,7 +24372,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
         for b_id in multi {
             let Some(b) = state.battlefield_find(b_id) else { continue };
             let (b_tough, b_flying, b_reach) = (
-                b.toughness(),
+                super::heuristic_pt::toughness(state, b),
                 b.has_keyword(&Keyword::Flying),
                 b.has_keyword(&Keyword::Reach),
             );
@@ -22684,7 +24452,7 @@ fn enforce_block_caps(
             .filter(|(_, aid)| *aid == a_id)
             .max_by_key(|(bid, aid)| {
                 let pinned = forced.contains(&(*bid, *aid));
-                let power = state.battlefield_find(*bid).map(|c| c.power()).unwrap_or(0);
+                let power = state.battlefield_find(*bid).map(|c| super::heuristic_pt::power(state, c)).unwrap_or(0);
                 (pinned, power)
             })
             .map(|(bid, _)| *bid);
@@ -22750,6 +24518,31 @@ struct AvailableMana {
     by_color: [u32; 5],
     /// Whether true colorless ({C}) is producible.
     colorless: bool,
+    /// Commander: what Treasures and their like add once, and in which colours.
+    /// Not in `total`: a spell may spend them ([`AvailableMana::for_spell`]), a
+    /// repeatable sink may not.
+    one_shot: u32,
+    one_shot_colors: crate::mana::ColorSet,
+}
+
+impl AvailableMana {
+    /// What `card` could be paid with: the one-shot sources too, and nothing for a
+    /// Phyrexian pip, which the payer always pays with life (CR 107.4f). A pod
+    /// seat with three lands and five Treasures never weighed a seven-drop.
+    fn for_spell(self, state: &GameState, seat: usize, card: &crate::card::CardInstance) -> Self {
+        use crate::mana::ManaSymbol as S;
+        if !state.commander_game() {
+            return self;
+        }
+        let symbols = &card.definition.cost.symbols;
+        let pips = symbols.iter().filter(|s| matches!(s, S::Phyrexian(_) | S::PhyrexianHybrid(_, _))).count() as u32;
+        let life = if state.players[seat].life > 2 * pips as i32 + 4 { pips } else { 0 };
+        Self {
+            total: self.total + self.one_shot + life,
+            colors: self.colors.union(self.one_shot_colors),
+            ..self
+        }
+    }
 }
 
 /// One permanent's contribution to [`available_mana`]: `(best single
@@ -22864,8 +24657,19 @@ fn def_carries_mana_ability(p: &crate::card::CardInstance) -> bool {
 }
 
 /// [`available_mana`]'s total — an upper bound on the mana `seat` can make.
-pub(super) fn mana_upper_bound(state: &GameState, seat: usize) -> u32 {
+pub(crate) fn mana_upper_bound(state: &GameState, seat: usize) -> u32 {
     available_mana(state, seat).total
+}
+
+/// What `seat` could spend now, for a picker's cheap filter: every source in a
+/// Commander game, untapped lands (with the pool, if `floating`) in a duel, as its
+/// nets were trained. The land pick counted a deck's rocks as nothing.
+fn ready_mana(state: &GameState, seat: usize, floating: bool) -> u32 {
+    if state.commander_game() {
+        return available_mana(state, seat).total;
+    }
+    let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped).count() as u32;
+    lands + if floating { state.players[seat].mana_pool.total() } else { 0 }
 }
 
 fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
@@ -22888,6 +24692,8 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
         colors: ColorSet::empty(),
         by_color: [0; 5],
         colorless: pool.colorless_amount() + rider_colorless > 0,
+        one_shot: 0,
+        one_shot_colors: ColorSet::empty(),
     };
     for c in Color::ALL {
         let have = pool.amount(c) + pool.rider_amount(c);
@@ -22897,6 +24703,9 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             out.total += pool.rider_amount(c);
         }
     }
+    let floating = out.total;
+    let pod = state.commander_game();
+    let mut amplifiers: Vec<(u32, u32)> = Vec::new();
     // One board-level grant scan for the whole sweep instead of one per
     // untapped permanent (see `GameState::grant_scan`).
     let scan = state.grant_scan();
@@ -22907,7 +24716,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
     // its colour, which `mana_ability_output` does not model). The
     // `debug_assert!` under the loop ties this copy of the variant list to
     // the two engine functions it fuses — same device as `dispatch_board_scan`.
-    let mut fused_relax = state.players[seat].may_spend_any_color_this_turn
+    let mut fused_relax = state.players[seat].may_spend_any_color()
         || !state.colored_mana_becomes_this_turn.is_empty()
         || state.players[seat].command.iter().any(|c| {
             state.card_may_grant_any_color_spend(c, seat)
@@ -22962,8 +24771,12 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             fused_relax |= state.live_statics(p).iter().any(|sa| match sa.effect {
                 StaticEffect::PlayersMaySpendManaAsAnyColor => true,
                 StaticEffect::YouMaySpendManaAsAnyColor => mine,
+                StaticEffect::YourCardsAndManaAreColor { .. } | StaticEffect::YouMaySpendColorAsColor { .. } => {
+                    mine && !p.face_down
+                }
                 StaticEffect::MaySpendManaAsAnyColorForNamedSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
+                | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => {
                     mine && !p.face_down
                 }
@@ -23064,8 +24877,28 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             }
             continue;
         }
-        let (best, mine, colorless, opaque) = permanent_mana_budget(p, &granted, no_tap);
+        let (mut best, mine, colorless, opaque) = permanent_mana_budget(p, &granted, no_tap);
         opaque_source |= opaque;
+        if pod
+            && let Some(n) = state.live_source_amount(p, &granted, no_tap)
+        {
+            best = n;
+        }
+        if pod
+            && !p.tapped
+            && !p.definition.is_land()
+            && let Some((n, colors)) = state.one_shot_mana(p, &granted)
+        {
+            out.one_shot += n;
+            out.one_shot_colors = out.one_shot_colors.union(colors);
+        }
+        if pod
+            && !no_tap
+            && let Some(amp) = state.mana_amplifier(p, best)
+        {
+            opaque_source = true;
+            amplifiers.push(amp);
+        }
         out.colors = out.colors.union(mine);
         out.colorless |= colorless;
         out.total += best;
@@ -23103,6 +24936,17 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
     // colours. `false` from the gate is authoritative.
     let land_type = state.land_type_change_in_scope();
     crate::game::pay_census::record_budget(fused_relax, opaque_source, land_type);
+    // Cheapest first: what one nets may open the next.
+    amplifiers.sort_unstable();
+    for (own, net) in amplifiers {
+        if out.total >= own {
+            out.total += net;
+        }
+    }
+    if relax_reachable && pod {
+        out.total = floating + (out.total - floating) * state.mana_production_multiplier_for(seat)
+            + state.extra_land_mana(seat);
+    }
     if fused_relax || opaque_source || land_type || extra_land_mana {
         // `u32::MAX`, not `total`: widening to `total` is only as good as
         // `total`, and `total` deliberately under-counts the same sources
@@ -23258,7 +25102,7 @@ fn can_afford_in_state_with(
         std::borrow::Cow::Owned(relaxed) => relaxed.cmc(),
     };
     if !w.legacy_pretap
-        && relaxed_mv(card) > have.get().total
+        && relaxed_mv(card) > have.get().for_spell(state, seat, card).total
         && no_cost_reduction_possible(state, seat, card, have)
     {
         debug_assert!(
@@ -23385,7 +25229,7 @@ fn can_afford_in_state_with_full(
     // What is left — the right colours and not quite enough mana — is the only
     // shape that has ever needed the number, and it is the narrow band. The
     // derivation this skips is the largest callee of the affordability read.
-    let have = have.get();
+    let have = &have.get().for_spell(state, seat, card);
     if !colors_afford(&cost, have) {
         return false;
     }
@@ -23815,6 +25659,18 @@ pub fn max_affordable_x_for_def(
             .unwrap_or(0);
         return need.min(spare);
     }
+    // X counted in tapped creatures: whatever hasn't been tapped yet.
+    if let Some(filter) = def.additional_cast_cost.iter().find_map(|c| match c {
+        crate::card::AdditionalCastCost::TapAnyNumber { filter } => Some(filter),
+        _ => None,
+    }) {
+        let up = |c: &&crate::card::CardInstance| {
+            c.controller == seat
+                && !c.tapped
+                && state.evaluate_requirement_static(filter, &crate::game::Target::Permanent(c.id), seat, None)
+        };
+        return state.battlefield.iter().filter(up).count() as u32;
+    }
     // X counted in sacrificed permanents: the seat feeds it only its tokens,
     // and never more than the opponents have nonland permanents to answer.
     if let Some(filter) = sacrifice_any_number_filter(def) {
@@ -23926,7 +25782,7 @@ fn creature_only_x_damage_cap(state: &GameState, seat: usize, def: &CardDefiniti
         .battlefield
         .iter()
         .filter(|c| !state.same_team(c.controller, seat) && c.definition.is_creature())
-        .map(|c| c.toughness().max(0) as u32)
+        .map(|c| super::heuristic_pt::toughness(state, c).max(0) as u32)
         .max()
 }
 
@@ -23967,6 +25823,7 @@ pub fn x_relevant(def: &CardDefinition) -> bool {
         return false;
     }
     def.cost.has_x() || effect_uses_x(&def.effect) || sacrifice_any_number_filter(def).is_some()
+        || def.additional_cast_cost.iter().any(|c| matches!(c, crate::card::AdditionalCastCost::TapAnyNumber { .. }))
 }
 
 /// "As an additional cost, sacrifice X / any number of [filter]" — the cast's
@@ -24083,7 +25940,6 @@ fn effect_uses_x(eff: &Effect) -> bool {
         | Effect::CopySpellWithRiders { count, .. }
         | Effect::CopySpellMayChooseTargets { count, .. } => value_uses_x(count),
         Effect::RevealUntilFind { cap, .. } => value_uses_x(cap),
-        Effect::AddFirstSpellTax { count, .. } => value_uses_x(count),
         _ => false,
     }
 }
@@ -24659,6 +26515,10 @@ fn is_beneficial_aura(def: &CardDefinition) -> bool {
         return false;
     }
     if def.effect.primary_target_filter().is_some_and(|f| f.mentions_controlled_by_opponent()) {
+        return false;
+    }
+    // A steal's bonus is for the thief (Grafted Identity).
+    if def.static_abilities.iter().any(|s| matches!(s.effect, crate::effect::StaticEffect::ControlEnchanted)) {
         return false;
     }
     if animates_host(def) {
@@ -25373,12 +27233,12 @@ fn simulate_through_combat(g: &mut GameState, fuel: &mut u32, w: &EvalWeights) -
                 let declarer = g.attack_declarer();
                 GameAction::DeclareAttackers(pick_attacks_w(g, declarer, w))
             }
-            TurnStep::DeclareBlockers if !blocks_submitted && !g.attacking().is_empty() => {
+            TurnStep::DeclareBlockers if (!blocks_submitted || g.more_blocks_due()) && !g.attacking().is_empty() => {
                 // The defender is not the priority holder at this point, so
                 // ask the engine which seat is actually owed the
                 // declaration. Getting this wrong silently leaves every
                 // attacker unblocked, which flatters the attack.
-                match (0..g.players.len()).find(|&s| g.may_declare_blocks(s)) {
+                match g.block_declarer_due() {
                     Some(defender) => {
                         blocks_submitted = true;
                         GameAction::DeclareBlockers(pick_blocks_with(g, defender, w.rating_fixes & RF_COMBAT != 0))
@@ -25678,7 +27538,7 @@ fn follow_up_candidates(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<Game
     if g.is_game_over()
         || g.pending_decision.is_some()
         || !g.stack.is_empty()
-        || g.active_player_idx != seat
+        || !g.on_active_team(seat)
         || g.player_with_priority() != seat
         || !matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
     {
@@ -26626,7 +28486,7 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
     // is prevented or is infect (poison, not life) add nothing, and a
     // lifelink blocker's combat damage (simultaneous, CR 510.2) raises the
     // life to beat.
-    if w.rating_fixes & RF_FACE_PUMP != 0 && state.active_player_idx == seat {
+    if w.rating_fixes & RF_FACE_PUMP != 0 && state.on_active_team(seat) {
         use crate::card::Keyword;
         use crate::game::types::AttackTarget;
         // (attacker, defending player, damage it deals, strikes).
@@ -26730,6 +28590,28 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
             None => fights.push((our_id, vec![their_id])),
         }
     }
+    // [`RF_TRICK_STRIKE`]: the +1/+1 counters a trick adds to its target,
+    // and whether it gives first strike before any damage is dealt.
+    let riders = |cid: CardId, mode: Option<usize>| -> (i32, bool) {
+        use crate::card::{CounterType, Keyword};
+        let Some(c) = (w.rating_fixes & RF_TRICK_STRIKE != 0)
+            .then(|| state.players[seat].hand.iter().find(|c| c.id == cid))
+            .flatten()
+        else {
+            return (0, false);
+        };
+        let Effect::Seq(v) = mode_branch(&c.definition.effect, mode) else { return (0, false) };
+        let on_target = |s: &Selector| matches!(s, Selector::Target(_) | Selector::TargetFiltered { .. });
+        v.iter().fold((0, false), |(n, fs), e| match e {
+            Effect::AddCounter { what, kind: CounterType::PlusOnePlusOne, amount: Value::Const(k) } if on_target(what) => {
+                (n + *k, fs)
+            }
+            Effect::GrantKeyword { what, keyword: Keyword::FirstStrike | Keyword::DoubleStrike, .. } if on_target(what) => {
+                (n, fs || state.step == TurnStep::DeclareBlockers)
+            }
+            _ => (n, fs),
+        })
+    };
     for (our_id, theirs) in fights {
         let Some((op, ot)) = computed_pt(our_id) else { continue };
         let mut opp_pt: Vec<(i32, i32)> = theirs.iter().filter_map(|&id| computed_pt(id)).collect();
@@ -26758,6 +28640,15 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         if !dies && kills {
             continue; // already winning this fight
         }
+        // A creature that kills everything it fights before damage comes
+        // back lives, unless one of them strikes first too.
+        let they_strike_first = || {
+            theirs.iter().any(|&id| {
+                state.computed_permanent(id).is_none_or(|cp| {
+                    cp.keywords().has_kw(&crate::card::Keyword::FirstStrike) || cp.keywords().has_kw(&crate::card::Keyword::DoubleStrike)
+                })
+            })
+        };
         for &(cid, mode, shape) in &tricks {
             let (p, t) = match shape {
                 Shape::Pump(p, t) => (p, t),
@@ -26767,7 +28658,18 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
                 }
                 Shape::PumpBySelfPower(t) => (op.max(0), t),
             };
-            let saves = dies && ot + t > tp;
+            // `play_fixes::FIRST_STRIKE`: the trick's counter and its first
+            // strike (Charge the Sanctum read as a bare +2/+0). Without it
+            // `riders` says ([`RF_TRICK_STRIKE`]).
+            let (counters, strikes_first) = if w.fixes(play_fixes::FIRST_STRIKE) {
+                let def = state.players[seat].hand.iter().find(|c| c.id == cid).map(|c| &c.definition);
+                def.map_or((0, false), |d| play_fixes::trick_riders_in_the_fight(mode_branch(&d.effect, mode)))
+            } else {
+                riders(cid, mode)
+            };
+            let (p, t) = (p + counters, t + counters);
+            let strikes_first = strikes_first && killed(op + p) == opp_pt.len() && !they_strike_first();
+            let saves = dies && (ot + t > tp || strikes_first);
             let now_kills = !kills && if gang { killed(op + p) > killed(op) } else { op + p >= tt };
             if !(saves || now_kills) {
                 continue;
@@ -26819,12 +28721,11 @@ fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<
             continue;
         }
         let action = if g.step == TurnStep::DeclareBlockers
-            && !blocks_submitted
+            && (g.more_blocks_due() || !blocks_submitted && g.stack.is_empty())
             && !g.blockers_declared()
             && !g.attacking().is_empty()
-            && g.stack.is_empty()
         {
-            match (0..g.players.len()).find(|&s| g.may_declare_blocks(s)) {
+            match g.block_declarer_due() {
                 Some(defender) => {
                     blocks_submitted = true;
                     GameAction::DeclareBlockers(pick_blocks_with(g, defender, w.rating_fixes & RF_COMBAT != 0))
@@ -26844,6 +28745,9 @@ fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<
         if !sim_step(g, action) {
             return None;
         }
+    }
+    if w.fixes(play_fixes::PUMP_HOLD) {
+        g.expire_end_of_turn_effects();
     }
     Some(eval_material(g, seat, w))
 }
@@ -27059,9 +28963,16 @@ fn pick_defensive_removal_scored(state: &GameState, seat: usize, w: &EvalWeights
             .filter(|c| c.controller == seat && c.definition.is_creature())
             .map(|c| c.id),
     );
-    let cands = combat_instant_candidates(state, seat, w, &creatures);
+    let mut cands = combat_instant_candidates(state, seat, w, &creatures);
     if cands.is_empty() {
         return None;
+    }
+    // Each candidate is a combat-window sim whose cost grows with the board:
+    // every instant aimed at every combat creature on a 281-permanent board
+    // took ~11 s a priority pass, 1,737 s for one game (`--a dflt` 3 seats
+    // 32214 game 401). A crowded board probes a budget, in candidate order.
+    if state.battlefield.len() >= crate::recommend::BOARD_GATE / 8 {
+        cands.truncate((4096 / state.battlefield.len()).max(4));
     }
     let base = {
         let mut g = sim_start_state(state, seat, w, 0);
@@ -27079,6 +28990,9 @@ fn pick_defensive_removal_scored(state: &GameState, seat: usize, w: &EvalWeights
         // one (Terminal Criticism destroyed our own Theorix Metamage at end
         // of combat for its 1 life).
         if w.rating_fixes & RF_AIM != 0 && cast_misaimed_at_own(state, seat, &a) {
+            continue;
+        }
+        if w.rating_fixes & RF_LATE_GIFT != 0 && gives_after_damage(state, seat, &a) {
             continue;
         }
         let mut g = sim_start_state(state, seat, w, 0);
@@ -27319,7 +29233,7 @@ fn combat_buy_is_redundant(state: &GameState, seat: usize, effect: &Effect, reci
 /// the ability must leave the mana for the cheapest spell in hand, which
 /// the second main phase could still cast.
 fn pick_combat_ability_scored(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
-    let before_blocks = state.step == TurnStep::DeclareAttackers && state.active_player_idx == seat;
+    let before_blocks = state.step == TurnStep::DeclareAttackers && state.on_active_team(seat);
     if !state.stack.is_empty() || !(state.blockers_declared() || before_blocks) {
         return None;
     }
@@ -27432,6 +29346,9 @@ fn pick_combat_trick_any(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
 }
 
 fn pick_defensive_removal_any(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.fixes(play_fixes::LATE_REMOVAL) && matches!(state.step, TurnStep::CombatDamage | TurnStep::EndCombat) {
+        return None;
+    }
     response_census::add(4, 1);
     if response_census::on()
         && state.attacking().iter().any(|a| state.defender_for(a.target) == Some(seat))
@@ -27458,7 +29375,7 @@ fn pick_stack_response_scored(state: &GameState, seat: usize, w: &EvalWeights) -
     use crate::game::types::StackItem;
     let spell_id = state.stack.iter().rev().find_map(|si| match si {
         StackItem::Spell { card, caster, uncounterable, .. }
-            if *caster != seat && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
+            if !state.same_team(*caster, seat) && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
         {
             Some(card.id)
         }
@@ -27806,7 +29723,7 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
         // equip, a small flat gain.
         Some(Target::Permanent(id)) => {
             match state.battlefield_find(id).map(|c| c.controller) {
-                Some(ctrl) if ctrl != seat => {
+                Some(ctrl) if !state.same_team(ctrl, seat) => {
                     let mut v = permanent_value(state, id, w);
                     // CR 702.21 — a ward tax is mana/life the cast sinks
                     // with no effect of its own; price it at the same
@@ -27851,7 +29768,7 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
         }
         // Face damage / discard at an opponent beats a self-aimed cantrip.
         Some(Target::Player(p)) => {
-            let wanted = if slot0_wants_self { p == seat } else { p != seat };
+            let wanted = if slot0_wants_self { p == seat } else { !state.same_team(p, seat) };
             score += if wanted { 4 * w.unit } else { w.unit };
         }
         _ => {}
@@ -28046,6 +29963,7 @@ pub(crate) fn main_phase_candidates_for_mcts(
     // `score_candidate` has no opinion on lands; two units — a solid
     // default play, ahead of a marginal cast, behind a strong one.
     if state.can_player_play_land(seat)
+        && land_drop_fits_board(state, seat)
         && let Some(land) = pick_land_to_play(state, seat, w)
     {
         let action = GameAction::PlayLand(land);
@@ -28105,7 +30023,7 @@ mod tests {
 
     /// Of a swarm of the same token, a combat trick is tried on one: each probe
     /// plays the combat out, and a bot with one instant in hand spent minutes on
-    /// a board of 1,000 (PERF `(-375)`). A token that differs is its own target.
+    /// a board of 1,000 (PERF `(-384)`). A token that differs is its own target.
     #[test]
     fn a_swarm_of_tokens_is_one_target_for_a_combat_trick() {
         use crate::card::CounterType;
@@ -28172,8 +30090,8 @@ mod tests {
 
         let mut permuted = base.clone();
         let mut rng = rand::rngs::StdRng::seed_from_u64(99);
-        for p in 0..2 {
-            permuted.players[p].library.shuffle(&mut rng);
+        for player in permuted.players.iter_mut().take(2) {
+            player.library.shuffle(&mut rng);
         }
         let second = decide(permuted);
 
@@ -29092,6 +31010,15 @@ mod tests {
         g.players[0].life = 11;
         assert!(ask(&g, &K::GiveUpToAvoidLifeLoss { loss: 2 }), "at 11 the 2 life is worth a land");
         g.players[0].life = 20;
+        // CR 104.4a — Game of Chaos's reflip: both seats dead is a draw, so the
+        // winner stops once the opponent is dead (32042 2 seats game 493 drew).
+        assert!(ask(&g, &K::FlipAgain { stake: 8, against: 1 }));
+        assert!(!ask(&g, &K::FlipAgain { stake: 32, against: 1 }), "a lost flip for 32 kills at 20");
+        g.players[1].life = -5;
+        assert!(!ask(&g, &K::FlipAgain { stake: 8, against: 1 }), "the opponent is already dead");
+        g.players[0].life = -3;
+        assert!(ask(&g, &K::FlipAgain { stake: 8, against: 1 }), "only a flip can still help");
+        (g.players[0].life, g.players[1].life) = (20, 20);
         // Mana: unaffordable is declined whatever the purpose.
         let pay3 = |purpose| K::PayMana {
             cost: Some(crate::mana::cost(&[crate::mana::generic(3)])),
@@ -29452,7 +31379,7 @@ mod tests {
                 tap_cost: true,
                 effect: Effect::DealDamage {
                     to: Selector::TargetFiltered { slot: 0, filter: crate::card::SelectionRequirement::Creature },
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 ..Default::default()
             }],
@@ -29493,6 +31420,39 @@ mod tests {
         enforce_block_requirements(&g, 1, &mut blocks);
         assert_eq!(blocks, vec![(small, lure)]);
         assert!(g.would_accept(GameAction::DeclareBlockers(blocks)));
+    }
+
+    /// CR 603.10a — a blocker whose death into a deathtouch attacker would
+    /// mint past the board gate stays home; one that survives still blocks
+    /// (8 seats 32150 game 457: Cankerbloom into The Ooze).
+    #[test]
+    fn a_blocker_whose_death_mints_past_the_gate_stays_home() {
+        let mut g = two_player_game();
+        let mut def = catalog::grizzly_bears();
+        def.keywords.push(crate::card::Keyword::Deathtouch);
+        let dt = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(dt);
+        let plain = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(plain);
+        let fed = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(fed).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 300);
+        g.add_card_to_battlefield(1, catalog::the_ooze());
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 200 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let attacks = [dt, plain].map(|attacker| Attack { attacker, target: AttackTarget::Player(1) });
+        g.perform_action(GameAction::DeclareAttackers(attacks.to_vec())).unwrap();
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        let mut blocks = vec![(fed, dt)];
+        drop_board_bound_blocks(&g, &mut blocks);
+        assert!(blocks.is_empty(), "300 Mutagens past the gate");
+        let mut blocks = vec![(fed, plain)];
+        drop_board_bound_blocks(&g, &mut blocks);
+        assert_eq!(blocks.len(), 1, "a 302/302 survives a 2/2");
     }
 
     /// CR 509.1b — bug fix (8-seat pod, seed 808044): a plan blocking a
@@ -29695,6 +31655,9 @@ mod tests {
             matches!(picked.action(), GameAction::CastSpell { card_id, target: Some(Target::Permanent(t)), .. } if card_id == ascent && t == bear),
             "Academic Ascent on the bear"
         );
+        // The search's playouts see it with their own switch (`-rx`).
+        let casts = |fixes| matches!(HeuristicBot::unscored_with(fixes).next_action(&g, 0), Some(GameAction::CastSpell { card_id, .. }) if card_id == ascent);
+        assert!(!casts(RF_ROLLOUT_GUARDS) && casts(RF_ROLLOUT_GUARDS | RF_ROLLOUT_TRICKS));
     }
 
     /// `trade_pressure`: a 4/2 facing a lone 2/2 blocker (a trade at worst)
@@ -30399,6 +32362,35 @@ mod tests {
         }
     }
 
+    /// A pod seat casts a spell its Treasures make up the difference for, and one
+    /// whose Phyrexian pips its life pays; a duel's seat counts neither.
+    #[test]
+    fn a_pod_seat_spends_treasures_and_life_on_spells() {
+        for (commander, spell) in [
+            (true, catalog::craw_wurm as fn() -> crate::card::CardDefinition),
+            (true, catalog::phyrexian_metamorph),
+            (false, catalog::craw_wurm),
+        ] {
+            let mut g = crate::game::multi_player_game(3);
+            if commander {
+                let id = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+                g.players[0].commanders.push(id);
+            }
+            for _ in 0..3 {
+                let id = g.add_card_to_battlefield(0, catalog::forest());
+                g.clear_sickness(id);
+            }
+            if spell().name == "Craw Wurm" {
+                for _ in 0..3 {
+                    g.add_token_to_battlefield(0, &crate::game::effects::treasure_token());
+                }
+            }
+            let id = g.add_card_to_hand(0, spell());
+            let card = g.players[0].hand.iter().find(|c| c.id == id).unwrap();
+            assert_eq!(can_afford_in_state(&g, 0, card, &EvalWeights::default()), commander, "{}", spell().name);
+        }
+    }
+
     /// Regression (seed 992100 game 108, 5,592 equips): an Equipment moves off
     /// one of our creatures only when the side's total power rises. Wrecking
     /// Ball Arm (base 7/7) on the Bears onto the Bonesplitter'd Wurm reads 8 ->
@@ -30427,6 +32419,29 @@ mod tests {
             ),
             "reconfigure onto the Bears",
         );
+    }
+
+    /// CR 614.13 — Helm of the Host never goes on a token doubler: its
+    /// mandatory copy each combat compounds (981 Mondraks, `--a dflt` 31975
+    /// 6 seats game 129). Bug fix.
+    #[test]
+    fn pick_equip_keeps_helm_of_the_host_off_a_token_doubler() {
+        let helm_on = |host: fn() -> crate::card::CardDefinition| {
+            let mut g = two_player_game();
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            g.add_card_to_battlefield(0, catalog::helm_of_the_host());
+            let id = g.add_card_to_battlefield(0, host());
+            g.clear_sickness(id);
+            g.players[0].mana_pool.add_colorless(5);
+            pick_equip(&g, 0).is_some()
+        };
+        assert!(helm_on(catalog::grizzly_bears), "a plain body takes it");
+        assert!(!helm_on(catalog::mondrak_glory_dominus), "a doubler doesn't");
+        // Nor a doubler in trigger form: Chief Magistrate of Mercadia copies
+        // every creature token each upkeep (263 of them, 4 seats 32064 game 689).
+        assert!(!helm_on(catalog::chief_magistrate_of_mercadia), "a token copier doesn't");
     }
 
     #[test]
@@ -30566,6 +32581,26 @@ mod tests {
         );
     }
 
+    /// A sim whose board passes the board gate is unscored, as on fuel: one
+    /// pod attack decision ran past an hour re-reading a ~1,000-permanent
+    /// sim board (6 seats `--a dflt` 32053 game 422).
+    #[test]
+    fn an_attack_sim_past_the_board_gate_is_unscored() {
+        let mut g = two_player_game();
+        g.step = TurnStep::DeclareAttackers;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        let c = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(c);
+        let w = EvalWeights::attack_search();
+        let greedy = pick_attacks(&g, 0);
+        assert!(simulate_attack_outcome(&g, 0, &greedy, &w).is_some(), "a small board scores");
+        for _ in 0..crate::recommend::BOARD_GATE {
+            g.add_card_to_battlefield(1, catalog::forest());
+        }
+        assert!(simulate_attack_outcome(&g, 0, &greedy, &w).is_none(), "a runaway board does not");
+    }
+
     /// Holding a blocker back is only ever *worth* anything a turn later, so
     /// the search has to price it there: two bears into an empty board is a
     /// free swing, but with a 3/3 staring back, keeping one home to block is
@@ -30641,8 +32676,8 @@ mod tests {
         let mut pod = crate::game::multi_player_game(8);
         assert_eq!(attack_chain_sim_budget(&pod, 0, &w), 1024 / 7);
         assert_eq!(attack_chain_sim_budget(&pod, 0, &EvalWeights::pod_horizon_off()), 1024);
-        for seat in 3..8 {
-            pod.players[seat].eliminated = true;
+        for player in pod.players.iter_mut().take(8).skip(3) {
+            player.eliminated = true;
         }
         assert_eq!(attack_chain_sim_budget(&pod, 0, &w), 1024 / 2);
         let mut big = two_player_game();
@@ -32551,6 +34586,54 @@ mod tests {
         assert!(!may_draw_would_deck(&g, 0, src, "Draw a card?"));
     }
 
+    /// CR 704.5b / 107.3 — Mister Negative's "draw that many" is read off the
+    /// suspended trigger: swapping 109 life for 13 draws 96 off a 10-card
+    /// library, so it is declined (6 seats seed 3235630: the kill and the
+    /// deck-out at once drew the game). A 9-life swap is taken.
+    #[test]
+    fn a_may_draw_that_many_reads_its_amount_off_the_trigger() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+        g.players[0].wants_ui = true;
+        for _ in 0..10 {
+            g.add_card_to_library(0, catalog::forest());
+        }
+        g.players[0].life = 109;
+        g.players[1].life = 13;
+        let neg = g.add_card_to_battlefield(0, catalog::mister_negative());
+        let eff = catalog::mister_negative().triggered_abilities[0].effect.clone();
+        g.push_stack(
+            crate::game::types::TriggerPush::new(neg, 0, eff)
+                .target(Some(crate::game::Target::Player(1)))
+                .trigger_source(Some(crate::game::effects::EntityRef::Permanent(neg)))
+                .build(),
+        );
+        let _ = g.resolve_top_of_stack();
+        assert!(g.pending_decision.is_some(), "the may is asked");
+        let ask = "Exchange life totals with target opponent?";
+        assert!(may_draw_would_deck(&g, 0, neg, ask), "96 cards off 10");
+        g.players[1].life = 100;
+        assert!(!may_draw_would_deck(&g, 0, neg, ask), "9 cards off 10");
+    }
+
+    /// A "may draw two" on a 21-card hand is declined: 24 Consecrated Sphinxes
+    /// across five seats traded draws to the action cap (7 seats 32096 game
+    /// 2621, hands of 77).
+    #[test]
+    fn a_may_draw_is_declined_on_a_surplus_hand() {
+        let mut g = crate::game::multi_player_game(3);
+        let sphinx = g.add_card_to_battlefield(0, catalog::consecrated_sphinx());
+        for _ in 0..10 {
+            g.add_card_to_library(0, catalog::forest());
+        }
+        for _ in 0..20 {
+            g.add_card_to_hand(0, catalog::forest());
+        }
+        assert!(!may_draw_would_deck(&g, 0, sphinx, "draw two cards"));
+        g.add_card_to_hand(0, catalog::forest());
+        assert!(may_draw_would_deck(&g, 0, sphinx, "draw two cards"));
+    }
+
     /// CR 704.5b — "each player may discard their hand and draw seven" asked
     /// mid-resolution is declined on a short library (bug fix: the screen
     /// neither found the resolving spell, held in the paused resume, nor
@@ -33215,6 +35298,49 @@ mod tests {
         g.commander_damage.insert((1, general), 14);
         let blocks = pick_blocks_for_test(&g, 1);
         assert!(!blocks.iter().any(|(b, _)| *b == chump), "14 + 6 is 20: take it at 30 life");
+    }
+
+    /// CR 903.10a / 702.4b — a double-striking commander deals its power
+    /// twice: 6 power at 9 dealt is the 21st point (Reyav's granted double
+    /// strike went unblocked at 987 life, 4 seats 32733 g2073); at 8 it is 20.
+    #[test]
+    fn bot_chumps_a_double_striking_commander_about_to_deal_its_21st_point() {
+        use crate::card::{CardDefinition, CardType};
+        use crate::game::types::{Attack, AttackTarget};
+        let mut g = crate::game::multi_player_game(3);
+        let general = g.add_card_to_battlefield(0, CardDefinition {
+            name: "Voltron General",
+            card_types: vec![CardType::Creature],
+            power: 6,
+            toughness: 6,
+            keywords: vec![crate::card::Keyword::DoubleStrike],
+            ..Default::default()
+        });
+        g.players[0].commanders.push(general);
+        let chump = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.players[1].life = 30;
+        g.attacking = vec![Attack { attacker: general, target: AttackTarget::Player(1) }];
+        g.commander_damage.insert((1, general), 9);
+        let blocks = pick_blocks_for_test(&g, 1);
+        assert!(blocks.iter().any(|(b, _)| *b == chump), "9 + 6 + 6 is the 21st point: chump it");
+        g.commander_damage.insert((1, general), 8);
+        let blocks = pick_blocks_for_test(&g, 1);
+        assert!(!blocks.iter().any(|(b, _)| *b == chump), "8 + 12 is 20: take it at 30 life");
+    }
+
+    /// CR 903.10a — the first hit of a 21-power commander is the 21st point:
+    /// no damage recorded yet must not skip the read.
+    #[test]
+    fn cr_903_10a_bot_chumps_a_commander_that_kills_in_one_hit() {
+        use crate::game::types::{Attack, AttackTarget};
+        let mut g = crate::game::multi_player_game(3);
+        let general = g.add_card_to_battlefield(0, catalog::reyav_master_smith());
+        g.battlefield_find_mut(general).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 19);
+        g.players[0].commanders.push(general);
+        let chump = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.players[1].life = 987;
+        g.attacking = vec![Attack { attacker: general, target: AttackTarget::Player(1) }];
+        assert!(pick_blocks_for_test(&g, 1).iter().any(|(b, _)| *b == chump));
     }
 
     /// Color-choice mana abilities (Ornithopter of Paradise's `{T}: Add one
@@ -34210,6 +36336,8 @@ mod tests {
         g.step = TurnStep::PostCombatMain;
         g.players[0].hand.clear();
         let pc = g.add_card_to_graveyard(0, catalog::pestilent_cauldron());
+        // Something for the Burst to return: it targets.
+        g.add_card_to_graveyard(0, catalog::grizzly_bears());
         g.players[0]
             .graveyard
             .iter_mut()
@@ -35171,6 +37299,113 @@ mod tests {
         );
     }
 
+    /// A land put from hand by an optional pick is held where a land play
+    /// would be: past the board gate a board of Scute Swarms doubles off it
+    /// (Kodama of the East Tree, 8-seat pod seed 3196524, board cap). Bug fix.
+    #[test]
+    fn bot_holds_a_land_put_whose_landfall_fan_out_passes_the_board_gate() {
+        let mut g = two_player_game();
+        let forest = g.add_card_to_hand(0, catalog::forest());
+        let cands = vec![(forest, "Forest".to_string())];
+        let w = EvalWeights::default();
+        let pick = |g: &GameState| decide_choose_cards(&w, g, 0, crate::decision::PickValue::Gain, &cands, 0, 1);
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![forest]), "a small board takes it");
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        for _ in 0..600 {
+            g.add_card_to_battlefield(0, catalog::scute_swarm());
+        }
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![]));
+    }
+
+    /// The same pick over a deep stack of landfall copies on a small board:
+    /// Meloku bounced a land per Illusion and Kodama put each back under 28
+    /// Scute Swarms until 1,100 copies were stacked (8 seats 32161 game 2983,
+    /// board cap). Bug fix.
+    #[test]
+    fn bot_holds_a_land_put_over_a_deep_stack_of_landfall_copies() {
+        let mut g = two_player_game();
+        let forest = g.add_card_to_hand(0, catalog::forest());
+        let cands = vec![(forest, "Forest".to_string())];
+        let w = EvalWeights::default();
+        let pick = |g: &GameState| decide_choose_cards(&w, g, 0, crate::decision::PickValue::Gain, &cands, 0, 1);
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let scute = (0..28).map(|_| g.add_card_to_battlefield(0, catalog::scute_swarm())).last().unwrap();
+        let landfall = catalog::scute_swarm().triggered_abilities[0].effect.clone();
+        for _ in 0..8 {
+            g.stack.push(TriggerPush::new(scute, 0, landfall.clone()).build());
+        }
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![forest]), "a short stack takes it");
+        while g.stack.len() < OPTIONAL_LOOP_STACK {
+            g.stack.push(TriggerPush::new(scute, 0, landfall.clone()).build());
+        }
+        assert!(g.battlefield.len() < crate::recommend::MAX_BATTLEFIELD / 4, "a board the plain estimate skips");
+        assert_eq!(pick(&g), crate::decision::DecisionAnswer::Cards(vec![]));
+    }
+
+    /// CR 701.19b — a land search onto the battlefield finds nothing past the
+    /// landfall board gate: The Earth King fetched basics one by one under
+    /// 324 Scute Swarms, 4,096 triggers (8 seats 32121 game 2114).
+    #[test]
+    fn a_land_search_stops_at_the_landfall_board_gate() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].wants_ui = true;
+        g.add_card_to_library(0, catalog::forest());
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let growth = g.add_card_to_hand(0, catalog::rampant_growth());
+        g.players[0].mana_pool.add(crate::mana::Color::Green, 2);
+        g.perform_action(GameAction::CastSpell { card_id: growth, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Rampant Growth");
+        for _ in 0..4 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let ask = |g: &GameState| {
+            let pd = g.pending_decision.as_ref().expect("the search");
+            decide_pending_policy(g, 0, &EvalWeights::default(), &pd.decision, false)
+        };
+        assert!(matches!(ask(&g), crate::decision::DecisionAnswer::Search(Some(_))), "a small board fetches");
+        for _ in 0..600 {
+            g.add_card_to_battlefield(0, catalog::scute_swarm());
+        }
+        assert_eq!(ask(&g), crate::decision::DecisionAnswer::Search(None));
+    }
+
+    /// Every bot land drop shares the board gate: the MCTS / fuzz arm list
+    /// offered the land under 853 Scute Swarms, 854 triggers a drop (audit
+    /// 31973 4 seats seed 3201060, a 336 s game). Bug fix.
+    #[test]
+    fn every_land_drop_shares_the_landfall_board_gate() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_hand(0, catalog::forest());
+        let lands = |g: &GameState| {
+            main_phase_candidates_for_mcts(g, 0, &EvalWeights::default())
+                .iter()
+                .any(|(a, _)| matches!(a, GameAction::PlayLand(_)))
+        };
+        assert!(lands(&g), "a small board plays it");
+        for _ in 0..7 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        for _ in 0..600 {
+            g.add_card_to_battlefield(0, catalog::scute_swarm());
+        }
+        assert!(!lands(&g), "past the gate the arm list holds it");
+    }
+
     /// CR 733.2 — a deep stack stops an optional loop before the yes cap: a
     /// "may" that fans out (Myrkul's Ondu Spiritdancer copies) hit the 4,096
     /// board cap under 64 yeses (pod 31359 / 4 seats / game 220).
@@ -35235,6 +37470,19 @@ mod tests {
         // bids (`max`), which the life total doesn't show yet.
         assert_eq!(amount(ask(AmountKind::LifeOfRemaining, 12)), 2, "down to ten of what's left");
         assert_eq!(amount(ask(AmountKind::LifeOfRemaining, 8)), 0, "never below the buffer");
+        // Pod 32096 8 seats game 1270: a seat at 1,182 life bid three a round
+        // for 887 Rats. Ten bid in all, then it passes and the rounds end.
+        let mut rich = two_player_game();
+        rich.players[0].life = 1_182;
+        let bid = |state: &GameState, max| {
+            match decide_pending_policy(state, 0, &w, &ask(AmountKind::LifeOfRemaining, max), false) {
+                DecisionAnswer::Amount(n) => n,
+                other => panic!("expected Amount, got {other:?}"),
+            }
+        };
+        assert_eq!(bid(&rich, 1_182), 3, "the first round pays");
+        assert_eq!(bid(&rich, 1_173), 1, "nine bid: one more to ten");
+        assert_eq!(bid(&rich, 1_172), 0, "ten bid: pass, the rounds end");
         // Empty pool, so a MayPayX spends nothing rather than tapping out.
         assert_eq!(amount(ask(AmountKind::Mana, 5)), 0, "MayPayX spends what floats");
         // A Commander seat floats nothing, so it pays what its sources reach.
@@ -35371,9 +37619,11 @@ mod tests {
                 "Call for Blood",
                 "Consume Strength",
                 "Defile",
+                "Induce Despair",
                 "Irradiate",
                 "Leeching Bite",
                 "Nightmarish End",
+                "Rookie Mistake",
                 "Schismotivate",
                 "Seeds of Strength",
                 "Sickening Shoal",
@@ -35556,7 +37806,8 @@ mod tests {
         g.players[1].mana_pool.add(crate::mana::Color::Red, 1);
         g.players[1].life = 1;
         g.active_player_idx = 0;
-        g.step = TurnStep::DeclareBlockers;
+        // CR 509.1: removal before the blocks is cast here.
+        g.step = TurnStep::DeclareAttackers;
         g.set_attacking(vec![Attack { attacker: elf, target: AttackTarget::Player(1) }]);
         g.priority.player_with_priority = 1;
         let w = EvalWeights::removal_sim_on();
@@ -35658,7 +37909,8 @@ mod tests {
         let swords = g.add_card_to_hand(1, catalog::swords_to_plowshares());
         g.players[1].mana_pool.add(crate::mana::Color::White, 1);
         g.active_player_idx = 0;
-        g.step = TurnStep::DeclareBlockers;
+        // CR 509.1: removal before the blocks is cast here.
+        g.step = TurnStep::DeclareAttackers;
         g.set_attacking(vec![Attack { attacker: dragon, target: AttackTarget::Player(1) }]);
         g.priority.player_with_priority = 1;
         let w = EvalWeights::removal_sim_on();
@@ -36528,7 +38780,7 @@ mod tests {
         let arb = g.add_card_to_battlefield(0, catalog::archive_arbiter());
         let eff = g.battlefield_find(arb).unwrap().definition.triggered_abilities[0].effect.clone();
         assert_eq!(g.pick_trigger_mode(&eff, arb, 0), Some(0), "bit off: mode 0");
-        g.players[0].rating_fixes = RF_TRIGGER_MODE;
+        g.players[0].rating_fixes = seat_fixes(RF_TRIGGER_MODE);
         assert_eq!(g.pick_trigger_mode(&eff, arb, 0), Some(1), "only our own to destroy: gain 4");
         g.add_card_to_battlefield(1, catalog::way_of_the_wildspeaker());
         assert_eq!(g.pick_trigger_mode(&eff, arb, 0), Some(0), "theirs to destroy: destroy");
@@ -36541,18 +38793,54 @@ mod tests {
         use crate::effect::{Duration, Selector, Value};
         let shrink = Effect::PumpPT {
             what: Selector::Target(0),
-            power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         };
         assert!(!shrink.prefers_friendly_target());
         let grow = Effect::PumpPT {
             what: Selector::Target(0),
-            power: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+            power: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         };
         assert!(grow.prefers_friendly_target());
+    }
+
+    /// A prompting pod seat's friendly trigger takes its own side without
+    /// `RF_POLARITY`: Tenured Inkcaster's +1/+1 counter and The Ozolith's
+    /// +1/+1 counters went to an opponent's Serra Angel (32001 game 98).
+    #[test]
+    fn a_pod_seats_friendly_trigger_takes_its_own_side() {
+        for (card, ozolith) in [(catalog::tenured_inkcaster(), false), (catalog::the_ozolith(), true)] {
+            let mut g = crate::game::multi_player_game(3);
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            g.players[0].wants_ui = true;
+            g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.add_card_to_battlefield(1, catalog::serra_angel());
+            let c = g.add_card_to_hand(0, card);
+            g.players[0].mana_pool.add(crate::mana::Color::Black, 5);
+            g.priority.player_with_priority = 0;
+            g.perform_action(GameAction::CastSpell { card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None })
+                .unwrap();
+            g.resolve_top_of_stack().unwrap();
+            if ozolith {
+                g.battlefield_find_mut(c).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 3);
+                g.step = TurnStep::BeginCombat;
+                g.fire_step_triggers(TurnStep::BeginCombat);
+            }
+            let pending = g.pending_decision.clone().expect("the trigger asks for its target");
+            for w in [EvalWeights::baseline(), EvalWeights::default()] {
+                let answer = decide_pending_policy(&g, 0, &w, &pending.decision, true);
+                assert!(
+                    matches!(answer, crate::decision::DecisionAnswer::Target(Target::Permanent(id))
+                        if g.battlefield_find(id).is_some_and(|t| t.controller == 0)),
+                    "{answer:?} for {:?}",
+                    pending.decision
+                );
+            }
+        }
     }
 
     /// `RF_POLARITY`: Budding Insurgent's "sacrifice: destroy target artifact
@@ -36665,6 +38953,578 @@ mod tests {
         assert_eq!(settle_action(&g, 0, &cast(0), &w), Some(cast(0)), "the scored final step");
         let off = EvalWeights { skip_noop_x0: false, ..EvalWeights::default() };
         assert_eq!(settle_search_action(&g, 0, &cast(0), &off), Some(cast(0)), "flag off");
+    }
+
+    /// The 2026-12-22 corpus's list fixes, on the search's list only: the
+    /// scored bot's final step never sees them, and with the bit off neither
+    /// does the search's.
+    #[test]
+    fn list_fixes_drop_what_the_corpus_found() {
+        use crate::game::Target;
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let at = |t| Some(Target::Permanent(t));
+        let cast = |c, target| GameAction::CastSpell { card_id: c, target, additional_targets: vec![], mode: None, x_value: None };
+        let buy = |c, i, target| GameAction::ActivateAbility {
+            card_id: c,
+            ability_index: i,
+            target,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        let on = |bit| EvalWeights { rating_fixes: bit, ..EvalWeights::default() };
+        let drops = |g: &GameState, bit: u64, a: &GameAction| {
+            assert_eq!(settle_search_action(g, 0, a, &EvalWeights::default()), Some(a.clone()), "bit off: {a:?}");
+            assert_eq!(settle_action(g, 0, a, &on(bit)), Some(a.clone()), "the scored bot's step: {a:?}");
+            settle_search_action(g, 0, a, &on(bit)).is_none()
+        };
+
+        // One entry per loyalty ability (07.1); an ability with X keeps them.
+        let garruk = g.add_card_to_battlefield(0, catalog::garruk_veiled_butcher());
+        let loyal = |x| GameAction::ActivateLoyaltyAbility { card_id: garruk, ability_index: 0, target: None, x_value: x };
+        assert!(drops(&g, RF_LOYALTY_COPIES, &loyal(Some(1))));
+        assert!(!drops(&g, RF_LOYALTY_COPIES, &loyal(None)));
+
+        // A helpful Aura goes on our own creature (05.1).
+        let ferocity = g.add_card_to_hand(0, catalog::ferocity_of_the_hunt());
+        assert!(drops(&g, RF_GIFTS, &cast(ferocity, at(theirs))));
+        assert!(!drops(&g, RF_GIFTS, &cast(ferocity, at(mine))));
+
+        // A pump waits for the fight (06.1), unless it frees a tapped body.
+        let advantage = g.add_card_to_hand(0, catalog::tethermages_advantage());
+        assert!(drops(&g, RF_BUFF_SEASON, &cast(advantage, at(mine))));
+        let ascent = g.add_card_to_hand(0, catalog::academic_ascent());
+        assert!(!drops(&g, RF_BUFF_SEASON, &cast(ascent, at(mine))), "flying decides who can block");
+        g.battlefield_find_mut(mine).unwrap().tapped = true;
+        assert!(!drops(&g, RF_BUFF_SEASON, &cast(advantage, at(mine))), "it untaps an attacker");
+        g.battlefield_find_mut(mine).unwrap().tapped = false;
+
+        // A flash body with nothing to do now waits (06.3).
+        let duelist = g.add_card_to_hand(0, catalog::divining_duelist());
+        assert!(!drops(&g, RF_FLASH_WAIT, &cast(duelist, None)), "its enters trigger can clear a blocker");
+
+        g.step = TurnStep::DeclareBlockers;
+        assert!(!drops(&g, RF_BUFF_SEASON, &cast(advantage, at(mine))), "the fight is on");
+
+        g.step = TurnStep::PostCombatMain;
+        assert!(drops(&g, RF_FLASH_WAIT, &cast(duelist, None)));
+        // An ability that pumps until end of turn is bought for nothing (05.3).
+        let pegasus = g.add_card_to_battlefield(0, catalog::shatterwing_pegasus());
+        let witness = g.add_card_to_battlefield(0, catalog::undulating_witness());
+        for a in [buy(pegasus, 0, None), buy(witness, 0, None)] {
+            assert!(drops(&g, RF_BUFF_SEASON, &a), "{a:?}");
+        }
+        // After combat, flying for an opposing creature is still a gift (05.2).
+        let tomik = g.add_card_to_battlefield(0, catalog::tomik_orzhov_lawmage());
+        let i = catalog::tomik_orzhov_lawmage().activated_abilities.iter().position(|ab| ab.tap_cost).expect("the tap");
+        assert!(drops(&g, RF_GIFTS, &buy(tomik, i, at(theirs))));
+        assert!(!drops(&g, RF_GIFTS, &buy(tomik, i, at(mine))));
+
+        // On the opponent's turn every buff is in season.
+        g.active_player_idx = 1;
+        assert!(!drops(&g, RF_BUFF_SEASON, &buy(pegasus, 0, None)));
+        assert!(!drops(&g, RF_FLASH_WAIT, &cast(duelist, None)));
+    }
+
+    /// Weights with one more `rating_fixes` bit than the adopted set, and
+    /// the adopted set itself.
+    fn with_and_without(bit: u64) -> (EvalWeights, EvalWeights) {
+        let off = EvalWeights::fra_fixes_on();
+        assert_eq!(off.rating_fixes & bit, 0, "not adopted yet");
+        (EvalWeights { rating_fixes: off.rating_fixes | bit, ..off }, off)
+    }
+
+    /// `RF_HELD_BODY` (05.3): a creature under Infinite Coursework needs no
+    /// second tap or Aura, nor a kill while another creature is there.
+    #[test]
+    fn a_creature_already_held_is_not_answered_again() {
+        let (on, off) = with_and_without(RF_HELD_BODY);
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        let host = g.add_card_to_battlefield(1, catalog::serra_angel());
+        g.battlefield_find_mut(host).unwrap().tapped = true;
+        let murder = g.add_card_to_hand(0, catalog::murder());
+        let aura = g.add_card_to_hand(0, catalog::infinite_coursework());
+        let adept = g.add_card_to_graveyard(0, catalog::cryotheory_adept());
+        let cast = |c, t| GameAction::CastSpell {
+            card_id: c,
+            target: Some(Target::Permanent(t)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        let stun = |t| GameAction::ActivateAbility {
+            card_id: adept,
+            ability_index: 0,
+            target: Some(Target::Permanent(t)),
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        let dropped = |g: &GameState, a: &GameAction| {
+            assert!(settle_search_action(g, 0, a, &off).is_some(), "bit off: {a:?}");
+            settle_search_action(g, 0, a, &on).is_none()
+        };
+        for a in [cast(murder, host), cast(aura, host), stun(host)] {
+            assert!(!dropped(&g, &a), "only tapped, it untaps next turn: {a:?}");
+        }
+        let held = g.add_card_to_battlefield(0, catalog::infinite_coursework());
+        g.battlefield_find_mut(held).unwrap().attached_to = Some(host);
+        assert!(dropped(&g, &stun(host)));
+        assert!(dropped(&g, &cast(aura, host)));
+        assert!(!dropped(&g, &cast(murder, host)), "nothing else to kill");
+        let free = g.add_card_to_battlefield(1, catalog::hill_giant());
+        assert!(dropped(&g, &cast(murder, host)));
+        for a in [cast(murder, free), cast(aura, free), stun(free)] {
+            assert!(!dropped(&g, &a), "the free one: {a:?}");
+        }
+    }
+
+    /// `RF_TAP_PLAN` (02.3): paying for a three-drop spares the source of the
+    /// one-drop that is still castable, not of a card far too expensive, and
+    /// reads a hybrid pip. The payment itself is legal either way.
+    #[test]
+    fn auto_tap_spares_the_land_of_a_card_still_castable() {
+        let (on, off) = with_and_without(RF_TAP_PLAN);
+        let paid = |lands: &[fn() -> CardDefinition], spell: CardDefinition, rest: &[CardDefinition], w: &EvalWeights| {
+            let mut g = two_player_game();
+            g.step = TurnStep::PreCombatMain;
+            g.players[0].rating_fixes = seat_fixes(w.rating_fixes);
+            let lands: Vec<CardId> = lands.iter().map(|l| g.add_card_to_battlefield(0, l())).collect();
+            let c = g.add_card_to_hand(0, spell);
+            for d in rest {
+                g.add_card_to_hand(0, d.clone());
+            }
+            g.perform_action(GameAction::CastSpell { card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None })
+                .expect("the spell is castable");
+            lands.into_iter().map(|l| g.battlefield_find(l).unwrap().tapped).collect::<Vec<bool>>()
+        };
+        // The recorded one: Pegasus {2}{W} took both Forests and a Plains.
+        let lands: [fn() -> CardDefinition; 4] = [catalog::forest, catalog::forest, catalog::plains, catalog::plains];
+        let hand = [catalog::flourishing_grapple(), catalog::serra_angel()];
+        assert_eq!(paid(&lands, catalog::shatterwing_pegasus(), &hand, &off), [true, true, true, false], "Grapple is stuck");
+        let t = paid(&lands, catalog::shatterwing_pegasus(), &hand, &on);
+        assert_eq!(t.iter().filter(|&&x| x).count(), 3);
+        assert!(!t[0] || !t[1], "a Forest is left: {t:?}");
+        // A hybrid one-drop keeps either of its colours.
+        let one = CardDefinition {
+            name: "Hybrid One",
+            cost: crate::mana::cost(&[crate::mana::hybrid(crate::mana::Color::Green, crate::mana::Color::White)]),
+            card_types: vec![crate::card::CardType::Creature],
+            power: 1,
+            toughness: 1,
+            ..Default::default()
+        };
+        let two = CardDefinition {
+            name: "Two",
+            cost: crate::mana::cost(&[crate::mana::generic(2)]),
+            card_types: vec![crate::card::CardType::Artifact],
+            ..Default::default()
+        };
+        let lands: [fn() -> CardDefinition; 3] = [catalog::forest, catalog::mountain, catalog::island];
+        assert!(paid(&lands, two.clone(), std::slice::from_ref(&one), &off)[0], "the Forest went first");
+        assert_eq!(paid(&lands, two, &[one], &on), [false, true, true]);
+    }
+
+    /// `RF_LATE_GIFT` (06.5): once damage is dealt Academic Ascent is no
+    /// longer spent on the attacker (the net-leaf bot did it for the Jace).
+    #[test]
+    fn no_flying_for_the_attacker_after_damage() {
+        let mut g = two_player_game();
+        attack_step(&mut g, 1);
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let ours = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let ascent = g.add_card_to_hand(0, catalog::academic_ascent());
+        let murder = g.add_card_to_hand(0, catalog::murder());
+        let cast = |c, t| GameAction::CastSpell {
+            card_id: c,
+            target: Some(Target::Permanent(t)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!gives_after_damage(&g, 0, &cast(ascent, theirs)), "before damage it is RF_POLARITY's");
+        g.step = TurnStep::EndCombat;
+        assert!(gives_after_damage(&g, 0, &cast(ascent, theirs)));
+        assert!(!gives_after_damage(&g, 0, &cast(ascent, ours)));
+        assert!(!gives_after_damage(&g, 0, &cast(murder, theirs)));
+    }
+
+    /// `RF_KILL_PRICE` (08.5): Tether Technician's discard is weighed against
+    /// what its 2 damage kills.
+    #[test]
+    fn a_real_card_is_not_discarded_to_kill_a_token() {
+        use crate::decision::OptionalKind;
+        let (on, off) = with_and_without(RF_KILL_PRICE);
+        let mut g = two_player_game();
+        for _ in 0..5 {
+            g.add_card_to_battlefield(0, catalog::mountain());
+        }
+        let tether = g.add_card_to_battlefield(0, catalog::tether_technician());
+        let ask = "Discard a card to deal 2 damage to any target?";
+        let take =
+            |g: &GameState, w: &EvalWeights| decide_optional_trigger(g, 0, tether, &OptionalKind::MayBody, ask, w, false);
+        let token = g.add_card_to_battlefield(1, catalog::savannah_lions());
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        let bomb = g.add_card_to_hand(0, catalog::way_of_the_wildspeaker());
+        assert!(take(&g, &off), "any kill would do");
+        assert!(!take(&g, &on), "a bomb for a small token");
+        g.add_card_to_hand(0, catalog::mountain());
+        assert!(take(&g, &on), "a surplus land is a fine pitch");
+        g.players[0].hand.retain(|c| c.id == bomb);
+        g.players[1].life = 2;
+        assert!(take(&g, &on), "lethal is worth any card");
+    }
+
+    /// `RF_LAND_PLAN` (02.2): with a two-drop and a four-drop in hand on two
+    /// lands, the tapped dual goes down now and the basic next turn. The rule
+    /// before it took the untapped land whenever anything was castable.
+    #[test]
+    fn the_land_drop_looks_one_turn_ahead() {
+        let (on, off) = with_and_without(RF_LAND_PLAN);
+        let board = |hand: &[fn() -> CardDefinition]| {
+            let mut g = two_player_game();
+            g.priority.player_with_priority = 0;
+            g.active_player_idx = 0;
+            g.step = TurnStep::PreCombatMain;
+            for _ in 0..2 {
+                g.add_card_to_battlefield(0, catalog::plains());
+            }
+            let ids: Vec<CardId> = hand.iter().map(|c| g.add_card_to_hand(0, c())).collect();
+            (g, ids)
+        };
+        // Forum of Amity ({W}/{B}) always enters tapped.
+        let (g, ids) = board(&[catalog::forum_of_amity, catalog::plains, catalog::silver_knight, catalog::wrath_of_god]);
+        assert_eq!(pick_land_to_play(&g, 0, &off), Some(ids[1]));
+        assert_eq!(two_turn_mana(&g, 0, ids[0], true), (6, 2));
+        assert_eq!(two_turn_mana(&g, 0, ids[1], false), (2, 2), "the tapped dual next turn makes three");
+        assert_eq!(pick_land_to_play(&g, 0, &on), Some(ids[0]));
+        // A three-drop now is worth the untapped land.
+        let (g, ids) = board(&[catalog::forum_of_amity, catalog::plains, catalog::shatterwing_pegasus]);
+        assert_eq!(pick_land_to_play(&g, 0, &on), Some(ids[1]));
+        assert_eq!(two_turn_mana(&g, 0, ids[1], false), (3, 3));
+        // Colours count: the Swamp for the black two-drop, not a third Plains.
+        let (g, ids) = board(&[catalog::plains, catalog::swamp, catalog::walking_corpse]);
+        assert_eq!(pick_land_to_play(&g, 0, &on), Some(ids[1]));
+        assert_eq!(two_turn_mana(&g, 0, ids[0], false), (2, 0), "the Swamp comes a turn later");
+    }
+
+    /// `RF_FIVE_LANDS` (02.4): one card to bottom from five lands and two
+    /// spells is a land, and one the hand has two of.
+    #[test]
+    fn a_five_land_mulligan_bottoms_a_land() {
+        let (on, off) = with_and_without(RF_FIVE_LANDS);
+        let bottom = |cards: &[fn() -> CardDefinition], n: usize, w: &EvalWeights| {
+            let mut g = two_player_game();
+            g.turn_number = 1;
+            let ids: Vec<CardId> = cards.iter().map(|c| g.add_card_to_hand(0, c())).collect();
+            let hand = ids.iter().map(|&id| (id, String::new())).collect();
+            let ask = crate::decision::Decision::PutOnLibrary { player: 0, count: n, hand };
+            match decide_pending_policy_inner(&g, 0, w, &ask, false) {
+                crate::decision::DecisionAnswer::PutOnLibrary(v) => {
+                    v.iter().map(|id| ids.iter().position(|x| x == id).unwrap()).collect::<Vec<usize>>()
+                }
+                a => panic!("{a:?}"),
+            }
+        };
+        // A filler spell under five lands: the old order sent it back.
+        let hand: [fn() -> CardDefinition; 7] = [
+            catalog::island,
+            catalog::swamp,
+            catalog::swamp,
+            catalog::swamp,
+            catalog::swamp,
+            catalog::air_elemental,
+            catalog::paradox_shaper,
+        ];
+        assert!(bottom(&hand, 1, &off)[0] >= 5, "bit off: a spell");
+        assert!((1..5).contains(&bottom(&hand, 1, &on)[0]), "a Swamp, not the only Island");
+        let two = bottom(&hand, 2, &on);
+        assert!((1..5).contains(&two[0]) && two[1] >= 5, "four lands left: the second is the old order's, {two:?}");
+        // Four lands: nothing changes.
+        assert_eq!(bottom(&hand[1..], 1, &on), bottom(&hand[1..], 1, &off));
+    }
+
+    /// The engine reads `RF_TAP_PLAN` through a spare low bit.
+    #[test]
+    fn the_engine_gets_the_tap_plan_bit_and_no_other() {
+        assert_ne!(seat_fixes(RF_TAP_PLAN), 0);
+        assert_eq!(seat_fixes(RF_LOYALTY_COPIES), 0, "the search's own bit");
+        assert_eq!(seat_fixes(RF_ADOPTED), RF_ADOPTED as u32);
+        assert_eq!(seat_fixes(RF_LAND_PLAN | RF_FIVE_LANDS | RF_HELD_BODY), 0);
+    }
+
+    /// `seat`'s own declare-attackers step.
+    fn attack_step(g: &mut crate::game::GameState, seat: usize) {
+        g.active_player_idx = seat;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = seat;
+    }
+
+    /// `RF_FAIR_TRADE` (03.1): a 5/5 does not attack into a 1/1 deathtouch
+    /// blocker, which trades up; it does into a 5/5 (the rule before it),
+    /// and a 1/1 attacks into the deathtoucher as before.
+    #[test]
+    fn a_big_attacker_does_not_trade_with_a_small_deathtoucher() {
+        let (on, off) = with_and_without(RF_FAIR_TRADE);
+        let attacks = |ours: CardDefinition, theirs: CardDefinition, w: &EvalWeights| {
+            let mut g = two_player_game();
+            attack_step(&mut g, 0);
+            let c = g.add_card_to_battlefield(0, ours);
+            g.clear_sickness(c);
+            g.add_card_to_battlefield(1, theirs);
+            !pick_attacks_w(&g, 0, w).is_empty()
+        };
+        let (snake, wurm) = (catalog::arcane_amphisbaena, || weights_test_creature("Wurm", 5, 5, 5, &[]));
+        assert!(attacks(wurm(), snake(), &off), "the trade it used to take");
+        assert!(!attacks(wurm(), snake(), &on));
+        for w in [&on, &off] {
+            assert!(attacks(wurm(), wurm(), w), "an even trade");
+            assert!(attacks(snake(), snake(), w), "a small one trades with its like");
+        }
+    }
+
+    /// `RF_TRAMPLE_LETHAL` (03.4, g0346): an 11/11 trampler kills the player
+    /// at 3 through a 3/5 blocker, so it does not attack the planeswalker.
+    #[test]
+    fn a_trampler_lethal_through_its_blocker_ignores_the_walker() {
+        use crate::card::{CounterType, Keyword};
+        let (on, off) = with_and_without(RF_TRAMPLE_LETHAL);
+        let mut g = two_player_game();
+        attack_step(&mut g, 0);
+        let big = g.add_card_to_battlefield(0, weights_test_creature("Big", 7, 11, 11, &[Keyword::Trample]));
+        g.clear_sickness(big);
+        g.add_card_to_battlefield(1, weights_test_creature("Wall", 4, 3, 5, &[]));
+        let jace = g.add_card_to_battlefield(1, catalog::jace_reality_sculptor());
+        g.battlefield_find_mut(jace).unwrap().counters.insert(CounterType::Loyalty, 4);
+        g.players[1].life = 3;
+        let target = |g: &crate::game::GameState, w: &EvalWeights| pick_attacks_w(g, 0, w).first().map(|a| a.target);
+        assert_eq!(target(&g, &off), Some(AttackTarget::Planeswalker(jace)), "the miss");
+        assert_eq!(target(&g, &on), Some(AttackTarget::Player(1)));
+        g.players[1].life = 7;
+        assert_eq!(target(&g, &on), Some(AttackTarget::Planeswalker(jace)), "six get past the wall, not seven");
+    }
+
+    /// `RF_COVER_DAMAGE` (04.1, g0378): one flying blocker and one on the
+    /// ground, a 3/4 flier and two 6/6s, six life. The most constrained
+    /// attacker is the flier, and covering it lets a 6/6 through; both 6/6s
+    /// first leaves 3 damage.
+    #[test]
+    fn the_lethal_cover_tries_the_biggest_attackers_too() {
+        use crate::card::Keyword;
+        let (on, off) = with_and_without(RF_COVER_DAMAGE);
+        let mut g = two_player_game();
+        attack_step(&mut g, 0);
+        let flier = g.add_card_to_battlefield(0, weights_test_creature("Flier", 4, 3, 4, &[Keyword::Flying]));
+        let big = g.add_card_to_battlefield(0, weights_test_creature("Big", 6, 6, 6, &[]));
+        let huge = g.add_card_to_battlefield(0, weights_test_creature("Huge", 6, 6, 6, &[]));
+        for a in [flier, big, huge] {
+            g.clear_sickness(a);
+        }
+        let hawk = g.add_card_to_battlefield(1, weights_test_creature("Hawk", 2, 1, 1, &[Keyword::Flying]));
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.players[1].life = 6;
+        g.declare_attackers([flier, big, huge].iter().map(|&a| Attack { attacker: a, target: AttackTarget::Player(1) }).collect())
+            .expect("attack");
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        let greedy = [(hawk, flier), (bear, big)];
+        assert!(lethal_cover_candidates(&g, 1, &greedy, &off).is_empty(), "it gave up after one order");
+        let plans = lethal_cover_candidates(&g, 1, &greedy, &on);
+        assert!(plans.iter().any(|p| p.len() == 2 && p.iter().all(|(_, a)| *a != flier)), "{plans:?}");
+    }
+
+    /// `RF_RETURNS` (08.1): Generous Revival's target ask takes the best
+    /// creature it can bring back, not the cheapest.
+    #[test]
+    fn a_graveyard_return_takes_the_best_card() {
+        let (on, off) = with_and_without(RF_RETURNS);
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].wants_ui = true;
+        let revival = g.add_card_to_hand(0, catalog::generous_revival());
+        let medic = g.add_card_to_graveyard(0, catalog::emergency_phytomedic());
+        let pegasus = g.add_card_to_graveyard(0, catalog::shatterwing_pegasus());
+        g.players[0].mana_pool.add(crate::mana::Color::White, 3);
+        g.perform_action(GameAction::CastSpell {
+            card_id: revival,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("the cast stops to ask");
+        let ask = &g.pending_decision.as_ref().expect("which card to return").decision;
+        let pick = |w: &EvalWeights| decide_pending_policy(&g, 0, w, ask, false);
+        assert_eq!(pick(&off), crate::decision::DecisionAnswer::Cards(vec![medic]), "the cheapest");
+        assert_eq!(pick(&on), crate::decision::DecisionAnswer::Cards(vec![pegasus]));
+    }
+
+    /// `RF_KEEP_LAND` (08.2): with five lands and a six-drop in hand, a
+    /// surveilled land stays on top; with nothing to cast at six it goes.
+    #[test]
+    fn surveil_keeps_the_land_the_hand_waits_for() {
+        use crate::decision::{DecisionAnswer, ScryMode};
+        let mut g = two_player_game();
+        for _ in 0..5 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let land = g.add_card_to_library(0, catalog::forest());
+        let kept = |g: &crate::game::GameState, on: bool| {
+            match decide_scry_with(g, 0, &[(land, "Forest".into())], ScryMode::Surveil, 5, if on { RF_KEEP_LAND } else { 0 }) {
+                DecisionAnswer::ScryOrder { kept_top, .. } => !kept_top.is_empty(),
+                a => panic!("{a:?}"),
+            }
+        };
+        assert!(!kept(&g, true), "nothing in hand");
+        g.add_card_to_hand(0, weights_test_creature("Six", 6, 6, 6, &[]));
+        assert!(!kept(&g, false), "the five-source rule");
+        assert!(kept(&g, true));
+    }
+
+    /// `RF_DIG_LAND` (08.2): on three lands with a hand of four- and
+    /// five-drops, a four-drop on top goes away; a two-drop, or any spell
+    /// with a land in hand, stays.
+    #[test]
+    fn surveil_digs_for_a_land_when_short() {
+        use crate::decision::{DecisionAnswer, ScryMode};
+        let mut g = two_player_game();
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let spell = |cmc| weights_test_creature("Spell", cmc, 2, 2, &[]);
+        let (four, two) = (g.add_card_to_library(0, spell(4)), g.add_card_to_library(0, spell(2)));
+        g.add_card_to_hand(0, spell(4));
+        let kept = |g: &crate::game::GameState, id, fixes| match decide_scry_with(g, 0, &[(id, "Spell".into())], ScryMode::Surveil, 5, fixes) {
+            DecisionAnswer::ScryOrder { kept_top, .. } => !kept_top.is_empty(),
+            a => panic!("{a:?}"),
+        };
+        assert!(kept(&g, four, RF_DIG_LAND), "one card out of reach");
+        g.add_card_to_hand(0, spell(5));
+        assert!(kept(&g, four, 0), "the rule before");
+        assert!(!kept(&g, four, RF_DIG_LAND) && kept(&g, two, RF_DIG_LAND));
+        g.add_card_to_hand(0, catalog::forest());
+        assert!(kept(&g, four, RF_DIG_LAND), "the next land is in hand");
+    }
+
+    /// `RF_TOKEN_BODY` (08.3): a 4/4 token is given up after a 1/1 card, a
+    /// 1/1 token still before it.
+    #[test]
+    fn a_token_with_a_body_is_not_the_first_sacrifice() {
+        let (on, off) = with_and_without(RF_TOKEN_BODY);
+        let mut g = two_player_game();
+        let runt = g.add_card_to_battlefield(0, weights_test_creature("Runt", 1, 1, 1, &[]));
+        let mut token = |p: i32| {
+            let id = g.add_card_to_battlefield(0, weights_test_creature("Token", 0, p, p, &[]));
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+            id
+        };
+        let (beast, cadet) = (token(4), token(1));
+        let keep = |id, w: &EvalWeights| sacrifice_keep_value(&g, id, w);
+        assert!(keep(beast, &off) < keep(runt, &off), "every token used to go first");
+        assert!(keep(beast, &on) > keep(runt, &on));
+        assert!(keep(cadet, &on) < keep(runt, &on));
+    }
+
+    /// `RF_HASTE_MODE` (08.4): Hungering Puppetbeast, cast this turn, takes
+    /// haste before combat when it can attack safely, and not after it.
+    #[test]
+    fn a_fresh_puppetbeast_takes_haste_when_it_can_attack() {
+        let (on, off) = with_and_without(RF_HASTE_MODE);
+        let mode = |step: TurnStep, w: &EvalWeights| {
+            let mut g = two_player_game();
+            g.step = step;
+            g.priority.player_with_priority = 0;
+            g.players[0].wants_ui = true;
+            let beast = g.add_card_to_battlefield(0, catalog::hungering_puppetbeast());
+            g.battlefield_find_mut(beast).unwrap().summoning_sick = true;
+            g.add_card_to_battlefield(0, catalog::ornithopter());
+            g.players[0].mana_pool.add_colorless(1);
+            g.perform_action(GameAction::ActivateAbility {
+                card_id: beast,
+                ability_index: 0,
+                target: None,
+                additional_targets: vec![],
+                x_value: None,
+                mode: None,
+            })
+            .expect("one mana and an artifact");
+            for _ in 0..4 {
+                if g.pending_decision.is_some() {
+                    break;
+                }
+                g.perform_action(GameAction::PassPriority).expect("pass");
+            }
+            let ask = &g.pending_decision.as_ref().expect("which keyword").decision;
+            decide_pending_policy(&g, 0, w, ask, true)
+        };
+        use crate::decision::DecisionAnswer::Mode;
+        assert_ne!(mode(TurnStep::PreCombatMain, &off), Mode(2), "never haste");
+        assert_eq!(mode(TurnStep::PreCombatMain, &on), Mode(2));
+        assert_ne!(mode(TurnStep::PostCombatMain, &on), Mode(2), "nothing left to attack");
+    }
+
+    /// `RF_TRICK_STRIKE` (06.4): our 3/3 blocked by a 3/3 trades; Charge the
+    /// Sanctum's second mode (+2/+0, first strike, a counter) saves it. A
+    /// first-striking blocker still kills it through the strike, but not
+    /// through the counter's extra toughness.
+    #[test]
+    fn charge_the_sanctum_saves_a_trading_creature() {
+        use crate::card::Keyword;
+        let (on, off) = with_and_without(RF_TRICK_STRIKE);
+        let picked = |blocker: CardDefinition, w: &EvalWeights| {
+            let mut g = two_player_game();
+            g.step = TurnStep::DeclareBlockers;
+            g.priority.player_with_priority = 0;
+            let ours = g.add_card_to_battlefield(0, weights_test_creature("Ours", 3, 3, 3, &[]));
+            g.clear_sickness(ours);
+            let theirs = g.add_card_to_battlefield(1, blocker);
+            g.set_attacking(vec![Attack { attacker: ours, target: AttackTarget::Player(1) }]);
+            g.set_block_map([(theirs, ours)]);
+            g.set_blockers_declared(true);
+            g.add_card_to_hand(0, catalog::charge_the_sanctum());
+            g.players[0].mana_pool.add(crate::mana::Color::White, 3);
+            pick_combat_trick(&g, 0, w).map(|p| match p.action() {
+                GameAction::CastSpell { mode, .. } => mode.unwrap_or(0),
+                a => panic!("{a:?}"),
+            })
+        };
+        let body = |p, t, k: &[Keyword]| weights_test_creature("Theirs", 3, p, t, k);
+        assert_eq!(picked(body(3, 3, &[]), &off), None, "the miss");
+        assert_eq!(picked(body(3, 3, &[]), &on), Some(1));
+        assert_eq!(picked(body(5, 3, &[]), &on), Some(1), "first strike beats any power");
+        assert_eq!(picked(body(5, 3, &[Keyword::FirstStrike]), &on), None, "both strike first");
+    }
+
+    /// The rollouts' guarded bot never aims removal at its own creature
+    /// (finding 01.1): with no other target the cast is not a candidate, so
+    /// the draw falls on the rest of the hand.
+    #[test]
+    fn the_guarded_uniform_bot_keeps_removal_off_its_own_creatures() {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, catalog::serra_angel());
+        let kill = g.add_card_to_hand(0, catalog::your_fate_ends_here());
+        let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+        for color in [crate::mana::Color::White, crate::mana::Color::Black, crate::mana::Color::Green] {
+            g.players[0].mana_pool.add(color, 4);
+        }
+        let casts = |bot: &HeuristicBot| -> Vec<CardId> {
+            cast_candidates(&g, 0, &bot.weights, None)
+                .into_iter()
+                .filter_map(|(a, _)| match a {
+                    GameAction::CastSpell { card_id, .. } => Some(card_id),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert!(casts(&HeuristicBot::uniform_baseline()).contains(&kill), "the plain one offers it");
+        assert_eq!(casts(&HeuristicBot::unscored_with(RF_ROLLOUT_GUARDS)), vec![bear]);
     }
 
     /// Blunder set v7's decking items as final guards: Divination at one
@@ -36903,10 +39763,11 @@ mod tests {
         let tether = g.add_card_to_battlefield(0, catalog::tether_technician());
         g.add_card_to_hand(0, catalog::grizzly_bears());
         let desc = "Discard a card to deal 2 damage to any target?";
-        assert!(!may_discard_overpays(&g, 0, tether, desc, false), "bit off: accepted");
-        assert!(may_discard_overpays(&g, 0, tether, desc, true), "2 to the face at 20 for the bears");
+        let payoff = EvalWeights { rating_fixes: RF_PAYOFF, ..EvalWeights::default() };
+        assert!(!may_discard_overpays(&g, 0, tether, desc, &EvalWeights::default()), "bit off: accepted");
+        assert!(may_discard_overpays(&g, 0, tether, desc, &payoff), "2 to the face at 20 for the bears");
         g.add_card_to_battlefield(1, catalog::grizzly_bears());
-        assert!(!may_discard_overpays(&g, 0, tether, desc, true), "it kills their 2/2");
+        assert!(!may_discard_overpays(&g, 0, tether, desc, &payoff), "it kills their 2/2");
     }
 
     /// `RF_PAYOFF`: Winter's "sacrifice: each opponent sacrifices a
@@ -38307,6 +41168,70 @@ mod stack_response_tests {
             "the untapped source buys a play this turn; the tapland doesn't");
     }
 
+    /// `RF_ENTRY_TAPPED` — "enters tapped unless ..." is judged on the board:
+    /// a check, slow or planeswalker land that would enter tapped gives way to
+    /// the basic that casts the spell in hand, and is played when its
+    /// condition holds. Without the bit all three count as untapped.
+    #[test]
+    fn the_land_drop_reads_a_conditional_tapland_off_the_board() {
+        let on = EvalWeights::fra_fixes_on();
+        let off = EvalWeights { rating_fixes: on.rating_fixes & !RF_ENTRY_TAPPED, ..on };
+        type Land = fn() -> CardDefinition;
+        // (the land, a permanent that turns its condition on)
+        let lands: [(Land, Land); 3] = [
+            (catalog::theorix_annex, catalog::jace_beleren),
+            (catalog::drowned_catacomb, catalog::swamp),
+            (catalog::shipwreck_marsh, catalog::island),
+        ];
+        for (land, enabler) in lands {
+            let board = |met: bool| {
+                let mut g = two_player_game();
+                g.priority.player_with_priority = 0;
+                g.active_player_idx = 0;
+                if met {
+                    // Two of it: the slow land counts to two.
+                    g.add_card_to_battlefield(0, enabler());
+                    g.add_card_to_battlefield(0, enabler());
+                }
+                let dual = g.add_card_to_hand(0, land());
+                let basic = g.add_card_to_hand(0, catalog::island());
+                (g, dual, basic)
+            };
+            let name = land().name;
+            let (mut g, dual, basic) = board(false);
+            g.add_card_to_hand(0, catalog::flying_men()); // {U}
+            assert_eq!(pick_land_to_play(&g, 0, &on), Some(basic), "{name} enters tapped: the Island casts the one-drop");
+            assert_eq!(pick_land_to_play(&g, 0, &off), Some(dual), "{name} read as untapped");
+            // Nothing castable: the tapped land's turn is free.
+            let (mut g, dual, _) = board(false);
+            g.add_card_to_hand(0, catalog::air_elemental());
+            assert_eq!(pick_land_to_play(&g, 0, &on), Some(dual), "{name} costs nothing now");
+            let (g, dual, _) = board(true);
+            let after = g.accept(GameAction::PlayLand(dual)).expect("a legal drop");
+            let c = g.players[0].hand.iter().find(|c| c.id == dual).unwrap();
+            assert!(!drop_enters_tapped(&after, c, &on), "{name}: its condition holds");
+        }
+    }
+
+    /// A pod seat's rocks count: with a Sol Ring out, an untapped Plains is a
+    /// three-drop this turn, and the tapland is not.
+    #[test]
+    fn a_pod_seats_land_pick_counts_its_sol_ring() {
+        let w = EvalWeights::land_sequencing();
+        let mut g = two_player_game();
+        g.priority.player_with_priority = 0;
+        let ring = g.add_card_to_battlefield(0, catalog::sol_ring());
+        g.clear_sickness(ring);
+        let tapland = g.add_card_to_hand(0, catalog::forum_of_amity());
+        let plains = g.add_card_to_hand(0, catalog::plains());
+        g.add_card_to_hand(0, catalog::attended_knight()); // {2}{W}
+        g.add_card_to_hand(0, catalog::sengir_vampire()); // {3}{B}{B}, for later
+        assert_eq!(pick_land_to_play(&g, 0, &w), Some(tapland), "a duel keeps its nets' count");
+        let isamaru = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(isamaru);
+        assert_eq!(pick_land_to_play(&g, 0, &w), Some(plains));
+    }
+
     /// A creature-only `{X}: deal X damage to target creature` spell caps X at
     /// the toughest opposing creature — the bot doesn't overkill a 2/2.
     #[test]
@@ -38519,6 +41444,35 @@ mod stack_response_tests {
             matches!(next, GameAction::CastSpell { card_id, .. } if card_id == removal),
             "the runner-up that improves this turn is played: {next:?}"
         );
+    }
+
+    /// `RF_RANKED_PICK`: a playout's bot casts its best card, not a random
+    /// one, and under `RF_TIMING` keeps the flash creature for their turn.
+    #[test]
+    fn a_playout_casts_the_big_creature_first() {
+        let mut g = crate::game::two_player_game();
+        for _ in 0..4 {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let small = g.add_card_to_hand(0, catalog::llanowar_elves());
+        let big = g.add_card_to_hand(0, catalog::giant_spider());
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let first = |g: &GameState, fixes: u64| -> Vec<CardId> {
+            (0..24)
+                .filter_map(|_| match HeuristicBot::unscored_with(fixes).next_action(g, 0) {
+                    Some(GameAction::CastSpell { card_id, .. }) => Some(card_id),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(first(&g, RF_RANKED_PICK), vec![big; 24]);
+        let random = first(&g, 0);
+        assert!(random.contains(&small) && random.contains(&big), "the uniform pilot still draws");
+        g.players[0].hand.clear();
+        let flash = g.add_card_to_hand(0, catalog::briarpack_alpha());
+        assert_eq!(first(&g, RF_RANKED_PICK), vec![flash; 24]);
+        assert!(first(&g, RF_RANKED_PICK | RF_TIMING).is_empty(), "it waits");
     }
 
     /// `RF_TIMING`: a flash creature is not cast in our own main phase
@@ -39914,6 +42868,47 @@ mod stack_response_tests {
         assert!(pick_copy_response(&g, 1, &EvalWeights::default()).is_none(), "not the opponent's spell");
     }
 
+    /// CR 702.172 — a pod's bot answers with one spree mode: Return the Favor copies
+    /// its own Divination, and turns a Bolt aimed at it on someone else.
+    #[test]
+    fn cr_702_172_a_pod_bot_answers_with_a_spree_mode() {
+        use crate::mana::Color;
+        let w = EvalWeights::default();
+        for own in [true, false] {
+            let mut g = crate::game::multi_player_game(3);
+            let cmd = g.add_card_to_battlefield(0, catalog::isamaru_hound_of_konda());
+            g.players[0].commanders.push(cmd);
+            let favor = g.add_card_to_hand(0, catalog::return_the_favor());
+            let caster = usize::from(!own);
+            let spell = g.add_card_to_hand(caster, if own { catalog::divination() } else { catalog::lightning_bolt() });
+            for seat in [0, 1] {
+                for c in [Color::Blue, Color::Red] {
+                    g.players[seat].mana_pool.add(c, 4);
+                }
+            }
+            g.active_player_idx = caster;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = caster;
+            let target = (!own).then_some(Target::Player(0));
+            g.perform_action(GameAction::CastSpell { card_id: spell, target, additional_targets: vec![], mode: None, x_value: None })
+                .expect("cast");
+            g.priority.player_with_priority = 0;
+            let act = if own {
+                pick_copy_response(&g, 0, &w)
+            } else {
+                pick_retarget_shield(&g, 0, &w).map(|p| match p {
+                    Picked::Probed(a, _) => a,
+                    _ => unreachable!("probed"),
+                })
+            };
+            let mode = if own { 0 } else { 1 };
+            assert!(
+                matches!(&act, Some(GameAction::CastSpellSpree { card_id, spree_modes, .. }) if *card_id == favor && spree_modes[..] == [mode]),
+                "own {own}: {act:?}"
+            );
+        }
+    }
+
     /// A token-making spell isn't copied on a board at the cap gate: Army of
     /// the Damned on a full table stays a single copy (a six-seat pod capped
     /// on Clone Legion copies, census seed 43138).
@@ -39938,9 +42933,60 @@ mod stack_response_tests {
         assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_none(), "a full board doesn't");
     }
 
+    /// The copy gate counts the mint already on the stack: 70 waiting copies of
+    /// Army of the Damned (13 Zombies each) over a small board are board-bound,
+    /// so the top one isn't copied again (Twinning Staff tokens re-copied Second
+    /// Harvest to 424 stacked copies, 6 seats 32721 game 938: 27 minutes).
+    #[test]
+    fn copy_response_counts_the_stacked_mint() {
+        use crate::mana::Color;
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        let staff = g.add_card_to_battlefield(0, catalog::twinning_staff());
+        g.clear_sickness(staff);
+        g.players[0].mana_pool.add(Color::Black, 20);
+        g.players[0].mana_pool.add_colorless(20);
+        g.priority.player_with_priority = 0;
+        let army = g.add_card_to_hand(0, catalog::army_of_the_damned());
+        g.perform_action(GameAction::CastSpell { card_id: army, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Army of the Damned");
+        assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_some(), "one stacked copy is copied");
+        g.copy_stack_spell_unannounced(army, 70, None, &mut Vec::new());
+        assert!(g.battlefield.len() < 100);
+        assert!(pick_copy_response(&g, 0, &EvalWeights::default()).is_none(), "70 waiting copies aren't");
+    }
+
     /// The board-bound trim counts another permanent's "whenever a Warrior
     /// attacks" token and Isshin's doubling: Najeela under Isshin ran an
     /// 8-seat pod past the bound in one combat (sweep seed 990448).
+    /// CR 603.2d — the attack gate budgets the stack its hits fill: each hit
+    /// fires every Edric once more per Felix Five-Boots, and 15 Felix copies
+    /// under Impostor Syndrome stacked 8,528 triggers in one combat (8 seats
+    /// 32165 game 49, board cap). Bug fix.
+    #[test]
+    fn board_bound_attacks_budgets_the_combat_damage_trigger_stack() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        for _ in 0..15 {
+            g.add_card_to_battlefield(0, catalog::felix_five_boots());
+        }
+        for _ in 0..13 {
+            g.add_card_to_battlefield(0, catalog::edric_spymaster_of_trest());
+        }
+        let attacks: Vec<Attack> = (0..60)
+            .map(|_| {
+                let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        let kept = board_bound_attacks(&g, attacks);
+        // 13 Edrics x 16 fires per hit.
+        assert!(!kept.is_empty() && kept.len() * 13 * 16 <= crate::recommend::MAX_STACK_ITEMS / 2, "{} kept", kept.len());
+    }
+
     #[test]
     fn board_bound_attacks_counts_najeela_under_isshin() {
         let mut g = crate::game::multi_player_game(2);
@@ -39964,6 +43010,319 @@ mod stack_response_tests {
         let kept = board_bound_attacks(&g, attacks);
         assert!(start + 2 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept from {start}", kept.len());
         assert!(kept.len() > 100, "the trim keeps what fits");
+    }
+
+    /// CR 510.1 / 603.2 — bug fix (6 seats 32373 game 239): a 900-power
+    /// attacker into an untapped Hornet Nest would mint 900 Insects past the
+    /// gate, so it stays home, as does a 1-power Jumbo Cactuar (its attack
+    /// trigger's +9,999 lands before blocks); a 2-power Bear still swings.
+    #[test]
+    fn a_hornet_nest_blocker_s_mint_is_priced() {
+        let mut g = crate::game::multi_player_game(3);
+        let nest = g.add_card_to_battlefield(1, catalog::hornet_nest());
+        g.players[1].commanders.push(nest);
+        let big = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.battlefield_find_mut(big).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 898);
+        let small = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let cactuar = g.add_card_to_battlefield(0, catalog::jumbo_cactuar());
+        for id in [big, small, cactuar] {
+            g.clear_sickness(id);
+        }
+        g.active_player_idx = 0;
+        g.step = crate::game::types::TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        let kept = board_bound_attacks(&g, vec![at(big), at(small), at(cactuar)]);
+        assert_eq!(kept.iter().map(|a| a.attacker).collect::<Vec<_>>(), vec![small]);
+    }
+
+    /// CR 614.13 — Myrel's "X Soldiers, X = the Soldiers you control" counts
+    /// what its first fire made: under Isshin and Ojer Taq the second fire
+    /// mints three times the first's tokens again. Priced as two equal fires,
+    /// Myrel attacked and made 1,014 permanents (2 seats 32010 game 416,
+    /// Roaming Throne the doubler there).
+    #[test]
+    fn board_bound_attacks_counts_myrels_own_soldiers() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        for def in [catalog::isshin_two_heavens_as_one(), catalog::ojer_taq_deepest_foundation()] {
+            g.add_card_to_battlefield(0, def);
+        }
+        let myrel = g.add_card_to_battlefield(0, catalog::myrel_shield_of_argive());
+        g.clear_sickness(myrel);
+        for _ in 0..79 {
+            g.add_card_to_battlefield(0, catalog::elite_vanguard());
+        }
+        let attack = vec![Attack { attacker: myrel, target: AttackTarget::Player(1) }];
+        assert!(board_bound_attacks(&g, attack).is_empty(), "240 Soldiers, then 960 more");
+    }
+
+    /// CR 603.2d — an attacker whose death-copy compounds stays home: Ojer
+    /// Taq swung into deathtouch under Ratadrabik and three Drivnods, and the
+    /// copies went 2 -> 18 -> 987 (7 seats 32096 game 914) on a small board.
+    #[test]
+    fn board_bound_attacks_holds_a_tripler_whose_death_copy_compounds() {
+        let mut g = crate::game::multi_player_game(4);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.add_card_to_battlefield(0, catalog::ratadrabik_of_urborg());
+        let ojer = g.add_card_to_battlefield(0, catalog::ojer_taq_deepest_foundation());
+        g.clear_sickness(ojer);
+        let attack = vec![Attack { attacker: ojer, target: AttackTarget::Player(1) }];
+        assert_eq!(board_bound_attacks(&g, attack.clone()).len(), 1, "one fire: three copies");
+        g.add_card_to_battlefield(0, catalog::drivnod_carnage_dominus());
+        assert!(board_bound_attacks(&g, attack).is_empty(), "the second fire compounds");
+    }
+
+    /// CR 702.116a / 614.13 — a token doubler with myriad copies itself on the
+    /// attack: Auton Soldier and Sakashima as Bard, King of Dale minted 8
+    /// Bards, then the second myriad 2^11 — 924 Bards, a board cap (5 seats
+    /// 32191 game 635). With one opponent myriad makes nothing. Bug fix.
+    #[test]
+    fn board_bound_attacks_holds_a_doubler_whose_myriad_compounds() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, TriggeredAbility};
+        let swing = |seats: usize, bards: usize| {
+            let mut g = crate::game::multi_player_game(seats);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            g.add_card_to_battlefield(0, catalog::doubling_season());
+            let attacks: Vec<Attack> = (0..bards)
+                .map(|_| {
+                    let mut def = catalog::bard_king_of_dale();
+                    def.supertypes.clear();
+                    def.triggered_abilities.push(TriggeredAbility {
+                        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
+                        effect: Effect::Myriad,
+                    });
+                    let bard = g.add_card_to_battlefield(0, def);
+                    g.clear_sickness(bard);
+                    Attack { attacker: bard, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            board_bound_attacks(&g, attacks).len()
+        };
+        assert_eq!(swing(3, 1), 1, "four Bards: six doublings");
+        assert_eq!(swing(3, 2), 0, "eight Bards, then 2,048");
+        assert_eq!(swing(2, 2), 2, "a duel's myriad makes nothing");
+    }
+
+    /// A board already past the gate keeps attacking while each hit mints a
+    /// token: the bare gate dropped every seat's attackers for 50 turns beside
+    /// a 769-Scute seat (7 seats 32231 game 2072). Bug fix.
+    #[test]
+    fn board_bound_attacks_past_the_gate_keeps_a_one_token_hit() {
+        use crate::effect::{Effect, EventKind, EventScope, EventSpec, PlayerRef, TriggeredAbility, Value};
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let mut watcher = catalog::grizzly_bears();
+        watcher.triggered_abilities.push(TriggeredAbility {
+            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer),
+            effect: Effect::CreateToken {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
+            },
+        });
+        g.add_card_to_battlefield(2, watcher);
+        while g.battlefield.len() < crate::recommend::BOARD_GATE + 10 {
+            g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        }
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let attack = vec![Attack { attacker: bear, target: AttackTarget::Player(1) }];
+        assert_eq!(board_bound_attacks(&g, attack).len(), 1);
+    }
+
+    /// CR 506.4 / 614.13 — the gate runs on the final declaration: under an
+    /// attacker cap (Crawlspace) the trimmed list is illegal, the gate fell
+    /// back to the whole swing and the cap fit then sent Myrel first and
+    /// alone — 879 Soldiers to 1,744 (6 seats 32040 game 716).
+    #[test]
+    fn board_bound_attacks_gates_the_capped_declaration() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(1, catalog::crawlspace());
+        let myrel = g.add_card_to_battlefield(0, catalog::myrel_shield_of_argive());
+        g.clear_sickness(myrel);
+        g.players[0].commanders = vec![myrel];
+        for _ in 0..500 {
+            let v = g.add_card_to_battlefield(0, catalog::elite_vanguard());
+            g.clear_sickness(v);
+        }
+        let mut bot = HeuristicBot::with_weights(EvalWeights::baseline());
+        let Some(GameAction::DeclareAttackers(a)) = bot.next_action_settled(&g, 0).map(|s| s.action) else {
+            panic!("a declaration");
+        };
+        assert!(!a.iter().any(|x| x.attacker == myrel), "501 Soldiers, then 501 more: {a:?}");
+    }
+
+    /// CR 508.1f — Aang and Katara's attack trigger counts the tapped
+    /// artifacts and creatures after the declaration tapped the attackers:
+    /// 41 copies made 949 Allies (audit 31959 5 seats seed 3200895) while the
+    /// gate read X = 0 on the untapped board.
+    #[test]
+    fn board_bound_attacks_counts_the_attackers_it_taps() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let attacks: Vec<Attack> = (0..41)
+            .map(|_| {
+                let id = g.add_card_to_battlefield(0, catalog::aang_and_katara());
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        let start = g.battlefield.len();
+        let kept = board_bound_attacks(&g, attacks);
+        assert!(kept.len() < 41, "41 fires of X >= 41 Allies is past the bound");
+        assert!(start + 41 * kept.len() <= crate::recommend::BOARD_GATE, "{} kept", kept.len());
+        assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// CR 702.116a — myriad's tapped and attacking copies enter before Aang and
+    /// Katara's "X = tapped artifacts and/or creatures" resolves: four The
+    /// Master, Multiplied in a 7-seat pod added 20 tapped copies, and 20 Aangs
+    /// made 931 Allies (7 seats 32301 game 654). Read without them, 20 x 24 fit.
+    #[test]
+    fn board_bound_attacks_counts_myriad_copies_as_tapped() {
+        let mut g = crate::game::multi_player_game(7);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let mut add = |def: crate::card::CardDefinition| {
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            Attack { attacker: id, target: AttackTarget::Player(1) }
+        };
+        let mut attacks: Vec<Attack> = (0..4).map(|_| add(catalog::the_master_multiplied())).collect();
+        attacks.extend((0..20).map(|_| add(catalog::aang_and_katara())));
+        let kept = board_bound_attacks(&g, attacks);
+        assert!(kept.len() < 24, "20 fires of X = 44 is past the bound: {} kept", kept.len());
+        assert!(!kept.is_empty(), "the trim keeps what fits");
+    }
+
+    /// A board already past the gate still attacks with creatures that mint
+    /// nothing: 845 Scute Swarms never swung for 130 turns (6 seats 32141
+    /// game 1363).
+    #[test]
+    fn board_bound_attacks_keeps_mintless_attackers_on_a_full_board() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let attacks: Vec<Attack> = (0..crate::recommend::BOARD_GATE + 10)
+            .map(|_| {
+                let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        assert_eq!(board_bound_attacks(&g, attacks.clone()).len(), attacks.len());
+    }
+
+    /// An attacker's own mint resolves after the "whenever you attack" ones and
+    /// reads their tokens: Cadira's Rabbit per token after 150 attackers'
+    /// Rabble Rousing Citizens, doubled, made 900+ (6 seats 32140 game 625).
+    #[test]
+    fn board_bound_attacks_prices_a_per_token_hit_after_the_attack_mints() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let cadira = g.add_card_to_battlefield(0, catalog::cadira_caller_of_the_small());
+        g.clear_sickness(cadira);
+        g.add_card_to_battlefield(0, catalog::rabble_rousing());
+        g.add_card_to_battlefield(0, catalog::doubling_season());
+        let mut attacks = vec![Attack { attacker: cadira, target: AttackTarget::Player(1) }];
+        for _ in 0..150 {
+            let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.clear_sickness(id);
+            attacks.push(Attack { attacker: id, target: AttackTarget::Player(1) });
+        }
+        let kept = board_bound_attacks(&g, attacks);
+        assert_eq!(kept.len(), 150, "the bears' 300 Citizens fit");
+        assert!(kept.iter().all(|a| a.attacker != cadira), "Cadira's 600 Rabbits on top do not");
+    }
+
+    /// CR 614.13 — Rabble Rousing's "that many" Citizens under two doublers
+    /// are four per attacker: 588 attackers passed the board (audit 31999 7
+    /// seats seed 3202112). The trim keeps what fits; ten attackers all go.
+    #[test]
+    fn board_bound_attacks_prices_a_whenever_you_attack_mint_per_attacker() {
+        let swing = |n: usize| {
+            let mut g = crate::game::multi_player_game(2);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            for def in [catalog::rabble_rousing(), catalog::anointed_procession(), catalog::parallel_lives()] {
+                g.add_card_to_battlefield(0, def);
+            }
+            let attacks: Vec<Attack> = (0..n)
+                .map(|_| {
+                    let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+                    g.clear_sickness(id);
+                    Attack { attacker: id, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            let start = g.battlefield.len();
+            (board_bound_attacks(&g, attacks).len(), start)
+        };
+        assert_eq!(swing(10).0, 10, "forty Citizens fit");
+        let (kept, start) = swing(400);
+        assert!(kept < 400 && start + 4 * kept <= crate::recommend::BOARD_GATE, "{kept} kept");
+    }
+
+    /// CR 508.1d — a trim that drops an obliged attacker (Juggernaut, last in
+    /// the swing) is illegal; the gate put the whole swing back, 400 attackers
+    /// under Rabble Rousing. Now only Juggernaut rejoins the trim.
+    #[test]
+    fn board_bound_attacks_restores_only_the_obliged_attacker() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        for def in [catalog::rabble_rousing(), catalog::anointed_procession(), catalog::parallel_lives()] {
+            g.add_card_to_battlefield(0, def);
+        }
+        let mut attacks: Vec<Attack> = (0..400)
+            .map(|i| {
+                let id = g.add_card_to_battlefield(0, if i == 399 { catalog::juggernaut() } else { catalog::grizzly_bears() });
+                g.clear_sickness(id);
+                Attack { attacker: id, target: AttackTarget::Player(1) }
+            })
+            .collect();
+        let jugg = attacks[399].attacker;
+        attacks = board_bound_attacks(&g, attacks);
+        assert!(attacks.len() < 400 && attacks.iter().any(|a| a.attacker == jugg), "{} kept", attacks.len());
+    }
+
+    /// CR 614.13 — a doubler copied by its own hit compounds the next copy:
+    /// two Exalted Sunborns under Impostor Syndrome went 2 -> 6 -> 70
+    /// doublings in one combat (924 Edeas, 4 seats 31995 game 301). The
+    /// second Sunborn stays home; a plain attacker doesn't.
+    #[test]
+    fn board_bound_attacks_holds_a_doubler_its_hit_would_compound() {
+        let swing = |impostor: bool| {
+            let mut g = crate::game::multi_player_game(2);
+            g.active_player_idx = 0;
+            g.step = TurnStep::DeclareAttackers;
+            if impostor {
+                g.add_card_to_battlefield(0, catalog::impostor_syndrome());
+            }
+            let attacks: Vec<Attack> = [catalog::exalted_sunborn(), catalog::exalted_sunborn(), catalog::grizzly_bears()]
+                .into_iter()
+                .map(|def| {
+                    let id = g.add_card_to_battlefield(0, def);
+                    g.clear_sickness(id);
+                    Attack { attacker: id, target: AttackTarget::Player(1) }
+                })
+                .collect();
+            (board_bound_attacks(&g, attacks.clone()), attacks)
+        };
+        let (kept, attacks) = swing(false);
+        assert_eq!(kept, attacks, "no copier, no trim");
+        let (kept, attacks) = swing(true);
+        assert_eq!(kept, vec![attacks[0], attacks[2]], "the second Sunborn would take 6 doublings to 70");
     }
 
     /// CR 707.10 — Stella Lee copies the bot's own Divination with her
@@ -40671,7 +44030,7 @@ mod stack_response_tests {
         }
         g.add_card_to_hand(0, catalog::extended_absence());
         let swamp = g.add_card_to_library(0, catalog::swamp());
-        let kept = |g: &GameState| match decide_scry(g, 0, &[(swamp, "Swamp".into())], ScryMode::Surveil) {
+        let kept = |g: &GameState| match decide_scry(g, 0, &[(swamp, "Swamp".into())], ScryMode::Surveil, 5) {
             DecisionAnswer::ScryOrder { kept_top, .. } => kept_top == vec![swamp],
             other => panic!("expected ScryOrder, got {other:?}"),
         };
@@ -40697,7 +44056,7 @@ mod stack_response_tests {
         }
         g.add_card_to_library(0, catalog::forest());
         let land = id_of(&g, "Forest");
-        let ans = decide_scry(&g, 0, &[(land, "Forest".into())], ScryMode::Scry);
+        let ans = decide_scry(&g, 0, &[(land, "Forest".into())], ScryMode::Scry, 5);
         match ans {
             DecisionAnswer::ScryOrder { kept_top, bottom } => {
                 assert!(kept_top.is_empty() && bottom == vec![land],
@@ -40719,7 +44078,7 @@ mod stack_response_tests {
             (land, "Forest".into()),
             (shock, "Shock".into()),
         ];
-        let ans = decide_scry(&g, 0, &cards, ScryMode::Scry);
+        let ans = decide_scry(&g, 0, &cards, ScryMode::Scry, 5);
         match ans {
             DecisionAnswer::ScryOrder { kept_top, bottom } => {
                 assert_eq!(kept_top, vec![land, shock],
@@ -40740,7 +44099,7 @@ mod stack_response_tests {
         let land = g.add_card_to_library(1, catalog::forest());
         let wurm = g.add_card_to_library(1, catalog::craw_wurm());
         let cards = vec![(land, "Forest".into()), (wurm, "Craw Wurm".into())];
-        match decide_scry(&g, 0, &cards, ScryMode::Scry) {
+        match decide_scry(&g, 0, &cards, ScryMode::Scry, 5) {
             DecisionAnswer::ScryOrder { kept_top, bottom } => {
                 assert_eq!((kept_top, bottom), (vec![wurm], vec![land]));
             }
@@ -41216,6 +44575,63 @@ mod target_eval_tests {
             decide_choose_target(&g, 0, &legal[..1], &w),
             crate::decision::DecisionAnswer::Target(Target::Permanent(rep))
         );
+    }
+
+    /// CR 614.13 class — an end-step token copier compounds: k Ocelot Prides
+    /// copy this turn's new Ocelot 2^k times. Extravagant Replication took an
+    /// Ocelot Pride each upkeep to 423 of them (7 seats 32063 game 385).
+    #[test]
+    fn a_copy_of_a_fourth_ocelot_pride_is_a_runaway() {
+        let mut g = two_player_game();
+        let o = g.add_card_to_battlefield(0, catalog::ocelot_pride());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, catalog::ocelot_pride());
+        assert!(!g.token_copy_is_runaway_doubler(0, o), "two: 2 + 4");
+        g.add_card_to_battlefield(0, catalog::ocelot_pride());
+        assert!(g.token_copy_is_runaway_doubler(0, o), "three: 3 + 8");
+        assert!(!g.token_copy_is_runaway_doubler(0, bear));
+    }
+
+    /// CR 614.13 class — a token copy of a doubler already on the stack
+    /// resolves first: Cackling Counterpart and Quasiduplicate on an Exalted
+    /// Sunborn each read 2 + 4 alone and made 70 (4 seats 32132 game 763).
+    #[test]
+    fn a_doubler_copy_on_the_stack_counts_toward_the_runaway() {
+        let mut g = two_player_game();
+        let o = g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+        g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+        assert!(!g.token_copy_is_runaway_doubler(0, o), "two: 2 + 4");
+        let q = g.add_card_to_battlefield(0, catalog::quasiduplicate());
+        let card = g.battlefield_find(q).cloned().unwrap();
+        g.battlefield.retain(|c| c.id != q);
+        g.stack.push(crate::game::StackItem::Spell {
+            card: Box::new(card),
+            caster: 0,
+            target: Some(Target::Permanent(o)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: 0,
+            converged_value: 0,
+            mana_spent: 0,
+            uncounterable: false,
+        });
+        assert_eq!(g.pending_doubler_copy_doublings(0), 4);
+        assert!(g.token_copy_is_runaway_doubler(0, o), "6 + 64 after the pending copy");
+        assert_eq!(g.pending_doubler_copy_doublings(1), 0, "another seat's copy is not mine");
+    }
+
+    /// CR 614.13 class — "a Wolf for each Wolf you control" doubles its own
+    /// count each upkeep: Extravagant Replication on Hollowhenge Overlord made
+    /// five of them, Wolves x32 an upkeep (8 seats 32101 game 722).
+    #[test]
+    fn a_copy_of_a_third_hollowhenge_overlord_is_a_runaway() {
+        let mut g = two_player_game();
+        let o = g.add_card_to_battlefield(0, catalog::hollowhenge_overlord());
+        assert!(GameState::multiplies_tokens(g.battlefield_find(o).unwrap()));
+        g.add_card_to_battlefield(0, catalog::hollowhenge_overlord());
+        assert!(!g.token_copy_is_runaway_doubler(0, o), "two: 2 + 4");
+        g.add_card_to_battlefield(0, catalog::hollowhenge_overlord());
+        assert!(g.token_copy_is_runaway_doubler(0, o), "three: 3 + 8");
     }
 
     fn answer(g: &GameState, w: &EvalWeights) -> crate::decision::DecisionAnswer {
@@ -41715,19 +45131,42 @@ fn token_copy_nonlegend_targets(
     {
         return None;
     }
-    // A doubler past the doubling ceiling is ranked out the same way
-    // (Extravagant Replication on an Ojer Taq token: seed 31154 / 8 / 594).
-    let legend = |t: &crate::game::types::Target| match t {
-        crate::game::types::Target::Permanent(id) => {
-            state
-                .battlefield_find(*id)
-                .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
-                || state.token_copy_is_runaway_doubler(pending.controller, *id)
-        }
-        _ => false,
+    // A doubler past the doubling ceiling goes first and on its own: with
+    // every other candidate legendary (Jaheira, Gor Muldrak) the joint filter
+    // emptied and the pick took an Adrix and Nev token with three out — 11
+    // doublings (31987 8 seats game 364; Extravagant Replication on an Ojer Taq
+    // token, seed 31154 / 8 / 594).
+    let id_of = |t: &crate::game::types::Target| match t {
+        crate::game::types::Target::Permanent(id) => Some(*id),
+        _ => None,
     };
-    let keep: Vec<_> = legal.iter().filter(|t| !legend(t)).cloned().collect();
-    (!keep.is_empty() && keep.len() < legal.len()).then_some(keep)
+    let runaway = |t: &crate::game::types::Target| id_of(t).is_some_and(|id| state.token_copy_compounds(pending.controller, Some(pending.source), id));
+    let legend = |t: &crate::game::types::Target| {
+        id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
+    };
+    // CR 603.6a — a copy batch whose entries the board's listeners (and each
+    // copy of a listening target) hear past the stack bound: a Three Blind
+    // Mice chapter copied a Trostani token under six Mondraks beside 68
+    // Trostanis, 4,096 triggers (4 seats 32390 game 49). Commander games only.
+    let seat = pending.controller;
+    let heavy = |t: &crate::game::types::Target| {
+        state.commander_game()
+            && id_of(t).and_then(|id| state.battlefield_find(id)).is_some_and(|c| {
+                let made = i64::from(state.scaled_token_count(seat, 1, state.computed_is_creature(c)));
+                let board: i64 =
+                    state.battlefield.iter().map(|o| GameState::entry_listeners_on(o, o.controller, seat)).sum();
+                let own = GameState::entry_listeners_on(c, seat, seat).saturating_mul(made);
+                made >= 2
+                    && state.stack.len() as i64 + made.saturating_mul(board.saturating_add(own))
+                        > (crate::recommend::MAX_STACK_ITEMS / 2) as i64
+            })
+    };
+    let runaway = |t: &crate::game::types::Target| runaway(t) || heavy(t);
+    let safe: Vec<_> = legal.iter().filter(|t| !runaway(t)).cloned().collect();
+    let base = if safe.is_empty() { legal.to_vec() } else { safe };
+    let nonlegend: Vec<_> = base.iter().filter(|t| !legend(t)).cloned().collect();
+    let keep = if nonlegend.is_empty() { base } else { nonlegend };
+    (keep.len() < legal.len()).then_some(keep)
 }
 
 /// The 2026-11-23 FRA card audit's bot fixes (`.ladder/audit/`).

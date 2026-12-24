@@ -80,8 +80,8 @@ pub fn the_destruction_of_praxis() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::PumpPT {
                     what: Selector::EachPermanent(R::Creature),
-                    power: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
-                    toughness: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+                    power: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
+                    toughness: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::If {
@@ -177,7 +177,7 @@ pub fn the_wrath_of_khan() -> CardDefinition {
                 Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::EachOpponent),
                     count: Value::ONE,
-                    filter: R::Permanent.and(R::Not(Box::new(R::IsToken))),
+                    filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::IsToken))),
                 },
             ),
         ],

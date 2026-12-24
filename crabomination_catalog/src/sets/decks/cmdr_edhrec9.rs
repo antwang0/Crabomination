@@ -161,7 +161,7 @@ pub fn angelic_ascension() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: Arc::new(angel),
             },
@@ -256,7 +256,7 @@ pub fn urzas_workshop() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
-                    pool: ManaPayload::Colorless(Value::CountOf(Box::new(Selector::ControlledBy {
+                    pool: ManaPayload::Colorless(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                         who: PlayerRef::You,
                         filter: R::HasLandType(LandType::Urza),
                     }))),
@@ -332,7 +332,7 @@ pub fn lost_jitte() -> CardDefinition {
             spend(Effect::Untap { what: target_filtered(R::Land), up_to: None }),
             spend(Effect::GrantKeyword { what: target_filtered(R::Creature), keyword: Keyword::CantBlock, duration: Duration::EndOfTurn }),
             spend(Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             }),
@@ -451,6 +451,7 @@ pub fn hidden_stockpile() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
             ..Default::default()
@@ -513,7 +514,7 @@ pub fn staff_of_eden_vaults_key() -> CardDefinition {
                 R::HasSupertype(Supertype::Legendary)
                     .and(R::Permanent)
                     .and(R::InGraveyard)
-                    .and(R::Not(Box::new(R::HasName("Staff of Eden, Vault's Key".into())))),
+                    .and(R::Not(std::sync::Arc::new(R::HasName("Staff of Eden, Vault's Key".into())))),
             ),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         })],
@@ -521,8 +522,8 @@ pub fn staff_of_eden_vaults_key() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
-                    R::ControlledByYou.and(R::Not(Box::new(R::OwnedByYou))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                    R::ControlledByYou.and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
                 ))),
             },
             ..Default::default()
@@ -626,7 +627,7 @@ pub fn bre_of_clan_stoutarm() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::LifeGainedThisTurn(PlayerRef::You),
-                        Value::ManaValueOf(Box::new(dug())),
+                        Value::ManaValueOf(std::sync::Arc::new(dug())),
                     ),
                     then: Box::new(Effect::CastWithoutPayingImmediate {
                         what: dug(),
@@ -679,7 +680,7 @@ pub fn tatsunari_toad_rider() -> CardDefinition {
     let no_keimi = Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
         R::Creature.and(R::ControlledByYou).and(R::HasName("Keimi".into())),
     ))));
-    let elusive = || Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach))));
+    let elusive = || Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: enchantment_cast().with_filter(no_keimi.clone()),
@@ -726,8 +727,8 @@ pub fn apocalypse_hydra() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5))),
-                then: Box::new(Value::Sum(vec![Value::XFromCost, Value::XFromCost])),
-                else_: Box::new(Value::XFromCost),
+                then: std::sync::Arc::new(Value::Sum(vec![Value::XFromCost, Value::XFromCost])),
+                else_: std::sync::Arc::new(Value::XFromCost),
             },
         )),
         activated_abilities: vec![ActivatedAbility {
@@ -744,7 +745,7 @@ pub fn apocalypse_hydra() -> CardDefinition {
 /// creatures get +1/+0 and haste; ETB rummages any number; dying burns each
 /// opponent and their planeswalkers for your graveyard's lands.
 pub fn cavalier_of_flame() -> CardDefinition {
-    let lands = || Value::CountOf(Box::new(Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Land }));
+    let lands = || Value::CountOf(std::sync::Arc::new(Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Land }));
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
@@ -845,7 +846,7 @@ pub fn legolass_quick_reflexes() -> CardDefinition {
                             min: 0,
                             body: Box::new(Effect::DealDamage {
                                 to: target_filtered(R::Creature),
-                                amount: Value::PowerOf(Box::new(Selector::This)),
+                                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                             }),
                         },
                     }),
@@ -1227,7 +1228,7 @@ pub fn briarbridge_patrol() -> CardDefinition {
 /// +1/+1 per Clue you control.
 pub fn confront_the_unknown() -> CardDefinition {
     let clues = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::HasArtifactSubtype(ArtifactSubtype::Clue).and(R::ControlledByYou),
         )))
     };
@@ -1440,7 +1441,7 @@ pub fn frog_butler() -> CardDefinition {
 /// card from hand onto the battlefield tapped and attacking.
 pub fn arni_metalbrow() -> CardDefinition {
     let deploy = || Effect::WithX {
-        x: Value::Diff(Box::new(Value::ManaValueOf(Box::new(Selector::TriggerSource))), Box::new(Value::ONE)),
+        x: Value::Diff(std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))), std::sync::Arc::new(Value::ONE)),
         body: Box::new(Effect::MayPay {
             description: "Pay {1}{R} to put a cheaper creature card onto the battlefield attacking?".into(),
             mana_cost: cost(&[generic(1), r()]),
@@ -1669,10 +1670,10 @@ pub fn riders_of_the_mark() -> CardDefinition {
                 then: Box::new(Effect::Seq(vec![
                     Effect::CreateToken {
                         who: PlayerRef::You,
-                        count: Value::ToughnessOf(Box::new(Selector::This)),
+                        count: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                         definition: Arc::new(token("Human Soldier", 1, 1, Color::White, vec![CreatureType::Human, CreatureType::Soldier])),
                     },
-                    Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+                    Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
                 ])),
                 else_: Box::new(Effect::Noop),
             },

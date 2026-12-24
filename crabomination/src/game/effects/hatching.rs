@@ -56,6 +56,7 @@ impl GameState {
         for mut card in top {
             if card.id == chosen {
                 card.face_down = true;
+                card.known_to |= crate::card::seat_bit(p);
                 card.add_counters(kind, 1);
                 events.push(GameEvent::CounterAdded { card_id: card.id, counter_type: kind, count: 1, placer: None });
                 self.exile.push(card);

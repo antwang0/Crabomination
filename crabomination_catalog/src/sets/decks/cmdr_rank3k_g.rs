@@ -128,11 +128,11 @@ pub fn butchers_cleaver() -> CardDefinition {
             description: "As long as equipped creature is a Human, it has lifelink.",
             effect: StaticEffect::WhileCondition {
                 condition: Predicate::EntityMatches {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     filter: R::HasCreatureType(CreatureType::Human),
                 },
                 inner: Box::new(StaticEffect::GrantKeyword {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: Keyword::Lifelink,
                 }),
             },
@@ -409,7 +409,7 @@ pub fn sauron_dino_devotee() -> CardDefinition {
 /// X Clues, X its mana value. Your end step, if you control no Clues: return
 /// target card exiled with Nyla to its owner's hand.
 pub fn nyla_shirshu_sleuth() -> CardDefinition {
-    let x = || Value::ManaValueOf(Box::new(Selector::Target(0)));
+    let x = || Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::OptionalTargets {
@@ -436,7 +436,7 @@ pub fn nyla_shirshu_sleuth() -> CardDefinition {
                 ))),
                 effect: Effect::Move {
                     what: target_filtered(R::ExiledWithSource),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
             },
         ],
@@ -671,9 +671,9 @@ pub fn sting_bilbos_sword() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Each hone counter on this Equipment grants +1/+0 to equipped creature.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Hone,
                 },
                 toughness: Value::ZERO,
@@ -682,6 +682,7 @@ pub fn sting_bilbos_sword() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 1,
             body: Box::new(Effect::Seq(vec![
+                crate::effect::shortcut::declare_target_opponent(),
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::Hone,
@@ -746,6 +747,7 @@ pub fn conquering_manticore() -> CardDefinition {
 pub fn glacial_crevasses() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::HasLandType(LandType::Mountain).and(R::HasSupertype(Supertype::Snow)),
                 1,
@@ -771,6 +773,7 @@ pub fn culling_dais() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,
@@ -783,7 +786,7 @@ pub fn culling_dais() -> CardDefinition {
                 mana_cost: cost(&[generic(1)]),
                 sac_cost: true,
                 effect: draw(Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 }),
                 ..Default::default()

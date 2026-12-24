@@ -145,7 +145,7 @@ pub fn pangosaur() -> CardDefinition {
                 .with_filter(crate::effect::shortcut::land_was_played()), // "plays a land"
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..creature("Pangosaur", cost(&[generic(2), g(), g()]), vec![CreatureType::Dinosaur], 6, 6)
@@ -183,6 +183,7 @@ pub fn sustenance() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),

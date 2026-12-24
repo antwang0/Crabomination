@@ -1,12 +1,6 @@
 //! Commander: the cards the **Elven Council** precon (LTC, Galadriel,
 //! Elven-Queen) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_galadriel.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Elrond of the White Council** — the voter's creature is the engine's
-//!   pick, and it may attack its owner.
-//! - **Sail into the West** — on embark every player wheels; the "may"
-//!   isn't offered.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -295,7 +289,7 @@ pub fn galadhrim_ambush() -> CardDefinition {
         cost(&[generic(3), g()]),
         true,
         Effect::Seq(vec![
-            elf_warriors(Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking))))),
+            elf_warriors(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking))))),
             Effect::PreventAllCombatDamageByMatchingThisTurn { filter: R::Creature.and(elf().negate()) },
         ]),
     )
@@ -369,7 +363,7 @@ pub fn gandalf_westward_voyager() -> CardDefinition {
 /// other Elves get vigilance and +1/+1 per counter on Haldir.
 pub fn haldir_lorien_lieutenant() -> CardDefinition {
     let others = || yours(elf().and(R::OtherThanSource));
-    let n = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let n = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     legendary(CardDefinition {
         keywords: vec![Keyword::Vigilance],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
@@ -452,7 +446,7 @@ pub fn lothlorien_blade() -> CardDefinition {
                 effect: Effect::DealDamageFrom {
                     source: Selector::This,
                     to: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             }],
             ..Default::default()
@@ -467,7 +461,7 @@ pub fn mirkwood_elk() -> CardDefinition {
     let recur = || {
         Effect::Seq(vec![
             Effect::Move { what: target_filtered(elf().and(R::InYourGraveyard)), to: ZoneDest::Hand(PlayerRef::You) },
-            Effect::GainLife { who: Selector::You, amount: Value::PowerOf(Box::new(Selector::LastMoved)) },
+            Effect::GainLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::LastMoved)) },
         ])
     };
     CardDefinition {
@@ -723,7 +717,7 @@ pub fn windswift_slice() -> CardDefinition {
             Effect::DealDamageFrom {
                 source: target_filtered(R::Creature.and(R::ControlledByYou)),
                 to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou.negate()) },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             elf_warriors(Value::ExcessDamageDealtThisResolution),
         ]),

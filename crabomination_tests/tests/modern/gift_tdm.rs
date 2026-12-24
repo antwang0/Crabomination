@@ -2551,7 +2551,7 @@ fn wail_of_war_shrinks_opponents() {
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: Some(0), x_value: None,
+        card_id: id, target: Some(Target::Player(1)), additional_targets: vec![], mode: Some(0), x_value: None,
     }).expect("cast Wail of War mode 0");
     drain_stack(&mut g);
     assert!(g.battlefield_find(a).is_none(), "-1/-1 kills the 1/1");
@@ -3114,16 +3114,15 @@ fn heat_shimmer_makes_a_hasty_copy() {
 #[test]
 fn macabre_waltz_returns_two_creatures_and_discards() {
     let mut g = two_player_game();
-    let _c1 = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    let _c2 = g.add_card_to_graveyard(0, catalog::serra_angel());
+    let c1 = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let c2 = g.add_card_to_graveyard(0, catalog::serra_angel());
     let filler = g.add_card_to_hand(0, catalog::island());
     let id = g.add_card_to_hand(0, catalog::macabre_waltz());
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(1);
-    // Non-UI seat: the gy-return auto-picks the two highest-MV creatures, and
-    // the discard auto-picks the leftover Island.
+    // The discard auto-picks the leftover Island.
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: id, target: Some(Target::Permanent(c1)), additional_targets: vec![Target::Permanent(c2)], mode: None, x_value: None,
     }).expect("Macabre Waltz castable");
     drain_stack(&mut g);
     let creatures_in_hand = g.players[0].hand.iter()
@@ -3349,14 +3348,14 @@ fn cleansing_nova_mode_zero_wraths_creatures() {
 #[test]
 fn time_wipe_saves_one_creature_then_wraths() {
     let mut g = two_player_game();
-    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
     let id = g.add_card_to_hand(0, catalog::time_wipe());
     g.players[0].mana_pool.add(Color::White, 2);
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: Some(Target::Permanent(mine)),
+        card_id: id, target: None,
         additional_targets: vec![], mode: None, x_value: None,
     }).expect("Time Wipe castable");
     drain_stack(&mut g);
@@ -3459,7 +3458,7 @@ fn yavimaya_granger_fetches_a_basic_land() {
     let id = g.add_card_to_battlefield(0, catalog::yavimaya_granger());
     g.fire_self_etb_triggers(id, 0);
     drain_stack(&mut g);
-    assert!(g.players[0].hand.iter().any(|c| c.id == forest), "fetched a Forest to hand");
+    assert!(g.battlefield_find(forest).is_some_and(|c| c.tapped), "onto the battlefield, tapped");
 }
 
 #[test]

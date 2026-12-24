@@ -1,11 +1,6 @@
 //! Commander: the cards the **Tricky Terrain** precon (M3C, Omo, Queen of
 //! Vesuva) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_omo.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Desert Warfare** — a Desert card reaches your graveyard "from your hand"
-//!   only by a discard here.
-//! - **March from Velis Vel** — the land type is chosen as a mode.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EntersAsCopy, EventKind,
@@ -334,7 +329,7 @@ pub fn jyoti_moag_ancient() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::AnyPlayer),
-                effect: pump(yours(R::Land.and(R::Creature)), Value::PowerOf(Box::new(Selector::This))),
+                effect: pump(yours(R::Land.and(R::Creature)), Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
         ],
         ..creature("Jyoti, Moag Ancient", cost(&[generic(2), g(), u()]), vec![CreatureType::Elemental], 2, 4)
@@ -432,7 +427,7 @@ pub fn rampant_frogantua() -> CardDefinition {
 /// tapping a Gate.
 pub fn sage_of_the_maze() -> CardDefinition {
     let gates = || count_yours(R::HasLandType(LandType::Gate));
-    let x2 = || Value::Times(Box::new(Value::Const(2)), Box::new(gates()));
+    let x2 = || Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(gates()));
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {

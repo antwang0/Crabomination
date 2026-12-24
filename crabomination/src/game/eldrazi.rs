@@ -90,7 +90,7 @@ impl GameState {
             )?;
         }
         for item in abilities {
-            self.push_stack(item);
+            self.push_stack_announced(item, events);
         }
         Ok(())
     }

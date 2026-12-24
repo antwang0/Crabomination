@@ -219,11 +219,11 @@ fn cr_809_5b_a_team_falls_with_its_emperor() {
     let mut g = emperor_table();
     g.players[4].life = 0;
     let _ = g.check_state_based_actions();
-    for seat in 3..6 {
-        assert!(g.players[seat].eliminated, "seat {seat} went out with its emperor");
+    for (seat, player) in g.players.iter().enumerate().take(6).skip(3) {
+        assert!(player.eliminated, "seat {seat} went out with its emperor");
     }
-    for seat in 0..3 {
-        assert!(!g.players[seat].eliminated, "the other team is untouched");
+    for player in g.players.iter().take(3) {
+        assert!(!player.eliminated, "the other team is untouched");
     }
 }
 

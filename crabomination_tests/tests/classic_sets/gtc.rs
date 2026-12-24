@@ -940,7 +940,8 @@ fn gtc7_crocanura_evolves() {
 }
 
 /// Renegade Krasis: when it evolves, each other counter-bearing creature you
-/// control gets a +1/+1 counter too.
+/// control gets a +1/+1 counter too. CR 702.100b: "whenever it evolves" is its
+/// own trigger, on the stack after the evolve counter lands.
 #[test]
 fn gtc7_renegade_krasis_payoff() {
     let mut g = two_player_game();
@@ -955,8 +956,15 @@ fn gtc7_renegade_krasis_payoff() {
     g.perform_action(GameAction::CastSpell {
         card_id: wurm, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast wurm");
-    drain_stack(&mut g);
+    let counters = |g: &GameState, id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    for _ in 0..8 {
+        if counters(&g, renegade) == 1 { break; }
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
     assert_eq!(g.battlefield_find(renegade).unwrap().counter_count(CounterType::PlusOnePlusOne), 1, "evolved");
+    assert_eq!(g.battlefield_find(other).unwrap().counter_count(CounterType::PlusOnePlusOne), 1, "payoff not yet");
+    assert_eq!(g.stack.len(), 1, "the evolves trigger waits on the stack");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(other).unwrap().counter_count(CounterType::PlusOnePlusOne), 2, "payoff added one");
 }
 
@@ -1190,13 +1198,13 @@ fn gtc8_coerced_confession_mills_and_draws_per_creature() {
 #[test]
 fn gtc8_serene_remembrance_shuffles_graveyard() {
     let mut g = two_player_game();
-    for _ in 0..3 { g.add_card_to_graveyard(1, catalog::gutter_skulk()); }
+    let dead: Vec<_> = (0..3).map(|_| g.add_card_to_graveyard(1, catalog::gutter_skulk())).collect();
     let lib_before = g.players[1].library.len();
     let spell = g.add_card_to_hand(0, catalog::serene_remembrance());
     g.players[0].mana_pool.add(Color::Green, 1);
     g.perform_action(GameAction::CastSpell {
-        card_id: spell, target: Some(Target::Player(1)),
-        additional_targets: vec![], mode: None, x_value: None,
+        card_id: spell, target: Some(Target::Permanent(dead[0])),
+        additional_targets: vec![Target::Permanent(dead[1]), Target::Permanent(dead[2])], mode: None, x_value: None,
     }).expect("cast serene remembrance");
     drain_stack(&mut g);
     assert!(g.players[1].graveyard.is_empty(), "up to three cards left the graveyard");
@@ -2176,6 +2184,27 @@ fn gtc15_obzedat_drains_and_blinks() {
     drain_stack(&mut g);
     let back = g.battlefield_find(obz).expect("returned at upkeep");
     assert!(g.computed_permanent(back.id).unwrap().keywords().contains(&Keyword::Haste), "returns with haste");
+}
+
+/// CR 400.7 / 903.9a — Obzedat returns only from exile: once it has left
+/// (a commander moved to the command zone, here a graveyard) it is a new
+/// object and stays (bug fix: the upkeep return pulled it from anywhere).
+#[test]
+fn gtc15_obzedat_that_left_exile_stays_gone() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, Selector, ZoneDest};
+    let mut g = two_player_game();
+    let obz = g.add_card_to_battlefield(0, catalog::obzedat_ghost_council());
+    g.active_player_idx = 0;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    let away = Effect::Move { what: Selector::ExactObjects(vec![obz]), to: ZoneDest::Graveyard };
+    g.resolve_effect(&away, &ctx).unwrap();
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(obz).is_none());
 }
 
 /// Ooze Flux removes +1/+1 counters to mint an Ooze sized to the number removed.

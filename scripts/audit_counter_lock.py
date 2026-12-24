@@ -33,7 +33,7 @@ REVIEWED = [
     ("effects/time_travel.rs", "Time,"),               # suspended cards, in exile
     ("effects/mod.rs", "fuse.counter, fuse.count"),    # exiled self
     ("effects/mod.rs", "CounterType::Stun, n"),        # stun counters staying put on a host
-    ("effects/mod.rs", "CounterType::Delay, n"),       # a spell lifted off the stack into exile
+    ("exiled_ticks.rs", "CounterType::Delay, n"),       # a spell lifted off the stack into exile
     ("effects/mod.rs", "add_counters(kind, n)"),       # the noted counters on an exiled host
     ("effects/mod.rs", "CounterType::Time, *n"),       # a countered spell exiled suspended
     ("effects/mod.rs", "add_counters(*kind, 1)"),      # revealed cards exiled with a counter

@@ -558,7 +558,7 @@ fn encode_state_inner(
     gl[6] = g.players[seat].graveyard.len() as f32 / 15.0;
     gl[7] = g.players[opp].graveyard.len() as f32 / 15.0;
     gl[8] = g.turn_number as f32 / 15.0;
-    gl[9] = if g.active_player_idx == seat { 1.0 } else { 0.0 };
+    gl[9] = if g.on_active_team(seat) { 1.0 } else { 0.0 };
     let step_slot = match g.step {
         TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain => 10,
         TurnStep::BeginCombat
@@ -703,7 +703,7 @@ fn encode_state_inner(
         let cliff = crabomination_nn::library_cliff_globals(
             g.players[seat].library.len(),
             g.players[opp].library.len(),
-            g.active_player_idx == seat,
+            g.on_active_team(seat),
         );
         gl[V9_GLOBAL_START + 2..V9_GLOBAL_START + 8].copy_from_slice(&cliff);
     }
@@ -2044,8 +2044,8 @@ pub(super) mod tests {
         assert_eq!(no_cast.group(G_HAND_SELF)[0].feats[25], 0.0, "castable-now zeroed");
         assert_eq!(no_cast.group(G_HAND_SELF)[0].feats[26], 0.0, "castable-next zeroed");
         assert_eq!(no_cast.group(G_HAND_SELF)[0].feats[20 + 4], 0.0, "pips zeroed");
-        for i in 24..36 {
-            assert_eq!(no_cast.global[i], 0.0, "available-mana global {i} zeroed");
+        for (i, feat) in no_cast.global.iter().enumerate().take(36).skip(24) {
+            assert_eq!(*feat, 0.0, "available-mana global {i} zeroed");
         }
         // Everything outside the two blocks is untouched.
         assert_eq!(no_cast.global[..24], full.global[..24]);

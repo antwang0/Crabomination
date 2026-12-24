@@ -329,8 +329,8 @@ pub fn court_of_ire() -> CardDefinition {
                     to: target_any(),
                     amount: Value::IfPred {
                         pred: Box::new(you_are_monarch()),
-                        then: Box::new(Value::Const(7)),
-                        else_: Box::new(Value::Const(2)),
+                        then: std::sync::Arc::new(Value::Const(7)),
+                        else_: std::sync::Arc::new(Value::Const(2)),
                     },
                 },
             },
@@ -400,7 +400,7 @@ pub fn faramir_steward_of_gondor() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Creature.and(R::HasSupertype(Supertype::Legendary)).and(R::Not(Box::new(R::ManaValueAtMost(3)))),
+                        filter: R::Creature.and(R::HasSupertype(Supertype::Legendary)).and(R::Not(std::sync::Arc::new(R::ManaValueAtMost(3)))),
                     },
                 ),
                 effect: monarch(),
@@ -582,7 +582,7 @@ pub fn lost_to_legend() -> CardDefinition {
         cost(&[w(), w()]),
         CardType::Instant,
         Effect::Move {
-            what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land))).and(historic)),
+            what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))).and(historic)),
             to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::FromTop(3) },
         },
     )
@@ -697,7 +697,7 @@ pub fn eomer_king_of_rohan() -> CardDefinition {
         )),
         triggered_abilities: vec![etb(Effect::Seq(vec![
             target_monarch(),
-            Effect::DealDamage { to: any_target_at(1), amount: Value::PowerOf(Box::new(Selector::This)) },
+            Effect::DealDamage { to: any_target_at(1), amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) },
         ]))],
         ..legend(
             "Éomer, King of Rohan",

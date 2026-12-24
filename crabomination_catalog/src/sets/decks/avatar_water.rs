@@ -79,7 +79,7 @@ pub fn water_whip() -> CardDefinition {
                 min_targets: 0,
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             draw(2),
@@ -489,7 +489,7 @@ pub fn yue_the_moon_spirit() -> CardDefinition {
             mana_cost: ManaCost::new(vec![ManaSymbol::Generic(5)]),
             waterbend: true,
             effect: Effect::CastFromHandWithoutPaying {
-                filter: Some(SelectionRequirement::Not(Box::new(
+                filter: Some(SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::Creature,
                 ))),
             },
@@ -651,7 +651,7 @@ pub fn waterbender_ascension() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Quest,
                         },
                         Value::Const(4),
@@ -701,9 +701,8 @@ pub fn the_unagi_of_kyoshi_island() -> CardDefinition {
 }
 
 /// Watery Grasp — {U} Aura. Enchant creature. Enchanted creature doesn't untap
-/// during its controller's untap step (modeled by tapping it each upkeep, as
-/// Narcolepsy does). Waterbend {5}: enchanted creature's owner shuffles it into
-/// their library.
+/// during its controller's untap step. Waterbend {5}: enchanted creature's owner
+/// shuffles it into their library.
 pub fn watery_grasp() -> CardDefinition {
     CardDefinition {
         name: "Watery Grasp",
@@ -717,22 +716,19 @@ pub fn watery_grasp() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(SelectionRequirement::Creature),
         },
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::StepBegins(TurnStep::Upkeep),
-                EventScope::AnyPlayer,
-            ),
-            effect: Effect::Tap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+        static_abilities: vec![crate::effect::StaticAbility {
+            description: "Enchanted creature doesn't untap during its controller's untap step.",
+            effect: crate::effect::StaticEffect::PreventUntap {
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ManaCost::new(vec![ManaSymbol::Generic(5)]),
             waterbend: true,
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::AttachedTo(Box::new(
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                         Selector::This,
                     )))),
                     pos: LibraryPosition::Shuffled,

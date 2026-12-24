@@ -128,7 +128,7 @@ pub fn brambleguard_captain() -> CardDefinition {
             .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                power: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
@@ -190,11 +190,11 @@ pub fn cracked_skull() -> CardDefinition {
         triggered_abilities: vec![
             // "Look at **target player's** hand …" — the trigger's own slot,
             // separate from the Aura's enchant target.
-            etb(Effect::DiscardChosen {
+            etb(Effect::MayPickFromHand { body: Box::new(Effect::DiscardChosen {
                 from: target_filtered(R::Player),
                 count: Value::ONE,
                 filter: R::Nonland,
-            }),
+            }) }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
                 effect: Effect::Destroy {

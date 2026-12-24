@@ -73,7 +73,7 @@ pub fn rethink() -> CardDefinition {
             what: target_filtered(R::IsSpellOnStack),
             mana_cost: ManaCost::default(),
             exile: false,
-            extra_generic: Some(Value::ManaValueOf(Box::new(Selector::Target(0)))),
+            extra_generic: Some(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)))),
             if_paid: None,
         },
     )
@@ -125,7 +125,7 @@ pub fn rhystic_deluge() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: WardCost::Mana(cost(&[generic(1)])),
                 then: Box::new(Effect::Tap { what: target_filtered(R::Creature) }),
                 if_paid: None,
@@ -144,7 +144,7 @@ pub fn rhystic_lightning() -> CardDefinition {
         // "Unless that permanent's controller or that player pays {2}": one
         // 4-damage event, or 2 if they pay.
         Effect::UnlessPlayerPays {
-            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             cost: WardCost::Mana(cost(&[generic(2)])),
             then: Box::new(Effect::DealDamage { to: target_any(), amount: Value::Const(4) }),
             if_paid: Some(Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(2) })),
@@ -304,7 +304,7 @@ pub fn soul_charmer() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::GainLife {
                     who: Selector::You,
@@ -383,6 +383,7 @@ pub fn spitting_spider() -> CardDefinition {
         // "Sacrifice a land: This creature deals 1 damage to each creature
         // with flying."
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(R::Creature.and(R::HasKeyword(Keyword::Flying))),
@@ -520,10 +521,10 @@ fn informer(
             mana_cost: ability_cost,
             effect: Effect::Move {
                 what: target_filtered(
-                    R::HasCreatureType(bottoms).and(R::Not(Box::new(R::IsToken))),
+                    R::HasCreatureType(bottoms).and(R::Not(std::sync::Arc::new(R::IsToken))),
                 ),
                 to: crate::effect::ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: crate::effect::LibraryPosition::Bottom,
                 },
             },

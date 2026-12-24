@@ -100,8 +100,8 @@ pub fn the_destined_warrior() -> CardDefinition {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                 power: Value::IfPred {
                     pred: Box::new(Predicate::ValueAtLeast(Value::PartyCount, Value::Const(4))),
-                    then: Box::new(Value::Const(3)),
-                    else_: Box::new(Value::ONE),
+                    then: std::sync::Arc::new(Value::Const(3)),
+                    else_: std::sync::Arc::new(Value::ONE),
                 },
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
@@ -144,7 +144,7 @@ pub fn practiced_tactics() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
-            amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::PartyCount)),
+            amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::PartyCount)),
         },
         ..Default::default()
     }

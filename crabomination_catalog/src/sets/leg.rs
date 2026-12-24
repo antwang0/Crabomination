@@ -15,7 +15,7 @@ use crate::mana::{Color, ManaCost, cost, g, generic};
 /// "Bands with other legendary creatures" — the quality the five Legends
 /// band lands hand out.
 fn bands_with_legends() -> Keyword {
-    Keyword::BandsWithOther(Box::new(
+    Keyword::BandsWithOther(std::sync::Arc::new(
         R::Creature.and(R::HasSupertype(Supertype::Legendary)),
     ))
 }
@@ -93,7 +93,7 @@ pub fn master_of_the_hunt() -> CardDefinition {
                         creature_types: vec![CreatureType::Wolf],
                         ..Default::default()
                     },
-                    keywords: vec![Keyword::BandsWithOther(Box::new(R::HasName(
+                    keywords: vec![Keyword::BandsWithOther(std::sync::Arc::new(R::HasName(
                         "Wolves of the Hunt".into(),
                     )))],
                     ..Default::default()
@@ -536,7 +536,7 @@ pub fn divine_offering() -> CardDefinition {
             Effect::Destroy { what: target_filtered(R::Artifact) },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )
@@ -550,7 +550,7 @@ pub fn great_defender() -> CardDefinition {
         Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: Value::ZERO,
-            toughness: Value::ManaValueOf(Box::new(Selector::Target(0))),
+            toughness: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             duration: Duration::EndOfTurn,
         },
     )
@@ -657,7 +657,7 @@ fn aura_shell(name: &'static str, c: ManaCost, bonus: EquipBonus) -> CardDefinit
 
 /// The permanent this Aura is attached to.
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 // ── Wave 3: the colour-shift cycle and friends ──────────────────────────────

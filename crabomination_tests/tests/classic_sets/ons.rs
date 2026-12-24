@@ -289,13 +289,20 @@ fn slate_of_ancestry_refills_off_the_board() {
 #[test]
 fn aphetto_dredging_returns_a_tribe() {
     let mut g = main_phase();
-    for _ in 0..2 {
-        g.add_card_to_graveyard(0, catalog::wirewood_elf());
-    }
-    g.add_card_to_graveyard(0, catalog::barkhide_mauler());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::CreatureType(CreatureType::Elf)]));
+    let elves = [0; 2].map(|_| Target::Permanent(g.add_card_to_graveyard(0, catalog::wirewood_elf())));
+    let beast = Target::Permanent(g.add_card_to_graveyard(0, catalog::barkhide_mauler()));
     let spell = g.add_card_to_hand(0, catalog::aphetto_dredging());
-    cast(&mut g, 0, spell, None);
+    mana(&mut g, 0);
+    let act = |second: &Target| GameAction::CastSpell {
+        card_id: spell,
+        target: Some(elves[0].clone()),
+        additional_targets: vec![second.clone()],
+        mode: None,
+        x_value: None,
+    };
+    assert!(g.clone().perform_action(act(&beast)).is_err(), "no type in common");
+    g.perform_action(act(&elves[1])).expect("cast");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), 2, "both Elves, not the Beast");
 }
 

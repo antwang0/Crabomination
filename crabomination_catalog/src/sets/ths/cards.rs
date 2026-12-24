@@ -100,8 +100,8 @@ pub fn voyaging_satyr() -> CardDefinition {
     }
 }
 
-/// Leonin Snarecaster — {1}{W} Creature — Cat Soldier 2/1. When it enters,
-/// you may tap target creature. (The "may" is taken — collapsed to a tap.)
+/// Leonin Snarecaster — {1}{W} Creature — Cat Soldier 2/1. When it enters, you may tap
+/// target creature.
 pub fn leonin_snarecaster() -> CardDefinition {
     CardDefinition {
         name: "Leonin Snarecaster",
@@ -133,7 +133,7 @@ pub fn voyages_end() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Scry {
                 who: PlayerRef::You,
@@ -204,7 +204,7 @@ pub fn griptide() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Top,
             },
         },

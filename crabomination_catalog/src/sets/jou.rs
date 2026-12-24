@@ -506,7 +506,7 @@ pub fn countermand() -> CardDefinition {
                 what: target_filtered(R::IsSpellOnStack),
             },
             Effect::Mill {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(4),
             },
         ]),
@@ -533,7 +533,7 @@ pub fn extinguish_all_hope() -> CardDefinition {
         cost(&[generic(4), b(), b()]),
         CardType::Sorcery,
         Effect::Destroy {
-            what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::Enchantment)))),
+            what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::Enchantment)))),
         },
     )
 }
@@ -585,7 +585,7 @@ pub fn hubris() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::Move {
-                what: Selector::AttachedToMe(Box::new(target_filtered(R::Creature))),
+                what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
             Effect::Move {
@@ -605,15 +605,15 @@ pub fn nightmarish_end() -> CardDefinition {
         Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: Value::Times(
-                Box::new(Value::Const(-1)),
-                Box::new(Value::CardsInHandMatching {
+                std::sync::Arc::new(Value::Const(-1)),
+                std::sync::Arc::new(Value::CardsInHandMatching {
                     who: PlayerRef::You,
                     filter: R::Any,
                 }),
             ),
             toughness: Value::Times(
-                Box::new(Value::Const(-1)),
-                Box::new(Value::CardsInHandMatching {
+                std::sync::Arc::new(Value::Const(-1)),
+                std::sync::Arc::new(Value::CardsInHandMatching {
                     who: PlayerRef::You,
                     filter: R::Any,
                 }),
@@ -637,7 +637,7 @@ pub fn interpret_the_signs() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary {
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                     who: PlayerRef::You,
                     count: Value::ONE,
                 })),

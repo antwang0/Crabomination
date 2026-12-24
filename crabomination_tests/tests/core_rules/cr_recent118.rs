@@ -7,6 +7,7 @@ use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
 use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{Target, TurnStep};
 use crabomination::game::*;
+use crabomination::mana::Color;
 
 fn main_phase() -> GameState {
     let mut g = two_player_game();
@@ -149,45 +150,48 @@ fn cr_608_2_a_pick_whose_candidates_left_spends_its_answer() {
     assert_eq!(g.battlefield_find(greaves).and_then(|c| c.attached_to), None, "nothing to attach");
 }
 
-/// CR 608.2 / 800.4a — Florian's look counts the life the caster's opponents
-/// lost; a seat that leaves while the pick waits takes its loss out of the
-/// count, the re-run looks at nothing, and the logged pick is spent rather
-/// than leaked (a strict 5-seat debug pod with concessions, seed 203023
-/// game 5).
+/// CR 608.2 / 800.4a — a look counts what the caster's opponents have; a seat
+/// that leaves while the pick waits takes its permanents out of the count, the
+/// re-run looks at nothing, and the logged pick is spent rather than leaked (a
+/// strict 5-seat debug pod with concessions, seed 203023 game 5). Found with
+/// Florian, whose own count doesn't shrink: "If an opponent loses life and
+/// subsequently loses the game ..., Florian's last ability counts that loss of
+/// life" (2021-09-24).
 #[test]
 fn cr_608_2_a_look_that_shrinks_to_nothing_spends_its_pick() {
-    use crabomination::card::{CardDefinition, CardType};
+    use crabomination::card::{CardDefinition, CardType, SelectionRequirement};
     use crabomination::decision::{Decision, DecisionAnswer};
-    use crabomination::effect::{LookExileGrant, Value};
+    use crabomination::effect::{LookExileGrant, Selector, Value};
     use crabomination::game::types::GameAction;
     // SAFETY: set before any thread reads the environment.
     unsafe { std::env::set_var("CRAB_ANSWER_LOG", "strict") };
-    let mut g = multi_player_game(3);
-    g.active_player_idx = 0;
-    g.step = TurnStep::PreCombatMain;
-    g.priority.player_with_priority = 0;
-    g.players[0].wants_ui = true;
-    let top = g.add_card_to_library(0, catalog::grizzly_bears());
-    g.add_card_to_library(0, catalog::island());
-    g.players[1].life_lost_this_turn = 2;
-    let look = g.add_card_to_hand(0, CardDefinition {
-        name: "Florian's Look",
-        card_types: vec![CardType::Sorcery],
-        effect: Effect::LookTopExileOneMayPlay {
-            count: Value::TotalLifeLostThisTurn(PlayerRef::EachOpponent),
-            who: PlayerRef::You,
-            grant: LookExileGrant::PlayThisTurn,
-        },
-        ..Default::default()
-    });
-    g.perform_action(GameAction::CastSpell { card_id: look, target: None, additional_targets: vec![], mode: None, x_value: None })
-        .expect("cast");
-    g.resolve_top_of_stack().expect("resolve");
-    assert!(matches!(g.pending_decision.as_ref().map(|d| &d.decision), Some(Decision::ChooseCards { .. })));
-    g.concede(1);
-    g.submit_decision(DecisionAnswer::Cards(vec![top])).expect("answer");
-    assert!(g.pending_decision.is_none());
-    assert!(g.exile.iter().all(|c| c.id != top), "nothing was looked at, so nothing is exiled");
+    let theirs = Value::count(Selector::EachPermanent(SelectionRequirement::ControlledByOpponent));
+    for (count, looked) in [(theirs, false), (Value::TotalLifeLostThisTurn(PlayerRef::EachOpponent), true)] {
+        let mut g = multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].wants_ui = true;
+        let top = g.add_card_to_library(0, catalog::grizzly_bears());
+        g.add_card_to_library(0, catalog::island());
+        g.players[1].life_lost_this_turn = 2;
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let look = g.add_card_to_hand(0, CardDefinition {
+            name: "Florian's Look",
+            card_types: vec![CardType::Sorcery],
+            effect: Effect::LookTopExileOneMayPlay { count, who: PlayerRef::You, grant: LookExileGrant::PlayThisTurn },
+            ..Default::default()
+        });
+        g.perform_action(GameAction::CastSpell { card_id: look, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("cast");
+        g.resolve_top_of_stack().expect("resolve");
+        assert!(matches!(g.pending_decision.as_ref().map(|d| &d.decision), Some(Decision::ChooseCards { .. })));
+        g.concede(1);
+        g.submit_decision(DecisionAnswer::Cards(vec![top])).expect("answer");
+        assert!(g.pending_decision.is_none());
+        assert_eq!(g.exile.iter().any(|c| c.id == top), looked, "exiled only if something was looked at");
+    }
 }
 
 /// The cast route: Hostage Taker exiles a Bear and its controller casts it.
@@ -780,6 +784,8 @@ fn cr_400_7_semesters_end_leaves_a_commander_that_went_home_alone() {
     let pos = g.players[0].command.iter().position(|c| c.id == cmd).unwrap();
     let card = g.players[0].command.remove(pos);
     g.battlefield.push(card);
+    // Unasked, a seat would leave it to come back.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     cast_semesters_end(&mut g, cmd);
     g.check_state_based_actions();
     assert!(g.players[0].command.iter().any(|c| c.id == cmd), "home under CR 903.9a");
@@ -787,6 +793,27 @@ fn cr_400_7_semesters_end_leaves_a_commander_that_went_home_alone() {
     let home = g.players[0].command.iter().find(|c| c.id == cmd).expect("still home");
     assert!(home.counters.is_empty(), "no counter on the new object");
     assert!(g.battlefield_find(cmd).is_none());
+}
+
+/// CR 400.7 — Flickerwisp's end-step "return that card" names the card it
+/// exiled: one that left exile meanwhile (here to a graveyard; a commander
+/// going home is the same move) is a new object and stays put.
+#[test]
+fn cr_400_7_flickerwisp_returns_only_a_card_still_in_exile() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let wisp = g.add_card_to_battlefield(0, catalog::flickerwisp());
+    let etb = catalog::flickerwisp().triggered_abilities[0].effect.clone();
+    resolve(&mut g, wisp, Some(Target::Permanent(bear)), &etb);
+    assert!(g.exile.iter().any(|c| c.id == bear));
+    let away = Effect::Move {
+        what: crabomination::effect::Selector::ExactObjects(vec![bear]),
+        to: crabomination::effect::ZoneDest::Graveyard,
+    };
+    resolve(&mut g, wisp, None, &away);
+    to_end_step(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "left exile: a new object");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == bear));
 }
 
 /// Semester's End returns each card "under its owner's control" — a stolen
@@ -1240,8 +1267,8 @@ fn cr_506_4_a_god_that_loses_devotion_leaves_combat_while_an_ask_is_pending() {
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: klothys, target: AttackTarget::Player(2) }]))
         .expect("Klothys attacks at devotion 7");
-    for seat in 0..3 {
-        g.players[seat].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     g.destroy_permanent(butcher, false, &mut Vec::new());
     g.priority.player_with_priority = 2;
@@ -1811,6 +1838,68 @@ fn cr_733_2a_a_copier_blinking_itself_stops_the_loop() {
     assert_eq!(g.players[0].graveyard.iter().filter(|c| c.definition.name == "Ghostly Flicker").count(), 2);
 }
 
+/// CR 733.2a — the copier's stop is counted per original: a Dualcaster Mage
+/// aimed in turn at each of three Ephemerates on the stack (each copy blinks
+/// it into a fresh ETB) made a copy every time, because a single remembered
+/// pair reset on each switch (release pod 31836, 7 seats, game 108: Krark +
+/// Dualcaster + three Ephemerates to the action cap).
+#[test]
+fn cr_733_2a_a_copier_alternating_originals_still_stops() {
+    let mut g = main_phase();
+    let mage = g.add_card_to_battlefield(0, catalog::dualcaster_mage());
+    let mut originals = Vec::new();
+    for _ in 0..3 {
+        let id = g.add_card_to_hand(0, catalog::ephemerate());
+        g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: Some(Target::Permanent(mage)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast Ephemerate");
+        originals.push(id);
+    }
+    let copy = catalog::dualcaster_mage().triggered_abilities[0].effect.clone();
+    let before = g.stack.len();
+    for round in 0..30 {
+        let target = Target::Permanent(originals[round % 3]);
+        g.resolve_effect(&copy, &EffectContext::for_ability(mage, 0, Some(target))).expect("copies");
+    }
+    // `COPIER_REPEATS_PER_TURN` (8) copies per original.
+    assert_eq!(g.stack.len() - before, 3 * 8, "each original stops at the cap");
+}
+
+/// CR 733.2a / 111.1 — token copiers share the stop: each Naru Meha token a
+/// Replication Technique copy made was a new object whose ETB copied the
+/// original again (7 seats 32213 game 592: 105,523 actions to the cap). Bug fix.
+#[test]
+fn cr_733_2a_token_copiers_share_the_stop() {
+    let mut g = main_phase();
+    let anchor = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let id = g.add_card_to_hand(0, catalog::ephemerate());
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: id,
+        target: Some(Target::Permanent(anchor)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast Ephemerate");
+    let copy = catalog::dualcaster_mage().triggered_abilities[0].effect.clone();
+    let before = g.stack.len();
+    for _ in 0..30 {
+        let mut naru = catalog::naru_meha_master_wizard();
+        naru.supertypes.clear();
+        let token = g.add_card_to_battlefield(0, naru);
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        g.resolve_effect(&copy, &EffectContext::for_ability(token, 0, Some(Target::Permanent(id)))).expect("copies");
+    }
+    assert_eq!(g.stack.len() - before, 8, "thirty token copiers, one cap");
+}
+
 /// CR 614.6 / 701.17c — a milled Blightsteel Colossus shuffles back into its
 /// owner's hidden library instead, where no effect can find it: Zellix's "mills
 /// one or more creature cards" never sees it. (Sweep seed 926094: Zellix +
@@ -1995,7 +2084,7 @@ fn a_saturated_kept_mana_amount_makes_a_bounded_pool() {
 fn cr_702_139_a_bounce_through_a_move_effect_counts_as_leaving() {
     let mut g = main_phase();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    let move_home = Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))) };
+    let move_home = Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) };
     g.resolve_effect(&move_home, &EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0)).expect("bounce");
     assert!(g.players[0].hand.iter().any(|c| c.id == bear));
     assert!(g.players[0].permanent_left_battlefield_this_turn);
@@ -2102,4 +2191,133 @@ fn tap_any_number_then_keeps_the_resolutions_scratch() {
     ]);
     resolve(&mut g, top, None, &effect);
     assert!(g.players[0].hand.iter().any(|c| c.id == top), "the milled card came back");
+}
+
+/// CR 601.2c — a cast's later "target" prompt reads the slots already named.
+/// Common Goal's optional second biter was offered the first one again, the
+/// only answer was refused, and the ask came back (2-seat pod, seed 33170).
+#[test]
+fn cr_601_2c_a_later_slot_isnt_offered_an_earlier_target() {
+    use crabomination::decision::Decision;
+    use crabomination::game::types::GameAction;
+    use crabomination::mana::Color;
+    for spare in [false, true] {
+        let mut g = main_phase();
+        g.players[0].wants_ui = true;
+        let foe = g.add_card_to_battlefield(1, catalog::craw_wurm());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let other = spare.then(|| g.add_card_to_battlefield(0, catalog::hill_giant()));
+        let spell = g.add_card_to_hand(0, catalog::common_goal());
+        g.players[0].mana_pool.add(Color::Green, 2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell,
+            target: Some(Target::Permanent(foe)),
+            additional_targets: vec![Target::Permanent(bear)],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        let asked = match g.pending_decision.as_ref().map(|d| &d.decision) {
+            Some(Decision::ChooseTarget { legal, .. }) => legal.clone(),
+            _ => vec![],
+        };
+        assert_eq!(asked, other.map(Target::Permanent).into_iter().collect::<Vec<_>>(), "spare {spare}");
+        assert_eq!(g.stack.is_empty(), spare, "with nobody left to name, the spell is cast");
+    }
+}
+
+/// CR 107.3a — the X prompt for a hand-paying seat: "creature with mana value
+/// X" was named by its target, and Treasure Vault, tapped for its own cost,
+/// makes no mana for the X (3-seat pod, seed 33170: X = 1 offered over one
+/// Forest, refused, and asked again).
+#[test]
+fn cr_107_3a_the_x_prompt_offers_only_what_can_be_paid_or_named() {
+    use crabomination::decision::Decision;
+    use crabomination::game::types::GameAction;
+    use crabomination::mana::Color;
+    let activate = |card_id, ability_index, target| GameAction::ActivateAbility {
+        card_id,
+        ability_index,
+        target,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    };
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let plague = g.add_card_to_battlefield(0, catalog::plaguebearer());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Black, 5);
+    g.perform_action(activate(plague, 0, Some(Target::Permanent(bear)))).expect("X is 2");
+    assert!(g.pending_decision.is_none(), "the target named X");
+    g.resolve_top_of_stack().expect("resolves");
+    assert!(g.battlefield_find(bear).is_none());
+    assert_eq!(g.players[0].mana_pool.total(), 0, "{{2}}{{2}}{{B}} paid");
+
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let vault = g.add_card_to_battlefield(0, catalog::treasure_vault());
+    for forests in 1..=2 {
+        g.add_card_to_battlefield(0, catalog::forest());
+        let mut h = g.clone();
+        h.perform_action(activate(vault, 1, None)).expect("asks");
+        let Some(Decision::ChooseAmount { max, .. }) = h.pending_decision.as_ref().map(|d| &d.decision) else {
+            panic!("an X prompt")
+        };
+        assert_eq!(*max, forests / 2, "{forests} Forests");
+    }
+
+    // Fiend Artisan asks which creature is sacrificed before its mana is paid: it offered X = 1,023.
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let artisan = g.add_card_to_battlefield(0, catalog::fiend_artisan());
+    g.clear_sickness(artisan);
+    for def in [catalog::grizzly_bears(), catalog::grizzly_bears(), catalog::forest(), catalog::forest(), catalog::forest()] {
+        g.add_card_to_battlefield(0, def);
+    }
+    g.perform_action(activate(artisan, 0, None)).expect("asks");
+    let Some(Decision::ChooseAmount { max, .. }) = g.pending_decision.as_ref().map(|d| &d.decision) else { panic!("an X prompt") };
+    assert_eq!(*max, 2, "three Forests, one for the hybrid pip");
+}
+
+/// CR 115.3 — one instance of "target" names distinct objects, wherever the
+/// effect holds it: behind "unless any player pays {X}" (Soul Strings), beside
+/// an untargeted rider (Loaming Shaman), in a chosen mode (Blessed Alliance).
+#[test]
+fn cr_115_3_a_wrapped_multi_target_instance_names_distinct_objects() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let (a, b) = (g.add_card_to_graveyard(0, catalog::grizzly_bears()), g.add_card_to_graveyard(0, catalog::grizzly_bears()));
+    let strings = g.add_card_to_hand(0, catalog::soul_strings());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    let cast = |second| GameAction::CastSpell {
+        card_id: strings,
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(second)],
+        mode: None,
+        x_value: Some(2),
+    };
+    assert!(matches!(g.perform_action(cast(a)), Err(GameError::DuplicateTarget)));
+    g.perform_action(cast(b)).expect("two different cards");
+
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let other = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let alliance = g.add_card_to_hand(0, catalog::blessed_alliance());
+    g.players[0].mana_pool.add(Color::White, 8);
+    let cast = |second| GameAction::CastSpellSpree {
+        card_id: alliance,
+        spree_modes: vec![0, 1],
+        target: Some(Target::Player(0)),
+        additional_targets: vec![Target::Permanent(bear), Target::Permanent(second)],
+        x_value: None,
+    };
+    assert!(matches!(g.perform_action(cast(bear)), Err(GameError::DuplicateTarget)));
+    g.perform_action(cast(other)).expect("two different creatures");
+
+    assert!(catalog::loaming_shaman().triggered_abilities[0].effect.distinct_target_range(None).is_some());
 }

@@ -189,6 +189,7 @@ pub fn heroes_for_hire() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![etb(mint_treasures(3))],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 1)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
@@ -237,11 +238,11 @@ pub fn livaan_cultist_of_tiamat() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Not(Box::new(R::Creature)),
+                filter: R::Not(std::sync::Arc::new(R::Creature)),
             }),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                power: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -359,7 +360,7 @@ pub fn origin_of_thor() -> CardDefinition {
                 Effect::DealDamageFrom {
                     source: target_filtered(R::Creature.and(R::ControlledByYou)),
                     to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ),
         ],

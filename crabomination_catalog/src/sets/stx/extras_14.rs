@@ -758,7 +758,7 @@ pub fn infuse_with_vitality() -> CardDefinition {
                     effect: Effect::Move {
                         what: Selector::This,
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                             tapped: true,
                         },
                     },

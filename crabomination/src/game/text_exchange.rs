@@ -12,7 +12,7 @@ pub(crate) type TextBox =
 
 /// One source-bound exchange: each side's own text, `None` once that side
 /// has left the battlefield (CR 400.7 — the swap ended with that object).
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TextExchange {
     pub(crate) source: CardId,
     pub(crate) sides: [Option<(CardId, TextBox)>; 2],

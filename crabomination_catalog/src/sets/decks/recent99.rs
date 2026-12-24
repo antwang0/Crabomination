@@ -100,7 +100,7 @@ pub fn generous_visitor() -> CardDefinition {
 /// untap it.
 pub fn boon_of_boseiju() -> CardDefinition {
     let x = || {
-        Value::HighestManaValueAmong(Box::new(Selector::ControlledBy {
+        Value::HighestManaValueAmong(std::sync::Arc::new(Selector::ControlledBy {
             who: PlayerRef::You,
             filter: R::Permanent,
         }))

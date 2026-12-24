@@ -84,7 +84,7 @@ pub fn bloated_processor() -> CardDefinition {
         }],
         triggered_abilities: vec![on_dies(Effect::Incubate {
             who: PlayerRef::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         ..Default::default()
     }

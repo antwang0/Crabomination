@@ -371,7 +371,9 @@ fn parnesse_offers_an_opponent_a_copy_only_when_named() {
         }
     }
     drain_stack(&mut g);
-    assert_eq!(g.players[1].life, 14, "seat 0's Bolt and its copy");
+    // CR 707.10c — seat 1's copy aimed at seat 0 makes seat 0 "become the
+    // target": Parnesse's own toll costs seat 1 4 life to keep it.
+    assert_eq!(g.players[1].life, 10, "seat 0's Bolt and its copy, and Parnesse's 4-life toll");
     assert_eq!(g.players[0].life, 17, "seat 1 copied the Bolt and aimed it at seat 0");
 }
 

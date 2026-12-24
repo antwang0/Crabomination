@@ -163,7 +163,7 @@ fn strikes_left(cv: &ClientView, p: &crabomination::net::PermanentView) -> u32 {
     let double = p.keywords.contains(&Keyword::DoubleStrike);
     match cv.step {
         _ if cv.combat_preview.is_none() => 0,
-        crabomination::TurnStep::FirstStrikeDamage => (double || !p.keywords.contains(&Keyword::FirstStrike)) as u32,
+        TurnStep::FirstStrikeDamage => (double || !p.keywords.contains(&Keyword::FirstStrike)) as u32,
         _ => 1 + double as u32,
     }
 }
@@ -749,6 +749,29 @@ mod tests {
         // A fresh 21-power commander is lethal on its own.
         let (st, _) = attacking_commander(21, 1);
         assert_eq!(lethal_commander_threats(&project(&st, 1)).len(), 1);
+    }
+
+    /// CR 510.4 — once first-strike damage is dealt, a first-striking
+    /// commander's hit is in the tally: adding it again warned of a lethal
+    /// hit that wasn't coming.
+    #[test]
+    fn a_first_strikers_hit_is_counted_once() {
+        use crabomination::card::Keyword;
+        let (mut st, id) = attacking_commander(6, 2);
+        st.commander_damage.insert((2, id), 15);
+        let mut cv = project(&st, 2);
+        let threats = |cv: &ClientView, step, kw: &[Keyword]| {
+            let mut cv = cv.clone();
+            cv.step = step;
+            cv.battlefield.iter_mut().find(|c| c.id == id).unwrap().keywords = kw.to_vec();
+            lethal_commander_threats(&cv).first().map(|t| t.total)
+        };
+        assert_eq!(threats(&cv, TurnStep::DeclareBlockers, &[Keyword::FirstStrike]), Some(21));
+        assert_eq!(threats(&cv, TurnStep::FirstStrikeDamage, &[Keyword::FirstStrike]), None);
+        assert_eq!(threats(&cv, TurnStep::FirstStrikeDamage, &[]), Some(21), "the regular step is still to come");
+        assert_eq!(threats(&cv, TurnStep::FirstStrikeDamage, &[Keyword::DoubleStrike]), Some(21));
+        cv.players[2].commander_damage_taken.clear();
+        assert_eq!(threats(&cv, TurnStep::DeclareBlockers, &[Keyword::DoubleStrike]), None, "12, twice six");
     }
 
     #[test]

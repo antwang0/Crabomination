@@ -109,16 +109,13 @@ pub fn restless_dreams() -> CardDefinition {
         "Restless Dreams",
         cost(&[b()]),
         true,
-        Effect::MoveChosen {
-            from: Selector::CardsInZone {
-                who: PlayerRef::You,
-                zone: Zone::Graveyard,
-                filter: R::Creature,
-            },
-            filter: None,
-            count: Value::XFromCost,
-            up_to: true,
-            to: ZoneDest::Hand(PlayerRef::You),
+        Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::Creature.and(R::InYourGraveyard),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
+            }),
         },
     )
 }
@@ -130,16 +127,13 @@ pub fn nostalgic_dreams() -> CardDefinition {
         cost(&[g(), g()]),
         true,
         Effect::Seq(vec![
-            Effect::MoveChosen {
-                from: Selector::CardsInZone {
-                    who: PlayerRef::You,
-                    zone: Zone::Graveyard,
-                    filter: R::Any,
-                },
-                filter: None,
-                count: Value::XFromCost,
-                up_to: true,
-                to: ZoneDest::Hand(PlayerRef::You),
+            Effect::TargetsExactlyX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 20,
+                    min_targets: 0,
+                    filter: R::InYourGraveyard,
+                    effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
+                }),
             },
             Effect::Move { what: Selector::This, to: ZoneDest::Exile },
         ]),
@@ -481,7 +475,7 @@ pub fn nantuko_blightcutter() -> CardDefinition {
             effect: StaticEffect::WhileCondition {
                 condition: threshold(),
                 inner: Box::new(StaticEffect::PumpSelfByValue {
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::HasColor(Color::Black).and(R::ControlledByOpponent),
                     ))),
                     per_power: 1,
@@ -726,7 +720,7 @@ pub fn pitchstone_wall() -> CardDefinition {
                 // The discarded card, if still in the graveyard (`LastMoved`
                 // here is the sacrificed Wall's own move).
                 then: Box::new(Effect::Move {
-                    what: Selector::MatchingAmong { inner: Box::new(Selector::TriggerSource), filter: R::InGraveyard },
+                    what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::TriggerSource), filter: R::InGraveyard },
                     to: ZoneDest::Hand(PlayerRef::You),
                 }),
                 else_: None,
@@ -825,15 +819,8 @@ pub fn dawn_of_the_dead() -> CardDefinition {
             upkeep(Effect::MayDo {
                 description: "Reanimate a creature until end of turn?".into(),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::MoveChosen {
-                        from: Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: Zone::Graveyard,
-                            filter: R::Creature,
-                        },
-                        filter: None,
-                        count: Value::Const(1),
-                        up_to: false,
+                    Effect::Move {
+                        what: crate::effect::shortcut::target_filtered(R::Creature.and(R::InYourGraveyard)),
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     },
                     Effect::GrantKeyword {
@@ -919,8 +906,8 @@ pub fn transcendence() -> CardDefinition {
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::TriggerEventAmount),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::TriggerEventAmount),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         }],
@@ -1010,7 +997,7 @@ pub fn kamahls_sledge() -> CardDefinition {
             Effect::If {
                 cond: threshold(),
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(4),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -1080,7 +1067,7 @@ pub fn spirit_flare() -> CardDefinition {
                             .and(R::ControlledByOpponent)
                             .and(R::IsAttacking.or(R::IsBlocking)),
                     },
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ]),
         )

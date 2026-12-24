@@ -411,7 +411,7 @@ pub fn heros_resolve() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature gets +1/+5.",
             effect: StaticEffect::PumpPT {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: 1,
                 toughness: 5,
             },
@@ -427,7 +427,7 @@ pub fn frog_tongue() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has reach.",
             effect: StaticEffect::GrantKeyword {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Reach,
             },
         }],
@@ -442,7 +442,7 @@ pub fn crown_of_flames() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[r()]),
                 effect: Effect::PumpPT {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     power: Value::ONE,
                     toughness: Value::ZERO,
                     duration: Duration::EndOfTurn,
@@ -470,9 +470,9 @@ pub fn endless_scream() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature gets +1/+0 for each scream counter on this Aura.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Scream,
                 },
                 toughness: Value::ZERO,
@@ -488,7 +488,7 @@ pub fn sadistic_glee() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
             effect: Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             },
@@ -573,6 +573,7 @@ pub fn storm_front() -> CardDefinition {
 pub fn tooth_and_claw() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 2)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
@@ -602,7 +603,7 @@ pub fn shimmering_wings() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has flying.",
             effect: StaticEffect::GrantKeyword {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Flying,
             },
         }],
@@ -625,7 +626,7 @@ pub fn spinal_graft() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature gets +3/+3.",
             effect: StaticEffect::PumpPT {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: 3,
                 toughness: 3,
             },
@@ -641,9 +642,7 @@ pub fn spinal_graft() -> CardDefinition {
 /// Steal Enchantment — {U}{U} Aura on an enchantment: you control it.
 pub fn steal_enchantment() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Steal Enchantment", cost(&[u(), u()]), R::Enchantment)
     }
 }
@@ -705,6 +704,7 @@ pub fn safeguard() -> CardDefinition {
             mana_cost: cost(&[generic(2), w()]),
             effect: Effect::PreventAllCombatDamageInvolving {
                 target: target_filtered(R::Creature),
+                this_combat: false,
             },
             ..Default::default()
         }],
@@ -787,7 +787,7 @@ pub fn tahngarths_rage() -> CardDefinition {
                 description: "Enchanted creature gets +3/+0 as long as it's attacking.",
                 effect: StaticEffect::PumpPT {
                     applies_to: Selector::MatchingAmong {
-                        inner: Box::new(Selector::AttachedTo(Box::new(Selector::This))),
+                        inner: std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
                         filter: R::IsAttacking,
                     },
                     power: 3,
@@ -798,8 +798,8 @@ pub fn tahngarths_rage() -> CardDefinition {
                 description: "Otherwise, it gets -2/-1.",
                 effect: StaticEffect::PumpPT {
                     applies_to: Selector::MatchingAmong {
-                        inner: Box::new(Selector::AttachedTo(Box::new(Selector::This))),
-                        filter: R::Not(Box::new(R::IsAttacking)),
+                        inner: std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
+                        filter: R::Not(std::sync::Arc::new(R::IsAttacking)),
                     },
                     power: -2,
                     toughness: -1,

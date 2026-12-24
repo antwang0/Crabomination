@@ -111,6 +111,8 @@ fn cr_121_6a_draw_replacement_applies_with_an_empty_library() {
         g.add_card_to_library(0, catalog::silver_knight());
     }
     let thoughts = g.add_card_to_hand(0, catalog::parallel_thoughts());
+    let all: Vec<_> = g.players[0].library.iter().map(|c| DecisionAnswer::Search(Some(c.id))).collect();
+    g.decider = Box::new(ScriptedDecider::new(all));
     mana(&mut g, 0);
     g.perform_action(GameAction::CastSpell {
         card_id: thoughts,

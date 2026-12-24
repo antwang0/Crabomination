@@ -121,7 +121,7 @@ fn drain_target_opponent(n: i32) -> Effect {
 /// up to one other target creature; its controller amasses Goblins X (its
 /// power); if it was yours, draw a card.
 pub fn azog_morias_ruin() -> CardDefinition {
-    let it = || Box::new(Selector::Target(0));
+    let it = || std::sync::Arc::new(Selector::Target(0));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![etb(Effect::OptionalTargets {
@@ -541,10 +541,10 @@ pub fn evils_thrall() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::ValueAtMost(
-                    Value::HighestManaValueAmong(Box::new(Selector::EachPermanent(
+                    Value::HighestManaValueAmong(std::sync::Arc::new(Selector::EachPermanent(
                         mine().and(R::HasCreatureType(CreatureType::Villain)),
                     ))),
-                    Value::ManaValueOf(Box::new(it())),
+                    Value::ManaValueOf(std::sync::Arc::new(it())),
                 ))),
                 then: Box::new(steal(Duration::UntilEndOfYourNextTurn)),
                 else_: Box::new(steal(Duration::EndOfTurn)),
@@ -568,7 +568,7 @@ pub fn tricksters_stratagem() -> CardDefinition {
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         pos: LibraryPosition::SecondFromTopOrBottom,
                     },
                 },

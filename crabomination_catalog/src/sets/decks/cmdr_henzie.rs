@@ -80,7 +80,7 @@ pub fn bellowing_mauler() -> CardDefinition {
                 who: PlayerRef::EachPlayer,
                 body: Box::new(Effect::UnlessPlayerPays {
                     who: PlayerRef::You,
-                    cost: WardCost::SacrificeMatchingN(Box::new(R::Creature.and(R::NotToken)), 1),
+                    cost: WardCost::SacrificeMatchingN(std::sync::Arc::new(R::Creature.and(R::NotToken)), 1),
                     then: Box::new(Effect::LoseLife { who: Selector::You, amount: Value::Const(4) }),
                     if_paid: None,
                 }),
@@ -129,7 +129,7 @@ pub fn caldaia_guardian() -> CardDefinition {
 /// Dodgy Jalopy — {2}{G} */5 Vehicle: power is the greatest mana value
 /// among creatures you control. Trample, crew 3, scavenge {2}{G}.
 pub fn dodgy_jalopy() -> CardDefinition {
-    let greatest = Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching {
+    let greatest = Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
         who: PlayerRef::You,
         filter: R::Creature,
     }));
@@ -157,6 +157,7 @@ pub fn evolutionary_leap() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::RevealUntilFind {
                 who: PlayerRef::You,
@@ -188,10 +189,10 @@ pub fn first_responder() -> CardDefinition {
                     PlayerRef::You,
                     Effect::Seq(vec![
                         // Its power is read while it is still on the battlefield.
-                        plus_counters(Selector::This, Value::PowerOf(Box::new(chosen_one()))),
+                        plus_counters(Selector::This, Value::PowerOf(std::sync::Arc::new(chosen_one()))),
                         Effect::Move {
                             what: chosen_one(),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(chosen_one()))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(chosen_one()))),
                         },
                     ]),
                 )),
@@ -264,6 +265,7 @@ pub fn jolene_the_plunder_queen() -> CardDefinition {
             effect: StaticEffect::TreasureCreationAddsTreasure,
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 5)),
             effect: plus_counters(Selector::This, Value::Const(5)),
             ..Default::default()
@@ -290,7 +292,7 @@ pub fn kresh_the_bloodbraided() -> CardDefinition {
             )),
             effect: Effect::MayDo {
                 description: "Put +1/+1 counters equal to its power on Kresh?".into(),
-                body: Box::new(plus_counters(Selector::This, Value::PowerOf(Box::new(Selector::TriggerSource)))),
+                body: Box::new(plus_counters(Selector::This, Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)))),
             },
         }],
         ..creature(
@@ -365,7 +367,7 @@ pub fn protection_racket() -> CardDefinition {
                 body: Box::new(Effect::RevealTopPayOrTake {
                     payer: Some(PlayerRef::Triggerer),
                     count: Value::ONE,
-                    life: Value::ManaValueOf(Box::new(Selector::TopOfLibrary {
+                    life: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                         who: PlayerRef::You,
                         count: Value::ONE,
                     })),
@@ -466,7 +468,7 @@ pub fn turf_war() -> CardDefinition {
             etb(Effect::ForEachPlayerTarget {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 8,
-                    min_targets: 0,
+                    min_targets: 1,
                     filter: R::Land,
                     effect: Box::new(Effect::AddCounter {
                         what: Selector::Target(0),
@@ -489,7 +491,7 @@ pub fn turf_war() -> CardDefinition {
 pub fn wave_of_rats() -> CardDefinition {
     let mut dies = on_dies(Effect::Move {
         what: Selector::This,
-        to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(Box::new(Selector::This)), tapped: false },
+        to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), tapped: false },
     });
     dies.event = dies
         .event

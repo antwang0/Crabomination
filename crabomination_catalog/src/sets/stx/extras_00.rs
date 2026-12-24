@@ -132,7 +132,7 @@ pub fn reduce_to_memory() -> CardDefinition {
                 ),
             },
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(crabomination_base::tokens::lorehold_spirit_3_2_token()),
             },
@@ -543,7 +543,7 @@ pub fn resculpt() -> CardDefinition {
                 ),
             },
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(elemental),
             },
@@ -811,7 +811,7 @@ pub fn hofri_ghostforge() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: SelectionRequirement::Not(Box::new(SelectionRequirement::IsToken)),
+                    filter: SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsToken)),
                 },
             ),
             // "Exile it. If you do, create a token" — a card that already
@@ -819,7 +819,7 @@ pub fn hofri_ghostforge() -> CardDefinition {
             // exiled and nothing is copied.
             effect: Effect::If {
                 cond: Predicate::SelectorExists(Selector::MatchingAmong {
-                    inner: Box::new(Selector::TriggerSource),
+                    inner: std::sync::Arc::new(Selector::TriggerSource),
                     filter: SelectionRequirement::InYourGraveyard,
                 }),
                 then: Box::new(Effect::Seq(vec![
@@ -948,7 +948,7 @@ pub fn confront_the_past() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 ),
                 kind: CounterType::Loyalty,
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]),
         ..Default::default()
@@ -1214,24 +1214,18 @@ pub fn charge_through() -> CardDefinition {
 }
 
 /// Devious Cover-Up — {2}{U}{U} Instant. Counter target spell, exiling it;
-/// shuffle up to four cards from your graveyard into your library. Residual:
-/// the four are chosen as it resolves, not targeted.
+/// shuffle up to four target cards from your graveyard into your library.
 pub fn devious_cover_up() -> CardDefinition {
     CardDefinition {
         name: "Devious Cover-Up",
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
+        effect: Effect::SlotGroups(vec![
             Effect::CounterSpellToZone {
                 what: target_filtered(SelectionRequirement::IsSpellOnStack),
                 zone: crate::effect::CounteredSpellZone::Exile,
             },
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::You,
-                filter: SelectionRequirement::Any,
-                max: Value::Const(4),
-                to_top: false,
-            },
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(4, SelectionRequirement::InYourGraveyard),
         ]),
         ..Default::default()
     }
@@ -1289,7 +1283,7 @@ pub fn crackle_with_power() -> CardDefinition {
                 filter: SelectionRequirement::any_target(),
                 effect: Box::new(Effect::DealDamage {
                     to: Selector::Target(0),
-                    amount: Value::Times(Box::new(Value::Const(5)), Box::new(Value::XFromCost)),
+                    amount: Value::Times(std::sync::Arc::new(Value::Const(5)), std::sync::Arc::new(Value::XFromCost)),
                 }),
             }),
         },
@@ -1570,8 +1564,8 @@ pub fn reckless_amplimancer() -> CardDefinition {
             mana_cost: cost(&[generic(4), g()]),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::ToughnessOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -2098,7 +2092,7 @@ pub fn containment_breach() -> CardDefinition {
             // Check the target's mana value before it's destroyed.
             cond: Predicate::ValueAtLeast(
                 Value::Const(2),
-                Value::ManaValueOf(Box::new(Selector::Target(0))),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             ),
             then: Box::new(Effect::Seq(vec![
                 Effect::Destroy {
@@ -2379,9 +2373,7 @@ pub fn wandering_archaic() -> CardDefinition {
         // the revealed cards into their hand and the rest on the bottom of
         // their library in a random order. Each player gains 3 life."
         // Per-player `ForEach` + `LookPickToHand` (take up to 2, filtered to
-        // land/instant/sorcery, rest to bottom random). Approximation: the
-        // "one land AND/OR one instant/sorcery" category split is collapsed
-        // to "up to two matching cards" — a player could take two lands.
+        // land/instant/sorcery, one of each category, rest to bottom random).
         back_face: Some(Box::new(CardDefinition {
             name: "Explore the Vastlands",
             cost: cost(&[generic(3)]),
@@ -2398,6 +2390,11 @@ pub fn wandering_archaic() -> CardDefinition {
                                 .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
                         ),
                         take: Some(Value::Const(2)),
+                        one_each: vec![
+                            SelectionRequirement::HasCardType(CardType::Land),
+                            SelectionRequirement::HasCardType(CardType::Instant)
+                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                        ],
                         optional: true,
                         rest_bottom_random: true,
     ..Default::default()
@@ -2498,7 +2495,7 @@ pub fn fervent_mastery() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::Player(PlayerRef::ChosenPlayerOfSource),
-                amount: Value::CountOf(Box::new(Selector::DiscardedThisResolution {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution {
                     filter: SelectionRequirement::Any,
                 })),
             },
@@ -2541,7 +2538,7 @@ pub fn illuminate_history() -> CardDefinition {
             Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: None},
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::DiscardedThisResolution {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution {
                     filter: SelectionRequirement::Any,
                 })),
             },

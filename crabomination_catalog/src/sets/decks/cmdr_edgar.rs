@@ -404,7 +404,7 @@ pub fn elenda_the_dusk_rose() -> CardDefinition {
             },
             on_dies(mint(
                 PlayerRef::You,
-                Value::PowerOf(Box::new(Selector::This)),
+                Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 white_lifelinker(),
             )),
         ],
@@ -427,6 +427,8 @@ pub fn elenda_the_dusk_rose() -> CardDefinition {
 /// The controller of the entering permanent answers the yes/no (a {0}
 /// `MayPayBy`); the token's recipient is the Conqueror's controller.
 pub fn charismatic_conqueror() -> CardDefinition {
+    let vampire =
+        || mint(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)), Value::ONE, white_lifelinker());
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl)
@@ -434,19 +436,20 @@ pub fn charismatic_conqueror() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::Artifact.or(R::Creature).and(R::Untapped),
                 }),
-            effect: Effect::MayPayBy {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
-                description: "Tap that permanent? (If you don't, its opponent creates a 1/1 Vampire.)"
-                    .into(),
-                mana_cost: ManaCost::default(),
-                body: Box::new(Effect::Tap {
-                    what: Selector::TriggerSource,
+            effect: Effect::If {
+                // 2023-11-10 ruling: tapped or gone by now, it can't be tapped.
+                cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Permanent.and(R::Untapped) },
+                then: Box::new(Effect::MayPayBy {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    description: "Tap that permanent? (If you don't, its opponent creates a 1/1 Vampire.)"
+                        .into(),
+                    mana_cost: ManaCost::default(),
+                    body: Box::new(Effect::Tap {
+                        what: Selector::TriggerSource,
+                    }),
+                    else_: Some(Box::new(vampire())),
                 }),
-                else_: Some(Box::new(mint(
-                    PlayerRef::ControllerOf(Box::new(Selector::This)),
-                    Value::ONE,
-                    white_lifelinker(),
-                ))),
+                else_: Box::new(vampire()),
             },
         }],
         ..creature(
@@ -491,7 +494,7 @@ pub fn edgar_charmed_groom() -> CardDefinition {
                             what: Selector::This,
                             kind: CounterType::Bloodline,
                             amount: Value::CountersOn {
-                                what: Box::new(Selector::This),
+                                what: std::sync::Arc::new(Selector::This),
                                 kind: CounterType::Bloodline,
                             },
                         },
@@ -880,7 +883,7 @@ pub fn elendas_hierophant() -> CardDefinition {
             },
             on_dies(mint(
                 PlayerRef::You,
-                Value::PowerOf(Box::new(Selector::This)),
+                Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 white_lifelinker(),
             )),
         ],
@@ -1049,7 +1052,7 @@ pub fn bilbos_gambit() -> CardDefinition {
 /// Olivia's Wrath — {4}{B} Sorcery. "Each non-Vampire creature gets -X/-X
 /// until end of turn, where X is the number of Vampires you control."
 pub fn olivias_wrath() -> CardDefinition {
-    let minus_x = Value::Negate(Box::new(count_your_vampires()));
+    let minus_x = Value::Negate(std::sync::Arc::new(count_your_vampires()));
     spell(
         "Olivia's Wrath",
         cost(&[generic(4), b()]),
@@ -1548,14 +1551,14 @@ pub fn shared_animosity() -> CardDefinition {
                 what: Selector::TriggerSource,
                 // `SharingCreatureTypeWith` includes the attacker itself
                 // whenever it has a creature type; subtract it back out.
-                power: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::CountMatching {
-                        sel: Box::new(Selector::SharingCreatureTypeWith(Box::new(
+                power: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::CountMatching {
+                        sel: std::sync::Arc::new(Selector::SharingCreatureTypeWith(std::sync::Arc::new(
                             Selector::TriggerSource,
                         ))),
                         filter: R::IsAttacking,
                     }),
-                    Box::new(Value::ONE),
+                    std::sync::Arc::new(Value::ONE),
                 ))),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
@@ -1587,6 +1590,7 @@ pub fn etchings_of_the_chosen() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::IsSourceChosenCreatureType), 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
@@ -1976,6 +1980,7 @@ pub fn westvale_abbey() -> CardDefinition {
                 ..tapper(cost(&[generic(5)]), mint_one(cleric))
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 5)),
                 ..tapper(
                     cost(&[generic(5)]),

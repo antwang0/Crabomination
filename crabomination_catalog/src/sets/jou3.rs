@@ -147,9 +147,7 @@ pub fn crystalline_nautilus() -> CardDefinition {
 pub fn hypnotic_siren() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..bestow_creature(
             "Hypnotic Siren",
             cost(&[u()]),
@@ -303,7 +301,7 @@ pub fn godsend() -> CardDefinition {
                     effect: Effect::MayDo {
                         description: "Exile a creature Godsend's bearer is in combat with?".into(),
                         body: Box::new(Effect::ChooseOneAmong {
-                            what: Selector::CreaturesInCombatWith(Box::new(Selector::TriggerSource)),
+                            what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::TriggerSource)),
                             chooser: PlayerRef::You,
                             chosen: Box::new(Effect::ExileWithSource {
                                 what: Selector::SeparatedPile { chosen: true },
@@ -542,8 +540,8 @@ pub fn sage_of_hours() -> CardDefinition {
                 Effect::TakeExtraTurn {
                     who: PlayerRef::You,
                     count: Value::DivDown(
-                        Box::new(Value::CountersOn {
-                            what: Box::new(Selector::This),
+                        std::sync::Arc::new(Value::CountersOn {
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::PlusOnePlusOne,
                         }),
                         5,
@@ -553,7 +551,7 @@ pub fn sage_of_hours() -> CardDefinition {
                 Effect::RemoveCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 },
             ]),
             ..Default::default()
@@ -575,7 +573,7 @@ pub fn scourge_of_fleets() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Move {
             what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent).and(
-                R::ToughnessAtMostYourCount(Box::new(
+                R::ToughnessAtMostYourCount(std::sync::Arc::new(
                     R::HasLandType(crate::card::LandType::Island).and(R::ControlledByYou),
                 )),
             )),
@@ -605,7 +603,7 @@ pub fn stormchaser_chimera() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: Selector::This,
-                    power: Value::ManaValueOf(Box::new(Selector::TopOfLibrary {
+                    power: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                         who: PlayerRef::You,
                         count: Value::Const(1),
                     })),

@@ -318,7 +318,7 @@ pub fn ruin_raider() -> CardDefinition {
             Predicate::PlayerAttackedThisTurn { who: PlayerRef::You },
             Effect::Seq(vec![
                 // The mana value is read before the card leaves the library.
-                Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(top())) },
+                Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(top())) },
                 Effect::Move { what: top(), to: ZoneDest::Hand(PlayerRef::You) },
             ]),
         )],
@@ -335,7 +335,7 @@ pub fn sifter_wurm() -> CardDefinition {
             Effect::Scry { who: PlayerRef::You, amount: Value::Const(3) },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE })),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE })),
             },
         ]))],
         ..creature("Sifter Wurm", cost(&[generic(5), g(), g()]), vec![CreatureType::Wurm], 7, 7)
@@ -395,9 +395,7 @@ pub fn stasis_field() -> CardDefinition {
 pub fn lay_claim() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Cycling(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Lay Claim", cost(&[generic(5), u(), u()]), R::Permanent)
     }
 }
@@ -407,9 +405,7 @@ pub fn lay_claim() -> CardDefinition {
 /// target untapped before resolution fizzles it (the ruling says it resolves).
 pub fn enthralling_hold() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..aura("Enthralling Hold", cost(&[generic(3), u(), u()]), R::Creature.and(R::TappedAsCastTarget))
     }
 }

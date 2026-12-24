@@ -33,7 +33,7 @@ fn creature(
 /// "The number of fade counters on Saproling Burst" — read off the token's
 /// creator, so a copy of the token scales with whatever minted it.
 fn fade_counters_on_creator() -> Value {
-    Value::CountersOn { what: Box::new(Selector::CreatorOfSource), kind: CounterType::Fade }
+    Value::CountersOn { what: std::sync::Arc::new(Selector::CreatorOfSource), kind: CounterType::Fade }
 }
 
 fn artifact(name: &'static str, c: ManaCost) -> CardDefinition {
@@ -103,6 +103,7 @@ pub fn eye_of_yawgmoth() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,

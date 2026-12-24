@@ -162,8 +162,8 @@ pub fn forked_branch_garami() -> CardDefinition {
 /// and soulshift 4.
 pub fn harbinger_of_spring() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::ProtectionFromMatching(Box::new(
-            R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Spirit)))),
+        keywords: vec![Keyword::ProtectionFromMatching(std::sync::Arc::new(
+            R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Spirit)))),
         ))],
         triggered_abilities: vec![soulshift(4)],
         ..creature(
@@ -619,7 +619,7 @@ pub fn first_volley() -> CardDefinition {
         cost(&[generic(1), r()]),
         Effect::Seq(vec![
             deal(1, target_filtered(R::Creature)),
-            deal(1, Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0))))),
+            deal(1, Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))))),
         ]),
     )
 }
@@ -747,7 +747,7 @@ pub fn sosukes_summons() -> CardDefinition {
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::HasCreatureType(CreatureType::Snake)
-                        .and(R::Not(Box::new(R::IsToken))),
+                        .and(R::Not(std::sync::Arc::new(R::IsToken))),
                 }),
             effect: Effect::MayDo {
                 description: "Return Sosuke's Summons to your hand?".into(),
@@ -949,7 +949,7 @@ pub fn heed_the_mists() -> CardDefinition {
             Effect::Mill { who: Selector::You, amount: Value::ONE },
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
             },
         ]),
     )
@@ -970,7 +970,7 @@ pub fn ward_of_piety() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::RedirectNextDamage {
-                target: Selector::AttachedTo(Box::new(Selector::This)),
+                target: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: target_any(),
                 amount: Value::ONE,
             },
@@ -1034,7 +1034,7 @@ fn genju(
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             effect: crate::effect::shortcut::colored_animation(Effect::BecomeCreature {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::Const(p),
                 toughness: Value::Const(t),
                 creature_types: vec![CreatureType::Spirit],
@@ -1043,18 +1043,16 @@ fn genju(
             }, &[color]),
             ..Default::default()
         }],
-        // The printed trigger is "when enchanted land is put into a graveyard";
-        // modeled as the Aura's own LTB, which is the same event in practice
-        // (an orphaned Aura is swept the moment its land leaves).
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::PermanentLeavesBattlefield,
-                EventScope::SelfSource,
-            ),
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::EnchantedBySource),
             effect: Effect::MayDo {
                 description: "Return the Genju to your hand?".into(),
                 body: Box::new(Effect::Move {
-                    what: Selector::This,
+                    // "from your graveyard" — a Genju that went elsewhere stays there.
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::This),
+                        filter: R::InGraveyard,
+                    },
                     to: ZoneDest::Hand(PlayerRef::You),
                 }),
             },
@@ -1096,28 +1094,60 @@ pub fn genju_of_the_spires() -> CardDefinition {
     )
 }
 
-/// Genju of the Fens — {B}. The Swamp swings as a 2/2. (Its granted
-/// "{B}: +1/+1" is dropped — `BecomeCreature` grants keywords, not abilities.)
+/// Genju of the Fens — {B}. The Swamp swings as a 2/2 with "{B}: This creature gets +1/+1 until end
+/// of turn."
 pub fn genju_of_the_fens() -> CardDefinition {
-    genju(
+    let mut d = genju(
         "Genju of the Fens",
         cost(&[b()]),
         LandType::Swamp,
         (2, 2),
         vec![],
-    )
+    );
+    let animate = std::mem::take(&mut d.activated_abilities[0].effect);
+    d.activated_abilities[0].effect = Effect::Seq(vec![
+        animate,
+        Effect::GainActivatedAbility {
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+            ability: Box::new(ActivatedAbility {
+                mana_cost: cost(&[b()]),
+                effect: Effect::PumpPT {
+                    what: Selector::This,
+                    power: Value::ONE,
+                    toughness: Value::ONE,
+                    duration: Duration::EndOfTurn,
+                },
+                ..Default::default()
+            }),
+            duration: Duration::EndOfTurn,
+        },
+    ]);
+    d
 }
 
-/// Genju of the Fields — {W}. The Plains swings as a 2/5 with lifelink (the
-/// printed "gain that much life" trigger, modeled as the keyword).
+/// Genju of the Fields — {W}. The Plains swings as a 2/5 with "Whenever this creature deals
+/// damage, its controller gains that much life" (a trigger, not lifelink).
 pub fn genju_of_the_fields() -> CardDefinition {
-    genju(
+    let mut d = genju(
         "Genju of the Fields",
         cost(&[w()]),
         LandType::Plains,
         (2, 5),
-        vec![Keyword::Lifelink],
-    )
+        vec![],
+    );
+    let swing = std::mem::replace(&mut d.activated_abilities[0].effect, Effect::Noop);
+    d.activated_abilities[0].effect = Effect::Seq(vec![
+        swing,
+        Effect::GrantTriggeredAbility {
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+            trigger: Box::new(TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsDamage, EventScope::SelfSource),
+                effect: Effect::GainLife { who: Selector::You, amount: Value::TriggerEventAmount },
+            }),
+            duration: Duration::EndOfTurn,
+        },
+    ]);
+    d
 }
 
 /// Genju of the Realm — {W}{U}{B}{R}{G}. Any land swings as a legendary 8/12
@@ -1134,17 +1164,21 @@ pub fn genju_of_the_realm() -> CardDefinition {
         )
     };
     // "Enchant land" (any land) and an uncoloured 8/12 — the cycle's helper
-    // narrows to one basic type and colours the Spirit. (The printed
-    // "legendary" on the animated land isn't modelled.)
+    // narrows to one basic type and colours the Spirit.
     d.effect = Effect::Attach { what: Selector::This, to: target_filtered(R::Land) };
-    d.activated_abilities[0].effect = Effect::BecomeCreature {
-        what: Selector::AttachedTo(Box::new(Selector::This)),
+    let land = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
+    let animate = Effect::BecomeCreature {
+        what: land(),
         power: Value::Const(8),
         toughness: Value::Const(12),
         creature_types: vec![CreatureType::Spirit],
         keywords: vec![Keyword::Trample],
         duration: Duration::EndOfTurn,
     };
+    d.activated_abilities[0].effect = Effect::Seq(vec![
+        animate,
+        Effect::BecomeLegendary { what: land(), duration: Duration::EndOfTurn },
+    ]);
     d
 }
 
@@ -1208,7 +1242,7 @@ pub fn kaijin_of_the_vanishing_touch() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — one that left the battlefield is a new object: it stays.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::Target(0)),
+                        inner: std::sync::Arc::new(Selector::Target(0)),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -1312,7 +1346,7 @@ pub fn that_which_was_taken() -> CardDefinition {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
             effect: Effect::AddCounter {
-                what: target_filtered(R::OtherThanSource),
+                what: target_filtered(R::Permanent.and(R::OtherThanSource)),
                 kind: CounterType::Divinity,
                 amount: Value::ONE,
             },
@@ -1426,12 +1460,12 @@ pub fn call_for_blood() -> CardDefinition {
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Times(
-                    Box::new(Value::SacrificedPower),
-                    Box::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::SacrificedPower),
+                    std::sync::Arc::new(Value::Const(-1)),
                 ),
                 toughness: Value::Times(
-                    Box::new(Value::SacrificedPower),
-                    Box::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::SacrificedPower),
+                    std::sync::Arc::new(Value::Const(-1)),
                 ),
                 duration: Duration::EndOfTurn,
             },
@@ -1472,7 +1506,7 @@ pub fn blademane_baku() -> CardDefinition {
             false,
             Effect::PumpPT {
                 what: Selector::This,
-                power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+                power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
@@ -1520,8 +1554,8 @@ pub fn skullmane_baku() -> CardDefinition {
             true,
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
-                toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+                power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
+                toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
                 duration: Duration::EndOfTurn,
             },
         )],
@@ -1619,8 +1653,8 @@ pub fn sickening_shoal() -> CardDefinition {
         Color::Black,
         Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
-            toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+            power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
+            toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
             duration: Duration::EndOfTurn,
         },
     )
@@ -1642,6 +1676,6 @@ pub fn disrupting_shoal() -> CardDefinition {
         "Disrupting Shoal",
         cost(&[x(), u(), u()]),
         Color::Blue,
-        Effect::CounterSpell { what: target_filtered(R::ManaValueExactlyXFromCost) },
+        Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::ManaValueExactlyXFromCost)) },
     )
 }

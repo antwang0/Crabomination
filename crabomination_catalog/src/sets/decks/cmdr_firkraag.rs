@@ -1,15 +1,6 @@
 //! Commander: the cards the **Draconic Dissent** precon (CLB, Firkraag,
 //! Cunning Instigator) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Baeloth Barrityl** — the powers compared are each creature's own
-//!   (printed, pumps, counters), not static anthems.
-//! - **Firkraag** — the goaded creature is the engine's pick (greatest
-//!   power), not a target; "had to attack this combat" reads as goaded or
-//!   must-attack when the damage is dealt.
-//! - **Rowan Kenrith** — the +2's forced attacks last until your next turn
-//!   and reach the target player's creatures at resolution only.
 
 use std::sync::Arc;
 
@@ -577,7 +568,7 @@ pub fn thunder_dragon() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::DealDamage {
-            to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))),
+            to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))),
             amount: Value::Const(3),
         })],
         ..creature("Thunder Dragon", cost(&[generic(5), r(), r()]), vec![CreatureType::Dragon], 5, 5)

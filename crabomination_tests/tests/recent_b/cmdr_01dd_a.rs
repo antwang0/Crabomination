@@ -676,6 +676,34 @@ fn phantasmal_mount_links_both_ways() {
     assert!(g.battlefield_find(bears).is_none(), "sacrificed with the Mount");
 }
 
+/// CR 400.7 — a blinked creature is a new object: its leaving sacrifices the
+/// Mount, and the Mount's leaving no longer reaches the creature (bug fix: the
+/// returned creature was sacrificed too).
+#[test]
+fn phantasmal_mount_spares_a_blinked_creature() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = pod(2);
+    let mount = ready(&mut g, 0, catalog::phantasmal_mount());
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: mount,
+        ability_index: 0,
+        target: Some(Target::Permanent(bears)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let blink = Effect::ExileAndReturnToOwner { what: Selector::ExactObjects(vec![bears]) };
+    let evs = g.resolve_effect(&blink, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(mount).is_none(), "the creature left: the Mount goes");
+    assert!(g.battlefield_find(bears).is_some(), "the returned creature is a new object");
+}
+
 /// Bill Ferny's second mode: blocked, it gives a Horse to the target
 /// opponent, leaves combat, and makes three Treasures.
 #[test]

@@ -1,9 +1,6 @@
 //! Commander: the cards the **Death Toll** precon (DSC, Winter, Cynical
 //! Opportunist) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Into the Pit** — the sacrifice is paid as the cast completes.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,
@@ -138,7 +135,7 @@ pub fn carrion_grub() -> CardDefinition {
             description: "This creature gets +X/+0, where X is the greatest power among creature cards in your graveyard.",
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::This,
-                power: Value::GreatestPowerAmongCards(Box::new(Selector::CardsInZone {
+                power: Value::GreatestPowerAmongCards(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Graveyard,
                     filter: R::Creature,
@@ -196,7 +193,7 @@ pub fn cemetery_tampering() -> CardDefinition {
 /// Convert to Slime — destroy up to one artifact, creature and enchantment;
 /// delirium: an X/X Ooze, X the destroyed permanents' total mana value.
 pub fn convert_to_slime() -> CardDefinition {
-    let x = Value::TotalManaValueOf(Box::new(Selector::DestroyedThisResolution { filter: R::Any }));
+    let x = Value::TotalManaValueOf(std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Any }));
     let slot = |slot: u8, filter: R| Effect::Destroy {
         what: Selector::TargetFiltered { slot, filter },
     };
@@ -257,7 +254,7 @@ pub fn deathcap_cultivator() -> CardDefinition {
 /// Deluge of Doom — all creatures get -X/-X, X the card types in your
 /// graveyard.
 pub fn deluge_of_doom() -> CardDefinition {
-    let x = || Value::Negate(Box::new(Value::CardTypesInGraveyard(PlayerRef::You)));
+    let x = || Value::Negate(std::sync::Arc::new(Value::CardTypesInGraveyard(PlayerRef::You)));
     spell(
         "Deluge of Doom",
         cost(&[generic(2), b()]),
@@ -404,12 +401,12 @@ pub fn moldgraf_monstrosity() -> CardDefinition {
                 Effect::Move { what: Selector::This, to: ZoneDest::Exile },
                 Effect::Move {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::CardsInZone {
+                        inner: std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Graveyard,
                             filter: R::Creature,
                         }),
-                        count: Box::new(Value::Const(2)),
+                        count: std::sync::Arc::new(Value::Const(2)),
                     },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },

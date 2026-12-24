@@ -76,6 +76,19 @@ impl CardPick {
     }
 }
 
+/// Where a pick's cards are when they aren't a library's, for its prompt.
+/// Empty when that isn't in view.
+fn from_where(cv: &ClientView, hand: &[CardId], candidates: &[(CardId, String)]) -> &'static str {
+    let in_graveyard = |id: &CardId| cv.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *id));
+    let in_hand = candidates.iter().filter(|(id, _)| hand.contains(id)).count();
+    let buried = candidates.iter().filter(|(id, _)| in_graveyard(id)).count();
+    match (in_hand, buried) {
+        (0, n) if n > 0 && n == candidates.len() => " from the graveyard",
+        (h, n) if n > 0 && h + n == candidates.len() => " from your hand or graveyard",
+        _ => "",
+    }
+}
+
 /// The card pick `wire` asks for, or `None` when it asks for something else.
 pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
     let hand: Vec<CardId> = cv
@@ -100,7 +113,7 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
             // and for one of the few on top: only a search can find nothing.
             let prompt = match library_of {
                 _ if own => "Choose a card from your hand".to_string(),
-                None => format!("Choose a card ({shown})"),
+                None => format!("Choose a card{} ({shown})", from_where(cv, &hand, candidates)),
                 Some(_) if *from_top => format!("The top of {whose} library: choose a card ({shown})"),
                 Some(_) => format!("Search {whose} library: choose a card ({shown})"),
             };
@@ -265,7 +278,7 @@ fn spawn_hand_banner(commands: &mut Commands, ui_fonts: &UiFonts, pick: &CardPic
     let panel = spawn_modal_panel(commands, 320.0);
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::new(pick.prompt.clone()), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY)));
-        p.spawn((Text::new("Click the cards in your hand."), ui_fonts.tf(13.0), TextColor(theme::text_secondary())));
+        p.spawn((Text::new("Click the cards in your hand, or move to one with the arrows and press Enter."), ui_fonts.tf(13.0), TextColor(theme::text_secondary())));
         spawn_footer(p, ui_fonts, pick, cancellable);
     });
 }
@@ -334,6 +347,8 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                     max_height: Val::Vh(70.0),
                     min_height: Val::Px(0.0),
                     overflow: Overflow::scroll_y(),
+                    // Room inside the clip for a tile's focus ring.
+                    padding: UiRect::all(Val::Px(3.0)),
                     ..default()
                 },
                 Pickable::default(),
@@ -602,12 +617,23 @@ mod tests {
         assert_eq!(ask(&far, None, false).prompt, "Choose a card (2 cards)");
         let hand = ask(&mine, None, false);
         assert!(hand.in_hand && hand.prompt == "Choose a card from your hand");
+        let mut g = crabomination::game::two_player_game();
+        let held = g.add_card_to_hand(0, catalog::grizzly_bears());
+        let buried = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        let table = crabomination::server::view::project(&g, 0);
+        let ask = |ids: &[CardId]| {
+            let candidates = named(ids);
+            card_pick(&table, &DecisionWire::SearchLibrary { player: 0, candidates, eligible: None, library_of: None, from_top: false }).unwrap().prompt
+        };
+        assert_eq!(ask(&[buried]), "Choose a card from the graveyard (1 card)");
+        assert_eq!(ask(&[held, buried]), "Choose a card from your hand or graveyard (2 cards)");
         for (bottom, prompt) in [
-            (true, "Put 2 cards from your hand on the bottom of your library"),
-            (false, "Put 2 cards from your hand on top of your library, the first one on top"),
+            (true, ("Put 2 cards from your hand on the bottom of your library", "Put on bottom")),
+            (false, ("Put 2 cards from your hand on top of your library, the first one on top", "Put on top")),
         ] {
             let wire = DecisionWire::PutOnLibrary { player: 0, count: 2, hand: named(&mine), bottom };
-            assert_eq!(card_pick(&cv, &wire).unwrap().prompt, prompt);
+            let pick = card_pick(&cv, &wire).unwrap();
+            assert_eq!((pick.prompt.as_str(), pick.confirm_label(2)), prompt);
         }
     }
 

@@ -314,10 +314,10 @@ pub fn predators_rapport() -> CardDefinition {
             amount: V::Sum(vec![
                 // The filtered slot-0 selector declares the target (a creature
                 // you control); the toughness half reuses the resolved target.
-                V::PowerOf(Box::new(target_filtered(
+                V::PowerOf(std::sync::Arc::new(target_filtered(
                     R::Creature.and(R::ControlledByYou),
                 ))),
-                V::ToughnessOf(Box::new(Selector::Target(0))),
+                V::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             ]),
         },
         ..Default::default()

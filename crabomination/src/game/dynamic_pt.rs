@@ -20,7 +20,7 @@ impl GameState {
         // controller's turn; every other turn it's the printed base.
         let formula = match formula {
             crate::card::DynamicPt::OnlyDuringYourTurn { inner, base_p, base_t } => {
-                if self.active_player_idx != card.controller {
+                if !self.on_active_team(card.controller) {
                     return (base_p, base_t);
                 }
                 *inner
@@ -98,6 +98,12 @@ impl GameState {
                         && c.definition.subtypes.creature_types.iter().any(|t| types.contains(t))
                 }).count() as i32;
                 (n, n)
+            }
+            crate::card::DynamicPt::Stickered { kinds, base_t } => {
+                let mine = self.battlefield.iter().filter(|c| c.controller == card.controller);
+                let buried = self.players[card.controller].graveyard.iter();
+                let n = mine.chain(buried).filter(|c| c.has_sticker_of(kinds)).count() as i32;
+                (n, base_t)
             }
             crate::card::DynamicPt::CreaturesYouControl { base_t } => {
                 let n = self.battlefield.iter().filter(|c| {
@@ -600,13 +606,17 @@ impl GameState {
             crate::card::DynamicPt::CardsDrawnThisTurnPower { base_t } => {
                 (self.players[card.controller].cards_drawn_this_turn as i32, base_t)
             }
-            crate::card::DynamicPt::ExiledWithSourceTotalPower => {
+            crate::card::DynamicPt::ExiledWithSourceTotalPower
+            | crate::card::DynamicPt::ExiledWithSourceTotalPowerFixedToughness { .. } => {
                 let pw: i32 = self
                     .exile
                     .iter()
                     .filter(|c| c.exiled_with == Some(card.id))
                     .fold(0i32, |acc, c| acc.saturating_add(c.definition.power));
-                (pw, pw)
+                match formula {
+                    crate::card::DynamicPt::ExiledWithSourceTotalPowerFixedToughness { base_t } => (pw, base_t),
+                    _ => (pw, pw),
+                }
             }
             crate::card::DynamicPt::ExiledWithSourceColorCount => {
                 let n = self.colors_exiled_with(card.id).len() as i32;

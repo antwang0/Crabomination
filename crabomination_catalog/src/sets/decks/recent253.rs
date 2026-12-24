@@ -69,6 +69,7 @@ pub fn ezrim_agency_chief() -> CardDefinition {
         triggered_abilities: vec![etb(investigate(2))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.and(R::ControlledByYou), 1)),
             effect: Effect::ChooseMode(vec![
                 Effect::GrantKeyword {
@@ -241,11 +242,11 @@ pub fn voja_jaws_of_the_conclave() -> CardDefinition {
     use crate::card::WardCost;
     use crate::mana::r;
     let elves = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
         filter: R::HasCreatureType(CreatureType::Elf).and(R::ControlledByYou),
     };
     let wolves = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
         filter: R::HasCreatureType(CreatureType::Wolf).and(R::ControlledByYou),
     };
     CardDefinition {

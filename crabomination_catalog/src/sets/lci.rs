@@ -29,14 +29,14 @@ pub fn geological_appraiser() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Discover {
                 n: Value::Const(3),
                 filter: None,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -144,7 +144,7 @@ pub fn goldvein_hydra() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
         triggered_abilities: vec![on_dies(Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::PowerOf(Box::new(Selector::This)),
+            count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             definition: std::sync::Arc::new(crabomination_base::tokens::tapped_treasure_token()),
         })],
         ..Default::default()
@@ -537,7 +537,7 @@ pub fn dire_flail() -> CardDefinition {
             // the one attached to the attacker (the granted trigger's source).
             triggered_abilities: vec![on_attack(Effect::MaySacrifice {
                 description: "Sacrifice an artifact for damage equal to its power?".into(),
-                filter: SelectionRequirement::Artifact.and(SelectionRequirement::Not(Box::new(
+                filter: SelectionRequirement::Artifact.and(SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::AttachedToSource
                         .and(SelectionRequirement::HasName("Dire Blunderbuss".into())),
                 ))),
@@ -1610,7 +1610,7 @@ pub fn volatile_fault() -> CardDefinition {
                     // create a Treasure token." Both riders were omitted
                     // (`audit_oracle_verbs.py`, `search_library` class).
                     Effect::MayDoBy {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         description: "Search for a basic land?".into(),
                         body: Box::new(Effect::Search {
                             who: PlayerRef::You,
@@ -1965,10 +1965,9 @@ pub fn bedrock_tortoise() -> CardDefinition {
                 effect: StaticEffect::GrantKeyword {
                     applies_to: Selector::EachPermanent(
                         SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::ToughnessGreaterThanPower),
+                            .and(SelectionRequirement::ControlledByYou),
                     ),
-                    keyword: Keyword::AssignsCombatDamageByToughness,
+                    keyword: Keyword::AssignsCombatDamageByGreaterToughness,
                 },
             },
         ],
@@ -2000,7 +1999,7 @@ pub fn amalia_benavides_aguirre() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueEquals(
-                        Value::PowerOf(Box::new(Selector::This)),
+                        Value::PowerOf(std::sync::Arc::new(Selector::This)),
                         Value::Const(20),
                     ),
                     then: Box::new(Effect::Destroy {
@@ -2122,7 +2121,7 @@ pub fn terror_tide() -> CardDefinition {
         who: PlayerRef::You,
         filter: SelectionRequirement::PermanentCard,
     };
-    let neg = move || Value::Times(Box::new(descent()), Box::new(Value::Const(-1)));
+    let neg = move || Value::Times(std::sync::Arc::new(descent()), std::sync::Arc::new(Value::Const(-1)));
     CardDefinition {
         name: "Terror Tide",
         cost: cost(&[generic(2), b(), b()]),
@@ -3000,7 +2999,7 @@ pub fn fungal_fortitude() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::TriggerSource,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     tapped: true,
                 },
             },
@@ -3204,8 +3203,8 @@ pub fn triumphant_chomp() -> CardDefinition {
         effect: Effect::DealDamage {
             to: target_filtered(SelectionRequirement::Creature),
             amount: Value::Max(
-                Box::new(Value::Const(2)),
-                Box::new(Value::PowerOf(Box::new(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(
                     Selector::GreatestPowerControlledMatching(
                         SelectionRequirement::HasCreatureType(CreatureType::Dinosaur),
                     ),
@@ -3574,7 +3573,7 @@ pub fn earthshaker_dreadmaw() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Draw {
             who: Selector::You,
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::ControlledByYou
                         .and(SelectionRequirement::OtherThanSource),
                 )),
@@ -3604,7 +3603,7 @@ pub fn threefold_thunderhulk() -> CardDefinition {
     };
     let make_gnomes = move || Effect::CreateToken {
         who: PlayerRef::You,
-        count: Value::PowerOf(Box::new(Selector::This)),
+        count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         definition: std::sync::Arc::new(gnome.clone()),
     };
     CardDefinition {
@@ -3909,7 +3908,7 @@ pub fn chupacabra_echo() -> CardDefinition {
         who: PlayerRef::You,
         filter: SelectionRequirement::PermanentCard,
     };
-    let neg = move || Value::Times(Box::new(descent()), Box::new(Value::Const(-1)));
+    let neg = move || Value::Times(std::sync::Arc::new(descent()), std::sync::Arc::new(Value::Const(-1)));
     CardDefinition {
         name: "Chupacabra Echo",
         cost: cost(&[generic(2), b(), b()]),
@@ -3980,7 +3979,7 @@ pub fn pantlaza_sun_favored() -> CardDefinition {
                 },
             ),
             "Discover X (X = its toughness)?",
-            Effect::Discover { n: Value::ToughnessOf(Box::new(Selector::TriggerSource)), filter: None },
+            Effect::Discover { n: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None },
         )],
         ..Default::default()
     }
@@ -3992,8 +3991,8 @@ pub fn pantlaza_sun_favored() -> CardDefinition {
 pub fn stalactite_stalker() -> CardDefinition {
     let neg_pow = || {
         Value::Times(
-            Box::new(Value::PowerOf(Box::new(Selector::This))),
-            Box::new(Value::Const(-1)),
+            std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))),
+            std::sync::Arc::new(Value::Const(-1)),
         )
     };
     CardDefinition {
@@ -4080,9 +4079,20 @@ pub fn quicksand_whirlpool() -> CardDefinition {
 }
 
 /// Reckless Detective — {1}{R} 0/3 Devil Detective. Whenever it attacks, you may
-/// discard a card; if you do, draw a card and it gets +2/+0. (The "sacrifice an
-/// artifact" alternative cost is approximated as the discard.)
+/// sacrifice an artifact or discard a card; if you do, draw a card and it gets
+/// +2/+0 (Vision of Love's sacrifice-else-discard shape).
 pub fn reckless_detective() -> CardDefinition {
+    let payoff = || {
+        Box::new(Effect::Seq(vec![
+            Effect::Draw { who: Selector::You, amount: Value::Const(1) },
+            Effect::PumpPT {
+                what: Selector::This,
+                power: Value::Const(2),
+                toughness: Value::Const(0),
+                duration: Duration::EndOfTurn,
+            },
+        ]))
+    };
     CardDefinition {
         name: "Reckless Detective",
         cost: cost(&[generic(1), r()]),
@@ -4093,29 +4103,17 @@ pub fn reckless_detective() -> CardDefinition {
         },
         power: 0,
         toughness: 3,
-        triggered_abilities: vec![on_attack(Effect::MayDo {
-            description: "Discard a card: draw a card and +2/+0".into(),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Discard {
-                    who: Selector::You,
-                    amount: Value::Const(1),
-                    random: false,
-                },
-                // "If you do, draw a card AND it gets +2/+0" — both halves
-                // hang off the discard, so both sit inside the gate.
-                crate::effect::shortcut::if_discarded(Effect::Seq(vec![
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                    },
-                    Effect::PumpPT {
-                        what: Selector::This,
-                        power: Value::Const(2),
-                        toughness: Value::Const(0),
-                        duration: Duration::EndOfTurn,
-                    },
-                ])),
-            ])),
+        triggered_abilities: vec![on_attack(Effect::MaySacrifice {
+            description: "Sacrifice an artifact: draw a card and +2/+0?".into(),
+            filter: SelectionRequirement::Artifact,
+            count: Value::ONE,
+            then: payoff(),
+            else_: Some(Box::new(Effect::MayDiscard {
+                description: "Discard a card: draw a card and +2/+0?".into(),
+                count: Value::ONE,
+                then: payoff(),
+                else_: None,
+            })),
         })],
         ..Default::default()
     }
@@ -4276,10 +4274,8 @@ pub fn kindled_heroism() -> CardDefinition {
     }
 }
 
-/// Sorcerous Spyglass — {2} Artifact. As it enters, name a card; activated
-/// abilities of sources with that name can't be activated (unless mana
-/// abilities). (The
-/// "look at an opponent's hand" rider is cosmetic and dropped.)
+/// Sorcerous Spyglass — {2} Artifact. As it enters, look at an opponent's hand, then choose any
+/// card name; sources with that name can't activate nonmana abilities.
 pub fn sorcerous_spyglass() -> CardDefinition {
     CardDefinition {
         name: "Sorcerous Spyglass",
@@ -4290,10 +4286,12 @@ pub fn sorcerous_spyglass() -> CardDefinition {
                           activated unless they're mana abilities.",
             effect: StaticEffect::NamedSourcesAbilitiesCantBeActivated,
         }],
-        as_enters_effect: Some(Effect::NameCard {
-            what: Selector::This,
-            restrict_to: None,
-        }),
+        as_enters_effect: Some(Effect::Seq(vec![
+            Effect::ChooseOpponentThen {
+                then: Box::new(Effect::LookAtHand { who: Selector::Player(PlayerRef::ChosenPlayerOfSource) }),
+            },
+            Effect::NameCard { what: Selector::This, restrict_to: None },
+        ])),
         ..Default::default()
     }
 }
@@ -4340,11 +4338,7 @@ pub fn digsite_conservator() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             sorcery_speed: true,
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(4),
-                of: None,
-                single: true,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(4),
             ..Default::default()
         }],
         triggered_abilities: vec![on_dies(Effect::MayPay {
@@ -4786,7 +4780,7 @@ pub fn council_of_echoes() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::DescendActive {
                 who: PlayerRef::You,
                 count: 4,
@@ -4801,7 +4795,7 @@ pub fn council_of_echoes() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -4819,7 +4813,7 @@ pub fn waylaying_pirates() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou),
@@ -4841,7 +4835,7 @@ pub fn waylaying_pirates() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -4882,13 +4876,13 @@ pub fn calamitous_cave_in() -> CardDefinition {
     let cave_count = || {
         Value::Sum(vec![
             Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::ControlledByYou,
                 )),
                 filter: SelectionRequirement::HasLandType(LandType::Cave),
             },
             Value::CountMatching {
-                sel: Box::new(Selector::CardsInZone {
+                sel: std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Graveyard,
                     filter: SelectionRequirement::Any,
@@ -4965,6 +4959,7 @@ pub fn seismic_monstrosaur() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::Draw {
                 who: Selector::You,
@@ -5406,7 +5401,7 @@ pub fn sinuous_benthisaur() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Sum(vec![
                 Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::HasLandType(LandType::Cave)
                             .and(SelectionRequirement::ControlledByYou),
                     )),
@@ -5822,7 +5817,7 @@ pub fn belligerent_yearling() -> CardDefinition {
                 description: "have this creature's base power become that creature's power".into(),
                 body: Box::new(Effect::SetBasePower {
                     what: Selector::This,
-                    power: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     duration: Duration::EndOfTurn,
                 }),
             },
@@ -5956,7 +5951,7 @@ pub fn hurl_into_history() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::Discover {
-                n: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                n: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: None,
             },
             Effect::CounterSpell {
@@ -6131,7 +6126,7 @@ pub fn anim_pakal_thousandth_moon() -> CardDefinition {
             event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource).with_filter(
                 Predicate::AttackedWithCreatureMatching {
                     who: PlayerRef::You,
-                    filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(
                         SelectionRequirement::HasCreatureType(CreatureType::Gnome),
                     ))),
                 },
@@ -6145,7 +6140,7 @@ pub fn anim_pakal_thousandth_moon() -> CardDefinition {
                 Effect::CreateTokenAttacking {
                     who: PlayerRef::You,
                     count: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                     definition: std::sync::Arc::new(gnome),
@@ -6165,7 +6160,7 @@ pub fn cavernous_maw() -> CardDefinition {
     let cave_count = || {
         Value::Sum(vec![
             Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::HasLandType(LandType::Cave)
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),
@@ -6265,7 +6260,7 @@ pub fn queens_bay_paladin() -> CardDefinition {
             },
             Effect::LoseLife {
                 who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ])),
     };
@@ -6623,11 +6618,11 @@ pub fn bringer_of_the_last_gift() -> CardDefinition {
         power: 6,
         toughness: 6,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::SacrificeOthersThenReanimate),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

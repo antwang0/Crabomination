@@ -267,9 +267,8 @@ pub fn trained_arynx() -> CardDefinition {
     }
 }
 
-/// Rambling Possum — {2}{G} 3/3 Possum Mount. Saddle 1. Attacks while saddled →
-/// gets +1/+2 until end of turn. (The optional return-the-saddlers rider is
-/// omitted.)
+/// Rambling Possum — {2}{G} 3/3 Possum Mount. Saddle 1. Attacks while saddled → +1/+2 until end of
+/// turn, then you may return any number of its saddlers to hand.
 pub fn rambling_possum() -> CardDefinition {
     CardDefinition {
         name: "Rambling Possum",
@@ -280,7 +279,7 @@ pub fn rambling_possum() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Saddle(1)],
         // "Then you may return any number of creatures that saddled it this
-        // turn to their owner's hand." — all or none.
+        // turn to their owner's hand."
         triggered_abilities: vec![attack_while_saddled(Effect::Seq(vec![
             Effect::PumpPT {
                 what: Selector::This,
@@ -288,12 +287,16 @@ pub fn rambling_possum() -> CardDefinition {
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,
             },
-            Effect::MayDo {
-                description: "return the creatures that saddled it to hand".into(),
-                body: Box::new(Effect::Move {
-                    what: Selector::CreaturesThatSaddledSource,
+            Effect::ChooseSomeAmong {
+                what: Selector::CreaturesThatSaddledSource,
+                chooser: PlayerRef::You,
+                count: Value::count(Selector::CreaturesThatSaddledSource),
+                up_to: true,
+                chosen: Box::new(Effect::Move {
+                    what: Selector::SeparatedPile { chosen: true },
                     to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 }),
+                other: Box::new(Effect::Noop),
             },
         ]))],
         ..Default::default()
@@ -315,6 +318,7 @@ pub fn quick_draw() -> CardDefinition {
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
             },
+            crate::effect::shortcut::declare_target_opponent_slot(1),
             Effect::GrantKeyword {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
                 keyword: Keyword::FirstStrike,
@@ -345,7 +349,7 @@ pub fn deserts_due() -> CardDefinition {
     let deserts = Value::count(Selector::EachPermanent(
         R::HasLandType(LandType::Desert).and(R::ControlledByYou),
     ));
-    let debuff = Value::Diff(Box::new(Value::Const(-2)), Box::new(deserts));
+    let debuff = Value::Diff(std::sync::Arc::new(Value::Const(-2)), std::sync::Arc::new(deserts));
     CardDefinition {
         name: "Desert's Due",
         cost: cost(&[generic(1), b()]),

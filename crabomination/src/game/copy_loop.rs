@@ -9,9 +9,9 @@
 use super::GameState;
 use crate::card::CardId;
 
-/// Copies one trigger source may make of one original spell in a turn. Each
-/// one needs a fresh trigger of the same source, so a finite turn never comes
-/// near it.
+/// Copies one trigger source (or all token sources together) may make of one
+/// original spell in a turn. Each one needs a fresh trigger of the same
+/// source, so a finite turn never comes near it.
 pub const COPIER_REPEATS_PER_TURN: u32 = 8;
 
 impl GameState {
@@ -19,12 +19,29 @@ impl GameState {
     /// past [`COPIER_REPEATS_PER_TURN`] this turn — the controller stops the
     /// loop and the copy is not made.
     pub(crate) fn admit_copier_repeat(&mut self, copier: CardId, original: CardId) -> bool {
-        let turn = self.turn_number;
-        let n = match self.cold.copier_repeat {
-            Some((t, c, o, n)) if t == turn && c == copier && o == original => n + 1,
-            _ => 1,
+        // Token copiers count together: each is a new object (CR 111.1), so a
+        // Replication Technique copy aimed at Naru Meha made a fresh Naru
+        // token whose ETB copied the original again, the legend rule taking
+        // the token (7 seats 32213 game 592: 105,523 actions to the cap).
+        let copier = match self.find_card_anywhere(copier) {
+            Some(c) if !c.is_token => copier,
+            _ => CardId(0),
         };
-        self.cold.copier_repeat = Some((turn, copier, original, n));
+        let turn = self.turn_number;
+        let tally = &mut self.cold.copier_repeat;
+        // Per pair: a copier alternating among several originals on the stack
+        // (Dualcaster Mage over three Ephemerates) reset a single-pair count.
+        tally.retain(|&(t, ..)| t == turn);
+        let n = match tally.iter_mut().find(|(_, c, o, _)| *c == copier && *o == original) {
+            Some(e) => {
+                e.3 += 1;
+                e.3
+            }
+            None => {
+                tally.push((turn, copier, original, 1));
+                1
+            }
+        };
         n <= COPIER_REPEATS_PER_TURN
     }
 }

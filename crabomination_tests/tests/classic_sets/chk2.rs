@@ -346,12 +346,17 @@ fn reverse_the_sands_swaps_life_totals() {
     assert_eq!((g.players[0].life, g.players[1].life), (27, 4));
 }
 
-/// Reverse the Sands at four seats: the caster trades with the opponent who
-/// has the most life, and with no richer opponent redistributes nothing.
+/// CR 701.12c / 119.7 — Reverse the Sands redistributes whole life totals
+/// (rulings 2004-12-01: one total each, never split): the caster takes the
+/// highest, the opponent with the most life the lowest. A seat that can't gain
+/// life is left out (it can't receive a higher total). It traded with one
+/// opponent only.
 #[test]
-fn reverse_the_sands_trades_with_the_richest_opponent() {
+fn reverse_the_sands_redistributes_every_total() {
     use crabomination::mana::Color::*;
-    for (mine, expect) in [(4, [30, 25, 4, 9]), (40, [40, 25, 30, 9])] {
+    for (mine, locked, expect) in
+        [(4, false, [30, 9, 4, 25]), (40, false, [40, 25, 9, 30]), (4, true, [30, 25, 4, 9])]
+    {
         let mut g = multi_player_game(4);
         g.active_player_idx = 0;
         g.step = crabomination::game::types::TurnStep::PreCombatMain;
@@ -359,6 +364,7 @@ fn reverse_the_sands_trades_with_the_richest_opponent() {
         for (p, l) in [mine, 25, 30, 9].into_iter().enumerate() {
             g.players[p].life = l;
         }
+        g.players[3].cannot_gain_life_this_turn = locked;
         let s = g.add_card_to_hand(0, catalog::reverse_the_sands());
         g.players[0].mana_pool.add(White, 2);
         g.players[0].mana_pool.add_colorless(6);
@@ -367,6 +373,48 @@ fn reverse_the_sands_trades_with_the_richest_opponent() {
         drain_stack(&mut g);
         assert_eq!(g.players.iter().map(|p| p.life).collect::<Vec<_>>(), expect.to_vec());
     }
+}
+
+/// CR 701.12c — the redistribution is the caster's choice: a prompting seat is
+/// asked each player's total in turn order, the headless pick listed first,
+/// and nothing changes until the last ask (the last player takes what's left).
+#[test]
+fn reverse_the_sands_asks_a_prompting_caster_each_total() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    use crabomination::mana::Color::*;
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].wants_ui = true;
+    for (p, l) in [4, 25, 30].into_iter().enumerate() {
+        g.players[p].life = l;
+    }
+    let s = g.add_card_to_hand(0, catalog::reverse_the_sands());
+    g.players[0].mana_pool.add(White, 2);
+    g.players[0].mana_pool.add_colorless(6);
+    g.perform_action(GameAction::CastSpell { card_id: s, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    let mut asked = vec![];
+    for _ in 0..20 {
+        if let Some(pd) = g.pending_decision.as_ref() {
+            let Decision::ChooseOption { options, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+            asked.push(options.clone());
+            assert_eq!(g.players.iter().map(|p| p.life).collect::<Vec<_>>(), [4, 25, 30], "no change mid-choice");
+            // Keep 4 for the caster, then give player 2 the 30 (the headless pick is 4).
+            let pick = if asked.len() == 1 { 1 } else { 0 };
+            let pick = options.iter().position(|o| o.starts_with(if pick == 1 { "4 " } else { "30 " })).unwrap();
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Amount(pick as u32))).expect("answer");
+            continue;
+        }
+        if g.stack.is_empty() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(asked.len(), 2, "two asks for three players: {asked:?}");
+    assert!(asked[0][0].starts_with("30 "), "the headless pick (highest to the caster) is listed first: {:?}", asked[0]);
+    assert_eq!(g.players.iter().map(|p| p.life).collect::<Vec<_>>(), [4, 30, 25]);
 }
 
 /// Soulblast sacrifices the whole board as a cost and throws its total power.
@@ -692,6 +740,26 @@ fn tatsumasa_returns_when_its_dragon_dies() {
     g.dispatch_triggers_for_events(&events);
     drain_stack(&mut g);
     assert!(g.battlefield_find(blade).is_some(), "Tatsumasa came back");
+}
+
+/// CR 400.7 — "return Tatsu-Masa" finds it only in exile: one that left exile
+/// before the Dragon died is a new object (bug fix: it came back from the
+/// graveyard).
+#[test]
+fn tatsumasa_that_left_exile_stays_put() {
+    use crabomination::effect::{Effect, Selector, ZoneDest};
+    let mut g = two_player_game();
+    let blade = g.add_card_to_battlefield(0, catalog::tatsumasa_the_dragons_fang());
+    g.players[0].mana_pool.add_colorless(6);
+    act!(g, blade, 0, None);
+    let token = g.battlefield.iter().find(|c| c.is_token).map(|c| c.id).expect("the Dragon");
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    let away = Effect::Move { what: Selector::ExactObjects(vec![blade]), to: ZoneDest::Graveyard };
+    g.resolve_effect(&away, &ctx).unwrap();
+    let events = g.remove_to_graveyard_with_triggers(token);
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(blade).is_none());
 }
 
 /// Nezumi Shortfang flips once its victim is empty-handed.

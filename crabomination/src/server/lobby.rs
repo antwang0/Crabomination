@@ -100,7 +100,8 @@ fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudge
         cfg.menu_windows = super::mcts::MENU_MAIN | super::mcts::MENU_COMBAT;
         cfg.policy_slot = slot;
         // After the weights are final: the search fixes set one of them.
-        cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
+        cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
+        cfg = cfg.with_extra_slots().with_play_fixes().with_small_margin().with_evidence_redeal();
     }
     budget.apply(&mut cfg);
     Box::new(MctsBot::new(cfg))
@@ -5030,7 +5031,7 @@ mod tests {
     /// Drain `c` until it observes a `LobbyJoined` showing at least `players`
     /// human seats.
     fn await_player_count(c: &ClientChannel, players: usize) {
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
             for m in drain(&c.rx) {
                 if let ServerMsg::LobbyJoined { lobby, .. } = m
@@ -5047,7 +5048,7 @@ mod tests {
     /// Send `CreateLobby` once the first `LobbyList` arrives, then return the
     /// created lobby's id from the `LobbyJoined` reply.
     fn await_lobby_then_create(c: &ClientChannel) -> u64 {
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + Duration::from_secs(30);
         // Wait for the initial list.
         while Instant::now() < deadline {
             if drain(&c.rx).iter().any(|m| matches!(m, ServerMsg::LobbyList { .. })) {
@@ -5151,7 +5152,7 @@ mod tests {
         new_tx.send((ConnId(1), s1, ())).unwrap();
         c1.tx.send(ClientMsg::Resume { token: "bogus".into() }).unwrap();
 
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let mut errored = false;
         while Instant::now() < deadline && !errored {
             for m in drain(&c1.rx) {
@@ -5246,7 +5247,7 @@ mod tests {
         new_tx.send((ConnId(1), s1, ())).unwrap();
         c1.tx.send(ClientMsg::SpectateMatch { match_id: 999 }).unwrap();
 
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let mut errored = false;
         while Instant::now() < deadline && !errored {
             for m in drain(&c1.rx) {

@@ -451,7 +451,7 @@ pub fn press_for_answers() -> CardDefinition {
 pub fn flora_colossus() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Hexproof],
-        dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatching { base_p: 0, base_t: 0, filter: Box::new(R::Land) }),
+        dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatching { base_p: 0, base_t: 0, filter: std::sync::Arc::new(R::Land) }),
         ..creature("Flora Colossus", cost(&[generic(5), g(), g()]), vec![CreatureType::Treefolk], 0, 0)
     }
 }

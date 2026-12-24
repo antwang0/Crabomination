@@ -166,6 +166,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         combat_damage_prevented_this_turn: state.prevent_combat_damage_this_turn,
         permanents_enter_tapped_this_turn: state.permanents_enter_tapped_this_turn,
         shared_team_turns: state.shared_team_turns,
+        turn_order_reversed: state.turn_order_reversed,
         damage_rewritten_this_turn: state.damage_rewritten_this_turn(),
         vote_controller: state.vote_controller_this_turn,
         attack_tax_this_turn: state.attack_tax_this_turn,
@@ -179,7 +180,6 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         max_blockers_per_combat: state.combat_participation_cap(true),
         day_night: state.day_night.map(|dn| dn == crate::game::types::DayNight::Day),
         truce_active: state.truce_active(),
-        turn_order_reversed: state.turn_order_reversed,
         combat_preview: combat_preview(state),
         // One probe template built in a single pass over the hand and reused
         // for every affordance category, instead of a `GameState` clone per
@@ -312,11 +312,12 @@ fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) ->
 fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     use crate::card::Keyword;
     use crate::game::types::AttackTarget;
+    use crate::game::TurnStep;
     let attackers = state.attacking();
     // It is a forecast. Combatants stay in combat until it ends (CR 511.3),
     // so once their damage is dealt it was forecast a second time: "LETHAL"
     // over a player who had just taken the hit and lived.
-    if attackers.is_empty() || state.combat_damage_dealt() {
+    if attackers.is_empty() || state.combat_damage_dealt() || state.step == TurnStep::EndCombat {
         return None;
     }
     let block_map = state.block_map_snapshot(); // (blocker, attacker)
@@ -332,179 +333,86 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     let computed = state.compute_battlefield();
     let cp = |id: CardId| computed.iter().find(|c| c.id == id);
     let kw = |c: &CP, k: &Keyword| c.keywords().contains(k);
-    // In the first-strike damage step that damage is done (unless a player is
-    // still dividing it): what is left is the regular damage step's, dealt by
-    // everyone but the plain first strikers (CR 510.4).
-    let struck = state.step == crate::TurnStep::FirstStrikeDamage && state.pending_decision.is_none();
-    let has_damage_left = |c: &CP| !struck || !kw(c, &Keyword::FirstStrike) || kw(c, &Keyword::DoubleStrike);
-
-    let lethal_from = |attacker: &CP, defender: &CP| -> bool {
-        let p = attacker.power;
-        p > 0
-            && !kw(defender, &Keyword::Indestructible)
-            // CR 702.16e — combat damage from a color the defender has
-            // protection from is prevented, so it never dies to that source.
-            && (!state.damage_prevented_by_protection(attacker.id, defender.id)
-                || state.damage_is_unpreventable_now_for(Some(attacker.id), true))
-            && (p >= defender.toughness || kw(attacker, &Keyword::Deathtouch))
-    };
-
-    for atk in attackers {
-        let Some(a) = cp(atk.attacker) else { continue };
-        let blockers: Vec<&CP> = block_map
-            .iter()
-            .filter(|(_, aid)| *aid == atk.attacker)
-            .filter_map(|(bid, _)| cp(*bid))
-            .collect();
-        let a_power = if has_damage_left(a) { a.power.max(0) } else { 0 };
-        let lifelink = kw(a, &Keyword::Lifelink);
-        // CR 702.4 — a double striker deals its combat damage twice (the
-        // first-strike step *and* the regular step), so unblocked face damage,
-        // trample overflow, and lifelink all count it twice.
-        let strikes = if kw(a, &Keyword::DoubleStrike) && !struck { 2 } else { 1 };
-        if blockers.is_empty() {
-            // CR 510.1c — a blocked attacker whose blockers all left combat
-            // stays blocked: no face damage without trample.
-            if state.blocked_attackers().contains(&atk.attacker) && !kw(a, &Keyword::Trample) {
+    let mut incoming = crate::fxhash::HashMap::<CardId, i32>::default();
+    let left = |c: &CP| c.toughness.saturating_sub(state.battlefield_find(c.id).map_or(0, |p| p.damage as i32));
+    // In the first-strike damage step that damage is done, unless a player is
+    // still dividing it (CR 510.4).
+    let after_first = state.step == TurnStep::FirstStrikeDamage && state.pending_decision.is_none();
+    // CR 510.1: assign the two steps separately, then apply each step's
+    // hits simultaneously. A first-strike casualty cannot hit back later.
+    for first in [true, false] {
+        if first && after_first { continue; }
+        let strikes = |c: &CP| {
+            (kw(c, &Keyword::DoubleStrike) || first == kw(c, &Keyword::FirstStrike))
+                && !state.assigns_no_combat_damage(c.id)
+                && !state.combat_damage_prevented_for_dealer(c.id)
+        };
+        let mut hits = Vec::new();
+        // Use the same lethal-in-order default for a gang block and a
+        // single creature blocking multiple attackers. Keep excess for
+        // trample, otherwise it all lands on the final recipient.
+        let mut assign = |source: &CP, targets: &[&CP], trample: bool| {
+            let mut remaining = crate::game::combat::combat_damage_value(source).max(0);
+            for (i, target) in targets.iter().enumerate() {
+                if remaining == 0 { break; }
+                let needed = if kw(source, &Keyword::Deathtouch) { 1 } else {
+                    left(target).saturating_sub(*incoming.get(&target.id).unwrap_or(&0)).max(0)
+                };
+                let amount = if !trample && i + 1 == targets.len() { remaining } else { remaining.min(needed) };
+                remaining -= amount;
+                if amount > 0 && (!state.damage_prevented_by_protection(source.id, target.id)
+                    || state.damage_is_unpreventable_now_for(Some(source.id), true))
+                {
+                    hits.push((source.id, target.id, amount));
+                }
+            }
+            remaining
+        };
+        for atk in attackers {
+            let Some(a) = cp(atk.attacker).filter(|a| !dying.contains(&a.id)) else { continue };
+            let blockers: Vec<_> = block_map.iter()
+                .filter(|(bid, aid)| *aid == a.id && !dying.contains(bid))
+                .filter_map(|(bid, _)| cp(*bid)).collect();
+            if first && !blockers.is_empty() && let AttackTarget::Player(p) = atk.target {
+                let afflict = afflict_amount(&a.def);
+                if afflict > 0 { *dmg.entry(p).or_default() += afflict; }
+            }
+            if !strikes(a) { continue; }
+            let trample = kw(a, &Keyword::Trample);
+            if !trample && blockers.is_empty() && (state.blocked_attackers().contains(&a.id)
+                || block_map.iter().any(|(_, aid)| *aid == a.id))
+            {
                 continue;
             }
-            // Unblocked: full damage to the defending player or planeswalker
-            // (×2 for double strike).
-            let face = a_power.saturating_mul(strikes);
+            let face = assign(a, &blockers, trample);
+            if face <= 0 { continue; }
             match atk.target {
-                AttackTarget::Player(p) => {
-                    *dmg.entry(p).or_insert(0) += face;
-                }
-                AttackTarget::Planeswalker(pw) => {
-                    *pw_dmg.entry(pw).or_insert(0) += face;
-                }
-                // Battle damage removes defense counters, not life — the board
-                // view shows the live counter total, so nothing to predict here.
+                AttackTarget::Player(p) => *dmg.entry(p).or_default() += face,
+                AttackTarget::Planeswalker(pw) => *pw_dmg.entry(pw).or_default() += face,
                 AttackTarget::Battle(_) => {}
             }
-            if lifelink && face > 0 {
-                *lifegain.entry(a.controller).or_insert(0) += face;
+            if kw(a, &Keyword::Lifelink) {
+                *lifegain.entry(a.controller).or_default() += face;
             }
-        } else {
-            // Blocked: attacker assigns lethal to blockers in id order;
-            // trample overflows to the defending player.
-            let has_fs = |c: &CP| kw(c, &Keyword::FirstStrike) || kw(c, &Keyword::DoubleStrike);
-            let attacker_fs = has_fs(a) && !struck;
-            // Which blockers does the attacker kill? (lethal spread, deathtouch
-            // first-blocker-eats-all). Computed first so first-strike removal
-            // can suppress those blockers' damage back.
-            let mut remaining = a_power;
-            let mut killed: Vec<CardId> = Vec::new();
-            for b in &blockers {
-                let needed = b.toughness.max(1);
-                if a_power > 0 && lethal_from(a, b) && (kw(a, &Keyword::Deathtouch) || remaining >= needed) {
-                    killed.push(b.id);
-                    remaining -= if kw(a, &Keyword::Deathtouch) { 1 } else { needed };
-                }
+        }
+        // block_map_snapshot is sorted by blocker then attacker.
+        for group in block_map.chunk_by(|a, b| a.0 == b.0) {
+            let Some(b) = cp(group[0].0) else { continue };
+            if dying.contains(&b.id) || !strikes(b) { continue; }
+            let targets: Vec<_> = group.iter().filter(|(_, aid)| !dying.contains(aid))
+                .filter_map(|(_, aid)| cp(*aid)).collect();
+            assign(b, &targets, false);
+        }
+        for (source, target, amount) in hits {
+            let (Some(a), Some(b)) = (cp(source), cp(target)) else { continue };
+            let total = incoming.entry(target).or_default();
+            *total = total.saturating_add(amount);
+            if kw(a, &Keyword::Lifelink) {
+                let gain = lifegain.entry(a.controller).or_default();
+                *gain = gain.saturating_add(amount);
             }
-            // CR 702.7 — a non-first-strike blocker the attacker kills in the
-            // first-strike step deals no damage back. Such blockers don't
-            // count toward the attacker's death.
-            let deals_back =
-                |b: &CP| !(attacker_fs && !has_fs(b) && killed.contains(&b.id));
-            // CR 510.1e — a creature blocking several attackers divides its
-            // power among them; the preview shows the default lethal-in-order
-            // split (the same one the engine falls back to).
-            let power_vs_this = |b: &CP| -> i32 {
-                if !has_damage_left(b) {
-                    return 0;
-                }
-                let blocked = state.attackers_blocked_by(b.id);
-                if blocked.len() <= 1 {
-                    return b.power.max(0);
-                }
-                let dt = kw(b, &Keyword::Deathtouch);
-                let mut remaining = b.power.max(0);
-                let mut share = 0;
-                for (i, &aid) in blocked.iter().enumerate() {
-                    let needed = if dt {
-                        1
-                    } else {
-                        cp(aid).map(|c| c.toughness.max(1)).unwrap_or(1)
-                    };
-                    let mut give = needed.min(remaining);
-                    if i + 1 == blocked.len() {
-                        give = remaining; // the excess lands on the last one
-                    }
-                    remaining -= give;
-                    if aid == atk.attacker {
-                        share = give;
-                    }
-                }
-                share
-            };
-            let total_blocker_power: i32 =
-                blockers.iter().filter(|b| deals_back(b)).map(|b| power_vs_this(b)).fold(0, i32::saturating_add);
-            let dt_blocker = blockers.iter().any(|b| {
-                power_vs_this(b) > 0 && kw(b, &Keyword::Deathtouch) && deals_back(b)
-            });
-            if (total_blocker_power > 0 || dt_blocker)
-                && !kw(a, &Keyword::Indestructible)
-                && (total_blocker_power >= a.toughness || dt_blocker)
-            {
-                dying.push(a.id);
-            }
-            for bid in &killed {
-                dying.push(*bid);
-            }
-            // Trample overflow (CR 510.1c): leftover after lethal to all
-            // blockers spills to the defending player.
-            if kw(a, &Keyword::Trample) {
-                let assign_to_block: i32 = blockers
-                    .iter()
-                    .map(|b| if kw(a, &Keyword::Deathtouch) { 1 } else { b.toughness.max(0) })
-                    .fold(0, i32::saturating_add);
-                let overflow = a_power.saturating_sub(assign_to_block).max(0);
-                // Double strike (CR 702.4): a second damage step. If the first
-                // strike killed every blocker, the whole power tramples through;
-                // otherwise the survivors soak the same lethal again.
-                let second_overflow = if strikes == 2 {
-                    if killed.len() == blockers.len() { a_power } else { overflow }
-                } else {
-                    0
-                };
-                let total_overflow = overflow + second_overflow;
-                if total_overflow > 0 {
-                    match atk.target {
-                        AttackTarget::Player(p) => {
-                            *dmg.entry(p).or_insert(0) += total_overflow;
-                        }
-                        AttackTarget::Planeswalker(pw) => {
-                            *pw_dmg.entry(pw).or_insert(0) += total_overflow;
-                        }
-                        AttackTarget::Battle(_) => {}
-                    }
-                }
-            }
-            // CR 702.130 — Afflict: a blocked attacker drains the defending
-            // player (life loss, surfaced as predicted player-life change).
-            if let AttackTarget::Player(p) = atk.target {
-                let afflict = state
-                    .battlefield_find(atk.attacker)
-                    .map(|c| afflict_amount(&c.definition))
-                    .unwrap_or(0);
-                if afflict > 0 {
-                    *dmg.entry(p).or_insert(0) += afflict;
-                }
-            }
-            if lifelink {
-                // A double striker deals (and so lifelinks for) its power twice.
-                let gain = lifegain.entry(a.controller).or_insert(0);
-                *gain = gain.saturating_add(a_power.saturating_mul(strikes));
-            }
-            // Blockers with lifelink gain their controller life for the
-            // damage they deal to the attacker (a first-struck-dead blocker
-            // deals none).
-            for b in &blockers {
-                if kw(b, &Keyword::Lifelink) && deals_back(b) {
-                    let gain = lifegain.entry(b.controller).or_insert(0);
-                    *gain = gain.saturating_add(b.power.max(0));
-                }
+            if !kw(b, &Keyword::Indestructible) && (*total >= left(b) || kw(a, &Keyword::Deathtouch)) {
+                dying.push(target);
             }
         }
     }
@@ -518,7 +426,10 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     let mut damage_to_planeswalkers: Vec<(CardId, i32)> =
         pw_dmg.into_iter().filter(|(_, d)| *d != 0).collect();
     damage_to_planeswalkers.sort();
+    let mut damage_to_creatures: Vec<_> = incoming.into_iter().filter(|(_, n)| *n > 0).collect();
+    damage_to_creatures.sort();
     Some(crate::net::CombatPreview {
+        damage_to_creatures,
         damage_to_players,
         lifegain_to_players,
         dying_creatures: dying,
@@ -532,17 +443,15 @@ fn exile_entry(
     viewer: Option<usize>,
     plotted: bool,
 ) -> ExileCardView {
-    // CR 406.3 — a face-down exiled card (hideaway, foretell) is hidden from
-    // everyone but whoever may look: the holder of a may-play grant on it
-    // (Gonti, Intet), else its controller.
-    let looker = card
-        .may_play_until
-        .as_ref()
-        .map(|p| p.player)
-        .filter(|&p| p < state.players.len())
-        .unwrap_or(card.controller);
+    // CR 406.3 — a face-down exiled card is hidden from everyone but whoever may
+    // look: the holder of a may-play grant on it (Gonti, Intet), else its owner,
+    // if they saw it go (hideaway, foretell; not Necropotence's top card).
+    let looker = match card.may_play_until.as_ref().map(|p| p.player).filter(|&p| p < state.players.len()) {
+        Some(holder) => Some(holder),
+        None => Some(card.controller).filter(|&p| card.known_to & crate::card::seat_bit(p) != 0),
+    };
     let hidden = card.face_down
-        && viewer != Some(looker)
+        && (looker.is_none() || viewer != looker)
         && !viewer.is_some_and(|v| state.face_down_revealed_to.contains(&(card.id, v)));
     ExileCardView {
         id: card.id,
@@ -555,6 +464,8 @@ fn exile_entry(
             .may_play_until
             .as_ref()
             .and(card.granted_alt_cast_cost_eot.as_ref())
+            // It names a hidden card's mana value.
+            .filter(|_| !hidden)
             .map(|c| c.cmc()),
         mana_value: if hidden { 0 } else { card.definition.cost.cmc() },
         // Valgavoth — the card is playable from exile for life equal to its
@@ -600,7 +511,7 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
     Some(crate::net::PlanarView {
         deck_size,
         roll_cost,
-        can_roll: state.active_player_idx == seat
+        can_roll: state.on_active_team(seat)
             && state.player_with_priority() == seat
             && state.stack.is_empty()
             && matches!(
@@ -669,6 +580,17 @@ fn commander_damage_taken(
     entries
 }
 
+/// CR 708.5 — `viewer_seat` controls a Lens of Clarity.
+fn sees_their_face_down(state: &GameState, viewer_seat: usize) -> bool {
+    state.battlefield.iter().any(|c| {
+        c.controller == viewer_seat
+            && state
+                .live_statics(c)
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::MayLookAtTheirFaceDownCreatures))
+    })
+}
+
 /// CR 401.5/401.6 — the top library card is public while a
 /// `TopOfLibraryRevealed` static is active (Courser of Kruphix), and
 /// owner-visible under a `PlayFromLibraryTop` permission (Mystic Forge) or a
@@ -678,12 +600,17 @@ fn known_library_top(
     player_seat: usize,
     viewer_seat: usize,
 ) -> Vec<crate::net::KnownCard> {
-    if library_top_known_to(state, player_seat, viewer_seat) {
-        state.players[player_seat].library.first().map(known_card).into_iter().collect()
-    } else {
-        Vec::new()
-    }
+    let library = &state.players[player_seat].library;
+    // CR 701.20e — what the viewer looked at, or put there, stays known until a
+    // shuffle (`CardInstance::known_to`): the run off the top they can name.
+    let bit = crate::card::seat_bit(viewer_seat);
+    let seen = library.iter().take(MOST_KNOWN_TOP).take_while(|c| c.known_to & bit != 0).count();
+    let shown = seen.max(usize::from(library_top_known_to(state, player_seat, viewer_seat)));
+    library.iter().take(shown).map(known_card).collect()
 }
+
+/// The most cards off the top of a library a view names.
+const MOST_KNOWN_TOP: usize = 10;
 
 /// [`known_library_top`]'s question alone: may `viewer_seat` see the top
 /// of `player_seat`'s library right now (a live static or a one-shot
@@ -821,7 +748,7 @@ fn project_player(
         };
         let opponent_act_lock = |pred: &dyn Fn(&StaticEffect) -> bool| {
             state.battlefield.iter().any(|c| {
-                c.controller == state.active_player_idx
+                state.on_active_team(c.controller)
                     && !state.same_team(player_seat, state.active_player_idx)
                     && c.definition.static_abilities.iter().any(|sa| pred(&sa.effect))
             })
@@ -834,7 +761,7 @@ fn project_player(
             nonartifact_reached: player.nonartifact_spells_cast_this_game_turn >= 1
                 && any_static(&|e| matches!(e, StaticEffect::OneNonartifactSpellPerTurn)),
             creature_pw_locked: !state.creature_pw_cast_locks.is_empty(),
-            off_turn_locked: player_seat != state.active_player_idx
+            off_turn_locked: !state.on_active_team(player_seat)
                 && (any_static(&|e| {
                     matches!(
                         e,
@@ -848,7 +775,7 @@ fn project_player(
                             | StaticEffect::OpponentsCantActDuringYourTurn
                     )
                 })),
-            off_turn_abilities_locked: player_seat != state.active_player_idx
+            off_turn_abilities_locked: !state.on_active_team(player_seat)
                 && (any_static(&|e| matches!(e, StaticEffect::PlayersActOnlyOnTheirOwnTurn))
                     || opponent_act_lock(&|e| {
                         matches!(e, StaticEffect::OpponentsCantActDuringYourTurn)
@@ -874,6 +801,7 @@ fn project_player(
         poison_loss_threshold: state.poison_loss_threshold(player_seat),
         energy: player.energy,
         experience: player.experience,
+        tickets: player.tickets,
         speed: player.speed,
         at_max_speed: player.speed >= 4,
         noncombat_damage_bonus: state.noncombat_damage_bonus_of_seat(player_seat),
@@ -897,7 +825,7 @@ fn project_player(
             .collect(),
         // CR 407.2 — the ante zone is open information.
         ante: player.ante.iter().map(|c| graveyard_entry(c, state, player_seat)).collect(),
-        may_spend_any_color: player.may_spend_any_color_this_turn,
+        may_spend_any_color: player.may_spend_any_color(),
         phased_out: state
             .phased_out
             .iter()
@@ -916,7 +844,6 @@ fn project_player(
             0
         },
         extra_loyalty_activations: player.extra_loyalty_activations,
-        first_spell_tax_charges: player.first_spell_tax_charges,
         life_gained_this_turn: player.life_gained_this_turn,
         cards_drawn_this_turn: player.cards_drawn_this_turn,
         draw_cap,
@@ -1353,8 +1280,8 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
                 && return_ok
                 && sac_ok
                 && tap_ok
-                && !(a.not_your_turn_only && st.active_player_idx == card.owner)
-                && !(a.your_turn_only && st.active_player_idx != card.owner)
+                && !(a.not_your_turn_only && st.on_active_team(card.owner))
+                && !(a.your_turn_only && !st.on_active_team(card.owner))
         }),
         back_face_name: card
             .definition
@@ -1534,6 +1461,9 @@ fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     }
     if a.opponent_gains_life > 0 {
         parts.push(format!("Opponent gains {} life", a.opponent_gains_life));
+    }
+    if a.each_other_player_gains_life > 0 {
+        parts.push(format!("Each other player gains {} life", a.each_other_player_gains_life));
     }
     parts.join(" + ")
 }
@@ -1725,6 +1655,19 @@ fn project_permanent(
         base_power: card.definition.base_power(),
         base_toughness: card.definition.base_toughness(),
         pt_shares: Vec::new(),
+        stickers: card
+            .stickers
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(card.borrowed_stickers.iter().copied())
+            .map(crate::sticker::sticker_label)
+            .collect(),
+        unstickered_name: card
+            .definition
+            .unstickered
+            .as_ref()
+            .filter(|(under, _)| under.name != card.definition.name)
+            .map(|(under, _)| under.name.to_string()),
         keywords: cp
             .map(|c| c.keywords().to_vec())
             .unwrap_or_else(|| card.definition.keywords.clone()),
@@ -1985,7 +1928,8 @@ fn project_permanent(
         // "look at target face-down creature" effect (Aven Soulgazer).
         face_down_name: (card.face_down
             && (card.controller == viewer_seat
-                || state.face_down_revealed_to.contains(&(card.id, viewer_seat))))
+                || state.face_down_revealed_to.contains(&(card.id, viewer_seat))
+                || sees_their_face_down(state, viewer_seat)))
         .then(|| card.face_up_def.as_ref().map(|d| d.name.to_string()))
         .flatten(),
         // SOS Prepare — surface the inset spell so the client can offer
@@ -2578,6 +2522,7 @@ fn predicate_short_label(p: &crate::card::Predicate) -> String {
         Predicate::ControlsOutlaw { .. } => "if you control an outlaw".into(),
         Predicate::SacrificedWasOutlaw => "if an outlaw was sacrificed".into(),
         Predicate::SacrificedWasArtifact => "if an artifact was sacrificed".into(),
+        Predicate::SacrificedWasModified => "if a modified creature was sacrificed".into(),
         Predicate::SacrificedWasVehicle => "if a Vehicle was sacrificed".into(),
         Predicate::SourceSaddled => "while saddled".into(),
         Predicate::OpponentControlsMoreLandsThanYou => "if behind on lands".into(),
@@ -2673,6 +2618,9 @@ fn ability_cost_label(ability: &crate::effect::ActivatedAbility) -> String {
             parts.push(format!("Sacrifice {n} {noun}s"));
         }
     }
+    for req in &ability.sac_other_each {
+        parts.push(format!("Sacrifice a {}", requirement_noun(req)));
+    }
     // Tap-another-creature activations (Convoke-style outlets, "Tap an
     // untapped creature you control" costs) — `tap_other_filter`.
     if let Some(req) = ability.tap_other_filter.as_ref() {
@@ -2740,6 +2688,9 @@ fn ability_cost_label(ability: &crate::effect::ActivatedAbility) -> String {
     // Collect-evidence-as-cost (Forensic Researcher) — CR 701.59.
     if let Some(n) = ability.collect_evidence_cost {
         parts.push(format!("Collect evidence {n}"));
+    }
+    if ability.forage_cost {
+        parts.push("Forage".into());
     }
     // The remaining cost riders. Without these the tooltip reads as though the
     // ability were free for its tap+mana alone.
@@ -2895,6 +2846,7 @@ fn counter_kind_label(kind: &crate::card::CounterType) -> &'static str {
         C::Time => "time",
         C::Fade => "fade",
         C::Fuse => "fuse",
+        C::Cube => "cube",
         C::Stun => "stun",
         C::Elixir => "elixir",
         C::Pain => "pain",
@@ -3127,7 +3079,9 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::RemoveCounter { .. } => "Remove counter",
         Effect::RemoveAnyCounter { .. } => "Remove a counter",
         Effect::RemoveCountersUpTo { .. } | Effect::RemoveAnyNumberOfCounters { .. } => "Remove counters",
-        Effect::ExileReturnNextEndStep { .. } | Effect::ExileReturnToOwnerNextEndStep { .. } => {
+        Effect::ExileReturnNextEndStep { .. }
+        | Effect::ExileReturnToOwnerNextEndStep { .. }
+        | Effect::ExileReturnAtOwnersNextEndStep { .. } => {
             "Flicker until end of turn"
         }
         Effect::CreateToken { .. } => "Create token",
@@ -3163,14 +3117,12 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::GrantKeywords { .. } => "Grant keywords",
         Effect::AddPoison { .. } => "Add poison",
         Effect::RevealUntilFind { .. } => "Reveal until find",
-        Effect::AddFirstSpellTax { .. } => "Cost tax",
         Effect::Drain { .. } | Effect::DrainLifeLost { .. } => "Drain",
         Effect::SetNoMaxHandSize { .. } => "No max hand size",
         Effect::FlipCoin { .. } => "Flip coin",
         Effect::Proliferate => "Proliferate",
         Effect::LookAtTop { .. } => "Look at top",
         Effect::LookTopMayRevealMatchToHandElseBottom { .. } => "Look at top (draw or bottom)",
-        Effect::CommandTheDreadhorde => "Reanimate from graveyards",
         Effect::RearrangeTop { .. } => "Rearrange top",
         Effect::LookTopArrangeTopOrBottom { .. } => "Arrange top or bottom",
         Effect::ShuffleGraveyardIntoLibrary { .. } => "Shuffle into library",
@@ -3214,7 +3166,8 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::SkipTurns { .. } => "Skip turns",
         Effect::SetLifeTotal { .. } => "Set life total",
         Effect::ExchangeLifeTotals { .. } => "Exchange life totals",
-        Effect::PreventNextDamage { .. } => "Prevent damage",
+        Effect::RedistributeLifeTotals => "Redistribute life totals",
+        Effect::PreventNextDamage { .. } | Effect::PreventNextCombatDamage { .. } => "Prevent damage",
         Effect::RevealHandDiscardAllMatching { .. } => "Reveal hand, discard matching",
         Effect::PreventNextDamageAndGainLife { .. } => "Prevent damage, gain life",
         Effect::PreventAllDamageThisTurn { redirect_to: Some(_), .. } => "Redirect all damage",
@@ -3315,6 +3268,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::RedirectAllDamageBetweenThisTurn { .. }
         | Effect::PreventAllCombatDamageByMatchingThisTurn { .. }
         | Effect::PreventAllDamageByMatchingThisTurn { .. }
+        | Effect::PreventAllDamageByCreaturesThisTurn { .. }
         | Effect::PreventCombatDamageToMatchingThisTurn { .. } => "Prevent all damage",
         Effect::AdvanceClassLevel => "Level up",
         Effect::PutFromHandOntoBattlefield { .. } => "Put a card onto the battlefield",
@@ -3417,6 +3371,25 @@ fn is_auto_handled_mana_ability(effect: &Effect) -> bool {
     }
 }
 
+/// Only label direct, fixed effects. Modal, conditional and divided
+/// effects need more information than the first target alone conveys.
+fn target_label(effect: &Effect) -> Option<String> {
+    use crate::effect::{Selector, Value::Const};
+    let primary = |s: &Selector| matches!(s, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. });
+    Some(match effect {
+        Effect::DealDamage { to, amount: Const(n) } if primary(to) => format!("{n} damage"),
+        Effect::PumpPT { what, power: Const(p), toughness: Const(t), .. } if primary(what) => format!("{p:+}/{t:+}"),
+        Effect::Destroy { what } if primary(what) => "Destroy".into(),
+        Effect::Exile { what } if primary(what) => "Exile".into(),
+        Effect::Tap { what } if primary(what) => "Tap".into(),
+        Effect::Untap { what, .. } if primary(what) => "Untap".into(),
+        Effect::CounterSpell { what } | Effect::CounterSpellOrAbility { what } if primary(what) => "Counter".into(),
+        Effect::AddCounter { what, amount: Const(n), .. } if primary(what) =>
+            format!("{n} counter{}", if *n == 1 { "" } else { "s" }),
+        _ => return None,
+    })
+}
+
 fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> StackItemView {
     match item {
         StackItem::Spell { card, caster, target, additional_targets, .. } => {
@@ -3441,6 +3414,7 @@ fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> Sta
                 name,
                 target: target.clone(),
                 additional_targets: additional_targets.clone(),
+                target_label: target.as_ref().and_then(|_| target_label(&card.definition.effect)),
                 kind: StackItemKind::Spell,
             })
         }
@@ -3459,6 +3433,7 @@ fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> Sta
                 source: *source,
                 controller: *controller,
                 name,
+                target_label: target.as_ref().and_then(|_| target_label(effect)),
                 target,
                 additional_targets,
                 kind: StackItemKind::Trigger,
@@ -4459,7 +4434,11 @@ mod tests {
         let idx = state.battlefield.iter().position(|c| c.id == id).unwrap();
         let mut card = state.battlefield.remove(idx);
         card.face_down = true;
-        state.exile.push(card);
+        // CR 406.3 — exiled off the top unseen (Necropotence), nobody may look.
+        card.known_to = 0;
+        state.exile.push(card.clone());
+        assert_eq!(project(&state, 0).exile[0].name, "Face-down card", "nor its owner");
+        state.exile[0].known_to |= crate::card::seat_bit(0);
 
         let owner_view = project(&state, 0);
         assert_eq!(owner_view.exile[0].name, "Grizzly Bears", "controller sees the card");
@@ -4711,7 +4690,7 @@ mod tests {
             event_amount: 0,
             trigger_player: None,
             additional_targets: vec![],
-            ts_in_gy: false,
+            gone: 0,
         };
         for (resume, want) in [
             (ResumeContext::Mulligan { player: 0, mulligans_taken: 1, next_player: None }, true),
@@ -4983,10 +4962,6 @@ mod tests {
     #[test]
     fn effect_labels_cover_new_war_effects() {
         use crate::effect::Effect;
-        assert_eq!(
-            ability_effect_label(&Effect::CommandTheDreadhorde),
-            "Reanimate from graveyards",
-        );
         assert_eq!(
             ability_effect_label(&Effect::LookTopMayRevealMatchToHandElseBottom {
                 filter: crate::card::SelectionRequirement::Creature,
@@ -5555,7 +5530,7 @@ mod tests {
         let view = project(&state, 0);
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
         assert_eq!(perm.mana_cost_display, "{1}{G}");
-        assert!(perm.creature_types.contains(&"Bear".to_string()));
+        assert!(perm.creature_types.iter().any(|t| t == "Bear"));
     }
 
     #[test]

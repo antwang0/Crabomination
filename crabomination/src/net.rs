@@ -1007,10 +1007,14 @@ pub struct ClientView {
     /// Surfaced so the board can warn that everything you play lands tapped.
     #[serde(default)]
     pub permanents_enter_tapped_this_turn: bool,
-    /// CR 805 — the shared team turns option is on (Two-Headed Giant), so the
+    /// CR 805 — the shared team turns option is on (Archenemy), so the
     /// active player's teammates act and draw on this turn too.
     #[serde(default)]
     pub shared_team_turns: bool,
+    /// Turns pass the other way round the table (Aeon Engine), so a
+    /// turn-order display runs in descending seats.
+    #[serde(default)]
+    pub turn_order_reversed: bool,
     /// Master Warcraft — the seat that declares attackers *and* blockers this
     /// turn instead of the active/defending player. `None` in normal combat.
     #[serde(default)]
@@ -1062,9 +1066,6 @@ pub struct ClientView {
     /// why an attack or a target is being refused.
     #[serde(default)]
     pub truce_active: bool,
-    /// Aeon Engine: the turn passes the other way round the table.
-    #[serde(default)]
-    pub turn_order_reversed: bool,
     /// Projected combat outcome for the current attacker/blocker assignment
     /// (Tier-7 #3 "combat math preview"). `None` outside of combat or when no
     /// attackers are declared.
@@ -1392,10 +1393,18 @@ impl ClientView {
             .or_else(|| self.exile.iter().find(|c| c.id == id).map(|c| c.name.clone()))
     }
 
-    /// Does `seat` submit this turn's attack declaration? The active player,
+    /// Whether it is `seat`'s turn. A team that takes its turns together has
+    /// more than one active player (CR 805.4), and [`active_player`] names one.
+    ///
+    /// [`active_player`]: Self::active_player
+    pub fn has_turn(&self, seat: usize) -> bool {
+        seat == self.active_player || self.shared_team_turns && self.same_team(seat, self.active_player)
+    }
+
+    /// Does `seat` submit this turn's attack declaration? An active player,
     /// unless a `combat_chooser` (Master Warcraft) took the job.
     pub fn declares_attacks(&self, seat: usize) -> bool {
-        self.combat_chooser.unwrap_or(self.active_player) == seat
+        self.combat_chooser.map_or_else(|| self.has_turn(seat), |chooser| chooser == seat)
     }
 
     /// Does `seat` submit this turn's block declaration? Any defending player,
@@ -1410,7 +1419,7 @@ impl ClientView {
             return chooser == seat;
         }
         let mut attacks = self.battlefield.iter().filter(|c| c.attacking).peekable();
-        self.active_player != seat
+        !self.has_turn(seat)
             && (attacks.peek().is_none()
                 // An attacker whose defender isn't on the wire (an older
                 // server) could be coming at anyone.
@@ -1432,14 +1441,14 @@ impl ClientView {
     /// Attackers always come from the **active player**, which with a
     /// `combat_chooser` (Master Warcraft) isn't the declarer's own board.
     pub fn may_declare_attacker(&self, seat: usize, controller: usize) -> bool {
-        self.declares_attacks(seat) && controller == self.active_player
+        self.declares_attacks(seat) && self.has_turn(controller)
     }
 
     /// May `seat` put `controller`'s creature into this turn's block declaration?
     /// Its own side's creatures; with a chooser, any defending player's.
     pub fn may_declare_blocker(&self, seat: usize, controller: usize) -> bool {
         self.declares_blocks(seat)
-            && controller != self.active_player
+            && !self.has_turn(controller)
             && (self.block_chooser.or(self.combat_chooser).is_some() || self.same_team(seat, controller))
     }
 
@@ -1454,12 +1463,9 @@ impl ClientView {
 /// declared attackers and blocks *before* damage is actually dealt.
 /// Drives the client's "life swing / who dies" combat math display.
 ///
-/// The projection is a single regular-damage step (first/double strike
-/// is treated as a single hit) and assumes blockers deal their full
-/// power back to their attacker. It mirrors `resolve_combat`'s outcome
-/// for the common cases (unblocked swings, 1-for-1 trades, trample
-/// overflow, deathtouch, lifelink) without mutating state or firing
-/// triggers.
+/// Estimates first-strike and regular damage using default assignments.
+/// Player choices, replacement effects and triggers between damage steps
+/// can change this forecast. Projection never performs a game action.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CombatPreview {
     /// `(seat, damage)` — combat damage each player would take (unblocked
@@ -1471,6 +1477,9 @@ pub struct CombatPreview {
     /// CardIds of creatures (attackers and blockers) projected to die from
     /// this combat's damage.
     pub dying_creatures: Vec<CardId>,
+    /// Estimated incoming combat damage, excluding damage already marked.
+    #[serde(default)]
+    pub damage_to_creatures: Vec<(CardId, i32)>,
     /// `(planeswalker, damage)` — combat damage each attacked planeswalker
     /// would take (unblocked attackers + trample overflow). Loyalty loss.
     #[serde(default)]
@@ -1536,6 +1545,9 @@ pub struct PlayerView {
     /// an experience chip (Mizzix/Ezuri decks).
     #[serde(default)]
     pub experience: u32,
+    /// CR 107.17 — ticket counters ({TK}), which pay for stickers.
+    #[serde(default)]
+    pub tickets: u32,
     /// CR 702.179 — this player's speed (0–4). Surfaced so the client HUD can
     /// show a speed chip for "Start your engines!" decks.
     #[serde(default)]
@@ -1599,12 +1611,6 @@ pub struct PlayerView {
     /// limit this turn (The Chain Veil).
     #[serde(default)]
     pub extra_loyalty_activations: u32,
-    /// Pending Chancellor-of-the-Annex-style tax charges. Each charge taxes
-    /// the player's next spell {1} more (consumed on the next successful
-    /// cast). Surfaced to the client so the cast UI can preview the bumped
-    /// cost before the player commits.
-    #[serde(default)]
-    pub first_spell_tax_charges: u32,
     /// Life this player has gained on the current turn (sum of every
     /// `Effect::GainLife`, `Effect::Drain` recipient side, and combat-
     /// lifelink resolution). Reset on the controller's untap. Surfaced
@@ -2456,6 +2462,14 @@ pub struct PermanentView {
     /// card inspector's breakdown. Empty when only counters (or nothing) do.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pt_shares: Vec<crate::game::PtShare>,
+    /// CR 123 — what the stickers on it (and the ability stickers it borrows)
+    /// say, in the order they went on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stickers: Vec<String>,
+    /// The name under its name stickers, when `name` has one: what to look its
+    /// art up by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unstickered_name: Option<String>,
     /// Effective keywords (after layer effects).
     pub keywords: Vec<Keyword>,
     pub counters: Vec<(CounterType, u32)>,
@@ -3003,6 +3017,9 @@ pub enum StackItemKind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KnownStackItem {
+    /// Printed effect on target zero, before prevention or replacement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_label: Option<String>,
     pub source: CardId,
     pub controller: usize,
     pub name: String,
@@ -3514,6 +3531,8 @@ pub enum GameEventWire {
     SpellCausedLifeGain { player: usize, spell: CardId, amount: u32 },
     /// Wire mirror of `GameEvent::EchoPaid`.
     EchoPaid { card_id: CardId, controller: usize },
+    /// Wire mirror of `GameEvent::CumulativeUpkeepPaid`.
+    CumulativeUpkeepPaid { card_id: CardId, controller: usize },
     /// Wire mirror of `GameEvent::StickerPlaced`.
     StickerPlaced { card_id: CardId, player: usize },
     /// Wire mirror of `GameEvent::CardsPutIntoLibrary`.
@@ -3713,6 +3732,8 @@ pub enum GameEventWire {
     /// Wire mirror of `GameEvent::DidAtRandom` (engine-internal, filtered out
     /// like `LifeLostToOwnEffect`).
     DidAtRandom { player: usize },
+    /// Wire mirror of `GameEvent::Clashed` (engine-internal, filtered out).
+    Clashed { player: usize, won: bool },
     /// Wire mirror of `GameEvent::FacedDilemma` (engine-internal, filtered out).
     FacedDilemma { player: usize },
     /// Wire mirror of `GameEvent::ExcessCombatDamage` (CR 120.10).
@@ -3724,7 +3745,7 @@ pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
     let mut wire: Vec<GameEventWire> = events
         .iter()
         .filter(|e| {
-            !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::FacedDilemma { .. })
+            !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::Clashed { .. } | GameEvent::FacedDilemma { .. })
                 // The crew / saddle payment: the client hears the resolution.
                 && !matches!(e, GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. })
         })
@@ -3779,7 +3800,7 @@ impl From<&GameEvent> for GameEventWire {
                 player: *player,
                 card_id: *card_id,
             },
-            GameEvent::OpponentCausedYouToDiscard { player, card_id } => {
+            GameEvent::OpponentCausedYouToDiscard { player, card_id, .. } => {
                 GameEventWire::OpponentCausedYouToDiscard {
                     player: *player,
                     card_id: *card_id,
@@ -3851,7 +3872,10 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::EchoPaid { card_id, controller } => {
                 GameEventWire::EchoPaid { card_id: *card_id, controller: *controller }
             }
-            GameEvent::StickerPlaced { card_id, player } => {
+            GameEvent::CumulativeUpkeepPaid { card_id, controller } => {
+                GameEventWire::CumulativeUpkeepPaid { card_id: *card_id, controller: *controller }
+            }
+            GameEvent::StickerPlaced { card_id, player, .. } => {
                 GameEventWire::StickerPlaced { card_id: *card_id, player: *player }
             }
             GameEvent::CardsPutIntoLibrary { player, count } => {
@@ -4221,6 +4245,7 @@ impl From<&GameEvent> for GameEventWire {
             }
             GameEvent::GameOver { winner } => GameEventWire::GameOver { winner: *winner },
             GameEvent::DeathStepEnded => GameEventWire::DeathStepEnded,
+            GameEvent::Clashed { player, won } => GameEventWire::Clashed { player: *player, won: *won },
             GameEvent::DidAtRandom { player } => GameEventWire::DidAtRandom { player: *player },
             GameEvent::FacedDilemma { player } => GameEventWire::FacedDilemma { player: *player },
             GameEvent::LifeLostToOwnEffect { player, amount } => {
@@ -4260,7 +4285,7 @@ impl GameEventWire {
             E::AttractionOpened { card_id, player } => format!("{} opened {}", pn(*player), name(*card_id)),
             E::PrizeClaimed { card_id, player } => format!("{} claimed the prize of {}", pn(*player), name(*card_id)),
             // Engine-internal; the server never sends it.
-            E::DeathStepEnded | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::FacedDilemma { .. } => String::new(),
+            E::DeathStepEnded | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::Clashed { .. } | E::FacedDilemma { .. } => String::new(),
             E::TurnStarted { player, turn } => format!("Turn {turn} — {}", pn(*player)),
             E::CardDrawn { player, card_id } => format!("{} drew {}", pn(*player), name(*card_id)),
             E::CardDiscarded { player, card_id } => {
@@ -4307,6 +4332,7 @@ impl GameEventWire {
                 format!("{} exiled from {}'s hand or by them", cards(*count), pn(*player))
             }
             E::EchoPaid { controller, .. } => format!("{} paid echo", pn(*controller)),
+            E::CumulativeUpkeepPaid { controller, .. } => format!("{} paid cumulative upkeep", pn(*controller)),
             E::StickerPlaced { player, .. } => format!("{} placed a sticker", pn(*player)),
             E::CardsPutIntoLibrary { count, .. } => format!("{} put into a library", cards(*count)),
             E::TappedForTeamwork { controller, .. } => format!("{} tapped a creature for teamwork", pn(*controller)),

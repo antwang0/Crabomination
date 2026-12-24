@@ -557,9 +557,9 @@ fn arzakon_makes_a_lotus_and_resets_hands() {
     g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: a, ability_index: 2, target: None, x_value: None })
         .expect("−7");
     drain_stack(&mut g);
-    for p in 0..2 {
-        assert_eq!(g.players[p].hand.len(), 7, "seat {p}");
-        assert!(g.players[p].graveyard.is_empty(), "seat {p}");
+    for (p, player) in g.players.iter().enumerate().take(2) {
+        assert_eq!(player.hand.len(), 7, "seat {p}");
+        assert!(player.graveyard.is_empty(), "seat {p}");
     }
 }
 

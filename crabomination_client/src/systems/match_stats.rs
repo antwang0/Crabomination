@@ -57,6 +57,7 @@ impl MatchStats {
         ] {
             let n = get(map);
             if n > 0 {
+                let noun = if n == 1 && noun == "gifts given" { "gift given" } else { noun };
                 line.push_str(&format!(" · {n} {noun}"));
             }
         }

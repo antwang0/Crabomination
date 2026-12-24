@@ -222,6 +222,7 @@ to a material-count evaluation and says so.
   each round of experiments found.
 - [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md): how self-play data, the
   encoder, the nets and the training loop fit together.
+- [FRA search and evaluation](docs/FRA_SEARCH.md) covers the recommended pilot, instant rankings, and reproduction steps.
 - [`ML_NOTES.md`](ML_NOTES.md): the full experiment log, including dead ends.
 - [`FEATURE_ROADMAP.md`](FEATURE_ROADMAP.md) and [`docs/SHIPPED.md`](docs/SHIPPED.md):
   planned and finished capabilities.

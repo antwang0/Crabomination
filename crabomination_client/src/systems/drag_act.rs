@@ -48,7 +48,7 @@ pub fn drag_mode(cv: &ClientView, targeting: &TargetingState, blocking: &Blockin
     if cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(viewer) && cv.priority == viewer && !blocking.declared {
         return Some(DragMode::Block);
     }
-    if cv.step == TurnStep::DeclareAttackers && cv.declares_attacks(viewer) && cv.priority == viewer {
+    if crate::systems::game_ui::table_awareness::planning_attack(cv) {
         return Some(DragMode::Attack);
     }
     targeting.active.then_some(DragMode::Aim)
@@ -65,7 +65,7 @@ pub fn release_clicks(mode: DragMode, cv: &ClientView, over: CardId) -> bool {
     };
     match mode {
         DragMode::Aim => true,
-        DragMode::Attack => card.controller != cv.active_player,
+        DragMode::Attack => !cv.has_turn(card.controller),
         DragMode::Block => card.attacking,
     }
 }

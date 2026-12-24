@@ -149,7 +149,7 @@ pub fn myojin_of_blooming_dawn() -> CardDefinition {
 pub fn eivor_wolf_kissed() -> CardDefinition {
     let among = |filter: R| {
         choose_some_then(
-            Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: filter.and(R::InGraveyard) },
+            Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: filter.and(R::InGraveyard) },
             PlayerRef::You,
             Value::ONE,
             true,
@@ -287,7 +287,7 @@ pub fn bespoke_bo() -> CardDefinition {
         }),
         triggered_abilities: vec![etb(up_to_one(Effect::Move {
             what: target_filtered(R::Permanent.and(R::Nonland).and(R::OtherThanSource)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         }))],
         ..Default::default()
     }
@@ -562,7 +562,7 @@ pub fn fatal_frenzy() -> CardDefinition {
         Effect::Seq(vec![
             Effect::PumpPT {
                 what: target_filtered(yours(R::Creature)),
-                power: Value::PowerOf(Box::new(Selector::Target(0))),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -668,7 +668,7 @@ pub fn anchor_to_reality() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::SacrificedManaValue,
-                        Value::Sum(vec![Value::ManaValueOf(Box::new(Selector::LastMoved)), Value::ONE]),
+                        Value::Sum(vec![Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)), Value::ONE]),
                     ),
                     then: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }),
                     else_: Box::new(Effect::Noop),

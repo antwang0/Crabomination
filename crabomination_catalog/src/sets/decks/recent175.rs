@@ -167,7 +167,7 @@ pub fn quag_feast() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(Box::new(target.clone())),
+                    Value::ManaValueOf(std::sync::Arc::new(target.clone())),
                     Value::GraveyardSizeOf(PlayerRef::You),
                 ),
                 then: Box::new(Effect::Destroy {
@@ -351,7 +351,7 @@ pub fn coalstoke_gearhulk() -> CardDefinition {
                 // CR 400.7 — one that left the battlefield is a new object: it stays.
                 body: Box::new(Effect::Exile {
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::Target(0)),
+                        inner: std::sync::Arc::new(Selector::Target(0)),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
                 }),
@@ -463,27 +463,19 @@ pub fn oildeep_gearhulk() -> CardDefinition {
         ],
         // "You may choose a card from it. If you do, that player discards that
         // card, then draws a card" — an empty hand or a decline draws nothing.
-        triggered_abilities: vec![etb(Effect::If {
-            cond: crate::card::Predicate::ValueAtLeast(
-                Value::HandSizeOf(crate::effect::PlayerRef::Target(0)),
-                Value::ONE,
-            ),
-            then: Box::new(Effect::MayDo {
-                description: "Choose a card for that player to discard, then they draw?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::DiscardChosen {
-                        from: target_filtered(crate::card::SelectionRequirement::Player),
-                        count: Value::ONE,
-                        filter: R::Any,
-                    },
-                    Effect::Draw {
-                        who: target_filtered(crate::card::SelectionRequirement::Player),
-                        amount: Value::ONE,
-                    },
-                ])),
-            }),
-            else_: Box::new(Effect::Noop),
-        })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::MayPickFromHand {
+                body: Box::new(Effect::DiscardChosen {
+                    from: target_filtered(crate::card::SelectionRequirement::Player),
+                    count: Value::ONE,
+                    filter: R::Any,
+                }),
+            },
+            Effect::Draw {
+                who: Selector::Player(crate::effect::PlayerRef::Target(0)),
+                amount: Value::CardsDiscardedThisEffect,
+            },
+        ]))],
         ..Default::default()
     }
 }
@@ -661,12 +653,12 @@ pub fn flood_the_engine() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![StaticAbility {
             description: "Enchanted permanent doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()

@@ -79,7 +79,7 @@ pub fn bob_reluctant_hydra_agent() -> CardDefinition {
                 Effect::ClearLastMoved,
                 Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
                 Effect::If {
                     cond: Predicate::SelectorExists(Selector::LastMoved),
@@ -233,7 +233,7 @@ pub fn whiplash_vengeful_engineer() -> CardDefinition {
                 from: each_opponent(),
                 to: Selector::You,
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+                    sel: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
                     filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 },
             },
@@ -264,7 +264,7 @@ pub fn winter_soldier_icy_assassin() -> CardDefinition {
             description: "Winter Soldier gets +2/+0 for each Equipment attached to him.",
             effect: StaticEffect::PumpSelfByValue {
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+                    sel: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
                     filter: equipment.clone(),
                 },
                 per_power: 2,
@@ -589,7 +589,7 @@ pub fn armor_wars() -> CardDefinition {
                 3,
                 Effect::DealDamage {
                     to: target_filtered(R::OpponentPlayer),
-                    amount: Value::HighestManaValueAmong(Box::new(your_artifacts())),
+                    amount: Value::HighestManaValueAmong(std::sync::Arc::new(your_artifacts())),
                 },
             ),
         ],

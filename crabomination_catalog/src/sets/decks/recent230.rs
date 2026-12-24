@@ -65,7 +65,7 @@ pub fn resilient_roadrunner() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             effect: Effect::GrantKeyword {
                 what: Selector::This,
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Haste))),
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Haste))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -74,9 +74,8 @@ pub fn resilient_roadrunner() -> CardDefinition {
     }
 }
 
-/// Giant Beaver — {3}{G} 4/4 Beaver Mount. Vigilance. Whenever this attacks
-/// while saddled, put a +1/+1 counter on target creature that saddled it this
-/// turn (approximated as a creature you control). Saddle 3.
+/// Giant Beaver — {3}{G} 4/4 Beaver Mount. Vigilance. Whenever this attacks while saddled, put a
+/// +1/+1 counter on target creature that saddled it this turn. Saddle 3.
 pub fn giant_beaver() -> CardDefinition {
     CardDefinition {
         name: "Giant Beaver",
@@ -92,7 +91,7 @@ pub fn giant_beaver() -> CardDefinition {
         triggered_abilities: vec![attacks_while_saddled(Effect::AddCounter {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::Creature.and(R::ControlledByYou),
+                filter: R::Creature.and(R::SaddledSourceThisTurn),
             },
             kind: CounterType::PlusOnePlusOne,
             amount: Value::ONE,

@@ -70,7 +70,7 @@ pub fn army_of_the_damned() -> CardDefinition {
 /// (rounded down).
 pub fn endless_ranks_of_the_dead() -> CardDefinition {
     let your_zombies = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
         filter: R::HasCreatureType(CreatureType::Zombie),
     };
     CardDefinition {
@@ -79,7 +79,7 @@ pub fn endless_ranks_of_the_dead() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: zombies(Value::HalfDown(Box::new(your_zombies)), false),
+            effect: zombies(Value::HalfDown(std::sync::Arc::new(your_zombies)), false),
         }],
         ..Default::default()
     }
@@ -130,7 +130,7 @@ pub fn josu_vess_lich_knight() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Menace, Keyword::Kicker(cost(&[generic(5), b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::CreateToken {
                 who: PlayerRef::You,
@@ -138,7 +138,7 @@ pub fn josu_vess_lich_knight() -> CardDefinition {
                 definition: knight,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..zombie_creature("Josu Vess, Lich Knight", cost(&[generic(2), b(), b()]), 4, 5)
     }
 }

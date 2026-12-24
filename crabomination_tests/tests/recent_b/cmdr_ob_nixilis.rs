@@ -135,8 +135,8 @@ fn cr_119_3_drain_life_lost_gains_the_total_lost() {
     g.resolve_effect(&Effect::DrainLifeLost { from: each_opp(), to: Selector::You, amount: Value::Const(2) }, &ctx)
         .expect("drain");
     assert_eq!(g.players[0].life, 26, "three opponents lost 2 each");
-    for seat in 1..4 {
-        assert_eq!(g.players[seat].life, 18);
+    for player in g.players.iter().take(4).skip(1) {
+        assert_eq!(player.life, 18);
     }
     g.players[3].life = 1;
     g.resolve_effect(&Effect::DrainLifeLost { from: each_opp(), to: Selector::You, amount: Value::Const(2) }, &ctx)
@@ -229,8 +229,8 @@ fn ob_nixilis_of_the_black_oath_drains_the_table_and_makes_demons() {
     let life = g.players[0].life;
     loyalty(&mut g, ob, 0, None);
     assert_eq!(g.players[0].life, life + 3, "gains what the three opponents lost");
-    for seat in 1..4 {
-        assert_eq!(g.players[seat].life, 19);
+    for player in g.players.iter().take(4).skip(1) {
+        assert_eq!(player.life, 19);
     }
     loyalty(&mut g, ob, 1, None);
     let demons = named(&g, 0, "Demon");
@@ -416,8 +416,8 @@ fn pestilence_demon_pings_everything() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(elf).is_none());
     assert_eq!(g.battlefield_find(demon).unwrap().damage, 1);
-    for seat in 0..3 {
-        assert_eq!(g.players[seat].life, 19);
+    for player in g.players.iter().take(3) {
+        assert_eq!(player.life, 19);
     }
 }
 

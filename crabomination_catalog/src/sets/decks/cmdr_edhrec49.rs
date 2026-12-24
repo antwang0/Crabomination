@@ -78,7 +78,7 @@ pub fn ghitu_firebreathing() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[r()]),
                 effect: Effect::PumpPT {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     power: Value::ONE,
                     toughness: Value::ZERO,
                     duration: Duration::EndOfTurn,

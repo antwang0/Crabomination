@@ -148,12 +148,12 @@ pub fn gwafa_hazid_profiteer() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::AddCounter {
-                    what: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                    what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                     kind: CounterType::Bribery,
                     amount: Value::Const(1),
                 },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(1),
                 },
             ]),
@@ -194,7 +194,7 @@ pub fn homeward_path() -> CardDefinition {
                     body: Box::new(Effect::GainControl {
                         what: Selector::OwnedBy {
                             who: PlayerRef::You,
-                            filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+                            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
                         },
                         to: None,
                         duration: Duration::Permanent,
@@ -278,7 +278,7 @@ pub fn keening_stone() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Mill {
                 who: target_filtered(R::Player),
-                amount: Value::CountOf(Box::new(Selector::CardsInZone {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::Target(0),
                     zone: Zone::Graveyard,
                     filter: R::Any,
@@ -462,7 +462,7 @@ pub fn sidar_kondo_of_jamuraa() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     R::Creature
                         .and(R::ControlledByOpponent)
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach))))),
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach))))),
                 ),
                 keyword: Keyword::CantBlockPowerAtMost(2),
             },

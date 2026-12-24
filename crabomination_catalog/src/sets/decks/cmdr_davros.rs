@@ -93,7 +93,7 @@ fn trigger_is(filter: R) -> Predicate {
 /// The card's controller, from inside a villainous-choice option (whose
 /// "you" is the chooser, CR 701.55).
 fn me() -> PlayerRef {
-    PlayerRef::ControllerOf(Box::new(Selector::This))
+    PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))
 }
 
 /// Run `body` as the card's controller, from inside a villainous choice.
@@ -144,7 +144,7 @@ fn cyberman(what: Selector, tapped: bool) -> Effect {
 fn shuffle_into_owners_library(what: Selector) -> Effect {
     Effect::Move {
         what,
-        to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Shuffled },
+        to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos: LibraryPosition::Shuffled },
     }
 }
 
@@ -223,7 +223,7 @@ pub fn blink() -> CardDefinition {
     let shuffle = || {
         Effect::Seq(vec![
             shuffle_into_owners_library(target_filtered(R::Creature)),
-            crate::effect::shortcut::investigate_by(PlayerRef::OwnerOf(Box::new(Selector::Target(0))), Value::ONE),
+            crate::effect::shortcut::investigate_by(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), Value::ONE),
         ])
     };
     let angel_token = || Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(angel.clone()) };
@@ -301,7 +301,7 @@ pub fn cybermat() -> CardDefinition {
             event: EventSpec::new(EventKind::AttacksAndIsntBlocked, EventScope::SelfSource),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::CountOf(Box::new(Selector::EachPermanent(artifact_creatures().and(R::IsAttacking)))),
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(artifact_creatures().and(R::IsAttacking)))),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
@@ -316,7 +316,7 @@ pub fn cybermen_squadron() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Nonlegendary artifact creatures you control have myriad.",
             effect: StaticEffect::GrantTriggeredAbility {
-                filter: yours(artifact_creatures()).and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary)))),
+                filter: yours(artifact_creatures()).and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary)))),
                 ability: Box::new(myriad()),
             },
         }],
@@ -349,7 +349,7 @@ pub fn dalek_drone() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Creature.and(R::ControlledByOpponent)) },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
         ]))],
@@ -431,7 +431,7 @@ pub fn death_in_heaven() -> CardDefinition {
         vec![
             (1, harvest()),
             (2, harvest()),
-            (3, cyberman(Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature }, false)),
+            (3, cyberman(Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::CardExiledWithSource), filter: R::Creature }, false)),
         ],
     )
 }
@@ -444,7 +444,7 @@ pub fn delete() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::Artifact)))),
+                to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact)))),
                 amount: Value::XFromCost,
             },
             Effect::DealDamage { to: Selector::Player(PlayerRef::EachPlayer), amount: Value::XFromCost },
@@ -477,7 +477,7 @@ pub fn doomsday_confluence() -> CardDefinition {
                 Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::EachPlayer),
                     count: Value::ONE,
-                    filter: R::Creature.and(R::Not(Box::new(R::Artifact))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                 },
                 make_dalek(PlayerRef::You, Value::ONE),
                 Effect::Discard { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE, random: false },
@@ -516,7 +516,7 @@ pub fn ensnared_by_the_mara() -> CardDefinition {
                     },
                     Effect::DealDamage {
                         to: Selector::Player(PlayerRef::You),
-                        amount: Value::TotalManaValueOf(Box::new(Selector::ExiledThisResolution { filter: R::Any })),
+                        amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Any })),
                     },
                 ]),
             )),
@@ -528,7 +528,7 @@ pub fn ensnared_by_the_mara() -> CardDefinition {
 /// its controller loses 3.
 pub fn exterminate() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::ReplicateTap(Box::new(dalek()))],
+        keywords: vec![Keyword::ReplicateTap(std::sync::Arc::new(dalek()))],
         ..spell(
             "Exterminate!",
             cost(&[generic(2), b()]),
@@ -536,7 +536,7 @@ pub fn exterminate() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Destroy { what: target_filtered(R::Creature) },
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(3),
                 },
             ]),
@@ -548,7 +548,7 @@ pub fn exterminate() -> CardDefinition {
 /// opponent chooses — destroy all Daleks and each of your opponents loses
 /// the total power of Daleks that died this turn, or destroy all non-Daleks.
 pub fn genesis_of_the_daleks() -> CardDefinition {
-    let muster = || make_dalek(PlayerRef::You, Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Lore });
+    let muster = || make_dalek(PlayerRef::You, Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Lore });
     saga(
         "Genesis of the Daleks",
         cost(&[generic(4), b(), b()]),
@@ -567,7 +567,7 @@ pub fn genesis_of_the_daleks() -> CardDefinition {
                             amount: Value::CreatureDeathsThisTurnTotalPower { filter: dalek() },
                         },
                     ]),
-                    Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(dalek())))) },
+                    Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(dalek())))) },
                 ),
             ),
         ],
@@ -607,9 +607,9 @@ pub fn hunted_by_the_family() -> CardDefinition {
         Effect::ApplyToTargets {
             max_targets: 4,
             min_targets: 0,
-            filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
             effect: Box::new(villainous(
-                Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 Effect::Seq(vec![
                     Effect::ResetCreature {
                         what: Selector::Target(0),
@@ -705,7 +705,7 @@ pub fn missy() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
                     Predicate::Not(Box::new(Predicate::TriggerSourceIsSelf)),
-                    trigger_is(R::Not(Box::new(R::Artifact))),
+                    trigger_is(R::Not(std::sync::Arc::new(R::Artifact))),
                 ])),
                 effect: cyberman(Selector::TriggerSource, true),
             },
@@ -779,7 +779,7 @@ pub fn renegade_silent() -> CardDefinition {
                 Effect::ApplyToTargets {
                     max_targets: 1,
                     min_targets: 0,
-                    filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
                     effect: Box::new(Effect::Goad { what: Selector::Target(0) }),
                 },
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
@@ -819,8 +819,8 @@ pub fn sycorax_commander() -> CardDefinition {
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::Diff(
-                        Box::new(Value::CountOf(Box::new(Selector::DiscardedThisResolution { filter: R::Any }))),
-                        Box::new(Value::ONE),
+                        std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution { filter: R::Any }))),
+                        std::sync::Arc::new(Value::ONE),
                     ),
                 },
             ]),
@@ -859,7 +859,7 @@ pub fn the_beast_deathless_prince() -> CardDefinition {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer).with_filter(
                     Predicate::SamePlayer(
                         PlayerRef::TriggerEventPlayer,
-                        PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                        PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     ),
                 ),
                 effect: Effect::Seq(vec![Effect::Untap { what: Selector::This, up_to: None }, draw(1)]),
@@ -890,7 +890,7 @@ pub fn the_cyber_controller() -> CardDefinition {
         }],
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Mill { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::XFromCost },
-            cyberman(Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: R::Creature }, false),
+            cyberman(Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Creature }, false),
         ]))],
         ..legend(artifact_creature(
             "The Cyber-Controller",
@@ -1239,7 +1239,7 @@ pub fn this_is_how_it_ends() -> CardDefinition {
         Effect::Seq(vec![
             shuffle_into_owners_library(target_filtered(R::Creature)),
             villainous(
-                Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 Effect::LoseLife { who: Selector::You, amount: Value::Const(5) },
                 choose_one_then(
                     Selector::EachPermanent(R::Creature.and(R::OwnedByYou)),
@@ -1265,7 +1265,7 @@ pub fn time_reaper() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(R::InExile.and(R::OwnedByDefendingPlayer).and(R::FaceDown.negate())),
-                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Bottom },
+                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos: LibraryPosition::Bottom },
                 },
                 // "If you do, you gain 3 life."
                 Effect::If {

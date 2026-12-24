@@ -266,7 +266,7 @@ pub fn norritt() -> CardDefinition {
                     Effect::GrantKeyword {
                         what: target_filtered(
                             R::Creature
-                                .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall))))
+                                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall))))
                                 .and(R::ControlledByActivePlayer)
                                 .and(R::ControlledSinceYourTurnBegan),
                         ),
@@ -279,7 +279,7 @@ pub fn norritt() -> CardDefinition {
                         body: Box::new(Effect::If {
                             cond: Predicate::EntityMatches {
                                 what: Selector::Target(0),
-                                filter: R::Not(Box::new(R::AttackedThisTurn)),
+                                filter: R::Not(std::sync::Arc::new(R::AttackedThisTurn)),
                             },
                             then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
                             else_: Box::new(Effect::Noop),

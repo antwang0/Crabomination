@@ -47,6 +47,7 @@ pub fn torpid_moloch() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Defender],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 3)),
             effect: Effect::LoseKeyword { duration: Duration::EndOfTurn,
                 what: Selector::This,
@@ -236,7 +237,7 @@ pub fn strands_of_undeath() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             effect: Effect::Regenerate {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],

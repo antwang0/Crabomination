@@ -75,7 +75,7 @@ pub fn sabertooth_alley_cat() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             effect: Effect::GrantKeyword {
                 what: Selector::This,
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Defender))),
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Defender))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

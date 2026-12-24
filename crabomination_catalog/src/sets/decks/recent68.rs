@@ -60,7 +60,9 @@ pub fn vulshok_replica() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             sac_cost: true,
             effect: Effect::DealDamage {
-                to: target_any(),
+                to: crate::effect::shortcut::target_filtered(
+                    crate::card::SelectionRequirement::Player.or(crate::card::SelectionRequirement::Planeswalker),
+                ),
                 amount: Value::Const(3),
             },
             ..Default::default()
@@ -194,6 +196,7 @@ pub fn barrage_ogre() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 to: target_any(),

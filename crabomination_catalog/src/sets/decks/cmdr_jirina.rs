@@ -316,7 +316,7 @@ pub fn sanctuary_blade() -> CardDefinition {
             static_ab(
                 "Equipped creature has protection from the last chosen color.",
                 StaticEffect::GrantProtectionFromChosenColor {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             ),
         ],
@@ -331,6 +331,7 @@ pub fn silvar_devourer_of_the_free() -> CardDefinition {
         keywords: vec![Keyword::PartnerWith("Trynn, Champion of Freedom".into()), Keyword::Menace],
         triggered_abilities: vec![partner_with_search("Trynn, Champion of Freedom")],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((human(), 1)),
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },

@@ -2193,9 +2193,7 @@ fn cathartic_parting_tucks_and_recurs() {
     let mut g = two_player_game();
     let mine = g.add_card_to_battlefield(1, catalog::howling_mine());
     // Five cards in your graveyard — up to four are reshuffled.
-    for _ in 0..5 {
-        g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    }
+    let dead: Vec<_> = (0..5).map(|_| g.add_card_to_graveyard(0, catalog::grizzly_bears())).collect();
     let spell = g.add_card_to_hand(0, catalog::cathartic_parting());
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add_colorless(1);
@@ -2206,7 +2204,7 @@ fn cathartic_parting_tucks_and_recurs() {
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
         target: Some(Target::Permanent(mine)),
-        additional_targets: vec![],
+        additional_targets: dead[..4].iter().map(|&c| Target::Permanent(c)).collect(),
         mode: None,
         x_value: None,
     })
@@ -2265,8 +2263,9 @@ fn sidisi_upgrades_by_exactly_one_mana_value() {
     g.add_card_to_battlefield(0, catalog::grizzly_bears());
     // Grizzly Bears is {1}{G}, so only a mana-value-3 creature comes back.
     let same_size = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    let bigger = g.add_card_to_graveyard(0, catalog::sedge_scorpion());
-    let _ = bigger;
+    let too_small = g.add_card_to_graveyard(0, catalog::llanowar_elves());
+    let bigger = g.add_card_to_graveyard(0, catalog::hill_giant());
+    let right = g.add_card_to_graveyard(0, catalog::centaur_courser());
     let activate = |g: &mut GameState, t: crabomination::card::CardId| {
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::ActivateAbility {
@@ -2279,6 +2278,11 @@ fn sidisi_upgrades_by_exactly_one_mana_value() {
         })
     };
     assert!(activate(&mut g, same_size).is_err(), "same mana value isn't +1");
+    assert!(activate(&mut g, bigger).is_err(), "nor is +2");
+    assert!(activate(&mut g, too_small).is_err(), "nothing of mana value 0 to sacrifice");
+    activate(&mut g, right).expect("a {1}{G} creature pays for a mana value 3 one");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(right).is_some(), "it came back though what paid for it is gone (CR 602.2b)");
 }
 
 /// Thunder of Unity's chapter II arms a drain on every creature that enters

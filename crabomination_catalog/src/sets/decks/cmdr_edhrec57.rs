@@ -166,6 +166,7 @@ pub fn goblin_warrens() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 2)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
@@ -200,7 +201,7 @@ pub fn depart_the_realm() -> CardDefinition {
         foretell_cost: Some(cost(&[u()])),
         effect: Effect::Move {
             what: target_filtered(R::Permanent.and(R::Land.negate())),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }

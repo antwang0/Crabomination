@@ -131,7 +131,7 @@ pub fn laccolith_rig() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::EnchantedBySource),
             effect: Effect::MayDealPowerThenNoCombatDamage {
-                dealer: Selector::AttachedTo(Box::new(Selector::This)),
+                dealer: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: target_filtered(R::Creature),
             },
         }],
@@ -227,6 +227,7 @@ pub fn defender_en_vec() -> CardDefinition {
 pub fn fanatical_devotion() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Regenerate { what: target_filtered(R::Creature) },
             ..Default::default()
@@ -318,7 +319,7 @@ pub fn rathi_assassin() -> CardDefinition {
                     what: target_filtered(
                         R::Creature
                             .and(R::Tapped)
-                            .and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                            .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     ),
                 },
                 ..Default::default()
@@ -390,7 +391,7 @@ pub fn rupture() -> CardDefinition {
             Effect::SacrificeAndRemember { who: PlayerRef::You, filter: R::Creature },
             Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::SacrificedPower,
             },

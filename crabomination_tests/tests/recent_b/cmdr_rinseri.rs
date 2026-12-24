@@ -198,8 +198,8 @@ fn phabine_parleys_at_the_beginning_of_combat() {
     assert!(has(&g, citizens[0], &Keyword::Haste));
     assert_eq!(pt(&g, phabine), (4, 7), "one nonland revealed");
     assert_eq!(pt(&g, citizens[0]), (2, 2));
-    for p in 0..3 {
-        assert_eq!(g.players[p].hand.len(), 1, "seat {p} drew");
+    for (p, player) in g.players.iter().enumerate().take(3) {
+        assert_eq!(player.hand.len(), 1, "seat {p} drew");
     }
 }
 

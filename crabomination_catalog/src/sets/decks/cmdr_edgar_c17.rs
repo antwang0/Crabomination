@@ -68,7 +68,7 @@ pub(super) fn curse(name: &'static str, mana: crate::mana::ManaCost, each: impl 
             effect: Effect::Seq(vec![
                 each(PlayerRef::You),
                 Effect::If {
-                    cond: Predicate::PlayerIsOpponent { who: PlayerRef::ActivePlayer },
+                    cond: crate::effect::shortcut::opponent_attacking_enchanted_player(),
                     then: Box::new(each(PlayerRef::ActivePlayer)),
                     else_: Box::new(Effect::Noop),
                 },
@@ -225,7 +225,7 @@ pub fn drana_kalastria_bloodchief() -> CardDefinition {
                 Effect::PumpPT {
                     what: target_filtered(R::Creature),
                     power: Value::ZERO,
-                    toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+                    toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::PumpPT {
@@ -256,8 +256,8 @@ pub fn fell_the_mighty() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Destroy {
             what: Selector::PowerAbove {
-                inner: Box::new(Selector::EachPermanent(R::Creature)),
-                than: Box::new(Value::PowerOf(Box::new(target_filtered(R::Creature)))),
+                inner: std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
+                than: std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(target_filtered(R::Creature)))),
             },
         },
         ..Default::default()
@@ -460,7 +460,7 @@ pub fn vein_drinker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             tap_cost: true,
-            effect: Effect::Fight { attacker: Selector::This, defender: target_filtered(R::Creature) },
+            effect: crate::effect::shortcut::trade_damage(target_filtered(R::Creature)),
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {

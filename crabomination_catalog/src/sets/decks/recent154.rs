@@ -32,7 +32,7 @@ pub fn harnesser_of_storms() -> CardDefinition {
                 ..EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Not(Box::new(R::Creature))
+                        filter: R::Not(std::sync::Arc::new(R::Creature))
                             .or(R::HasCreatureType(CreatureType::Otter)),
                     },
                 )

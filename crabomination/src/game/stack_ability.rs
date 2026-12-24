@@ -10,6 +10,28 @@ use super::GameState;
 use super::types::{ABILITY_ID_BASE, StackItem, Target, is_stack_ability_id};
 use crate::card::{CardId, SelectionRequirement};
 
+/// "This ability can't be copied" (Gogo, Master of Mimicry — the one card that
+/// prints it, and the one that copies an ability X times).
+pub(super) fn cant_be_copied(item: &StackItem) -> bool {
+    use crate::effect::{Effect, Value};
+    matches!(item, StackItem::Trigger { effect, activated: true, .. }
+        if matches!(**effect, Effect::CopyAbility { times: Value::XFromCost, .. }))
+}
+
+/// CR 603.3d — "exile two target sorcery cards" (Spellweaver Helix) with one to
+/// aim at: a triggered ability short of a target it requires leaves the stack.
+/// Only a fan-out of two or more; a lone slot's fill already decides that.
+fn short_of_targets(item: &StackItem) -> bool {
+    use crate::effect::Effect;
+    let StackItem::Trigger { effect, activated: false, target, additional_targets, .. } = item else { return false };
+    let body = match &**effect {
+        Effect::MayDo { body, .. } => body,
+        e => e,
+    };
+    matches!(body, Effect::ApplyToTargets { min_targets: min @ 2.., .. }
+        if target.iter().count() + additional_targets.len() < usize::from(*min))
+}
+
 impl GameState {
     /// Push onto the stack, stamping a trigger/ability with a fresh id. A copy
     /// is a new object (CR 707.10), so a cloned item is restamped too.
@@ -22,6 +44,9 @@ impl GameState {
         {
             return;
         }
+        if short_of_targets(&item) {
+            return;
+        }
         // A spell on the stack is public (CR 400.2) unless cast face down:
         // a countered-to-hand or bounced spell stays known to every seat
         // (`CardInstance::known_to`).
@@ -31,6 +56,9 @@ impl GameState {
         {
             card.known_to = crate::card::KNOWN_ALL;
         }
+        if let StackItem::Spell { card, .. } = &mut item {
+            card.unmute();
+        }
         self.choose_unchosen_mode_on_push(&mut item);
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);
@@ -39,13 +67,13 @@ impl GameState {
     }
 
     /// CR 400.7 — mark a trigger whose subject is a card in a graveyard right
-    /// now (`StackItem::Trigger::ts_in_gy`). Graveyards are push-only, so
+    /// now (`new_object::SUBJECT_IN_GY`). Graveyards are push-only, so
     /// the back-to-front scan hits a card that just arrived first.
     fn stamp_trigger_source_in_graveyard(&self, item: &mut StackItem) {
-        let StackItem::Trigger { trigger_source: Some(ts), ts_in_gy, .. } = item else { return };
+        let StackItem::Trigger { trigger_source: Some(ts), gone, .. } = item else { return };
         let Some(id) = ts.as_card_id() else { return };
         if self.players.iter().any(|p| p.graveyard.iter().rev().any(|c| c.id == id)) {
-            *ts_in_gy = true;
+            *gone |= super::new_object::SUBJECT_IN_GY;
         }
     }
 
@@ -70,7 +98,7 @@ impl GameState {
         }
     }
 
-    fn stack_item_bf_slots(&self, item: &StackItem) -> u8 {
+    fn stack_item_bf_slots(&self, item: &StackItem) -> u32 {
         match item {
             StackItem::Trigger { target, additional_targets, .. } | StackItem::Spell { target, additional_targets, .. } => {
                 self.battlefield_target_slots(target.as_ref(), additional_targets)
@@ -80,14 +108,14 @@ impl GameState {
 
     /// CR 608.2b — which of slots 0..8 name a permanent on the battlefield
     /// right now (`StackItem::Trigger::bf_slots`, `CardInstance::cast_bf_slots`).
-    pub(crate) fn battlefield_target_slots(&self, target: Option<&Target>, rest: &[Target]) -> u8 {
+    pub(crate) fn battlefield_target_slots(&self, target: Option<&Target>, rest: &[Target]) -> u32 {
         target
             .into_iter()
             .chain(rest)
-            .take(8)
+            .take(32)
             .enumerate()
             .filter(|(_, t)| matches!(t, Target::Permanent(id) if self.battlefield_find(*id).is_some()))
-            .fold(0u8, |m, (i, _)| m | (1 << i))
+            .fold(0u32, |m, (i, _)| m | (1 << i))
     }
 
     /// One past every ability id on the stack or named by a stack target, so
@@ -288,7 +316,7 @@ impl GameState {
 
     /// CR 115.7d — `chooser` chooses new targets for the stack ability `aid`,
     /// each declared slot against the ability's own slot filter.
-    pub(crate) fn choose_new_targets_for_ability(&mut self, aid: CardId, chooser: usize) {
+    pub(crate) fn choose_new_targets_for_ability(&mut self, aid: CardId, chooser: usize, events: &mut Vec<crate::game::GameEvent>) {
         let Some(pos) = self.stack_ability_pos(aid, None) else { return };
         let StackItem::Trigger { effect, source, controller, target, additional_targets, .. } = &self.stack[pos] else { return };
         if target.is_none() {
@@ -297,19 +325,21 @@ impl GameState {
         let owner = crate::game::effects::Retargeted { controller: *controller, source: *source };
         let (effect, source, orig, extra) = ((**effect).clone(), *source, target.clone(), additional_targets.clone());
         let name = self.find_card_anywhere(source).map_or("ability", |c| c.definition.name);
-        let first = self.retarget_slot(&effect, name, chooser, owner, 0, &orig, &[]);
+        let first = self.retarget_slot(&effect, name, chooser, owner, 0, &orig, &[], true);
         let mut taken: Vec<Target> = first.iter().cloned().collect();
         for (i, t) in extra.iter().enumerate() {
             let pick = self
-                .retarget_slot(&effect, name, chooser, owner, (i + 1) as u8, &Some(t.clone()), &taken)
+                .retarget_slot(&effect, name, chooser, owner, (i + 1) as u8, &Some(t.clone()), &taken, true)
                 .unwrap_or_else(|| t.clone());
             taken.push(pick);
         }
         let new_extra = taken.split_off(first.iter().len());
+        let before = self.stack_targets_at(pos);
         if let StackItem::Trigger { target, additional_targets, .. } = &mut self.stack[pos] {
             *target = first;
             *additional_targets = new_extra;
         }
         self.remark_stack_targets(pos);
+        self.announce_new_targets(pos, &before, events);
     }
 }

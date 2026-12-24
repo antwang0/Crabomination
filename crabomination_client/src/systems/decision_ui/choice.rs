@@ -220,9 +220,12 @@ pub(crate) fn fill_option_ballot(
 fn legend_details(p: &crabomination::net::PermanentView) -> String {
     let mut parts = Vec::new();
     if p.is_creature() {
-        parts.push(format!("{}/{}", p.power, p.toughness));
+        let damage = if p.damage > 0 { format!(", {} damage", p.damage) } else { String::new() };
+        parts.push(format!("{}/{}{damage}", p.power, p.toughness));
     }
-    parts.extend(p.counters.iter().map(|(kind, n)| kind.counted(*n)));
+    let mut counters: Vec<String> = p.counters.iter().filter(|(_, n)| *n > 0).map(|(kind, n)| kind.counted(*n)).collect();
+    counters.sort();
+    parts.extend(counters);
     if !p.attachments.is_empty() {
         parts.push(format!("with {}", p.attachments.join(", ")));
     }
@@ -237,7 +240,7 @@ fn legend_details(p: &crabomination::net::PermanentView) -> String {
 }
 
 /// CR 704.5j — which of several same-named legends survives the legend
-/// rule: a button per duplicate.
+/// rule: a button per duplicate, told apart by how it stands.
 pub(super) fn spawn_legend_keep_modal(
     commands: &mut Commands,
     ui_fonts: &UiFonts,
@@ -391,6 +394,22 @@ mod tests {
             .insert_resource(NetOutbox::new(tx))
             .add_systems(Update, handle_decision_choices);
         (app, rx)
+    }
+
+    /// Two copies of a legend are told apart by what is on them.
+    #[test]
+    fn copies_of_a_legend_are_told_apart() {
+        use crabomination::card::CounterType;
+        let mut g = crabomination::game::two_player_game();
+        let ids = [0; 2].map(|seat| g.add_card_to_battlefield(seat, crabomination::catalog::grizzly_bears()));
+        let old = g.battlefield.iter_mut().find(|c| c.id == ids[0]).unwrap();
+        old.tapped = true;
+        old.add_counters(CounterType::PlusOnePlusOne, 2);
+        let cv = crabomination::server::view::project(&g, 0);
+        let details = ids.map(|id| legend_details(cv.battlefield.iter().find(|p| p.id == id).unwrap()));
+        let counters = CounterType::PlusOnePlusOne.counted(2);
+        assert!(details[0].contains("4/4") && details[0].contains(", tapped") && details[0].contains(&counters), "{details:?}");
+        assert!(details[1].contains("2/2") && details[1].contains("untapped"), "{details:?}");
     }
 
     /// A clicked choice submits the answer it carries — and only for the

@@ -161,8 +161,8 @@ pub fn avatar_of_might() -> CardDefinition {
         self_cost_reduction_if: Some((
             Predicate::ValueAtLeast(
                 Value::Diff(
-                    Box::new(Value::CreatureCountControlledBy(PlayerRef::MostCreatures)),
-                    Box::new(Value::CreatureCountControlledBy(PlayerRef::You)),
+                    std::sync::Arc::new(Value::CreatureCountControlledBy(PlayerRef::MostCreatures)),
+                    std::sync::Arc::new(Value::CreatureCountControlledBy(PlayerRef::You)),
                 ),
                 Value::Const(4),
             ),
@@ -197,7 +197,7 @@ pub fn avatar_of_woe() -> CardDefinition {
         keywords: vec![Keyword::Fear],
         self_cost_reduction_if: Some((
             Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::CardsInZone {
+                Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::EachPlayer,
                     zone: crate::card::Zone::Graveyard,
                     filter: R::Creature,
@@ -261,6 +261,7 @@ pub fn bog_glider() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Search {
                 who: PlayerRef::You,
@@ -391,11 +392,13 @@ pub fn copper_leaf_angel() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            sac_other_filter: Some((R::Land, 1)),
+            sac_other_may_be_source: true,
+            sac_other_filter: Some((R::Land, 0)),
+            sac_other_x: true,
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
+                amount: Value::XFromCost,
             },
             ..Default::default()
         }],
@@ -420,10 +423,10 @@ pub fn death_charmer() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 }),
                 if_paid: None,
@@ -446,7 +449,7 @@ pub fn despoil() -> CardDefinition {
         cost(&[generic(3), b()]),
         Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
             Effect::Destroy { what: target_filtered(R::Land) },
@@ -490,7 +493,7 @@ pub fn endbringers_revel() -> CardDefinition {
             sorcery_speed: true,
             effect: Effect::Move {
                 what: target_filtered(R::Creature.and(R::InGraveyard)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -503,6 +506,7 @@ pub fn excavation() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             any_player: true,
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
@@ -519,7 +523,7 @@ pub fn excise() -> CardDefinition {
         cost: cost(&[x(), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::UnlessPlayerPays {
-            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             cost: WardCost::GenericXFromCost,
             then: Box::new(Effect::Move {
                 what: target_filtered(R::Creature.and(R::IsAttacking)),
@@ -535,6 +539,7 @@ pub fn excise() -> CardDefinition {
 pub fn fault_riders() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             once_per_turn: true,
             effect: Effect::Seq(vec![
@@ -710,7 +715,7 @@ pub fn gulf_squid() -> CardDefinition {
 /// Elephant Resurgence — {1}{G}. Everyone gets a graveyard-sized Elephant.
 pub fn elephant_resurgence() -> CardDefinition {
     use crate::card::TokenDefinition;
-    let creatures_in_my_graveyard = Value::CountOf(Box::new(Selector::CardsInZone {
+    let creatures_in_my_graveyard = Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
         who: PlayerRef::You,
         zone: crate::card::Zone::Graveyard,
         filter: R::Creature,

@@ -154,10 +154,10 @@ tones! {
     BlockArrow: rgb(0.15, 0.85, 1.0), friendly ALT;
 
     // ── Numbers against what is printed ──
-    /// Above, on a P/T badge's white.
-    Raised: rgb(0.10, 0.55, 0.12), friendly rgb(0.05, 0.25, 0.90);
-    /// Below, on white.
-    Lowered: rgb(0.72, 0.10, 0.10), friendly rgb(0.80, 0.22, 0.0);
+    /// Above, on a P/T badge's dark ground.
+    Raised: rgb(0.52, 1.0, 0.67), friendly GO_INK;
+    /// Below, on the same.
+    Lowered: rgb(1.0, 0.52, 0.48), friendly WARN_INK;
     CounterUp: rgb(0.45, 0.95, 0.50), friendly GO_INK;
     CounterDown: rgb(0.98, 0.48, 0.48), friendly WARN_INK;
 
@@ -396,7 +396,6 @@ mod tests {
     #[test]
     fn the_standard_frames_are_not_apart_for_everyone() {
         assert!(closest(&[Tone::Hover, Tone::Castable], STANDARD).0 < 5.0);
-        assert!(closest(&[Tone::Raised, Tone::Lowered], STANDARD).0 < 5.0);
     }
 
     /// Words can be read on panels in every mode, and with high contrast at

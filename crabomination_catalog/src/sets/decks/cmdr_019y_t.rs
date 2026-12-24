@@ -350,6 +350,7 @@ pub fn balduvian_warlord() -> CardDefinition {
             tap_cost: true,
             condition: Some(Predicate::CurrentStepIs(TurnStep::DeclareBlockers)),
             effect: Effect::RemoveBlockerThenReblock {
+                may: false,
                 what: crate::effect::shortcut::target_filtered(R::Creature.and(R::IsBlocking)),
             },
             ..Default::default()
@@ -539,7 +540,7 @@ pub fn synthesis_pod() -> CardDefinition {
                 x: Value::Sum(vec![Value::ExiledForCostManaValue, Value::ONE]),
                 body: Box::new(Effect::Seq(vec![
                     Effect::RevealUntilFind {
-                        who: PlayerRef::ControllerOf(Box::new(crate::effect::shortcut::target_filtered(
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(crate::effect::shortcut::target_filtered(
                             R::OpponentPlayer,
                         ))),
                         find: R::ManaValueExactlyXFromCost,

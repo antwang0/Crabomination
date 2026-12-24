@@ -44,7 +44,7 @@ pub fn wars_toll() -> CardDefinition {
             },
             effect: Effect::Tap {
                 what: Selector::ControlledBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: R::Land,
                 },
             },
@@ -79,9 +79,9 @@ pub fn rakdos_riteknife() -> CardDefinition {
         activated_abilities: vec![
             // The printed line grants the equipped creature "{T}, Sacrifice a
             // creature: put a blood counter on Rakdos Riteknife"; modeled as an
-            // Equipment ability that taps an equipped creature instead.
+            // Equipment ability that taps its host.
             ActivatedAbility {
-                tap_other_filter: Some(R::Creature.and(R::IsEquipped)),
+                tap_other_filter: Some(R::IsHostOfSource),
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,
@@ -96,7 +96,7 @@ pub fn rakdos_riteknife() -> CardDefinition {
                 effect: Effect::Sacrifice {
                     who: Selector::Player(PlayerRef::Target(0)),
                     count: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Blood,
                     },
                     filter: R::Permanent,

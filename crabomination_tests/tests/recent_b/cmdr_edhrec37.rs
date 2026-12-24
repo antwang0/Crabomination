@@ -168,7 +168,8 @@ fn cr_701_32_populate_skips_a_runaway_populater() {
 /// CR 614.13 — a bot holds Second Harvest ("for each token you control, a
 /// copy") when its tokens under its doublers would overflow the board: the
 /// gate priced a `ForEach` spell at 0, and an Elda pod's Exalted Sunborn
-/// tokens board-capped (seed 99300254). With two tokens it casts it.
+/// tokens board-capped (seed 99300254). With one token it casts it (two
+/// copied together reach the doubler ceiling: 2 + 2 x 4 = 10 doublings).
 #[test]
 fn cr_614_13_bot_holds_a_board_bound_second_harvest() {
     use crabomination::server::bot::{Bot, HeuristicBot};
@@ -190,7 +191,7 @@ fn cr_614_13_bot_holds_a_board_bound_second_harvest() {
         let a = HeuristicBot::new().next_action(&g, 0);
         matches!(a, Some(GameAction::CastSpell { card_id, .. }) if card_id == harvest)
     };
-    assert!(casts(2), "two tokens under two doublers: eight copies");
+    assert!(casts(1), "one token under one doubler: two copies");
     assert!(!casts(9), "nine under nine: 4,608 copies");
 }
 

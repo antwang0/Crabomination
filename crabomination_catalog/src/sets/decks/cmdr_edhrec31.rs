@@ -59,7 +59,7 @@ fn raze_and_replace(tapped: bool) -> Effect {
     Effect::Seq(vec![
         Effect::Destroy { what: target_filtered(R::Land) },
         Effect::Search {
-            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             filter: R::IsBasicLand,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped },
         },
@@ -272,6 +272,7 @@ pub fn bosco_just_a_bear() -> CardDefinition {
         ))))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((food().and(R::ControlledByYou), 1)),
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::Const(2) },
@@ -324,7 +325,7 @@ pub fn bumis_feast_lecture() -> CardDefinition {
             CardType::Sorcery,
             Effect::Seq(vec![
                 make_food(Value::ONE),
-                Effect::Earthbend { n: Value::Times(Box::new(Value::Const(2)), Box::new(Value::count(yours(food())))) },
+                Effect::Earthbend { n: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::count(yours(food())))) },
             ]),
         )
     }

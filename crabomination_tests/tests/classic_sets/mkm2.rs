@@ -342,12 +342,15 @@ fn cr_115_1_coveted_falcon_targets_its_opponent() {
     }
 }
 
-/// Yarus returns a dead face-down creature and flips it face up.
+/// Yarus returns a dead face-down creature face down, then flips it, so its
+/// "when turned face up" fires: it was returned face up, and Ashcloud
+/// Phoenix's 2 to each player never came (7 seats 32111 game 944 looped with
+/// Elesh Norn to a draw).
 #[test]
 fn yarus_replays_a_dead_face_down_creature() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::yarus_roar_of_the_old_gods());
-    let hidden = g.add_card_to_battlefield(0, catalog::exalted_angel());
+    let hidden = g.add_card_to_battlefield(0, catalog::ashcloud_phoenix());
     g.battlefield_find_mut(hidden).unwrap().turn_face_down();
     let mut evs = vec![];
     g.destroy_permanent(hidden, false, &mut evs);
@@ -355,6 +358,30 @@ fn yarus_replays_a_dead_face_down_creature() {
     drain_stack(&mut g);
     let back = g.battlefield_find(hidden).expect("returned to the battlefield");
     assert!(!back.face_down, "and turned face up");
+    assert_eq!([g.players[0].life, g.players[1].life], [18, 18], "the Phoenix's turned-up trigger");
+}
+
+/// CR 603.3 — a trigger fires on its event even when its source dies to the
+/// state-based check before the trigger is put on the stack: under an
+/// opposing Elesh Norn, Yarus's turned-up Ashcloud Phoenix dies at once, and
+/// its 2 to each player still comes.
+#[test]
+fn a_turned_up_trigger_survives_its_sources_sba_death() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::elesh_norn_grand_cenobite());
+    g.add_card_to_battlefield(0, catalog::yarus_roar_of_the_old_gods());
+    let hidden = g.add_card_to_battlefield(0, catalog::ashcloud_phoenix());
+    g.battlefield_find_mut(hidden).unwrap().turn_face_down();
+    let mut evs = vec![];
+    g.destroy_permanent(hidden, false, &mut evs);
+    g.dispatch_triggers_for_events(&evs);
+    // The loop is endless (CR 104.4b), so step it rather than drain it.
+    for _ in 0..12 {
+        if g.players[0].life < 20 || g.perform_action(GameAction::PassPriority).is_err() {
+            break;
+        }
+    }
+    assert_eq!([g.players[0].life, g.players[1].life], [18, 18], "the Phoenix's turned-up trigger fired");
 }
 
 /// Yarus's anthem hastes your other creatures but not himself.

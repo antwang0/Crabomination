@@ -239,7 +239,7 @@ pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) 
         None if me.eliminated => Some(false),
         None => return None,
     };
-    let opponents = cv.players.iter().filter(|p| p.seat != cv.your_seat).map(|p| p.name.clone()).collect();
+    let opponents = cv.players.iter().filter(|p| !cv.same_team(p.seat, cv.your_seat)).map(|p| p.name.clone()).collect();
     // CR 800.4 — a pod ranks every seat (`GameState::placement`).
     let place = me.placement.filter(|_| cv.players.len() > 2).map(|at| (at as u8, cv.players.len() as u8));
     let format = format.to_string();
@@ -675,6 +675,20 @@ mod tests {
         let old = r#"[{"ended":1,"format":"Cube","opponents":["Bot"],"won":true,"turns":7,"place":null}]"#;
         let old: MatchHistory = serde_json::from_str(old).unwrap();
         assert_eq!((old.by_format().len(), old.by_deck().len()), (1, 0));
+    }
+
+    /// CR 810.8a — a teammate's win is the viewer's too; it was filed as a
+    /// loss, with the teammate among the opponents.
+    #[test]
+    fn a_teammates_win_is_a_win() {
+        let state = crabomination::demo::build_commander_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        for p in &mut cv.players {
+            p.team = p.seat / 2;
+        }
+        cv.game_over = Some(Some(1));
+        let r = record_of(&cv, "2HG", 1).unwrap();
+        assert_eq!((r.won, r.opponents.len()), (Some(true), 2));
     }
 
     /// Three bots named with their decks ran out of the panel, behind Watch.

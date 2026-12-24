@@ -897,7 +897,7 @@ fn nephilim_epochal_pumps_other_nephilim() {
     let epochal = ready(&mut g, 0, catalog::nephilim_epochal());
     ready(&mut g, 0, catalog::nephilim_epochal());
     assert_eq!(pt(&g, epochal), (6, 6), "each Epochal's static counts the other");
-    assert!(g.permanent_has_keyword(epochal, &Keyword::CantBeBlockedBy(Box::new(crabomination::card::SelectionRequirement::Monocolored))));
+    assert!(g.permanent_has_keyword(epochal, &Keyword::CantBeBlockedBy(std::sync::Arc::new(crabomination::card::SelectionRequirement::Monocolored))));
 }
 
 /// Getaway Barrel dying puts a creature from the top thirteen onto the
@@ -1872,7 +1872,7 @@ fn shah_of_naar_isle_echo_paid_feeds_opponents() {
     for _ in 0..4 {
         g.add_card_to_library(1, catalog::island());
     }
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); 4]));
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Amount(3)]));
     let evs = g.process_echo();
     g.dispatch_triggers_for_events(&evs);
     drain_stack(&mut g);

@@ -81,7 +81,7 @@ pub fn livio_oathsworn_sentinel() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1), w()]),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(target_filtered(R::Creature.and(R::OtherThanSource)))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Creature.and(R::OtherThanSource)))),
                     description: "Exile your creature with an aegis counter on it (Livio)?".into(),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
@@ -113,7 +113,7 @@ pub fn permission_denied() -> CardDefinition {
         cost: cost(&[w(), crate::mana::u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::CounterSpell { what: target_filtered(R::Noncreature) },
+            Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Noncreature)) },
             Effect::CantCastNoncreatureThisTurn { who: Selector::Player(PlayerRef::EachOpponent) },
         ]),
         ..Default::default()

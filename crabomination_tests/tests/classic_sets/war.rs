@@ -1256,7 +1256,6 @@ fn kayas_ghostform_returns_on_exile() {
 /// damage equal to their total mana value.
 #[test]
 fn command_the_dreadhorde_reanimates_for_life() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     // A 5-drop in your graveyard, a 2-drop in the opponent's.
     let mine = g.add_card_to_graveyard(0, catalog::challenger_troll()); // {4}{G} → mv 5
@@ -1266,8 +1265,8 @@ fn command_the_dreadhorde_reanimates_for_life() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add(Color::Black, 6); // {4}{B}{B}
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![mine, theirs])]));
-    g.perform_action(GameAction::CastSpell { card_id: cmd, target: None, additional_targets: vec![], mode: None, x_value: None })
+    let (target, also) = (Some(Target::Permanent(mine)), vec![Target::Permanent(theirs)]);
+    g.perform_action(GameAction::CastSpell { card_id: cmd, target, additional_targets: also, mode: None, x_value: None })
         .expect("cast Command the Dreadhorde");
     drain_stack(&mut g);
     assert!(g.battlefield.iter().any(|c| c.id == mine && c.controller == 0), "my creature reanimated");
@@ -2370,7 +2369,14 @@ fn sorin_lifelink_and_reanimate() {
     let gy_bear = g.players[0].graveyard.last().unwrap().id;
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: sorin, ability_index: 1, target: None, x_value: Some(2) }).expect("-X");
+    let raise = |id| GameAction::ActivateLoyaltyAbility {
+        card_id: sorin,
+        ability_index: 1,
+        target: Some(Target::Permanent(id)),
+        x_value: Some(2),
+    };
+    assert!(g.clone().perform_action(raise(gy_angel)).is_err(), "X is 2");
+    g.perform_action(raise(gy_bear)).expect("-X");
     drain_stack(&mut g);
     let reanimated = g.battlefield_find(gy_bear).expect("MV-2 bear reanimated");
     assert!(reanimated.definition.subtypes.creature_types.contains(&CreatureType::Bear), "the bear returned");

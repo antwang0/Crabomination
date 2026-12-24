@@ -284,7 +284,7 @@ pub fn goldmeadow() -> CardDefinition {
                         filter: R::Land,
                     }),
                 effect: Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     count: Value::Const(3),
                     definition: std::sync::Arc::new(token(
                         "Goat",
@@ -357,7 +357,7 @@ pub fn fields_of_summer() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     description: "Gain 2 life".into(),
                     body: Box::new(Effect::GainLife {
                         who: Selector::You,
@@ -396,14 +396,14 @@ pub fn naar_isle() -> CardDefinition {
                     Effect::DealDamage {
                         to: Selector::You,
                         amount: Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: crate::card::CounterType::Fire,
                         },
                     },
                 ]),
             },
             chaos(Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Target(0)),
+                to: crate::effect::shortcut::target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::Const(3),
             }),
         ],
@@ -419,7 +419,7 @@ pub fn undercity_reaches() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     description: "Draw a card".into(),
                     body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
                 },
@@ -706,7 +706,7 @@ pub fn takenuma() -> CardDefinition {
                         filter: R::Creature,
                     }),
                 effect: Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
                     amount: Value::ONE,
@@ -927,7 +927,7 @@ pub fn minamo() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     description: "Draw a card".into(),
                     body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
                 },
@@ -967,7 +967,7 @@ pub fn murasa() -> CardDefinition {
                         filter: R::Creature.and(R::NotToken),
                     }),
                 effect: Effect::MayDoBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     description: "Search your library for a basic land card".into(),
                     body: Box::new(Effect::Search {
                         who: PlayerRef::You,
@@ -1083,7 +1083,7 @@ pub fn tember_city() -> CardDefinition {
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
                 ),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
                     amount: Value::ONE,

@@ -1,0 +1,69 @@
+//! Two additional costs that read creatures and planeswalkers without
+//! sacrificing them: Light Up the Night's "remove X loyalty counters from among
+//! planeswalkers you control", Close Encounter's "choose a creature you control or
+//! a warped creature card you own in exile".
+
+use super::{GameEvent, GameState};
+use crate::card::{CardId, CounterType, MayPlayDuration};
+
+impl GameState {
+    fn loyal_planeswalkers(&self, p: usize) -> Vec<(CardId, u32)> {
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+            .map(|c| (c.id, c.counter_count(CounterType::Loyalty)))
+            .filter(|(_, n)| *n > 0)
+            .collect()
+    }
+
+    pub(crate) fn loyalty_controlled(&self, p: usize) -> u32 {
+        self.loyal_planeswalkers(p).iter().map(|(_, n)| n).sum()
+    }
+
+    /// The loyalty a seat nobody asks gives up: all but the last on each.
+    pub(crate) fn spare_loyalty(&self, p: usize) -> u32 {
+        self.loyal_planeswalkers(p).iter().map(|(_, n)| n - 1).sum()
+    }
+
+    /// Take `count` loyalty counters from among `p`'s planeswalkers, the last
+    /// of each only once every other is spent, so the fewest die for it.
+    pub(crate) fn remove_loyalty_among(&mut self, p: usize, count: u32, events: &mut Vec<GameEvent>) {
+        let mut left = count;
+        for keep in [1, 0] {
+            for (id, n) in self.loyal_planeswalkers(p) {
+                let take = n.saturating_sub(keep).min(left);
+                if take == 0 {
+                    continue;
+                }
+                if let Some(c) = self.battlefield_find_mut(id) {
+                    c.remove_counters(CounterType::Loyalty, take);
+                }
+                events.push(GameEvent::CounterRemoved { card_id: id, counter_type: CounterType::Loyalty, count: take });
+                left -= take;
+            }
+        }
+    }
+
+    /// The greatest power among creatures `p` controls and creature cards it owns
+    /// that warp put into exile (CR 702.185): what a caster would choose.
+    pub(crate) fn creature_or_warped_power(&self, p: usize) -> Option<u32> {
+        let here = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == p && self.computed_is_creature(c))
+            .map(|c| self.effective_power_on(c).max(0) as u32);
+        let warped = self
+            .exile
+            .iter()
+            .filter(|c| c.owner == p && !c.face_down && c.definition.is_creature() && self.is_warped_card(c))
+            .map(|c| c.definition.power.max(0) as u32);
+        here.chain(warped).max()
+    }
+
+    /// CR 702.185c — a card its warp's delayed trigger exiled: it has warp and
+    /// its owner may cast it for as long as it stays there.
+    fn is_warped_card(&self, c: &crate::card::CardInstance) -> bool {
+        c.definition.alternative_cost.as_ref().is_some_and(|a| a.warp)
+            && c.may_play_until.as_ref().is_some_and(|m| m.duration == MayPlayDuration::WhileExiled && m.player == c.owner)
+    }
+}

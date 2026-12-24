@@ -53,6 +53,7 @@ pub fn handle_keymap_input(
     let done_pressed = done.iter().any(|i| *i == Interaction::Pressed);
     let reset_pressed = reset.iter().any(|i| *i == Interaction::Pressed);
     let mut changed = false;
+    // Done closes the panel whether or not a row is waiting for its key.
     if done_pressed {
         panel.capturing = None;
         panel.open = false;
@@ -262,5 +263,26 @@ mod tests {
         assert!(clash.unwrap().contains("graveyard"));
         let (key, _) = row_text(&binds, Action::Chat, true);
         assert!(key.starts_with("press a key"));
+        binds.set(Action::Chat, KeyCode::Tab);
+        let (_, clash) = row_text(&binds, Action::Chat, false);
+        assert_eq!(clash.as_deref(), Some("also fires: Move selection"));
+        // The cursor gives its letters up to a shortcut.
+        binds.set(Action::Chat, KeyCode::KeyS);
+        assert_eq!(row_text(&binds, Action::Chat, false).1, None);
+    }
+
+    /// Done works while a row waits for its key.
+    #[test]
+    fn done_closes_the_panel_mid_capture() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Keybinds>()
+            .insert_resource(ConfigStore(Default::default()))
+            .insert_resource(KeymapPanel { open: true, capturing: Some(Action::Chat) })
+            .add_systems(Update, handle_keymap_input);
+        app.world_mut().spawn((Interaction::Pressed, KeymapDoneButton));
+        app.update();
+        let panel = app.world().resource::<KeymapPanel>();
+        assert!(!panel.open && panel.capturing.is_none());
     }
 }

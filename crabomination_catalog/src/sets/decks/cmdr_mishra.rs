@@ -39,7 +39,7 @@ fn sac_artifact() -> Option<(R, u32)> {
 }
 
 fn minus(n: Value) -> Value {
-    Value::Diff(Box::new(Value::Const(0)), Box::new(n))
+    Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(n))
 }
 
 fn construct_token() -> TokenDefinition {
@@ -66,7 +66,7 @@ pub fn mishra_eminent_one() -> CardDefinition {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     source: target_filtered(
-                        R::Artifact.and(R::Not(Box::new(R::Creature))).and(R::ControlledByYou),
+                        R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ControlledByYou),
                     ),
                     extra_creature_types: vec![CreatureType::Construct],
                     extra_card_types: vec![CardType::Creature],
@@ -271,7 +271,7 @@ pub fn geth_lord_of_the_vault() -> CardDefinition {
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                 },
                 Effect::Mill {
-                    who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::XFromCost,
                 },
             ]),
@@ -295,7 +295,7 @@ pub fn glint_raker() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature gets +X/+0, where X is the greatest mana value among artifacts you control.",
             effect: StaticEffect::PumpSelfByValue {
-                amount: Value::HighestManaValueAmong(Box::new(Selector::EachPermanent(
+                amount: Value::HighestManaValueAmong(std::sync::Arc::new(Selector::EachPermanent(
                     R::Artifact.and(R::ControlledByYou),
                 ))),
                 per_power: 1,
@@ -481,7 +481,7 @@ pub fn smelting_vat() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::MoveWithinTotalManaValue {
                     from: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(8) },
-                    filter: R::Artifact.and(R::Not(Box::new(R::Creature))),
+                    filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
                     cap: Value::SacrificedManaValue,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     max_count: Some(2),
@@ -491,8 +491,8 @@ pub fn smelting_vat() -> CardDefinition {
                     what: Selector::TopOfLibrary {
                         who: PlayerRef::You,
                         count: Value::Diff(
-                            Box::new(Value::Const(8)),
-                            Box::new(Value::CountOf(Box::new(Selector::LastMoved))),
+                            std::sync::Arc::new(Value::Const(8)),
+                            std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::LastMoved))),
                         ),
                     },
                 },
@@ -508,7 +508,7 @@ pub fn smelting_vat() -> CardDefinition {
 pub fn terisiares_devastation() -> CardDefinition {
     let mut stone = crate::game::effects::powerstone_token();
     stone.tapped = true;
-    let per_artifact = || Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))));
+    let per_artifact = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))));
     CardDefinition {
         name: "Terisiare's Devastation",
         cost: cost(&[x(), generic(2), b(), b()]),
@@ -549,7 +549,13 @@ pub fn traxos_scourge_of_kroog() -> CardDefinition {
                 .with_filter(Predicate::CastSpellMatches(historic)),
             effect: Effect::Untap { what: Selector::This, up_to: None },
         }],
-        ..creature("Traxos, Scourge of Kroog", cost(&[generic(4)]), vec![CreatureType::Construct], 7, 7)
+        ..creature(
+            "Traxos, Scourge of Kroog",
+            cost(&[generic(4)]),
+            vec![CreatureType::Dragon, CreatureType::Construct],
+            7,
+            7,
+        )
     }
 }
 
@@ -574,11 +580,11 @@ pub fn wondrous_crucible() -> CardDefinition {
                 Effect::Mill { who: Selector::You, amount: Value::Const(2) },
                 Effect::Move {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::EachMatching {
+                        inner: std::sync::Arc::new(Selector::EachMatching {
                             zone: ZoneRef::Graveyard(PlayerRef::You),
                             filter: R::Nonland,
                         }),
-                        count: Box::new(Value::ONE),
+                        count: std::sync::Arc::new(Value::ONE),
                     },
                     to: ZoneDest::Exile,
                 },
@@ -615,7 +621,7 @@ pub fn workshop_elders() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::BecomeCreature {
                         what: target_filtered(
-                            R::Artifact.and(R::Not(Box::new(R::Creature))).and(R::ControlledByYou),
+                            R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ControlledByYou),
                         ),
                         power: Value::Const(0),
                         toughness: Value::Const(0),

@@ -33,7 +33,7 @@ impl GameState {
             effect: exiled_card_only(Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
             }),
@@ -57,5 +57,33 @@ pub(super) fn exiled_card_only(body: Effect) -> Effect {
         },
         then: Box::new(body),
         else_: Box::new(Effect::Noop),
+    }
+}
+
+/// [`exiled_card_only`] for a delayed "return it from your graveyard"
+/// (Phytotitan): a card that left the graveyard meanwhile is a new object.
+pub(super) fn graveyard_card_only(body: Effect) -> Effect {
+    Effect::If {
+        cond: Predicate::EntityMatches {
+            what: Selector::Target(0),
+            filter: SelectionRequirement::InGraveyard,
+        },
+        then: Box::new(body),
+        else_: Box::new(Effect::Noop),
+    }
+}
+
+impl GameState {
+    /// CR 400.7 — a delayed body that moves `Target(0)` = `cid`, a card now in
+    /// exile or a graveyard, finds it only while it is still in that zone
+    /// (Flickerwisp, Lifeline). The caller checks the body's shape.
+    pub(super) fn zone_bound_move(&self, cid: crate::card::CardId, body: Effect) -> Effect {
+        if self.exile.iter().any(|c| c.id == cid) {
+            exiled_card_only(body)
+        } else if self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == cid)) {
+            graveyard_card_only(body)
+        } else {
+            body
+        }
     }
 }

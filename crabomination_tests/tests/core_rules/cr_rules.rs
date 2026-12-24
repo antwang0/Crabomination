@@ -322,8 +322,8 @@ fn mass_graveyard_exile_fires_left_graveyard_bookkeeping() {
     let events = g
         .resolve_effect(&Effect::ExilePlayerGraveyard { who: PlayerRef::EachPlayer, filter: None }, &ctx)
         .unwrap();
-    for p in 0..2 {
-        assert_eq!(g.players[p].cards_left_graveyard_this_turn, 1, "P{p} tally");
+    for (p, player) in g.players.iter().enumerate().take(2) {
+        assert_eq!(player.cards_left_graveyard_this_turn, 1, "P{p} tally");
     }
     assert_eq!(
         events.iter().filter(|e| matches!(e, GameEvent::CardLeftGraveyard { .. })).count(),
@@ -1322,7 +1322,7 @@ fn cr_608_2b_trigger_with_illegal_target_fizzles() {
         x_value: 0,
         converged_value: 0,
         trigger_source: None,
-        ts_in_gy: false,
+        gone: 0,
         target_bound: false,
         mana_spent: 0,
         event_amount: 0,
@@ -1980,7 +1980,7 @@ fn a_counting_requirement_counts_tapped_permanents() {
         g.battlefield_find_mut(t).expect("on the battlefield").tapped = true;
     }
     let card = g.battlefield_find(subject).expect("on the battlefield").clone();
-    let req = R::ManaValueAtMostYourCount(Box::new(R::Tapped));
+    let req = R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Tapped));
     // Grizzly Bears is {1}{G}, mana value 2, against two tapped permanents.
     assert!(
         g.evaluate_requirement_static(&req, &Target::Permanent(subject), 0, None),
@@ -7416,19 +7416,18 @@ fn cr_702_23_rampage_pumps_per_extra_blocker() {
 fn cr_601_2h_sac_cost_paid_before_effect_resolves() {
     let mut g = two_player_game();
     let replica = g.add_card_to_battlefield(0, catalog::vulshok_replica());
-    let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add_colorless(1);
     g.priority.player_with_priority = 0;
     g.step = TurnStep::PreCombatMain;
     g.perform_action(GameAction::ActivateAbility {
-        card_id: replica, ability_index: 0, target: Some(Target::Permanent(foe)),
+        card_id: replica, ability_index: 0, target: Some(Target::Player(1)),
         additional_targets: Vec::new(), x_value: None, mode: None,
     }).expect("activate");
     // The source is already sacrificed while the ability is on the stack.
     assert!(g.battlefield_find(replica).is_none(), "sacrificed as a cost, before resolution");
     drain_stack(&mut g);
-    assert!(g.battlefield_find(foe).is_none(), "the 3 damage still resolves from the stack");
+    assert_eq!(g.players[1].life, 17, "the 3 damage still resolves from the stack");
 }
 
 // ── CR 701.34 — Proliferate over player resource counters ──────────────────────
@@ -8366,6 +8365,49 @@ fn cr_702_62e_suspend_final_cast_blocked_by_drannith() {
     let card = g.exile.iter().find(|c| c.id == id).expect("stays exiled while locked");
     assert_eq!(card.counter_count(CounterType::Time), 0, "counters still ticked away");
     assert!(g.battlefield_find(id).is_none(), "never entered the battlefield");
+}
+
+/// CR 702.62a — both suspend abilities are triggers on the stack: the upkeep
+/// tick ("remove a time counter from it") and the last counter's "if it's
+/// exiled, you may play it". Each waits for priority, and a card that left
+/// exile in response to the second isn't cast.
+#[test]
+fn cr_702_62a_suspend_tick_and_cast_are_triggers_on_the_stack() {
+    let suspended = |g: &mut GameState| {
+        let id = g.add_card_to_hand(0, catalog::durkwood_baloth()); // Suspend 5—{G}
+        g.players[0].mana_pool.add(Color::Green, 1);
+        g.step = crabomination::game::types::TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::Suspend { card_id: id }).expect("suspend");
+        g.exile.iter_mut().find(|c| c.id == id).unwrap().counters.insert(CounterType::Time, 1);
+        g.active_player_idx = 0;
+        id
+    };
+    let time = |g: &GameState, id| g.exile.iter().find(|c| c.id == id).map(|c| c.counter_count(CounterType::Time));
+    let mut g = two_player_game();
+    let id = suspended(&mut g);
+    g.process_suspend();
+    assert_eq!((g.stack.len(), time(&g, id)), (1, Some(1)), "the tick is on the stack, the counter still on");
+    // Resolve the tick: the last counter comes off and the cast trigger waits.
+    while g.stack.len() == 1 && time(&g, id) == Some(1) {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert_eq!((g.stack.len(), time(&g, id)), (1, Some(0)), "the cast is a second trigger");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(id).is_some(), "cast and resolved off the trigger");
+
+    // "If it's exiled": moved to the graveyard in response, it stays there.
+    let mut g = two_player_game();
+    let id = suspended(&mut g);
+    g.process_suspend();
+    while time(&g, id) == Some(1) {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    let pos = g.exile.iter().position(|c| c.id == id).unwrap();
+    let card = g.exile.remove(pos);
+    g.players[0].graveyard.push(card);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(id).is_none() && g.players[0].graveyard.iter().any(|c| c.id == id));
 }
 
 // ── CR 702.137 — Adamant (per-color mana-spent tracking) ────────────────────
@@ -12359,7 +12401,7 @@ fn cr_613_a_cda_filter_reading_computed_power_does_not_recurse() {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(SelectionRequirement::PowerLessThanYourGraveyardCount),
+            filter: std::sync::Arc::new(SelectionRequirement::PowerLessThanYourGraveyardCount),
         }),
         ..Default::default()
     };
@@ -12675,7 +12717,7 @@ fn cr_509_1b_a_block_restriction_reads_the_blockers_computed_types() {
         card_types: vec![CardType::Creature],
         power: 2,
         toughness: 2,
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::HasCreatureType(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasCreatureType(
             CreatureType::Wall,
         )))],
         ..Default::default()
@@ -12988,7 +13030,7 @@ fn cr_613_power_of_reads_the_anthem() {
         card_types: vec![CardType::Instant],
         effect: Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         },
         ..Default::default()
     });
@@ -13024,7 +13066,7 @@ fn audit_block_restriction_filters_use_leaves_the_block_walker_handles() {
 
     // The walker's arm list, transcribed. A leaf it grows is a line here.
     const HANDLED: &[&str] = &[
-        "Any", "Permanent", "Creature", "Artifact", "Enchantment", "Land", "IsToken", "NotToken",
+        "Any", "Permanent", "Creature", "Artifact", "Enchantment", "Land", "IsToken", "NotToken", "FaceDown",
         "HasColor", "Colorless", "Monocolored", "HasKeyword", "HasToxic", "HasModular", "HasMutate", "HasNoAbilities",
         "HasCreatureType", "HasArtifactSubtype", "HasSupertype", "ControlledByMonarch", "PowerAtMost", "PowerAtLeast", "ToughnessAtMost",
         "ToughnessAtLeast", "ToughnessGreaterThanPower", "PowerToughnessUnequal", "HasCardType", "IsEnchanted", "And", "Or",

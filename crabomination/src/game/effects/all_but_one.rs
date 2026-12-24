@@ -12,8 +12,9 @@ impl GameState {
         &mut self,
         filter: &SelectionRequirement,
         ctx: &EffectContext,
+        effect: &crate::effect::Effect,
     ) -> Result<(), GameError> {
-        let Some(chosen) = self.choose_damage_prevention_source(filter, ctx) else { return Ok(()) };
+        let Some(chosen) = self.choose_damage_prevention_source(filter, ctx, effect) else { return Ok(()) };
         self.turn.prevention_shields.push(PreventionShield {
             target: PreventionTarget::Player(ctx.controller),
             source: Some(chosen),

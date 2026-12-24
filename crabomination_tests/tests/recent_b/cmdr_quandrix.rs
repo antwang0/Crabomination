@@ -309,6 +309,39 @@ fn esix_copies_the_chosen_creature_or_declines() {
     assert_eq!(named(&g, 0, "Serra Angel").len(), 1, "declined, and the second batch is plain");
 }
 
+/// CR 614.5 — each token doubler gets one opportunity at the event: one
+/// Soldier's worth under two Ojer Taqs is 3 x 3 = 9 copies of the chosen
+/// creature (the copy mint re-tripled the tripled count: 81). Bug fix.
+#[test]
+fn esix_copies_once_under_each_doubler() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::esix_fractal_bloom());
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::ojer_taq_deepest_foundation());
+    }
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Permanent(bear))]));
+    run(&mut g, 0, &soldiers(1));
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1 + 9);
+}
+
+/// CR 614.13 — Esix's default pick skips a doubler whose copy compounds past
+/// the ceiling: it took Ojer Taq, Deepest Foundation (the greatest mana value)
+/// over the Bears (5 seats 32167 game 1299's board, 16 triplers). Bug fix.
+#[test]
+fn esix_default_skips_a_runaway_doubler() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::esix_fractal_bloom());
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::ojer_taq_deepest_foundation());
+    }
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    run(&mut g, 0, &soldiers(1));
+    assert_eq!(named(&g, 0, "Ojer Taq, Deepest Foundation").len(), 2);
+    assert!(named(&g, 0, "Grizzly Bears").len() > 1, "the Bears is copied instead");
+}
+
 /// X counters on an equipped Fractal; attacking doubles them.
 #[test]
 fn fractal_harness_suits_up_a_fractal_and_doubles_it() {

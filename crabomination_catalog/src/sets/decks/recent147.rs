@@ -268,7 +268,7 @@ pub fn neutralizing_blast() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![Instant],
         effect: Effect::CounterSpell {
-            what: target_filtered(R::Multicolored),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Multicolored)),
         },
         ..Default::default()
     }

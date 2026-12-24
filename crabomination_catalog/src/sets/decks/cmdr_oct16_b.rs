@@ -216,7 +216,7 @@ pub fn legolas_master_archer() -> CardDefinition {
                     filter: R::Creature,
                     effect: Box::new(Effect::DealDamage {
                         to: Selector::Target(0),
-                        amount: Value::PowerOf(Box::new(Selector::This)),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     }),
                 },
             },
@@ -344,7 +344,7 @@ pub fn repulsor_blast() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::SpellWasKicked,
                     then: Box::new(Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                         amount: Value::Const(2),
                     }),
                     else_: Box::new(Effect::Noop),
@@ -425,6 +425,7 @@ pub fn savage_thallid() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling).and(R::ControlledByYou), 1)),
                 effect: Effect::Regenerate { what: target_filtered(R::HasCreatureType(CreatureType::Fungus)) },
                 ..Default::default()
@@ -471,7 +472,7 @@ pub fn fear_fire_foes() -> CardDefinition {
             Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::XFromCost },
             Effect::DealDamage {
                 to: Selector::ControlledBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     filter: R::Creature.and(R::OtherThanTargetSlot(0)),
                 },
                 amount: Value::ONE,

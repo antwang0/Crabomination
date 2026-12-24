@@ -888,7 +888,7 @@ fn cr_614_12_choose_an_opponent_offers_only_opponents_and_defaults_to_the_hostil
     let asked = ballots(&g);
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].len(), 3);
-    assert!(!asked[0].contains(&"Player 1".to_string()), "you are not an opponent");
+    assert!(!asked[0].iter().any(|o| o == "Player 1"), "you are not an opponent");
     assert_eq!(g.battlefield_find(id).unwrap().chosen_player, g.default_hostile_opponent(0));
 }
 

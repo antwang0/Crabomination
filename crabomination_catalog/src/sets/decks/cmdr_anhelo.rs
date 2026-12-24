@@ -1,16 +1,6 @@
 //! Commander: the cards the **Maestros Massacre** precon (NCC, Anhelo, the
 //! Painter) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_anhelo.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Parnesse, the Subtle Brush** — only your permanents get the pay-4-life
-//!   tax (a targeted player doesn't), and copying a spell doesn't offer an
-//!   opponent a copy.
-//! - **Syrix, Carrier of the Flame** — its end-step check counts any card
-//!   leaving your graveyard, and "you may cast this from your graveyard" is a
-//!   permission for the rest of the turn.
-//! - **Zndrsplt's Judgment** — you are the only friend and every opponent a
-//!   foe.
 
 use std::sync::Arc;
 
@@ -85,7 +75,7 @@ pub fn audacious_swap() -> CardDefinition {
             cost(&[generic(3), r()]),
             CardType::Instant,
             Effect::OwnerShufflesInExilesTopPlaysOrCasts {
-                what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Enchantment)))),
+                what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Enchantment)))),
             },
         )
     }
@@ -147,7 +137,7 @@ pub fn cryptic_pursuit() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
-                    Predicate::CastSpellMatches(instant_or_sorcery().and(R::Not(Box::new(R::SpellNotCastFromHand)))),
+                    Predicate::CastSpellMatches(instant_or_sorcery().and(R::Not(std::sync::Arc::new(R::SpellNotCastFromHand)))),
                 ),
                 effect: Effect::Manifest { who: PlayerRef::You, amount: Value::ONE },
             },
@@ -442,7 +432,7 @@ pub fn skyclave_shade() -> CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2), b()])), Keyword::CantBlock],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::Times(Box::new(Value::Const(2)), Box::new(Value::TimesKicked)),
+            Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::TimesKicked)),
         )),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LandPlayed, EventScope::FromYourGraveyard)
@@ -538,7 +528,7 @@ pub fn syrix_carrier_of_the_flame() -> CardDefinition {
                         slot: 1,
                         filter: R::any_target(),
                     },
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             },
             TriggeredAbility {
@@ -624,7 +614,7 @@ pub fn xanders_pact() -> CardDefinition {
                 },
                 // "You may CAST SPELLS from among those cards" — a land can't be played.
                 Effect::GrantMayPlayForLife {
-                    what: Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: R::Nonland },
+                    what: Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Nonland },
                     duration: MayPlayDuration::EndOfThisTurn,
                 },
             ]),

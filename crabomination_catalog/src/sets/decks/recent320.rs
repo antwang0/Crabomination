@@ -220,7 +220,7 @@ pub fn blinkmoth_urn() -> CardDefinition {
             }))),
             effect: Effect::AddMana {
                 who: PlayerRef::ActivePlayer,
-                pool: crate::effect::ManaPayload::Colorless(Value::CountOf(Box::new(
+                pool: crate::effect::ManaPayload::Colorless(Value::CountOf(std::sync::Arc::new(
                     Selector::ControlledBy {
                         who: PlayerRef::ActivePlayer,
                         filter: R::Artifact,
@@ -236,8 +236,7 @@ pub fn blinkmoth_urn() -> CardDefinition {
 pub fn farsight_mask() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::YourControl)
-                .from_opponent()
+            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::OpponentSourceDamagedYou)
                 .with_filter(Predicate::Not(Box::new(Predicate::EntityMatches {
                     what: Selector::This,
                     filter: R::Tapped,
@@ -370,7 +369,7 @@ pub fn neurok_spy() -> CardDefinition {
         2,
         2,
         vec![CreatureType::Human, CreatureType::Rogue],
-        vec![Keyword::CantBeBlockedIfDefenderControls(Box::new(
+        vec![Keyword::CantBeBlockedIfDefenderControls(std::sync::Arc::new(
             R::Artifact,
         ))],
     )
@@ -563,7 +562,7 @@ pub fn fractured_loyalty() -> CardDefinition {
             // "That spell or ability's controller gains control": the
             // targeting event's actor, not the Aura's controller.
             effect: Effect::GainControl {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: Some(PlayerRef::TriggerEventPlayer),
                 duration: Duration::Permanent,
             },

@@ -147,7 +147,7 @@ pub fn mageta_the_lion() -> CardDefinition {
 /// Hazy Homunculus — {1}{U} 1/1. Unblockable while they hold mana up.
 pub fn hazy_homunculus() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedIfDefenderControls(Box::new(
+        keywords: vec![Keyword::CantBeBlockedIfDefenderControls(std::sync::Arc::new(
             R::Land.and(R::Untapped),
         ))],
         ..creature(
@@ -182,6 +182,7 @@ pub fn keldon_arsonist() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 2)),
             effect: Effect::Destroy { what: target_filtered(R::Land) },
             ..Default::default()
@@ -300,7 +301,7 @@ pub fn jolraels_favor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
-            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
         }],
         ..creature_aura("Jolrael's Favor", cost(&[generic(1), g()]), EquipBonus::default())
@@ -354,7 +355,7 @@ pub fn mirror_strike() -> CardDefinition {
         effect: Effect::RedirectAllDamageBetweenThisTurn {
             from: target_filtered(R::Creature.and(R::IsUnblocked)),
             to: Selector::Player(PlayerRef::You),
-            redirect_to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+            redirect_to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -452,16 +453,16 @@ pub fn overburden() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::Not(Box::new(R::IsToken))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))),
                 }),
             // "That player returns a land they control to its owner's hand" —
             // their pick, to the land's owner.
             effect: crate::effect::shortcut::choose_one_then(
                 Selector::ControlledBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: R::Land,
                 },
-                PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             ),
         }],
@@ -511,7 +512,7 @@ pub fn plague_fiend() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
                 if_paid: None,
@@ -538,7 +539,7 @@ pub fn quicksilver_wall() -> CardDefinition {
             any_player: true,
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -551,6 +552,7 @@ pub fn jeweled_spirit() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 2)),
             effect: Effect::GrantProtectionFromChosenColor {
                 what: Selector::This,

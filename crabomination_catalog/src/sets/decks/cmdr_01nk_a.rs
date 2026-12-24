@@ -26,7 +26,7 @@ fn creature(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// Blossombind — {1}{U} Aura. When it enters, tap enchanted creature.
@@ -268,8 +268,8 @@ pub fn sphere_of_annihilation() -> CardDefinition {
         selector: Selector::EachMatching { zone: ZoneRef::Graveyard(PlayerRef::EachPlayer), filter: doomed() },
         body: Box::new(Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Void },
+                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Void },
             ),
             then: Box::new(Effect::Exile { what: Selector::TriggerSource }),
             else_: Box::new(Effect::Noop),
@@ -367,8 +367,8 @@ pub fn soul_separator() -> CardDefinition {
         colors: vec![Color::Black],
         subtypes: Subtypes { creature_types: vec![CreatureType::Zombie], ..Default::default() },
         dynamic_pt: Some((
-            Value::PowerOf(Box::new(Selector::Target(0))),
-            Value::ToughnessOf(Box::new(Selector::Target(0))),
+            Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+            Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
         )),
         ..Default::default()
     };
@@ -457,7 +457,7 @@ pub fn ajanis_last_stand() -> CardDefinition {
 /// until end of turn for each attacking creature". Whenever a Soldier
 /// creature enters, you may attach it to it. Equip {2}.
 pub fn veterans_armaments() -> CardDefinition {
-    let attackers = || Value::CountOf(Box::new(Selector::EachPermanent(R::IsAttacking)));
+    let attackers = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::IsAttacking)));
     let pump = move || Effect::PumpPT { what: Selector::This, power: attackers(), toughness: attackers(), duration: Duration::EndOfTurn };
     CardDefinition {
         name: "Veteran's Armaments",
@@ -622,7 +622,7 @@ pub fn smoldering_egg() -> CardDefinition {
         }],
         ..creature("Ashmouth Dragon", ManaCost::default(), vec![CreatureType::Dragon], 4, 4)
     };
-    let embers = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Ember };
+    let embers = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Ember };
     CardDefinition {
         keywords: vec![Keyword::Defender],
         triggered_abilities: vec![TriggeredAbility {
@@ -875,6 +875,7 @@ pub fn evolving_door() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Seq(vec![
                 Effect::Search {
@@ -1171,7 +1172,7 @@ pub fn ogre_battlecaster() -> CardDefinition {
                 cond: Predicate::EntityMatches { what: it(), filter: R::IsSpellOnStack },
                 then: Box::new(Effect::PumpPT {
                     what: Selector::This,
-                    power: Value::ManaValueOf(Box::new(it())),
+                    power: Value::ManaValueOf(std::sync::Arc::new(it())),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 }),
@@ -1249,12 +1250,12 @@ pub fn invasion_of_gobakhan() -> CardDefinition {
         card_types: vec![CardType::Battle],
         subtypes: Subtypes { battle_subtypes: vec![crate::card::BattleSubtype::Siege], ..Default::default() },
         defense: 3,
-        triggered_abilities: vec![etb(Effect::ExileFromHandTaxed {
+        triggered_abilities: vec![etb(Effect::MayPickFromHand { body: Box::new(Effect::ExileFromHandTaxed {
             from: target_filtered(R::OpponentPlayer),
             count: Value::ONE,
             filter: R::Nonland,
             extra_cost: 2,
-        })],
+        }) })],
         back_face: Some(Box::new(array)),
         ..Default::default()
     }
@@ -1291,7 +1292,7 @@ pub fn spinning_wheel_kick() -> CardDefinition {
                 body: Box::new(Effect::DealDamageFrom {
                     source: Selector::Target(0),
                     to: Selector::TriggerSource,
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 }),
             },
         ]),
@@ -1315,7 +1316,7 @@ pub fn end_blaze_epiphany() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::ExileTopOfLibrary {
                         who: Selector::You,
-                        amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         link_to_source: false,
                         face_down: false,
                     },

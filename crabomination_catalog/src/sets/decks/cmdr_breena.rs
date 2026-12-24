@@ -1,11 +1,6 @@
 //! Commander: the cards the **Silverquill Statement** precon (C21, Breena,
 //! the Demagogue) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_breena.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Bold Plagiarist** — copies +1/+1 counters only; an opponent's own
-//!   Plagiarist is never the creature it copies from.
-//! - **Victory Chimes** — you are always the player who adds the mana.
 
 use std::sync::Arc;
 
@@ -164,9 +159,9 @@ pub fn bold_plagiarist() -> CardDefinition {
 /// the land gap to the opponent with the most lands: one onto the battlefield
 /// tapped, the rest to hand.
 pub fn boreas_charger() -> CardDefinition {
-    let gap = Value::NonNeg(Box::new(Value::Diff(
-        Box::new(Value::MostControlledByAnOpponent(R::Land)),
-        Box::new(Value::PermanentCountControlledByMatching(PlayerRef::You, R::Land)),
+    let gap = Value::NonNeg(std::sync::Arc::new(Value::Diff(
+        std::sync::Arc::new(Value::MostControlledByAnOpponent(R::Land)),
+        std::sync::Arc::new(Value::PermanentCountControlledByMatching(PlayerRef::You, R::Land)),
     )));
     let plains = R::HasLandType(LandType::Plains);
     CardDefinition {
@@ -182,7 +177,7 @@ pub fn boreas_charger() -> CardDefinition {
                         who: PlayerRef::You,
                         filter: plains.clone(),
                         to: ZoneDest::Hand(PlayerRef::You),
-                        count: Value::Diff(Box::new(gap), Box::new(Value::ONE)),
+                        count: Value::Diff(std::sync::Arc::new(gap), std::sync::Arc::new(Value::ONE)),
                     },
                     Effect::Search {
                         who: PlayerRef::You,
@@ -354,11 +349,11 @@ pub fn keen_duelist() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::LoseLife {
                     who: target_filtered(R::Player.and(R::ControlledByOpponent)),
-                    amount: Value::ManaValueOf(Box::new(top(PlayerRef::You))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(top(PlayerRef::You))),
                 },
                 Effect::LoseLife {
                     who: Selector::You,
-                    amount: Value::ManaValueOf(Box::new(top(PlayerRef::Target(0)))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(top(PlayerRef::Target(0)))),
                 },
                 Effect::Move { what: top(PlayerRef::You), to: ZoneDest::Hand(PlayerRef::You) },
                 Effect::Move { what: top(PlayerRef::Target(0)), to: ZoneDest::Hand(PlayerRef::Target(0)) },
@@ -377,7 +372,7 @@ pub fn nils_discipline_enforcer() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Each creature with counters on it can't attack you or planeswalkers you control unless its controller pays {X}, X its counters.",
             effect: StaticEffect::AttackTaxToController {
-                amount: Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                amount: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                 protect_planeswalkers: true,
                 filter: Some(R::WithAnyCounter),
             },
@@ -422,7 +417,7 @@ pub fn parasitic_impetus() -> CardDefinition {
             StaticAbility {
                 description: "Enchanted creature gets +2/+2.",
                 effect: StaticEffect::PumpPT {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     power: 2,
                     toughness: 2,
                 },
@@ -433,7 +428,7 @@ pub fn parasitic_impetus() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
                 effect: Effect::Drain {
-                    from: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(
+                    from: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                         Selector::This,
                     ))))),
                     to: Selector::You,
@@ -464,7 +459,7 @@ pub fn pendant_of_prosperity() -> CardDefinition {
             },
         ])
     };
-    let owner = PlayerRef::OwnerOf(Box::new(Selector::This));
+    let owner = PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         enters_under_opponent_control: true,
         activated_abilities: vec![ActivatedAbility {
@@ -484,15 +479,15 @@ pub fn pendant_of_prosperity() -> CardDefinition {
 /// own on the battlefield or in the command zone; with two, you choose which
 /// (its ruling), so it is a resolution pick (CR 608.2d), not the greater.
 pub fn stinging_study() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::SeparatedPile { chosen: true }));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::SeparatedPile { chosen: true }));
     CardDefinition {
         name: "Stinging Study",
         cost: cost(&[generic(4), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseOneAmong {
             what: Selector::Both(
-                Box::new(Selector::OwnedBy { who: PlayerRef::You, filter: R::IsCommander }),
-                Box::new(Selector::CardsInZone {
+                std::sync::Arc::new(Selector::OwnedBy { who: PlayerRef::You, filter: R::IsCommander }),
+                std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Command,
                     filter: R::IsCommander,

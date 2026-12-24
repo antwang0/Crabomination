@@ -235,8 +235,8 @@ pub fn traitors_roar() -> CardDefinition {
             // "It deals damage … to its controller" — the creature is the source.
             Effect::DealDamageFrom {
                 source: Selector::Target(0),
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

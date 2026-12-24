@@ -39,6 +39,8 @@ import pathlib
 import re
 import sys
 
+import printed_name
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "crabomination_catalog/src"
 CACHE = ROOT / "scripts/.scryfall_cache.json"
@@ -98,7 +100,7 @@ def card_bodies():
         for m in FN_RE.finditer(src):
             start, ident = m.start(), m.group(1)
             body = _factory_body(src, start)
-            m = NAME_RE.search(body) or HELPER_NAME.search(body)
+            m = printed_name.match(ident, body, NAME_RE, HELPER_NAME)
             if m:
                 name = m.group(1).replace('\\"', '"')
                 out.setdefault(name, (ident, path.relative_to(ROOT), body))

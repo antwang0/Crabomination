@@ -109,7 +109,7 @@ fn aura(name: &'static str, c: ManaCost, enchant: R) -> CardDefinition {
 
 /// The Aura's live host.
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// "Target instant or Aura spell that targets a permanent you control"
@@ -120,7 +120,7 @@ fn instant_or_aura_spell() -> R {
             R::HasCardType(CardType::Instant)
                 .or(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
         )
-        .and(R::SpellTargetsMatching(Box::new(R::Permanent.and(R::ControlledByYou))))
+        .and(R::SpellTargetsMatching(std::sync::Arc::new(R::Permanent.and(R::ControlledByYou))))
 }
 
 // ── Walls ──────────────────────────────────────────────────────────────────
@@ -202,7 +202,7 @@ pub fn wall_of_tombstones() -> CardDefinition {
                 power: Value::ZERO,
                 toughness: Value::Sum(vec![
                     Value::ONE,
-                    Value::CountOf(Box::new(Selector::CardsInZone {
+                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Graveyard,
                         filter: R::Creature,
@@ -746,6 +746,7 @@ pub fn life_chisel() -> CardDefinition {
         cost: cost(&[generic(4)]),
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             condition: Some(Predicate::All(vec![Predicate::CurrentStepIs(crate::game::types::TurnStep::Upkeep), Predicate::IsTurnOf(crate::effect::PlayerRef::You)])),
             effect: Effect::GainLife { who: you(), amount: Value::SacrificedToughness },
@@ -839,14 +840,23 @@ pub fn rust() -> CardDefinition {
     )
 }
 
-/// Psychic Purge — {U}. A one-point ping. (Its discard punisher needs a
-/// "made you discard this card" trigger the engine has no hook for.)
+/// Psychic Purge — {U}. A one-point ping; an opponent who makes you discard it loses 5 life.
 pub fn psychic_purge() -> CardDefinition {
-    sorcery(
-        "Psychic Purge",
-        cost(&[u()]),
-        Effect::DealDamage { to: target_any(), amount: Value::ONE },
-    )
+    CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::OpponentCausedYouToDiscard, EventScope::SelfSource),
+            // "that player" — the opponent whose spell or ability it was.
+            effect: Effect::LoseLife {
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
+                amount: Value::Const(5),
+            },
+        }],
+        ..sorcery(
+            "Psychic Purge",
+            cost(&[u()]),
+            Effect::DealDamage { to: target_any(), amount: Value::ONE },
+        )
+    }
 }
 
 // ── Enchantments ───────────────────────────────────────────────────────────
@@ -938,7 +948,7 @@ pub fn in_the_eye_of_chaos() -> CardDefinition {
                 what: Selector::TriggerSource,
                 mana_cost: ManaCost::default(),
                 exile: false,
-                extra_generic: Some(Value::ManaValueOf(Box::new(Selector::TriggerSource))),
+                extra_generic: Some(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
                 if_paid: None,
             },
         }],
@@ -985,7 +995,7 @@ pub fn seeker() -> CardDefinition {
                           and/or white creatures.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: host(),
-                keyword: Keyword::CantBeBlockedExceptBy(Box::new(
+                keyword: Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
                     R::Artifact.or(R::HasColor(Color::White)),
                 )),
             },
@@ -1090,7 +1100,7 @@ pub fn subdue() -> CardDefinition {
             Effect::PumpPT {
                 what: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Creature),
                 power: Value::ZERO,
-                toughness: Value::ManaValueOf(Box::new(target())),
+                toughness: Value::ManaValueOf(std::sync::Arc::new(target())),
                 duration: Duration::EndOfTurn,
             },
         ]),

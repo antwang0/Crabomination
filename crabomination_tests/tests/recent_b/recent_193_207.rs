@@ -2,7 +2,6 @@
 
 mod recent193 {
     use crabomination::catalog;
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     use crabomination::game::*;
     use crabomination::game::{drain_stack, two_player_game};
     use crabomination::mana::Color;
@@ -59,8 +58,6 @@ mod recent193 {
         let zombie = g.add_card_to_hand(0, catalog::soul_shackled_zombie());
         g.players[0].mana_pool.add(Color::Black, 1);
         g.players[0].mana_pool.add_colorless(3);
-        // Supply the exile pick (auto-decider declines an "up to N" choice).
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![victim])]));
         g.perform_action(GameAction::CastSpell {
             card_id: zombie,
             target: None,

@@ -358,6 +358,18 @@ pub fn help_rows(binds: &Keybinds, section: Section) -> Vec<(String, String)> {
 mod tests {
     use super::*;
 
+    /// A button's label follows its key when it is remapped.
+    #[test]
+    fn a_key_label_names_the_live_key() {
+        let mut app = App::new();
+        app.init_resource::<Keybinds>().add_systems(Update, update_key_labels);
+        let label = app.world_mut().spawn(key_text(Action::Keep, "Keep ({})")).id();
+        app.update();
+        assert_eq!(app.world().get::<Text>(label).unwrap().0, "Keep (K)");
+        app.world_mut().resource_mut::<Keybinds>().set(Action::Keep, KeyCode::KeyY);
+        app.update();
+        assert_eq!(app.world().get::<Text>(label).unwrap().0, "Keep (Y)");
+    }
 
     /// Exhaustive over `Action`, so a new variant fails to compile until it is
     /// listed here — and then fails the test until it is in `BINDINGS`.
@@ -404,6 +416,22 @@ mod tests {
                 assert!(allowed, "{:?} and {:?} both default to {:?}", x.action, y.action, x.default);
             }
         }
+    }
+
+    /// No default is on a key the client uses anyway, and a remap onto one
+    /// says so. The cursor's letters and the camera's digits step aside
+    /// instead: they ask [`Keybinds::on_key`] who else has the key.
+    #[test]
+    fn a_remap_onto_a_fixed_key_is_a_clash() {
+        let mut binds = Keybinds::default();
+        for b in BINDINGS {
+            assert_eq!(fixed_use(binds.key(b.action)), None, "{:?} by default", b.action);
+        }
+        binds.set(Action::Hint, KeyCode::Tab);
+        assert_eq!(fixed_use(binds.key(Action::Hint)), Some("Move selection"));
+        binds.set(Action::Hint, KeyCode::KeyD);
+        assert_eq!(fixed_use(binds.key(Action::Hint)), None);
+        assert_eq!(binds.on_key(KeyCode::KeyD).collect::<Vec<_>>(), [Action::Hint]);
     }
 
     #[test]

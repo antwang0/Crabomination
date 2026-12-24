@@ -1268,16 +1268,16 @@ fn blitzball_shot_pumps_and_tramples() {
 #[test]
 fn fight_on_returns_two_creatures() {
     let mut g = two_player_game();
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let a = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let b = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::fight_on());
     let hand_before = g.players[0].hand.len();
     g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
-        target: None,
-        additional_targets: vec![],
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(b)],
         mode: None,
         x_value: None,
     })
@@ -5354,6 +5354,29 @@ fn sin_repeats_on_lands() {
     assert_eq!(copies, 2, "two tapped Forest token copies");
 }
 
+/// CR 603.2 — Sin's passes are sequential: a landfall minter copied last
+/// wasn't on the battlefield as the land copies entered, so it mints nothing
+/// for them (bug fix: eight copied Tireless Provisioners heard 24 land copies,
+/// 8 seats 32351 game 2277).
+#[test]
+fn sin_s_last_copy_does_not_hear_the_lands_before_it() {
+    let mut g = two_player_game();
+    let sin = g.add_card_to_battlefield(0, catalog::sin_spiras_punishment());
+    for _ in 0..6 {
+        g.add_card_to_graveyard(0, catalog::forest());
+    }
+    g.add_card_to_graveyard(0, catalog::tireless_provisioner());
+    let eff = catalog::sin_spiras_punishment().triggered_abilities[0].effect.clone();
+    let ctx = crabomination::game::effects::EffectContext::for_trigger(sin, 0, None, 0);
+    let events = g.resolve_effect(&eff, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    let named = |g: &GameState, n: &str| g.battlefield.iter().filter(|c| c.is_token && c.definition.name == n).count();
+    assert!(named(&g, "Forest") >= 1, "a land copy entered first (the seeded pick)");
+    assert_eq!(named(&g, "Tireless Provisioner"), 1);
+    assert_eq!(named(&g, "Food") + named(&g, "Treasure"), 0, "no landfall heard");
+}
+
 /// Noctis lets you cast an artifact from your graveyard for +3 life; it
 /// enters with a finality counter.
 #[test]
@@ -5675,12 +5698,20 @@ fn random_encounter_deploys_then_bounces() {
         .filter(|c| c.definition.name == "Grizzly Bears").map(|c| c.id).collect();
     assert_eq!(bears.len(), 4, "all four milled creatures deployed");
     assert!(g.computed_permanent(bears[0]).unwrap().keywords().contains(&Keyword::Haste));
+    // CR 400.7 — one that dies first is a new object in the graveyard and stays
+    // there (bug fix: the end-step return moved it to hand).
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    let kill = crabomination::effect::Effect::Destroy {
+        what: crabomination::effect::Selector::ExactObjects(vec![bears[0]]),
+    };
+    g.resolve_effect(&kill, &ctx).unwrap();
     advance_to(&mut g, TurnStep::End);
     drain_stack(&mut g);
     assert!(g.battlefield.iter().all(|c| c.definition.name != "Grizzly Bears"),
         "bounced at the end step");
     assert_eq!(g.players[0].hand.iter()
-        .filter(|c| c.definition.name == "Grizzly Bears").count(), 4, "back in hand");
+        .filter(|c| c.definition.name == "Grizzly Bears").count(), 3, "back in hand");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bears[0]), "the dead one stays");
 }
 
 /// Quina rides every token mint under your control with an extra 1/1 Frog,
@@ -5804,8 +5835,7 @@ fn firion_copies_equipment_then_sacrifices() {
 }
 
 /// Stolen Uniform borrows an opposing Equipment, attaches it to your
-/// creature, and unattaches it at the next end step (control reverts at
-/// cleanup).
+/// creature, and comes off as control reverts at cleanup.
 #[test]
 fn stolen_uniform_borrows_equipment() {
     let mut g = two_player_game();
@@ -5825,7 +5855,10 @@ fn stolen_uniform_borrows_equipment() {
     assert_eq!(eq.attached_to, Some(bear), "attached to my creature");
     advance_to(&mut g, TurnStep::End);
     drain_stack(&mut g);
-    assert_eq!(g.battlefield_find(sword).unwrap().attached_to, None, "unattached at end step");
+    assert_eq!(g.battlefield_find(sword).unwrap().attached_to, Some(bear), "still yours at the end step");
+    advance_to(&mut g, TurnStep::Upkeep);
+    let eq = g.battlefield_find(sword).unwrap();
+    assert_eq!((eq.controller, eq.attached_to), (1, None), "off as control is lost");
 }
 
 /// Memories Returning drafts the top five: three to hand, two to the bottom.

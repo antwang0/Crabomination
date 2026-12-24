@@ -3145,8 +3145,8 @@ fn life_lost_this_way_gains_the_table_total() {
         let eff = card().triggered_abilities[0].effect.clone();
         let ctx = crabomination::game::effects::EffectContext::for_trigger(src, 0, None, 0);
         g.resolve_effect(&eff, &ctx).expect("resolves");
-        for p in 1..4 {
-            assert_eq!(g.players[p].life, life - 1, "{name}: seat {p} lost 1");
+        for (p, player) in g.players.iter().enumerate().take(4).skip(1) {
+            assert_eq!(player.life, life - 1, "{name}: seat {p} lost 1");
         }
         assert_eq!(g.players[0].life, life + 3, "{name}: gained the three lost");
     }
@@ -3195,6 +3195,35 @@ fn delayed_end_step_sacrifices_are_sacrifices() {
     assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Unblockable));
     end_step(&mut g);
     assert!(g.battlefield_find(bear).is_none(), "the creature is sacrificed at end step");
+}
+
+/// CR 614.13 — a doubled one-token mint's "sacrifice it" is every twin
+/// (Doubling Season rulings): Reflection of Kiki-Jiki under Exalted Sunborn
+/// kept all but one copy, 68 Sunborns at the board cap (pod 32240 6 seats 103).
+#[test]
+fn cr_614_13_a_doubled_kiki_copy_sacrifices_every_twin() {
+    fn end_step(g: &mut GameState) {
+        g.step = TurnStep::End;
+        g.fire_step_triggers(TurnStep::End);
+        drain_stack(g);
+        g.check_state_based_actions();
+    }
+    for kiki in [catalog::kiki_jiki_mirror_breaker(), catalog::reflection_of_kiki_jiki()] {
+        let mut g = main_phase();
+        g.add_card_to_battlefield(0, catalog::parallel_lives());
+        let k = g.add_card_to_battlefield(0, kiki);
+        g.clear_sickness(k);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: k, ability_index: 0, target: Some(Target::Permanent(bear)),
+            additional_targets: vec![], x_value: None, mode: None,
+        }).expect("copy");
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 2, "doubled");
+        end_step(&mut g);
+        assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 0, "both twins sacrificed");
+    }
 }
 
 /// Corpse Dance: the returned creature gains haste and is EXILED at the next

@@ -200,7 +200,7 @@ pub fn hythonia_the_cruel() -> CardDefinition {
         activated_abilities: vec![monstrosity(cost(&[generic(6), b(), b()]), 3)],
         triggered_abilities: vec![on_becomes_monstrous(Effect::Destroy {
             what: Selector::EachPermanent(
-                R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Gorgon)))),
+                R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Gorgon)))),
             ),
         })],
         ..legend(
@@ -427,6 +427,7 @@ pub fn tymaret_the_murder_king() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[generic(1), r()]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Player.or(R::Planeswalker)),

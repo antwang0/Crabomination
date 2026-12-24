@@ -6,7 +6,9 @@
 //! that are real catalog entries / tokens defined outside the STX module),
 //! computed offline. Regenerate with:
 //!
-//!     powershell -File scripts/gen_synthesized_card_names.ps1
+//! ```text
+//! powershell -File scripts/gen_synthesized_card_names.ps1
+//! ```
 //!
 //! whenever STX card definitions are added or renamed. A stale entry is
 //! harmless (a real card just downloads as normal); a missing entry only

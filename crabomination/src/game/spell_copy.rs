@@ -9,7 +9,7 @@
 use crate::card::CardInstance;
 
 /// The per-cast decisions a copy inherits.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CastChoices {
     kicked: bool,
     kick_count: u32,
@@ -113,6 +113,45 @@ impl crate::game::GameState {
         }
     }
 
+    /// Storm-style copies (CR 702.40a storm — printed, granted by Prismari or
+    /// "the next instant or sorcery" — gravestorm, spell-storm) a cast of
+    /// `card` by `seat` would put on the stack now.
+    pub(crate) fn storm_copy_estimate(&self, card: &crate::card::CardInstance, seat: usize) -> usize {
+        use crate::card::{Keyword, KeywordSlice};
+        let kw = &card.definition.keywords;
+        let spell = card.definition.is_instant() || card.definition.is_sorcery();
+        let granted = spell
+            && (self.players[seat].next_is_spell_storm_this_turn
+                || self.battlefield.iter().any(|c| {
+                    c.controller == seat
+                        && self
+                            .live_statics(c)
+                            .iter()
+                            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells))
+                }));
+        if granted || kw.has_kw(&Keyword::Storm) {
+            self.spells_cast_this_turn as usize
+        } else if kw.has_kw(&Keyword::Gravestorm) {
+            self.permanents_to_graveyard_this_turn as usize
+        } else if kw.has_kw(&Keyword::SpellStorm) {
+            self.players[seat].instants_or_sorceries_cast_this_turn as usize
+        } else {
+            0
+        }
+    }
+
+    /// Whether an optional free cast of `card` by `seat` would stack spells
+    /// past [`crate::recommend::STACK_GATE`], its storm copies counted:
+    /// Displacer Kitten re-blinking Etali, Primal Conqueror under Prismari's
+    /// granted storm stacked 697 objects (6 seats 32351 game 1582, 549 s).
+    pub(crate) fn free_cast_overflows_stack(&self, card: crate::card::CardId, seat: usize) -> bool {
+        let stacked = self.stack_spell_count();
+        stacked >= crate::recommend::STACK_GATE
+            || self.find_card_anywhere(card).is_some_and(|c| {
+                stacked + 1 + self.storm_copy_estimate(c, seat) >= crate::recommend::STACK_GATE
+            })
+    }
+
     /// Bot default for the next storm-style copy (CR 702.40a "you may choose
     /// new targets for the copies"): once the shots already `aimed` at the
     /// original's opposing permanent cover it — any removal, or damage summing
@@ -166,5 +205,41 @@ impl crate::game::GameState {
         if let (Some(w), Some(crate::game::types::Target::Permanent(id))) = (Self::copy_shot_weight(&def.effect, x), target) {
             aimed.push((*id, w));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::catalog;
+
+    /// CR 702.40a — storm counts every spell cast before it this turn, and
+    /// Prismari grants it to instants and sorceries: the cast gate's stack
+    /// estimate (`--a dflt` 7 seats 32093 game 25 stacked 526 spells).
+    #[test]
+    fn cr_702_40a_storm_copies_are_estimated_printed_or_granted() {
+        let mut g = crate::game::multi_player_game(3);
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        let shot = g.add_card_to_hand(0, catalog::grapeshot());
+        g.spells_cast_this_turn = 5;
+        let est = |g: &crate::game::GameState, id| g.storm_copy_estimate(g.find_card_anywhere(id).unwrap(), 0);
+        assert_eq!((est(&g, bolt), est(&g, shot)), (0, 5));
+        g.add_card_to_battlefield(0, catalog::prismari_the_inspiration());
+        assert_eq!(est(&g, bolt), 5, "granted");
+        assert_eq!(g.storm_copy_estimate(g.find_card_anywhere(bolt).unwrap(), 1), 0, "only its controller's");
+    }
+
+    /// CR 702.40a — a headless free cast is declined when its storm copies
+    /// would stack past the gate (Etali under Prismari: 697 stack objects, 6
+    /// seats 32351 game 1582); an unstormed spell still goes.
+    #[test]
+    fn cr_702_40a_a_free_cast_whose_storm_copies_overflow_the_stack_is_declined() {
+        let mut g = crate::game::multi_player_game(3);
+        let bolt = g.add_card_to_exile(0, catalog::lightning_bolt());
+        g.spells_cast_this_turn = crate::recommend::STACK_GATE as u32;
+        assert!(g.auto_free_cast_ok(0, bolt));
+        g.add_card_to_battlefield(0, catalog::prismari_the_inspiration());
+        assert!(!g.auto_free_cast_ok(0, bolt));
+        g.spells_cast_this_turn = 5;
+        assert!(g.auto_free_cast_ok(0, bolt));
     }
 }

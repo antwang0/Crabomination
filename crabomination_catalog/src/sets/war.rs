@@ -195,7 +195,7 @@ pub fn loxodon_sergeant() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::OtherCreaturesControlledByControllerOf(Box::new(Selector::This)),
+            what: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::Vigilance,
             duration: Duration::EndOfTurn,
         })],
@@ -265,8 +265,8 @@ pub fn rising_populace() -> CardDefinition {
     }
 }
 
-/// Grateful Apparition — {1}{W} 1/1 Spirit with flying. Whenever it deals combat
-/// damage to a player, proliferate. (The printed "or planeswalker" is player-only.)
+/// Grateful Apparition — {1}{W} 1/1 Spirit with flying. Whenever it deals combat damage to
+/// a player, proliferate.
 pub fn grateful_apparition() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
@@ -427,7 +427,7 @@ pub fn war_screecher() -> CardDefinition {
             mana_cost: cost(&[generic(5), w()]),
             tap_cost: true,
             effect: Effect::PumpPT {
-                what: Selector::OtherCreaturesControlledByControllerOf(Box::new(Selector::This)),
+                what: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(Selector::This)),
                 power: Value::ONE,
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
@@ -1087,7 +1087,7 @@ pub fn trusted_pegasus() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(Effect::GrantKeyword {
             what: target_filtered(
-                R::IsAttacking.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                R::IsAttacking.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             ),
             keyword: Keyword::Flying,
             duration: Duration::EndOfTurn,
@@ -1453,7 +1453,7 @@ pub fn tibalts_rager() -> CardDefinition {
 pub fn turret_ogre() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     R::Creature
@@ -1465,7 +1465,7 @@ pub fn turret_ogre() -> CardDefinition {
             },
             then: Box::new(deal(2, Selector::Player(PlayerRef::EachOpponent))),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..vanilla(
             "Turret Ogre",
             cost(&[generic(3), r()]),
@@ -1502,12 +1502,12 @@ pub fn chandras_triumph() -> CardDefinition {
         effect: Effect::DealDamage {
             to: target_filtered((R::Creature.or(R::Planeswalker)).and(R::ControlledByOpponent)),
             amount: Value::IfAtLeast {
-                value: Box::new(Value::count(Selector::EachPermanent(
+                value: std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     R::HasPlaneswalkerType(PlaneswalkerSubtype::Chandra).and(R::ControlledByYou),
                 ))),
                 threshold: 1,
-                then: Box::new(Value::Const(5)),
-                else_: Box::new(Value::Const(3)),
+                then: std::sync::Arc::new(Value::Const(5)),
+                else_: std::sync::Arc::new(Value::Const(3)),
             },
         },
         ..Default::default()
@@ -1725,7 +1725,7 @@ pub fn thundering_ceratok() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::OtherCreaturesControlledByControllerOf(Box::new(Selector::This)),
+            what: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::Trample,
             duration: Duration::EndOfTurn,
         })],
@@ -1828,7 +1828,7 @@ pub fn forced_landing() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Bottom,
             },
         },
@@ -2096,7 +2096,7 @@ pub fn dreadhorde_butcher() -> CardDefinition {
             },
             on_dies(Effect::DealDamage {
                 to: target_any(),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..vanilla(
@@ -2116,7 +2116,7 @@ pub fn rubblebelt_rioters() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: Selector::This,
-            power: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
             toughness: Value::ZERO,
             duration: Duration::EndOfTurn,
         })],
@@ -2456,7 +2456,7 @@ pub fn ob_nixilis_the_hate_twisted() -> CardDefinition {
                     what: target_filtered(R::Creature),
                 },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
             ]),
@@ -2506,7 +2506,7 @@ fn god_eternal_recur_effect() -> Effect {
         body: Box::new(Effect::Move {
             what: Selector::TriggerSource,
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 pos: LibraryPosition::FromTop(2),
             },
         }),
@@ -2975,7 +2975,7 @@ pub fn storrev_devkarin_lich() -> CardDefinition {
                     what: target_filtered(
                         (R::Creature.or(R::Planeswalker))
                             .and(R::InYourGraveyard)
-                            .and(R::Not(Box::new(R::PutIntoGraveyardThisCombat))),
+                            .and(R::Not(std::sync::Arc::new(R::PutIntoGraveyardThisCombat))),
                     ),
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
@@ -3328,7 +3328,7 @@ pub fn bioessence_hydra() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::CountersOn {
-                what: Box::new(Selector::EachPermanent(
+                what: std::sync::Arc::new(Selector::EachPermanent(
                     R::Planeswalker.and(R::ControlledByYou),
                 )),
                 kind: CounterType::Loyalty,
@@ -3463,15 +3463,18 @@ pub fn viviens_grizzly() -> CardDefinition {
     }
 }
 
-/// Command the Dreadhorde — {4}{B}{B} Sorcery. Choose any number of creature
-/// and/or planeswalker cards in graveyards; take damage equal to their total
-/// mana value, then put them onto the battlefield under your control.
+/// Command the Dreadhorde — {4}{B}{B} Sorcery. Choose any number of target
+/// creature and/or planeswalker cards in graveyards; it deals you damage equal
+/// to their total mana value, then you put them onto the battlefield.
 pub fn command_the_dreadhorde() -> CardDefinition {
     CardDefinition {
         name: "Command the Dreadhorde",
         cost: cost(&[generic(4), b(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::CommandTheDreadhorde,
+        effect: Effect::ReanimateTargetsForLife {
+            max_targets: 20,
+            filter: R::Creature.or(R::Planeswalker).and(R::InGraveyard),
+        },
         ..Default::default()
     }
 }
@@ -3570,7 +3573,7 @@ pub fn huatli_the_suns_heart() -> CardDefinition {
             loyalty_cost: -3,
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
             },
             ..Default::default()
         }],
@@ -3843,10 +3846,9 @@ pub fn viviens_arkbow() -> CardDefinition {
     }
 }
 
-/// Oath of Kaya — {1}{W}{B} legendary Enchantment. ETB deal 3 to any target and
-/// gain 3. Whenever an opponent attacks a planeswalker you control, deal 2 to
-/// that player and gain 2. (The attack trigger over-fires on attacks against
-/// you, mirroring `ControllerAttackedByOpponent`.)
+/// Oath of Kaya — {1}{W}{B} legendary Enchantment. ETB deal 3 to any target and gain 3.
+/// Whenever an opponent attacks a planeswalker you control, deal 2 to that player and gain
+/// 2.
 pub fn oath_of_kaya() -> CardDefinition {
     CardDefinition {
         name: "Oath of Kaya",
@@ -3883,9 +3885,8 @@ pub fn oath_of_kaya() -> CardDefinition {
     }
 }
 
-/// Interplanar Beacon — Land. Whenever you cast a planeswalker spell, gain 1
-/// life. {T}: Add {C}. {1}, {T}: Add two mana of any colors, spendable only on
-/// planeswalker spells. (The "two *different* colors" rider is not enforced.)
+/// Interplanar Beacon — Land. Whenever you cast a planeswalker spell, gain 1 life. {T}: Add
+/// {C}. {1}, {T}: Add two mana of any colors, spendable only on planeswalker spells.
 pub fn interplanar_beacon() -> CardDefinition {
     CardDefinition {
         name: "Interplanar Beacon",
@@ -4205,8 +4206,8 @@ pub fn the_elderspell() -> CardDefinition {
                     what: crate::effect::shortcut::chosen_one(),
                     kind: CounterType::Loyalty,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::PermanentsDestroyedThisResolution),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::PermanentsDestroyedThisResolution),
                     ),
                 },
             ),
@@ -4263,7 +4264,7 @@ pub fn vivien_champion_of_the_wilds() -> CardDefinition {
 
 /// Sorin, Vengeful Bloodlord — {2}{W}{B} loyalty 4. During your turn, your
 /// creatures and planeswalkers have lifelink. +2: 1 damage to target player or
-/// planeswalker. −X: reanimate a creature card with mana value X from your
+/// planeswalker. −X: reanimate a target creature card with mana value X from your
 /// graveyard; it becomes a Vampire too.
 pub fn sorin_vengeful_bloodlord() -> CardDefinition {
     CardDefinition {
@@ -4286,21 +4287,11 @@ pub fn sorin_vengeful_bloodlord() -> CardDefinition {
             },
             LoyaltyAbility {
                 x_cost: true,
-                // Reanimate a creature card with mana value X from your
-                // graveyard as a resolution pick (X concretizes the filter).
                 effect: Effect::Seq(vec![
-                    crate::effect::shortcut::choose_one_then(
-                        Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: crate::card::Zone::Graveyard,
-                            filter: R::Creature.and(R::ManaValueExactlyXFromCost),
-                        },
-                        PlayerRef::You,
-                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        } },
-                    ),
+                    Effect::Move {
+                        what: target_filtered(R::Creature.and(R::ManaValueExactlyXFromCost).from_your_graveyard()),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
                     Effect::AddCreatureTypes {
                         what: Selector::LastMoved,
                         creature_types: vec![CreatureType::Vampire],
@@ -4434,10 +4425,8 @@ pub fn davriel_rogue_shadowmage() -> CardDefinition {
     }
 }
 
-/// Awakening of Vitu-Ghazi — {3}{G}{G} Instant. Put nine +1/+1 counters on
-/// target land you control; it becomes a 0/0 Elemental creature with haste
-/// (a 9/9 with the counters), still a land. (The legendary + name riders are
-/// cosmetic and dropped.)
+/// Awakening of Vitu-Ghazi — {3}{G}{G} Instant. Nine +1/+1 counters on target land you control; it
+/// becomes a legendary 0/0 Elemental creature with haste named Vitu-Ghazi, still a land.
 pub fn awakening_of_vitu_ghazi() -> CardDefinition {
     CardDefinition {
         name: "Awakening of Vitu-Ghazi",
@@ -4457,6 +4446,8 @@ pub fn awakening_of_vitu_ghazi() -> CardDefinition {
                 keywords: vec![Keyword::Haste],
                 duration: Duration::Permanent,
             },
+            Effect::BecomeLegendary { what: Selector::Target(0), duration: Duration::Permanent },
+            Effect::BecomeNamed { what: Selector::Target(0), name: "Vitu-Ghazi" },
         ]),
         ..Default::default()
     }
@@ -4857,10 +4848,9 @@ pub fn narsets_reversal() -> CardDefinition {
     }
 }
 
-/// Storm the Citadel — {4}{G} Sorcery. Until end of turn, creatures you control
-/// get +2/+2 and gain "whenever this creature deals combat damage to a player or
-/// planeswalker, destroy target artifact or enchantment an opponent controls."
-/// (The "defending player controls" restriction is widened to any opponent.)
+/// Storm the Citadel — {4}{G} Sorcery. Until end of turn, creatures you control get +2/+2
+/// and gain "whenever this creature deals combat damage to a player or planeswalker,
+/// destroy target artifact or enchantment an opponent controls."
 pub fn storm_the_citadel() -> CardDefinition {
     let yours = Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
     CardDefinition {
@@ -5249,7 +5239,7 @@ pub fn ugin_the_ineffable() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -3,
                 effect: Effect::Destroy {
-                    what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Colorless)))),
+                    what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Colorless)))),
                 },
                 ..Default::default()
             },

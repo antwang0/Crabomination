@@ -1574,7 +1574,7 @@ fn earth_rumble_wrestlers_conditional_pump() {
     assert_eq!(base.power, 3, "base 3 power");
     assert!(!base.keywords().contains(&Keyword::Trample), "no trample at rest");
     // A land entering under your control this turn satisfies the landfall branch.
-    g.players[0].lands_played_this_turn += 1;
+    g.players[0].lands_entered_this_turn += 1;
     let cp = g.computed_permanent(erw).unwrap();
     assert_eq!(cp.power, 4, "+1/+0 after a land this turn");
     assert!(cp.keywords().contains(&Keyword::Trample), "and trample");
@@ -3369,8 +3369,9 @@ fn allies_at_last_affinity_and_double_strike_damage() {
     assert!(g.battlefield_find(foe).is_none(), "4 total damage kills the 4/4");
 }
 
-/// Honest Work shrinks an opponent's creature to a 1/1 Citizen, taps it, and
-/// strips its counters on ETB.
+/// Honest Work shrinks an opponent's creature to a 1/1 Citizen named Humble
+/// Merchant, taps it, and strips its counters on ETB; the name returns as the
+/// Aura leaves (CR 611.2c).
 #[test]
 fn honest_work_shrinks_and_taps() {
     use crabomination::game::types::Target;
@@ -3386,6 +3387,7 @@ fn honest_work_shrinks_and_taps() {
     drain_stack(&mut g);
     let cp = g.computed_permanent(foe).unwrap();
     assert_eq!((cp.power, cp.toughness), (1, 1), "becomes 1/1");
+    assert_eq!(g.battlefield_find(foe).unwrap().definition.name, "Humble Merchant");
     assert!(!cp.keywords().contains(&Keyword::Flying), "loses flying (abilities stripped)");
     assert!(g.battlefield_find(foe).unwrap().tapped, "tapped on ETB");
     assert_eq!(g.battlefield_find(foe).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 0,
@@ -3398,6 +3400,14 @@ fn honest_work_shrinks_and_taps() {
         card_id: foe, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
     }).expect("tap for {C}");
     assert_eq!(g.players[1].mana_pool.colorless_amount(), 1);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let destroy = crabomination::effect::Effect::Destroy {
+        what: crabomination::effect::Selector::ExactObjects(vec![aura]),
+    };
+    let evs = g.resolve_effect(&destroy, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(foe).unwrap().definition.name, "Serra Angel", "renamed only while attached");
 }
 
 /// Bumi runs up to X modes (X = Lessons in graveyard). With 2 Lessons the

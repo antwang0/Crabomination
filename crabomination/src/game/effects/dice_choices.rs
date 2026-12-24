@@ -26,13 +26,7 @@ impl GameState {
         let sides = sides.max(2);
         let a = self.roll_one_die(ctx.controller, sides);
         let b = self.roll_one_die(ctx.controller, sides);
-        events.push(GameEvent::DiceRolled { player: ctx.controller, count: 2, high: a.max(b) });
-        for face in [a, b] {
-            events.push(GameEvent::DieResult { player: ctx.controller, result: face });
-            if face == sides {
-                events.push(GameEvent::RolledNaturalMax { player: ctx.controller });
-            }
-        }
+        self.announce_roll(ctx.controller, sides, &[a, b], events);
         let assign = Effect::AssignTwoDieResults {
             a,
             b,
@@ -236,8 +230,7 @@ impl GameState {
     /// pick takes +1 when that lands a die in a later results-table arm, or,
     /// with no table, on a result threshold one of its die triggers names; it
     /// never pays below 6 life. A deciding seat gets the ballot, headless
-    /// answer first; a UI seat takes the headless pick (the roll can't park
-    /// mid-resolution — INCOMPLETE_CARDS).
+    /// answer first.
     pub(super) fn offer_die_shift(&mut self, seat: usize, rolls: &mut [u8], results: &[(u8, u8, Effect)]) {
         use crate::card::Predicate;
         use crate::decision::{Decision, DecisionAnswer};
@@ -289,19 +282,14 @@ impl GameState {
                 format!("Pay 1 life: die {} {} -> {}", k + 1, rolls[k], to)
             }
         };
-        let pick = match self.decider.kind() {
-            crate::decision::DeciderKind::Auto => choices[0],
-            _ => {
-                let decision = Decision::ChooseOption {
-                    source: CardId(0),
-                    prompt: "Night Shift of the Living Dead".to_string(),
-                    options: choices.iter().map(label).collect(),
-                };
-                match self.decider.decide(&decision) {
-                    DecisionAnswer::Amount(i) => choices.get(i as usize).copied().unwrap_or(choices[0]),
-                    _ => choices[0],
-                }
-            }
+        let decision = Decision::ChooseOption {
+            source: CardId(0),
+            prompt: "Night Shift of the Living Dead".to_string(),
+            options: choices.iter().map(label).collect(),
+        };
+        let pick = match self.decide_or_policy(seat, &decision) {
+            Some(DecisionAnswer::Amount(i)) => choices.get(i as usize).copied().unwrap_or(choices[0]),
+            _ => choices[0],
         };
         let Some((k, up)) = pick else { return };
         rolls[k] = if up { rolls[k].saturating_add(1) } else { rolls[k].saturating_sub(1) };
@@ -311,9 +299,9 @@ impl GameState {
 
     /// CR 706.2 — Xenosquirrels: after `seat` rolls, each of its permanents
     /// with `RemoveCounterToShiftDie` may pay one counter of that kind to move
-    /// a die by one. The headless pick (every seat — the roll can't park
-    /// mid-resolution) raises a die into a later results-table arm, or onto a
-    /// threshold one of `seat`'s die triggers names; it never lowers one.
+    /// a die by one, either way. A person is asked for each; the headless pick
+    /// raises a die into a later results-table arm, or onto a threshold one of
+    /// `seat`'s die triggers names, and never lowers one.
     pub(super) fn offer_counter_die_shift(
         &mut self,
         seat: usize,
@@ -361,12 +349,25 @@ impl GameState {
                 let up = r.saturating_add(1);
                 if results.is_empty() { wanted.contains(&up) } else { arm(up).is_some_and(|b| arm(r).is_none_or(|a| b > a)) }
             };
-            let Some(k) = rolls.iter().position(|&r| better(r)) else { continue };
+            let auto = rolls.iter().position(|&r| better(r)).map(|k| (k, true));
+            let shifted = |(k, up): (usize, bool)| if up { rolls[k].saturating_add(1) } else { rolls[k].saturating_sub(1) };
+            let asked = self.person_picks_option(seat, Some(id), "Remove a counter to change a result?", 1 + 2 * rolls.len(), || {
+                std::iter::once("Keep the results".to_string())
+                    .chain((0..rolls.len()).flat_map(|k| [(k, true), (k, false)]).map(|at| {
+                        format!("Die {}: {} -> {}", at.0 + 1, rolls[at.0], shifted(at))
+                    }))
+                    .collect()
+            });
+            let pick = match asked {
+                Some(i) => i.checked_sub(1).map(|i| (i / 2, i % 2 == 0)),
+                None => auto,
+            };
+            let Some(at) = pick else { continue };
             if let Some(c) = self.battlefield_find_mut(id) {
                 c.remove_counters(kind, 1);
             }
             events.push(GameEvent::CounterRemoved { card_id: id, counter_type: kind, count: 1 });
-            rolls[k] = rolls[k].saturating_add(1);
+            rolls[at.0] = shifted(at);
         }
     }
 }

@@ -801,7 +801,7 @@ pub fn kuldotha_cackler() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: Selector::This,
-            power: Value::CountOf(Box::new(Selector::EachPermanent(
+            power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::WithCounter(CounterType::Oil)
                     .and(SelectionRequirement::ControlledByYou),
             ))),
@@ -844,12 +844,12 @@ pub fn evolving_adaptive() -> CardDefinition {
                     },
                     Predicate::Any(vec![
                         Predicate::Not(Box::new(Predicate::ValueAtMost(
-                            Value::PowerOf(Box::new(Selector::TriggerSource)),
-                            Value::PowerOf(Box::new(Selector::This)),
+                            Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                            Value::PowerOf(std::sync::Arc::new(Selector::This)),
                         ))),
                         Predicate::Not(Box::new(Predicate::ValueAtMost(
-                            Value::ToughnessOf(Box::new(Selector::TriggerSource)),
-                            Value::ToughnessOf(Box::new(Selector::This)),
+                            Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
+                            Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                         ))),
                     ]),
                 ])),
@@ -972,7 +972,7 @@ pub fn bring_the_ending() -> CardDefinition {
             // "if ITS CONTROLLER has three or more poison counters" — not
             // "an opponent" (corrupted's usual reading).
             cond: Predicate::ValueAtLeast(
-                Value::PoisonCountersOf(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                Value::PoisonCountersOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 Value::Const(3),
             ),
             then: Box::new(Effect::CounterSpell {
@@ -1086,7 +1086,7 @@ pub fn zealot_of_the_god_pharaoh() -> CardDefinition {
             effect: deal(
                 2,
                 target_filtered(
-                    SelectionRequirement::Player.or(SelectionRequirement::Planeswalker),
+                    SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker),
                 ),
             ),
             ..Default::default()
@@ -1856,7 +1856,7 @@ pub fn armored_scrapgorger() -> CardDefinition {
             effect: StaticEffect::PumpSelfIf {
                 condition: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Oil,
                     },
                     Value::Const(3),
@@ -2003,8 +2003,8 @@ pub fn black_suns_twilight() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::PumpPT {
                     what: target_filtered(SelectionRequirement::Creature),
-                    power: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
-                    toughness: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(-1))),
+                    power: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
+                    toughness: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(-1))),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::If {
@@ -2256,7 +2256,7 @@ pub fn melira_the_living_cure() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     what: Selector::TriggerSource,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         tapped: false,
                     },
                 }),
@@ -2433,7 +2433,7 @@ pub fn reject_imperfection() -> CardDefinition {
 pub fn serum_snare() -> CardDefinition {
     let bounce = || Effect::Move {
         what: target_filtered(SelectionRequirement::Nonland),
-        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
     };
     CardDefinition {
         name: "Serum Snare",
@@ -2565,14 +2565,14 @@ pub fn mesmerizing_dose() -> CardDefinition {
         },
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Tap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
             Effect::Proliferate,
         ]))],
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -2943,7 +2943,7 @@ pub fn jor_kadeen_first_goldwarden() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::PowerOf(Box::new(Selector::This)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     Value::Const(4),
                 ),
                 then: Box::new(draw(1)),
@@ -3200,7 +3200,7 @@ pub fn surgical_skullbomb() -> CardDefinition {
         cost(&[generic(2), u()]),
         Effect::Move {
             what: target_filtered(SelectionRequirement::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
     )
 }
@@ -3278,7 +3278,7 @@ pub fn skyscythe_engulfer() -> CardDefinition {
         keywords: vec![
             Keyword::Reach,
             Keyword::Trample,
-            Keyword::CantBeBlockedBy(Box::new(SelectionRequirement::HasKeyword(Keyword::Flying))),
+            Keyword::CantBeBlockedBy(std::sync::Arc::new(SelectionRequirement::HasKeyword(Keyword::Flying))),
         ],
         ..Default::default()
     }
@@ -3683,7 +3683,7 @@ pub fn ichor_synthesizer() -> CardDefinition {
             effect: StaticEffect::PumpSelfIf {
                 condition: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Oil,
                     },
                     Value::Const(4),
@@ -3821,7 +3821,7 @@ pub fn tablet_of_compleation() -> CardDefinition {
     let oil_at_least = |n: i32| {
         Predicate::ValueAtLeast(
             Value::CountersOn {
-                what: Box::new(Selector::This),
+                what: std::sync::Arc::new(Selector::This),
                 kind: CounterType::Oil,
             },
             Value::Const(n),
@@ -3876,7 +3876,7 @@ pub fn font_of_progress() -> CardDefinition {
             effect: Effect::Mill {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Oil,
                 },
             },
@@ -3924,7 +3924,7 @@ pub fn incubation_sac() -> CardDefinition {
 /// then mint an X/1 trample haste Horror (X = oil), sacrificed at end step.
 pub fn urabrasks_forge() -> CardDefinition {
     let oil = Value::CountersOn {
-        what: Box::new(Selector::This),
+        what: std::sync::Arc::new(Selector::This),
         kind: CounterType::Oil,
     };
     CardDefinition {
@@ -3985,7 +3985,7 @@ pub fn watchful_blisterzoa() -> CardDefinition {
         triggered_abilities: vec![on_dies(Effect::Draw {
             who: Selector::You,
             amount: Value::CountersOn {
-                what: Box::new(Selector::This),
+                what: std::sync::Arc::new(Selector::This),
                 kind: CounterType::Oil,
             },
         })],
@@ -4025,7 +4025,7 @@ pub fn magmatic_sprinter() -> CardDefinition {
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Oil,
                         },
                         Value::Const(2),
@@ -4072,7 +4072,7 @@ pub fn lattice_blade_mantis() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::If {
             cond: Predicate::ValueAtLeast(
                 Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Oil,
                 },
                 Value::ONE,
@@ -4121,7 +4121,7 @@ pub fn forgehammer_centurion() -> CardDefinition {
             on_attack(Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Oil,
                     },
                     Value::Const(2),
@@ -4191,7 +4191,7 @@ pub fn predation_steward() -> CardDefinition {
 /// oil, hexproof otherwise; upkeep sheds an oil, sacrificed when dry.
 pub fn evolved_spinoderm() -> CardDefinition {
     let oil = || Value::CountersOn {
-        what: Box::new(Selector::This),
+        what: std::sync::Arc::new(Selector::This),
         kind: CounterType::Oil,
     };
     CardDefinition {
@@ -4326,8 +4326,8 @@ pub fn escaped_experiment() -> CardDefinition {
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
             power: Value::Diff(
-                Box::new(Value::Const(0)),
-                Box::new(Value::count(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(0)),
+                std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou),
                 ))),
             ),
@@ -4852,7 +4852,7 @@ pub fn ruthless_predation() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(
-                        Box::new(SelectionRequirement::ControlledByYou),
+                        std::sync::Arc::new(SelectionRequirement::ControlledByYou),
                     )),
                 },
             },
@@ -4882,18 +4882,18 @@ pub fn mazes_mantle() -> CardDefinition {
             toughness: 2,
             ..Default::default()
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::EntityMatches {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 filter: SelectionRequirement::HasToxic,
             },
             then: Box::new(Effect::GrantKeyword {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Hexproof,
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -5139,15 +5139,21 @@ pub fn cruel_grimnarch() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::EachOpponent), Value::ONE),
-            then: Box::new(Effect::Discard {
+        // Counted before the discards: an opponent who can't is one with an empty hand then.
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::Times(
+                    std::sync::Arc::new(Value::OpponentsWithHandSizeAtMost(0)),
+                    std::sync::Arc::new(Value::Const(4)),
+                ),
+            },
+            Effect::Discard {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::ONE,
                 random: false,
-            }),
-            else_: Box::new(gain_life(4)),
-        })],
+            },
+        ]))],
         ..Default::default()
     }
 }
@@ -5177,7 +5183,7 @@ pub fn awaken_the_sleeper() -> CardDefinition {
             Effect::MayDo {
                 description: "Destroy all Equipment attached to it?".into(),
                 body: Box::new(Effect::Destroy {
-                    what: Selector::AttachedToMe(Box::new(Selector::Target(0))),
+                    what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
                 }),
             },
         ]),
@@ -5257,7 +5263,7 @@ pub fn the_filigree_sylex() -> CardDefinition {
                 sac_cost: true,
                 // "The number of oil counters" — not every kind.
                 effect: Effect::DestroyEachNonlandWithManaValue {
-                    value: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Oil },
+                    value: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Oil },
                 },
                 ..Default::default()
             },
@@ -5384,7 +5390,7 @@ pub fn koth_fire_of_resistance() -> CardDefinition {
                 loyalty_cost: -3,
                 effect: Effect::DealDamage {
                     to: target_filtered(SelectionRequirement::Creature),
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         mountain.clone().and(SelectionRequirement::ControlledByYou),
                     ))),
                 },
@@ -5621,7 +5627,7 @@ pub fn indoctrination_attendant() -> CardDefinition {
                 },
                 Effect::Move {
                     what: Selector::ChosenPermanentOfSource,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(
                         Selector::ChosenPermanentOfSource,
                     ))),
                 },
@@ -5920,6 +5926,7 @@ pub fn slobad_iron_goblin() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
@@ -6307,7 +6314,7 @@ pub fn jace_the_perfected_mind() -> CardDefinition {
                 x_cost: true,
                 effect: Effect::Mill {
                     who: target_player(),
-                    amount: Value::Times(Box::new(Value::Const(3)), Box::new(Value::XFromCost)),
+                    amount: Value::Times(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::XFromCost)),
                 },
             },
         ],
@@ -6355,9 +6362,9 @@ pub fn vraska_betrayals_sting() -> CardDefinition {
                 loyalty_cost: -9,
                 effect: Effect::AddPoison {
                     who: target_player(),
-                    amount: Value::NonNeg(Box::new(Value::Diff(
-                        Box::new(Value::Const(9)),
-                        Box::new(Value::PoisonCountersOf(PlayerRef::Target(0))),
+                    amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::Const(9)),
+                        std::sync::Arc::new(Value::PoisonCountersOf(PlayerRef::Target(0))),
                     ))),
                 },
                 ..Default::default()
@@ -6415,7 +6422,7 @@ pub fn lukka_bound_to_ruin() -> CardDefinition {
                 loyalty_cost: -4,
                 effect: Effect::DealDamageDivided {
                     retaliate_to_source: false,
-                    total: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+                    total: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
                     filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
                     max_targets: 20,
                 },
@@ -6512,7 +6519,7 @@ pub fn nahiri_the_unforgiving() -> CardDefinition {
 /// gets +1/+1 per Forest and trample.
 pub fn nissa_ascended_animist() -> CardDefinition {
     let forests = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::HasLandType(crate::card::LandType::Forest)
                 .and(SelectionRequirement::ControlledByYou),
         )))
@@ -6549,8 +6556,8 @@ pub fn nissa_ascended_animist() -> CardDefinition {
                             ..Default::default()
                         },
                         dynamic_pt: Some((
-                            Value::LoyaltyOf(Box::new(Selector::This)),
-                            Value::LoyaltyOf(Box::new(Selector::This)),
+                            Value::LoyaltyOf(std::sync::Arc::new(Selector::This)),
+                            Value::LoyaltyOf(std::sync::Arc::new(Selector::This)),
                         )),
                         ..Default::default()
                     }),
@@ -6700,7 +6707,7 @@ pub fn kaito_dancing_shadow() -> CardDefinition {
                     description: "Return one of them to hand for double loyalty use?".into(),
                     body: Box::new(crate::effect::shortcut::choose_one_then(
                         Selector::MatchingAmong {
-                            inner: Box::new(Selector::BoundTriggerBatch),
+                            inner: std::sync::Arc::new(Selector::BoundTriggerBatch),
                             filter: SelectionRequirement::OnBattlefield,
                         },
                         PlayerRef::You,
@@ -6764,8 +6771,8 @@ pub fn kaito_dancing_shadow() -> CardDefinition {
     }
 }
 
-/// The Eternal Wanderer — {4}{W}{W}, loyalty 5. +1: flicker until the next end
-/// step. 0: a double-strike Samurai. −4: each player keeps one creature.
+/// The Eternal Wanderer — {4}{W}{W}, loyalty 5. +1: flicker until its owner's
+/// next end step. 0: a double-strike Samurai. −4: each player keeps one creature.
 pub fn the_eternal_wanderer() -> CardDefinition {
     CardDefinition {
         name: "The Eternal Wanderer",
@@ -6780,7 +6787,7 @@ pub fn the_eternal_wanderer() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
+                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnAtOwnersNextEndStep {
                     what: target_filtered(
                         SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
                     ),
@@ -7058,11 +7065,11 @@ pub fn kethek_crucible_goliath() -> CardDefinition {
                 then: Box::new(Effect::RevealUntilFind {
                     who: PlayerRef::You,
                     find: SelectionRequirement::Creature
-                        .and(SelectionRequirement::Not(Box::new(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::HasSupertype(Supertype::Legendary),
                         )))
                         .and(SelectionRequirement::ManaValueAtMostSacrificedPlus(0))
-                        .and(SelectionRequirement::Not(Box::new(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::ManaValueEqualsSacrificedPlus(0),
                         ))),
                     to: ZoneDest::Battlefield {
@@ -7207,7 +7214,7 @@ pub fn zenith_chronicler() -> CardDefinition {
                         filter: SelectionRequirement::Multicolored,
                     },
                     Predicate::ValueEquals(
-                        Value::MulticoloredSpellsCastThisTurn(PlayerRef::ControllerOf(Box::new(
+                        Value::MulticoloredSpellsCastThisTurn(PlayerRef::ControllerOf(std::sync::Arc::new(
                             Selector::TriggerSource,
                         ))),
                         Value::ONE,
@@ -7215,7 +7222,7 @@ pub fn zenith_chronicler() -> CardDefinition {
                 ]),
             ),
             effect: Effect::Draw {
-                who: Selector::Player(PlayerRef::EachPlayerExceptControllerOf(Box::new(
+                who: Selector::Player(PlayerRef::EachPlayerExceptControllerOf(std::sync::Arc::new(
                     Selector::TriggerSource,
                 ))),
                 amount: Value::ONE,
@@ -7297,9 +7304,9 @@ pub fn expand_the_sphere() -> CardDefinition {
                 exile_rest: false, rest_to_graveyard: false, mandatory: false,
             },
             Effect::Repeat {
-                count: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::CountOf(Box::new(Selector::LastMoved))),
+                count: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::LastMoved))),
                 ))),
                 body: Box::new(Effect::Proliferate),
             },
@@ -7517,7 +7524,7 @@ pub fn mercurial_spelldancer() -> CardDefinition {
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Oil,
                         },
                         Value::Const(2),
@@ -7660,7 +7667,7 @@ pub fn graaz_unstoppable_juggernaut() -> CardDefinition {
                 description: "Juggernauts you control can't be blocked by Walls.",
                 effect: StaticEffect::GrantKeyword {
                     applies_to: your_juggernauts(),
-                    keyword: Keyword::CantBeBlockedBy(Box::new(
+                    keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(
                         SelectionRequirement::HasCreatureType(CreatureType::Wall),
                     )),
                 },
@@ -7853,9 +7860,8 @@ pub fn mirran_safehouse() -> CardDefinition {
     }
 }
 
-/// Monument to Perfection — {2}. {3}, {T}: tutor a basic, Sphere, or Locus to
-/// hand. {3}: becomes an indestructible 9/9 toxic 9 Construct at nine
-/// differently named lands (approximated: any nine land names).
+/// Monument to Perfection — {2}. {3}, {T}: tutor a basic, Sphere, or Locus to hand. {3}: becomes an
+/// indestructible 9/9 toxic 9 Construct at nine differently named basic, Sphere, and Locus lands.
 pub fn monument_to_perfection() -> CardDefinition {
     CardDefinition {
         name: "Monument to Perfection",
@@ -7881,7 +7887,11 @@ pub fn monument_to_perfection() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 condition: Some(Predicate::ValueAtLeast(
-                    Value::DistinctNamesControlledMatching(SelectionRequirement::Land),
+                    Value::DistinctNamesControlledMatching(
+                        SelectionRequirement::IsBasicLand
+                            .or(SelectionRequirement::HasLandType(crate::card::LandType::Sphere))
+                            .or(SelectionRequirement::HasLandType(crate::card::LandType::Locus)),
+                    ),
                     Value::Const(9),
                 )),
                 effect: Effect::Seq(vec![
@@ -7936,11 +7946,11 @@ pub fn capricious_hellraiser() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Move {
                 what: Selector::TakeRandom {
-                    inner: Box::new(Selector::EachMatching {
+                    inner: std::sync::Arc::new(Selector::EachMatching {
                         zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
                         filter: SelectionRequirement::Any,
                     }),
-                    count: Box::new(Value::Const(3)),
+                    count: std::sync::Arc::new(Value::Const(3)),
                 },
                 to: ZoneDest::Exile,
             },
@@ -8026,9 +8036,8 @@ pub fn blade_of_shared_souls() -> CardDefinition {
     }
 }
 
-/// Rhuk, Hexgold Nabber — {2}{R} 2/2, trample, haste. When another equipped
-/// creature of yours attacks, you may move all its Equipment to Rhuk. (The
-/// printed dies-half is elided.)
+/// Rhuk, Hexgold Nabber — {2}{R} 2/2 trample, haste. Whenever an equipped creature you
+/// control other than Rhuk attacks or dies, you may attach all its Equipment to Rhuk.
 pub fn rhuk_hexgold_nabber() -> CardDefinition {
     CardDefinition {
         name: "Rhuk, Hexgold Nabber",
@@ -8042,7 +8051,8 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Trample, Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![
+            TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
@@ -8052,11 +8062,30 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Attach that creature's Equipment to Rhuk?".into(),
                 body: Box::new(Effect::Attach {
-                    what: Selector::AttachedToMe(Box::new(Selector::TriggerSource)),
+                    what: Selector::AttachedToMe(std::sync::Arc::new(Selector::TriggerSource)),
                     to: Selector::This,
                 }),
             },
-        }],
+            },
+            // CR 603.10a — what the creature wore as it died.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
+                    Predicate::ValueAtLeast(
+                        Value::AttachmentsOnDyingSubject {
+                            filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
+                        },
+                        Value::Const(1),
+                    ),
+                ),
+                effect: Effect::MayDo {
+                    description: "Attach that creature's Equipment to Rhuk?".into(),
+                    body: Box::new(Effect::ReturnDyingSubjectAttachmentsTo {
+                        host: Selector::This,
+                        equipment_only: true,
+                    }),
+                },
+            },
+        ],
         ..Default::default()
     }
 }

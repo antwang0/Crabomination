@@ -187,7 +187,7 @@ fn thragtusk_bounced_still_makes_a_beast() {
     let ctx = crabomination::game::effects::EffectContext::for_ability(tusk, 1, Some(Target::Permanent(tusk)));
     let bounce = crabomination::effect::Effect::Move {
         what: crabomination::effect::Selector::Target(0),
-        to: crabomination::effect::ZoneDest::Hand(crabomination::effect::PlayerRef::OwnerOf(Box::new(
+        to: crabomination::effect::ZoneDest::Hand(crabomination::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
             crabomination::effect::Selector::Target(0),
         ))),
     };
@@ -1212,8 +1212,6 @@ fn tasigur_delve_pays_generic_from_graveyard() {
     assert!(g.battlefield.iter().any(|c| c.id == id), "Tasigur resolved onto the battlefield");
 }
 
-/// Stonecoil Serpent: 0/0 artifact creature with trample and reach.
-/// Stonecoil Serpent: definition shape check.
 // ── modern_decks-17: agent-implemented cards ────────────────────────────────
 
 #[test]

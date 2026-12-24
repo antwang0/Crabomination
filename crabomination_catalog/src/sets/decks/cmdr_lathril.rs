@@ -39,7 +39,7 @@ fn elf() -> R {
 
 /// The number of Elves you control.
 fn elves() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(elf().and(R::Creature).and(R::ControlledByYou))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(elf().and(R::Creature).and(R::ControlledByYou))))
 }
 
 fn elf_warrior() -> TokenDefinition {
@@ -120,7 +120,7 @@ pub fn bounty_of_skemfar() -> CardDefinition {
 /// Crown of Skemfar — enchanted creature gets +1/+1 per Elf you control and
 /// has reach; {2}{G}: return it from your graveyard to your hand.
 pub fn crown_of_skemfar() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Crown of Skemfar",
         cost: cost(&[generic(2), g(), g()]),
@@ -150,7 +150,7 @@ pub fn crown_of_skemfar() -> CardDefinition {
 /// Cultivator of Blades — fabricate 2; attacking, it may pump the other
 /// attackers by its power.
 pub fn cultivator_of_blades() -> CardDefinition {
-    let power = || Value::PowerOf(Box::new(Selector::This));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         triggered_abilities: vec![
             fabricate(2),
@@ -292,7 +292,7 @@ pub fn jagged_scar_archers() -> CardDefinition {
 /// Lys Alana Scarblade — {T}, discard an Elf card: a creature gets -X/-X,
 /// X = Elves you control.
 pub fn lys_alana_scarblade() -> CardDefinition {
-    let minus = || Value::Negate(Box::new(elves()));
+    let minus = || Value::Negate(std::sync::Arc::new(elves()));
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -641,7 +641,7 @@ pub fn wolverine_riders() -> CardDefinition {
                     .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: elf() }),
                 effect: Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
         ],

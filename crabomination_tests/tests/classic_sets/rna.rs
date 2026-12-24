@@ -71,7 +71,7 @@ fn rna_stat_and_keyword_lines() {
         (catalog::silhana_wayfinder, 2, 1, &[]),
         (catalog::elite_arrester, 0, 3, &[]),
         (catalog::wall_of_lost_thoughts, 0, 4, &[Keyword::Defender]),
-        (catalog::rubblebelt_runner, 3, 3, &[Keyword::CantBeBlockedBy(Box::new(crabomination::card::SelectionRequirement::IsToken))]),
+        (catalog::rubblebelt_runner, 3, 3, &[Keyword::CantBeBlockedBy(std::sync::Arc::new(crabomination::card::SelectionRequirement::IsToken))]),
         (catalog::frilled_mystic, 3, 2, &[Keyword::Flash]),
         (catalog::zegana_utopian_speaker, 4, 4, &[]),
         (catalog::biogenic_ooze, 2, 2, &[]),
@@ -941,9 +941,10 @@ fn skatewing_spy_counter_flying_anthem() {
 #[test]
 fn dead_revels_returns_creatures() {
     let mut g = two_player_game();
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    g.add_card_to_graveyard(0, catalog::craw_wurm());
-    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let wurm = g.add_card_to_graveyard(0, catalog::craw_wurm());
+    let mut ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    ctx.targets = vec![Target::Permanent(bear), Target::Permanent(wurm)];
     let effect = catalog::dead_revels().effect.clone();
     let hand = g.players[0].hand.len();
     g.resolve_effect(&effect, &ctx).unwrap();
@@ -1543,13 +1544,14 @@ fn persistent_petitioners_advisor_mill() {
 #[test]
 fn fireblade_artist_sac_burn() {
     let mut g = two_player_game();
-    let _artist = g.add_card_to_battlefield(0, catalog::fireblade_artist());
+    let artist = g.add_card_to_battlefield(0, catalog::fireblade_artist());
     g.add_card_to_battlefield(0, catalog::grizzly_bears()); // sac fodder
     let life = g.players[1].life;
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
-    let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Player(1)), 0, 0);
+    let ctx = crabomination::game::effects::EffectContext::for_ability(artist, 0, None);
     let effect = catalog::fireblade_artist().triggered_abilities[0].effect.clone();
     g.resolve_effect(&effect, &ctx).unwrap();
+    drain_stack(&mut g); // CR 603.12 — "when you do" is its own trigger
     assert_eq!(g.players[1].life, life - 2, "opponent took 2 from the sacrifice");
 }
 
@@ -1861,8 +1863,6 @@ fn flames_of_the_raze_boar_sweeps() {
     let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Permanent(main)), 0, 0);
     g.resolve_effect(&catalog::flames_of_the_raze_boar().effect, &ctx).unwrap();
     g.check_state_based_actions();
-    // Target took 4 (+2 from the elided-"other" sweep) → 6 ≥ 4 toughness, dies;
-    // the 2/2 also dies to the second wave.
     assert!(g.battlefield_find(main).is_none(), "4-damage target dies");
     assert!(g.battlefield_find(other).is_none(), "2 to that player's board");
 }
@@ -1932,9 +1932,10 @@ fn clear_the_stage_shrink_and_return() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::craw_wurm()); // your power-6 creature
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let buried = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     let hand = g.players[0].hand.len();
-    let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Permanent(victim)), 0, 0);
+    let mut ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Permanent(victim)), 0, 0);
+    ctx.targets.push(Target::Permanent(buried));
     g.resolve_effect(&catalog::clear_the_stage().effect, &ctx).unwrap();
     g.check_state_based_actions();
     assert!(g.battlefield_find(victim).is_none(), "-3/-3 kills the 2/2");

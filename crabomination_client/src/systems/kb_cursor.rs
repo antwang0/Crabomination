@@ -234,13 +234,12 @@ pub fn handle_keyboard_cursor_input(
     //   Tab   : same as S (Shift+Tab = W)
     //
     // A letter bound to a shortcut is the shortcut's: moved to S, "Pass"
-    // passed and moved the cursor. Attack (A, unless moved) only acts in
-    // your declare-attackers step, so its letter moves the cursor in others.
-    let in_attackers = cv.step == crabomination::game::TurnStep::DeclareAttackers
-        && cv.active_player == cv.your_seat;
+    // passed and moved the cursor. Attack (A, unless moved) only acts while
+    // there is an attack to declare, so its letter moves the cursor otherwise.
+    let attacking = crate::systems::game_ui::table_awareness::planning_attack(cv);
     let letter = |key: KeyCode| {
         keyboard.just_pressed(key)
-            && binds.on_key(key).all(|a| a == crate::keybinds::Action::Attack && !in_attackers)
+            && binds.on_key(key).all(|a| a == crate::keybinds::Action::Attack && !attacking)
     };
     // A replay's own (`replay::controls`) are ← and →.
     let arrow = |key: KeyCode| !cv.read_only && keyboard.just_pressed(key);
@@ -445,12 +444,8 @@ pub fn mirror_opponent_hand_hover(
         // an attackable player (the plan's defender ring sits there too).
         let seats: Vec<usize> = if targeting.active && legal.enumerated {
             legal.players.iter().copied().collect()
-        } else if cv.step == crabomination::game::TurnStep::DeclareAttackers
-            && cv.declares_attacks(cv.your_seat)
-            && cv.priority == cv.your_seat
-            && attacking.last_added.is_some()
-        {
-            cv.attackable_players.iter().copied().filter(|s| *s != cv.active_player).collect()
+        } else if crate::systems::game_ui::table_awareness::planning_attack(cv) && attacking.last_added.is_some() {
+            cv.attackable_players.iter().copied().filter(|s| !cv.has_turn(*s)).collect()
         } else {
             return None;
         };

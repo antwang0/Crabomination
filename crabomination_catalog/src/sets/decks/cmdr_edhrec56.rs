@@ -214,7 +214,7 @@ pub fn sarevok_deathbringer() -> CardDefinition {
                 cond: Predicate::NoPermanentLeftBattlefieldThisTurn,
                 then: Box::new(Effect::LoseLife {
                     who: Selector::Player(PlayerRef::ActivePlayer),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 }),
                 else_: Box::new(Effect::Noop),
             },

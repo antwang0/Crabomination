@@ -764,21 +764,24 @@ fn mercadias_downfall_reads_each_attackers_own_defender() {
     assert_eq!(g.computed_permanent(a2).unwrap().power, 2, "seat 2 has none");
 }
 
-/// Erithizon hands out a counter whenever it attacks.
+/// Erithizon: "put a +1/+1 counter on target creature of defending player's
+/// choice", so the defender names it, and headless names its own best.
 #[test]
-fn erithizon_gives_a_counter_on_attack() {
+fn erithizon_counter_goes_where_the_defending_player_says() {
     let mut g = two_player_game();
     let porcupine = g.add_card_to_battlefield(0, catalog::erithizon());
-    let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let angel = g.add_card_to_battlefield(1, catalog::serra_angel());
     g.clear_sickness(porcupine);
     g.active_player_idx = 0;
     g.step = TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 0;
     g.declare_attackers(vec![Attack { attacker: porcupine, target: AttackTarget::Player(1) }])
         .expect("attack");
-    script(&mut g, vec![DecisionAnswer::Target(Target::Permanent(victim))]);
     drain_stack(&mut g);
-    assert_eq!(g.computed_permanent(victim).unwrap().power, 3);
+    assert_eq!(g.computed_permanent(angel).unwrap().power, 5);
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 2);
+    assert_eq!(g.computed_permanent(porcupine).unwrap().power, 4, "not the attacker's pick");
 }
 
 /// Deepwood Elder turns X lands into Forests.

@@ -291,7 +291,7 @@ pub fn right_of_vengeance() -> CardDefinition {
 pub fn blood_sport_champion() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Deathtouch, Keyword::Kicker(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
@@ -299,7 +299,7 @@ pub fn blood_sport_champion() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Blood-Sport Champion",
             cost(&[generic(1), b()]),
@@ -345,12 +345,12 @@ pub fn the_promise_of_kahless() -> CardDefinition {
                     cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
                     then: Box::new(Effect::Move {
                         what: Selector::Except(
-                            Box::new(Selector::CardsInZone {
+                            std::sync::Arc::new(Selector::CardsInZone {
                                 who: PlayerRef::You,
                                 zone: crate::card::Zone::Graveyard,
                                 filter: R::Creature.and(kw()),
                             }),
-                            Box::new(Selector::SacrificedThisResolution { filter: R::Any }),
+                            std::sync::Arc::new(Selector::SacrificedThisResolution { filter: R::Any }),
                         ),
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     }),
@@ -784,7 +784,7 @@ pub fn sins_of_the_father() -> CardDefinition {
                     // The loss is counted before the exile empties the yard.
                     Effect::LoseLife {
                         who: Selector::Player(PlayerRef::EachOpponent),
-                        amount: Value::CountOf(Box::new(their_creatures())),
+                        amount: Value::CountOf(std::sync::Arc::new(their_creatures())),
                     },
                     Effect::Exile {
                         what: Selector::CardsInZone {

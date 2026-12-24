@@ -104,7 +104,7 @@ fn verse_upkeep() -> TriggeredAbility {
 }
 
 fn verses() -> Value {
-    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Verse }
+    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Verse }
 }
 
 /// An Aura that enchants a creature for `bonus`.
@@ -114,7 +114,7 @@ fn aura_pump(c: crate::mana::ManaCost) -> ActivatedAbility {
     ActivatedAbility {
         mana_cost: c,
         effect: Effect::PumpPT {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             power: Value::ONE,
             toughness: Value::ZERO,
             duration: Duration::EndOfTurn,
@@ -149,7 +149,7 @@ fn returns_to_hand() -> TriggeredAbility {
         event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
         effect: Effect::Move {
             what: Selector::This,
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
         },
     }
 }
@@ -352,7 +352,7 @@ pub fn viashino_runner() -> CardDefinition {
 /// Treetop Rangers — {2}{G} 2/2 that only fliers can stop.
 pub fn treetop_rangers() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(Keyword::Flying)))],
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))],
         ..creature(
             "Treetop Rangers",
             cost(&[generic(2), g()]),
@@ -369,7 +369,7 @@ pub fn treefolk_seedlings() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatchingToughness {
             base_p: 2,
             base_t: 0,
-            filter: Box::new(R::HasLandType(LandType::Forest)),
+            filter: std::sync::Arc::new(R::HasLandType(LandType::Forest)),
         }),
         ..creature("Treefolk Seedlings", cost(&[generic(2), g()]), vec![CreatureType::Treefolk], 2, 0)
     }
@@ -513,7 +513,7 @@ pub fn imaginary_pet() -> CardDefinition {
             )),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..creature("Imaginary Pet", cost(&[generic(1), u()]), vec![CreatureType::Illusion], 4, 4)
@@ -569,15 +569,15 @@ pub fn dromosaur() -> CardDefinition {
 /// Cave Tiger — {2}{G} 2/2 that grows when something stops it.
 pub fn cave_tiger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-            effect: Effect::PumpPT {
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            R::Any,
+            Effect::PumpPT {
                 what: Selector::This,
-                power: Value::ONE,
-                toughness: Value::ONE,
+                power: Value::Const(1),
+                toughness: Value::Const(1),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        )],
         ..creature("Cave Tiger", cost(&[generic(2), g()]), vec![CreatureType::Cat], 2, 2)
     }
 }
@@ -585,15 +585,15 @@ pub fn cave_tiger() -> CardDefinition {
 /// Viashino Weaponsmith — {3}{R} 2/2 that swells when blocked.
 pub fn viashino_weaponsmith() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-            effect: Effect::PumpPT {
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            R::Any,
+            Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(2),
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        )],
         ..creature("Viashino Weaponsmith", cost(&[generic(3), r()]), vec![CreatureType::Lizard], 2, 2)
     }
 }
@@ -629,7 +629,7 @@ pub fn stern_proctor() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(R::Artifact.or(R::Enchantment)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..creature(
             "Stern Proctor",
@@ -686,7 +686,7 @@ pub fn dark_hatchling() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::DestroyNoRegen {
-            what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+            what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
         })],
         ..creature("Dark Hatchling", cost(&[generic(4), b(), b()]), vec![CreatureType::Horror], 3, 3)
     }
@@ -812,7 +812,7 @@ pub fn endless_wurm() -> CardDefinition {
             ),
             effect: Effect::UnlessPlayerPays {
                 who: PlayerRef::You,
-                cost: WardCost::SacrificeMatching(Box::new(R::Enchantment)),
+                cost: WardCost::SacrificeMatching(std::sync::Arc::new(R::Enchantment)),
                 then: Box::new(Effect::SacrificeSource),
                 if_paid: None,
             },
@@ -962,6 +962,7 @@ pub fn wirecat() -> CardDefinition {
 pub fn faith_healer() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Enchantment, 1)),
             effect: Effect::GainLife {
                 who: Selector::You,
@@ -1019,7 +1020,7 @@ pub fn scoria_wurm() -> CardDefinition {
                 on_heads: Box::new(Effect::Noop),
                 on_tails: Box::new(Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 }),
             },
         }],
@@ -1286,7 +1287,7 @@ pub fn barrins_codex() -> CardDefinition {
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Page,
                 },
             },
@@ -1323,7 +1324,7 @@ pub fn lotus_blossom() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::AnyOneColor(Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Petal,
                 }),
             },
@@ -1434,7 +1435,7 @@ pub fn oppression() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
             effect: Effect::Discard {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
                 random: false,
             },
@@ -1446,16 +1447,12 @@ pub fn oppression() -> CardDefinition {
 /// Planar Void — {B}. Nothing rests in a graveyard.
 pub fn planar_void() -> CardDefinition {
     CardDefinition {
-        static_abilities: vec![StaticAbility {
-            description: "Whenever another card is put into a graveyard from anywhere, exile it.",
-            effect: StaticEffect::ExileCardsBoundForGraveyard {
-                opponents_only: false,
-                own_only: false,
-                colors: None,
-                card_types: None,
-                void_counter: false,
-                stamp_source: false,
-            },
+        // A trigger, not Rest in Peace: creatures die, and the card can be taken in response.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::AnyPlayer).with_filter(
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OtherThanSource },
+            ),
+            effect: Effect::Exile { what: Selector::TriggerSource },
         }],
         ..enchantment("Planar Void", cost(&[b()]))
     }
@@ -1471,7 +1468,7 @@ pub fn bereavement() -> CardDefinition {
                     filter: R::Creature.and(R::HasColor(Color::Green)),
                 }),
             effect: Effect::Discard {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
                 random: false,
             },
@@ -1491,7 +1488,7 @@ pub fn yawgmoths_edict() -> CardDefinition {
                 }),
             effect: Effect::Seq(vec![
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
                     amount: Value::ONE,
@@ -1513,7 +1510,7 @@ pub fn scald() -> CardDefinition {
                     filter: R::HasLandType(LandType::Island),
                 }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -1641,7 +1638,7 @@ pub fn vile_requiem() -> CardDefinition {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 20,
                     min_targets: 0,
-                    filter: R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     effect: Box::new(Effect::DestroyNoRegen { what: Selector::Target(0) }),
                 }),
             },
@@ -1843,7 +1840,7 @@ pub fn gaeas_embrace() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
-            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
         }],
         ..creature_aura(
@@ -1897,8 +1894,9 @@ pub fn fortitude() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![returns_to_hand()],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
-            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
         }],
         ..creature_aura("Fortitude", cost(&[generic(1), g()]), EquipBonus::default())
@@ -1929,12 +1927,12 @@ pub fn parasitic_bond() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::AnyPlayer,
                 )
-                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(
-                    Selector::AttachedTo(Box::new(Selector::This)),
+                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(
+                    Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 )))),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(
-                        Box::new(Selector::This),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(
+                        std::sync::Arc::new(Selector::This),
                     )))),
                     amount: Value::Const(2),
                 },
@@ -2063,7 +2061,7 @@ pub fn falter() -> CardDefinition {
         "Falter",
         cost(&[generic(1), r()]),
         Effect::GrantKeywordToMatchingThisTurn {
-            filter: R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             keyword: Keyword::CantBlock,
         },
     )
@@ -2301,9 +2299,19 @@ pub fn opal_archangel() -> CardDefinition {
 }
 
 /// Opal Titan — {2}{W}{W}. A 4/4 Giant when an opponent casts a creature.
-/// The printed protection from that spell's colours is dropped.
+/// with protection from each of that spell's colors.
 pub fn opal_titan() -> CardDefinition {
-    opal("Opal Titan", cost(&[generic(2), w(), w()]), 4, 4, vec![CreatureType::Giant], vec![])
+    let mut def = opal("Opal Titan", cost(&[generic(2), w(), w()]), 4, 4, vec![CreatureType::Giant], vec![]);
+    let stands = std::mem::replace(&mut def.triggered_abilities[0].effect, Effect::Noop);
+    def.triggered_abilities[0].effect = Effect::Seq(vec![
+        stands,
+        Effect::GrantProtectionFromColorsOf {
+            what: Selector::This,
+            of: Selector::TriggerSource,
+            duration: Duration::Permanent,
+        },
+    ]);
+    def
 }
 
 /// Opal Acrolith — {2}{W}. A 2/4 Soldier when an opponent casts a creature;
@@ -2453,8 +2461,8 @@ pub fn veiled_sentry() -> CardDefinition {
             ),
             effect: Effect::BecomeCreatureLosingTypes {
                 what: Selector::This,
-                power: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                toughness: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                power: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                toughness: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 creature_types: vec![CreatureType::Illusion],
                 keywords: vec![],
             },
@@ -2494,7 +2502,7 @@ pub fn barrin_master_wizard() -> CardDefinition {
             sac_other_may_be_source: true,
             effect: Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -2514,7 +2522,7 @@ pub fn douse() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
             effect: Effect::CounterSpell {
-                what: Selector::TargetFiltered { slot: 0, filter: R::HasColor(Color::Red) },
+                what: Selector::TargetFiltered { slot: 0, filter: crate::card::SelectionRequirement::IsSpellOnStack.and(R::HasColor(Color::Red)) },
             },
             ..Default::default()
         }],
@@ -2529,9 +2537,9 @@ pub fn bulwark() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: crate::effect::shortcut::on_target_opponent(Effect::DealDamage {
                 to: target_filtered(R::Player.and(R::ControlledByOpponent)),
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
-                    Box::new(Value::HandSizeOf(PlayerRef::Target(0))),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::Target(0))),
                 ))),
             }),
         }],
@@ -2548,7 +2556,7 @@ pub fn tainted_aether() -> CardDefinition {
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
             ),
             effect: Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 count: Value::ONE,
                 filter: R::Creature.or(R::Land),
             },
@@ -2638,8 +2646,8 @@ pub fn karn_silver_golem() -> CardDefinition {
                 },
                 Effect::SetBasePT {
                     what: Selector::Target(0),
-                    power: Value::ManaValueOf(Box::new(Selector::Target(0))),
-                    toughness: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    power: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+                    toughness: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     duration: Duration::EndOfTurn,
                 },
             ]),
@@ -2679,10 +2687,10 @@ pub fn wall_of_junk() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — one that died in the combat is a new object: it stays.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::This),
+                        inner: std::sync::Arc::new(Selector::This),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 }),
             },
         }],
@@ -2793,15 +2801,12 @@ pub fn retaliation() -> CardDefinition {
             description: "Creatures you control have \"Whenever this creature becomes blocked by a creature, it gets +1/+1 until end of turn.\"",
             effect: StaticEffect::GrantTriggeredAbility {
                 filter: R::Creature.and(R::ControlledByYou),
-                ability: Box::new(TriggeredAbility {
-                    event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                    effect: Effect::PumpPT {
-                        what: Selector::This,
-                        power: Value::ONE,
-                        toughness: Value::ONE,
-                        duration: Duration::EndOfTurn,
-                    },
-                }),
+                ability: Box::new(crate::effect::shortcut::blocked_by_each(R::Any, Effect::PumpPT {
+                what: Selector::This,
+                power: Value::Const(1),
+                toughness: Value::Const(1),
+                duration: Duration::EndOfTurn,
+            })),
             },
         }],
         ..enchantment("Retaliation", cost(&[generic(2), g()]))

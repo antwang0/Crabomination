@@ -194,10 +194,12 @@ pub struct DraftSession {
     basics_by_hand: bool,
 
     // Opponent select
-    pub chosen_opponent: Option<usize>,
-    /// Each seat's deck and colors, built when the player's is confirmed, so
-    /// the picker names the colors the match will be played in.
+    /// Every bot seat's built deck and its colours, indexed by seat (the
+    /// user's own is empty). Built once, on the way to the opponent picker:
+    /// the picker guessed the colours from the picks, and the match then
+    /// named others.
     opponents: Vec<(Vec<CardFactory>, [ManaColor; 2])>,
+    pub chosen_opponent: Option<usize>,
 
     /// "Leave draft" was clicked once: the next click leaves.
     leaving: bool,
@@ -348,6 +350,7 @@ impl DraftSession {
     /// A Librarian pick needs two clicks and only advances on the second.
     pub fn process_user_pick(&mut self, user_pack_index: usize) {
         self.pending_pick = None;
+        self.leaving = false;
         if user_pack_index >= self.user_pack().len() {
             return;
         }
@@ -391,7 +394,7 @@ impl DraftSession {
         self.draft_status = match self.pod.peek_pack(self.user_seat, at) {
             Some(pack) => {
                 let names: Vec<&str> = pack.iter().map(|f| f().name).collect();
-                Some(format!("Peeked at P{}: {}", at + 1, names.join(", ")))
+                Some(format!("Peeked at Bot {at}'s pack: {}", names.join(", ")))
             }
             None => Some("No unused Whispergear Sneak".into()),
         };
@@ -436,6 +439,31 @@ impl DraftSession {
             self.main.push(card);
             self.refresh_basics_suggestion();
         }
+    }
+
+    /// The draft header's pick counter. A Lore Seeker booster makes the round
+    /// longer than a pack, and it counted "Pick 17/15".
+    fn pick_label(&self) -> String {
+        let pick = self.pod.pick_in_round;
+        let left = (pick as usize + self.user_pack().len()).saturating_sub(1);
+        format!("Pick {pick}/{}", PACK_SIZE.max(left))
+    }
+
+    /// Lock the deck in: build the bots' decks and offer them as opponents.
+    fn confirm_deck(&mut self) {
+        self.opponents = (0..POD_SIZE)
+            .map(|seat| match seat == self.user_seat {
+                true => (Vec::new(), [ManaColor::White; 2]),
+                false => self.build_opponent_deck(seat),
+            })
+            .collect();
+        self.leaving = false;
+        self.phase = DraftPhase::OpponentSelect;
+    }
+
+    /// "WU": the colours of the deck bot `seat` will play.
+    pub fn opponent_colors(&self, seat: usize) -> String {
+        self.opponents.get(seat).map_or(String::new(), |(_, c)| c.map(color_short).concat())
     }
 
     /// Adjust basic-land count for one color. `delta` may be negative
@@ -864,12 +892,10 @@ fn spawn_drafting_screen(
                         format!("{format} Draft")
                     } else {
                         format!(
-                            "{format} Draft — Pack {}/{}, Pick {}/{}",
+                            "{format} Draft — Pack {}/{}, {}",
                             session.pod.pack_round,
                             PACKS_PER_SEAT,
-                            session.pod.pick_in_round,
-                            // A Lore Seeker's booster makes the round longer.
-                            PACK_SIZE.max((session.pod.pick_in_round as usize + session.user_pack().len()).saturating_sub(1)),
+                            session.pick_label(),
                         )
                     };
                     col.spawn((Text::new(title), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
@@ -1941,8 +1967,7 @@ fn handle_confirm_deck(
     }
     for interaction in &buttons {
         if *interaction == Interaction::Pressed && session.main_total() >= 40 {
-            session.opponents = (0..POD_SIZE).map(|seat| session.build_opponent_deck(seat)).collect();
-            session.phase = DraftPhase::OpponentSelect;
+            session.confirm_deck();
             return;
         }
     }
@@ -1980,16 +2005,12 @@ fn handle_play_match(
     for interaction in &buttons {
         if *interaction == Interaction::Pressed {
             let player_deck = session.build_player_deck();
-            let (opp_deck, opp_colors) = session.opponents[opp_seat].clone();
-            let opponent_label = format!(
-                "Bot {opp_seat} ({}{})",
-                color_short(opp_colors[0]),
-                color_short(opp_colors[1]),
-            );
+            let Some((opponent_deck, _)) = session.opponents.get(opp_seat).cloned() else { return };
+            let opponent_label = format!("Bot {opp_seat} ({})", session.opponent_colors(opp_seat));
             commands.insert_resource(DraftedDecks {
                 player_deck,
                 player_side: session.sideboard.clone(),
-                opponent_deck: opp_deck,
+                opponent_deck,
                 opponent_label,
                 notes: [
                     session.pod.notes[session.user_seat].clone(),
@@ -2008,10 +2029,13 @@ fn handle_back_to_menu(
     session: Option<ResMut<DraftSession>>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<DraftBackToMenuButton>)>,
 ) {
-    let Some(mut session) = session else { return };
     if !buttons.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
+    let Some(mut session) = session else {
+        next_state.set(AppState::Menu);
+        return;
+    };
     // The draft goes with it, so ask.
     if session.leaving && session.table.is_some() {
         commands.queue(crate::systems::lobby_ui::leave_draft);
@@ -2203,8 +2227,44 @@ mod tests {
         let by_hand = session.basics.clone();
         session.move_to_main(0);
         assert_eq!(session.basics, by_hand);
-        let (opp, _) = session.build_opponent_deck((session.user_seat + 1) % POD_SIZE);
+
+        // The picker names the colours of the deck the match will deal.
+        session.confirm_deck();
+        let seat = (session.user_seat + 1) % POD_SIZE;
+        let (opp, colors) = session.build_opponent_deck(seat);
         assert_eq!(opp.len(), 40, "the bot opponent's deck");
+        assert_eq!(session.opponent_colors(seat), colors.map(color_short).concat());
+    }
+
+    /// The first press of the leave button asks, the second leaves; a pick in
+    /// between takes the question back.
+    #[test]
+    fn leaving_a_draft_takes_two_presses() {
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .insert_state(AppState::Drafting)
+            .insert_resource(DraftSession::new(MatchFormat::Cube))
+            .add_systems(Update, handle_back_to_menu);
+        let press = |app: &mut App| {
+            app.world_mut().spawn((Interaction::Pressed, DraftBackToMenuButton));
+            app.update();
+            app.update();
+            app.world().resource::<State<AppState>>().get().clone()
+        };
+        assert_eq!(press(&mut app), AppState::Drafting);
+        app.world_mut().resource_mut::<DraftSession>().process_user_pick(0);
+        assert_eq!(press(&mut app), AppState::Drafting, "asked again after a pick");
+        assert_eq!(press(&mut app), AppState::Menu);
+    }
+
+    /// A Lore Seeker booster makes a round longer than a pack.
+    #[test]
+    fn the_pick_counter_never_passes_its_total() {
+        let mut session = DraftSession::new(MatchFormat::Cube);
+        assert_eq!(session.pick_label(), format!("Pick 1/{PACK_SIZE}"));
+        session.pod.pick_in_round = PACK_SIZE as u32 + 2;
+        let total = PACK_SIZE + 1 + session.user_pack().len();
+        assert_eq!(session.pick_label(), format!("Pick {}/{total}", PACK_SIZE + 2));
     }
 
     /// Online the screen is what the server says: a card clicked once stays so

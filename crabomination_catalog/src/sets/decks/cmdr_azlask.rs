@@ -156,7 +156,7 @@ fn kindred_eldrazi() -> Subtypes {
 
 /// Eldrazi Conscription — +10/+10, trample and annihilator 2.
 pub fn eldrazi_conscription() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Eldrazi Conscription",
         cost: cost(&[generic(8)]),
@@ -352,7 +352,7 @@ pub fn tomb_of_the_spirit_dragon() -> CardDefinition {
                 mana_cost: cost(&[generic(2)]),
                 effect: Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(colorless_obj()).and(R::ControlledByYou),
                     ))),
                 },
@@ -436,7 +436,7 @@ pub fn ulamogs_dreadsire() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Vigilance,
-            Keyword::Ward(WardCost::SacrificeMatching(Box::new(R::Permanent.and(R::ManaValueAtLeast(1))))),
+            Keyword::Ward(WardCost::SacrificeMatching(std::sync::Arc::new(R::Permanent.and(R::ManaValueAtLeast(1))))),
         ],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -469,7 +469,7 @@ pub fn wastescape_battlemage() -> CardDefinition {
                 1,
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
             ),
         ],

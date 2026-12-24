@@ -77,7 +77,6 @@ pub struct PlayerSnapshot {
     pub graveyard: Vec<CardSnapshot>,
     pub lands_played_this_turn: u32,
     pub spells_cast_this_turn: u32,
-    pub first_spell_tax_charges: u32,
     pub sorceries_as_flash: bool,
     pub poison_counters: u32,
     pub eliminated: bool,
@@ -337,7 +336,6 @@ fn player_snap(p: &Player) -> PlayerSnapshot {
         graveyard: p.graveyard.iter().map(card_snap).collect(),
         lands_played_this_turn: p.lands_played_this_turn,
         spells_cast_this_turn: p.spells_cast_this_turn,
-        first_spell_tax_charges: p.first_spell_tax_charges,
         sorceries_as_flash: p.sorceries_as_flash,
         poison_counters: p.poison_counters,
         eliminated: p.eliminated,
@@ -456,7 +454,6 @@ fn restore_player(ps: PlayerSnapshot) -> Result<Player, LoadError> {
         .into();
     p.lands_played_this_turn = ps.lands_played_this_turn;
     p.spells_cast_this_turn = ps.spells_cast_this_turn;
-    p.first_spell_tax_charges = ps.first_spell_tax_charges;
     p.sorceries_as_flash = ps.sorceries_as_flash;
     p.poison_counters = ps.poison_counters;
     p.eliminated = ps.eliminated;
@@ -973,5 +970,28 @@ mod tests {
             }
             other => panic!("Expected StackItem::Trigger, got {:?}", other),
         }
+    }
+
+    /// CR 903.8 — a state whose commander has been cast reads back: the tax
+    /// tally is an id-keyed map in a `#[serde(flatten)]` group, which wrote
+    /// but failed to load, and so did any token the registry doesn't name.
+    #[test]
+    fn a_commander_state_with_an_unregistered_token_reads_back() {
+        use crate::card::CardDefinition;
+        let mut g = two_player_game();
+        let id = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.commander_cast_count.insert(id, 2);
+        g.ability_resolutions_this_turn.insert(id, 1);
+        g.set_combat_damage_dealt(true);
+        let creature = vec![crate::card::CardType::Creature];
+        let token = CardDefinition { name: "Frog Lizard", card_types: creature, power: 3, toughness: 3, ..Default::default() };
+        let token = g.add_card_to_battlefield(1, token);
+        let json = serde_json::to_string(&g).expect("serialize");
+        let back: GameState = serde_json::from_str(&json).expect("reads back");
+        assert_eq!(back.commander_cast_count.get(&id), Some(&2));
+        assert_eq!(back.ability_resolutions_this_turn.get(&id), Some(&1));
+        assert!(back.combat_damage_dealt(), "CR 510 — the step's damage isn't dealt again");
+        assert_eq!(back.battlefield_find(token).map(|c| (c.power(), c.toughness())), Some((3, 3)));
+        assert_eq!(serde_json::to_string(&back).expect("serialize"), json);
     }
 }

@@ -58,16 +58,16 @@ pub enum PlayerRef {
     /// Resolves to nothing when two or more players are tied for the lead.
     PlayerWithMostLife,
     /// The owner of a selected entity.
-    OwnerOf(Box<Selector>),
+    OwnerOf(std::sync::Arc<Selector>),
     /// The owner of the card currently being moved (resolved per card by
     /// `place_card_in_dest`), so one `Move` sends each card to its own owner
     /// (Evacuation). `None` outside a placement context.
     OwnerOfMoved,
     /// The controller of a selected entity.
-    ControllerOf(Box<Selector>),
+    ControllerOf(std::sync::Arc<Selector>),
     /// Every player except the controller of the selected entity, in APNAP
     /// order ("each player other than its controller" — Fractured Identity).
-    EachPlayerExceptControllerOf(Box<Selector>),
+    EachPlayerExceptControllerOf(std::sync::Arc<Selector>),
     /// CR 303.4a — the player the source Aura enchants ("enchanted player":
     /// the Curse cycle, Psychic Possession). Resolves to nothing when the
     /// source isn't attached to a player.
@@ -95,14 +95,17 @@ pub enum PlayerRef {
     /// Controller of the source that last dealt combat damage to the inner
     /// permanent (`CardInstance.combat_damager_controller`, which outlives the
     /// `block_map` teardown). Souls of the Faultless.
-    CombatDamagerController(Box<Selector>),
+    CombatDamagerController(std::sync::Arc<Selector>),
     /// CR 506.2 — the player (or planeswalker controller) `selector`'s creature
     /// is attacking; per-attacker `DefendingPlayer` for fan-outs (Jurin).
-    DefendingPlayerOf(Box<Selector>),
+    DefendingPlayerOf(std::sync::Arc<Selector>),
     /// Controller of the last source that dealt damage (combat or not) to the
     /// inner permanent this turn (`CardInstance.damaged_by_this_turn`). Belltower
     /// Sphinx.
-    LastDamagerControllerOf(Box<Selector>),
+    LastDamagerControllerOf(std::sync::Arc<Selector>),
+    /// The controller of the last red instant or sorcery spell that dealt damage to you this
+    /// turn (Suffocation); nobody when none has.
+    LastRedSpellDamagerOfYou,
     /// The player with the lowest life total, ties broken by the resolving
     /// controller's choice (auto-picks the earliest seat). Loxodon Peacekeeper.
     LowestLife,
@@ -123,11 +126,11 @@ pub enum PlayerRef {
     /// The single player controlling strictly more permanents matching the
     /// filter than every other player (Thoughtbound Primoc). Unresolved on a
     /// tie, so the effect does nothing.
-    MostControlledMatching(Box<SelectionRequirement>),
+    MostControlledMatching(std::sync::Arc<SelectionRequirement>),
     /// Every living player tied for the fewest permanents matching the filter
     /// they control, in APNAP order ("each player who controls the fewest
     /// creatures" — Gor Muldrak, Amphinologist).
-    EachWithFewestControlled(Box<SelectionRequirement>),
+    EachWithFewestControlled(std::sync::Arc<SelectionRequirement>),
     /// The player the source remembered (`CardInstance.chosen_player`, stamped
     /// by [`Effect::RememberPlayerOnSource`]) — "that player" on a later
     /// trigger. Soul Scourge, Laquatus's Champion.
@@ -174,7 +177,7 @@ pub enum PlayerRef {
     /// [`Self::EachWithFewestControlled`]'s mirror: every living player tied
     /// for the most matching permanents, APNAP ("each player who controls the
     /// most creatures investigates" — No Witnesses).
-    EachWithMostControlled(Box<SelectionRequirement>),
+    EachWithMostControlled(std::sync::Arc<SelectionRequirement>),
 }
 
 impl PlayerRef {
@@ -282,7 +285,7 @@ pub enum Selector {
     TargetsFrom(u8),
     /// "…a card at random from among them" — resolve the inner selector and
     /// keep one entity chosen uniformly at random (Volatile Chimera).
-    RandomOf(Box<Selector>),
+    RandomOf(std::sync::Arc<Selector>),
     /// The object that caused this trigger (attacker, dying creature, etc).
     TriggerSource,
     /// The permanent the source chose as it entered
@@ -312,7 +315,7 @@ pub enum Selector {
     /// Every creature blocking or blocked by the (resolved) subject creature —
     /// the symmetric combat-partner set. Trial // Error's "return all creatures
     /// blocking or blocked by target creature". Excludes the subject itself.
-    CreaturesInCombatWith(Box<Selector>),
+    CreaturesInCombatWith(std::sync::Arc<Selector>),
     /// The permanent whose ability created the source token
     /// (`CardInstance.created_by`) — empty once it has left the battlefield.
     /// Backs a token CDA that reads counters on its creator (Saproling Burst).
@@ -331,7 +334,7 @@ pub enum Selector {
     /// The same read, but scoped to whatever `Selector` resolves to rather
     /// than the effect's source — "creatures that were blocked by target Wall
     /// this turn" (the Legends Glyph cycle).
-    CreaturesBlockedByThisTurn(Box<Selector>),
+    CreaturesBlockedByThisTurn(std::sync::Arc<Selector>),
     /// CR 702.76 — the card hidden (exiled) by the source via Hideaway: the
     /// exile-zone card stamped `exiled_with == ctx.source`. Resolves to that
     /// single card so the activated ability can play it from exile.
@@ -343,6 +346,8 @@ pub enum Selector {
     /// CR 702.95 — the source's soulbond partner (`CardInstance.soulbond_partner`)
     /// while both are on the battlefield; empty when unpaired. Mirage Phalanx.
     SoulbondPartner,
+    /// CR 702.95 — the creature the permanent `.0` picks is paired with (Joint Assault's target).
+    SoulbondPartnerOf(std::sync::Arc<Selector>),
 
     /// The last card the effect's controller drew this turn, if it's still in
     /// their hand (`Player.last_drawn_card`). Sindbad's "discard it if it isn't
@@ -365,6 +370,8 @@ pub enum Selector {
     /// Spawning's "put a +1/+1 counter on each of them"). Reset per resolution
     /// root.
     LastCreatedTokens,
+    /// "… tapped this turn to pay for its abilities" (Vodalian War Machine), the source as it last was.
+    TappedToPayForSourceThisTurn,
     /// The permanents a proliferate in this resolution put a counter on
     /// (CR 701.34a — Ripples of Potential's "permanents you control that had
     /// a counter put on them this way"). Resets between resolution roots.
@@ -389,7 +396,7 @@ pub enum Selector {
     LastMoved,
     /// The last source that damaged the inner permanent this turn
     /// (`CardInstance.damaged_by_this_turn`) — Vraska the Unseen.
-    LastDamagerOf(Box<Selector>),
+    LastDamagerOf(std::sync::Arc<Selector>),
     /// Every creature in the sector picked by the enclosing
     /// `Effect::ChooseSector`.
     CreaturesInChosenSector,
@@ -425,7 +432,7 @@ pub enum Selector {
     /// permanent sharing a card type and a computed color with it; a colorless
     /// subject is just itself. The non-damage sibling of `Effect::RadianceDamage`
     /// (Rally the Righteous, Leave No Trace).
-    RadianceGroup { subject: Box<Selector> },
+    RadianceGroup { subject: std::sync::Arc<Selector> },
 
     /// All game objects matching `filter` in `zone`.
     EachMatching { zone: ZoneRef, filter: SelectionRequirement },
@@ -449,7 +456,7 @@ pub enum Selector {
     /// Every creature controlled by the controller of `subject`, **except**
     /// `subject` itself ("other creatures that player controls" — Mark for
     /// Death). Empty if `subject` resolves to nothing.
-    OtherCreaturesControlledByControllerOf(Box<Selector>),
+    OtherCreaturesControlledByControllerOf(std::sync::Arc<Selector>),
     /// The controller's creature with the greatest power (first on a tie); empty
     /// with none. Triumph of Gerrard (modeled non-targeted).
     GreatestPowerYouControl,
@@ -465,13 +472,13 @@ pub enum Selector {
     /// toughness, first on a tie; empty with none. Flourishing Hunter.
     GreatestToughnessYouControl,
     /// The permanent this one is attached to (for Auras/Equipment).
-    AttachedTo(Box<Selector>),
+    AttachedTo(std::sync::Arc<Selector>),
     /// All permanents attached to `anchor`.
-    AttachedToMe(Box<Selector>),
+    AttachedToMe(std::sync::Arc<Selector>),
     /// CR 702.22 — the other creatures in the attacking band `anchor`
     /// belongs to this combat ("all creatures banded with it" — Icatian
     /// Skirmishers, Urza's Engine). Empty outside a declared band.
-    BandedWith(Box<Selector>),
+    BandedWith(std::sync::Arc<Selector>),
     /// CR 702.6e — the Aura/Equipment granting the resolving ability, for granted
     /// lines that name their granter (Hankyu). Two granters on one host are
     /// indistinguishable, so all of them match.
@@ -521,48 +528,48 @@ pub enum Selector {
     /// Narrow another selector's result set to the entities matching `filter`
     /// ("the *nonblack* creature blocking or blocked by this" — Deathgazer).
     /// Player entities never match a permanent filter and are dropped.
-    MatchingAmong { inner: Box<Selector>, filter: SelectionRequirement },
+    MatchingAmong { inner: std::sync::Arc<Selector>, filter: SelectionRequirement },
     /// CR 701.54 — `who`'s Ring-bearer, if they have one on the battlefield
     /// (Galadriel, Elven-Queen's "put a +1/+1 counter on your Ring-bearer").
     RingBearerOf(PlayerRef),
     /// At most `count` entities of `inner`, in resolution order ("up to two
     /// creature cards from your graveyard" — Pull from the Grave). `count` is
     /// evaluated in the controller's resolution context.
-    Take { inner: Box<Selector>, count: Box<Value> },
+    Take { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
     /// Like `Take` but picks `count` entities uniformly at random instead of
     /// the first in resolution order (Capricious Hellraiser's random exile).
-    TakeRandom { inner: Box<Selector>, count: Box<Value> },
+    TakeRandom { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
     /// Like `Take` but keeps the LAST `count` in resolution order: a zone
     /// lists bottom-first, so this is "the top creature card of a graveyard"
     /// (Corpse Dance, Bone Dancer).
-    TakeLast { inner: Box<Selector>, count: Box<Value> },
+    TakeLast { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
     /// Like `Take` but keeps the `count` entities with the greatest power
     /// (ties keep resolution order) — a permanent's current power, a card's
     /// printed one: Highcliff Felidar, Stitcher Geralf's exiled cards.
-    TakeGreatestPower { inner: Box<Selector>, count: Box<Value> },
+    TakeGreatestPower { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
 
     /// Every battlefield permanent (the anchor included) with the same printed
     /// name as `inner` (usually `Target(0)`); empty if `inner` is not a permanent.
     /// Maelstrom Pulse, Echoing Truth.
-    SharingNameWith(Box<Selector>),
+    SharingNameWith(std::sync::Arc<Selector>),
 
     /// Every *other* battlefield permanent sharing at least one colour with
     /// the entity `inner` resolves to (Spreading Plague). Colourless
     /// subjects match nothing.
-    SharingColorWith(Box<Selector>),
+    SharingColorWith(std::sync::Arc<Selector>),
 
     /// Every battlefield creature sharing a creature type with the entity
     /// `inner` resolves to (Faces of the Past). Changelings match everything
     /// (CR 702.73a); a dead anchor is read from its death LKI.
-    SharingCreatureTypeWith(Box<Selector>),
+    SharingCreatureTypeWith(std::sync::Arc<Selector>),
 
     /// The union of two selectors, de-duplicated in left-then-right order.
     /// Lets one effect name two target slots at once (Barrin's Spite).
-    Both(Box<Selector>, Box<Selector>),
+    Both(std::sync::Arc<Selector>, std::sync::Arc<Selector>),
     /// The first selector's entities minus the second's — "all *other* …"
     /// after a sacrifice (The Promise of Kahless: the graveyard's Klingons
     /// except the one just sacrificed).
-    Except(Box<Selector>, Box<Selector>),
+    Except(std::sync::Arc<Selector>, std::sync::Arc<Selector>),
     /// The permanents this source assimilated (`Effect::Assimilate`) — The
     /// Best of Both Worlds' "the Borg assimilated with this Saga".
     AssimilatedBySource,
@@ -581,27 +588,27 @@ pub enum Selector {
     ExactObjects(Vec<crate::card::CardId>),
     /// `inner`'s permanents with power greater than `than`, read once before any
     /// is affected (Fell the Mighty). Cards elsewhere compare printed power.
-    PowerAbove { inner: Box<Selector>, than: Box<Value> },
+    PowerAbove { inner: std::sync::Arc<Selector>, than: std::sync::Arc<Value> },
 
     /// No entities (placeholder/default).
     None,
     /// `TakeGreatestPower` by mana value instead (ties in resolution order) — the
     /// auto-pick for "choose a card exiled this way; you may cast it" (Author of
     /// Shadows).
-    TakeGreatestManaValue { inner: Box<Selector>, count: Box<Value> },
+    TakeGreatestManaValue { inner: std::sync::Arc<Selector>, count: std::sync::Arc<Value> },
 }
 
 impl Selector {
     pub fn attached_to(inner: Selector) -> Self {
-        Selector::AttachedTo(Box::new(inner))
+        Selector::AttachedTo(std::sync::Arc::new(inner))
     }
 
     /// Wrap `inner` so it returns at most `count` entities in resolution
     /// order. Sugar for `Selector::Take { inner, count }`.
     pub fn take(inner: Selector, count: Value) -> Self {
         Selector::Take {
-            inner: Box::new(inner),
-            count: Box::new(count),
+            inner: std::sync::Arc::new(inner),
+            count: std::sync::Arc::new(count),
         }
     }
 
@@ -614,7 +621,7 @@ impl Selector {
     /// `Selector::TakeGreatestManaValue { inner, count }` — the engine's
     /// pick for a choice the controller would spend on their best card.
     pub fn take_priciest(inner: Selector, count: Value) -> Self {
-        Selector::TakeGreatestManaValue { inner: Box::new(inner), count: Box::new(count) }
+        Selector::TakeGreatestManaValue { inner: std::sync::Arc::new(inner), count: std::sync::Arc::new(count) }
     }
 
     /// The priciest one of `inner` (`take_priciest` with a count of one).
@@ -649,6 +656,10 @@ pub enum Value {
     /// "The number of artifacts that were put into graveyards from the
     /// battlefield this turn" (Anzrag's Rampage).
     ArtifactsToGraveyardFromBattlefieldThisTurn,
+    /// Permanents put into graveyards from the battlefield this turn, tokens
+    /// included (CR 700.4) — "if a permanent was put into a graveyard from the
+    /// battlefield this turn" (Ashen Reaper).
+    PermanentsPutIntoGraveyardThisTurn,
     /// "The number of different color pairs among permanents you control that
     /// are exactly two colors" (Niv-Mizzet, Guildpact).
     DistinctTwoColorPairsControlled(PlayerRef),
@@ -660,40 +671,40 @@ pub enum Value {
     GreatestManaValueAmongPermanents(PlayerRef),
     Const(i32),
     /// Number of entities the selector resolves to.
-    CountOf(Box<Selector>),
+    CountOf(std::sync::Arc<Selector>),
     /// Entities of `sel` also matching `filter` — a filtered count of a non-zone
     /// selector like `LastMoved` (Culmination of Studies).
-    CountMatching { sel: Box<Selector>, filter: SelectionRequirement },
+    CountMatching { sel: std::sync::Arc<Selector>, filter: SelectionRequirement },
     /// Sum of the mana values of the entities the selector resolves to
     /// (Summon: Bahamut's IV — "total mana value of other permanents you
     /// control"). Off-battlefield objects contribute their printed CMC.
-    TotalManaValueOf(Box<Selector>),
-    PowerOf(Box<Selector>),
+    TotalManaValueOf(std::sync::Arc<Selector>),
+    PowerOf(std::sync::Arc<Selector>),
     /// The printed (copiable) power of the first entity `what` resolves to —
     /// "draw cards equal to its base power" (Curie, Emergent Intelligence).
-    BasePowerOf(Box<Selector>),
+    BasePowerOf(std::sync::Arc<Selector>),
     /// CR 700.8 — party size: distinct roles (Cleric, Rogue, Warrior, Wizard)
     /// among the controller's creatures, one role per creature, max 4.
     PartyCount,
     /// Number of creatures currently blocking the resolved permanent
     /// (Spined Sliver's "+1/+1 for each creature blocking it").
-    BlockersOf(Box<Selector>),
+    BlockersOf(std::sync::Arc<Selector>),
     /// CR 509.1b — number of attackers the resolved permanent is blocking
     /// (Guardian of the Gateless's "+1/+1 for each creature it's blocking").
-    CreaturesBlockedBy(Box<Selector>),
-    ToughnessOf(Box<Selector>),
+    CreaturesBlockedBy(std::sync::Arc<Selector>),
+    ToughnessOf(std::sync::Arc<Selector>),
     /// The printed toughness of the selected permanents — no layer effects,
     /// so a static that scales with its own host's toughness can read it
     /// without reading itself (Snowblind's "toughness minus 1").
-    BaseToughnessOf(Box<Selector>),
+    BaseToughnessOf(std::sync::Arc<Selector>),
     /// Marked damage on the selector's first entity (CR 120.3), from the live
     /// permanent or its CR 603.10 LKI, so a dies-trigger can read "damage dealt
     /// to it this turn" (Tangled Colony). Damage removed mid-turn is missed.
-    MarkedDamageOn(Box<Selector>),
+    MarkedDamageOn(std::sync::Arc<Selector>),
     /// CR 120.10 — the excess damage dealt this turn to the selected
     /// creatures (`excess_damage_this_turn`), read off LKI once one has died:
     /// "where X is that excess damage" (Overclocked Electromancer).
-    ExcessDamageDealtThisTurnTo(Box<Selector>),
+    ExcessDamageDealtThisTurnTo(std::sync::Arc<Selector>),
     LifeOf(PlayerRef),
     /// CR 702.179 — `who`'s current speed (0–4). Momentum Breaker's "gain
     /// life equal to your speed". Backed by `Player.speed`.
@@ -749,7 +760,7 @@ pub enum Value {
     PlayersWithFewerTally(crate::card::PlayerTally),
     /// CR 700.2 — how many modes were chosen for the resolved spell (Riku of
     /// Many Paths reads the triggering spell's mode count).
-    ModesChosenOf(Box<Selector>),
+    ModesChosenOf(std::sync::Arc<Selector>),
     /// The number of the source controller's opponents still in the game —
     /// "for each opponent, …" (Mardu Siegebreaker's token copies).
     OpponentCount,
@@ -803,6 +814,9 @@ pub enum Value {
     /// ("as long as you've rolled three or more dice this turn" — The Space
     /// Family Goblinson; "your third die each turn" — Resolute Veggiesaur).
     DiceRolledThisTurn(PlayerRef),
+    /// CR 706.2 — how many of the resolved players rolled `.1` this turn
+    /// (Eelectrocute's "as long as you've rolled a 6 this turn").
+    PlayersWhoRolledThisTurn(PlayerRef, u8),
     /// CR 718.5 — Attractions the resolved players visited this turn, summed
     /// ("for each Attraction you've visited this turn" — Squirrel Squatters).
     AttractionsVisitedThisTurn(PlayerRef),
@@ -825,7 +839,7 @@ pub enum Value {
     PlayersDealtCombatDamageThisTurn(PlayerRef),
     /// [`Value::PlayersDealtCombatDamageThisTurn`] narrowed to damage from a `by`
     /// creature (read with the source as "this"). Estinien Varlineau.
-    PlayersDealtCombatDamageThisTurnBy { who: PlayerRef, by: Box<crate::card::SelectionRequirement> },
+    PlayersDealtCombatDamageThisTurnBy { who: PlayerRef, by: std::sync::Arc<crate::card::SelectionRequirement> },
     /// How many players control at least `n` more lands than you (Surveyor's
     /// Scope's "players who control at least two more lands than you").
     PlayersWithLandsAtLeastMore(u32),
@@ -851,7 +865,7 @@ pub enum Value {
     CardTypesInGraveyard(PlayerRef),
     /// Supertypes + card types + subtypes the first entity `what` names has,
     /// read off its computed type line (Embiggen).
-    TypeLineCountOf(Box<Selector>),
+    TypeLineCountOf(std::sync::Arc<Selector>),
     /// Distinct *permanent* types (artifact, battle, creature, enchantment,
     /// land, planeswalker — CR 110.4a) among cards in `who`'s graveyard
     /// (Matzalantli, the Great Door's transform gate).
@@ -863,11 +877,11 @@ pub enum Value {
     /// Distinct card types among the cards `sel` names, in whatever zone
     /// (Occult Epiphany's "for each card type among cards discarded this
     /// way", over `Selector::DiscardedThisResolution`).
-    CardTypesAmong(Box<Selector>),
+    CardTypesAmong(std::sync::Arc<Selector>),
     /// Opponents of the controller who control at least one permanent `sel`
     /// names (Sudden Salvation's "for each opponent who controls one or more
     /// of those permanents").
-    OpponentsControllingAnyOf(Box<Selector>),
+    OpponentsControllingAnyOf(std::sync::Arc<Selector>),
     /// The just-cast spell's distinct targets matching the filter (a
     /// `SpellCast` trigger) — "put that many +1/+1 counters" (Arcee).
     CastSpellTargetsMatching(crate::card::SelectionRequirement),
@@ -941,6 +955,12 @@ pub enum Value {
     /// Spells `who` has cast this turn other than the source itself (the count
     /// minus one, floored at 0): Thunder Salvo's "other spells you've cast".
     OtherSpellsCastThisTurn(PlayerRef),
+    /// Spells of `1` that `0` has cast this turn, the source's own included
+    /// (`the caller` takes it off). Hotheaded Giant.
+    SpellsOfColorCastThisTurn(PlayerRef, Color),
+    /// Chroma: the mana symbols of `color` in the mana costs of the objects or
+    /// cards picked (CR 107.4, a hybrid symbol counting once). Fiery Bombardment.
+    ManaSymbolsIn { what: std::sync::Arc<Selector>, color: Color },
     /// Instant and sorcery spells `who` has cast this turn, summed over seats
     /// (`Player.instants_or_sorceries_cast_this_turn`). Rionya, Fire Dancer.
     InstantsOrSorceriesCastThisTurn(PlayerRef),
@@ -992,6 +1012,9 @@ pub enum Value {
     /// cards in their graveyard" (Jace's Phantasm). `GraveyardSizeOf` reads only
     /// a fan-out's first seat.
     GreatestGraveyardSizeAmong(PlayerRef),
+    /// The smallest hand among `who`'s players — "the number of cards in an
+    /// opponent's hand" as a cost, where the payer picks (Bargaining Table).
+    SmallestHandSizeAmong(PlayerRef),
     /// Number of cards in `who`'s graveyard matching `filter`. Powers
     /// "equal to the number of Arcane cards in your graveyard" (Ire of
     /// Kaminari) and similar graveyard-count payoffs.
@@ -1014,11 +1037,11 @@ pub enum Value {
     GraveyardsWithAtLeast(u32),
     /// Greatest printed power among the selector's cards in any zone; 0 when
     /// none. Szat's Will.
-    GreatestPowerAmongCards(Box<Selector>),
+    GreatestPowerAmongCards(std::sync::Arc<Selector>),
     /// The greatest computed power *or* toughness among the battlefield
     /// permanents the selector resolves to; 0 when none (Freelance Muscle's
     /// "greatest power and/or toughness among other creatures you control").
-    GreatestPowerOrToughnessAmong(Box<Selector>),
+    GreatestPowerOrToughnessAmong(std::sync::Arc<Selector>),
     /// Number of cards in `who`'s library. Used by Body of Research's
     /// "for each card in your library" Fractal-token scaling.
     LibrarySizeOf(PlayerRef),
@@ -1063,10 +1086,10 @@ pub enum Value {
     /// drawn this turn (Thought Sponge).
     GreatestCardsDrawnThisTurnByAnOpponent,
     /// Counters of the given type on `what`.
-    CountersOn { what: Box<Selector>, kind: CounterType },
+    CountersOn { what: std::sync::Arc<Selector>, kind: CounterType },
     /// All counters (every kind) on `what` — "for each counter on it"
     /// (Twitching Doll). Sums every counter the permanent carries.
-    TotalCountersOn { what: Box<Selector> },
+    TotalCountersOn { what: std::sync::Arc<Selector> },
     /// CR 702.143 — foretold cards `who` owns in exile: face down with a
     /// foretell cost, printed or granted (Niko Defies Destiny's chapter I).
     ForetoldCardsOwnedInExile(PlayerRef),
@@ -1110,25 +1133,28 @@ pub enum Value {
     /// read as they last existed (Voracious Dragon's Goblins).
     DevouredMatching(crate::card::SelectionRequirement),
     Sum(Vec<Value>),
-    Diff(Box<Value>, Box<Value>),
-    Times(Box<Value>, Box<Value>),
-    Min(Box<Value>, Box<Value>),
-    Max(Box<Value>, Box<Value>),
+    Diff(std::sync::Arc<Value>, std::sync::Arc<Value>),
+    Times(std::sync::Arc<Value>, std::sync::Arc<Value>),
+    Min(std::sync::Arc<Value>, std::sync::Arc<Value>),
+    Max(std::sync::Arc<Value>, std::sync::Arc<Value>),
     /// Clamp the inner value to ≥0.
-    NonNeg(Box<Value>),
+    NonNeg(std::sync::Arc<Value>),
     /// The inner value divided by `by`, rounded down ("for each five counters
     /// removed this way" — Sage of Hours). `by == 0` evaluates to 0.
-    DivDown(Box<Value>, u32),
+    DivDown(std::sync::Arc<Value>, u32),
+    /// The first value divided by the second, rounded down; 0 over nothing
+    /// (Dwarven Catapult).
+    DivDownBy(std::sync::Arc<Value>, std::sync::Arc<Value>),
     /// Half the inner value, rounded up (Tamiyo -7's "half the number of
     /// cards in your library").
-    HalvedRoundUp(Box<Value>),
+    HalvedRoundUp(std::sync::Arc<Value>),
     /// Half the inner value, rounded down (Imskir Iron-Eater's "half the
     /// number of artifacts you control, rounded down").
-    HalvedRoundDown(Box<Value>),
+    HalvedRoundDown(std::sync::Arc<Value>),
     /// Conditional: if `value` ≥ `threshold`, evaluate `then`, else `else_`.
     /// Powers "if X is 4 or more, …" scaling (Mossborn Hydra's doubled
     /// counters at X≥4).
-    IfAtLeast { value: Box<Value>, threshold: i32, then: Box<Value>, else_: Box<Value> },
+    IfAtLeast { value: std::sync::Arc<Value>, threshold: i32, then: std::sync::Arc<Value>, else_: std::sync::Arc<Value> },
     /// The power of the card revealed to pay this cast's
     /// `AdditionalCastCost::RevealFromHand` (Titan's Presence). 0 with no reveal.
     RevealedForCostPower,
@@ -1148,7 +1174,7 @@ pub enum Value {
     CountersRemovedAsCost,
     /// The arithmetic negation of `inner` — "all creatures get -X/-X, where X
     /// is …" (Ichor Explosion) without a bespoke variant per source value.
-    Negate(Box<Value>),
+    Negate(std::sync::Arc<Value>),
     /// Summed power of every permanent sacrificed this resolution — the
     /// "total power of the sacrificed creatures" wording (Soulblast).
     SacrificedTotalPower,
@@ -1285,7 +1311,7 @@ pub enum Value {
     /// CR 903.8 — times the commander(s) `what` names have been cast from the
     /// command zone this game, each partner on its own count. A cost static
     /// reads the spell being cast as `Selector::TriggerSource` (Myth Unbound).
-    CommanderCastsOf(Box<Selector>),
+    CommanderCastsOf(std::sync::Arc<Selector>),
     /// Greatest power among creatures the controller controls *and* creature
     /// cards in the controller's graveyard (0 if none). Ambitious Dragonborn
     /// enters with X +1/+1 counters equal to this.
@@ -1301,18 +1327,18 @@ pub enum Value {
     GreatestPowerControlledLookBack { who: PlayerRef },
     /// Mana value of the selector's first card, looked up on the battlefield and
     /// in graveyards, exile and hands. Wrath of the Skies.
-    ManaValueOf(Box<Selector>),
+    ManaValueOf(std::sync::Arc<Selector>),
     /// Highest mana value among the selector's permanents or cards in any zone; 0
     /// if none. Rush of Knowledge.
-    HighestManaValueAmong(Box<Selector>),
+    HighestManaValueAmong(std::sync::Arc<Selector>),
     /// Number of distinct colors of the resolved permanent/card (CR 105.2 —
     /// "for each of its colors"). Reads printed colors; a colorless/devoid
     /// object counts 0. Breathe Your Last.
-    ColorCountOf(Box<Selector>),
+    ColorCountOf(std::sync::Arc<Selector>),
     /// How many creature types are noted for the permanents the selector
     /// resolves to (Volo, Itinerant Scholar's "for each creature type noted
     /// for target permanent you control named Volo's Journal").
-    NotedCreatureTypesOf(Box<Selector>),
+    NotedCreatureTypesOf(std::sync::Arc<Selector>),
     /// CR 903.4 — colors in `who`'s commanders' color identity (the union for two
     /// commanders, CR 702.124c). War Room.
     ///
@@ -1327,10 +1353,10 @@ pub enum Value {
     GreatestCommanderManaValue(PlayerRef),
     /// Distinct colors across all the selector's entities (Case of the Shattered
     /// Pact). `ColorCountOf` reads one object.
-    DistinctColorsAmong(Box<Selector>),
+    DistinctColorsAmong(std::sync::Arc<Selector>),
     /// Distinct planeswalker types among the selector's planeswalkers (CR
     /// 205.3j). Tam, the Possibility.
-    DistinctPlaneswalkerTypesAmong(Box<Selector>),
+    DistinctPlaneswalkerTypesAmong(std::sync::Arc<Selector>),
     /// The number of colors among permanents the controller controls and
     /// spells they've cast this turn (First Family).
     ColorsAmongYoursAndSpellsCastThisTurn,
@@ -1355,6 +1381,11 @@ pub enum Value {
     /// Mana from Deserts spent to cast the source spell (Cataclysmic
     /// Prospecting): the `CardData::cast_desert_mana` stamp.
     DesertManaSpentToCastSource,
+    /// `DesertManaSpentToCastSource` for Caves (Bat Colony).
+    CaveManaSpentToCastSource,
+    /// The most cards matching `filter` in any one opponent's graveyard (Spoils of War's "an
+    /// opponent's graveyard", the caster's pick).
+    MostCardsInAnOpponentsGraveyard { filter: SelectionRequirement },
     /// Mana from snow sources spent to cast the source spell — "the amount of
     /// {S} spent to cast this spell" (Blessing of Frost): the
     /// `CardData::cast_snow_mana` stamp, read off the pool's snow provenance
@@ -1389,7 +1420,7 @@ pub enum Value {
     CastSpellManaSpent,
     /// Distinct card types in the top `count` of `who`'s library — Atraxa's
     /// reveal approximated as "draw N".
-    DistinctTypesInTopOfLibrary { who: PlayerRef, count: Box<Value> },
+    DistinctTypesInTopOfLibrary { who: PlayerRef, count: std::sync::Arc<Value> },
     /// Number of distinct card types among the cards in `who`'s graveyard.
     /// Backs Broodspinner's "create that many Insects equal to the number of
     /// card types among cards in your graveyard" payoff.
@@ -1535,11 +1566,11 @@ pub enum Value {
     GreatestToxicAmongControlled(PlayerRef),
     /// Two to the inner value, clamped at 30 to avoid overflow (SOS Mathemagics,
     /// "draws 2ˣ cards").
-    Pow2(Box<Value>),
+    Pow2(std::sync::Arc<Value>),
     /// Half of the inner value, rounded down. Used by SOS Pox Plague's
     /// "loses half their life", "discards half", "sacrifices half"
     /// clauses.
-    HalfDown(Box<Value>),
+    HalfDown(std::sync::Arc<Value>),
     /// Permanents the resolved player controls — per-player reads inside a
     /// `ForEach` (Pox Plague), where `EachPermanent(ControlledByYou)` would read
     /// the spell's controller.
@@ -1566,13 +1597,13 @@ pub enum Value {
     GreatestSharedCreatureTypeCount,
     /// Creatures the evaluating player controls that share a creature type
     /// with `.0` (Mana Echoes). Changelings share with everything.
-    CreaturesSharingTypeWith(Box<Selector>),
+    CreaturesSharingTypeWith(std::sync::Arc<Selector>),
     /// Nonbasic lands the resolved player controls, read per recipient inside a
     /// `ForEach` (Sunspine Lynx).
     NonbasicLandCountControlledBy(PlayerRef),
     /// Loyalty counters on the selector's first permanent; 0 for anything else
     /// (Confront the Past).
-    LoyaltyOf(Box<Selector>),
+    LoyaltyOf(std::sync::Arc<Selector>),
     /// The amount on the event that fired this trigger (life gained, damage,
     /// cards drawn, …), from `EffectContext.event_amount`. Light of Promise. 0
     /// outside a trigger.
@@ -1595,7 +1626,7 @@ pub enum Value {
     /// The number of permanents matching `filter` attached to the permanent
     /// `what` resolves to — "as long as this creature is enchanted by exactly
     /// two Auras" (Timber Paladin).
-    AttachmentsOn { what: Box<Selector>, filter: SelectionRequirement },
+    AttachmentsOn { what: std::sync::Arc<Selector>, filter: SelectionRequirement },
     /// Cards in exile linked to the source (`exiled_with`) matching `filter` —
     /// Soulflayer's delved creature cards.
     CardsExiledWithSourceMatching(SelectionRequirement),
@@ -1605,6 +1636,9 @@ pub enum Value {
     /// CR 706.4 — how many different results the most recent roll showed
     /// ("for each different result" — Circuits Act).
     LastRollDistinctResults,
+    /// How many dice the latest roll was ("your third die each turn" within a
+    /// roll of several — Resolute Veggiesaur). Ignored dice don't count.
+    LastRollDice,
     /// Creatures that died under `who`'s control this turn
     /// (`Player.creatures_died_this_turn`). Predicate sibling:
     /// `Predicate::CreaturesDiedThisTurnAtLeast`.
@@ -1635,7 +1669,7 @@ pub enum Value {
     /// "Remove any number of counters" as a cast cost (Hierophant
     /// Bio-Titan): the count the casting seat chose, else `default` — the
     /// headless pick, which the cost and its discount both read.
-    CastCounterRemovalOr(Box<Value>),
+    CastCounterRemovalOr(std::sync::Arc<Value>),
     /// Damage the resolving source has dealt this turn (Chandra, Fire of
     /// Kaladesh's "if Chandra has dealt 3 or more damage this turn").
     DamageDealtBySourceThisTurn,
@@ -1690,15 +1724,24 @@ pub enum Value {
     SameNamedInAllGraveyards,
     /// Conditional value: `then` when `pred` holds, else `else_`.
     /// Polukranos, Unchained's "enters with six… escapes with twelve instead".
-    IfPred { pred: Box<Predicate>, then: Box<Value>, else_: Box<Value> },
+    IfPred { pred: Box<Predicate>, then: std::sync::Arc<Value>, else_: std::sync::Arc<Value> },
     /// The number stamped on the source by `Effect::LoseAllButLifeRemembered`
     /// — "the life you lost when it entered" (Soulgorger Orgg). Reads the
     /// source's death LKI too, so a leave trigger still sees it.
     RememberedAmountOfSource,
     /// CR 123.6e — the unique vowels on the name sticker the most recent
-    /// `Effect::PutNameSticker` in this resolution put on something; 0 when
+    /// `Effect::PutSticker` in this resolution put on something; 0 when
     /// it put none ("Add {R} for each unique vowel on that sticker").
     NameStickerUniqueVowels,
+    /// CR 123.6d / 123.8a — a measure of the stickers on `0`, summed
+    /// (Rocketship's name stickers, Blorpityblorpboop's total power).
+    StickersOn(std::sync::Arc<Selector>, StickerMeasure),
+    /// The generic mana in the mana cost of `0` (Misunderstood Trapeze Elf's
+    /// ability sticker). X is 0 off the stack, the chosen X on it.
+    GenericManaIn(std::sync::Arc<Selector>),
+    /// How many supertypes, card types and subtypes `0` has (Unique Charmed
+    /// Pants' ability sticker).
+    TypeLineWords(std::sync::Arc<Selector>),
     /// [`Value::GreatestCommanderManaValue`] counting only commanders on the
     /// battlefield or in the command zone (Imposing Grandeur).
     GreatestCommanderManaValueInPlayOrCommandZone(PlayerRef),
@@ -1713,7 +1756,7 @@ pub enum Value {
 impl Value {
     pub const ZERO: Value = Value::Const(0);
     pub const ONE: Value = Value::Const(1);
-    pub fn count(sel: Selector) -> Self { Value::CountOf(Box::new(sel)) }
+    pub fn count(sel: Selector) -> Self { Value::CountOf(std::sync::Arc::new(sel)) }
 }
 
 // ── Predicate ────────────────────────────────────────────────────────────────
@@ -1860,7 +1903,7 @@ pub enum Predicate {
     /// The active player controls something the selector resolves to — "at the
     /// beginning of the upkeep of enchanted permanent's controller" Auras (Warp
     /// Artifact) pair it with an `AnyPlayer` upkeep trigger.
-    ActivePlayerControls(Box<Selector>),
+    ActivePlayerControls(std::sync::Arc<Selector>),
     /// The game is currently in the given turn step (CR 500). Gates
     /// "activate only during [your] upkeep / end step" abilities; pair with
     /// `IsTurnOf(You)` for the "your" qualifier.
@@ -1886,6 +1929,8 @@ pub enum Predicate {
     /// Potential, CR 701.22 / 701.25). Backed by the per-turn scry and
     /// surveil batch tallies.
     ScriedOrSurveiledThisTurn { who: PlayerRef },
+    /// "As long as you've surveilled this turn" (Darkblade Agent, CR 701.25).
+    SurveiledThisTurn { who: PlayerRef },
     /// "If you've played a land … this turn from anywhere other than your
     /// hand" (Spider-Man 2099) — `Player.played_land_not_from_hand_this_turn`.
     PlayedLandNotFromHandThisTurn { who: PlayerRef },
@@ -2047,6 +2092,10 @@ pub enum Predicate {
     /// True if the effect's source creature attacked this turn (CR 702.142
     /// Boast gate). Backed by `CardInstance.attacked_this_turn`.
     SourceAttackedThisTurn,
+    /// The source attacked a battle this turn (War Historian).
+    SourceAttackedBattleThisTurn,
+    /// The source was sacrificed to cast a spell for its emerge cost this turn (Foul Emissary; CR 702.119).
+    SourceSacrificedToEmerge,
     /// The top of the stack is an ability with one target, the source (Agrus Kos,
     /// Eternal Soldier), asked as it is announced.
     AbilityOnStackTargetsOnlySource,
@@ -2083,6 +2132,10 @@ pub enum Predicate {
     /// intervening-'if' half of "…if [this] is still on the battlefield"
     /// (Shirei, Shizo's Caretaker's delayed return).
     SourceOnBattlefield,
+    /// CR 404.3 — "if this card is in your graveyard with `at_least` [filter]
+    /// cards above it" (Nether Shadow); `adjacent` asks the one card directly
+    /// above instead (Death Spark). False off a graveyard.
+    CardsAboveSourceInGraveyard { filter: SelectionRequirement, at_least: u32, adjacent: bool },
     /// The trigger's leaving permanent had one or more counters on it as it
     /// left (CR 603.10 — its last-known information; Nikara, Lair Scavenger).
     TriggerSourceHadCounters,
@@ -2127,6 +2180,12 @@ pub enum Predicate {
     /// The controller has cast no spell this game, read before the cast counts —
     /// "this is the first spell you've cast" (Once Upon a Time).
     FirstSpellYouCastThisGame,
+    /// The resolving spell is the first its controller cast this game (First
+    /// Contact). A copy wasn't cast; a recast card is a new object (CR 400.7).
+    ThisSpellWasYourFirstThisGame,
+    /// Every card in exile linked to the source (`exiled_with`) shares a card
+    /// type with the rest; true of none or one (All Good Things...).
+    CardsExiledWithSourceShareCardType,
     /// A creature left the battlefield under `who`'s control this turn (Tale
     /// of Momo's cost reduction). Backed by
     /// `Player.creature_left_battlefield_this_turn`.
@@ -2407,6 +2466,9 @@ pub enum Predicate {
     /// The just-cast spell was kicked (its stack instance's flag), for cast
     /// triggers (Scourge of the Skyclaves).
     CastSpellWasKicked,
+    /// The cast spell's teamwork cost — an optional tap-total-power cost
+    /// (`kicker_action_cost`) — was paid (Virtual Assistant).
+    CastSpellUsedTeamwork,
     /// `CastSpellWasKicked` for one of a "kicker {A} and/or {B}" spell's
     /// kickers, by index (Wastescape Battlemage's two cast triggers).
     CastSpellWasKickedWith(u8),
@@ -2417,6 +2479,13 @@ pub enum Predicate {
     /// CR 601.2 — the card's `as_cast_condition` held as it was cast: the
     /// resolving spell's stamp, or (an ETB trigger) its permanent's.
     CastConditionHeld,
+    /// Two cards in the controller's hand share a color (Illuminated Folio's reveal, the cards unnamed).
+    TwoCardsInHandShareAColor,
+    /// The source's chosen color is the most common, untied, among nontoken permanents its chosen
+    /// player controls (Call to Arms). Printed colors: a static of this reads it mid-layer.
+    ChosenColorLeadsForChosenPlayer,
+    /// A red instant or sorcery spell dealt damage to you this turn (Suffocation).
+    DamagedByRedSpellThisTurn,
     /// "If you've cast a spell from a graveyard or activated an ability of a
     /// card in a graveyard this turn" (Laboratory Drudge). Reads
     /// `Player.used_graveyard_this_turn`.
@@ -2569,6 +2638,9 @@ pub enum Predicate {
     /// You put a counter on a creature this turn (CR 122.6 — Lasting
     /// Tarfire's intervening "if you put a counter on a creature this turn").
     CounterPutOnCreatureThisTurn,
+    /// "As long as you've put one or more +1/+1 counters on a creature this
+    /// turn" (Sigardian Paladin) — any creature, gone since or not.
+    PlusOneCounterPutOnCreatureThisTurn,
     /// The trigger's subject became tapped for the first time this turn
     /// (`CardInstance.tapped_this_turn` without `tapped_again_this_turn`) —
     /// Captain America, Living Legend.
@@ -2606,6 +2678,8 @@ pub enum Predicate {
     /// "If the sacrificed permanent was a Vehicle" — reads the sacrifice
     /// scratch (Hellish Sideswipe's draw rider).
     SacrificedWasVehicle,
+    /// "If the modified creature was sacrificed" (CR 700.9; Lethal Throwdown).
+    SacrificedWasModified,
     /// "If the sacrificed permanent was [color]" — reads the sacrificed
     /// permanent's colors off the sacrifice scratch (Lyzolda, the Blood
     /// Witch: damage if red, draw if black).
@@ -3027,10 +3101,10 @@ pub enum ZoneDest {
     Command,
     /// "If it's a [filter] card, put it [`then`]; otherwise [`else_`]", read off
     /// the card as it is placed (Nazahn's Hammer).
-    IfCard { filter: Box<SelectionRequirement>, then: Box<ZoneDest>, else_: Box<ZoneDest> },
+    IfCard { filter: std::sync::Arc<SelectionRequirement>, then: Box<ZoneDest>, else_: Box<ZoneDest> },
     /// CR 303.4f / 301.5c — onto the battlefield attached to `host` (Unfinished
     /// Business); one that can't legally attach stays (CR 303.4i).
-    BattlefieldAttached { host: Box<Selector> },
+    BattlefieldAttached { host: std::sync::Arc<Selector> },
 }
 
 /// Where a countered spell goes after being lifted off the stack. The
@@ -3061,11 +3135,11 @@ pub enum CounteredSpellZone {
     ExileSuspended(u32),
     /// "…put that card onto the battlefield under your control instead"
     /// (Desertion). Cards that fail the filter fall back to the graveyard.
-    CountererBattlefieldIfMatching(Box<SelectionRequirement>),
+    CountererBattlefieldIfMatching(std::sync::Arc<SelectionRequirement>),
     /// Thranduil's Decree: a countered card matching the filter is exiled with a
     /// free may-cast for the countering player (CR 601.2 / 118.9); the rest go to
     /// the graveyard.
-    ExileCountererMayCastFreeIfMatching(Box<SelectionRequirement>),
+    ExileCountererMayCastFreeIfMatching(std::sync::Arc<SelectionRequirement>),
 }
 
 /// What mana to add to a pool.
@@ -3087,6 +3161,9 @@ pub enum ManaPayload {
     /// `n` mana of different colors (CR 106.1 — Component Pouch, Guild Globe):
     /// [`Self::AnyColors`] with no color picked twice.
     DifferentColors(Value),
+    /// "Two mana of any one color and two mana of any other color" (Open the
+    /// Omenpaths): `each` mana of each of `colors` different colors.
+    EachOfDifferentColors { each: u8, colors: u8 },
     /// `amount` mana, each pip chosen from the given colors (Culling Ritual's "{B}
     /// or {G}"). Falls back to the first color when the decider can't choose.
     OfColors(Vec<Color>, Value),
@@ -3128,6 +3205,12 @@ pub enum ManaPayload {
     /// could produce (Squandered Resources). The controller picks among the
     /// sacrificed lands' basic types; a typeless land yields {C}.
     AnyTypeSacrificedLandProduces,
+    /// One mana of any type the land untapped to pay this ability's cost could produce
+    /// (Benthic Explorers, CR 106.7); no type, no mana.
+    AnyTypeUntappedLandCouldProduce,
+    /// "This artifact's last noted type and amount of mana", for the last card exiled with it
+    /// only (Ice Cauldron).
+    NotedForLastExiled,
     /// One mana of any color among the cards exiled with this source (Pit of
     /// Offerings); nothing when that union is empty, as printed.
     AnyColorAmongExiledWithSource,
@@ -3673,6 +3756,9 @@ pub enum KeywordAct {
     /// upkeep; the permanent is the subject ("When this creature's echo cost
     /// is paid" — Shah of Naar Isle).
     EchoPaid,
+    /// CR 702.24a — a player paid a permanent's cumulative upkeep
+    /// (Hibernation's End); the subject is the permanent.
+    CumulativeUpkeepPaid,
     /// A creature became tapped to pay a teamwork cost; it is the subject
     /// (Agent Maria Hill).
     TappedForTeamwork,
@@ -3680,9 +3766,9 @@ pub enum KeywordAct {
     /// while scrying; the scryer is the actor, the count bottomed the event
     /// amount (The Temporal Anchor).
     ScryBottomed,
-    /// CR 123.3 — a player put a sticker on an object; the player is the actor,
-    /// the object the subject (Wee Champion).
-    StickerPlaced,
+    /// CR 123.3 — a player put a sticker of one of these kinds on an object; the
+    /// player is the actor, the object the subject (Wee Champion).
+    StickerPlaced(crate::sticker::StickerKinds),
     /// Cards were put into a library from another zone (not a scry or reorder):
     /// one event per batch, amount the count, actor the first library's owner
     /// (Wan Shi Tong).
@@ -3704,6 +3790,59 @@ pub enum KeywordAct {
     /// CR 701.52a — the actor rolled to visit their Attractions; the result is
     /// the amount ("if you roll a 6" — "Lifetime" Pass Holder).
     RolledToVisit,
+    /// "Whenever you clash" (CR 701.30): the actor took part in a clash, won or
+    /// not, after it ends; the amount is 1 for the winner, else 0.
+    Clashed,
+}
+
+/// What `Effect::PutSticker` puts, and where. The putter is the controller and
+/// must own the object (CR 123.3b).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StickerPut {
+    /// The objects it may go on; more than one is a choice as it is put.
+    pub on: Selector,
+    pub kinds: crate::sticker::StickerKinds,
+    /// How many ("distribute up to two art stickers among one or two").
+    pub count: u8,
+    /// "You may": each sticker may be declined.
+    pub optional: bool,
+    /// "with ticket cost X or less … without paying" (Pin Collection).
+    pub free_up_to: Option<Value>,
+    /// What the card wants of a name sticker: the headless pick's order.
+    pub names_by: StickerMeasure,
+}
+
+impl Default for StickerPut {
+    /// "You may put a sticker on a nonland permanent you own."
+    fn default() -> Self {
+        StickerPut {
+            on: Selector::EachPermanent(SelectionRequirement::Nonland.and(SelectionRequirement::OwnedByYou)),
+            kinds: crate::sticker::StickerKinds::ANY,
+            count: 1,
+            optional: true,
+            free_up_to: None,
+            names_by: StickerMeasure::UniqueVowels,
+        }
+    }
+}
+
+/// What [`Value::StickersOn`] counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StickerMeasure {
+    /// Name stickers.
+    Names,
+    /// Name stickers with at least this many letters.
+    NamesLongerThan(u8),
+    /// Name stickers with at most this many letters.
+    NamesUpTo(u8),
+    /// Occurrences of one letter in the name stickers (CR 123.6d).
+    Letter(char),
+    /// Different vowels in the name stickers (CR 123.6e).
+    UniqueVowels,
+    /// The power on the P/T stickers (CR 123.8a).
+    Power,
+    /// The toughness on the P/T stickers.
+    Toughness,
 }
 
 /// The four bending actions [`KeywordAct::Bent`] tells apart.
@@ -3788,6 +3927,8 @@ pub enum ActivationTrait {
     /// CR 702.142 — a boast ability (Frenzied Raider), detected structurally
     /// (`ActivatedAbility::is_boast`).
     Boast,
+    /// `{T}` in its activation cost, and not a mana ability (Imprison).
+    NonManaTap,
 }
 
 /// The zones [`EventKind::CardExiledFrom`] distinguishes (a bitmask).
@@ -3857,6 +3998,9 @@ pub enum EventScope {
     /// ability an opponent controls — once per such target (Leovold, Rayne;
     /// their rulings). Hears `PlayerBecameTarget` as well as `BecameTarget`.
     YouOrYourPermanentTargetedByOpponent,
+    /// **You** become the target of anyone's spell or ability; a filter says
+    /// which (Dormant Gomazoa). `PlayerBecameTarget` only.
+    YouTargeted,
     /// A creature **you control** or a creature **spell** you control becomes
     /// the target of a spell or ability an **opponent** controls (Surrak,
     /// Elusive Hunter). Used with `EventKind::BecameTarget`.
@@ -3971,7 +4115,8 @@ pub struct EventSpec {
     #[serde(default)]
     pub batch_across_players: bool,
     /// With `once_per_batch` on `Attacks`: one fire per defending player (Neyali,
-    /// ruling), where plain "attack" fires once per declaration.
+    /// ruling), where plain "attack" fires once per declaration. On `Milled`: one
+    /// per milling player ("whenever a player mills one or more" — Zellix).
     #[serde(default)]
     pub batch_per_defender: bool,
     /// With `once_per_batch` on combat damage: the amount is the batch's total to
@@ -4036,6 +4181,9 @@ pub struct EventSpec {
     /// (a spell or a triggered ability doesn't count).
     #[serde(default)]
     pub by_activated_ability: bool,
+    /// "…becomes the target of a **backup** ability" (Mirror-Shield Hoplite, CR 702.165).
+    #[serde(default)]
+    pub by_backup_ability: bool,
     /// With `once_per_batch` on `LifeLost`: counts a player only if their batch
     /// total is exactly this (Ob Nixilis, Captive Kingpin; the ruling sums combat
     /// damage the engine emits per attacker).
@@ -4111,6 +4259,7 @@ impl EventSpec {
             or_copy: false,
             self_caused: false,
             by_activated_ability: false,
+            by_backup_ability: false,
             batch_life_lost_exactly: None,
             or_battle: false,
         }
@@ -4212,6 +4361,10 @@ impl EventSpec {
         self.batch_across_players = true;
         self
     }
+    /// "Whenever a player mills one or more …" — once per milling player.
+    pub fn once_per_batch_per_player(self) -> Self {
+        self.once_per_batch_per_defender()
+    }
     /// "Whenever one or more … attack a player" — once per defending player.
     pub fn once_per_batch_per_defender(mut self) -> Self {
         self.once_per_batch = true;
@@ -4282,6 +4435,10 @@ pub enum MillShareAxis {
     AnyColor,
     /// A card type (The Tale of Tamiyo).
     CardType,
+}
+
+fn noop_box() -> Box<Effect> {
+    Box::new(Effect::Noop)
 }
 
 /// `serde(default)` for a count field that reads 1 when absent.
@@ -4424,14 +4581,14 @@ pub enum Effect {
         picks: Vec<u8>,
         modes: Vec<Effect>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        up_to: Option<Box<Value>>,
+        up_to: Option<std::sync::Arc<Value>>,
     },
     /// CR 700.2 — "choose up to N" with N a live count: `max`, capped at
     /// `modes.len()`, distinct modes (AutoDecider takes the first). Modes must
     /// not have target slots (gate `no_choose_up_to_n_mode_targets`; a targeted
     /// mode wants `ChooseN { up_to }`). Rankle, Master of Pranks. At the top of
     /// a trigger, chosen as it goes on the stack (CR 700.2b).
-    ChooseUpToN { max: Box<Value>, modes: Vec<Effect> },
+    ChooseUpToN { max: std::sync::Arc<Value>, modes: Vec<Effect> },
     /// A resolution-time "choose one or more": `mode` always runs, a
     /// `Decision::ChooseModes` answer adds distinct modes, `cost` runs per added
     /// mode. Unused: printed escalate (CR 702.120a) is paid at cast via
@@ -4513,11 +4670,20 @@ pub enum Effect {
         prompt: String,
         max: Value,
         then: Box<Effect>,
+        /// The print sets no bound ("an amount of your choice"): `max` is only
+        /// the most a headless seat considers.
+        #[serde(default)]
+        uncapped: bool,
     },
     /// Pain's Reward life bidding: the controller opens, others may top it in
     /// turn order until a full pass; the high bidder loses the bid and `then`
     /// runs for them (CR 104.3 — bidding above your life is legal).
-    LifeBidding { then: Box<Effect> },
+    /// `opens_at_zero`: "you start the bidding with a bid of 0" (Illicit Auction).
+    LifeBidding {
+        then: Box<Effect>,
+        #[serde(default)]
+        opens_at_zero: bool,
+    },
     /// Plague of Vermin: from you, players may pay any life (CR 119.4) until a
     /// round with no payment; each makes a `definition` token per life paid.
     EachPlayerPaysLifeForTokens { definition: std::sync::Arc<crate::card::TokenDefinition> },
@@ -4538,7 +4704,14 @@ pub enum Effect {
     MayPayXPlus { extra: crate::mana::ManaCost, description: String, body: Box<Effect> },
     /// "You may pay any amount of {R}" — [`Effect::MayPayX`] whose X is paid
     /// in `color` pips rather than generic (Leyline Tyrant).
-    MayPayXOfColor { color: crate::mana::Color, description: String, body: Box<Effect> },
+    /// `cap`: "up to three times" (Tranquil Frillback).
+    MayPayXOfColor {
+        color: crate::mana::Color,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cap: Option<Value>,
+        description: String,
+        body: Box<Effect>,
+    },
 
     /// "You may pay [mana]. If you do, [body]": yes/no, then pay and run `body`;
     /// declined or unaffordable skips it. The paid sibling of `MayDo` (Bayou
@@ -4746,7 +4919,7 @@ pub enum Effect {
     /// no-op if either is missing.
     ExchangeControl { a: Selector, b: Selector },
     /// Perplexing Chimera: exchange control of `what` and the triggering spell.
-    /// The "choose new targets" rider isn't modeled.
+    /// The card chains its own `ChooseNewTargetsForSpell`.
     ExchangeControlWithTriggeringSpell { what: Selector },
     /// Twist Allegiance — you and each player `who` resolves to swap control
     /// of every creature you each control for `duration`; the swapped
@@ -4841,6 +5014,10 @@ pub enum Effect {
     /// CR 701.12 — exchange control of your `filter` permanent (chosen at
     /// resolution; non-UI: lowest CardId) and `with` (Vedalken Plotter).
     ExchangeControlChoosing { filter: SelectionRequirement, with: Selector },
+    /// "Choose any number of creatures target player controls. Choose the same
+    /// number of creatures another target player controls. Those players
+    /// exchange control of those creatures" (CR 701.12, Cultural Exchange).
+    ExchangeCreaturesBetween { a: Selector, b: Selector },
     GainLife  { who: Selector, amount: Value },
     LoseLife  { who: Selector, amount: Value },
     /// CR 701.10d — each player gains their current life (Beacon of
@@ -4865,6 +5042,10 @@ pub enum Effect {
     /// totals are read first, then each gains or loses to the other's, firing
     /// life events. No-op on one player.
     ExchangeLifeTotals { a: Selector, b: Selector },
+    /// "Redistribute any number of players' life totals" (Reverse the Sands): the
+    /// controller hands each chosen player one whole total back (rulings
+    /// 2004-12-01); each gains or loses the difference (CR 701.12c, 119.7-8).
+    RedistributeLifeTotals,
     /// "Can't gain life this turn" (Skullcrack): sets
     /// `Player.cannot_gain_life_this_turn`, cleared by `do_untap`. The sourceless
     /// one-shot counterpart of `StaticEffect::PlayerCannotGainLife`.
@@ -4969,9 +5150,17 @@ pub enum Effect {
     /// if it is a suspended card in exile; removing the last casts it through
     /// the suspend funnel. Nihilith's graveyard accelerant.
     RemoveTimeCounterFromSuspendedSource,
+    /// CR 702.62a — suspend's last-counter trigger: "When the last time counter
+    /// is removed from this card, if it's exiled, you may play it without paying
+    /// its mana cost." The source is the exiled card. Engine-built only.
+    CastSuspendedSourceFree,
+    /// CR 702.88a — rebound's upkeep trigger: "you may cast this card from
+    /// exile without paying its mana cost." The source is the exiled card;
+    /// the trigger's controller casts. Engine-built only (Commander games).
+    CastReboundSourceFree,
     /// CR 701.56 — `who` time travels, adding or removing a time counter on each
-    /// permanent / suspended card with one. Bot heuristic: remove from suspended
-    /// cards, add to permanents. Per-object UI choice is a follow-up.
+    /// permanent / suspended card with one. A person is asked each; the policy
+    /// removes from suspended cards and adds to permanents.
     TimeTravel { who: PlayerRef },
     /// Dust of Moments: remove (`add: false`) or add `amount` time counters on
     /// each permanent with one and each suspended card. Removing the last casts
@@ -4979,7 +5168,7 @@ pub enum Effect {
     TimeCountersOnEachPermanentAndSuspended { add: bool, amount: u32 },
     /// "Pay any amount of {E}; deal that much damage" (Galvanic Discharge). Bot
     /// heuristic: exact lethal to a creature (capped by energy), everything at a
-    /// walker or player. UI prompting is a follow-up.
+    /// walker or player.
     PayAnyEnergyDealDamage { to: Selector },
     /// "You may pay any amount of {E}, then `then`" (Aether Spike): the amount
     /// via `Decision::ChooseAmount`, stashed in
@@ -5008,13 +5197,19 @@ pub enum Effect {
     /// unless you pay"); `None` = discard echo. Mana echo auto-taps like
     /// `process_echo`.
     EchoPayOrSacrifice { mana_cost: Option<crate::mana::ManaCost> },
-    /// CR 702.24 — the `wants_ui` sibling for cumulative upkeep: "sacrifice
-    /// this unless you pay `cost` × its age counters". Mana/Life kinds only;
-    /// the age counter was already added by `process_cumulative_upkeep`.
+    /// CR 702.24a — cumulative upkeep's "you may pay `cost` for each age counter
+    /// on it. If you don't, sacrifice it" for a `wants_ui` controller; the age
+    /// counter is already on.
     CumulativeUpkeepPayOrSacrifice { cost: crate::card::CumulativeUpkeepCost },
+    /// A keyword's "at the beginning of …" trigger resolving on its source.
+    /// Pushed by `game/keyword_ticks.rs` in a Commander game, never printed.
+    KeywordTick(KeywordTick),
+    /// CR 702.35a — madness's trigger: its owner may cast the exiled source for
+    /// `cost` and `life`, or puts it into their graveyard. Pushed by
+    /// `game/madness.rs` in a Commander game, never printed.
+    MadnessCast { cost: crate::mana::ManaCost, life: u32 },
     /// Balance: players sacrifice lands / creatures to the fewest, discard to the
-    /// smallest hand, keeping the priciest (then strongest). A `wants_ui` picker
-    /// is a follow-up.
+    /// smallest hand; the policy keeps the priciest (then strongest).
     Balance,
     /// Generalized Balance: per `filters` entry, each player sacrifices down to
     /// the fewest matches anyone controls (keeping highest mana value, then
@@ -5498,10 +5693,34 @@ pub enum Effect {
     /// Musician's "{T}: Put a music counter on target creature. If it doesn't
     /// have [the upkeep toll], it gains that ability" (`game/effects/music.rs`).
     AddMusicCounterGrantUpkeepToll { what: Selector },
+    /// Forgotten Lore, Shrouded Lore: `who` chooses a card in your graveyard;
+    /// you may pay `cost` to have them choose another, over and over; the last
+    /// one chosen goes to your hand.
+    LoreChain { who: Selector, cost: crate::mana::ManaCost },
+    /// CR 404.3 — "reorder your graveyard as you choose" (Fossil Find).
+    ReorderGraveyard,
+    /// "Each player exiles `count` permanents they control and/or cards from
+    /// their hand" (Descent into Madness): all chosen, then all exiled.
+    EachPlayerExilesPermanentsOrHand { count: Value },
+    /// Call to the Void: each player secretly chooses a creature they control
+    /// and one they don't; every creature chosen is destroyed.
+    EachPlayerSecretlyDooms,
+    /// CR 614.9 — "all combat damage that would be dealt to you by unblocked
+    /// creatures this turn is dealt to this creature instead" (Kjeldoran Royal
+    /// Guard).
+    RedirectUnblockedCombatDamageToSource,
+    /// Remove `what` from combat; an attacker it alone was blocking becomes
+    /// unblocked (Imprison, `game/effects/reblock.rs`).
+    RemoveFromCombatUnblocking { what: Selector },
     /// Balduvian Warlord: remove a blocker from combat (its attackers unblocked
     /// unless blocked by another), then it blocks an attacker of your choice
     /// (`game/effects/reblock.rs`).
-    RemoveBlockerThenReblock { what: Selector },
+    /// `may`: "you may have it block", whatever it was doing (False Orders).
+    RemoveBlockerThenReblock {
+        what: Selector,
+        #[serde(default)]
+        may: bool,
+    },
     /// Beamsplitter Mage — `CopyForEachOtherTargetableCreature` with one
     /// copy, aimed at the other creature its caster chooses
     /// (`game/effects/spell_copy_others.rs`).
@@ -5594,6 +5813,9 @@ pub enum Effect {
     /// Aura with enchant creature (via `temporary_copies`, reverting as it
     /// leaves).
     ManifestTopAttachSource,
+    /// "It becomes an Aura with enchant creature" (Last Voyage of the _____),
+    /// as [`Self::ManifestTopAttachSource`] does it; attach it next.
+    SourceBecomesAura,
     /// Jeskai Infiltrator — "exile it and the top card of your library in a
     /// face-down pile, shuffle that pile, then manifest those cards."
     ExileSourceAndTopThenManifest,
@@ -5858,8 +6080,8 @@ pub enum Effect {
     /// `must_block` to the effect source. Used by `shortcut::provoke`.
     Provoke { what: Selector },
     /// CR 701.44 — each `who` permanent explores: a revealed land goes to hand,
-    /// otherwise a +1/+1 counter and the card stays on top (the graveyard option
-    /// is collapsed). An empty library still explores and grants the counter.
+    /// else a +1/+1 counter and the card may go to the graveyard. An empty
+    /// library still explores and grants the counter.
     /// Emits `GameEvent::Explored`.
     Explore { who: Selector },
     /// One explore with no replacement left — what `Explore` becomes after Twists
@@ -6156,10 +6378,10 @@ pub enum Effect {
     /// permanent you control matching `filter`" (Public Thoroughfare's
     /// artifact-or-land toll).
     SacrificeSourceUnlessTapMatching { filter: SelectionRequirement },
-    /// "Each player may draw up to `max` cards. For each card less than `max`
-    /// a player draws this way, that player gains `life_per_card` life."
-    /// (Truce.) Asked in APNAP order.
-    EachPlayerDrawsUpToElseGainsLife { max: u32, life_per_card: u32 },
+    /// "`who` may each draw up to `max` cards. For each card less than `max` a
+    /// player draws this way, that player gains `life_per_card` life."
+    /// (Truce; Shah of Naar Isle's opponents.) Asked in APNAP order.
+    EachPlayerDrawsUpToElseGainsLife { who: PlayerRef, max: u32, life_per_card: u32 },
     /// Liar's Pendulum: name a card; an opponent guesses whether it's in your
     /// hand (`OptionalTrigger`); if wrong, reveal and draw.
     LiarsPendulum,
@@ -6171,10 +6393,6 @@ pub enum Effect {
     /// Scythe of the Wretched: a creature its host damaged this turn died (per
     /// LKI `damaged_by_this_turn`); return it under you and attach the Equipment.
     ReturnVictimAndAttachSelf,
-    /// Imprint — exile up to `count` cards matching `filter` from a **single**
-    /// graveyard (the controller picks the graveyard, then the cards), linked
-    /// to the source via `exiled_with`. Spellweaver Helix.
-    ImprintFromGraveyard { filter: SelectionRequirement, count: Value },
     /// Spellweaver Helix: a card with the same name as one of the two cards
     /// exiled with this artifact was just cast — copy the *other* one and
     /// cast the copy without paying its mana cost.
@@ -6221,6 +6439,9 @@ pub enum Effect {
     /// Summoner's Egg: turn the imprinted card face up; a creature enters under
     /// the source's controller, anything else stays exiled.
     RevealImprintDeployCreature,
+    /// CR 406.3 — "turn the exiled card face up": every card exiled with this
+    /// source (`Selector::CardExiledWithSource`) (The Creation of Avacyn).
+    TurnExiledWithSourceFaceUp,
     /// "Target opponent reveals their hand. You may copy an instant or sorcery
     /// card in it. If you do, you may cast the copy without paying its mana
     /// cost." Reversal of Fortune.
@@ -6331,6 +6552,31 @@ pub enum Effect {
     /// price for the artifact). Flags each resolved permanent for the rest of
     /// the turn; combat damage assignment skips it.
     AssignsNoCombatDamageThisTurn { what: Selector },
+    /// `who` plays with their hand revealed for as long as the source remains on the
+    /// battlefield (Stromgald Spy): `GameState::hands_shown_while`.
+    RevealHandWhileSourceRemains { who: PlayerRef },
+    /// "Regenerate this creature. When it regenerates this way, [who] may draw a card"
+    /// (Soldevi Sentry, CR 701.19): the rider goes with this shield.
+    RegenerateThenMayDraw { who: PlayerRef },
+    /// Raging River (CR 509.1b): each defending player splits their creatures without flying
+    /// into "left" and "right", then you name a side for each creature you attack with; only
+    /// flyers and that side's creatures may block it this combat.
+    RagingRiver,
+    /// Raiding Party: each player taps white creatures of theirs and names two Plains for each;
+    /// every Plains nobody named is destroyed.
+    RaidingParty,
+    /// Null Chamber: you and an opponent of your choice each choose a card name other than a basic
+    /// land card name, kept on the source (`named_card`, `named_card_2`).
+    NameCardsWithAnOpponent,
+    /// Cyclopean Tomb: remove all mire counters from a land this source put one on, then do it
+    /// again at your next upkeep while such a land is left.
+    DrainMireCounters,
+    /// "Copy that [backup] ability" (Mirror-Shield Hoplite): the topmost backup ability on the
+    /// stack targeting `what`.
+    CopyBackupAbilityOn { what: Selector },
+    /// The second of "choose two basic land types" (Illusionary Terrain), after
+    /// `ChooseBasicLandTypeForSource`.
+    ChooseSecondBasicLandTypeForSource,
     /// CR 603.7a — "At the beginning of your next upkeep, `body`." A general
     /// one-shot delayed trigger bound to the resolving source (Giant Slug,
     /// Hazezon Tamar).
@@ -6608,6 +6854,10 @@ pub enum Effect {
     /// for the rest of the turn (North Star). The turn-scoped, single-seat
     /// twin of `StaticEffect::PlayersMaySpendManaAsAnyColor`.
     MaySpendManaAsAnyColorThisTurn { who: PlayerRef },
+    /// CR 609.4b — "for one spell this turn, you may spend mana as though it were mana
+    /// of any type to pay that spell's mana cost" (North Star). Used up by the
+    /// first spell its mana can't pay for otherwise (`game/one_spell_any_type.rs`).
+    MaySpendManaAsAnyTypeOnOneSpell { who: PlayerRef },
     /// Spellskite — change the primary target of the selected stack spell
     /// to this permanent, if it's a legal target for that spell (CR 115.7).
     RedirectSpellTargetToSelf { what: Selector },
@@ -6645,6 +6895,10 @@ pub enum Effect {
     /// `0..max_targets`). With a Bolas planeswalker all return to hand;
     /// otherwise an opponent leaves two behind.
     DeliverUntoEvil { max_targets: u8, filter: SelectionRequirement },
+    /// Command the Dreadhorde: any number of target `filter` cards in graveyards.
+    /// You're dealt damage equal to their total mana value, then put them onto
+    /// the battlefield under your control.
+    ReanimateTargetsForLife { max_targets: u8, filter: SelectionRequirement },
     /// Nicol Bolas, Dragon-God's +1 rider — "Each opponent exiles a card from
     /// their hand or a permanent they control." Each opponent chooses one
     /// object among their hand cards and permanents to exile.
@@ -6721,7 +6975,8 @@ pub enum Effect {
     },
     /// CR 614 — "if target land is tapped for mana, it produces colorless mana
     /// instead", indefinitely (Quarum Trench Gnomes).
-    ReplaceTargetLandManaWithColorless { what: Selector },
+    /// Only its `color` mana changes, whatever the amount.
+    ReplaceTargetLandManaWithColorless { what: Selector, color: Color },
     /// CR 615 — Silhouette: this turn, prevent damage to it from a source caused
     /// by a spell or ability that targets it.
     PreventTargetingDamageThisTurn { what: Selector },
@@ -7269,6 +7524,9 @@ pub enum Effect {
     /// Aura Graft: gain control of the Aura and move it to another permanent it
     /// can enchant (auto: your cheapest legal one, else any).
     GainControlAndReattachAura { what: Selector },
+    /// Simic Guildmage: attach the Aura to another permanent it can enchant with the
+    /// same controller as the one it is on; you choose it (CR 608.2d).
+    ReattachAuraSameController { what: Selector },
     /// "Mill a card. For each coloured mana symbol in the milled card's mana
     /// cost, add one mana of that colour." Charmed Pendant.
     MillAddManaForColoredSymbols { who: PlayerRef },
@@ -7410,6 +7668,10 @@ pub enum Effect {
         #[serde(default)]
         tapped: bool,
     },
+    /// `ExileReturnToOwnerNextEndStep`, returning at the beginning of the
+    /// owner's next end step rather than the next one of any turn (The
+    /// Eternal Wanderer: "that player's next end step").
+    ExileReturnAtOwnersNextEndStep { what: Selector },
     /// "You may exile this card. If you do, [body]": the source moves from
     /// wherever it is (a death trigger finds it in the graveyard) to exile, then
     /// `body` runs (Academy Rector).
@@ -7425,7 +7687,12 @@ pub enum Effect {
     /// from your graveyard attached to `host`, and attach its Equipment to it
     /// (`GameState.auras_at_death`). Takes every one it may: Aura cards it owns
     /// still in the graveyard, Equipment it controls still on the battlefield.
-    ReturnDyingSubjectAttachmentsTo { host: Selector },
+    ReturnDyingSubjectAttachmentsTo {
+        host: Selector,
+        /// "All Equipment attached to that creature", no Aura (Rhuk).
+        #[serde(default)]
+        equipment_only: bool,
+    },
     /// Zack Fair: attach the first Equipment from the source's leaves record
     /// (`auras_at_death`) still controlled by you to `host`.
     AttachSourcesFormerEquipmentTo { host: Selector },
@@ -7451,8 +7718,8 @@ pub enum Effect {
     /// at the beginning of their next upkeep" (Phytotitan). Fired from a
     /// dies-trigger; registers a `DelayedKind::YourNextUpkeep` return.
     ReturnSelfAtNextUpkeepTapped,
-    /// CR 702.55 Haunt: exile the source haunting a creature (auto: an
-    /// opponent's; choice is a UI follow-up) with a
+    /// CR 702.55 Haunt: exile the source haunting a creature (the policy: an
+    /// opponent's) with a
     /// `DelayedKind::WhenHauntedCreatureDies` trigger running `body`.
     HauntCreature { body: Box<Effect> },
     Tap     { what: Selector },
@@ -7489,9 +7756,6 @@ pub enum Effect {
     /// the count is `Value::PermanentsReturnedThisEffect` for a later step (Barrel
     /// Down Sokenzan).
     ReturnAnyNumberToHand { filter: SelectionRequirement },
-    /// Footbottom Feast: put any number of graveyard [filter] cards on top, in
-    /// mana-value order with the priciest drawn first.
-    PutAnyNumberFromGraveyardOnTop { filter: SelectionRequirement },
     /// Orphans of the Wheat: tap any number of your `filter` permanents; this
     /// gets +`power`/+`toughness` per tapped.
     TapAnyNumberThenPumpPerTapped {
@@ -7560,6 +7824,7 @@ pub enum Effect {
     YourLandsProduceColorThisTurn(crate::mana::Color),
     /// Hall of Gemstone: a chosen color for every land tapped for mana this turn,
     /// for every seat — global `YourLandsProduceColorThisTurn`.
+    /// Only colored mana changes ("instead of any other color").
     AllLandsProduceChosenColorThisTurn { chooser: PlayerRef },
     /// "Each player may discard up to `max` cards. This deals damage to each
     /// player equal to `max` minus the number they discarded" (Mind Bomb).
@@ -7764,6 +8029,9 @@ pub enum Effect {
     /// "You may cast sorcery spells this turn as though they had flash"
     /// (Complete the Circuit). Sets `Player.sorcery_spells_as_flash_this_turn`.
     GrantSorcerySpellsFlashThisTurn,
+    /// "You may cast [filter] spells this turn as though they had flash" (Cherished
+    /// Hatchling): `Player::matching_spells_flash_this_turn`.
+    GrantMatchingSpellsFlashThisTurn { filter: SelectionRequirement },
     /// "Creatures you control can't be the targets of spells or abilities your
     /// opponents control this turn" (Veilstone Amulet). Sets
     /// `Player.creatures_untargetable_by_opponents_this_turn`.
@@ -7877,9 +8145,11 @@ pub enum Effect {
     /// re-enters this effect, like `RepeatWhileClashWon`.
     RepeatWhileMay { body: Box<Effect>, again: Predicate, description: String },
     /// "[body]. If you do, repeat this process" (Primal Surge): `body` runs
-    /// again while `again` holds, with no ask of its own. A suspend inside
-    /// `body` carries the repeat in its continuation.
-    RepeatWhile { body: Box<Effect>, again: Predicate },
+    /// again while `again` holds, at most `max` times in all ("repeat this
+    /// process once": 2), with no ask of its own. A suspend inside `body`
+    /// carries the repeat in its continuation. CR 603.2: each run is one
+    /// entry pass (`game/sequential_entry.rs`).
+    RepeatWhile { body: Box<Effect>, again: Predicate, max: u32 },
     /// Eventide's Shadow: strip all counters from chosen permanents; draw and
     /// lose life per counter.
     RemoveCountersFromAmongDrawAndLoseLife,
@@ -8281,7 +8551,7 @@ pub enum Effect {
     /// turn is free.
     NextSpellOfSourceChosenTypeFreeThisTurn,
     /// CR 123.2 — "You get {TK}{TK}": `amount` ticket counters on `who`
-    /// (Command Performance). `Player.tickets`; nothing spends them yet (name
+    /// (Command Performance). `Player.tickets`, spent on stickers (CR 123.3c; name
     /// stickers are free).
     GainTickets { who: PlayerRef, amount: u32 },
     /// Lonis's steal: target opponent reveals the top `count`; you may put a
@@ -8501,6 +8771,9 @@ pub enum Effect {
     /// CR 614.1a / 111.7 — Hallowed Moonlight: this turn, uncast creatures are
     /// exiled instead of entering; tokens are never made.
     ExileUncastCreaturesThisTurn,
+    /// Its nontoken half (Mistcaller): "if a nontoken creature would enter and
+    /// it wasn't cast, exile it instead"; tokens are made as usual.
+    ExileUncastNontokenCreaturesThisTurn,
     /// Goblin Welder: if both targets are still legal, artifact `a`'s
     /// controller simultaneously sacrifices it and returns artifact card `b`
     /// from their graveyard to the battlefield.
@@ -8820,10 +9093,6 @@ pub enum Effect {
     /// [`ReturnGraveyardCreaturesUpToTotalManaValue`] — search for creatures with
     /// total mana value ≤ `max_total`, put them onto the battlefield, shuffle.
     SearchLibraryCreaturesUpToTotalManaValue { max_total: Value },
-    /// Command the Dreadhorde: choose creature / planeswalker cards in any
-    /// graveyard (`Decision::ChooseCards`), take damage equal to their total mana
-    /// value, put them onto the battlefield under your control.
-    CommandTheDreadhorde,
     /// Swift Silence — counter every other spell on the stack, then draw a
     /// card for each spell countered this way (CR 701.5).
     CounterAllOtherSpellsDrawPer,
@@ -9176,9 +9445,10 @@ pub enum Effect {
     /// controller repoints it (current target offered first). Spells with zero or
     /// several targets are left alone. Shunt.
     ChangeSpellTarget { what: Selector },
-    /// Meddle — `ChangeSpellTarget` when the single target is a creature,
-    /// and only to another creature.
-    ChangeSpellCreatureTarget { what: Selector },
+    /// `ChangeSpellTarget` when the single target matches `among`, and only to
+    /// another that does: "the new target must be a creature" (Meddle), "… a
+    /// player" (Rebound, Reflecting Mirror).
+    ChangeSpellTargetAmong { what: Selector, among: SelectionRequirement },
     /// Test of Talents: counter the spell, exile every same-named card from its
     /// controller's graveyard, hand and library; they shuffle and draw one per
     /// card exiled from hand.
@@ -9318,8 +9588,7 @@ pub enum Effect {
     CopySpellForPlayer { what: Selector, who: PlayerRef },
     /// CR 706 — Onslaught Chain rider: `who` may copy this spell and retarget it,
     /// so the chain bounces around the table. `cost` is the toll paid first; a
-    /// declined or unpayable toll ends it. Asked through the installed decider;
-    /// a per-seat UI prompt is a follow-up (TODO.md decision-plumbing audit).
+    /// declined or unpayable toll ends it.
     MayCopyThisSpell { who: PlayerRef, cost: ChainCopyCost },
     /// CR 702.18 — Autumn Willow: `player` ignores the source's shroud this turn.
     WaiveShroudForPlayerThisTurn { player: PlayerRef },
@@ -9786,6 +10055,8 @@ pub enum Effect {
     /// damage equal to that card's mana value to `to`, and bottom the
     /// reveals in a random order.
     RevealUntilNonlandDamage { to: Selector },
+    /// The same with the nonland card put into your hand (Explosive Revelation).
+    RevealUntilNonlandDamageToHand { to: Selector },
 
     /// Head Games — `who` puts their hand on top of their library, then this
     /// effect's controller searches that library for that many cards and puts
@@ -9869,6 +10140,13 @@ pub enum Effect {
     /// target forbade it) goes to its owner's hand if `to_hand` (discover),
     /// else the library bottom (cascade). Engine-built only.
     CastExiledFreeAsking { card: crate::card::CardId, player: usize, to_hand: bool },
+    /// Continuation of a free cast a prompting seat already said yes to:
+    /// `player` names `card`'s target (CR 601.2c) and casts it from `zone`.
+    /// Engine-built only.
+    CastFreeNaming { card: crate::card::CardId, player: usize, zone: crate::card::Zone, exile_after: bool },
+    /// "The rest": each of `cards` still in `zone` goes `to`, once the free
+    /// casts offered from among them are over. Engine-built only.
+    SettleUncast { cards: Vec<crate::card::CardId>, player: usize, zone: crate::card::Zone, to: UncastDest },
     /// Hildibrand Manderville: may cast the dead source from your own graveyard
     /// as an Adventure until the end of your next turn.
     GrantAdventureFromGraveyard,
@@ -10098,12 +10376,11 @@ pub enum Effect {
     /// it this turn. No-op if `from` lacks it.
     MoveChosenKeyword { options: Vec<Keyword>, from: Selector, to: Selector },
 
-    /// CR 123.3 / 123.6 — "(you may) put a name sticker on `what`": one of the
-    /// controller's unused stickers, ballot ordered most unique vowels first (so
-    /// a first-option bot takes the richest); `optional` adds "no sticker". Not
-    /// on an object they don't own (CR 123.3b). Recorded for
-    /// [`Value::NameStickerUniqueVowels`] (0 when none).
-    PutNameSticker { what: Selector, optional: bool },
+    /// CR 123.3 — "(you may) put a sticker on `on`" (see [`StickerPut`]).
+    PutSticker(Box<StickerPut>),
+    /// "Choose a letter. `what` gets +1/+1 until end of turn for each name
+    /// sticker on it that begins with the chosen letter" (Rocketship).
+    PumpPerStickerLetter { what: Selector },
 
     /// Scroll Rack — "Exile any number of cards from your hand face down. Put
     /// that many cards from the top of your library into your hand. Then look
@@ -10162,9 +10439,9 @@ pub enum Effect {
     /// many `token` tokens. The exiled cards come back when the source leaves.
     ExileYourCreaturesForDragons { token: std::sync::Arc<crate::card::TokenDefinition> },
 
-    /// Parallel Thoughts — search your library for `count` cards, exile them
-    /// in a face-down pile stamped to the source, and shuffle both piles.
-    ExileFaceDownDrawPile { count: Value },
+    /// "Shuffle that pile": the cards exiled with the source, in place
+    /// (Parallel Thoughts, Mangara's Tome).
+    ShuffleExiledPile,
 
     /// "Lands you control gain '{T}: Add one mana of any color' until end of
     /// turn" (Divergent Growth) — a duration-scoped `GrantActivatedAbility`.
@@ -10253,8 +10530,13 @@ pub enum Effect {
     /// the resolving controller (Ghastly Conscription).
     ManifestFromGraveyard { who: PlayerRef, filter: SelectionRequirement },
     /// Ashcloud Phoenix: each graveyard card enters face down as a 2/2 under you,
-    /// like a manifest (a morph can be turned up).
-    PutFaceDownOntoBattlefield { what: Selector },
+    /// like a manifest (a morph can be turned up). `owners`: under its owner's
+    /// control, permanent cards only, recorded as `LastMoved` (Yarus).
+    PutFaceDownOntoBattlefield {
+        what: Selector,
+        #[serde(default)]
+        owners: bool,
+    },
     /// Magar of the Magic Strings: each `what` graveyard card enters face down
     /// under the controller as a 3/3 ([`facedown_noted_spell_definition`]) that
     /// runs `on_hit` on combat damage to a player and is exiled if it would
@@ -10349,6 +10631,22 @@ pub enum Effect {
     /// an opponent (the most hostile, or the caster's pick at 3+ seats) picks one
     /// for your hand. Fewer than two names: nothing happens.
     WishPairOpponentChooses,
+    /// Wish: a card you own from outside the game is yours to play this turn. It is picked now and
+    /// waits in exile.
+    PlayFromOutsideThisTurn,
+    /// Piracy: until end of turn you may tap lands you don't control for mana, spent only on spells.
+    TapAnyLandsThisTurn,
+    /// Camouflage: this turn blockers are declared as piles that meet attackers at random.
+    BlocksInRandomPiles,
+    /// Ice Cauldron: you may exile a nonland card from your hand and cast it while it stays there;
+    /// a charge counter, and the mana spent on this is noted.
+    IceASpell,
+    /// Word of Command: choose a card from that player's hand; they play it if able, off their lands
+    /// alone, and you control them as they do and while it resolves.
+    WordOfCommand { what: Selector },
+    /// Illusionary Mask: a creature card in hand that this activation's {X} could have paid for is
+    /// cast face down for nothing.
+    CastMaskedCreature,
     /// `WishToHand`, "or choose a face-up [filter] card you own in exile"
     /// (Karn, the Great Creator's −2) — only that card reaches into exile.
     WishToHandOrFaceUpExile { filter: SelectionRequirement },
@@ -10450,7 +10748,8 @@ pub enum Effect {
 
     /// CR 708.2 — "Look at target face-down creature." The resolving
     /// controller sees the real card for as long as it stays face down
-    /// (`GameState.face_down_revealed_to`). Aven Soulgazer, Spy Network.
+    /// (`GameState.face_down_revealed_to`). Aven Soulgazer, Spy Network. A card
+    /// exiled face down too, "you may look at it" (CR 406.3): Jester's Scepter.
     LookAtFaceDown { what: Selector },
 
     /// "Create an X/X creature token of the chosen color and type" — reads the
@@ -10522,7 +10821,7 @@ pub enum Effect {
     },
 
     /// Uvilda, Dean of Perfection: may exile an instant / sorcery from hand with
-    /// `count` hone counters (`GameState::process_hone` does the rest).
+    /// `count` hone counters (`game/exiled_ticks.rs` does the rest).
     HoneFromHand { count: Value },
 
     /// Controller chooses `count` cards from their hand and puts them on top of
@@ -10614,6 +10913,15 @@ pub enum Effect {
     /// put into exile face down. Only a may-play holder (else the controller)
     /// may look at one (Intet, Kheru Mind-Eater, Predators' Hour).
     ExileFaceDown { body: Box<Effect> },
+
+    /// "You **may** choose a [card] from [their hand]": run `body` (a
+    /// caster-picks-from-a-hand effect); a person it asks may name fewer cards, or
+    /// none. A headless seat or a bot takes its pick (`game/effects/may_pick.rs`).
+    MayPickFromHand { body: Box<Effect> },
+
+    /// CR 707.9a — "…, except the copy is [color]": the spell copies `body` makes are
+    /// that color and no other (Fork).
+    CopiesAreColor { color: Color, body: Box<Effect> },
 
     /// CR 701.16a — investigate: `body` is the Clue `CreateToken`; each Clue its
     /// `count` asks for is one investigation per `who` player
@@ -10773,12 +11081,6 @@ pub enum Effect {
     /// Day of Class).
     CreaturesYouControlEnteringThisTurn {
         body: Box<Effect>,
-    },
-
-    /// Crypt Champion: each player reanimates their priciest creature with mana
-    /// value ≤ `max_mv`, APNAP. UI players don't choose (approximation).
-    EachPlayerReanimateCreatureMaxMv {
-        max_mv: u32,
     },
 
     /// CR 603.4 — "whenever target creature deals damage this turn, you gain that
@@ -11037,13 +11339,6 @@ pub enum Effect {
         life_cost: u32,
     },
 
-    /// Chancellor of the Annex: `count` first-spell taxes on each player, each
-    /// adding {1} to their next spell (`consume_first_spell_tax`).
-    AddFirstSpellTax {
-        who: PlayerRef,
-        count: Value,
-    },
-
     /// Set `Player.sorceries_as_flash` on each resolved player so they may
     /// cast sorcery spells at instant speed until their next turn.
     /// Cleared in `do_untap`. Used by Teferi, Time Raveler's +1.
@@ -11192,6 +11487,10 @@ pub enum Effect {
     /// CR 201.3 — Academic Probation: name a nonland card; opponents can't cast
     /// it until your next turn (`opponents_cant_cast_named`).
     NameOpponentCastLock,
+    /// "Choose a card name. Until your next turn, spells with the chosen name
+    /// can't be cast and lands with the chosen name can't be played"
+    /// (Conjurer's Ban) — every player, the chooser included.
+    NamePlayLockForAll,
 
     /// Reflector Mage: the name of `what` (usually the bounced `Target(0)`) goes
     /// in the controller's `opponents_cant_cast_named` lock until their next turn
@@ -11398,6 +11697,9 @@ pub enum Effect {
         /// simply preventing.
         #[serde(default)]
         reflect: bool,
+        /// Only such a source may be chosen ("a black source of your choice", Pilgrim of Virtue).
+        #[serde(default)]
+        filter: Option<SelectionRequirement>,
     },
     /// "Creatures `what` gain protection from the colors of `of` until
     /// `duration`" (Samite Elder). Reads the live colors of the permanent(s)
@@ -11449,8 +11751,17 @@ pub enum Effect {
     /// hand and library; they shuffle.
     ExileAllCopiesOfTargetName { what: Selector },
     /// Ancient Vendetta: name a card; exile up to `count` of it from `who`'s
-    /// graveyard, hand and library; they shuffle.
-    NameCardThenExileFromZones { who: PlayerRef, count: u32 },
+    /// graveyard, hand and library; they shuffle. `filter` is what the name may
+    /// be of (Lost Legacy's "nonartifact, nonland"); `per_hand_card` then runs
+    /// once as `who`, X the number exiled from their hand (Necromentia).
+    NameCardThenExileFromZones {
+        who: PlayerRef,
+        count: u32,
+        #[serde(default = "crate::card::SelectionRequirement::any")]
+        filter: SelectionRequirement,
+        #[serde(default = "noop_box")]
+        per_hand_card: Box<Effect>,
+    },
     /// Dual Nature: exile all tokens named like `what` (read from LKI if gone);
     /// nontokens untouched. `same_controller`: only `what`'s controller's tokens
     /// (Legions to Ashes).
@@ -11624,6 +11935,9 @@ pub enum Effect {
     /// CR 615.1 — fog except combat damage by `except` creatures (Inspire Awe):
     /// the global flag plus a per-dealer exception.
     PreventCombatDamageExceptDealtBy { except: SelectionRequirement },
+    /// The same fog sparing one creature: "… by creatures other than target
+    /// creature" (Terrifying Presence).
+    PreventCombatDamageExceptByTarget { target: Selector },
 
     /// CR 615 — prevent combat damage to `who` this turn
     /// (`GameState.combat_damage_prevented_to_players_this_turn`). Druid's
@@ -11638,6 +11952,23 @@ pub enum Effect {
     /// CR 615 — prevent all damage to you this turn (Selfless Squire), emitting
     /// `GameEvent::DamagePrevented` per prevention.
     PreventAllDamageToPlayerThisTurn { who: PlayerRef },
+    /// CR 615 — "Prevent all damage that would be dealt to you this turn by creatures with flying" (`from_flying`:
+    /// Scarecrow) or "by sources your opponents control" (`from_opponents`: Judgment of Alexander). `commanders_answer`:
+    /// "whenever damage from a creature is prevented this way, each commander creature you control deals damage equal
+    /// to its power to that creature."
+    ShieldYouThisTurn { from_flying: bool, from_opponents: bool, commanders_answer: bool },
+    /// CR 615.7 — "Prevent the next `amount` damage that would be dealt to you and/or permanents you control this
+    /// turn. If damage is prevented this way, [this] deals that much damage to `to`" (Divine Deflection).
+    ShieldTeamDealing { amount: Value, to: Selector },
+    /// CR 614.9 — "Until your next turn, all damage that would be dealt to creatures you control is dealt to `what`
+    /// instead" (Ascent of the Worthy).
+    BearYourCreaturesDamage { what: Selector },
+    /// The first half of "for each +1/+1 counter you put on a creature this way, …" (Bounty of the Hunt): the counters
+    /// of `kind` on each permanent are noted before they are put.
+    NoteCountersBefore { kind: crate::card::CounterType },
+    /// The second half: "… remove a `kind` counter from that creature at the beginning of the next cleanup step", for
+    /// each one more than [`NoteCountersBefore`](Self::NoteCountersBefore) saw.
+    RemoveNewCountersAtNextCleanup { kind: crate::card::CounterType },
     /// CR 615 — "Until your next turn, prevent all damage that would be dealt
     /// to you" (Morningtide's Light): the player-scoped shield cleared as
     /// that player's next turn begins (`Player.all_damage_prevented_until_next_turn`).
@@ -11645,7 +11976,8 @@ pub enum Effect {
     /// CR 508.1d — "During `who`'s next turn, creatures that player controls
     /// attack [this] if able" (Gideon Jura's +2). Sets each resolved player's
     /// `attack_lure` to the source; the declaration enforces it.
-    LureCreaturesToSourceNextTurn { who: Selector },
+    /// `to_you`: they attack you instead (Taunt).
+    LureCreaturesToSourceNextTurn { who: Selector, #[serde(default)] to_you: bool },
     /// CR 508.1d — "During `who`'s next turn, each creature that player
     /// controls attacks if able" (Rowan Kenrith's +2): a requirement on the
     /// player, so a creature they get later is bound too.
@@ -11714,7 +12046,11 @@ pub enum Effect {
 
     /// CR 614.9 — Maze of Ith: no combat damage to or by `target` this turn
     /// (`GameState.combat_damage_prevented_creatures`).
-    PreventAllCombatDamageInvolving { target: Selector },
+    PreventAllCombatDamageInvolving {
+        target: Selector,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        this_combat: bool,
+    },
 
     /// CR 615 — prevent all combat damage dealt *to* `target` this turn (it still
     /// deals its own) — Fleeting Flight. Turn-scoped `PreventAllCombatDamageToThis`
@@ -11741,6 +12077,9 @@ pub enum Effect {
     /// would be dealt, so control changes and later arrivals count.
     /// Controller-relative atoms read from the resolving seat.
     PreventAllDamageByMatchingThisTurn { filter: crate::card::SelectionRequirement },
+    /// CR 615 — "prevent all damage that would be dealt to `to` this turn by
+    /// creatures" (Eerie Interference; Chameleon Blur's "to players").
+    PreventAllDamageByCreaturesThisTurn { to: Vec<Selector> },
     /// Mark that the source did something this turn, for
     /// `Predicate::SourceMarkedThisTurn` until cleanup (Thirsting Axe).
     MarkSourceThisTurn,
@@ -11818,6 +12157,8 @@ pub enum Effect {
     /// CR 615.7 — prevent the next N damage to `target` this turn (Samite
     /// Healer): a per-target shield expiring at cleanup.
     PreventNextDamage { target: Selector, amount: Value },
+    /// `PreventNextDamage` against combat damage alone (Decorated Griffin).
+    PreventNextCombatDamage { target: Selector, amount: Value },
     /// Test of Faith: prevent the next N damage to `target` this turn, a +1/+1
     /// counter per point prevented (`counters_on_target`). `counter` overrides
     /// the kind (Sacred Boon's +0/+1).
@@ -11866,6 +12207,9 @@ pub enum Effect {
     /// 1 damage prevented this way, put a +1/+1 counter on it." Brace for
     /// Impact — the counter rider rides the shield (`counters_on_target`).
     PreventAllDamageThisTurnWithCounters { target: Selector },
+    /// "The next time an instant or sorcery spell would deal damage to you this
+    /// turn, that spell deals that damage to its controller instead" (Aegis of Honor).
+    ReflectNextSpellDamage,
     /// CR 615 — Comeuppance: prevent damage to `target` this turn from sources
     /// you don't control; this deals that much to a creature source, or to a
     /// noncreature source's controller, as a new event. `reflect_to` aims it
@@ -11913,6 +12257,10 @@ pub enum Effect {
     /// CR 615.12 — "The damage can't be prevented" scoped to the damage
     /// `body` deals (Volcano Hellion's entry), not the rest of the turn.
     DamageCantBePrevented { body: Box<Effect> },
+    /// CR 614.9 / 615.12 — damage that would be dealt to `what` "can't be
+    /// prevented or dealt instead to another permanent or player": this turn
+    /// (Whippoorwill), or while `body` runs (Lava Burst).
+    DamageToStands { what: Selector, #[serde(default)] body: Option<Box<Effect>> },
 
     /// "Players can't search libraries this turn." (Shadow of Doubt.) Sets a
     /// global flag; library searches that turn find nothing.
@@ -12142,7 +12490,28 @@ pub enum Effect {
     /// "You may put an Aura card from your hand onto the battlefield attached
     /// to `host`" (Academy Researchers). The Aura's own enchant filter is
     /// re-checked against the host; nothing happens when no Aura fits.
-    PutAuraFromHandAttachedTo { host: Selector },
+    PutAuraFromHandAttachedTo {
+        host: Selector,
+        /// "An Aura card with mana value X or less" (Evershrike).
+        #[serde(default)]
+        max_mv: Option<Value>,
+        /// "If you don't, …"
+        #[serde(default)]
+        else_: Option<Box<Effect>>,
+    },
+    /// Tezzeret, Cruel Machinist: any number of cards from your hand onto the
+    /// battlefield face down as 5/5 artifact creatures.
+    PutHandFaceDownAsConstructs,
+    /// Drain Power: `who` taps each land they control for mana, loses all
+    /// unspent mana, and you add what was lost.
+    DrainPower { who: Selector },
+    /// Long List of the Ents: note a creature type not noted for this yet; the
+    /// next creature spell of it you cast this turn enters with a +1/+1 counter
+    /// more.
+    NoteTypeForNextSpell,
+    /// [`Self::RedirectSpellTargetToSelf`] for the permanent this is attached
+    /// to (Captured by the Consulate).
+    RedirectSpellTargetToHost { what: Selector },
 
     /// "Choose a color. `who` reveals their hand and discards all cards of
     /// that color" (Persecute). The color is chosen by the resolving
@@ -12174,12 +12543,10 @@ pub enum Effect {
     /// stamped on `chosen_player` via a seat ballot led by the most hostile
     /// opponent. True-Name Nemesis.
     ChoosePlayerForSource { opponent: bool },
-    /// Ertai's Meddling (CR 701.6a-adjacent): the spell's controller exiles it
-    /// with `count` delay counters, one removed each upkeep; the last returns it
-    /// to the stack (`process_delayed_spells`).
-    ///
-    /// Approximation: the return is a free cast from exile with an auto-picked
-    /// target, not the original spell.
+    /// Ertai's Meddling: the spell's controller exiles it with `count` delay
+    /// counters (not a counter, so "can't be countered" is no shield); one comes
+    /// off each of their upkeeps, and with the last the original spell is back on
+    /// the stack, uncast, with its choices (`game/exiled_ticks.rs`).
     ExileSpellWithDelayCounters { what: Selector, count: Value },
     /// CR 508.1a/d — Oracle en-Vec: next turn the player's chosen creatures must
     /// attack and others can't; chosen ones that didn't attack are destroyed at
@@ -12516,10 +12883,17 @@ pub enum DelayedTriggerKind {
     /// Berit): watches the registering source; fires once, on whichever
     /// happens first.
     WhenSourceLeavesOrUntaps,
+    /// "When you lose control of [this], …" (Seraph's borrowed creature): the
+    /// source leaves the battlefield or another player gains control of it.
+    WhenYouLoseSource,
     /// "When you cast [target card] this turn, …" (Havengul Lich): fires once,
     /// on that card's `SpellCast` by the registering player; lapses at cleanup
     /// or when the card leaves its zone some other way (CR 400.7).
     WhenYouCastTargetThisTurn,
+    /// "When each opponent casts their first spell of the game, …" (Chancellor
+    /// of the Annex's reveal): one watcher per opponent, fired by that
+    /// player's next `SpellCast` with the spell as the trigger source.
+    EachOpponentsFirstSpell,
     /// "Whenever you attack this turn, …" (Jaya, Fiery Negotiator's −2): fires
     /// on each of the controller's attack declarations, not once, with the
     /// captured object still the body's `Target(0)`; lapses at cleanup.
@@ -12533,7 +12907,7 @@ pub enum DelayedTriggerKind {
 ///   battlefield.
 /// * **Chancellors** — the card stays in hand and is revealed to register a
 ///   one-shot trigger for later.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum OpeningHandEffect {
     /// "If this is in your opening hand, you may begin the game with it on the
     /// battlefield", then `extra` (Gemstone Caverns' luck counter).
@@ -12875,7 +13249,7 @@ pub fn static_effect_changes_card_types(effect: &StaticEffect) -> bool {
     use StaticEffect as SE;
     match effect {
         // `static_effect_to_effects` arms.
-        SE::MatchingLandsAreCreatures { .. } | SE::AddCardTypeToMatching { .. } => true,
+        SE::MatchingLandsAreCreatures { .. } | SE::AddCardTypeToMatching { .. } | SE::LoyalPlaneswalkersAreCreatures => true,
         // The off-battlefield half: no layer effect, but the same gate tells
         // the card-type readers a type may differ from the printed line.
         SE::OwnedCardsOffBattlefieldHaveCardType { .. } => true,
@@ -12915,6 +13289,7 @@ pub fn static_effect_changes_land_types(effect: &StaticEffect) -> bool {
         | SE::LandTypeChanger { .. }
         | SE::LandTypeChangerWhileCounters { .. }
         | SE::LandTypeChangerChosen { .. }
+        | SE::ChosenBasicsAreSecondType
         | SE::LandsYouControlAreChosenType
         | SE::SelfIsChosenLandType => true,
         SE::WhileClassLevelAtLeast { inner, .. }
@@ -12972,6 +13347,8 @@ pub fn static_effect_strips_abilities(effect: &StaticEffect) -> bool {
     match effect {
         // Dress Down; Titania's Song; Alpine Moon; Ultima.
         SE::CreaturesLoseAllAbilities
+        | SE::ChosenBasicsAreSecondType
+        | SE::LoyalPlaneswalkersAreCreatures
         | SE::MatchingLoseAllAbilities { .. }
         | SE::LandsLoseNonManaAbilities
         | SE::NoncreatureArtifactsLoseAbilities
@@ -13015,7 +13392,9 @@ pub fn static_affects_spell_cost(effect: &StaticEffect) -> bool {
         // `extra_cost_for_spell_over`
         SE::AdditionalCost { .. }
         | SE::AdditionalCostAfterFirstSpell { .. }
+        | SE::AdditionalCostPerEarlierSpell { .. }
         | SE::NamedSpellTax { .. }
+        | SE::OpponentsNamedSpellTax { .. }
         | SE::EnchantedPlayerNamedSpellTax { .. }
         | SE::OpponentActivityCostsMoreOnYourTurn { .. }
         | SE::OpponentSpellsCostMore { .. }
@@ -13121,6 +13500,13 @@ pub fn static_effect_grants_activated(effect: &StaticEffect) -> bool {
         SE::GrantActivatedAbility { .. }
         | SE::ControlledHaveAbilitiesOfExiledWithSource { .. }
         | SE::ChosenPermanentAbilitiesCantBeActivated => true,
+        // The locks `grant_scan` notes for the mana walkers.
+        SE::NamedSourcesAbilitiesCantBeActivatedInclMana
+        | SE::ArtifactActivatedAbilitiesLockedInclMana
+        | SE::CreatureActivatedAbilitiesLockedInclMana
+        | SE::OpponentsCantActivateArtifactAbilities
+        | SE::OpponentsCreatureAbilitiesLocked
+        | SE::OpponentsCantActDuringYourTurn => true,
         SE::WhileClassLevelAtLeast { inner, .. }
         | SE::WhileYourTurn { inner }
         | SE::WhileNotYourTurn { inner }
@@ -13236,4 +13622,6 @@ pub struct SacrificedTraits {
     pub colors: Option<Vec<crate::mana::Color>>,
     #[serde(default)]
     pub suspected: Option<bool>,
+    #[serde(default)]
+    pub modified: bool,
 }

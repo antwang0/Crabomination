@@ -337,7 +337,7 @@ pub fn rip_spawn_hunter() -> CardDefinition {
             }),
             effect: Effect::RevealTopTakeMatchingToHand {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::This)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 filter: R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
                 distinct_powers: true,
             },

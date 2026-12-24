@@ -37,7 +37,7 @@ pub fn ugins_binding() -> CardDefinition {
         keywords: vec![Keyword::Devoid],
         effect: Effect::Move {
             what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByOpponent)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::FromYourGraveyard).with_filter(
@@ -104,8 +104,8 @@ pub fn expel_the_unworthy() -> CardDefinition {
         // Gain life first (while the target still has a controller), then exile.
         effect: Effect::Seq(vec![
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -161,15 +161,16 @@ pub fn twisted_riddlekeeper() -> CardDefinition {
 pub fn depth_defiler() -> CardDefinition {
     let bounce = Effect::Move {
         what: target_filtered(R::Creature),
-        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
     };
-    let draw_discard = Effect::Seq(vec![
+    // "Target player draws two cards, then discards a card": the second slot when both modes are chosen.
+    let draw_discard = |slot: u8| Effect::Seq(vec![
         Effect::Draw {
-            who: Selector::You,
+            who: Selector::TargetFiltered { slot, filter: R::Player },
             amount: Value::Const(2),
         },
         Effect::Discard {
-            who: Selector::You,
+            who: Selector::Player(PlayerRef::Target(slot)),
             amount: Value::Const(1),
             random: false,
         },
@@ -187,8 +188,8 @@ pub fn depth_defiler() -> CardDefinition {
         keywords: vec![Keyword::Devoid, Keyword::Kicker(cost(&[colorless(1)]))],
         triggered_abilities: vec![on_cast(Effect::If {
             cond: Predicate::CastSpellWasKicked,
-            then: Box::new(Effect::Seq(vec![bounce.clone(), draw_discard.clone()])),
-            else_: Box::new(Effect::ChooseMode(vec![bounce, draw_discard])),
+            then: Box::new(Effect::Seq(vec![bounce.clone(), draw_discard(1)])),
+            else_: Box::new(Effect::ChooseMode(vec![bounce, draw_discard(0)])),
         })],
         ..Default::default()
     }
@@ -216,7 +217,7 @@ pub fn dog_umbra() -> CardDefinition {
         },
         equipped_bonus: Some(crate::card::EquipBonus {
             conditional: vec![crate::card::ConditionalEquipBonus {
-                host_filter: R::Not(Box::new(R::ControlledByYou)),
+                host_filter: R::Not(std::sync::Arc::new(R::ControlledByYou)),
                 keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
                 ..Default::default()
             }],
@@ -633,8 +634,10 @@ fn dual_tapland(name: &'static str, a: Color, b: Color) -> CardDefinition {
 }
 
 /// Suppression Ray // Orderly Plaza — {3}{W/U}{W/U} Sorcery. Tap all creatures
-/// target player controls. Back is a W/U tapland. (The "pay {E} to stun that
-/// many" rider is omitted.)
+/// target player controls; you may pay any amount of {E} and put a stun counter
+/// on up to that many of the creatures tapped this way (chosen among the
+/// untapped ones and stunned just before the tap — the same end state). Back is
+/// a W/U tapland.
 pub fn suppression_ray() -> CardDefinition {
     use crate::mana::hybrid;
     CardDefinition {
@@ -645,11 +648,30 @@ pub fn suppression_ray() -> CardDefinition {
             hybrid(Color::White, Color::Blue),
         ]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Tap {
-            what: Selector::ControlledBy {
-                who: PlayerRef::Target(0),
-                filter: R::Creature,
-            },
+        effect: Effect::PayAnyEnergy {
+            then: Box::new(Effect::Seq(vec![
+                Effect::ChooseSomeAmong {
+                    what: Selector::ControlledBy {
+                        who: PlayerRef::Target(0),
+                        filter: R::Creature.and(R::Untapped),
+                    },
+                    chooser: PlayerRef::You,
+                    count: Value::EnergyPaidThisEffect,
+                    up_to: true,
+                    chosen: Box::new(Effect::AddCounter {
+                        what: Selector::SeparatedPile { chosen: true },
+                        kind: crate::card::CounterType::Stun,
+                        amount: Value::ONE,
+                    }),
+                    other: Box::new(Effect::Noop),
+                },
+                Effect::Tap {
+                    what: Selector::ControlledBy {
+                        who: PlayerRef::Target(0),
+                        filter: R::Creature,
+                    },
+                },
+            ])),
         },
         back_face: Some(Box::new(dual_tapland(
             "Orderly Plaza",

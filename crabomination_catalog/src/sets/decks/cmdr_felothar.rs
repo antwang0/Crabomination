@@ -109,7 +109,7 @@ pub fn arbor_adherent() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
-                    pool: ManaPayload::AnyOneColor(Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl))),
+                    pool: ManaPayload::AnyOneColor(Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl))),
                 },
                 ..Default::default()
             },
@@ -258,7 +258,7 @@ pub fn canopy_gargantuan() -> CardDefinition {
                 body: Box::new(Effect::AddCounter {
                     what: Selector::TriggerSource,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
             },
         }],
@@ -361,15 +361,15 @@ pub fn indulging_patrician() -> CardDefinition {
 /// Jaws of Defeat — a creature of yours entering drains an opponent by the
 /// gap between its power and toughness.
 pub fn jaws_of_defeat() -> CardDefinition {
-    let p = || Value::PowerOf(Box::new(Selector::TriggerSource));
-    let t = || Value::ToughnessOf(Box::new(Selector::TriggerSource));
+    let p = || Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource));
+    let t = || Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
             effect: Effect::LoseLife {
                 who: target_filtered(R::OpponentPlayer),
-                amount: Value::Max(Box::new(Value::Diff(Box::new(p()), Box::new(t()))), Box::new(Value::Diff(Box::new(t()), Box::new(p())))),
+                amount: Value::Max(std::sync::Arc::new(Value::Diff(std::sync::Arc::new(p()), std::sync::Arc::new(t()))), std::sync::Arc::new(Value::Diff(std::sync::Arc::new(t()), std::sync::Arc::new(p())))),
             },
         }],
         ..enchantment("Jaws of Defeat", cost(&[generic(3), b()]))
@@ -483,7 +483,7 @@ pub fn slaughter_the_strong() -> CardDefinition {
 /// Tip the Scales — sacrifice a creature; when you do, all creatures get
 /// -X/-X, X its toughness (a reflexive trigger, CR 603.12).
 pub fn tip_the_scales() -> CardDefinition {
-    let minus_x = || Value::Diff(Box::new(Value::ZERO), Box::new(Value::XFromCost));
+    let minus_x = || Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(Value::XFromCost));
     spell(
         "Tip the Scales",
         cost(&[generic(2), b()]),
@@ -515,6 +515,7 @@ pub fn towering_titan() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::TotalToughnessControlled)),
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(defender()), 1)),
             effect: Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature),

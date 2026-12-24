@@ -237,7 +237,7 @@ pub fn infiltrators_magemark() -> CardDefinition {
                 filter: R::Creature.and(R::IsEnchanted),
                 power: 1,
                 toughness: 1,
-                keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::HasKeyword(
+                keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(
                     Keyword::Defender,
                 )))],
                 opponents: false,
@@ -340,7 +340,7 @@ pub fn tibor_and_lumia() -> CardDefinition {
                 ),
                 effect: Effect::DealDamage {
                     to: Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                     ),
                     amount: Value::ONE,
                 },

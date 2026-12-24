@@ -497,9 +497,8 @@ pub fn haradrim_spearmaster() -> CardDefinition {
     }
 }
 
-/// Fog on the Barrow-Downs — {2}{W} Aura. Enchanted creature can't attack or
-/// block. (Modeled as the can't-attack/can't-block grant; the "becomes a
-/// Spirit, loses other types" rider is cosmetic.)
+/// Fog on the Barrow-Downs — {2}{W} Aura. Enchanted creature is a Spirit (it loses all other
+/// creature types) and can't attack or block.
 pub fn fog_on_the_barrow_downs() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     CardDefinition {
@@ -518,6 +517,7 @@ pub fn fog_on_the_barrow_downs() -> CardDefinition {
             },
         },
         equipped_bonus: Some(EquipBonus {
+            set_creature_types: Some(vec![CreatureType::Spirit]),
             keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
             ..Default::default()
         }),
@@ -720,7 +720,7 @@ pub fn mordor_muster() -> CardDefinition {
 /// end of turn, where X is the number of legendary creatures you control.
 pub fn bag_end_porter() -> CardDefinition {
     let x = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(SelectionRequirement::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Any)),
         filter: SelectionRequirement::Creature
             .and(SelectionRequirement::HasSupertype(Supertype::Legendary))
             .and(SelectionRequirement::ControlledByYou),
@@ -937,7 +937,7 @@ pub fn goblin_fireleaper() -> CardDefinition {
             to: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         ..Default::default()
     }
@@ -957,7 +957,7 @@ pub fn bitter_downfall() -> CardDefinition {
             },
             // "Its controller loses 2 life" (last-known after the destroy).
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
         ]),
@@ -1159,7 +1159,7 @@ pub fn shire_terrace() -> CardDefinition {
 pub fn eastfarthing_farmer() -> CardDefinition {
     use crate::card::ArtifactSubtype;
     let food_count = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(SelectionRequirement::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Any)),
         filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food)
             .and(SelectionRequirement::ControlledByYou),
     };
@@ -1441,7 +1441,7 @@ pub fn samwise_gamgee() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::OtherThanSource)
-                        .and(SelectionRequirement::Not(Box::new(
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(
                             SelectionRequirement::IsToken,
                         ))),
                 }),
@@ -1452,6 +1452,7 @@ pub fn samwise_gamgee() -> CardDefinition {
             },
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food),
                 3,
@@ -1514,7 +1515,7 @@ pub fn olog_hai_crusher() -> CardDefinition {
         keywords: vec![
             Keyword::Trample,
             Keyword::CantAttackOrBlockUnlessYouControlCount {
-                filter: Box::new(
+                filter: std::sync::Arc::new(
                     SelectionRequirement::HasCreatureType(CreatureType::Goblin)
                         .or(SelectionRequirement::HasCreatureType(CreatureType::Orc)),
                 ),
@@ -1588,6 +1589,7 @@ pub fn gloin_dwarf_emissary() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Treasure),
                 1,
@@ -1763,11 +1765,11 @@ pub fn meriadoc_brandybuck() -> CardDefinition {
 pub fn hobbits_sting() -> CardDefinition {
     use crate::card::ArtifactSubtype;
     let creatures = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(SelectionRequirement::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Any)),
         filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
     };
     let foods = Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(SelectionRequirement::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Any)),
         filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food)
             .and(SelectionRequirement::ControlledByYou),
     };
@@ -1955,9 +1957,9 @@ pub fn soothing_of_smeagol() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::IsToken)),
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsToken)),
                 )),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::RingTempts {
                 who: PlayerRef::You,
@@ -1983,6 +1985,7 @@ pub fn mushroom_watchdogs() -> CardDefinition {
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food),
                 1,
@@ -2052,7 +2055,7 @@ pub fn lembas() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::This)), pos: crate::effect::LibraryPosition::Shuffled },
+                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: crate::effect::LibraryPosition::Shuffled },
                 },
             },
             etb(Effect::Seq(vec![

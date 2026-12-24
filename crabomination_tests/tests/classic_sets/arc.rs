@@ -34,6 +34,26 @@ fn cr_904_5_archenemy_starts_at_forty_and_goes_first() {
     assert_eq!(g.active_player_idx, 0);
 }
 
+/// CR 904.2a-b — everyone but the archenemy is one team: they aren't each
+/// other's opponents.
+#[test]
+fn cr_904_2_the_other_players_are_one_team() {
+    for archenemy in [0, 2] {
+        let mut g = multi_player_game(4);
+        g.seat_archenemy(archenemy, vec![catalog::i_delight_in_your_convulsions()]);
+        for seat in 0..4 {
+            let mut foes = g.opponents_of(seat);
+            foes.sort_unstable();
+            let want: Vec<usize> = if seat == archenemy {
+                (0..4).filter(|&s| s != archenemy).collect()
+            } else {
+                vec![archenemy]
+            };
+            assert_eq!(foes, want, "archenemy {archenemy}, seat {seat}");
+        }
+    }
+}
+
 /// CR 904.9 — the top scheme is set in motion as the precombat main begins,
 /// and its "when you set this scheme in motion" trigger resolves.
 #[test]

@@ -108,8 +108,8 @@ pub fn crystal_golem() -> CardDefinition {
 pub fn dream_fighter() -> CardDefinition {
     let both_out = Effect::PhaseOut {
         what: Selector::Both(
-            Box::new(Selector::This),
-            Box::new(Selector::CreaturesInCombatWith(Box::new(Selector::This))),
+            std::sync::Arc::new(Selector::This),
+            std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This))),
         ),
         until_source_leaves: false,
     };
@@ -297,7 +297,7 @@ pub fn purraj_of_urborg() -> CardDefinition {
             description: "Has first strike as long as it's attacking.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::MatchingAmong {
-                    inner: Box::new(Selector::This),
+                    inner: std::sync::Arc::new(Selector::This),
                     filter: R::IsAttacking,
                 },
                 keyword: Keyword::FirstStrike,
@@ -370,7 +370,7 @@ pub fn ravenous_vampire() -> CardDefinition {
             event: your_upkeep(),
             effect: Effect::MaySacrifice {
                 description: "Sacrifice a nonartifact creature?".into(),
-                filter: R::Creature.and(R::Not(Box::new(R::Artifact))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                 count: Value::ONE,
                 then: Box::new(Effect::AddCounter {
                     what: Selector::This,
@@ -433,10 +433,10 @@ pub fn floodgate() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(
                     R::Creature
-                        .and(R::Not(Box::new(R::HasColor(Color::Blue))))
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Blue))))
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
-                amount: Value::HalvedRoundDown(Box::new(Value::CountOf(Box::new(
+                amount: Value::HalvedRoundDown(std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(
                     Selector::EachPermanent(
                         R::HasLandType(LandType::Island).and(R::ControlledByYou),
                     ),
@@ -453,7 +453,7 @@ pub fn spectral_guardian() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "As long as this creature is untapped, noncreature artifacts have shroud.",
             effect: StaticEffect::AnthemForFilterIf {
-                filter: R::Artifact.and(R::Not(Box::new(R::Creature))),
+                filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
                 power: 0,
                 toughness: 0,
                 keywords: vec![Keyword::Shroud],
@@ -545,7 +545,7 @@ pub fn abyssal_hunter() -> CardDefinition {
                 Effect::Tap { what: target_filtered(R::Creature) },
                 Effect::DealDamage {
                     to: Selector::Target(0),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             ]),
             ..Default::default()
@@ -721,6 +721,7 @@ pub fn jungle_patrol() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasName("Wood".into()), 1)),
                 effect: crate::effect::shortcut::add_mana(vec![Color::Red]),
                 ..Default::default()
@@ -745,7 +746,7 @@ pub fn alarum() -> CardDefinition {
         cost(&[generic(1), w()]),
         Effect::Seq(vec![
             Effect::Untap {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::IsAttacking)))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::IsAttacking)))),
                 up_to: None,
             },
             Effect::PumpPT {
@@ -765,7 +766,7 @@ pub fn divine_retribution() -> CardDefinition {
         cost(&[generic(1), w()]),
         Effect::DealDamage {
             to: target_filtered(R::Creature.and(R::IsAttacking)),
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::Creature.and(R::IsAttacking),
             ))),
         },
@@ -785,8 +786,8 @@ pub fn cinder_cloud() -> CardDefinition {
                     filter: R::HasColor(Color::White),
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -861,8 +862,8 @@ pub fn reign_of_terror() -> CardDefinition {
                 Effect::LoseLife {
                     who: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::CreaturesDiedThisResolution),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::CreaturesDiedThisResolution),
                     ),
                 },
             ]),
@@ -873,8 +874,8 @@ pub fn reign_of_terror() -> CardDefinition {
                 Effect::LoseLife {
                     who: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::CreaturesDiedThisResolution),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::CreaturesDiedThisResolution),
                     ),
                 },
             ]),
@@ -890,8 +891,8 @@ pub fn reign_of_chaos() -> CardDefinition {
         Effect::ChooseMode(vec![
             Effect::Destroy {
                 what: Selector::Both(
-                    Box::new(target_filtered(R::HasLandType(LandType::Plains))),
-                    Box::new(Selector::TargetFiltered {
+                    std::sync::Arc::new(target_filtered(R::HasLandType(LandType::Plains))),
+                    std::sync::Arc::new(Selector::TargetFiltered {
                         slot: 1,
                         filter: R::Creature.and(R::HasColor(Color::White)),
                     }),
@@ -899,8 +900,8 @@ pub fn reign_of_chaos() -> CardDefinition {
             },
             Effect::Destroy {
                 what: Selector::Both(
-                    Box::new(target_filtered(R::HasLandType(LandType::Island))),
-                    Box::new(Selector::TargetFiltered {
+                    std::sync::Arc::new(target_filtered(R::HasLandType(LandType::Island))),
+                    std::sync::Arc::new(Selector::TargetFiltered {
                         slot: 1,
                         filter: R::Creature.and(R::HasColor(Color::Blue)),
                     }),
@@ -918,13 +919,13 @@ pub fn psychic_transfer() -> CardDefinition {
         Effect::If {
             cond: Predicate::ValueAtMost(
                 Value::Max(
-                    Box::new(Value::Diff(
-                        Box::new(Value::LifeOf(PlayerRef::You)),
-                        Box::new(Value::LifeOf(PlayerRef::Target(0))),
+                    std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::LifeOf(PlayerRef::You)),
+                        std::sync::Arc::new(Value::LifeOf(PlayerRef::Target(0))),
                     )),
-                    Box::new(Value::Diff(
-                        Box::new(Value::LifeOf(PlayerRef::Target(0))),
-                        Box::new(Value::LifeOf(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::LifeOf(PlayerRef::Target(0))),
+                        std::sync::Arc::new(Value::LifeOf(PlayerRef::You)),
                     )),
                 ),
                 Value::Const(5),
@@ -951,8 +952,8 @@ pub fn illumination() -> CardDefinition {
                 ),
             },
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::TotalManaValueOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )
@@ -1017,7 +1018,7 @@ pub fn afiya_grove() -> CardDefinition {
                 )
                 .with_filter(Predicate::ValueAtMost(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                     Value::ZERO,
@@ -1050,7 +1051,7 @@ pub fn chaosphere() -> CardDefinition {
             StaticAbility {
                 description: "Creatures without flying have reach.",
                 effect: StaticEffect::AnthemForFilter {
-                    filter: R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                     power: 0,
                     toughness: 0,
                     keywords: vec![Keyword::Reach],
@@ -1070,6 +1071,7 @@ pub fn circle_of_despair() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::PreventNextDamageFromChosenSource {
                 filter: R::Any,
@@ -1111,7 +1113,7 @@ pub fn favorable_destiny() -> CardDefinition {
                     keywords: vec![Keyword::Shroud],
                     condition: Predicate::SelectorCountAtLeast {
                         sel: Selector::EachPermanent(
-                            R::Creature.and(R::ControlledByYou).and(R::Not(Box::new(
+                            R::Creature.and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(
                                 R::AttachedToSource,
                             ))),
                         ),
@@ -1161,7 +1163,7 @@ pub fn barbed_foliage() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::ControllerAttackedDirectlyByOpponent).with_filter(
                     Predicate::EntityMatchesAny {
                         what: Selector::TriggerSource,
-                        filter: R::Not(Box::new(R::HasKeyword(Keyword::Flying))).and(R::IsAttackingYou),
+                        filter: R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))).and(R::IsAttackingYou),
                     },
                 ),
                 effect: Effect::DealDamage {
@@ -1187,7 +1189,7 @@ pub fn decomposition() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::Const(2),
             },
         }],

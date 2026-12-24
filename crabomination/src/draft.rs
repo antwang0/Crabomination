@@ -1812,9 +1812,9 @@ mod tests {
             "You".to_string(),
             "Opp".to_string(),
         );
-        for seat in 0..2 {
+        for player in state.players.iter().take(2) {
             assert_eq!(
-                state.players[seat].sideboard.len(),
+                player.sideboard.len(),
                 crate::cube::lessons_sideboard().len(),
                 "drafted match seats the standard Lessons sideboard"
             );

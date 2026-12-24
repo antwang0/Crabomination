@@ -33,8 +33,8 @@ pub fn black_market_tycoon() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::You),
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::CountOf(Box::new(Selector::ControlledBy {
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                         who: PlayerRef::You,
                         filter: R::HasArtifactSubtype(ArtifactSubtype::Treasure),
                     }))),
@@ -70,7 +70,7 @@ pub fn balduvian_atrocity() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Menace, Keyword::Kicker(cost(&[r()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::Move {
@@ -95,7 +95,7 @@ pub fn balduvian_atrocity() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

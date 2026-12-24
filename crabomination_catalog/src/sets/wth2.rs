@@ -139,7 +139,7 @@ pub fn revered_unicorn() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Age },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Age },
             },
         }],
         ..creature("Revered Unicorn", cost(&[generic(1), w()]), vec![CreatureType::Unicorn], 2, 3)
@@ -367,7 +367,7 @@ pub fn rogue_elephant() -> CardDefinition {
 pub fn harvest_wurm() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::SacrificeSourceUnlessCost {
-            cost: WardCost::ReturnMatchingFromGraveyardToHand(Box::new(
+            cost: WardCost::ReturnMatchingFromGraveyardToHand(std::sync::Arc::new(
                 R::IsBasicLand.and(R::InYourGraveyard),
             )),
         })],
@@ -770,7 +770,7 @@ pub fn barrow_ghoul() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: your_upkeep(),
             effect: Effect::SacrificeSourceUnlessCost {
-                cost: WardCost::ExileTopFromGraveyardMatching(Box::new(R::Creature)),
+                cost: WardCost::ExileTopFromGraveyardMatching(std::sync::Arc::new(R::Creature)),
             },
         }],
         ..creature("Barrow Ghoul", cost(&[generic(1), b()]), vec![CreatureType::Zombie], 4, 4)
@@ -791,7 +791,7 @@ pub fn circling_vultures() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: your_upkeep(),
             effect: Effect::SacrificeSourceUnlessCost {
-                cost: WardCost::ExileTopFromGraveyardMatching(Box::new(R::Creature)),
+                cost: WardCost::ExileTopFromGraveyardMatching(std::sync::Arc::new(R::Creature)),
             },
         }],
         ..creature("Circling Vultures", cost(&[b()]), vec![CreatureType::Bird], 3, 2)
@@ -1039,24 +1039,24 @@ fn aura(name: &'static str, c: ManaCost, bonus: EquipBonus) -> CardDefinition {
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// Abduction — {2}{U}{U} Aura. You keep the creature, and its owner gets it
 /// back on the battlefield when it dies.
 pub fn abduction() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 Effect::Untap { what: enchanted(), up_to: None },
-                Effect::GainControlWhileSourceRemains { what: enchanted() },
             ])),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
                 effect: Effect::Move {
                     what: Selector::TriggerSource,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         tapped: false,
                     },
                 },
@@ -1076,9 +1076,9 @@ pub fn apathy() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
-                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(enchanted())))),
+                .with_filter(Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(enchanted())))),
             effect: Effect::MayDoBy {
-                who: PlayerRef::ControllerOf(Box::new(enchanted())),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(enchanted())),
                 description: "Discard a card at random to untap the enchanted creature?"
                     .to_string(),
                 body: Box::new(Effect::Seq(vec![
@@ -1137,6 +1137,7 @@ pub fn betrothed_of_fire() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature.and(R::ControlledByYou).and(R::Untapped), 1)),
                 effect: Effect::PumpPT {
                     what: enchanted(),
@@ -1147,6 +1148,7 @@ pub fn betrothed_of_fire() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::AttachedToSource, 1)),
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
@@ -1226,12 +1228,12 @@ pub fn bone_dancer() -> CardDefinition {
                 Effect::Move {
                     // "the top creature card" — the newest graveyard entry.
                     what: Selector::TakeLast {
-                        inner: Box::new(Selector::CardsInZone {
+                        inner: std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::DefendingPlayer,
                             zone: Zone::Graveyard,
                             filter: R::Creature,
                         }),
-                        count: Box::new(Value::ONE),
+                        count: std::sync::Arc::new(Value::ONE),
                     },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
@@ -1308,7 +1310,7 @@ pub fn goblin_grenadiers() -> CardDefinition {
 /// Sawtooth Ogre — {2}{R}{R} 3/3 that gets one last lick in after combat.
 pub fn sawtooth_ogre() -> CardDefinition {
     let strike_back = || Effect::AtEndOfCombat {
-        body: Box::new(deal(1, Selector::CreaturesInCombatWith(Box::new(Selector::This)))),
+        body: Box::new(deal(1, Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)))),
     };
     CardDefinition {
         triggered_abilities: vec![
@@ -1418,7 +1420,7 @@ pub fn manta_ray() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::CantAttackUnlessDefenderControlsLandType(LandType::Island),
-            Keyword::CantBeBlockedExceptBy(Box::new(R::HasColor(Color::Blue))),
+            Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasColor(Color::Blue))),
         ],
         state_trigger: Some(StateTriggeredAbility {
             condition: Predicate::Not(Box::new(Predicate::SelectorExists(
@@ -1452,6 +1454,7 @@ pub fn fungus_elemental() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             condition: Some(Predicate::EntityMatches {
                 what: Selector::This,
@@ -1526,7 +1529,7 @@ pub fn gaeas_blessing() -> CardDefinition {
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Library {
-                            who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             pos: crate::effect::LibraryPosition::Shuffled,
                         },
                     }),
@@ -1814,12 +1817,12 @@ pub fn heart_of_bogardan() -> CardDefinition {
     // X = twice the age counters on it, minus 2. The trigger's event amount
     // is the age count read while it was still on the battlefield.
     let x = || {
-        Value::NonNeg(Box::new(Value::Diff(
-            Box::new(Value::Times(
-                Box::new(Value::TriggerEventAmount),
-                Box::new(Value::Const(2)),
+        Value::NonNeg(std::sync::Arc::new(Value::Diff(
+            std::sync::Arc::new(Value::Times(
+                std::sync::Arc::new(Value::TriggerEventAmount),
+                std::sync::Arc::new(Value::Const(2)),
             )),
-            Box::new(Value::Const(2)),
+            std::sync::Arc::new(Value::Const(2)),
         )))
     };
     CardDefinition {
@@ -1857,7 +1860,7 @@ fn entry_cost(cost: WardCost) -> StaticAbility {
 pub fn lotus_vale() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![entry_cost(WardCost::SacrificeMatchingN(
-            Box::new(R::Land.and(R::Untapped).and(R::OtherThanSource)),
+            std::sync::Arc::new(R::Land.and(R::Untapped).and(R::OtherThanSource)),
             2,
         ))],
         ..land(
@@ -1875,7 +1878,7 @@ pub fn lotus_vale() -> CardDefinition {
 pub fn scorched_ruins() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![entry_cost(WardCost::SacrificeMatchingN(
-            Box::new(R::Land.and(R::Untapped).and(R::OtherThanSource)),
+            std::sync::Arc::new(R::Land.and(R::Untapped).and(R::OtherThanSource)),
             2,
         ))],
         ..land(
@@ -1925,12 +1928,13 @@ pub fn orcish_settlers() -> CardDefinition {
     }
 }
 
-/// Spinning Darkness — {4}{B}{B}. Free if your graveyard is black enough.
+/// Spinning Darkness — {4}{B}{B}, or exile the top three black cards of your graveyard.
 pub fn spinning_darkness() -> CardDefinition {
     CardDefinition {
         alternative_cost: Some(crate::card::AlternativeCost {
-            exile_filter: Some(R::HasColor(Color::Black).and(R::InYourGraveyard)),
             exile_from_graveyard_count: 3,
+            exile_from_graveyard_filter: Some(R::HasColor(Color::Black)),
+            exile_from_graveyard_top: true,
             ..Default::default()
         }),
         ..instant(
@@ -1950,6 +1954,7 @@ pub fn strands_of_night() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), b()]),
             life_cost: 2,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Swamp), 1)),
             effect: Effect::Move {
                 what: target_filtered(R::Creature.and(R::InYourGraveyard)),

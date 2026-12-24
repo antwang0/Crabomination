@@ -69,7 +69,14 @@ impl GameState {
             reveals.push((seat, shown));
         }
         if one_of_all && hits.len() > 1 {
-            let best = hits.iter().copied().max_by_key(|&(_, _, p, mv)| (p, mv));
+            let shown: Vec<_> = hits.iter().map(|&(_, id, _, _)| id).collect();
+            let prompt = "Assimilate which creature card?";
+            let asked =
+                self.person_picks(ctx.controller, ctx.source, prompt, &shown, (1, 1), crate::decision::PickValue::Gain);
+            let best = match asked.and_then(|v| v.first().copied()) {
+                Some(id) => hits.iter().copied().find(|h| h.1 == id),
+                None => hits.iter().copied().max_by_key(|&(_, _, p, mv)| (p, mv)),
+            };
             hits = best.into_iter().collect();
         }
         let ids: Vec<_> = hits.iter().map(|&(_, id, _, _)| id).collect();

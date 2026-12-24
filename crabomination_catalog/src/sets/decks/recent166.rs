@@ -97,7 +97,7 @@ pub fn solstice_revelations() -> CardDefinition {
             duration: MayPlayDuration::EndOfThisTurn,
             free: true,
             hand_unless_mv_below: Some(Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
                 filter: R::HasLandType(LandType::Mountain),
             }),
             grant_to_exiling_player: false,
@@ -418,6 +418,7 @@ pub fn ragost_deft_gastronaut() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::EachOpponent),
@@ -461,7 +462,7 @@ pub fn invasion_submersible() -> CardDefinition {
             filter: R::Nonland.and(R::OtherThanSource),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         activated_abilities: vec![ActivatedAbility {
@@ -701,9 +702,8 @@ pub fn basri_tomorrows_champion() -> CardDefinition {
     }
 }
 
-/// Grim Javelineer — {2}{B} 3/2 Human Warrior. Whenever you attack, target
-/// attacking creature gets +1/+0 until end of turn, then surveil 1. (The printed
-/// surveil is gated on that creature dying; here it's unconditional.)
+/// Grim Javelineer — whenever you attack, target attacking creature gets +1/+0 until end of turn; when
+/// it dies this turn, surveil 1.
 pub fn grim_javelineer() -> CardDefinition {
     CardDefinition {
         name: "Grim Javelineer",
@@ -724,9 +724,10 @@ pub fn grim_javelineer() -> CardDefinition {
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
-                Effect::Surveil {
-                    who: PlayerRef::You,
-                    amount: Value::ONE,
+                Effect::WhenTargetDiesThisTurn {
+                    slot: 0,
+                    filter: None,
+                    body: Box::new(Effect::Surveil { who: PlayerRef::You, amount: Value::ONE }),
                 },
             ]),
         }],
@@ -1208,10 +1209,8 @@ pub fn wingshield_agent() -> CardDefinition {
     }
 }
 
-/// Guidelight Pathmaker — {4}{W}{U} Artifact — Vehicle 6/5. Vigilance; Crew 2.
-/// When it enters, search your library for an artifact card and put it into your
-/// hand. (The printed "put onto the battlefield if MV 2 or less" is collapsed to
-/// always-to-hand.)
+/// Guidelight Pathmaker — {4}{W}{U} Vehicle, vigilance, crew 2. ETB: search for an artifact card;
+/// onto the battlefield if its mana value is 2 or less, else to hand.
 pub fn guidelight_pathmaker() -> CardDefinition {
     CardDefinition {
         name: "Guidelight Pathmaker",
@@ -1224,11 +1223,20 @@ pub fn guidelight_pathmaker() -> CardDefinition {
         power: 6,
         toughness: 5,
         keywords: vec![Keyword::Vigilance, Keyword::Crew(2)],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::Search {
             who: PlayerRef::You,
             filter: R::Artifact,
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        },
+            Effect::Move {
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::LastMoved),
+                    filter: R::ManaValueAtMost(2),
+                },
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            },
+        ]))],
         ..Default::default()
     }
 }

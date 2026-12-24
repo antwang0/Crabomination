@@ -197,7 +197,10 @@ pub struct AuditSkipButton;
 /// menu doesn't leak the HUD on top of the menu UI, and so a follow-up
 /// `OnEnter(InGame)` re-runs `setup_game_hud` from scratch without
 /// stacking duplicates.
-#[derive(Component)]
+///
+/// A popup that comes and goes requires it from its own marker
+/// (`#[require(InGameRoot)]`), so no spawn site can leave it out.
+#[derive(Component, Default)]
 pub struct InGameRoot;
 
 /// Root of the dynamic stack display panel.  Children are rebuilt each time
@@ -903,7 +906,7 @@ pub fn update_turn_text(
     t.0 = if cv.game_over.is_some() && !cv.read_only {
         String::new()
     } else {
-        let whose = if cv.active_player == cv.your_seat {
+        let whose = if cv.has_turn(cv.your_seat) {
             "Your turn".to_string()
         } else {
             format!("{}'s turn", player_name(cv, cv.active_player))

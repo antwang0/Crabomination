@@ -356,7 +356,7 @@ pub fn make_yourself_useful() -> CardDefinition {
             },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )
@@ -385,8 +385,8 @@ pub fn my_wealth_will_bury_you() -> CardDefinition {
         Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::Max(
-                Box::new(Value::count(Selector::EachPermanent(theirs))),
-                Box::new(Value::Const(4)),
+                std::sync::Arc::new(Value::count(Selector::EachPermanent(theirs))),
+                std::sync::Arc::new(Value::Const(4)),
             ),
             definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
         },

@@ -70,7 +70,7 @@ pub fn heidar_rimewind_master() -> CardDefinition {
             condition: Some(four_snow()),
             effect: Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -292,7 +292,6 @@ pub fn blizzard_strix() -> CardDefinition {
 /// its controller may pay {1} or {2}: paying neither destroys it at end of
 /// combat, paying only {1} prevents all combat damage to and by it. The
 /// payment is asked as "pay {2}?" then "pay {1}?" — the same three outcomes.
-/// Residual: the prevention lasts the turn, not only this combat.
 pub fn winters_chill() -> CardDefinition {
     CardDefinition {
         name: "Winter's Chill",
@@ -309,17 +308,17 @@ pub fn winters_chill() -> CardDefinition {
                 min_targets: 1,
                 filter: R::Creature.and(R::IsAttacking),
                 effect: Box::new(Effect::UnlessPlayerPays {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     cost: WardCost::Mana(cost(&[generic(2)])),
                     then: Box::new(Effect::UnlessPlayerPays {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         cost: WardCost::Mana(cost(&[generic(1)])),
                         then: Box::new(Effect::DelayUntilWithCapture {
                             kind: DelayedTriggerKind::EndOfCombat,
                             capture: Selector::Target(0),
                             body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
                         }),
-                        if_paid: Some(Box::new(Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) })),
+                        if_paid: Some(Box::new(Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: true })),
                     }),
                     if_paid: None,
                 }),

@@ -146,7 +146,7 @@ pub fn saprazzan_legate() -> CardDefinition {
 /// Deathgazer — {3}{B} 2/2 that kills the nonblack creature it meets.
 pub fn deathgazer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: combat_partner_punisher(R::Not(Box::new(R::HasColor(Color::Black)))),
+        triggered_abilities: combat_partner_punisher(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
         ..creature("Deathgazer", cost(&[generic(3), b()]), vec![CreatureType::Lizard], 2, 2)
     }
 }
@@ -199,7 +199,7 @@ pub fn saprazzan_outrigger() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         // CR 400.7 — one that died in the combat is a new object: it stays.
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::This),
+                            inner: std::sync::Arc::new(Selector::This),
                             filter: crate::card::SelectionRequirement::OnBattlefield,
                         },
                         to: ZoneDest::Library {
@@ -370,8 +370,7 @@ pub fn arms_dealer() -> CardDefinition {
 
 // ── Enchantments ────────────────────────────────────────────────────────────
 
-/// Briar Patch — {1}{G}{G}. Attackers arrive a point weaker. ("attacks you"
-/// reads as "an opponent's creature attacks" — exact heads-up.)
+/// Briar Patch — {1}{G}{G}. Attackers arrive a point weaker.
 pub fn briar_patch() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -411,7 +410,7 @@ pub fn liability() -> CardDefinition {
                     filter: R::NotToken,
                 }),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -461,7 +460,7 @@ pub fn black_market() -> CardDefinition {
                     pool: ManaPayload::OfColor(
                         Color::Black,
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Charge,
                         },
                     ),
@@ -571,7 +570,7 @@ pub fn midnight_ritual() -> CardDefinition {
                     max_targets: 20,
                     min_targets: 0,
                     filter: R::InYourGraveyard.and(R::Creature),
-                    effect: Box::new(Effect::Exile { what: Selector::AllTargets }),
+                    effect: Box::new(Effect::Exile { what: Selector::Target(0) }),
                 }),
             },
             Effect::CreateToken {
@@ -618,11 +617,27 @@ pub fn soothsaying() -> CardDefinition {
     }
 }
 
-/// Enslaved Horror — {3}{B} 4/4 that reanimates for everyone else.
+/// Enslaved Horror — {3}{B} 4/4; each other player may return a creature card
+/// from their graveyard to the battlefield.
 pub fn enslaved_horror() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::EachPlayerReanimateCreatureMaxMv {
-            max_mv: u32::MAX,
+        triggered_abilities: vec![etb(Effect::EachPlayerDoes {
+            who: PlayerRef::EachPlayerExceptControllerOf(std::sync::Arc::new(Selector::This)),
+            body: Box::new(Effect::ChooseSomeAmong {
+                what: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Creature,
+                },
+                chooser: PlayerRef::You,
+                count: Value::ONE,
+                up_to: true,
+                chosen: Box::new(Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                }),
+                other: Box::new(Effect::Noop),
+            }),
         })],
         ..creature("Enslaved Horror", cost(&[generic(3), b()]), vec![CreatureType::Horror], 4, 4)
     }

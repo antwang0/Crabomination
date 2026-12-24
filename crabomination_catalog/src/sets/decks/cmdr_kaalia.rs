@@ -168,7 +168,7 @@ pub fn death_by_dragons() -> CardDefinition {
         cost(&[generic(4), r(), r()]),
         CardType::Sorcery,
         Effect::CreateToken {
-            who: PlayerRef::EachPlayerExceptControllerOf(Box::new(target_filtered(R::Player))),
+            who: PlayerRef::EachPlayerExceptControllerOf(std::sync::Arc::new(target_filtered(R::Player))),
             count: Value::ONE,
             definition: Arc::new(dragon_5_5()),
         },
@@ -301,7 +301,7 @@ pub fn malfegor() -> CardDefinition {
             Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
             Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachOpponent),
-                count: Value::CountOf(Box::new(Selector::DiscardedThisResolution { filter: R::Any })),
+                count: Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution { filter: R::Any })),
                 filter: R::Creature,
             },
         ]))],
@@ -326,7 +326,7 @@ pub fn oros_the_avenger() -> CardDefinition {
                 description: "Pay {2}{W} for 3 damage to each nonwhite creature?".into(),
                 mana_cost: cost(&[generic(2), w()]),
                 body: Box::new(Effect::DealDamage {
-                    to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasColor(Color::White))))),
+                    to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::White))))),
                     amount: Value::Const(3),
                 }),
                 else_: None,
@@ -387,12 +387,12 @@ pub fn tariel_reckoner_of_souls() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Move {
                 what: Selector::TakeRandom {
-                    inner: Box::new(Selector::CardsInZone {
-                        who: PlayerRef::ControllerOf(Box::new(target_filtered(R::OpponentPlayer))),
+                    inner: std::sync::Arc::new(Selector::CardsInZone {
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::OpponentPlayer))),
                         zone: crate::card::Zone::Graveyard,
                         filter: R::Creature,
                     }),
-                    count: Box::new(Value::ONE),
+                    count: std::sync::Arc::new(Value::ONE),
                 },
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },

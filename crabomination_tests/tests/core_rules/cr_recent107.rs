@@ -229,10 +229,11 @@ fn cr_709_split_card_characteristics_by_zone() {
     assert!(!g.evaluate_requirement_on_card(&R::ManaValueAtMost(3), &in_hand, 0), "MV 4 in hand");
     assert!(g.evaluate_requirement_on_card(&R::HasColor(Color::Blue), &in_hand, 0), "blue in hand");
     g.add_card_to_library(0, catalog::island());
+    let land = g.add_card_to_battlefield(1, catalog::island());
     g.players[0].mana_pool.add(Color::Blue, 2);
     g.perform_action(GameAction::CastSplitRight {
         card_id: fi,
-        target: Some(crabomination::game::types::Target::Player(1)),
+        target: Some(crabomination::game::types::Target::Permanent(land)),
         additional_targets: vec![],
         mode: None,
         x_value: None,

@@ -78,7 +78,7 @@ def main():
         for m in re.finditer(r"\npub fn ([a-z0-9_]+)\(\) -> CardDefinition", t):
             fn = m.group(1)
             code = re.sub(r"//[^\n]*", "", own_body(t, m.start()))
-            names = [n for n in re.findall(r'name: "([^"]+)"', code) if slug(n) == fn]
+            names = [n for n in re.findall(r'"([^"]+)"', code) if slug(n) == fn]
             if not names:
                 continue
             oracle = low.get(names[0].lower())

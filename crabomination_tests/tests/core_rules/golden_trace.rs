@@ -577,7 +577,21 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-15: 1709 -> 1716 actions — equip / reconfigure use the stack
     // (CR 602.2a): a round of priority passes per equip; plays, turns, winner
     // unchanged.
-    (3, 0x903_0001, Some(0), 1716, 238, 50),
+    // 2026-12-20: 1716 -> 1749 actions, 238 -> 246 plays — rebound is CR
+    // 702.88a's optional cast in Commander games (`rebound.rs`; moved by it alone).
+    // 2026-12-21: 1749 -> 1801 actions, 246 -> 255 plays, 50 -> 52 turns — pod
+    // combat heuristics read computed P/T (CR 613.4, `heuristic_pt.rs` and the
+    // walker redirect; the two commits together, not bisected between them).
+    // 2026-12-22: 1801 -> 1803 actions, 255 -> 257 plays — a Commander game's
+    // keyword triggers use the stack (CR 503.1, `keyword_ticks.rs`); turns and
+    // winner unchanged.
+    // 2026-12-23: 1803 -> 1776 actions — the attacked seats declare blocks
+    // before anyone has priority (CR 509.1, `declare_first.rs`): fewer passes,
+    // the same game.
+    // 2026-12-24: 1776 -> 2008 actions, 257 -> 311 plays, 52 -> 58 turns — a pod's
+    // payment and mana estimate count what each source makes (CR 601.2g,
+    // `game/live_mana.rs`): a Sol Ring pays two, a Signet counts at all.
+    (3, 0x903_0001, Some(0), 2008, 311, 58),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
@@ -588,7 +602,25 @@ const POD_DIGESTS: &[PodDigest] = &[
     // this row unmoved).
     // 2026-12-11: 3658 -> 3657 actions, 420 -> 419 plays — a "you may pay" a
     // seat has no way to pay is no longer asked (CR 118.3, `may_cost.rs`).
-    (4, 0x903_0002, Some(1), 3657, 419, 83),
+    // 2026-12-18: seat 1 at 3657 / 419 / 83 -> seat 0 at 3954 / 465 / 92 — a
+    // pod seat swings before its precombat casts when the swing is lethal
+    // through every chump (`server/lethal_swing.rs`; moved by it alone).
+    // 2026-12-20: 3954 -> 3958 actions, 465 -> 463 plays — the same rebound cast.
+    // 2026-12-21: seat 0 at 3958 / 463 / 92 -> seat 1 at 3258 / 335 / 72 — the
+    // same computed-P/T reads.
+    // 2026-12-22: 3258 -> 3346 actions, 335 -> 341 plays — a headless spell aims
+    // at the ranked opponent, not the lowest seat (`targeting.rs`); turns and
+    // winner unchanged.
+    // 2026-12-23: 3346 -> 3763 actions, 341 -> 422 plays, 72 -> 75 turns — a
+    // trigger behind another's target ask is asked for its own (CR 603.3d; moved
+    // by it alone). Then 3763 -> 3704, the same blocks.
+    // 2026-12-23: 3704 -> 3705 actions, 422 -> 423 plays — a repeated kicker is
+    // part of the one payment (CR 601.2f, every seat's Everflowing Chalice), or
+    // Judith's Balefire Dragon as printed; not bisected, winner and turns unchanged.
+    // 2026-12-24: a "deals combat damage to a player" trigger resolves though the
+    // blow put that player out (CR 608.2b: "that player" isn't a target).
+    // 2026-12-24: 3660 -> 3244 actions, 419 -> 345 plays, 74 -> 72 turns — the same payments.
+    (4, 0x903_0002, Some(1), 3244, 345, 72),
 ];
 
 #[test]

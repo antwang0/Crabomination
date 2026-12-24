@@ -1,9 +1,5 @@
 //! Commander: the cards the **Science!** precon (PIP, Dr. Madison Li) needed
 //! beyond what the catalog had. Tests in `tests/recent_b/cmdr_madison.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Expert-Level Safe** — both numbers are drawn at random (the
-//!   equilibrium strategy); no player is asked.
 
 use std::sync::Arc;
 
@@ -88,7 +84,7 @@ fn artifact_creature_filter() -> R {
 }
 
 fn bobbleheads() -> Value {
-    Value::CountOf(Box::new(yours(R::HasArtifactSubtype(ArtifactSubtype::Bobblehead))))
+    Value::CountOf(std::sync::Arc::new(yours(R::HasArtifactSubtype(ArtifactSubtype::Bobblehead))))
 }
 
 fn any_color_mana() -> ActivatedAbility {
@@ -263,7 +259,7 @@ pub fn behemoth_of_vault_0() -> CardDefinition {
                 effect: may(
                     "Pay energy to destroy that permanent?",
                     Effect::PayEnergyValue {
-                        amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                         then: Box::new(Effect::Destroy {
                             what: target_filtered(R::Permanent.and(R::Nonland)),
                         }),
@@ -317,12 +313,12 @@ pub fn curie_emergent_intelligence() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: draw(Value::BasePowerOf(Box::new(Selector::This))),
+            effect: draw(Value::BasePowerOf(std::sync::Arc::new(Selector::This))),
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
             exile_permanent_cost: Some((
-                artifact_creature_filter().and(R::Not(Box::new(R::IsToken))).and(R::OtherThanSource),
+                artifact_creature_filter().and(R::Not(std::sync::Arc::new(R::IsToken))).and(R::OtherThanSource),
                 1,
             )),
             effect: Effect::BecomeCopyOf {
@@ -442,7 +438,7 @@ pub fn liberty_prime_recharged() -> CardDefinition {
 /// or another artifact creature you control dies, you may investigate.
 pub fn nick_valentine_private_eye() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(artifact_creature_filter()))],
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(artifact_creature_filter()))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
                 .with_filter(trigger_is(artifact_creature_filter())),
@@ -493,7 +489,7 @@ pub fn red_death_shipwrecker() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Goad { what: target_filtered(R::Creature.and(R::ControlledByOpponent)) },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 },
                 Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colors(vec![Color::Red]) },
@@ -562,7 +558,7 @@ pub fn robobrain_war_mind() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![
-            etb(Effect::AddEnergy(Value::CountOf(Box::new(yours(artifact_creature_filter()))))),
+            etb(Effect::AddEnergy(Value::CountOf(std::sync::Arc::new(yours(artifact_creature_filter()))))),
             on_attack(may("Pay {E}{E}{E} to draw a card?", pay_energy(3, draw(Value::ONE)))),
         ],
         ..artifact_creature("Robobrain War Mind", cost(&[generic(3), u()]), vec![CreatureType::Robot], 0, 5)
@@ -589,7 +585,7 @@ pub fn sentinel_sarah_lyons() -> CardDefinition {
                 .with_filter(Predicate::AttackingWithAtLeast(3)),
             effect: Effect::DealDamage {
                 to: target_filtered(R::Player),
-                amount: Value::CountOf(Box::new(yours(R::Artifact))),
+                amount: Value::CountOf(std::sync::Arc::new(yours(R::Artifact))),
             },
         }],
         ..legendary(creature(
@@ -748,12 +744,12 @@ pub fn synth_infiltrator() -> CardDefinition {
 /// when you do, destroy target nonbasic land defending player controls, and
 /// creatures that player controls without flying can't block this turn.
 pub fn the_motherlode_excavator() -> CardDefinition {
-    let nonbasic = || R::Land.and(R::Not(Box::new(R::IsBasicLand)));
+    let nonbasic = || R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand)));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::TargetPlayerThen {
                 filter: R::OpponentPlayer,
-                then: Box::new(Effect::AddEnergy(Value::CountOf(Box::new(Selector::ControlledBy {
+                then: Box::new(Effect::AddEnergy(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::Target(0),
                     filter: nonbasic(),
                 })))),
@@ -762,18 +758,18 @@ pub fn the_motherlode_excavator() -> CardDefinition {
                 "Pay {E}{E}{E}{E} to destroy a nonbasic land?",
                 pay_energy(
                     4,
-                    Effect::Seq(vec![
+                    Effect::ReflexiveTrigger { body: Box::new(Effect::Seq(vec![
                         Effect::Destroy { what: target_filtered(nonbasic().and(R::ControlledByDefendingPlayer)) },
                         Effect::GrantKeyword {
                             what: Selector::EachPermanent(
                                 R::Creature
                                     .and(R::ControlledByDefendingPlayer)
-                                    .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                                    .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                             ),
                             keyword: Keyword::CantBlock,
                             duration: Duration::EndOfTurn,
                         },
-                    ]),
+                    ])) },
                 ),
             )),
         ],
@@ -992,7 +988,7 @@ pub fn plasma_caster() -> CardDefinition {
 /// if you do, untap equipped creature, then put your choice of a menace,
 /// trample, or lifelink counter on it. Equip {3}.
 pub fn t_45_power_armor() -> CardDefinition {
-    let wearer = || Selector::AttachedTo(Box::new(Selector::This));
+    let wearer = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
@@ -1050,7 +1046,7 @@ pub fn the_prydwen_steel_flagship() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Crew(2)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(trigger_is(
-                R::Artifact.and(R::Not(Box::new(R::IsToken))).and(R::OtherThanSource),
+                R::Artifact.and(R::Not(std::sync::Arc::new(R::IsToken))).and(R::OtherThanSource),
             )),
             effect: make(knight, Value::ONE),
         }],
@@ -1081,12 +1077,12 @@ pub fn nerd_rage() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource).with_filter(
                     // "you" is the creature's controller (the granted ability's).
                     Predicate::ValueAtLeast(
-                        Value::HandSizeOf(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                        Value::HandSizeOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                         Value::Const(10),
                     ),
                 ),
                 effect: Effect::PumpPT {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     power: Value::Const(10),
                     toughness: Value::Const(10),
                     duration: Duration::EndOfTurn,
@@ -1266,7 +1262,7 @@ pub fn electrosiphon() -> CardDefinition {
         cost(&[u(), u(), r()]),
         CardType::Instant,
         Effect::WithX {
-            x: Value::ManaValueOf(Box::new(Selector::Target(0))),
+            x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             body: Box::new(Effect::Seq(vec![counter_target_spell(), Effect::AddEnergy(Value::XFromCost)])),
         },
     )

@@ -690,12 +690,12 @@ pub fn exotic_curse() -> CardDefinition {
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::attached_to(Selector::This),
                 power: Value::Times(
-                    Box::new(Value::Const(-1)),
-                    Box::new(Value::DomainCount(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::DomainCount(PlayerRef::You)),
                 ),
                 toughness: Value::Times(
-                    Box::new(Value::Const(-1)),
-                    Box::new(Value::DomainCount(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::DomainCount(PlayerRef::You)),
                 ),
             },
         }],
@@ -721,7 +721,7 @@ pub fn angelic_shield() -> CardDefinition {
             sac_cost: true,
             effect: Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -756,17 +756,22 @@ pub fn elfhame_sanctuary() -> CardDefinition {
     }
 }
 
-/// Addle — {1}{B}. Reveal their hand and take a card. (The printed colour is
-/// named before the reveal; a hand-zone filter can't read the source's chosen
-/// colour yet — see TODO.md — so the caster's pick stands in for it.)
+/// Addle — {1}{B} Sorcery. Choose a color. Target player reveals their hand and you choose a
+/// card of that color from it for them to discard.
 pub fn addle() -> CardDefinition {
     sorcery(
         "Addle",
         cost(&[generic(1), b()]),
-        Effect::DiscardChosen {
-            from: Selector::Target(0),
-            count: Value::ONE,
-            filter: R::Any,
+        Effect::TargetPlayerThen {
+            filter: R::Player,
+            then: Box::new(Effect::Seq(vec![
+                Effect::ChooseColorForSelf,
+                Effect::DiscardChosen {
+                    from: Selector::Target(0),
+                    count: Value::ONE,
+                    filter: R::HasChosenColorOfSource,
+                },
+            ])),
         },
     )
 }
@@ -778,7 +783,7 @@ pub fn annihilate() -> CardDefinition {
         cost(&[generic(3), b(), b()]),
         Effect::Seq(vec![
             Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             draw(1),
         ]),
@@ -796,14 +801,14 @@ pub fn agonizing_demise() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::SpellWasKicked,
                     then: Box::new(Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                        amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     }),
                     else_: Box::new(Effect::Noop),
                 },
                 Effect::DestroyNoRegen {
                     what: target_filtered(
-                        R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     ),
                 },
             ]),
@@ -820,7 +825,7 @@ pub fn backlash() -> CardDefinition {
             Effect::Tap { what: target_filtered(R::Creature.and(R::Untapped)) },
             Effect::DealDamageEqualToPower {
                 source: Selector::Target(0),
-                target: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                target: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
     )
@@ -867,13 +872,13 @@ pub fn explosive_growth() -> CardDefinition {
                 what: target_filtered(R::Creature),
                 power: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(5)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(5)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
                 toughness: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(5)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(5)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
                 duration: Duration::EndOfTurn,
             },
@@ -890,8 +895,8 @@ fn kicked_sweeper(
 ) -> CardDefinition {
     let amount = Value::IfPred {
         pred: Box::new(Predicate::SpellWasKicked),
-        then: Box::new(Value::Const(4)),
-        else_: Box::new(Value::ONE),
+        then: std::sync::Arc::new(Value::Const(4)),
+        else_: std::sync::Arc::new(Value::ONE),
     };
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2)]))],
@@ -914,7 +919,7 @@ pub fn breath_of_darigaaz() -> CardDefinition {
     kicked_sweeper(
         "Breath of Darigaaz",
         cost(&[generic(1), r()]),
-        R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+        R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
     )
 }
 

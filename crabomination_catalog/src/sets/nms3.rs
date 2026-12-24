@@ -83,8 +83,8 @@ pub fn pack_hunt() -> CardDefinition {
             to: ZoneDest::Hand(PlayerRef::You),
             // The count names the target, so the slot is declared (CR 601.2c).
             count: Value::Times(
-                Box::new(Value::CountOf(Box::new(target_filtered(R::Creature)))),
-                Box::new(Value::Const(3)),
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(target_filtered(R::Creature)))),
+                std::sync::Arc::new(Value::Const(3)),
             ),
         },
         ..Default::default()
@@ -96,6 +96,7 @@ pub fn mind_slash() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             sorcery_speed: true,
             effect: crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {

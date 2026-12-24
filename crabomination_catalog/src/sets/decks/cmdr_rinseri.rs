@@ -1,15 +1,6 @@
 //! Commander: the cards the **Raining Cats and Dogs** Secret Lair Commander
 //! deck (SLD, Rin and Seri, Inseparable) needed beyond what the catalog had.
 //! Tests in `tests/recent_b/cmdr_rinseri.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Highcliff Felidar** — the per-opponent destructions happen one
-//!   opponent at a time, not simultaneously; the pick among tied creatures is
-//!   the engine's, not the controller's.
-//! - **Pack Leader** — the shield covers the Dogs you control as the trigger
-//!   resolves, not a Dog that arrives later in the turn.
-//! - **Showdown of the Skalds** — chapters II and III choose the counter's
-//!   target as each trigger resolves.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -392,7 +383,7 @@ pub fn highcliff_felidar() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![etb(Effect::DestroyOnePerOpponent {
-            filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+            filter: R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
             random_one: false,
         })],
         ..creature(

@@ -4,9 +4,9 @@
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
     EventKind, EventScope, EventSpec, Keyword, Predicate, SelectionRequirement as R,
-    StaticAbility, Subtypes, Supertype, TriggeredAbility, Value, Zone,
+    StaticAbility, Subtypes, Supertype, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, target_filtered};
+use crate::effect::shortcut::{etb, exile_up_to_targets, target_filtered};
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect, ZoneDest,
 };
@@ -31,10 +31,9 @@ fn creature(
 }
 
 /// Uldaros Theorix — {3}{U}{B}{B} legendary 5/5 flying Elder Sphinx. ETB, if
-/// cast: exile up to one nonland card of each card type from your graveyard,
-/// copy them, and cast any number of the copies with total mana value 6 or
-/// less for free. (The exile picks aren't targeted — no graveyard card here
-/// carries a targeting restriction.)
+/// cast: exile up to one target nonland card of each card type from your
+/// graveyard, copy them, and cast any number of the copies with total mana
+/// value 6 or less for free.
 pub fn uldaros_theorix() -> CardDefinition {
     let types = [
         CardType::Artifact,
@@ -48,23 +47,13 @@ pub fn uldaros_theorix() -> CardDefinition {
     ];
     let mut body: Vec<Effect> = types
         .into_iter()
-        .map(|t| Effect::MoveChosen {
-            from: Selector::CardsInZone {
-                who: PlayerRef::You,
-                zone: Zone::Graveyard,
-                filter: R::HasCardType(t).and(R::Land.negate()),
-            },
-            filter: None,
-            count: Value::ONE,
-            up_to: true,
-            to: ZoneDest::Exile,
-        })
+        .map(|t| exile_up_to_targets(1, R::HasCardType(t).and(R::Land.negate()).from_your_graveyard()))
         .collect();
     body.push(Effect::CopyCardsAndCastFreeTotalMv {
         what: Selector::ExiledThisResolution { filter: R::Any },
         total: Value::Const(6),
     });
-    let mut t = etb(Effect::Seq(body));
+    let mut t = etb(Effect::SlotGroups(body));
     t.event = t.event.with_filter(Predicate::SourceWasCast);
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
@@ -245,7 +234,7 @@ pub fn ith_high_arcanist() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::Untap { what: target_filtered(R::Creature.and(R::IsAttacking)), up_to: None },
-                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
             ]),
             ..Default::default()
         }],

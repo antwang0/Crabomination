@@ -168,7 +168,7 @@ pub fn oviya_automech_artisan() -> CardDefinition {
                 return_eot: false,
                 then: Some(Box::new(Effect::AddCounter {
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::LastMoved),
+                        inner: std::sync::Arc::new(Selector::LastMoved),
                         filter: R::Artifact,
                     },
                     kind: CounterType::PlusOnePlusOne,
@@ -204,10 +204,10 @@ pub fn sita_varma_masked_racer() -> CardDefinition {
                     description: "Set your other creatures' base P/T to Sita Varma's power?".into(),
                     body: Box::new(Effect::SetBasePT {
                         what: Selector::EachPermanent(
-                            R::Creature.and(R::ControlledByYou).and(R::Not(Box::new(R::IsSource))),
+                            R::Creature.and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(R::IsSource))),
                         ),
-                        power: Value::PowerOf(Box::new(Selector::This)),
-                        toughness: Value::PowerOf(Box::new(Selector::This)),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                        toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                         duration: Duration::EndOfTurn,
                     }),
                 },
@@ -245,11 +245,11 @@ pub fn winter_cursed_rider() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::EachPermanent(
                     R::Creature
-                        .and(R::Not(Box::new(R::Artifact)))
-                        .and(R::Not(Box::new(R::IsSource))),
+                        .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                        .and(R::Not(std::sync::Arc::new(R::IsSource))),
                 ),
-                power: Value::Negate(Box::new(Value::XFromCost)),
-                toughness: Value::Negate(Box::new(Value::XFromCost)),
+                power: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -275,7 +275,7 @@ pub fn redshift_rocketeer_chief() -> CardDefinition {
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::Restricted(
-                        Box::new(ManaPayload::AnyOneColor(Value::PowerOf(Box::new(
+                        Box::new(ManaPayload::AnyOneColor(Value::PowerOf(std::sync::Arc::new(
                             Selector::This,
                         )))),
                         SpendRestriction::AbilitiesOnly,
@@ -384,7 +384,7 @@ pub fn riptide_gearhulk() -> CardDefinition {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 15,
                 min_targets: 0,
-                filter: R::Not(Box::new(R::Land)).and(R::ControlledByOpponent),
+                filter: R::Not(std::sync::Arc::new(R::Land)).and(R::ControlledByOpponent),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Library {
@@ -417,8 +417,8 @@ pub fn radiant_lotus() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::Target(0),
                 pool: ManaPayload::AnyOneColor(Value::Times(
-                    Box::new(Value::SacrificedCount),
-                    Box::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::SacrificedCount),
+                    std::sync::Arc::new(Value::Const(3)),
                 )),
             },
             ..Default::default()
@@ -434,7 +434,7 @@ pub fn skyseers_chariot() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Crew(2)],
         as_enters_effect: Some(Effect::NameCard {
             what: Selector::This,
-            restrict_to: Some(R::Not(Box::new(R::Land))),
+            restrict_to: Some(R::Not(std::sync::Arc::new(R::Land))),
         }),
         static_abilities: vec![StaticAbility {
             description: "Activated abilities of sources with the chosen name cost {2} more to \
@@ -570,7 +570,7 @@ pub fn samut_the_driving_force() -> CardDefinition {
                 description: "Noncreature spells you cast cost {X} less to cast, where X is \
                               your speed.",
                 effect: StaticEffect::CostReductionByValue {
-                    filter: R::Not(Box::new(R::Creature)),
+                    filter: R::Not(std::sync::Arc::new(R::Creature)),
                     amount: speed(),
                 },
             },
@@ -750,7 +750,12 @@ pub fn ancient_vendetta() -> CardDefinition {
         name: "Ancient Vendetta",
         cost: cost(&[generic(3), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: crate::effect::shortcut::on_target_opponent(Effect::NameCardThenExileFromZones { who: PlayerRef::Target(0), count: 4 }),
+        effect: crate::effect::shortcut::on_target_opponent(Effect::NameCardThenExileFromZones {
+            who: PlayerRef::Target(0),
+            count: 4,
+            filter: crate::card::SelectionRequirement::Any,
+            per_hand_card: Box::new(Effect::Noop),
+        }),
         ..Default::default()
     }
 }
@@ -806,8 +811,8 @@ pub fn captain_howler_sea_scourge() -> CardDefinition {
                 Effect::PumpPT {
                     what: Selector::TargetFiltered { slot: 0, filter: R::Creature },
                     power: Value::Times(
-                        Box::new(Value::TriggerEventAmount),
-                        Box::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::TriggerEventAmount),
+                        std::sync::Arc::new(Value::Const(2)),
                     ),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
@@ -985,7 +990,7 @@ pub fn gonti_night_minister() -> CardDefinition {
                 .with_filter(Predicate::PlayerIsOpponent { who: PlayerRef::Target(0) }),
                 effect: Effect::ExileTopFaceDownGrantPlay {
                     library: PlayerRef::Target(0),
-                    grantee: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    grantee: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     spend: crate::effect::ExiledPlaySpend::AnyType,
                     cast_only: false,
                 },
@@ -1013,18 +1018,16 @@ pub fn mimeoplasm_revered_one() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Times(
-                Box::new(Value::Const(3)),
-                Box::new(Value::CardsExiledWithSourceCount),
+                std::sync::Arc::new(Value::Const(3)),
+                std::sync::Arc::new(Value::CardsExiledWithSourceCount),
             ),
         )),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            // "Target creature card exiled with it" — chosen on resolution.
-            effect: crate::effect::shortcut::choose_one_then(
-                Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature },
-                PlayerRef::You,
-                Effect::BecomeCopyOfExiledCard { what: crate::effect::shortcut::chosen_one(), base_pt: Some((0, 0)) },
-            ),
+            effect: Effect::BecomeCopyOfExiledCard {
+                what: crate::effect::shortcut::target_filtered(R::Creature.and(R::ExiledWithSource)),
+                base_pt: Some((0, 0)),
+            },
             ..Default::default()
         }],
         ..legend(

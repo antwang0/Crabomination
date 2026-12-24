@@ -181,7 +181,7 @@ pub fn kragma_butcher() -> CardDefinition {
 pub fn felhide_brawler() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CantAttackOrBlockUnlessYouControlCount {
-            filter: Box::new(R::HasCreatureType(CreatureType::Minotaur)),
+            filter: std::sync::Arc::new(R::HasCreatureType(CreatureType::Minotaur)),
             min: 1,
             attack_only: false,
             block_only: true,
@@ -461,7 +461,7 @@ pub fn crypsis() -> CardDefinition {
         Effect::Seq(vec![
             Effect::GrantKeyword {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::ProtectionFromMatching(Box::new(R::Creature.and(R::ControlledByOpponent))),
+                keyword: Keyword::ProtectionFromMatching(std::sync::Arc::new(R::Creature.and(R::ControlledByOpponent))),
                 duration: Duration::EndOfTurn,
             },
             Effect::Untap {

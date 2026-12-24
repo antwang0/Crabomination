@@ -1,8 +1,9 @@
 //! CR 701.44 — explore. Each resolved permanent explores: reveal the top card
 //! of its controller's library; a land goes to hand, otherwise the permanent
-//! gets a +1/+1 counter (the revealed nonland card stays on top — the
-//! optional graveyard choice is collapsed). An empty library still explores
-//! (counter, no card). Emits `Explored` so payoff triggers can fire.
+//! gets a +1/+1 counter and its controller may put the card into their graveyard.
+//! An empty library still explores (counter, no card), and so does a permanent
+//! that left first (CR 701.44c: its last controller reveals). Emits `Explored`
+//! so payoff triggers can fire.
 //!
 //! Two "would explore" replacements apply, both counted per permanent its
 //! controller controls: Topography Tracker's "instead it explores, then it
@@ -16,6 +17,7 @@ use super::GameState;
 use super::effects::EffectContext;
 use super::types::{GameError, GameEvent};
 use crate::card::{CardId, CounterType};
+use crate::decision::{Decision, DecisionAnswer, OptionalKind};
 use crate::effect::{Effect, PlayerRef, Selector, StaticEffect, Value};
 
 impl GameState {
@@ -23,7 +25,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == controller)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| want(&sa.effect))
             .count()
     }
@@ -38,9 +40,9 @@ impl GameState {
         for ent in self.resolve_selector(who, ctx) {
             // `as_card_id` so a reanimated explorer reached via
             // `Selector::LastMoved` (an `EntityRef::Card`) is honored; the
-            // `battlefield_find` below still gates to permanents.
+            // lookup below still gates to permanents.
             let Some(cid) = ent.as_card_id() else { continue };
-            let Some(controller) = self.battlefield_find(cid).map(|c| c.controller) else { continue };
+            let Some(controller) = self.source_or_last_known(cid).map(|c| c.controller) else { continue };
             let reps = 1 + self.explore_static_count(controller, |e| matches!(e, StaticEffect::ExploresTwice));
             let scries = self.explore_static_count(controller, |e| matches!(e, StaticEffect::ScryBeforeExploring));
             if scries == 0 {
@@ -91,7 +93,34 @@ impl GameState {
                 });
                 self.turn.permanents_gained_counter_this_turn.insert(cid);
             }
+            if is_land == Some(false) && self.explorer_bins_top(cid, controller) {
+                let card = self.players[controller].library.remove(0);
+                let id = card.id;
+                if !self.route_to_graveyard(card, events) {
+                    events.push(GameEvent::CardRevealedIntoGraveyard { player: controller, card_id: id });
+                }
+            }
         }
         events.push(GameEvent::Explored { card_id: cid, controller, explored_land: is_land == Some(true) });
+    }
+
+    /// CR 701.44a — "then puts it back or into their graveyard": asked of a
+    /// person or a script; a pod's bot bins a card it can't cast soon while it
+    /// is short of lands. A duel's bots keep it (frozen until the nets retrain).
+    fn explorer_bins_top(&mut self, cid: CardId, controller: usize) -> bool {
+        let Some(top) = self.players[controller].library.first() else { return false };
+        let (name, cost) = (top.definition.name, top.definition.cost.cmc());
+        let decision = Decision::OptionalTrigger {
+            source: cid,
+            description: format!("Explore: put {name} into your graveyard?"),
+            kind: OptionalKind::MayBody,
+        };
+        match self.decide_or_policy(controller, &decision) {
+            Some(answer) => matches!(answer, DecisionAnswer::Bool(true)),
+            None => {
+                let lands = self.battlefield.iter().filter(|c| c.controller == controller && c.definition.is_land()).count();
+                self.commander_game() && lands < 5 && cost as usize > lands + 1
+            }
+        }
     }
 }

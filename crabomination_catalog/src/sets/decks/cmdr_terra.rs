@@ -1,17 +1,6 @@
 //! Commander: the cards the **Revival Trance** precon (FIC, Final Fantasy VI,
 //! Terra, Herald of Hope) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_terra.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Edgar, Master Machinist** — an artifact cast from the graveyard this
-//!   way enters untapped.
-//! - **Espers to Magicite** — the copied card is the first creature card
-//!   exiled, not a chosen target; the artifact-only type is a layer-4 set,
-//!   not a copiable value.
-//! - **The Warring Triad** — the mill is part of the effect, not a cost, and
-//!   you are always the player who adds the mana.
-//! - **Umaro, Raging Yeti** — the random mode is picked, and a damage target
-//!   chosen, as the trigger resolves.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -126,7 +115,7 @@ pub fn banon_the_returners_leader() -> CardDefinition {
                 mv_at_most_counters: None,
                 filter: R::Creature
                     .and(R::PutIntoGraveyardThisTurn)
-                    .and(R::Not(Box::new(R::PutIntoGraveyardFromBattlefieldThisTurn))),
+                    .and(R::Not(std::sync::Arc::new(R::PutIntoGraveyardFromBattlefieldThisTurn))),
                 exile_after: false,
                 enters_tapped: false, finality: false,
             },
@@ -265,7 +254,7 @@ pub fn edgar_master_machinist() -> CardDefinition {
         }],
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: Selector::This,
-            power: Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching {
+            power: Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
                 who: PlayerRef::You,
                 filter: R::Artifact,
             })),
@@ -343,7 +332,7 @@ pub fn gau_feral_youth() -> CardDefinition {
                 ),
                 effect: Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],
@@ -474,12 +463,12 @@ pub fn kefka_dancing_mad() -> CardDefinition {
             Effect::ForEachOpponent {
                 body: Box::new(Effect::Move {
                     what: Selector::TakeRandom {
-                        inner: Box::new(Selector::CardsInZone {
+                        inner: std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::Triggerer,
                             zone: Zone::Graveyard,
                             filter: R::Any,
                         }),
-                        count: Box::new(Value::ONE),
+                        count: std::sync::Arc::new(Value::ONE),
                     },
                     to: ZoneDest::Exile,
                 }),
@@ -529,7 +518,7 @@ pub fn locke_treasure_hunter() -> CardDefinition {
             // "You may CAST a spell from among those cards" — not a land.
             Effect::GrantMayPlay {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::LastMoved),
+                    inner: std::sync::Arc::new(Selector::LastMoved),
                     filter: crate::card::SelectionRequirement::Nonland,
                 },
                 duration: crate::card::MayPlayDuration::EndOfThisTurn,
@@ -720,8 +709,8 @@ pub fn siegfried_famed_swordsman() -> CardDefinition {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: R::Creature }),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: R::Creature }),
                 ),
             },
         ]))],
@@ -815,7 +804,7 @@ pub fn summon_esper_valigarmanda() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::OfColor(
                     Color::Red,
-                    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Lore },
+                    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Lore },
                 ),
             },
             crate::effect::shortcut::choose_one_then(

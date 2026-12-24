@@ -18,6 +18,13 @@
 //! deck_policy_train --pools 40000 --steps 30000 --export .ladder/deckpol/policy.json
 //! ```
 
+// Same allocator swap as `bot_ladder` (on by default, `--no-default-features`
+// restores the system allocator): this tool's time is engine simulation, and
+// the suite's `every_simulating_binary_sets_mimalloc` keeps the list whole.
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -290,7 +297,7 @@ fn pilot_for(set: SealedSet) -> crabomination::recommend::Pilot {
 
 fn share(t: &crabomination::recommend::PairedTally) -> Option<f64> {
     let n = t.wins_a + t.wins_b;
-    (n > 0).then(|| 100.0 * t.wins_a as f64 / n as f64)
+    (n > 0).then_some(100.0 * t.wins_a as f64 / n as f64)
 }
 
 fn deck_key(d: &[CardFactory]) -> Vec<usize> {

@@ -18,7 +18,7 @@ fn main_phase() -> GameState {
 
 /// A 2/2 persist creature: "Sacrifice this: you gain life equal to its
 /// power" (or toughness).
-fn persister(read: fn(Box<Selector>) -> Value) -> CardDefinition {
+fn persister(read: fn(std::sync::Arc<Selector>) -> Value) -> CardDefinition {
     CardDefinition {
         name: "Test Persister",
         card_types: vec![CardType::Creature],
@@ -27,7 +27,7 @@ fn persister(read: fn(Box<Selector>) -> Value) -> CardDefinition {
         keywords: vec![Keyword::Persist],
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            effect: Effect::GainLife { who: Selector::You, amount: read(Box::new(Selector::This)) },
+            effect: Effect::GainLife { who: Selector::You, amount: read(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
         }],
         ..Default::default()
@@ -39,7 +39,7 @@ fn persister(read: fn(Box<Selector>) -> Value) -> CardDefinition {
 /// Bug fix: `Value::PowerOf(This)` / `ToughnessOf(This)` read the live 1/1.
 #[test]
 fn cr_400_7_sacrificed_source_back_by_persist_reads_its_lki() {
-    for read in [Value::PowerOf as fn(Box<Selector>) -> Value, Value::ToughnessOf] {
+    for read in [Value::PowerOf as fn(std::sync::Arc<Selector>) -> Value, Value::ToughnessOf] {
         let mut g = main_phase();
         let id = g.add_card_to_battlefield(0, persister(read));
         let life = g.players[0].life;

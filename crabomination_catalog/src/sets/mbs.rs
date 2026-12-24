@@ -143,7 +143,7 @@ pub fn banishment_decree() -> CardDefinition {
         Effect::Move {
             what: target_filtered(R::Artifact.or(R::Creature).or(R::Enchantment)),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Top,
             },
         },
@@ -169,9 +169,7 @@ pub fn frantic_salvage() -> CardDefinition {
         "Frantic Salvage",
         cost(&[generic(3), w()]),
         Effect::Seq(vec![
-            // "Any number of target artifact cards" — the caster picks which
-            // and their order (the top one is the draw).
-            Effect::PutAnyNumberFromGraveyardOnTop { filter: R::Artifact },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Artifact.and(R::InYourGraveyard)),
             draw(1),
         ]),
     )
@@ -894,7 +892,7 @@ pub fn burn_the_impure() -> CardDefinition {
                     filter: R::HasKeyword(Keyword::Infect),
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(3),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -918,7 +916,7 @@ pub fn concussive_bolt() -> CardDefinition {
                 // "Creatures that player or that planeswalker's controller
                 // controls" — not every opponent's at N > 2.
                 then: Box::new(Effect::AsPlayer {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     body: Box::new(Effect::MatchingCantBlockThisTurn {
                         filter: R::Creature.and(R::ControlledByYou),
                         live: true,
@@ -934,6 +932,7 @@ pub fn concussive_bolt() -> CardDefinition {
 pub fn gnathosaur() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::GrantKeyword {
                 what: Selector::This,
@@ -955,7 +954,7 @@ pub fn hellkite_igniter() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))),
+                    sel: std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))),
                     filter: R::Any,
                 },
                 toughness: Value::ZERO,
@@ -1192,7 +1191,7 @@ pub fn pistus_strike() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))) },
             Effect::AddPoison {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
             },
         ]),
@@ -1477,7 +1476,7 @@ pub fn magnetic_mine() -> CardDefinition {
                 },
             ),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::Const(2),
             },
         }],
@@ -1843,7 +1842,7 @@ pub fn contested_war_zone() -> CardDefinition {
                 .with_filter(Predicate::PlayerDamagedThisTurn { who: PlayerRef::You }),
             effect: Effect::GainControl {
                 what: Selector::This,
-                to: Some(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 duration: Duration::Permanent,
             },
         }],
@@ -2039,7 +2038,7 @@ pub fn galvanoth() -> CardDefinition {
             ),
             effect: Effect::CastWithoutPayingImmediate {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::TopOfLibrary {
+                    inner: std::sync::Arc::new(Selector::TopOfLibrary {
                         who: PlayerRef::You,
                         count: Value::ONE,
                     }),

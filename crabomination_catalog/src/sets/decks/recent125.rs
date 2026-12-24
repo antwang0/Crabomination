@@ -86,7 +86,7 @@ pub fn sun_blessed_healer() -> CardDefinition {
         power: 3,
         toughness: 1,
         keywords: vec![Keyword::Lifelink, Keyword::Kicker(cost(&[generic(1), w()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Move {
                 what: target_filtered(
@@ -99,7 +99,7 @@ pub fn sun_blessed_healer() -> CardDefinition {
                 },
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

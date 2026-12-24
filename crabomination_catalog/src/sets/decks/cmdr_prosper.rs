@@ -249,8 +249,8 @@ pub fn dead_mans_chest() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::Seq(vec![
                 Effect::ExileTopAndGrantMayPlay {
-                who: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
-                count: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 duration: MayPlayDuration::WhileExiled,
                 pay_any_color: true,
                 max_mana_value: None,
@@ -337,6 +337,7 @@ pub fn fiend_of_the_shadows() -> CardDefinition {
             ]),
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Human), 1)),
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
@@ -366,7 +367,7 @@ pub fn fiendlash() -> CardDefinition {
                 effect: Effect::DealDamageFrom {
                     source: Selector::TriggerSource,
                     to: target_filtered(R::Player.or(R::Planeswalker)),
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             }],
             ..Default::default()
@@ -388,7 +389,7 @@ pub fn hellish_rebuke() -> CardDefinition {
             kind: DelayedTriggerKind::OpponentPermanentDamagesYouThisTurn,
             body: Box::new(Effect::Seq(vec![
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(it()))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(it()))),
                     amount: Value::Const(2),
                 },
                 Effect::SacrificePermanent { what: it() },
@@ -461,7 +462,7 @@ pub fn lorcan_warlock_collector() -> CardDefinition {
                 R::InGraveyard,
                 Effect::MayPayLife {
                     description: "Pay life equal to its mana value to put it onto the battlefield?".into(),
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Move {
                             what: Selector::TriggerSource,
@@ -555,6 +556,7 @@ pub fn piper_of_the_swarm() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b(), b()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Rat), 3)),
                 effect: Effect::GainControl {
                     what: target_filtered(R::Creature),

@@ -134,7 +134,7 @@ pub fn foul_familiar() -> CardDefinition {
             life_cost: 1,
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -349,7 +349,7 @@ fn upkeep_ping_aura(
     mana: ManaCost,
     enchant: crate::card::SelectionRequirement,
 ) -> CardDefinition {
-    let attached = || Selector::AttachedTo(Box::new(Selector::This));
+    let attached = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name,
         cost: mana,
@@ -367,9 +367,9 @@ fn upkeep_ping_aura(
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::ActivePlayerControls(Box::new(attached()))),
+            .with_filter(Predicate::ActivePlayerControls(std::sync::Arc::new(attached()))),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(attached()))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(attached()))),
                 amount: Value::Const(1),
             },
         }],
@@ -416,7 +416,7 @@ pub fn instill_energy() -> CardDefinition {
         }),
         activated_abilities: vec![ActivatedAbility {
             effect: Effect::Untap {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 up_to: None,
             },
             once_per_turn: true,

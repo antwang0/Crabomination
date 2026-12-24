@@ -68,7 +68,7 @@ pub fn miss_highwater() -> CardDefinition {
                     Effect::Draw { who: them(), amount: Value::Const(7) },
                     Effect::GiveContractCounter {
                         who: PlayerRef::TriggerEventPlayer,
-                        beneficiary: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                        beneficiary: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
                     },
                 ])),
             },

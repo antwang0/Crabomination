@@ -65,6 +65,46 @@ pub(super) fn pick_channel(state: &GameState, seat: usize, w: &EvalWeights) -> O
     best.map(|(_, a)| a)
 }
 
+/// Pods: transmute (CR 702.53) a noncreature card in the second main phase, six
+/// lands out: a tutor for its mana value. The dry run reads a card for a card as
+/// idle, so Muddle the Mixture (128 decks) was neither cast nor transmuted.
+pub(super) fn pick_transmute(state: &GameState, seat: usize) -> Option<GameAction> {
+    use crate::card::SelectionRequirement as R;
+    use crate::effect::Effect;
+    if state.players[seat].commanders.is_empty()
+        || !state.stack.is_empty()
+        || state.step != crate::game::types::TurnStep::PostCombatMain
+    {
+        return None;
+    }
+    let found = |mv: u32, own: &str| {
+        state.players[seat].library.iter().any(|l| {
+            !l.definition.is_land() && l.definition.cost.cmc() == mv && l.definition.name != own
+        })
+    };
+    let p = &state.players[seat];
+    let (card_id, ability_index) = p.hand.iter().filter(|c| !c.definition.is_creature()).find_map(|c| {
+        let i = c.definition.activated_abilities.iter().position(|ab| {
+            ab.from_hand
+                && ab.discard_self_cost
+                && matches!(&ab.effect, Effect::Search { filter: R::ManaValueExactly(mv), .. } if found(*mv, c.definition.name))
+        })?;
+        Some((c.id, i))
+    })?;
+    if state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count() < ENOUGH_LANDS {
+        return None;
+    }
+    let action = GameAction::ActivateAbility {
+        card_id,
+        ability_index,
+        target: None,
+        additional_targets: Vec::new(),
+        x_value: None,
+        mode: None,
+    };
+    state.would_accept(action.clone()).then_some(action)
+}
+
 /// `EvalWeights::hand_abilities`, duels: a nonland card's "{cost}, discard
 /// this card: target creature gets -N/-M" (Proft, Sinister Mastermind's {B}:
 /// -3/-1) aimed at the opponent's best creature it kills, while the card's
@@ -144,7 +184,7 @@ pub(super) fn pick_hand_ability(state: &GameState, seat: usize, w: &EvalWeights)
 pub(super) fn pick_hand_destroy(state: &GameState, seat: usize) -> Option<GameAction> {
     use crate::effect::{Effect, Selector};
     use crate::game::types::{Target, TurnStep};
-    let own_turn = state.active_player_idx == seat;
+    let own_turn = state.on_active_team(seat);
     if own_turn && !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) {
         return None;
     }
@@ -164,7 +204,7 @@ pub(super) fn pick_hand_destroy(state: &GameState, seat: usize) -> Option<GameAc
             let victim = state
                 .battlefield
                 .iter()
-                .filter(|p| p.controller != seat && state.computed_is_creature(p))
+                .filter(|p| !state.same_team(p.controller, seat) && state.computed_is_creature(p))
                 .filter(|p| state.evaluate_requirement_static(filter, &Target::Permanent(p.id), seat, Some(c.id)))
                 .filter_map(|p| {
                     let cp = state.computed_permanent(p.id)?;
@@ -209,7 +249,7 @@ fn pick_combat_hand_damage(state: &GameState, seat: usize) -> Option<GameAction>
             let victim = state
                 .battlefield
                 .iter()
-                .filter(|p| p.controller != seat && state.computed_is_creature(p))
+                .filter(|p| !state.same_team(p.controller, seat) && state.computed_is_creature(p))
                 .filter(|p| state.evaluate_requirement_static(filter, &Target::Permanent(p.id), seat, Some(c.id)))
                 .filter_map(|p| {
                     let cp = state.computed_permanent(p.id)?;
@@ -238,6 +278,32 @@ mod tests {
     use super::*;
     use crate::game::types::{Target, TurnStep};
     use crate::mana::Color;
+
+    /// CR 702.53 — Muddle the Mixture is transmuted for a Signet with six lands out,
+    /// and kept when the library holds nothing at its mana value.
+    #[test]
+    fn cr_702_53_a_pod_bot_transmutes_an_idle_counterspell() {
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        let cmd = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmd);
+        for _ in 0..6 {
+            g.add_card_to_battlefield(0, crate::catalog::island());
+        }
+        let muddle = g.add_card_to_hand(0, crate::catalog::muddle_the_mixture());
+        g.add_card_to_library(0, crate::catalog::sol_ring());
+        assert_eq!(pick_transmute(&g, 0), None, "nothing to find");
+        let signet = g.add_card_to_library(0, crate::catalog::dimir_signet());
+        let act = pick_transmute(&g, 0).expect("a tutor");
+        g.perform_action(act).unwrap();
+        while !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert!(g.players[0].hand.iter().any(|c| c.id == signet));
+        assert!(g.players[0].graveyard.iter().any(|c| c.id == muddle));
+    }
 
     /// A spare Boseiju is channelled at an opponent's artifact in a pod, and
     /// kept while the bot is short of lands or in a game without commanders.

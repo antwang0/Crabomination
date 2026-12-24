@@ -87,7 +87,7 @@ fn aura(name: &'static str, c: ManaCost, enchant: R, bonus: EquipBonus) -> CardD
 
 /// The permanent this Aura is attached to.
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// Living weapon (CR 702.92) — mint a 0/0 black Phyrexian Germ and attach.
@@ -311,8 +311,8 @@ pub fn war_report() -> CardDefinition {
         Effect::GainLife {
             who: Selector::You,
             amount: Value::Sum(vec![
-                Value::CountOf(Box::new(Selector::EachPermanent(R::Creature))),
-                Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact))),
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature))),
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact))),
             ]),
         },
     )
@@ -422,7 +422,7 @@ pub fn shrine_of_loyal_legions() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                 definition: std::sync::Arc::new(phyrexian_myr()),
             },
             ..Default::default()
@@ -455,7 +455,7 @@ pub fn corrupted_resolve() -> CardDefinition {
         cost(&[generic(1), u()]),
         Effect::If {
             cond: Predicate::ValueAtLeast(
-                Value::PoisonCountersOf(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                Value::PoisonCountersOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 Value::ONE,
             ),
             then: Box::new(Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) }),
@@ -474,7 +474,7 @@ pub fn psychic_barrier() -> CardDefinition {
                 what: target_filtered(R::IsSpellOnStack.and(R::Creature)),
             },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
             },
         ]),
@@ -632,9 +632,9 @@ pub fn numbing_dose() -> CardDefinition {
                 EventKind::StepBegins(crate::game::types::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::ActivePlayerControls(Box::new(host()))),
+            .with_filter(Predicate::ActivePlayerControls(std::sync::Arc::new(host()))),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(host()))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                 amount: Value::ONE,
             },
         }],
@@ -672,7 +672,7 @@ pub fn shrine_of_piercing_vision() -> CardDefinition {
             sac_cost: true,
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
     ..Default::default()
 })),
             ..Default::default()
@@ -774,7 +774,7 @@ pub fn reaper_of_sheoldred() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
             // "that source's controller" — TriggerSource is the Reaper here.
             effect: Effect::AddPoison {
-                who: Selector::Player(PlayerRef::LastDamagerControllerOf(Box::new(Selector::This))),
+                who: Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
                 amount: Value::ONE,
             },
         }],
@@ -823,7 +823,7 @@ pub fn mortis_dogs() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::LoseLife {
                     who: Selector::Player(PlayerRef::Target(0)),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],
@@ -905,7 +905,7 @@ pub fn shrine_of_limitless_power() -> CardDefinition {
             effect: Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 },
                 random: false,
@@ -991,7 +991,7 @@ pub fn victorious_destruction() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Artifact.or(R::Land)) },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
             },
         ]),
@@ -1228,7 +1228,7 @@ pub fn shrine_of_burning_rage() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             effect: Effect::DealDamage {
                 to: target_any(),
-                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
             },
             ..Default::default()
         },
@@ -1267,7 +1267,7 @@ pub fn glissas_scorn() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Artifact) },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
             },
         ]),
@@ -1463,7 +1463,7 @@ pub fn shrine_of_boundless_growth() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::Colorless(Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Charge,
                 }),
             },
@@ -1697,11 +1697,14 @@ pub fn entomber_exarch() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                 to: ZoneDest::Hand(PlayerRef::You),
             },
-            Effect::DiscardChosen {
-                from: Selector::Player(PlayerRef::Target(0)),
-                count: Value::ONE,
-                filter: R::Noncreature,
-            },
+            Effect::Seq(vec![
+                crate::effect::shortcut::declare_target_opponent(),
+                Effect::DiscardChosen {
+                    from: Selector::Player(PlayerRef::Target(0)),
+                    count: Value::ONE,
+                    filter: R::Noncreature,
+                },
+            ]),
         ]))],
         ..creature(
             "Entomber Exarch",
@@ -1746,8 +1749,8 @@ pub fn ichor_explosion() -> CardDefinition {
             cost(&[generic(5), b(), b()]),
             Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature),
-                power: Value::Negate(Box::new(Value::SacrificedPower)),
-                toughness: Value::Negate(Box::new(Value::SacrificedPower)),
+                power: Value::Negate(std::sync::Arc::new(Value::SacrificedPower)),
+                toughness: Value::Negate(std::sync::Arc::new(Value::SacrificedPower)),
                 duration: Duration::EndOfTurn,
             },
         )
@@ -2367,7 +2370,7 @@ pub fn rage_extractor() -> CardDefinition {
             ),
             effect: Effect::DealDamage {
                 to: target_any(),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..artifact("Rage Extractor", cost(&[generic(4), phyrexian(Color::Red)]))
@@ -2386,7 +2389,7 @@ pub fn invader_parasite() -> CardDefinition {
                         filter: R::Land.and(R::SameNameAsExiledWithSource),
                     }),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
                     amount: Value::Const(2),

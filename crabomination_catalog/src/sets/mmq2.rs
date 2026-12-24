@@ -253,7 +253,7 @@ pub fn rouse() -> CardDefinition {
             life_cost: 2,
             condition: Some(Predicate::ValueAtLeast(
                 Value::CountMatching {
-                    sel: Box::new(Selector::EachPermanent(
+                    sel: std::sync::Arc::new(Selector::EachPermanent(
                         R::HasLandType(LandType::Swamp).and(R::ControlledByYou),
                     )),
                     filter: R::Any,
@@ -301,7 +301,7 @@ pub fn warmonger() -> CardDefinition {
         activated_abilities: vec![monger_ability(Effect::Seq(vec![
             Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::Const(1),
             },
@@ -346,9 +346,13 @@ pub fn squallmonger() -> CardDefinition {
 /// Wishmonger — {3}{W} 3/3. Anyone can buy a colour of protection.
 pub fn wishmonger() -> CardDefinition {
     CardDefinition {
-        activated_abilities: vec![monger_ability(Effect::GrantProtectionFromChosenColor {
-            what: target_filtered(R::Creature),
-            duration: Duration::EndOfTurn,
+        activated_abilities: vec![monger_ability(Effect::AsPlayer {
+            // "The color of its controller's choice".
+            who: crate::effect::PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::GrantProtectionFromChosenColor {
+                what: target_filtered(R::Creature),
+                duration: Duration::EndOfTurn,
+            }),
         })],
         ..creature(
             "Wishmonger",
@@ -780,7 +784,7 @@ pub fn tower_of_the_magistrate() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::GrantKeyword {
                     what: target_filtered(R::Creature),
-                    keyword: Keyword::ProtectionFromMatching(Box::new(R::Artifact)),
+                    keyword: Keyword::ProtectionFromMatching(std::sync::Arc::new(R::Artifact)),
                     duration: Duration::EndOfTurn,
                 },
                 ..Default::default()
@@ -1046,7 +1050,7 @@ pub fn honor_the_fallen() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::CardsInZone {
+                    sel: std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::EachPlayer,
                         zone: crate::card::Zone::Graveyard,
                         filter: R::Creature,

@@ -490,7 +490,7 @@ _ADDL_VARIANT = {
     "SacrificePermanent": "sac", "SacrificeAnyNumber": "sac", "SacrificeAll": "sac",
     "SacrificeOrPay": "sac", "SacrificeOrPayLife": "sac",
     "Discard": "discard", "DiscardRandom": "discard", "DiscardXFromCost": "discard",
-    "DiscardXRandomFromCost": "discard",
+    "DiscardXRandomFromCost": "discard", "DiscardHand": "discard",
     "ExileFromGraveyardXFromCost": "exile", "ExileFromGraveyard": "exile",
     "ExileFromGraveyardOrPay": "exile", "ProcessExile": "exile", "ExilePermanent": "exile",
     "RevealFromHandOrPay": "reveal", "RevealFromHand": "reveal", "ChooseOrRevealCreature": "reveal",
@@ -1778,7 +1778,7 @@ def face_for(card, name):
     return None
 
 # Scryfall spells a few creature types with punctuation the enum drops.
-TYPE_ALIAS = {"Assembly-Worker": "AssemblyWorker", "Time Lord": "TimeLord"}
+TYPE_ALIAS = {"Assembly-Worker": "AssemblyWorker", "Time Lord": "TimeLord", "Jem'Hadar": "JemHadar", "Na'kuhl": "Nakuhl"}
 
 def creature_subtypes_ref(card, face=None):
     faces = [face] if face else (card.get("card_faces") or [])

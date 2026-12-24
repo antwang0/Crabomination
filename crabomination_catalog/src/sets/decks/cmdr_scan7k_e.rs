@@ -57,9 +57,9 @@ pub fn the_kingpin_of_crime() -> CardDefinition {
                         description: "creatures you control with toughness greater than their power assign combat damage equal to their toughness",
                         effect: crate::effect::StaticEffect::GrantKeyword {
                             applies_to: Selector::EachPermanent(
-                                R::Creature.and(R::ToughnessGreaterThanPower).and(R::ControlledByYou),
+                                R::Creature.and(R::ControlledByYou),
                             ),
-                            keyword: Keyword::AssignsCombatDamageByToughness,
+                            keyword: Keyword::AssignsCombatDamageByGreaterToughness,
                         },
                     }],
                 }),
@@ -122,14 +122,14 @@ pub fn liliana_the_repentant() -> CardDefinition {
 /// Dark Matter Manipulator — {B} 1/2 Human Warlock. ETB mill three. +2/+0
 /// for every seven cards in your graveyard. (Liliana the Repentant.)
 pub fn dark_matter_manipulator() -> CardDefinition {
-    let sevens = Value::DivDown(Box::new(Value::GraveyardSizeOf(PlayerRef::You)), 7);
+    let sevens = Value::DivDown(std::sync::Arc::new(Value::GraveyardSizeOf(PlayerRef::You)), 7);
     CardDefinition {
         triggered_abilities: vec![etb(mill(3))],
         static_abilities: vec![StaticAbility {
             description: "This creature gets +2/+0 for every seven cards in your graveyard.",
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::This,
-                power: Value::Times(Box::new(sevens), Box::new(Value::Const(2))),
+                power: Value::Times(std::sync::Arc::new(sevens), std::sync::Arc::new(Value::Const(2))),
                 toughness: Value::Const(0),
             },
         }],
@@ -255,7 +255,7 @@ pub fn leech_gauntlet() -> CardDefinition {
 /// ETB: destroy target creature or planeswalker an opponent controls. A
 /// creature it enchants gets +1/+1. (Naomi, Pillar of Order.)
 pub fn twisted_embrace() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Twisted Embrace",
         cost: cost(&[generic(2), b(), b()]),

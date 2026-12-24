@@ -238,7 +238,7 @@ pub fn dazzling_reflection() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(target_filtered(R::Creature))),
+                amount: Value::PowerOf(std::sync::Arc::new(target_filtered(R::Creature))),
             },
             Effect::PreventAllDamageFromTargetThisTurn {
                 what: Selector::Target(0),
@@ -359,7 +359,7 @@ pub fn deceiver_of_form() -> CardDefinition {
                     then: Box::new(Effect::MayDo {
                         description: "Have your other creatures become copies of it?".into(),
                         body: Box::new(Effect::BecomeCopyOfFor {
-                            what: Selector::OtherCreaturesControlledByControllerOf(Box::new(
+                            what: Selector::OtherCreaturesControlledByControllerOf(std::sync::Arc::new(
                                 Selector::This,
                             )),
                             source: top(),
@@ -411,9 +411,9 @@ pub fn kozilek_the_great_distortion() -> CardDefinition {
             },
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::Const(7)),
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::Const(7)),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ))),
             },
         }],

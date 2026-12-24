@@ -8,7 +8,8 @@ Working files at the root: `TODO.md` (handoff), `ENGINE_BACKLOG.md`,
 `FEATURE_ROADMAP.md`, `INCOMPLETE_CARDS.md` (generated), `PERF.md`,
 `ML_NOTES.md`. Reference and slower-moving trackers are in `docs/`:
 `CARD_BACKLOG.md` (incl. Strixhaven status), `DECK_FEATURES.md` (incl. the
-cube), `CLIENT_BACKLOG.md`, `SHIPPED.md`, `ML_PIPELINE.md`, and the generated
+cube), `AI_IMPROVEMENTS.md` (the ranked bot / AI list), `CLIENT_BACKLOG.md`,
+`SHIPPED.md`, `ML_PIPELINE.md`, and the generated
 `COMMANDER_BACKLOG.md` / `CR_COVERAGE.md`. Don't recreate a moved file at the
 root.
 
@@ -45,7 +46,13 @@ root.
 - **`scripts/pgo_build.sh` must stay opt-in.** PGO is 24-28 % faster under the
   same profile name, so it is easy to file as a baseline by mistake. Compare PGO
   only to PGO, and collect the profile under the profile that consumes it (a
-  mismatch is silently partially applied).
+  mismatch is silently partially applied). Same rule for
+  `scripts/layout_build.sh` (lld call-graph link order, PERF `(-382)`: -4..-6 %
+  cycles, outcomes identical; writes `<bin>-layout`), good for gates and actors.
+  Gate binaries: PGO trained on a search pilot + the order is 2.08x games/s on
+  `--bench`, ~1.5x on a real gate, with identical tables (PERF `(-383)`,
+  `scripts/pgo_gate_build.sh DIR`). ⚠
+  Never build either with `-p`: it rescopes features and drops the profile.
 - ⚠ **`cargo check` and the suite run with `debug-assertions` on.**
   `debug_assert!` bodies are dead but still type-checked in release, so code
   can break every optimized profile while check and tests stay green. **Before
@@ -85,6 +92,11 @@ root.
   path; mtime is the tiebreak), so it silently hands back the tip's binary. In
   the worktree run `find crabomination/src crabomination_base/src -name '*.rs'
   -exec touch {} +` first, and `md5sum` both binaries before a callgrind.
+- **A serialized `GameState` must play on the same** (remote bots, debug
+  exports, record checkpoints read one): a new `CardInstance` field goes in
+  `crabomination_base/src/card_rest.rs`, an id-keyed `HashMap` in a CoW group
+  takes `#[serde(with = "serde_pairs")]`, and `#[serde(skip)]` is for caches
+  only. `scripts/reload_sweep.sh BIN SEED` checks it.
 - **`pkill -f <pattern>` kills your own shell** if the pattern is in its
   command line. Kill by pid.
 

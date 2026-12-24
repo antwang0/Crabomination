@@ -8,6 +8,9 @@ from the graveyard but isn't). Distinct from *blank* cards (gated by
 
 ## Reading key — most of the tables here are history, not a worklist
 
+⚠ A "cube-frozen exact fix" row below is corrected in Commander games since 2026-12-23 when `decks/commander_texts.rs` names the card; the duel
+definition waits for the net retrain.
+
 An audit pass lands as a narrative plus a `| Card | Was | Printed |` table of
 what it **fixed**, so a card named in one of those rows is fixed, not open:
 the "Was" column is the old code. Only these are open work — 🟡 rows, a
@@ -462,6 +465,12 @@ marker only at a word start), and **104 are real**: the audit's output is the
 list, each doc names its gap. One was a body bug and is fixed (Expressive
 Iteration bottomed an unseen card). Whole catalog: 841 → 795 rows.
 
+## Commander additions of session `01WRuXc5bu` (2026-12-22) — the approximations named
+
+| Card | Gap |
+| --- | --- |
+| 🟡 The Holodeck | The "from outside the game" half offers no sideboard card in formats that have one. Exact in Commander, which has none (CR 903.5f, 903.11). |
+
 ## Commander additions of session `01Jywzky` (2026-10-21) — the approximations named
 
 Open 🟡 rows (each card plays; the clause named is approximated):
@@ -587,7 +596,7 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 OPEN (filed): ~~Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles)~~ (fixed sixty-seventh: `on_cast`; the grant to the spell rides `pending_spell_trigger_grants` onto the permanent, CR 400.7a); ~~Traveler's Cloak
 (`GrantChosenTypeLandwalk` is permanent, not while attached)~~ (fixed sixty-third: a `duration`; Giant Slug's is end of turn); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
-Whippoorwill (per-creature unpreventable damage; ~~dies-then-exile is a replacement~~ fixed seventieth: `WhenTargetDiesThisTurn`); ~~Vannifar (`Cloak { from_hand }` takes
+~~Whippoorwill~~ (two-hundred-fourteenth: `Effect::DamageToStands`; ~~dies-then-exile is a replacement~~ fixed seventieth: `WhenTargetDiesThisTurn`); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
 "can't block" missing); ~~Wurmquake (0/0 token pumped, copies die)~~ (fixed sixty-third: mint-time `dynamic_pt`); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
 Zero, Incorporeal Sensate (forced exile); ~~Voda Sea Scavenger /
@@ -668,7 +677,7 @@ Nathan Drake (own exiled card castable only when no opponent's is); Nick Fury (D
 Dreamweaver ("started the turn untapped")~~ (fixed, fifty-first: `R::StartedTurnUntapped`); ~~Quicksmith Rebel (grant tracks the
 artifact's controller, not "as long as you control this creature")~~ (fixed sixty-sixth: gated on the Rebel, + Quicksmith Spy); Pulsemage/Forcemage/Nullmage Advocate (three
 targets from one opponent's graveyard); ~~Phyrexian Purge (3 life per target is a cast-time cost)~~ (fixed sixty-sixth: `AdditionalCastCost::PayLifePerTarget`); ~~Pattern Matcher
-(`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Rebound (player-only redirect); Old-Growth Troll (auto
+(`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Old-Growth Troll (auto
 Forest pick, returns under owner); Preacher (opponent's choice); ~~Porphyry Nodes (tie choice)~~ (fixed seventy-first: `R::HasLeastPowerAmong` + `choose_one_then`; the sacrifice is a state trigger); ~~Provoke the Trolls (+5/+0
 even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); ~~Rohirrim Chargers (attaches to any host, no-host to hand)~~ (fixed ninety-sixth: `onto` + the exert subject); ~~Rites of Initiation
 (discard at random)~~ (fixed seventieth: `PlayerChoosesNumber` + random `Discard`). Frozen: Parallax Tide (returns tapped; oracle says untapped).
@@ -730,7 +739,7 @@ block) and beside each card. Fixed:
 | Forbidden Ritual | sacrifice or lose 2 | sacrifice, discard, or lose 2 (`Punisher`) |
 | Graceful Restoration | mode 2 reached any creature | creature cards from your graveyard |
 | Gelid Shackles | {T} abilities only | every activated ability |
-| Genju of the Realm | enchant Plains, a white Spirit | enchant land, uncoloured (legendary not modelled) |
+| Genju of the Realm | enchant Plains, a white Spirit | enchant land, uncoloured, legendary (2026-12-23) |
 | Extract | the target picked | you search |
 | Elspeth, Undaunted Hero −2 | library only | library and/or graveyard |
 | Haktos the Unscarred | protection by ETB trigger | as it enters |
@@ -866,7 +875,7 @@ OPEN (filed, not built): Pavel Chekov (~~empty-library replacement refused~~ fix
 Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~~Oildeep Gearhulk~~ (fixed sixtieth: a may pick, the draw gated on it), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
 target", ~~Pack Attack (planeswalker attacks count its controller)~~ (fixed sixty-fourth: players only, also Melee / Custodi Soulcaller / Iron Mastiff …), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Serra's Hymn (divided target caps 4 / 4; ~~Scapegoat 6~~ 20, sixty-sixth), Start // Finish
-(sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
+(sacrifice at resolution, not a cost), ~~Stolen Uniform (unattach timing)~~ (two-hundred-twelfth: `unattach_as_control_is_lost`), Spectral Shift (spells), Signal the Clans (fixed 2026-12-22; was auto
 pick), ~~Rocket Launcher (needs a "controlled since your most recent turn" predicate)~~ (fixed seventieth: `R::ControlledSinceYourTurnBegan`), Priest of the Blessed Graf
 (`PlayersWithGreaterTally` counts players — same as opponents without teams). Cube-frozen: Peer Through Depths
 (`optional`), Rabid Bite (`DealDamageFrom`), Nessian Wilds Ravager (monstrosity instead of tribute), Remand (bounces an
@@ -1100,8 +1109,8 @@ Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` 
 | Birth of the Imperium (`PlayersWithFewerTally`) | teammates counted | opponents |
 
 OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), ~~Rinoa Angel Wing~~ (fixed
-fifty-sixth: a pick among the batch), Reverse the Sands (swap with one opponent, not a
-redistribution), ~~Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
+fifty-sixth: a pick among the batch), ~~Reverse the Sands (swap with one opponent, not a
+redistribution)~~ (fixed hundred-seventy-fifth: `Effect::RedistributeLifeTotals`, engine-picked), ~~Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
 type change)~~ (fixed eighty-fourth: `BecomeBasicLand` for `WhileHasCounter(Flood)`), Treachery (your lands only, engine-picked), ~~Varina~~ (already fixed: `TriggerEventAmount` fixed at trigger time), ~~Aerie
 Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI)~~ (fixed eighty-fourth: `DealDamageEqualToPower` reads `leaves_bf_lki` first, CR 400.7), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), ~~Apostle's
 Blessing~~ (fixed sixtieth: `PlayerChoosesOne` color / artifacts). ~~Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector)~~ (fixed sixty-seventh: targets the activated ability object, `CounterAbilityAndLockSource`). Cube-frozen exact fixes:
@@ -1961,6 +1970,8 @@ off by name rather than fixes, both filed here:
 
 ## Cultural Exchange's two player slots (2026-09-20)
 
+✅ Closed 2026-12-23: `Effect::ExchangeCreaturesBetween` (two target players, any number for as many, all or nothing).
+
 "Choose any number of creatures **target player** controls. Choose the same
 number of creatures **another target player** controls. Those players exchange
 control of those creatures." Modelled as `ExchangeControlChoosing` between
@@ -2109,10 +2120,9 @@ Wolf, Leonin of the Lost Pride and Break Ties were the same shape.
   own", and a body that says the first is not a body that says the second —
   the audit asks for every zone a clause names, not the first.
 - Hand and library were measured and are empty.
-- Two exemptions, both conditioned on the engine arm and re-checked every run:
-  `Effect::CommandTheDreadhorde` and `Effect::WeldArtifacts` build their own
-  candidate lists out of `players[*].graveyard`, so no filter can aim them at
-  the battlefield.
+- An effect whose arm builds its own candidate list out of
+  `players[*].graveyard` may be exempted in `RESOLVER_ZONE`, conditioned on the
+  arm and re-checked every run. None is today.
 
 ⚠ **Two rows were handed to `audit_incomplete`** (Rydia's Summon shipped 2026-10-11; Elrond's mana-ability gap filed the same day and fixed late that day): the clause is not
 modelled at all, so there is no filter to correct.
@@ -2189,14 +2199,14 @@ is real and the fix belongs with the bot's fight evaluation, not the filter.
 
 `cr_903_4_computed_color_identity_matches_scryfall` (core_rules /
 `catalog_registration.rs`) compares every implemented card's computed identity
-against Scryfall's `color_identity`: **18,058 cards resolved, 3 divergences**,
-each a card gap rather than an identity-walk gap. The list in that test is the
+against Scryfall's `color_identity`: **2 divergences**, neither an
+identity-walk gap. The list in that test is the
 ratchet; this is the engineering view of it.
 
 | Card | Gap | What it needs |
 |---|---|---|
 | Balduvian Fallen | the "+1/+0 for each {R} spent to pay cumulative upkeep" payoff is dropped | a per-color read of what paid a cumulative upkeep; no primitive |
-| Bounty Hunter | not a card gap — the Scryfall cache resolves the name to a different card (a Vanguard avatar) than the catalog's creature | nothing; the row documents the collision (Maraxus of Keld's computes since the creature landed in `cmdr_015x_a`) |
+| Chittering Host | not a card gap — a colorless meld result; Scryfall gives it its halves' {B}, and it is never a deck's card | nothing |
 
 ## The INVENTED-ability columns (2026-09-19) — residuals only
 
@@ -3392,16 +3402,15 @@ library-exile event.
 | Weftwalking | "the first spell each player casts during each of their turns may be cast without paying its mana cost" is absent | no once-per-turn-per-player free-cast static |
 | Choreographed Sparks, Render Speechless, Cost of Brilliance, Homesickness, Vibrant Outburst, Burrog Barrage, Chelonian Tackle, Dissection Practice, Impractical Joke | copy any-controller spell / "up to" slots still mandatory | SOS pool — frozen; this also blocks the CR 601.2c later-slot gate (TODO) |
 | Spoils of the Vault | the misses go to the graveyard, not exile, and the reveal stops after 10 cards | AutoDecider names no card, so the printed uncapped reveal would exile its whole library and kill it — the cap waits on a naming policy |
-| Devious Cover-Up | the up-to-four graveyard cards are chosen as it resolves, not targeted | `ShuffleGraveyardCardsIntoLibrary` is a resolution-time pick (Cathartic Parting's shape) |
 | Rhuk, Hexgold Nabber | only the attack half: an equipped creature of yours DYING doesn't move its Equipment to Rhuk | the Equipment falls off before the trigger resolves; `AttachedToMe` of the dead creature needs last-known attachments |
 | Imprison | neither the {T}-ability tax nor the attacks-or-blocks tax is implemented | two pay-or-destroy triggers on the enchanted creature's actions |
 | Jace, Vryn's Prodigy | the −9 emblem mills EACH opponent five, not one target opponent | an emblem trigger with a player target is untested ground; the ultimate is rarely reached |
 | ~~Rayne, Academy Chancellor~~ ✅ | fixed 2026-10-25: `EventScope::YouOrYourPermanentTargetedByOpponent` hears `GameEvent::PlayerBecameTarget` (once per target, the 2004-10-04 ruling), and the enchanted second draw is read on resolution; the same scope fixed Leovold, which drew only when Leovold itself was targeted — `leovold_draws_when_you_or_your_permanents_are_targeted_by_an_opponent`, `rayne_draws_off_its_controller_and_twice_when_enchanted` | — |
 | ~~Witchbane Orb~~ ✅ | fixed 2026-10-25: the ETB destroys `Curse` + `R::AttachedToYou` (CR 303.4) — `witchbane_orb_destroys_only_the_curses_attached_to_you` | — |
-| Psychic Purge | "when a spell or ability an opponent controls causes you to discard this, that player loses 5 life" is absent | `GameEvent::OpponentCausedYouToDiscard` doesn't carry the causing seat, and no `PlayerRef` names it |
+| ~~Psychic Purge~~ ✅ | fixed 2026-12-23: `GameEvent::OpponentCausedYouToDiscard` carries `by`, the seat `TriggerEventPlayer` names — `psychic_purge_punishes_the_one_who_did_it` | — |
 | The Raven's Warning | III "you may put a card you own from outside the game on top of your library" does nothing | no wish-to-library-top effect (`WishToLibrary` shuffles in); a Commander game has no sideboard, so the gap only shows in sideboarded play |
 | ~~Dawnhand Dissident~~ ✅ | fixed 2026-11-28: a prompting caster names the creature each of the three counters comes off (`ResumeContext::ActionCounterPick`) — `dawnhand_dissident_asks_a_prompting_seat_which_counters_to_remove` | — |
-| 🟡 Zur's Weirding | each other player decides whether to pay | the pay-2-life question is asked inside the draw replacement, which has no stack item to suspend on, so a prompting seat gets the headless answer |
+| ~~Sacred Boon~~ ✅ | fixed 2026-12-17: the payout is bound to the creature's entry stamp (`TargetIsCapturedObject`), and a soak merges only into a payout with the same stamp — `cr_400_7_sacred_boon_payout_skips_a_blinked_creature` | — |
 
 ### EDHREC average-deck seats (`decks::cmdr_edhrec3`, 2026-10-11 Commander run) — open residuals
 
@@ -3418,12 +3427,9 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Myojin of Cryptic Dreams~~ ✅ | fixed 2026-10-24: enters with the counter (`SelfEntersWithKeywordCounter{if_cast_from_hand}`, also Grim Betrayal), no trigger window — `myojins_count_only_a_cast_from_hand` | — |
 | ~~Goldberry, River-Daughter~~ ✅ | fixed 2026-10-28: the {U} ability asks a count per kind (`MoveAnyNumberOfCounters`) and draws only if her total fell | — |
 | ~~Court of Locthwain~~ ✅ | fixed 2026-10-24: the monarch's free cast is `MayCastExiledWithSource` during the resolution, so no exiled card's lasting permission is replaced | — |
-| 🟡 Night Shift of the Living Dead | a UI seat isn't asked: it takes the headless shift (+1 when that reaches a later results arm or a die-trigger threshold) | the shift is offered inside `RollDie`'s resolver after the dice land; it can't park there and resume with the same faces |
 | ~~Animation Module~~ ✅ | fixed 2026-10-24: `AddCounterOfPresentKind` takes a player target (an opponent's poison, your experience / energy) | — |
 | ~~Cover of Winter~~ ✅ | fixed 2026-12-13 (`01WRuXc3xH`): X is a per-creature budget per combat damage step (`ResolutionScratch.combat_counter_shield_used`), spent greedily across that creature's recipients (2006-07-15 ruling) — `cover_of_winter_prevents_x_in_total_from_a_trampler` | — |
-| 🟡 Nael, Avizoa Aeronaut; Voda Sea Scavenger | "put up to one of them on top" / "you may put one … on top" always keeps one card on top (the seat picks which) | `LookTopKeepOneRestToGraveyard { rest_bottom_random }` has no keep-none answer |
 | 🟡 Chandra, Heart of Fire | −9's "any number" exiles every red instant and sorcery, and the library half is a move, not a search (no search triggers or taxes) | `Move` over `Selector::Both(graveyard, library)` |
-| 🟡 Chandra, the Firebrand | −6's "each of up to six targets" past the first is the loyalty auto-fill (the Jeska row) | `ActivateLoyaltyAbility` carries one target |
 | ~~Drought~~ ✅ | fixed 2026-10-25 (`01Y6ZRFx`): mana abilities pay too — the auto-tapper fires a costed mana source through `activate_ability_into`, which joins the Swamp sacrifice | — |
 | 🟡 Lightning Storm | deals 3: its "discard a land card: two charge counters, you may retarget" ability — any player, only while it is on the stack — is missing, so no counter lands | no ability activates from the stack (legal actions walk permanents and cards in zones, not stack items) |
 | ~~Teferi, Temporal Pilgrim~~ ✅ | fixed 2026-10-24: the −12 runs `EachPlayerDoes { Target(0) }` over a `MoveChosen` to hand before the shuffle — the opponent's pick, not a target | — |
@@ -3439,12 +3445,10 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Verdant Mastery, Fervent Mastery | their picks are still separate searches (two taxes under Leonin Arbiter) | left out of `OneSearch` (`01M3bbRx`): STX cards in the two-player pool |
 | ~~Lochmere Serpent~~ ✅ | fixed 2026-10-25: exactly five targets, all in one opponent's graveyard (`SameGraveyardAsTargetSlot(0)`, the 2019-10-04 ruling) — `lochmere_serpent_needs_five_targets_in_a_single_opponents_graveyard` | — |
 | 🟡 Lagrella, the Magpie | the two +1/+1 counters go on as the card returns, not by a separate trigger | fixed 2026-10-30 otherwise: any creature (yours too) may be exiled, and one returning under your control gets the counters (`ExileReturnZone::BattlefieldCountersIfYours`) |
-| 🟡 Battletide Alchemist | the "you may prevent" is always taken for its controller's side and never for an opponent | `ReduceDamageToYourTeamByCount` has no per-event prompt |
 | ~~King T'Challa // Black Panther, Hope Enduring~~ ✅ | fixed 2026-10-24: a modal DFC whose front also transforms (CR 712.11b) — the back face carries its {4}{W}{U} and is cast from hand | — |
 | ~~Bane, Lord of Darkness~~ ✅ | fixed 2026-10-27: `AnyPlayerMayAccept` asks the target opponent; declined, `MoveChosen` with `ToughnessAtMostXFromCost` (X = the dead creature's LKI toughness; `MoveChosen` now resolves X in its filter) | — |
 | ~~Queen Kayla bin-Kroog~~ ✅ | fixed 2026-10-30: `Effect::ChoosePerManaValue` asks every mana value first, then one `Move` returns the picks together (Gruesome Menagerie shares it) | — |
 | ~~The Fifteenth Doctor~~ ✅ | fixed 2026-10-24: gated on `CastSpellThisTurnWithout { types: [Artifact] }`; the improvise grant also never applied through its gate before this (`spell_granted_improvise` now peels) | — |
-| 🟡 The Muckslinger Gang | "creature spells you control and creature cards you own in any zone other than the battlefield or the stack get +3/+3" is not modelled — only the battlefield half (other creatures not attacking or blocking get +3/+3) | an off-battlefield P/T static read by every hand/graveyard/stack power check; no free board-presence lane to gate it |
 | 🟡 Fortune's Favor | the opponent's split has no face-down pile — you see both | rides `FactOrFiction` |
 | ~~The Enigma Jewel~~ ✅ | fixed 2026-10-28: "four or more" (`ActivatedAbility.craft_or_more`) exiles every matching graveyard card past four (Ore-Rich Stalactite shares it) | — |
 | ~~Kyodai, Soul of Kamigawa~~ ✅ | fixed 2026-10-28: `Duration::WhileYouControlSource` (CR 611.2b) | — |
@@ -3455,20 +3459,14 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Yasharn, Implacable Earth~~ ✅ | fixed 2026-10-24: emerge, offering, casualty and bargain sacrifices ask `sacrificeable_for_cost` like the additional-cost and alternative-cost paths | — |
 | ~~Rootweaver Druid~~ ✅ | fixed 2026-11-28: the searcher names the land that enters under the Druid controller's control (it enters there — their landfall), then up to two more for themselves — `rootweaver_druid_gives_its_land_as_it_enters` | — |
 | 🟡 Baba Lysaga, Night Witch | a headless seat never sacrifices Baba herself (a choosing seat is offered her since 2026-11-29) and sacrifices a full three-type batch or nothing | `distinct_type_sac_batch` is the auto-line |
-| 🟡 Sheltering Ancient | every counter of an upkeep goes on the opponents' smallest creature (the engine's pick) | `CumulativeUpkeepCost::PutCounterOnOpponentCreature` auto-pays |
-| 🟡 Tolarian Contempt | the owner's top-or-bottom choice is the engine's | `LibraryPosition::OwnerChoice` auto-picks |
 | ~~Irencrag Feat~~ ✅ | stale row (checked 2026-10-24): `Effect::CapSpellsThisTurn` sets `spell_cap_this_turn` as the spell resolves; `irencrag_feat_allows_one_more_spell` | — |
 | ~~Ochre Jelly~~ ✅ | fixed 2026-10-24: the count is a `WithX` snapshot at death, and `DelayUntilWithCapture` now carries it to the end-step copy | — |
 | ~~Hooded Blightfang~~ ✅ | fixed 2026-10-24: `DealsDamage` (combat or not) gated on a planeswalker in slot 0; the noncombat funnel now fires it for planeswalker / battle hits | — |
-| 🟡 Soulfire Grand Master | the buyback rider rides a delayed trigger (a Stifle on it leaves the spell to the graveyard); cast-from-hand only since 2026-11-28 | `Effect::OnYourNextSpellMatchingThisTurn { WasCastFromHand }` + `SpellReturnsToHandOnResolve` |
 | ~~Altar of the Wretched // Wretched Bonemass~~ ✅ | fixed 2026-10-24: twelve `SelfHasKeywordWhilePredicate` statics read the exiled crafting cards (protection, parametrized, is not copied) | — |
-| 🟡 The Creation of Avacyn | the tutored card is exiled face up (the face-down hiding isn't modelled) | `ZoneDest::ExileWithSourceStamp` |
 | 🟡 Magar of the Magic Strings | a snapshot reload rebuilds the face-down puppet as a plain 2/2 (as it does Missy's Cybermen) | the serde wire stores only `face_down_permanent` |
-| 🟡 Tranquil Frillback | each {G} payment buys one mode under its own reflexive trigger, not one trigger choosing up to that many | three `MayPay` → `ReflexiveTrigger` |
 | ~~Experimental Overload~~ ✅ | stale 2026-10-28: the return is already a `MayDo` + `MoveChosen` pick | — |
 | ~~Demonic Embrace~~ ✅ | fixed 2026-10-30: two `CastSelfFromGraveyardWithCost` statics (3 life, a discard) — additional costs on its graveyard cast (CR 601.2f), no longer an alternative cost | — |
 | ~~Quilled Greatwurm~~ ✅ | fixed 2026-10-24: `CastSelfFromGraveyardWithCost(RemoveCountersFromCreatures { count: 6 })` | — |
-| 🟡 Vaevictis Asmadi, the Dire | its per-player target is mandatory in print; `ForEachPlayerTarget` lets a seat leave one out | `ForEachPlayerTarget`'s "up to" |
 | ~~Gix's Command~~ ✅ | fixed 2026-10-28: the counters mode's "up to one creature" is any creature, chosen as it resolves (`ChooseSomeAmong`) | — |
 | ~~Ziatora's Envoy~~ ✅ | fixed 2026-10-27: `CastTopFreeIfElseDraw { land_or_hand }` plays a top land with a land play left and puts a miss into hand | — |
 | ~~Reed Richards, Smartest Man~~ ✅ | fixed 2026-11-28: the excepted draw is read off `Player.drew_in_own_draw_step`, so a skipped draw step excepts nothing — `reed_richards_counts_a_skipped_draw_step` | — |
@@ -3483,13 +3481,9 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Spider-Verse~~ ✅ | fixed 2026-10-24: `once_each_turn_on_take` — the use is spent on a copy taken (Riveteers Ascendancy had the same shape, fixed with it) | — |
 | ~~Casting of Bones~~ ✅ | fixed 2026-10-27: `Effect::DiscardOneOfDrawn` picks among this resolution's `CardDrawn` cards | — |
 | ~~Doctor Jane Foster~~ ✅ | fixed 2026-10-27: with life gained this turn the card moves graveyard → battlefield in one move (`If` picks the destination) | — |
-| 🟡 Sensation Gorger | the top card is checked before you choose to look; a non-sharing top card is never offered | `If` over `SharesCreatureTypeWithSource`, then `MayDo` |
 | ~~Lightmine Field~~ ✅ | fixed 2026-11-28: a "whenever you attack" `OverTriggerBatch` binds the declared attackers; the count is read as it resolves (2010-06-15 rulings) — `lightmine_field_hits_the_declared_attackers_for_those_still_attacking` | — |
-| 🟡 Volcano Hellion | "an amount of damage of your choice" is offered up to the target creature's toughness, not without limit | `PlayerChoosesNumber { max: ToughnessOf(Target(0)) }` |
 | ~~Zareth San, the Trickster~~ ✅ | fixed 2026-11-28: a prompting seat picks the returned Rogue (`AbilityCostChoice::BounceOther`) — `a_bounce_another_cost_asks_a_prompting_seat_which_permanent` | — |
 | ~~Baron Helmut Zemo~~ ✅ | fixed 2026-10-28: a manual seat names the boast's exiled set, and the controller picks which copies (up to three) to cast | — |
-| 🟡 Shah of Naar Isle | "up to three" is three yes/no draws | `EachPlayerDoes` + `MayDo` |
-| 🟡 Channel Harm | "you may have it deal that much damage" is always taken; "permanents you control" are the ones you control as it resolves | `PreventOpposingDamageThisTurnReflecting { reflect_to }` |
 | 🟡 Spellweaver Volute | the enchanted card is a link, not an attachment: CR 704.5m (its card left the graveyard) is checked when the sorcery trigger resolves, and "enchanted"/Aura-count effects don't see it | `Effect::SpellweaverVolute` |
 | ~~Mordor on the March~~ ✅ | fixed 2026-12-09: the creature card is chosen on resolution (`choose_one_then`), each storm copy picks again | — |
 | 🟡 Ib Halfheart, Goblin Tactician | the blocked Goblin deals its 4 just before it is sacrificed (the blockers leave the block map with it), and only while it is still yours | `DealDamageFrom` + `SacrificeSelected` |
@@ -3497,19 +3491,16 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Lens of Clarity | the look-at-top half is `MayLookAtOwnLibraryTop`; looking at face-down creatures you don't control isn't surfaced to the seat's view | — |
 | 🟡 Jasmine Boreal of the Seven | an attacker that gained a keyword loses the evasion since 2026-12-05 (`names_creatures_with_abilities` at block legality); a granted non-keyword ability (an Equipment's "has '{T}: …'") still doesn't disqualify it, and a printed-ability attacker that lost all abilities isn't granted it | `GrantKeyword { CantBeBlockedBy }` filtered printed `HasNoAbilities` |
 | ~~Cantankerous Keepers~~ ✅ | fixed 2026-10-28: `Mill` then `Move` of every Elf among `LastMoved` — no pick | — |
-| 🟡 Wonder Man, Hollywood Hero | two Wonder Men still allow only one extra activation (it's legendary) | `StaticEffect::PowerUpOnceMore` |
 | 🟡 Glamerdye / Sleight of Mind | the color-word swap targets a permanent only; "target spell" isn't offered | `ReplaceColorWord` |
 | ~~Obsidian Battle-Axe~~ ✅ | fixed 2026-12-05: any player's Warrior triggers it (Thornbite Staff, Cloak and Dagger, Veteran's Armaments too); the bot declines arming another seat's (`equip_offer_arms_another_seat`) | — |
 | ~~Planar Atlas~~ ✅ | fixed 2026-10-28: an optional look that keeps up to one LAND on top (`LookPick { pick_filter: Land, keep_on_top }`), the rest bottomed at random | — |
 | ~~Tetsuo, Imperial Champion~~ ✅ | fixed 2026-10-30: N is the greatest mana value among attached *Equipment* (`MatchingAmong` over `AttachedToMe`), so an Aura no longer counts | — |
-| 🟡 Nick Fury, Agent of S.H.I.E.L.D. | "if it's a double-faced card, you may transform it" is never offered: the card enters front face up | `LookTopPutMatchingOntoBattlefield { max: 1 }` |
-| 🟡 Falco Spara, Pactweaver | the counter a library-top cast removes is auto-picked (-1/-1 first, then the weakest creature), not chosen | `AdditionalCastCost::RemoveCountersFromCreatures` |
 | ~~Boiling Rock Rioter~~ ✅ | fixed seventieth: the seat picks the exiled Ally (`choose_one_then`) | — |
 | 🟡 Nathan Drake, Treasure Hunter | "spend mana as though any color" covers only the spell his attack casts (and that one only when you do not own it), not other unowned spells or abilities of permanents you control but do not own; the cast takes the first eligible exiled card, an unowned one first | `CastImmediateAnyManaType` / `CastWithoutPayingImmediate` |
-| 🟡 Soundwave, Sonic Spy | the instant or sorcery card is chosen as the trigger resolves (`MoveChosen` from the damaged player's graveyard), not targeted as it triggers | `MoveChosen` + `CastWithoutPayingImmediate { copy }` + `CastImmediatelyThisResolution` |
+| 🟡 Soundwave, Sonic Spy | the instant or sorcery card is chosen as the trigger resolves (`MoveChosen` from the damaged player's graveyard), not targeted as it triggers | `MoveChosen` + `CastWithoutPayingImmediate { copy }` + `CastImmediatelyThisResolution`; a summing batch trigger goes on the stack at its first dealer, before the total its target is measured by |
 | 🟡 Draugr Necromancer | only the Draugr that exiled a card grants its cast (another seat's Draugr can't cast it); snow mana as any type is modelled since 2026-12-05 (`snow_pays_unreachable_pips`: an unreachable colored pip becomes {S}) | `MayPlayPermission.player` is one seat |
 | 🟡 Grub, Notorious Auntie | the copy's "at the beginning of the end step, sacrifice this token" is a delayed sacrifice, not an ability the token has (a copy of the token lacks it) | `BlightThen` + `SacrificeAtNextEndStep` |
-| 🟡 Wee Champion | the art-sticker counter never comes up — only name stickers exist (CR 123.6) | `KeywordAct::StickerPlaced` |
+| ~~Wee Champion~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
 | ~~Werewolf Ransacker~~ ✅ | stale row (2026-12-13): the 3 damage reads the artifact's last controller (`ControllerOf(Target(0))`, CR 608.2h) — `werewolf_ransacker_burns_the_stolen_artifacts_controller` | — |
 | 🟡 Noctis, Heir Apparent | warp-strike's return is a delayed trigger read off its activator's next declaration, not its owner's when they differ | `DelayedKind::PlayersNextDeclareAttackers` |
 | 🟡 Magical Hack | the basic-land-type text change can target a permanent only, not a spell on the stack | `Effect::ReplaceBasicLandType` |
@@ -3517,39 +3508,30 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Curse of Shaken Faith~~ ✅ | fixed 2026-10-30: a second trigger on `SpellCopied` by the enchanted player (any copy, first spell or not) | — |
 | ~~Curse of Surveillance~~ ✅ | fixed 2026-12-03: `ApplyToTargets` over `Player ∧ ¬SourceEnchantedPlayer`; the bot feeds only friendly seats (`player_slot_is_gift`) | — |
 | 🟡 The Unluckiest Planeswalker | the +1's Gremlin rides your next Aura spell this turn, not the spending of that specific mana | `OnYourNextSpellMatchingThisTurn` |
-| 🟡 Winter's Chill | paying only {1} prevents the creature's combat damage for the turn, not only this combat | `PreventAllCombatDamageInvolving` (Maze of Ith's turn-scoped shield) |
-| 🟡 Rimewind Cryomancer | "target activated ability" is a permanent with an ability on the stack and no triggered one there | `HasAbilityOnStack ∧ ¬HasTriggeredAbilityOnStack` |
 | ~~Slight Malfunction~~ ✅ | fixed 2026-10-24: the die arm is a reflexive trigger over `CapTargetsAt { LastDieRoll, ApplyToTargets }` — targeted, up to the result | — |
 | ~~Critical Hit~~ ✅ | fixed 2026-10-24: triggers on `RolledNaturalMax` gated on a natural face of 20 (`LastRollFaceCount(20)`), so a modified 20 doesn't return it | — |
-| 🟡 Resolute Veggiesaur | when one roll of several dice spans your third die, every die of that roll reads the turn's count after the roll, so it can trigger more than once | `Value::DiceRolledThisTurn` |
-| 🟡 Xenosquirrels | the counter-for-a-shift choice is the headless pick for every seat (it only ever raises a die into a better arm or onto a named threshold; never lowers) | `StaticEffect::RemoveCounterToShiftDie` |
-| 🟡 Bamboozling Beeble | the ignored die is chosen by rule, not asked: an opponent's best face, a friendly roll's worst | `Effect::NextRollExtraDieThisTurn` |
-| 🟡 Selective Snare | "the creature type of your choice" is read off the targets: each must share a creature type with the first, not one type common to all | `SharesCreatureTypeWithTargetSlot(0)` |
-| 🟡 Illusory Gains | "you control enchanted creature" is an ETB/re-attach trigger holding the steal while attached (Control Magic's shape), not a layer-2 static | `GainControlWhileSourceAttached` |
+| ~~Illusory Gains~~ ✅ | fixed 2026-12-23: "you control enchanted creature" is the layer-2 static (`control_enchanted`) | — |
 | ~~Enduring Angel~~ ✅ | fixed 2026-10-27: the funnel's `Transformed` event waits in `pending_cost_events` and dispatches with the action (Neglected Heirloom follows it) | — |
-| 🟡 Sol'Kanar the Tainted | the donation's opponent is the engine's ranked hostile opponent, not asked | `GainControl { to: HostileOpponent }` |
+| ~~Sol'Kanar the Tainted~~ ✅ | fixed 2026-12-23: a person names the opponent (`name_the_opponent`, CR 608.2d) | — |
 | 🟡 Realm Razer | the two printed triggers are one "until it leaves" exile: a Razer gone before its ETB resolves exiles nothing, where the printed wording exiles the lands for good | `ExileUntilSourceLeaves` |
 | ~~Consecrate Land~~ ✅ | fixed 2026-10-27: `EquipBonus.no_other_auras` sheds every other Aura on the land (CR 704.5m; Anti-Magic Aura shares it) | — |
 | ~~The End~~ ✅ | fixed 2026-12-13: `exile_all_copies_of` searches a permanent's (or a just-exiled target's) controller, and that player draws (Crumble to Dust and Deicide share it; Deicide now searches only for a God card) — `the_end_searches_a_stolen_creatures_controller` | — |
 | 🟡 The Celestial Toymaker | the attack trigger's face-down pile is face down to no one: a headless defender reads its names when picking | a hidden-pile option in `run_separate_into_piles` |
 | 🟡 Phyrexian Portal | the opponent's two piles are face down, but the headless exile pick reads their names | the same hidden-pile option |
-| 🟡 Immortal Coil | the Coil exiles the graveyard's top cards per point (not a choice); its state trigger, like every `state_trigger`, re-arms only once the graveyard has been non-empty (ruling 2008-10-01: it re-triggers at once under Platinum Angel) | an `ExileChosenFromGraveyard` cost-free pick |
+| 🟡 Immortal Coil | its state trigger, like every `state_trigger`, re-arms only once the graveyard has been non-empty (ruling 2008-10-01: it re-triggers at once under Platinum Angel) | `state_trigger` |
 | ~~Moonlit Lamenter / Burdened Stoneback~~ ✅ | stale row (2026-12-13): `remove_counter_among_filter: (None, ..)` takes any kind — `moonlit_lamenter_pays_with_any_kind_of_counter` | — |
-| 🟡 Graceful Takedown | every enchanted creature you control deals its damage untargeted (the printed "any number of target enchanted creatures" is all of them); the other creature is targeted | an any-number target slot |
 | ~~Turtle Tracks~~ ✅ | fixed 2026-12-03: any number of target players each search (`ApplyToTargets` over players); the bot names only friendly seats | — |
-| 🟡 Sacellum Godspeaker | always reveals every power-5+ creature card in hand | a reveal-count choice |
-| 🟡 Vedalken Squirrel-Whacker | the d6 exchange is never asked: every seat (a human's too) takes the headless rule — a 1 or 2 traded for a base stat of 5+ — inside `roll_one_die` | a seat-routed ask outside an effect |
+| 🟡 Vedalken Squirrel-Whacker | "you may exchange **one** result": when several d6s are rolled at once a person is asked about each | `roll_one_die` does not know its batch |
 | ~~Braided Net~~ ✅ | stale 2026-10-28: `Keyword::CantActivateAbilities` locks mana abilities too (`mana_abilities_lock`, CR 605.1a) | — |
-| 🟡 Kor Dirge | Kor Dirge's "source of your choice" is the headless first hostile source (`choose_damage_prevention_source`) | a ranked source pick |
-| 🟡 Start // Finish | Finish sacrifices its creature on resolution, not as an additional cost (`SplitHalf` carries no additional cost) | an additional-cost field on `SplitHalf` |
-| 🟡 Moonlace | only permanents are offered as targets (not spells) | a spell-color layer |
+| 🟡 Kor Dirge | a bot takes the first hostile source, not the one about to hit hardest (a person is asked) | a ranked source pick |
+| ~~Start // Finish~~ ✅ | fixed 2026-12-23: Finish's creature is sacrificed as an additional cost (`flashback_additional_cost`, read by `cast_aftermath`) | — |
 | ~~Bound by Moonsilver~~ ✅ | fixed 2026-10-27: `StaticEffect::CantTransform { IsHostOfSource }` | — |
-| 🟡 Farmstead | the upkeep "pay {W}{W}: gain 1" trigger rides the Aura (the Aura controller's upkeep), not the enchanted land | a granted-trigger static on `AttachedTo(This)` |
-| 🟡 Jester's Scepter | the exiled card paid as the cost is always one that names the target spell (paying with a non-matching card — legal, pointless — isn't offered); the controller can't look at the face-down cards in the client | a free pick of the exiled card as a cost |
+| ~~Farmstead~~ ✅ | fixed 2026-12-23: the land has the ability (`EquipBonus::triggered_abilities`), so it is the land's controller's upkeep | — |
+| 🟡 Jester's Scepter | the exiled card is binned as the ability resolves, not as its cost, and is always one that names the target spell | a pick of an exiled card as a cost |
 | 🟡 Guardian Angel | the "until end of turn, you may pay {1} any time you could cast an instant: prevent the next 1 damage to that permanent or player" rider is missing — only the prevent-X shield resolves | a player-hosted activated ability (an emblem with `activated`, offered by the action enumerator and the bot) |
-| 🟡 Monitor Monitor | the {1} reroll is never asked: every seat takes the headless rule (a die in the bottom third, one die per turn) inside `roll_one_die` | a seat-routed ask outside an effect |
-| 🟡 Command Performance | {TK}{TK} is state only (no ticket costs exist); the sticker mode puts a name sticker (ability / P-T stickers aren't modelled) | ticket-cost stickers |
-| 🟡 Done for the Day | {TK} is state only, and the all-three sticker is a name sticker (as Command Performance) | ticket-cost stickers |
+| 🟡 Monitor Monitor | a person is asked die by die since 2026-12-23, so several dice of one roll can't be rerolled together | `roll_one_die` does not know its batch |
+| ~~Command Performance~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
+| ~~Done for the Day~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
 | ~~Snowblind~~ ✅ | fixed 2026-12-13: Y reads `ToughnessOf` the host through the gather's CR 613.8 partial set (every effect but the phase-two pumps, its own -Y among them) — `snowblind_caps_y_at_the_pumped_toughness` | — |
 
 ## Seated commanders with a printed gap (`01KabMxS` audit, 2026-10-22)
@@ -3561,7 +3543,7 @@ Elenda, Gorm, Olivia, Storrev, Surrak, Tomik, Yosei; 2026-10-23 second: Kang, Mm
 
 | Card | Missing | Needs |
 | --- | --- | --- |
-| 🟡 Gogo / Arachne | Gogo's "can't be copied"; the hand look | cosmetic or minor |
+| 🟡 Arachne | the hand look | cosmetic or minor |
 
 ## "When you do" payoffs that target too early (CR 603.12, 2026-10-26)
 
@@ -3586,7 +3568,7 @@ trigger as the reflexive one;
 **Open:** Guide
 of Souls 46 (the reflexive shape; its flying counter and indefinite Angel type are fixed, 2026-11-28), Earth Rumble and Curse of the Werefox are done (the Werefox's "that creature" is the Role's host — `AttachedTo(LastCreatedToken)`
 through the carry); Earth Rumble's "up to one" creature of yours is modelled as one. Kappa Tech-Wrecker done (`Predicate::SourceHasKeywordCounter`). Open: Savai Thundermane and Awaken the Honored Dead (cube — frozen), Miasma Demon (its "up to that many" cap on a
-reflexive's slots is untested). Anthropede's "discard a card or pay {2}" still offers only the payment. The bot declines a "may [cost]. When you do" whose payoff has no legal target
+reflexive's slots is untested). Anthropede's "discard a card or pay {2}" offers both (2026-12-23). The bot declines a "may [cost]. When you do" whose payoff has no legal target
 (`reflexive_payoff_untargetable`). ⚠ A "may [cost]. When you do" wrapper
 changes what `optional_trigger_beneficial` / the may-discard ask can see of the payoff — check the bot's
 decline still holds when no target exists before converting one (Armix's discard).
@@ -3596,7 +3578,7 @@ decline still holds when no target exists before converting one (Armix's discard
 `/tmp`-free check — the oracle text says "any number of (other) target …" and the factory holds no multi-target
 construct (`max_targets` / `ApplyToTargets` / `ForEach*Target` / a slot past 0). Closed this pass: Priest of
 Forgotten Gods (79 seats), Brago, King Eternal (39 — and it is now a legal target of its own ability, per the
-2020-11-10 ruling), Hollow Marauder, Thraben Charm, Officious Interrogation. **Open, by seats:** Command the Dreadhorde 8 (the resolver owns the graveyard walk, `audit_target_zone`'s one exemption);
+2020-11-10 ruling), Hollow Marauder, Thraben Charm, Officious Interrogation. **Open, by seats:** ~~Command the Dreadhorde~~ (two-hundred-fourteenth);
 Ral Zarek, Guest Lecturer 5 (the
 one row `audit_target_opponent` still prints, 2-player pool); ~~Portal Manipulator 4~~ (targets as it triggers, eighty-ninth);
 Frantic Salvage 2; Bone Harvest 2; Tocasia, Dig Site Mentor 1; Graceful Takedown 1;
@@ -3639,7 +3621,6 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Kira Nerys, Firebrand | the entering creature attacks a defender its controller chooses (CR 508.4) | scripted / bot seats choose since 2026-12-12 (`enters_attacking_options`); a live UI seat takes the headless pick (the first attack of that seat still in combat) — the replacement can't suspend |
 | 🟡 Deep Space Scan / Enter the Infinite | no maximum hand size "until your next turn" | the limit is set back to seven at your next upkeep — differs only if another effect had changed it |
 
 ## Star Trek EDHREC closers, fourth to seventh batches (2026-11-01, `01WRuXc4Bu`)
@@ -3649,7 +3630,6 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Jean-Luc, Mon Capitaine | Faeries counted against the creatures you "already control" (CR 614.12) | the entrant itself is excluded (`DistinctCreatureTypesAmongYourOtherNonBorgCreatures`), but in a batch of Faeries entering together (Data's two) the later ones see the earlier ones' Faerie type — one counter more |
 
 ## EDHREC closers, eighth batch (2026-11-26, `01WRuXc3U3`)
 
@@ -3695,7 +3675,6 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Blood of the Martyr | "for each creature, the next time damage would be dealt to it this turn, you may have that damage dealt to you instead" | once per creature since 2026-12-01 (`TurnRegistries::martyr_redirects_spent`); the "may" is never asked: taken for its controller's creatures, declined for the rest, and a creature entering after it resolved is covered too |
 
 ## Stack-target census residue (2026-12-15, `modern_decks` hundred-eighteenth)
 
@@ -3703,3 +3682,24 @@ approximated):
 now creature-only too; the bot's `auto_target_for_ability` asks again with the source, so Torchling's redirect finds
 a target).
 
+
+## Printed qualifier censuses (2026-12-17, `modern_decks` hundred-thirty-third)
+
+Target qualifiers (nonland / nonbasic / tapped / attacking / legendary / colour / power / mana value ...), "each / all"
+scopes, token specs (2,102 printed "create a N/M colour Type token with ..." against the minted `TokenDefinition`:
+P/T, colours, keywords) and front-face type line / P/T / loyalty against the built definitions: no wrong encoding
+bar one row.
+
+| Card | Gap | Blocker |
+|---|---|---|
+
+## Admitted approximations still open (2026-12-23, `modern_decks` two-hundred-eleventh, `01WRuXc4Ls`)
+
+What is left of "every card whose own comment admits a dropped clause" (some 100 read, the rest fixed or stale):
+
+- 🟡 Detective's Phoenix (frozen): bestow doesn't collect evidence.
+- 🟡 Madcap Experiment (frozen): life loss where damage is printed.
+- 🟡 Atzocan Archer / Nessian Wilds Ravager (frozen): narrowed targets, on purpose.
+- 🟡 Rhystic Cave: its mana ability uses the stack (a payment can't stop to ask the table, and its errata bars it from one).
+- 🟡 Compost, The Council of Four: miss a trigger when the opponent it watches dies to the same event, or to its own spell.
+- 🟡 Last Rites, Sacred Rites, Rites of Refusal and the other "discard any number" payoffs: a pod bot discards only spare lands, whatever the payoff is worth.

@@ -88,7 +88,7 @@ pub fn alora_merry_thief() -> CardDefinition {
                             cond: crate::card::Predicate::EntityMatches { what: Selector::Target(0), filter: crate::card::SelectionRequirement::OnBattlefield },
                             then: Box::new(Effect::Move {
                                 what: Selector::Target(0),
-                                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                             }),
                             else_: Box::new(Effect::Noop),
                         }),
@@ -270,6 +270,7 @@ pub fn thallid() -> CardDefinition {
 pub fn deathspore_thallid() -> CardDefinition {
     let mut d = spore_thallid("Deathspore Thallid", cost(&[generic(1), b()]), vec![CreatureType::Zombie, CreatureType::Fungus]);
     d.activated_abilities.push(ActivatedAbility {
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
         effect: Effect::PumpPT {
             what: target_filtered(R::Creature),
@@ -813,7 +814,7 @@ pub fn karns_temporal_sundering() -> CardDefinition {
                     min: 0,
                     body: Box::new(Effect::Move {
                         what: Selector::TargetFiltered { slot: 1, filter: R::Permanent.and(R::Nonland) },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                     }),
                 },
             ]),
@@ -865,15 +866,7 @@ fn creatures_to_top(name: &'static str, mana: ManaCost, kind: CardType) -> CardD
         mana,
         kind,
         Effect::Seq(vec![
-            Effect::ApplyToTargets {
-                max_targets: 20,
-                min_targets: 0,
-                filter: R::Creature.and(R::InYourGraveyard),
-                effect: Box::new(Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Top },
-                }),
-            },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Creature.and(R::InYourGraveyard)),
             draw(1),
         ]),
     )
@@ -922,7 +915,7 @@ pub fn icebreaker_kraken() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             bounce_other_filter: Some((snow_land(), 3)),
-            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))) },
+            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
             ..Default::default()
         }],
         ..creature("Icebreaker Kraken", cost(&[generic(10), u(), u()]), vec![CreatureType::Kraken], 8, 8)
@@ -939,12 +932,14 @@ pub fn lochmere_serpent() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[u()]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
                 effect: Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Unblockable, duration: Duration::EndOfTurn },
                 ..Default::default()
             },
             ActivatedAbility {
                 mana_cost: cost(&[b()]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Swamp), 1)),
                 effect: Effect::Seq(vec![Effect::GainLife { who: Selector::You, amount: Value::ONE }, draw(1)]),
                 ..Default::default()
@@ -983,7 +978,7 @@ pub fn striped_riverwinder() -> CardDefinition {
 /// Raffine's Silencer — {2}{B} 1/1 Human Assassin. ETB connives; dying gives
 /// an opponent's creature -X/-X, X its power.
 pub fn raffines_silencer() -> CardDefinition {
-    let x = || Value::Diff(Box::new(Value::Const(0)), Box::new(Value::PowerOf(Box::new(Selector::This))));
+    let x = || Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Connive { what: Selector::This, amount: Value::ONE }),
@@ -1372,6 +1367,7 @@ pub fn knight_captain_of_eos() -> CardDefinition {
         triggered_abilities: vec![etb(make(2, token("Soldier", 1, 1, Color::White, vec![CreatureType::Soldier])))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Soldier), 1)),
             effect: Effect::PreventAllCombatDamageThisTurn,
             ..Default::default()
@@ -1575,8 +1571,8 @@ pub fn nahiri_heir_of_the_ancients() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Creature.or(R::Planeswalker)),
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::PermanentCountControlledByMatching(PlayerRef::You, equipment())),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::PermanentCountControlledByMatching(PlayerRef::You, equipment())),
                     ),
                 },
                 ..Default::default()

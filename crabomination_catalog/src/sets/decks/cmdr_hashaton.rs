@@ -117,7 +117,7 @@ pub fn crowded_crypt() -> CardDefinition {
                 sac_cost: true,
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Corpse },
+                    count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Corpse },
                     definition: zombie_token(Color::Black, vec![Keyword::Decayed]),
                 },
                 ..Default::default()
@@ -165,7 +165,7 @@ pub fn gate_to_the_afterlife() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::IsToken)) },
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(std::sync::Arc::new(R::IsToken)) },
             ),
             effect: Effect::Seq(vec![
                 Effect::GainLife { who: Selector::You, amount: Value::Const(1) },
@@ -183,7 +183,7 @@ pub fn gate_to_the_afterlife() -> CardDefinition {
             tap_cost: true,
             sac_cost: true,
             condition: Some(Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::CardsInZone {
+                Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Graveyard,
                     filter: R::Creature,
@@ -359,8 +359,8 @@ pub fn prophet_of_the_scarab() -> CardDefinition {
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::Max(
-                    Box::new(Value::CountOf(Box::new(Selector::EachPermanent(zombie().and(R::ControlledByYou))))),
-                    Box::new(Value::CountOf(Box::new(Selector::CardsInZone {
+                    std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(zombie().and(R::ControlledByYou))))),
+                    std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Graveyard,
                         filter: zombie(),

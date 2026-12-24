@@ -88,10 +88,10 @@ pub fn gold_rush() -> CardDefinition {
             },
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Times(Box::new(treasures_you_control()), Box::new(Value::Const(2))),
+                power: Value::Times(std::sync::Arc::new(treasures_you_control()), std::sync::Arc::new(Value::Const(2))),
                 toughness: Value::Times(
-                    Box::new(treasures_you_control()),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(treasures_you_control()),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
                 duration: Duration::EndOfTurn,
             },
@@ -120,6 +120,7 @@ pub fn prosperity_tycoon() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::IsToken, 1)),
             effect: Effect::Seq(vec![
                 Effect::GrantKeyword {

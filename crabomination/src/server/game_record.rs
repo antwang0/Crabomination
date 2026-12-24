@@ -32,6 +32,9 @@
 //! - `{"action": {seat, rng, action, outcome}}` per `perform_action` call
 //!   (`outcome`: `accepted`, `suspended` — a manual-tap stop, which taps
 //!   sources — or `rejected`), including concessions
+//! - `{"search": {seat, pick, arms: [[action, rollouts, value]]}}` before a
+//!   bot's action, when a search on this thread made it: every move it
+//!   weighed, with its own estimate of the seat's result (null if unplayed)
 //! - `{"concede": {seat, rng}}` for a concession the actor imposes (chess
 //!   clock, a seat gone past its grace)
 //! - `{"rewind": {to, rng}}` after a take-back to before line `to` (lines
@@ -242,19 +245,7 @@ impl GameRecord {
         if in_dir.is_none() && journal.is_none() {
             return Self { active: false, path: None };
         }
-        let start_line = |table: Option<&TableRecord>| {
-            let mut start = serde_json::json!({
-                "version": VERSION,
-                "players": state.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
-                "human_seats": human_seats,
-                "rng": state.rng.position(),
-                "state": serde_json::to_value(state).ok()?,
-            });
-            if let Some(table) = table {
-                start["table"] = serde_json::to_value(table).ok()?;
-            }
-            Some(serde_json::json!({ "start": start }).to_string())
-        };
+        let start_line = |table: Option<&TableRecord>| start_line(state, human_seats, table);
         let mut files = Vec::new();
         let mut written = 0;
         let mut path = None;
@@ -294,6 +285,38 @@ impl GameRecord {
         });
         Self { active: true, path }
     }
+
+    /// [`Self::begin`] into `path`, whatever the settings say: a caller that
+    /// names its own files (`recommend::record_game`).
+    pub(crate) fn begin_at(path: &Path, state: &GameState, human_seats: &[usize]) -> Self {
+        let off = Self { active: false, path: None };
+        let Some(line) = start_line(state, human_seats, None) else { return off };
+        let Ok(file) = File::create(path) else { return off };
+        let mut f = BufWriter::new(file);
+        if writeln!(f, "{line}").and_then(|()| f.flush()).is_err() {
+            return off;
+        }
+        SINK.with(|s| {
+            *s.borrow_mut() =
+                Some(Sink { files: vec![f], turn: state.turn_number, written: 0, points: Vec::new() });
+        });
+        Self { active: true, path: Some(path.to_path_buf()) }
+    }
+}
+
+/// A record's first line: the state the match starts from and who plays it.
+fn start_line(state: &GameState, human_seats: &[usize], table: Option<&TableRecord>) -> Option<String> {
+    let mut start = serde_json::json!({
+        "version": VERSION,
+        "players": state.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+        "human_seats": human_seats,
+        "rng": state.rng.position(),
+        "state": serde_json::to_value(state).ok()?,
+    });
+    if let Some(table) = table {
+        start["table"] = serde_json::to_value(table).ok()?;
+    }
+    Some(serde_json::json!({ "start": start }).to_string())
 }
 
 /// A new `game-*.jsonl` in `dir` holding `start_line`, the newest `keep` of
@@ -391,6 +414,15 @@ pub(crate) fn after_action(state: &GameState, seat: usize, pending: Option<(u64,
     note_turn(state);
 }
 
+/// A search weighed `arms` for `seat` and settled on `arms[pick]`: each
+/// move, its rollouts and their mean. Replays skip the line.
+pub(crate) fn searched<'a>(seat: usize, pick: usize, arms: impl Iterator<Item = (&'a GameAction, u32, f64)>) {
+    if active() {
+        let arms: Vec<_> = arms.map(|(a, n, q)| (a, n, (q * 1e4).round() / 1e4)).collect();
+        write_line(&serde_json::json!({ "search": { "seat": seat, "pick": pick, "arms": arms } }));
+    }
+}
+
 /// A concession the match actor imposes (not a submitted action).
 pub(crate) fn concede(state: &GameState, seat: usize, rng_before: u64) {
     if active() {
@@ -481,6 +513,7 @@ pub fn describe(state: &GameState, action: &GameAction) -> String {
 #[serde(rename_all = "snake_case")]
 pub enum Line {
     Action { seat: usize, rng: u64, action: GameAction, outcome: Outcome },
+    Search { seat: usize, pick: usize, arms: Vec<(GameAction, u32, Option<f64>)> },
     Concede { seat: usize, rng: u64 },
     Rewind { to: usize, rng: u64 },
     Checkpoint { why: String, rng: u64, state: Box<GameState> },
@@ -607,7 +640,7 @@ pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut Gam
             let player = state.players.get_mut(*seat).ok_or_else(|| format!("line {i}: no seat {seat}"))?;
             flags.put(player);
         }
-        Line::Clocks { .. } | Line::Restored {} => {}
+        Line::Search { .. } | Line::Clocks { .. } | Line::Restored {} => {}
     }
     Ok(events)
 }

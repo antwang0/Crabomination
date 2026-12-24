@@ -4,6 +4,7 @@
 
 use super::{EffectContext, EntityRef};
 use crate::card::{CardId, CounterType, Keyword, SelectionRequirement};
+use crate::decision::PickValue;
 use crate::effect::{Effect, PlayerRef, Selector, Value};
 use crate::game::GameState;
 use crate::game::types::{GameEvent, Target};
@@ -160,6 +161,34 @@ impl GameState {
         }
     }
 
+    /// The engine's aim for `Effect::AddCounterOfEachKindOn`: the permanent or
+    /// player its side gains most by adding to — its own best-stocked one, a
+    /// poisoned opponent. `None` when nothing has a counter worth it, and in a
+    /// duel, whose picks the frozen nets were trained on.
+    pub(crate) fn counter_kinds_pick(&self, eff: &Effect, controller: usize, avoid: &[CardId]) -> Option<Target> {
+        let Effect::AddCounterOfEachKindOn { what: Selector::TargetFiltered { filter, .. } } = eff else { return None };
+        if !self.commander_game() {
+            return None;
+        }
+        let worth = |t: &Target| -> i32 {
+            let (seat, gain) = match t {
+                Target::Permanent(id) => {
+                    let Some(c) = self.battlefield_find(*id).filter(|_| !avoid.contains(id)) else { return 0 };
+                    let kinds = self.counter_kinds_on(*id);
+                    (c.controller, kinds.iter().map(|k| if k.is_harmful() { -1 } else { 1 }).sum())
+                }
+                Target::Player(p) => {
+                    let pl = &self.players[*p];
+                    let good = [pl.energy > 0, pl.experience > 0, pl.tickets > 0].into_iter().filter(|b| *b).count() as i32;
+                    (*p, good - 3 * i32::from(pl.poison_counters > 0) - i32::from(pl.rad_counters > 0))
+                }
+            };
+            if self.same_team(seat, controller) { gain } else { -gain }
+        };
+        let legal = self.legal_targets_for_filter(filter, true, controller, avoid.first().copied());
+        legal.into_iter().map(|t| (worth(&t), t)).filter(|(w, _)| *w > 0).max_by_key(|(w, _)| *w).map(|(_, t)| t)
+    }
+
     /// `Effect::AddOrRemoveCounterOfEachKindOn` — per kind, one more on a
     /// permanent its controller's side wants it on, one fewer otherwise.
     pub(super) fn add_or_remove_counter_of_each_kind_on(
@@ -201,6 +230,14 @@ impl GameState {
             .map(|(k, _)| k)
             .filter(|k| !k.is_harmful() && !present.contains(k))
             .max_by_key(CounterKind::preference);
+        let all = self.counter_kinds_among(ctx.controller, &SelectionRequirement::Any);
+        let asked = self.person_picks_option(ctx.controller, ctx.source, "Choose a counter", all.len(), || {
+            all.iter().map(|(k, _)| k.label()).collect()
+        });
+        let pick = match asked {
+            Some(i) => Some(all[i].0.clone()).filter(|k| !present.contains(k)),
+            None => pick,
+        };
         if let Some(kind) = pick {
             self.put_counter_kind(id, &kind, 1, ctx, events);
         }
@@ -218,6 +255,9 @@ impl GameState {
             .collect();
         if shield_first {
             let best = mine.iter().copied().max_by_key(|id| self.computed_permanent(*id).map_or(0, |cp| cp.power));
+            let asked =
+                self.person_picks(p, ctx.source, "Put a shield counter on which creature?", &mine, (1, 1), PickValue::Gain);
+            let best = asked.map_or(best, |v| v.first().copied());
             if let Some(best) = best {
                 self.put_counter_kind(best, &CounterKind::Plain(CounterType::Shield), 1, ctx, events);
             }
@@ -227,7 +267,13 @@ impl GameState {
             .into_iter()
             .filter(|(k, _)| !k.is_harmful())
             .max_by_key(|(k, _)| k.preference());
-        let Some((kind, holder)) = pick else { return };
+        // "Each other": a person's kind is one on a creature they name with it.
+        let on: Vec<(CounterKind, CardId)> =
+            mine.iter().flat_map(|&id| self.counter_kinds_on(id).into_iter().map(move |k| (k, id))).collect();
+        let name = |id: CardId| self.battlefield_find(id).map_or("", |c| c.definition.name);
+        let texts: Vec<String> = on.iter().map(|(k, id)| format!("{} on {}", k.label(), name(*id))).collect();
+        let asked = self.person_picks_option(p, ctx.source, "Choose a kind of counter", on.len(), || texts);
+        let Some((kind, holder)) = asked.map(|i| on[i].clone()).or(pick) else { return };
         for id in mine.into_iter().filter(|id| *id != holder) {
             if self.battlefield_find(id).is_some() {
                 self.put_counter_kind(id, &kind, 1, ctx, events);

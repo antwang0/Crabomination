@@ -25,10 +25,9 @@ pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> 
         (format!("Escape {} +{n} exile", esc.summary()), GraveyardRecast::Escape(*n))
     } else if c.retrace {
         ("Retrace".to_string(), GraveyardRecast::Retrace)
-    } else if let Some(a) = c.abilities.iter().find(|a| !a.is_mana) {
-        (format!("{}: {}", a.cost_label, a.effect_label), GraveyardRecast::Ability(a.index))
     } else {
-        return None;
+        let a = c.abilities.iter().find(|a| !a.is_mana)?;
+        (format!("{}: {}", a.cost_label, a.effect_label), GraveyardRecast::Ability(a.index))
     })
 }
 
@@ -37,6 +36,32 @@ pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> 
 /// (`activatable_graveyard`).
 pub(crate) fn graveyard_usable_now(cv: &crabomination::net::ClientView, id: crabomination::card::CardId) -> bool {
     cv.castable_graveyard.contains(&id) || cv.activatable_graveyard.iter().any(|(c, _)| *c == id)
+}
+
+/// A graveyard tile: the card's name, its recast badge ("Flashback {N}",
+/// "Retrace"), the cast a click makes (the viewer's own graveyard only),
+/// whether that needs a target, and whether the server's dry run would accept
+/// it right now — the tile gets the hand's green border and says so.
+type GraveyardTile = (String, Option<String>, Option<(crabomination::card::CardId, GraveyardRecast)>, bool, bool);
+
+/// The tiles for `owner`'s graveyard, newest first (the engine's last card is
+/// the graveyard's top).
+fn graveyard_tiles(cv: &crabomination::net::ClientView, owner: usize) -> Vec<GraveyardTile> {
+    let own_graveyard = cv.your_seat == owner;
+    let Some(p) = cv.players.iter().find(|p| p.seat == owner) else { return Vec::new() };
+    p.graveyard
+        .iter()
+        .rev()
+        .map(|c| {
+            let (badge, recast) = match graveyard_recast_of(c) {
+                Some((badge, recast)) => (Some(badge), Some(recast)),
+                None => (None, None),
+            };
+            let castable_now = own_graveyard && graveyard_usable_now(cv, c.id);
+            let badge = badge.map(|b| if castable_now { format!("{b} · click to cast") } else { b });
+            (c.name.clone(), badge, recast.filter(|_| own_graveyard).map(|r| (c.id, r)), c.needs_target, castable_now)
+        })
+        .collect()
 }
 
 pub fn graveyard_browser(
@@ -66,7 +91,12 @@ pub fn graveyard_browser(
             .as_ref()
             .is_some_and(|cv| cv.pending_decision.is_none())
     {
-        let your_seat = view.0.as_ref().map(|cv| cv.your_seat).unwrap_or(0);
+        // A spectator has no graveyard: the near seat's.
+        let your_seat = view
+            .0
+            .as_ref()
+            .and_then(|cv| cv.players.iter().find(|p| p.seat == cv.your_seat))
+            .map_or(0, |p| p.seat);
         if state.open && state.owner == your_seat {
             state.open = false;
         } else {
@@ -94,30 +124,9 @@ pub fn graveyard_browser(
             .map(|p| p.name.clone())
             .unwrap_or_else(|| format!("Player {owner}"));
         let owner_label = format!("{owner_name}'s");
-
-        // (name, recast-badge, click-to-cast): badge is "Flashback {N}" /
-        // "Retrace" for cards castable from the graveyard; when the browser
-        // shows the viewer's own graveyard the tile also carries the recast
-        // action so clicking it casts the card.
-        let own_graveyard = view.0.as_ref().is_some_and(|cv| cv.your_seat == owner);
-        // The fifth field: the server's dry-run says this cast would be
-        // accepted right now (`castable_graveyard`) — the tile gets the
-        // hand's green border and says so.
-        let card_names: Vec<(String, Option<String>, Option<(crabomination::card::CardId, GraveyardRecast)>, bool, bool)> =
-            view.0.as_ref()
-            // Newest first: the engine's last card is the graveyard's top.
-            .map(|cv| cv.players[owner].graveyard.iter().rev().map(|c| {
-                let (badge, recast) = match graveyard_recast_of(c) {
-                    Some((badge, recast)) => (Some(badge), Some(recast)),
-                    None => (None, None),
-                };
-                let castable_now = own_graveyard && graveyard_usable_now(cv, c.id);
-                let badge = badge.map(|b| if castable_now { format!("{b} · click to cast") } else { b });
-                (c.name.clone(), badge, recast.filter(|_| own_graveyard).map(|r| (c.id, r)), c.needs_target, castable_now)
-            }).collect())
-            .unwrap_or_default();
         // Open already: rebuild it, scrolled to where it was, only when its
         // cards or what they offer have changed. It kept what it opened with.
+        let card_names = view.0.as_ref().map(|cv| graveyard_tiles(cv, owner)).unwrap_or_default();
         let shown = format!("{owner} {card_names:?}");
         let mut scroll = ScrollPosition::default();
         if let Some((root, browser)) = open {
@@ -274,9 +283,7 @@ pub fn graveyard_browser(
                                         ))
                                         .with_children(|b| {
                                             b.spawn((
-                                                Text::new(label.clone()),
-                                                ui_fonts.tf(12.0),
-                                                TextColor(theme::TEXT_PRIMARY),
+                                                crate::mana_text::mana_text(label.clone(), 12.0, theme::TEXT_PRIMARY),
                                                 Pickable::IGNORE,
                                             ));
                                         });
@@ -300,6 +307,10 @@ pub fn graveyard_browser(
         }
     }
 }
+
+/// An exile tile: the card's owner, its name, its badges, whether it is face
+/// down, and the play a click makes.
+type ExileTile = (usize, String, Option<String>, bool, Option<(crabomination::card::CardId, GraveyardRecast)>);
 
 /// Exile-zone browser: V toggles a popup listing every exiled card with
 /// badges for the engine state that matters (face down, may-play grants,
@@ -365,13 +376,7 @@ pub fn exile_browser(
     // play it *right now* (`may_play_castable` is the same `would_accept`
     // dry-run as every other affordance), so the tile is clickable exactly
     // when the click would be accepted.
-    let entries: Vec<(
-        usize,
-        String,
-        Option<String>,
-        bool,
-        Option<(crabomination::card::CardId, GraveyardRecast)>,
-    )> = cv
+    let entries: Vec<ExileTile> = cv
         .exile
         .iter()
         .filter(|c| owner_filter.is_none_or(|o| c.owner == o))
@@ -441,7 +446,8 @@ pub fn exile_browser(
         })
         .collect();
     // Rebuilt while open as the graveyard browser is.
-    let shown = format!("{entries:?}");
+    let junkyards: Vec<&Vec<String>> = cv.players.iter().map(|p| &p.attraction_junkyard).collect();
+    let shown = format!("{owner_filter:?} {entries:?} {junkyards:?}");
     let mut scroll = ScrollPosition::default();
     if let Some((root, browser)) = open {
         if browser.shown == shown {

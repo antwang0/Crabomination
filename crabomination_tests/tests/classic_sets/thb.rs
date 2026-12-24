@@ -3067,14 +3067,14 @@ fn binding_of_the_titans_mills() {
 /// (oracle-verb audit, `gain_life` class).
 #[test]
 fn binding_of_the_titans_chapter_two_gains_per_creature_exiled() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     let saga = g.add_card_to_battlefield(0, catalog::the_binding_of_the_titans());
     let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let forest = g.add_card_to_graveyard(1, catalog::forest());
     let life = g.players[0].life;
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![bear, forest])]));
-    resolve_chapter(&mut g, saga, 0, 1, None);
+    let mut ctx = crabomination::game::effects::EffectContext::for_trigger(saga, 0, None, 0);
+    ctx.targets = vec![Target::Permanent(bear), Target::Permanent(forest)];
+    g.resolve_effect(&catalog::the_binding_of_the_titans().saga_chapters[1].1, &ctx).unwrap();
     assert!(g.players[1].graveyard.is_empty(), "both exiled");
     assert_eq!(g.players[0].life, life + 1, "one creature card among the two");
 }
@@ -3084,7 +3084,6 @@ fn binding_of_the_titans_chapter_two_gains_per_creature_exiled() {
 /// exile with no lifegain (oracle-verb audit, `gain_life` class).
 #[test]
 fn tymaret_exiles_two_and_gains_per_creature() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     let tymaret = g.add_card_to_battlefield(0, catalog::tymaret_chosen_from_death());
     let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
@@ -3094,9 +3093,8 @@ fn tymaret_exiles_two_and_gains_per_creature() {
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(1);
     let life = g.players[0].life;
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![bear, ogre])]));
     g.perform_action(GameAction::ActivateAbility {
-        card_id: tymaret, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        card_id: tymaret, ability_index: 0, target: Some(Target::Permanent(bear)), additional_targets: vec![Target::Permanent(ogre)], x_value: None, mode: None,
     }).expect("activate Tymaret");
     drain_stack(&mut g);
     assert!(g.players[1].graveyard.is_empty(), "both exiled");
@@ -3708,31 +3706,23 @@ fn heliods_punishment_neutralizes() {
     assert!(!cp.keywords().contains(&crabomination::card::Keyword::Flying), "lost flying");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::CantAttack), "can't attack");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::CantBlock), "can't block");
-    // Four task counters; one comes off each of its controller's upkeeps, and
-    // the fourth upkeep destroys it.
-    assert_eq!(g.battlefield_find(aura).unwrap().counter_count(crabomination::card::CounterType::Task), 4);
-    for seat in 0..2 {
-        for _ in 0..20 {
-            g.add_card_to_library(seat, catalog::plains());
-        }
-    }
-    let mut upkeeps = 0;
-    for _ in 0..400 {
-        let evs = g.advance_step(Vec::new()).unwrap();
-        g.dispatch_triggers_for_events(&evs);
+    // Its controller taps it to work off the four tasks; the last destroys
+    // the Aura.
+    let tasks = |g: &GameState| {
+        g.battlefield_find(aura).map(|c| c.counter_count(crabomination::card::CounterType::Task))
+    };
+    g.clear_sickness(angel);
+    for left in (0..4).rev() {
+        assert_eq!(tasks(&g), Some(left + 1));
+        g.battlefield_find_mut(angel).unwrap().tapped = false;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: angel, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        })
+        .unwrap_or_else(|e| panic!("work off a task, {left} left: {e:?}"));
         drain_stack(&mut g);
-        if g.active_player_idx == 0 && g.step == TurnStep::Upkeep {
-            upkeeps += 1;
-            if upkeeps == 3 {
-                assert_eq!(g.battlefield_find(aura).unwrap().counter_count(crabomination::card::CounterType::Task), 1);
-            }
-            if upkeeps == 4 {
-                break;
-            }
-        }
     }
-    assert_eq!(upkeeps, 4);
-    assert!(g.battlefield_find(aura).is_none(), "destroyed at the fourth upkeep");
+    assert_eq!(tasks(&g), None, "destroyed with the last task");
     assert!(g.computed_permanent(angel).unwrap().keywords().contains(&crabomination::card::Keyword::Flying));
 }
 

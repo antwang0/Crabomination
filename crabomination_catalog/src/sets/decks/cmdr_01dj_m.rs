@@ -141,7 +141,7 @@ pub fn sidisis_faithful() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![exploit(Effect::Move {
             what: target_filtered(R::Creature),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..creature(
             "Sidisi's Faithful",
@@ -195,6 +195,7 @@ pub fn homarid_spawning_bed() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u(), u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::HasColor(Color::Blue)), 1)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

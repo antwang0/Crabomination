@@ -26,7 +26,7 @@ impl GameState {
             .map(|(i, _)| i)
             .collect();
         for pos in doomed.into_iter().rev() {
-            if let StackItem::Spell { card, .. } = self.stack.remove(pos)
+            if let StackItem::Spell { card, .. } = self.lift_stack_item(pos)
                 // A copy of a spell ceases to exist (CR 707.10a).
                 && !card.is_token
             {

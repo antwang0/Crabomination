@@ -417,8 +417,8 @@ fn soul_of_eternity_tracks_your_life() {
 fn bot_lets_its_own_aetherflux_shot_resolve_first() {
     use crabomination::server::bot::{Bot, HeuristicBot};
     let mut g = pod(3);
-    for s in 0..3 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     g.players[0].life = 100_000;
     g.add_card_to_battlefield(0, catalog::aetherflux_reservoir());

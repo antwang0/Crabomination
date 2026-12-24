@@ -7,7 +7,7 @@ use crate::card::{
     EventSpec, Keyword, LandType, RoomDoor, RoomDoors, SelectionRequirement as R, Selector, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{eerie, etb, on_you_attack, target_filtered};
+use crate::effect::shortcut::{eerie, etb, target_filtered};
 use crate::effect::{
     Duration, Effect, LibraryPosition, LookPick, PlayerRef, Predicate, ZoneDest,
 };
@@ -331,7 +331,7 @@ pub fn secret_arcade_dusty_parlor() -> CardDefinition {
                         // A cast spell that isn't an instant or sorcery is a permanent spell.
                         Predicate::EntityMatches {
                             what: Selector::TriggerSource,
-                            filter: R::Not(Box::new(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))),
+                            filter: R::Not(std::sync::Arc::new(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))),
                         },
                         Predicate::EntityMatches { what: Selector::This, filter: R::RoomDoorUnlocked(1) },
                     ]),
@@ -341,7 +341,7 @@ pub fn secret_arcade_dusty_parlor() -> CardDefinition {
                     body: Box::new(Effect::AddCounter {
                         what: target_filtered(R::Creature),
                         kind: CounterType::PlusOnePlusOne,
-                        amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     }),
                 },
             }],
@@ -373,19 +373,19 @@ pub fn soaring_lightbringer() -> CardDefinition {
                 keyword: Keyword::Flying,
             },
         }],
-        triggered_abilities: vec![on_you_attack(Effect::ForEachOpponent {
-            body: Box::new(Effect::If {
-                cond: Predicate::ValueAtLeast(Value::CreaturesAttackingPlayer(PlayerRef::Triggerer), Value::ONE),
-                then: Box::new(Effect::CreateTokenAttacking {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: glimmer,
-                    cleanup: Default::default(),
-                    defender: Some(PlayerRef::Triggerer),
-                }),
-                else_: Box::new(Effect::Noop),
-            }),
-        })],
+        // "Whenever you attack a player": once for each player attacked.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsAttackingOpponentPlayer })
+                .once_per_batch_per_defender(),
+            effect: Effect::CreateTokenAttacking {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                definition: glimmer,
+                cleanup: Default::default(),
+                defender: Some(PlayerRef::DefendingPlayer),
+            },
+        }],
         ..enchantment_creature(
             "Soaring Lightbringer",
             cost(&[generic(4), w()]),
@@ -436,7 +436,7 @@ pub fn the_master_of_keys() -> CardDefinition {
             Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::XFromCost },
             Effect::Mill {
                 who: Selector::You,
-                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+                amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(Value::XFromCost)),
             },
         ]))],
         static_abilities: vec![StaticAbility {

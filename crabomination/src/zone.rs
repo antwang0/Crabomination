@@ -55,6 +55,8 @@ pub struct Graveyard {
     cards: CowBox<Vec<CardInstance>>,
     /// Two-bit lanes; see the `GY_LANE_*` constants.
     lanes: AtomicU8,
+    /// Cards here lose their abilities (Yixlid Jailer): an arrival too.
+    muted: bool,
 }
 
 /// Does this card carry a `GraveyardAnthem` static (or Dearly Departed's
@@ -149,8 +151,27 @@ impl Graveyard {
         card.in_library = false;
         // Public: every seat saw it arrive (`CardInstance::known_to`).
         card.known_to = crate::card::KNOWN_ALL;
+        if self.muted {
+            card.mute();
+        } else {
+            card.unmute();
+        }
         self.lanes.store(0, Ordering::Relaxed);
         self.cards.push(card);
+    }
+
+    /// Take every card's abilities, and each arrival's, or give them back.
+    pub(crate) fn set_muted(&mut self, on: bool) {
+        if self.muted != on {
+            self.muted = on;
+            for card in self.iter_mut() {
+                if on {
+                    card.mute();
+                } else {
+                    card.unmute();
+                }
+            }
+        }
     }
 
     /// True when both handles still share one allocation — the [`CowBox`]
@@ -184,6 +205,7 @@ impl Clone for Graveyard {
         Self {
             cards: self.cards.clone(),
             lanes: AtomicU8::new(self.lanes.load(Ordering::Relaxed)),
+            muted: self.muted,
         }
     }
 }
@@ -204,13 +226,13 @@ impl DerefMut for Graveyard {
 
 impl From<Vec<CardInstance>> for Graveyard {
     fn from(cards: Vec<CardInstance>) -> Self {
-        Self { cards: cards.into(), lanes: AtomicU8::new(0) }
+        Self { cards: cards.into(), lanes: AtomicU8::new(0), muted: false }
     }
 }
 
 impl From<CowBox<Vec<CardInstance>>> for Graveyard {
     fn from(cards: CowBox<Vec<CardInstance>>) -> Self {
-        Self { cards, lanes: AtomicU8::new(0) }
+        Self { muted: cards.iter().any(|c| c.cold_any(|k| k.muted)), cards, lanes: AtomicU8::new(0) }
     }
 }
 
@@ -378,6 +400,7 @@ impl CardPile {
     /// a stay in one hand.
     #[inline]
     fn admit(&mut self, card: &mut CardInstance) {
+        card.unmute();
         card.hand_evidence = 0;
         if self.library {
             let owner = crate::card::seat_bit(card.owner);
@@ -649,12 +672,10 @@ const LANE_HASTE_STATIC: u32 = 58;
 /// Dueling Grounds; `combat_participation_cap`, PERF `(-324)`). One lane for
 /// both flavours. See [`card_has_combat_cap_static`].
 const LANE_COMBAT_CAP: u32 = 60;
-/// Any permanent's *definition* can take the abilities of permanents away
-/// (Humility, Darksteel Mutation; `ability_strip_possible`). What it is
-/// attached to is over-approximated. The dispatch list answers this up to 64
-/// permanents; past them every static read walked the board, so a token
-/// swarm's mint was cubic in its size (PERF `(-375)`). See
-/// [`card_may_strip_abilities`].
+/// Any permanent can strip abilities ([`card_has_strip_bits`]): the board
+/// half of `GameState::ability_strip_possible` past the dispatch list's 64
+/// cards, where every `lost_all_abilities` walked the board (a 6-seat pod's
+/// attack sims minted tokens one walk each: 1,206 s for one game; PERF `(-375)`).
 const LANE_STRIP: u32 = 62;
 /// [`Battlefield::attach_fold`]'s stamp half (bits 0-30) and its one-bit
 /// answer (bit 31). A word of 0 is "never folded"; `writes` starts at 1.
@@ -666,9 +687,9 @@ const LANE_ABSENT_BITS: u64 = 0x5555_5555_5555_5555;
 /// The lane count the predicate table below covers (shift 0 ..= 62).
 const LANE_COUNT: usize = 32;
 
-/// ⚠ **The word is full.** A new lane needs a second word on `Battlefield`
-/// (priced by `cow::tests::game_state_stays_small`) or a shared lane; this
-/// assert makes overflow a build failure.
+/// ⚠ **The word is full** (the strip lane took shift 62). A new lane needs a
+/// second word on `Battlefield` (priced by `cow::tests::game_state_stays_small`)
+/// or a shared lane; this assert makes overflow a build failure.
 const _: () = assert!(
     (LANE_COUNT as u32) * 2 <= u64::BITS,
     "the lane word is full: a thirty-third lane needs a second word or a shared lane",
@@ -715,7 +736,7 @@ const LANE_PREDICATES: [Option<LanePredicate>; LANE_COUNT] = [
     Some(crate::game::actions::card_has_attach_grant),   // LANE_ATTACH_GRANT
     Some(card_has_haste_static),                         // LANE_HASTE_STATIC
     Some(card_has_combat_cap_static),                    // LANE_COMBAT_CAP
-    Some(card_may_strip_abilities),                      // LANE_STRIP
+    Some(card_has_strip_bits),                           // LANE_STRIP
 ];
 
 /// Does this permanent contribute anything to
@@ -845,6 +866,7 @@ fn card_has_damage_replacement_static(c: &CardInstance) -> bool {
                 | S::ReplaceDamageToYouRemovingStampedCounters { .. }
                 | S::RedirectControllerDamageToEquippedCreature
                 | S::RedirectDamageToSelf
+                | S::RedirectControllerDamageToSelf
         )
     })
 }
@@ -877,9 +899,12 @@ fn card_has_any_color_static(c: &CardInstance) -> bool {
             sa.effect,
             S::PlayersMaySpendManaAsAnyColor
                 | S::YouMaySpendManaAsAnyColor
+                | S::YourCardsAndManaAreColor { .. }
+                | S::YouMaySpendColorAsColor { .. }
                 | S::MaySpendManaAsAnyColorForNamedSpells
                 | S::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | S::MaySpendManaAsAnyColorForCreatureSpells
+                | S::MaySpendManaAsAnyColorForPlaneswalkerSpells
         )
     })
 }
@@ -930,6 +955,8 @@ fn card_has_etb_counter_static(c: &CardInstance) -> bool {
                 | S::OtherCreaturesEnterWithCountersEqualToSourceCounters { .. }
                 | S::OtherCreaturesEnterWithCountersPerTreasureMana { .. }
                 | S::ExtraEtbCountersForCreatureCasts { .. }
+                // Not a counter: it rides this lane (`game/off_board_pt.rs`).
+                | S::OffBoardCreaturesGet { .. }
         )
     })
 }
@@ -953,10 +980,12 @@ fn card_has_prevent_static(c: &CardInstance) -> bool {
                 | S::ControllerProtectionFromMatching { .. }
                 | S::PreventSmallDamageToThis { .. }
                 | S::PreventDamageToAttachedPerPermanent { .. }
+                | S::PreventDamageToAttached { .. }
                 | S::PreventDamageByRemovingCounters { .. }
                 | S::PreventDamageToThisRedirect
                 | S::PreventAllDamageToControllerFromOthersSources
                 | S::AllDamageDealtAsThoughWither
+                | S::YourNoncombatDamageToOpposingCreaturesIsCounters
                 | S::PreventSpellDamageToYouAndYourOtherPermanents
                 | S::PreventAllSpellDamage
                 | S::PreventAllButOneDamageToYouAndYourHeroes
@@ -964,6 +993,14 @@ fn card_has_prevent_static(c: &CardInstance) -> bool {
                 | S::ReduceCreatureCombatDamageToYouAndYoursByCounters { .. }
         )
     })
+}
+
+/// Can this permanent's definition strip abilities, attached or not? The
+/// [`LANE_STRIP`] predicate: `card_can_strip_abilities` less its
+/// `attached_to` read (an instance field), the sound over-approximation.
+fn card_has_strip_bits(c: &CardInstance) -> bool {
+    use crate::card::dispatch_bits as b;
+    c.dispatch_scan_bits() & (b::STRIP | b::STRIP_ATTACHED) != 0
 }
 
 /// Does this permanent's definition cap attackers or blockers per combat
@@ -974,13 +1011,6 @@ fn card_has_combat_cap_static(c: &CardInstance) -> bool {
     c.definition.static_abilities.iter().any(|sa| {
         matches!(sa.effect, SE::MaxAttackersPerCombat(_) | SE::MaxBlockersPerCombat(_))
     })
-}
-
-/// Could this permanent take the abilities of any permanent away, itself or by
-/// what it is attached to? The [`LANE_STRIP`] predicate; definition-only.
-fn card_may_strip_abilities(c: &CardInstance) -> bool {
-    use crate::card::dispatch_bits::{STRIP, STRIP_ATTACHED};
-    c.dispatch_scan_bits() & (STRIP | STRIP_ATTACHED) != 0
 }
 
 /// Does this permanent's definition charge a block tax (Archangel of
@@ -995,6 +1025,7 @@ fn card_has_block_tax_static(c: &CardInstance) -> bool {
                 sa.effect,
                 crate::effect::StaticEffect::BlockTaxToController { .. }
                     | crate::effect::StaticEffect::BlockTaxForEnchantedAttacker { .. }
+                    | crate::effect::StaticEffect::BlockTaxAgainstPower { .. }
             )
         })
 }
@@ -1063,6 +1094,7 @@ fn static_effect_touches_life(e: &crate::effect::StaticEffect) -> bool {
         | S::ChosenColorEverywhere
         // Mycosynth Lattice's off-battlefield half, read beside Painter's.
         | S::OffBattlefieldColorless
+        | S::YourCardsAndManaAreColor { .. }
         | S::OpponentLifeLossDoubledDuringYourTurn
         | S::PayLifeExilesLibraryTopInstead
         | S::LifeToZeroTransformsSelf { .. } => true,
@@ -1116,6 +1148,7 @@ fn card_has_draw_static(c: &CardInstance) -> bool {
                 | S::ReplaceDrawWithExileFaceDownWithSource
                 | S::ReplaceDrawCreaturesToGraveyard
                 | S::ReplaceDrawWithGraveyardReturn
+                | S::ReplaceDrawWithRevealedCreatures { .. }
                 | S::ChainsOfMephistopheles
                 | S::EmptyHandDrawBonus { .. }
                 | S::DrawsPlusOneWithHandAtMost { .. }
@@ -1788,12 +1821,12 @@ impl Battlefield {
         self.lane(LANE_COMBAT_CAP, card_has_combat_cap_static)
     }
 
-    /// Could any permanent here take abilities away
-    /// ([`card_may_strip_abilities`])? `false` is authoritative. Read once per
-    /// static of each permanent that has any (`live_statics`).
+    /// Can any permanent here strip abilities ([`card_has_strip_bits`])? Read
+    /// by `GameState::ability_strip_possible` on a board too wide for the
+    /// dispatch member list.
     #[inline]
-    pub fn may_strip_abilities(&self) -> bool {
-        self.lane(LANE_STRIP, card_may_strip_abilities)
+    pub fn has_ability_stripper(&self) -> bool {
+        self.lane(LANE_STRIP, card_has_strip_bits)
     }
 
     /// Does any permanent here carry a static the untap step reads
@@ -2235,6 +2268,7 @@ impl Battlefield {
     /// card alone: `PRESENT` lanes stay, `ABSENT` lanes are re-answered by
     /// [`LANE_PREDICATES`], member lists are extended (PERF `(-212)`..`(-214)`).
     pub fn push(&mut self, mut card: CardInstance) {
+        card.unmute();
         card.entered_from_library = card.in_library;
         card.in_library = false;
         // Public: every seat saw it arrive (`CardInstance::known_to`).
@@ -2900,23 +2934,6 @@ mod tests {
         assert!(b.dispatch_lane().is_err(), "retain drops a PRESENT lane");
     }
 
-    /// The strip lane answers past the 64 permanents that member lists stop at,
-    /// and it is the last of the word: its neighbour's memo is left alone.
-    #[test]
-    fn the_strip_lane_answers_on_a_board_of_any_size() {
-        let mut b = bf(vec![crate::catalog::grizzly_bears(); 100]);
-        assert!(!b.may_strip_abilities());
-        assert_eq!(b.memo(LANE_STRIP), Some(false));
-        b.push(CardInstance::new(CardId(500), crate::catalog::grizzly_bears(), 0));
-        assert_eq!(b.memo(LANE_STRIP), Some(false), "a token that joins the swarm costs no walk");
-        assert!(!b.has_combat_cap_static());
-        b.push(CardInstance::new(CardId(501), crate::catalog::humility(), 0));
-        assert!(b.may_strip_abilities(), "Humility");
-        assert_eq!(b.memo(LANE_COMBAT_CAP), Some(false));
-        b.retain(|c| c.id != CardId(501));
-        assert!(!b.may_strip_abilities());
-    }
-
     /// A card that does carry dispatch bits stores `PRESENT`, and the lane
     /// packs beside the type gates without disturbing them.
     #[test]
@@ -2930,6 +2947,19 @@ mod tests {
         assert_eq!(b.dispatch_lane(), Ok(true));
         assert_ne!(b.dispatch_members(), Ok(0), "and the list names the contributor");
         assert_eq!(b.memo(LANE_LAND), Some(false), "the land lane survived the store");
+    }
+
+    /// The strip lane answers `ability_strip_possible` past the dispatch
+    /// list's 64 cards: absent on a wide board of vanilla bodies, present the
+    /// moment a Humility is pushed (answered off the one card).
+    #[test]
+    fn strip_lane_answers_a_wide_board() {
+        let mut b = bf((0..70).map(|_| crate::catalog::grizzly_bears()).collect());
+        assert!(!b.has_ability_stripper());
+        assert_eq!(b.memo(LANE_STRIP), Some(false));
+        b.push(CardInstance::new(CardId(999), crate::catalog::humility(), 0));
+        assert_eq!(b.memo(LANE_STRIP), Some(true));
+        assert!(b.has_ability_stripper());
     }
 
     /// PERF `(-212)` — a membership write changes only the lanes it can: a

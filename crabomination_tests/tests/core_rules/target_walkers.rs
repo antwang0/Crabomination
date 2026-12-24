@@ -538,7 +538,7 @@ mod offboard_gate {
         let exile_it = Effect::Exile {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::And(Box::new(R::Creature), Box::new(R::InGraveyard)),
+                filter: R::And(std::sync::Arc::new(R::Creature), std::sync::Arc::new(R::InGraveyard)),
             },
         };
         assert_eq!(
@@ -1019,6 +1019,9 @@ fn every_reanimating_move_says_which_zone_its_target_is_in() {
     // so its slot-0 filter is board-shaped on purpose; the `Move` is the
     // second use of a slot the `Destroy` above it already aimed.
     bad.retain(|r| !r.starts_with("Come Back Wrong "));
+    // Wail of War's second mode names its zone on its own `ApplyToTargets`; the
+    // slot walker, asked of the whole card, answers with the first mode's opponent.
+    bad.retain(|r| !r.starts_with("Wail of War "));
     assert!(
         bad.is_empty(),
         "{} reanimating bodies name no zone, so their target can be a \
@@ -1539,7 +1542,6 @@ fn a_target_players_zone_is_a_player_slot() {
     for def in [
         catalog::mudhole(),
         catalog::drafnas_restoration(),
-        catalog::rats_feast(),
     ] {
         assert_eq!(
             def.effect.target_filter_for_slot(0),
@@ -1649,7 +1651,7 @@ fn a_player_ref_that_reads_a_selector_carries_its_target() {
     use crabomination::card::SelectionRequirement as R;
     use crabomination::effect::{Effect, PlayerRef, Selector};
 
-    let aimed = || Box::new(Selector::TargetFiltered { slot: 0, filter: R::Creature });
+    let aimed = || std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Creature });
     let refs: Vec<(&str, PlayerRef)> = vec![
         ("OwnerOf", PlayerRef::OwnerOf(aimed())),
         ("ControllerOf", PlayerRef::ControllerOf(aimed())),
@@ -2141,7 +2143,7 @@ fn every_block_filter_leaf_is_read_by_the_block_walker() {
         &["CantBeBlockedBy", "CantBeBlockedExceptBy", "CantBeBlockedExceptByWhilePowerAtMost"];
     const READ: &[&str] = &[
         "And", "Any", "Artifact", "Colorless", "ControlledByMonarch", "ControlledBySeat", "Creature",
-        "Enchantment", "HasArtifactSubtype", "HasCardType", "HasColor", "HasCreatureType", "HasKeyword",
+        "Enchantment", "FaceDown", "HasArtifactSubtype", "HasCardType", "HasColor", "HasCreatureType", "HasKeyword",
         "HasModular", "HasMutate", "HasNoAbilities", "HasSupertype", "HasToxic", "IsEnchanted", "IsToken", "Land", "Monocolored", "Not",
         "NotToken", "Or", "Permanent", "PowerAtLeast", "PowerAtMost", "ToughnessAtLeast",
         "ToughnessAtMost", "ToughnessGreaterThanPower", "PowerToughnessUnequal",
@@ -2318,4 +2320,90 @@ fn cr_601_2c_hymn_targets_only_a_player() {
     g.add_card_to_battlefield(1, catalog::leyline_of_sanctity());
     drain_stack(&mut g);
     assert_eq!(g.players[1].hand.len(), 3, "the hexproof player discards nothing");
+}
+
+/// CR 115.1 / 601.2c — a body that names a cast-time target anywhere (a bare
+/// `Target(n)` or a `TargetFiltered`, outside resolution-time bodies) says
+/// `requires_target`, or the bot casts it with no target at all: the census
+/// walked `Selector` and `Value` by hand and missed `CreaturesBlockedByThisTurn`
+/// (Glyph of Doom, Glyph of Reincarnation) and `GreatestManaValueControlledMatching`
+/// (Juxtapose). Both walks now read one exhaustive `selector_parts` /
+/// `value_parts` list. Modal roots name targets per mode and are skipped;
+/// triggers are skipped (an event-bound `Target(0)` is the damaged player).
+#[test]
+fn every_body_naming_a_cast_time_target_requires_one() {
+    use crabomination::card::SelectionRequirement as R;
+    /// Bodies whose `Target(0)` is bound when they run, not at cast: an
+    /// accepting / voting / oath-chosen player, a replacement or delayed
+    /// trigger's own pick, a haunt trigger, an uncast penalty.
+    const BOUND_LATER: &[&str] = &[
+        "PlayersMayAccept",
+        "OathCatchUp",
+        "ReplaceYourNextDrawThisTurn",
+        "WheneverCardEntersOpponentGraveyardThisTurn",
+        "SecretCouncilPermanentVote",
+        "HauntCreature",
+        "uncast_penalty",
+    ];
+    const MODAL: &[&str] = &[
+        "ChooseMode", "ChooseModesCast", "ChooseN", "Escalate", "Spree", "Tiered",
+        "ChooseModesByPoints", "ChooseUnchosenMode", "ChooseUnchosenModeThisTurn",
+    ];
+    fn names_target(v: &Value) -> bool {
+        match v {
+            Value::Object(map) => {
+                if is_nested_ability(map) {
+                    return false;
+                }
+                map.iter().any(|(k, inner)| {
+                    if k == "Target" || k == "TargetFiltered" {
+                        return true;
+                    }
+                    if RESOLUTION_TIME_TARGETING.contains(&k.as_str())
+                        || BOUND_LATER.contains(&k.as_str())
+                        || captures_a_non_target(k, inner)
+                    {
+                        return false;
+                    }
+                    names_target(inner)
+                })
+            }
+            Value::Array(items) => items.iter().any(names_target),
+            _ => false,
+        }
+    }
+    let mut bad: Vec<String> = Vec::new();
+    for factory in catalog::all_known_factories() {
+        let def: CardDefinition = factory();
+        let mut bodies: Vec<(&'static str, &crabomination::effect::Effect)> = Vec::new();
+        if def.is_instant() || def.is_sorcery() {
+            bodies.push(("spell", &def.effect));
+        }
+        bodies.extend(def.activated_abilities.iter().map(|a| ("activated", &a.effect)));
+        bodies.extend(def.loyalty_abilities.iter().map(|l| ("loyalty", &l.effect)));
+        for (kind, body) in bodies {
+            let json = serde_json::to_value(body).expect("Effect serializes");
+            let root = match &json {
+                Value::Object(m) => m.keys().next().cloned().unwrap_or_default(),
+                _ => continue,
+            };
+            if MODAL.contains(&root.as_str()) || body.requires_target() || !names_target(&json) {
+                continue;
+            }
+            bad.push(format!("Effect::{root} — {} ({kind})", def.name));
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{} bodies name a cast-time target the census misses:\n  {}", bad.len(), bad.join("\n  "));
+    // The three cards that motivated it aim where their text says.
+    let wall = R::Creature.and(R::HasCreatureType(crabomination::card::CreatureType::Wall));
+    for name in ["Glyph of Doom", "Glyph of Reincarnation"] {
+        let def = catalog::lookup_by_name(name).expect("in the catalog");
+        assert!(def.effect.requires_target(), "{name} targets a Wall");
+        assert_eq!(def.effect.target_filter_for_slot(0), Some(&wall), "{name}: slot 0 is a Wall creature");
+    }
+    let jux = catalog::lookup_by_name("Juxtapose").expect("in the catalog");
+    assert!(jux.effect.requires_target(), "Juxtapose targets a player");
+    assert_eq!(jux.effect.target_filter_for_slot(0), Some(&R::Player));
 }

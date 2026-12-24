@@ -29,22 +29,22 @@ impl GameState {
             })
             .collect();
         for (id, name, attackers) in offers {
-            let yes = if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+            let decision = crate::decision::Decision::OptionalTrigger {
+                source: id,
+                description: format!(
+                    "Skip this draw so only flying or islandwalk creatures can attack you until your next turn ({name})?"
+                ),
+                kind: crate::decision::OptionalKind::Neutral,
+            };
+            let yes = if let Some(a) = self.rehearsed_answer(p, &decision) {
+                matches!(a, crate::decision::DecisionAnswer::Bool(true))
+            } else if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
                 self.shield_worth_a_draw(p, id, &attackers)
             } else {
-                matches!(
-                    self.decider.decide(&crate::decision::Decision::OptionalTrigger {
-                        source: id,
-                        description: format!(
-                            "Skip this draw so only flying or islandwalk creatures can attack you until your next turn ({name})?"
-                        ),
-                        kind: crate::decision::OptionalKind::Neutral,
-                    }),
-                    crate::decision::DecisionAnswer::Bool(true)
-                )
+                matches!(self.decider.decide(&decision), crate::decision::DecisionAnswer::Bool(true))
             };
             if yes {
-                self.players[p].attackable_only_by_until_next_turn = Some(Box::new(attackers));
+                self.players[p].attackable_only_by_until_next_turn = Some(std::sync::Arc::new(attackers));
                 return true;
             }
         }

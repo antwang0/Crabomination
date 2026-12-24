@@ -99,7 +99,7 @@ pub fn roadside_blowout() -> CardDefinition {
                         .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))
                         .and(R::ControlledByOpponent),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Draw {
                 who: Selector::You,

@@ -225,7 +225,7 @@ pub fn arcades_the_strategist() -> CardDefinition {
 pub fn tiamat() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::SearchUpToN {
                 who: PlayerRef::You,
@@ -236,7 +236,7 @@ pub fn tiamat() -> CardDefinition {
                 count: Value::Const(5),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legend(
             "Tiamat",
             cost(&[generic(2), w(), u(), b(), r(), g()]),
@@ -255,7 +255,7 @@ pub fn tiamat() -> CardDefinition {
 pub fn sauron_the_dark_lord() -> CardDefinition {
     let legendary_fodder = R::HasSupertype(Supertype::Legendary).and(R::Artifact.or(R::Creature));
     CardDefinition {
-        keywords: vec![Keyword::Ward(crate::card::WardCost::SacrificeMatching(Box::new(legendary_fodder)))],
+        keywords: vec![Keyword::Ward(crate::card::WardCost::SacrificeMatching(std::sync::Arc::new(legendary_fodder)))],
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl),
@@ -336,7 +336,7 @@ pub fn jodah_the_unifier() -> CardDefinition {
     let my_legends = || Selector::EachPermanent(
         R::Creature.and(R::HasSupertype(Supertype::Legendary)).and(R::ControlledByYou),
     );
-    let x = || Value::CountOf(Box::new(my_legends()));
+    let x = || Value::CountOf(std::sync::Arc::new(my_legends()));
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Legendary creatures you control get +X/+X, where X is the number of legendary creatures you control.",
@@ -348,7 +348,7 @@ pub fn jodah_the_unifier() -> CardDefinition {
                 Predicate::CastSpellFromHand,
             ])),
             effect: Effect::Cascade {
-                max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 filter: Some(R::HasSupertype(Supertype::Legendary)),
             },
         }],
@@ -624,7 +624,7 @@ pub fn najeela_the_blade_blossom() -> CardDefinition {
             }),
             effect: {
                 let make = Effect::CreateTokenAttacking {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     count: Value::ONE,
                     definition: Arc::new(warrior),
                     cleanup: Default::default(),

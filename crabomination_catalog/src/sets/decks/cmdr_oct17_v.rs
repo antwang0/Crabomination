@@ -329,9 +329,7 @@ pub fn take_possession() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Permanent),
         },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }
@@ -391,7 +389,7 @@ pub fn shield_of_the_righteous() -> CardDefinition {
             keywords: vec![Keyword::Vigilance],
             triggers_on_equipment: true,
             triggered_abilities: vec![blocks(Effect::SkipNextUntap {
-                what: Selector::CreaturesInCombatWith(Box::new(Selector::AttachedTo(Box::new(Selector::This)))),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
             })],
             ..Default::default()
         }),
@@ -823,8 +821,8 @@ pub fn appeal_authority() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: Selector::Target(0),
-                    power: Value::CountOf(Box::new(yours())),
-                    toughness: Value::CountOf(Box::new(yours())),
+                    power: Value::CountOf(std::sync::Arc::new(yours())),
+                    toughness: Value::CountOf(std::sync::Arc::new(yours())),
                     duration: Duration::EndOfTurn,
                 },
             ]),
@@ -867,7 +865,7 @@ pub fn dig_up_the_body() -> CardDefinition {
 pub fn temur_charger() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::MorphCost(Box::new(WardCost::RevealMatching(
-            Box::new(R::HasColor(Color::Green)),
+            std::sync::Arc::new(R::HasColor(Color::Green)),
         )))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::SelfSource),

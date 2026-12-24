@@ -403,14 +403,19 @@ fn party_thrasher_gives_exile_casts_convoke() {
     assert_eq!(g.players[1].life, 17);
 }
 
-/// Suppression Ray taps every creature the target player controls.
+/// Suppression Ray taps every creature the target player controls, and the {E}
+/// paid stuns that many of the creatures it tapped (an already-tapped one isn't
+/// "tapped this way").
 #[test]
 fn suppression_ray_taps_all_target_players_creatures() {
     let mut g = two_player_game();
     g.step = TurnStep::PreCombatMain;
     let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let tapped = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(tapped).unwrap().tapped = true;
     let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].energy = 1;
     let spell = g.add_card_to_hand(0, catalog::suppression_ray());
     fill_mana(&mut g);
     g.perform_action(GameAction::CastSpell {
@@ -421,6 +426,8 @@ fn suppression_ray_taps_all_target_players_creatures() {
     assert!(g.battlefield_find(a).unwrap().tapped && g.battlefield_find(b).unwrap().tapped,
         "target player's creatures tapped");
     assert!(!g.battlefield_find(mine).unwrap().tapped, "your own creatures untouched");
+    let stunned = |id| g.battlefield_find(id).unwrap().counter_count(CounterType::Stun);
+    assert_eq!((stunned(a) + stunned(b), stunned(tapped), g.players[0].energy), (1, 0, 0));
 }
 
 /// Bloodsoaked Insight exiles the target opponent's top three cards and lets you

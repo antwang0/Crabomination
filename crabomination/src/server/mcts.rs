@@ -74,6 +74,9 @@ pub mod timing {
     pub static FWD_NS: AtomicU64 = AtomicU64::new(0);
     pub static ROLLOUTS: AtomicU64 = AtomicU64::new(0);
     pub static SIM_ACTIONS: AtomicU64 = AtomicU64::new(0);
+    /// Rollout steps whose picker handed back its dry-run successor, which
+    /// the rollout adopted instead of re-running the action (PERF "(V7)").
+    pub static SIM_SETTLED: AtomicU64 = AtomicU64::new(0);
     pub static DECISIONS: AtomicU64 = AtomicU64::new(0);
     /// Leaf rewards: count, sum and sum of squares, in billionths — how
     /// flat the reward the bandit sees is.
@@ -192,11 +195,12 @@ pub mod timing {
         // from the percentage base.
         let subs = [("  \u{21b3} encode", ENC_NS.load(Relaxed)), ("  \u{21b3} forward", FWD_NS.load(Relaxed))];
         let mut out = format!(
-            "mcts timing: {} decisions, {} rollouts, {} sim actions ({:.1} per rollout)\n",
+            "mcts timing: {} decisions, {} rollouts, {} sim actions ({:.1} per rollout, {} adopted settled)\n",
             DECISIONS.load(Relaxed),
             rollouts,
             SIM_ACTIONS.load(Relaxed),
             SIM_ACTIONS.load(Relaxed) as f64 / rollouts as f64,
+            SIM_SETTLED.load(Relaxed),
         );
         for (name, ns) in rows.iter().copied().chain(subs) {
             out.push_str(&format!(
@@ -240,6 +244,9 @@ thread_local! {
     /// it instead of the thread RNG. `None` — every ladder, bench and
     /// training run — is the thread RNG, as always.
     static SEARCH: std::cell::RefCell<Option<StdRng>> = const { std::cell::RefCell::new(None) };
+    /// `CRAB_ENSEMBLE_CENSUS` only: this decision's rollouts scored off one
+    /// ensemble member, `(arm, reward)` (`net_eval::ensemble_census`).
+    static ENSEMBLE_ALT: std::cell::RefCell<Vec<(usize, Option<f64>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// `CRAB_MCTS_ROOT` — read once.
@@ -267,6 +274,28 @@ fn rollout_board(g: &GameState) -> String {
         out += &format!(" | p{i} {} bf {bf:?} gy {gy:?} hand {hand:?}", p.life);
     }
     out
+}
+
+/// `bot_ladder --pin-search` (2026-12-20, PERF "(V12)"): seed each game's
+/// search stream from its jitter seed, so a search or net-leaf game replays
+/// from `(seed, game index)` the way a scored game always has. Off: the
+/// thread RNG, as every gate before it ran.
+static PIN_SEARCH_PER_GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turn per-game search pinning on for this process (see
+/// [`PIN_SEARCH_PER_GAME`]). Set once, before any game starts.
+pub fn set_pin_search_per_game(on: bool) {
+    PIN_SEARCH_PER_GAME.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Install (`Some`) or clear (`None`) this thread's search stream for one
+/// game when per-game pinning is on; a no-op otherwise. Salted away from the
+/// jitter stream the same seed feeds.
+pub(crate) fn set_game_search_seed(seed: Option<u64>) {
+    if !PIN_SEARCH_PER_GAME.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    SEARCH.with(|s| *s.borrow_mut() = seed.map(|x| StdRng::seed_from_u64(x ^ 0x5EA2_C4ED_6A3E_0001)));
 }
 
 /// The next seed off the pinned search stream, when there is one.
@@ -482,13 +511,21 @@ pub struct MctsConfig {
     /// Ladder suffix `-df`; on wherever the menu search plays
     /// ([`MctsConfig::with_combat_fix`]).
     pub menu_declare_fix: bool,
+    /// PERF "(V8)": inside a rollout, declarations made `N` or more turns
+    /// after the rollout's first turn use the greedy `pick_attacks_w`
+    /// instead of the scored attack search (53 % of rollout sim on the
+    /// 2026-12-20 SOS census; the greedy pick costs ~1 % of it and differs on
+    /// 20-25 % of declarations). Ladder suffix `-ca<N>`; `None` (off) by
+    /// default. A search-strength flag: gate before adopting.
+    pub rollout_cheap_attacks_from: Option<u32>,
     /// The heuristic's own declaration as the combat window's anchor: it is
     /// always one of the arms (replacing the policy's last pick when the
     /// policy ranks it out), it stays live through every halving round, and
     /// the search's pick replaces it only when its mean reward is more than
     /// this far above the anchor's — at 0.0 a tie goes to the heuristic.
     /// Negative (the default) is off. Ladder suffix `-an<hundredths>`;
-    /// 0.10 wherever the menu search plays ([`MctsConfig::with_combat_fix`]).
+    /// 0.05 wherever the menu search plays
+    /// ([`MctsConfig::with_small_margin`]; 0.10 before 2026-12-23).
     pub menu_anchor: f64,
     /// Take the anchor from the heuristic on the *material* leaf (the
     /// pilot's weights with the net slot cleared). The net-leaf heuristic
@@ -497,6 +534,14 @@ pub struct MctsConfig {
     /// Ladder suffix `-anm<hundredths>`; on wherever the menu search plays
     /// ([`MctsConfig::with_combat_fix`]).
     pub menu_anchor_material: bool,
+    /// Exceptions to a small [`menu_anchor`](Self::menu_anchor), so that it
+    /// neither hides a sure win nor repeats November's blunders: a pick that
+    /// wins every rollout is taken; when the anchor loses nearly every one,
+    /// anything clearly better is; and a pick that attacks into a deathtouch
+    /// blocker or chumps at a safe life total still has to clear 0.10
+    /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; on with
+    /// [`MctsConfig::with_small_margin`].
+    pub menu_anchor_rules: bool,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
     /// list in one forward and only its top `menu_cut` moves (plus the
@@ -527,12 +572,78 @@ pub struct MctsConfig {
     /// near-lost leaf (0.013), and the search Murdered the wrong creature
     /// on both lord items (2026-12-09). Ladder suffix `-wl`.
     pub win_discount_wins_only: bool,
+    /// Under `win_discount_wins_only`, a lost rollout is worth 0.0005 a turn
+    /// survived (at most 0.002, under any net leaf), so of two options that
+    /// lose every rollout the later loss reads higher (ladder `-ll`).
+    pub loss_by_turn: bool,
+    /// The anchor's margin shrinks with the rollouts' own spread:
+    /// `menu_anchor` at an even position, `menu_anchor * 2 * sqrt(q (1-q))`
+    /// elsewhere ([`scaled_margin`]). A pick that wins every rollout, or
+    /// beats an anchor that loses every one, needs no margin (ladder `-ms`).
+    /// A flat 0.10 can't be cleared where a position is worth 0.05 to 0.20
+    /// (2026-12-22 corpus, findings 03.2, 04.1, 04.2, 09.1).
+    pub margin_scaled: bool,
+    /// An open attack or block window offers declarations only, and the
+    /// anchor is one too (ladder `-do`). CR 508.1 / 509.1: nobody has
+    /// priority before the declaration, and a spell cast there is still on
+    /// the stack when blocks are read (60 of 6,603, finding 06.2).
+    pub declare_only: bool,
+    /// Two attack arms are kept for "everyone attacks" and the best attack
+    /// on a planeswalker, in place of the policy's last ones (ladder `-ra`).
+    /// With five or more attackers the eight are mostly nobody or one
+    /// creature (finding 09.2).
+    pub reserve_attacks: bool,
+    /// The uniform rollout bot never aims a harmful spell at its own
+    /// creature nor a gift at an opposing one (ladder `-rg`). Holding
+    /// removal with no enemy target, every line that plays on ended with
+    /// it on its own creature, and the client passed (finding 01.1).
+    pub rollout_guards: bool,
+    /// The playouts' bot takes its best-ranked castable card, not a random
+    /// one ([`super::bot::RF_RANKED_PICK`]; ladder `-rk`).
+    pub ranked_rollouts: bool,
+    /// The playouts' bot keeps flash creatures and attack-window instants
+    /// for the opponent's turn, as the scored bot that plays those turns
+    /// does ([`super::bot::RF_TIMING`]; ladder `-rt`). Needs
+    /// [`Self::ranked_rollouts`] to hold them on its own turn.
+    pub rollout_timing: bool,
+    /// The playouts' bot casts a trick after blocks whatever else the card
+    /// does (untap, reach, first strike, Empower), as the scored bot does,
+    /// and pumps for lethal ([`super::bot::RF_ROLLOUT_TRICKS`]; ladder
+    /// `-rx`). Without it an attack or block that counts on such a trick
+    /// lost its creature in every playout (`fra_trick_after_the_block`).
+    pub rollout_tricks: bool,
+    /// Search the reply to an opponent's spell or ability on the stack, and
+    /// the last chance at instant speed (their end step, empty stack). The
+    /// scored bot's answer stands unless the pick beats it by this margin,
+    /// scaled as in combat under [`Self::margin_scaled`]. Negative (the
+    /// default) is off; ladder `-rw<hundredths>`. `MENU_INSTANT` searches
+    /// every instant window instead, some hundred a game with nothing to do.
+    pub reply_margin: f64,
+    /// From turn [`LATE_TURN`] on, rollouts run this many turns instead of
+    /// [`Self::horizon_turns`]; a win past the usual horizon is discounted no
+    /// further. Late in a game the net leaf is at its worst against the
+    /// result and a game played out is short (2026-12-23: from turn 20 on,
+    /// Brier 0.131 for the search's value, 0.090 for 64 full playouts). 0
+    /// (default) is off; ladder `-lh<N>`.
+    pub late_horizon: u32,
     /// The hold arm ([`Self::menu_hold_arm`]) takes the pick only when its
     /// mean clears the best cast arm's by this much; otherwise that cast
     /// arm stands. Without it a 0.003 tie from the rollout cut (an untapped
     /// 2/2 read above 2 damage) held a castable {W}{W} 2/2 for the turn
     /// (2026-12-09). 0.0 (default) is off; ladder suffix `-hm<hundredths>`.
     pub hold_margin: f64,
+    /// After combat a pass has to beat the best castable creature or other
+    /// plain permanent by this much, or that card is cast; the hold arm, the
+    /// same line there, isn't searched twice (ladder `-pm<hundredths>`). In
+    /// 46 random spots passing over a castable card led by a median 0.02
+    /// with nothing else wanting the mana (finding 01.3).
+    pub pass_margin: f64,
+    /// Passing the second main phase with a land drop left plays the land
+    /// the picker names (ladder `-lp`; 226 of 8,746 turns, finding 02.1).
+    pub land_on_pass: bool,
+    /// The same for a planeswalker nobody activated (ladder `-wp`; Jace sat
+    /// idle on 40 of 84 turns with Way of the Paradox out, finding 07.2).
+    pub walker_on_pass: bool,
     /// Once the hold arm has taken a main window's pick, it is priced
     /// through every round of this turn's later main windows and a cast
     /// there must clear it by this much (a land drop is still taken, and
@@ -581,6 +692,13 @@ pub struct MctsConfig {
     /// `heuristic_rollouts`, which no adopted pilot sets (2026-11-23 audit).
     /// Ladder suffix `-rp`.
     pub rollout_prompts: bool,
+    /// Rollouts answer the prompt for a cast's further target slot as the
+    /// seat itself would at the table ([`extra_slot_answer`]). `AutoDecider`
+    /// takes the first legal target, so an arm that names one creature for
+    /// "one or two target creatures" was priced with the second counter on
+    /// whatever creature came first in play, the opponent's included (with
+    /// one creature of our own, always). Ladder suffix `-xs`.
+    pub rollout_extra_slots: bool,
     /// The hold arm refuses every cast type in its rollouts (kicked,
     /// flashback, prepared, convoke, ... — `GameAction::is_cast`), not only
     /// `CastSpell`, and opens beside any castable arm. Ladder suffix `-hc`.
@@ -633,6 +751,10 @@ impl Drop for DeadlineGuard {
     }
 }
 
+/// Where [`MctsConfig::late_horizon`] starts (both players' turns counted;
+/// the median FRA sealed game has 20).
+const LATE_TURN: u32 = 14;
+
 /// Most picks that are not a declaration a combat window takes before it
 /// is narrowed to declarations ([`MctsConfig::menu_declare_fix`]).
 const MENU_PREDECLARE_CAP: u8 = 6;
@@ -678,8 +800,10 @@ impl Default for MctsConfig {
             rollout_temp: 1.0,
             menu_sample: false,
             menu_declare_fix: false,
+            rollout_cheap_attacks_from: None,
             menu_anchor: -1.0,
             menu_anchor_material: false,
+            menu_anchor_rules: false,
             menu_cut: 0,
             policy_prompts: false,
             target_pick_bonus: 0.0,
@@ -687,12 +811,26 @@ impl Default for MctsConfig {
             deadline_ms: 0,
             win_discount: 0.0,
             win_discount_wins_only: false,
+            loss_by_turn: false,
+            margin_scaled: false,
+            declare_only: false,
+            reserve_attacks: false,
+            rollout_guards: false,
+            ranked_rollouts: false,
+            rollout_tricks: false,
+            rollout_timing: false,
+            reply_margin: -1.0,
+            late_horizon: 0,
             hold_margin: 0.0,
+            pass_margin: 0.0,
+            land_on_pass: false,
+            walker_on_pass: false,
             hold_carry: 0.0,
             two_seat_leaf: false,
             menu_no_noise: false,
             menu_state_keys: false,
             rollout_prompts: false,
+            rollout_extra_slots: false,
             hold_all_casts: false,
             menu_survivor_pick: false,
             rollout_reseed: false,
@@ -752,6 +890,42 @@ impl MctsConfig {
         Self { weights: EvalWeights { rating_fixes: self.weights.rating_fixes | both, ..self.weights }, ..self }
     }
 
+    /// A rollout fills a cast's leftover target slot as the seat would at
+    /// the table (ladder `-xs`, [`Self::rollout_extra_slots`]), adopted
+    /// 2026-12-23 on top of [`Self::with_review_fixes`] (ML_NOTES x62: FRA
+    /// 49.5 / 49.8 on decks rich in such casts; a correctness fix gated for
+    /// no loss, not a gain).
+    pub fn with_extra_slots(self) -> Self {
+        Self { rollout_extra_slots: true, ..self }
+    }
+
+    /// The play fixes of the FRA corpus reading (ladder `-pf`,
+    /// [`super::bot::play_fixes`]), adopted 2026-12-23 on top of
+    /// [`Self::with_extra_slots`] (ML_NOTES "x63 gate": SOS sealed 54.4;
+    /// FRA, with [`Self::with_wins_only_discount`], 54.4 / 52.6; blunders
+    /// 93.8 / 98 vs 90.4). The two boost leaks joined on 2026-12-24 ("x67":
+    /// no loss, FRA 50.75, SOS 50.0).
+    pub fn with_play_fixes(self) -> Self {
+        Self { weights: self.weights.with_play_fixes(super::bot::play_fixes::ADOPTED), ..self }
+    }
+
+    /// The sooner-win preference counts wins only, so a lost position is
+    /// played on instead of given up a turn early (ladder `-wl`,
+    /// [`Self::win_discount_wins_only`]). FRA only: gated there with
+    /// [`Self::with_play_fixes`] (ML_NOTES "x63 gate").
+    pub fn with_wins_only_discount(self) -> Self {
+        Self { win_discount_wins_only: true, ..self }
+    }
+
+    /// The search overrules the anchor at 0.05 instead of
+    /// [`Self::with_combat_fix`]'s 0.10, with the exceptions
+    /// [`Self::menu_anchor_rules`] makes (ladder `-anm5-ar`), adopted
+    /// 2026-12-23 on top of [`Self::with_play_fixes`] (ML_NOTES x64: FRA
+    /// 52.5 / 51.6, SOS 52.4, blunders 93.4 / 98 with and without).
+    pub fn with_small_margin(self) -> Self {
+        Self { menu_anchor: 0.05, menu_anchor_rules: true, ..self }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -791,7 +965,24 @@ impl MctsConfig {
 /// [`MctsConfig::hold_carry`] in hundredths; `-fp` / `-ea` add
 /// [`RF_FACE_PUMP`](super::bot::RF_FACE_PUMP) /
 /// [`RF_EVADER_AIM`](super::bot::RF_EVADER_AIM) to the pilot's weights; `-lf` adds
-/// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX).
+/// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX); `-ca<N>` is
+/// [`MctsConfig::rollout_cheap_attacks_from`]; `-xs` is
+/// [`MctsConfig::rollout_extra_slots`]; `-ll` / `-ms` / `-do` / `-ra` / `-rg`
+/// are [`MctsConfig::loss_by_turn`], `margin_scaled`, `declare_only`,
+/// `reserve_attacks` and `rollout_guards`, and `-cf` adds
+/// [`RF_LIST_FIXES`](super::bot::RF_LIST_FIXES), `-cr`
+/// [`RF_RULE_FIXES`](super::bot::RF_RULE_FIXES), `-cf2`
+/// [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS), `-cr2`
+/// [`RF_RULE_FIXES_2`](super::bot::RF_RULE_FIXES_2); `-pm<N>`, `-lp` and `-wp`
+/// are [`MctsConfig::pass_margin`] in hundredths, `land_on_pass` and
+/// `walker_on_pass`; `-rk`, `-rt`, `-rw<N>` and `-lh<N>` are
+/// [`MctsConfig::ranked_rollouts`], `rollout_timing`, `reply_margin` in
+/// hundredths and `late_horizon`, `-rx` is `rollout_tricks`, `-cf3` adds
+/// [`RF_NAMED_ONLY`](super::bot::RF_NAMED_ONLY) and `-cr3`
+/// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND); `-pf` puts the play fixes of
+/// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
+/// ([`play_fixes`](super::bot::play_fixes)); `-ar` is
+/// [`MctsConfig::menu_anchor_rules`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -805,9 +996,15 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let (mut crn, mut declare_fix, mut anchor, mut anchor_material) = (false, false, -1.0f64, false);
     let (mut win_discount, mut two_seat, mut no_noise, mut state_keys) = (0.0f64, false, false, false);
     let (mut wins_only, mut hold_margin, mut hold_carry) = (false, 0.0f64, 0.0f64);
+    let (mut pass_margin, mut land_on_pass, mut walker_on_pass) = (0.0f64, false, false);
+    let (mut ranked_rollouts, mut rollout_timing, mut reply_margin, mut late_horizon) = (false, false, -1.0f64, 0u32);
+    let mut rollout_tricks = false;
+    // 2026-12-23, the corpus fixes (`docs/AI_IMPROVEMENTS.md`).
+    let (mut loss_by_turn, mut margin_scaled, mut declare_only, mut reserve_attacks, mut rollout_guards) =
+        (false, false, false, false, false);
     let (mut heuristic_rollouts, mut hold_arm) = (false, false);
     let (mut rollout_prompts, mut hold_all_casts, mut survivor_pick, mut reseed) = (false, false, false, false);
-    let (mut side_keys, mut instant_anchor) = (false, false);
+    let (mut side_keys, mut instant_anchor, mut extra_slots) = (false, false, false);
     // 2026-12-01 speed knobs: `smNN` stop margin (hundredths), `mtN` menu
     // threads.
     let (mut stop_margin, mut menu_threads) = (0.0f64, 0usize);
@@ -816,6 +1013,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut c_scale = MctsConfig::default().gumbel_c_scale;
     // 2026-12-08: `ng` drops the search's final guards (the A/B's control).
     let mut search_guards = true;
+    // 2026-12-20 PERF (V8): `ca<N>` cheap rollout attacks from depth N.
+    let mut cheap_attacks_from = None;
+    // 2026-12-23: `ar` the exceptions to a small anchor margin.
+    let mut anchor_rules = false;
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -835,6 +1036,14 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             hold_carry = n as f64 / 100.0;
         } else if p == "rp" {
             rollout_prompts = true;
+        } else if p == "xs" {
+            extra_slots = true;
+        } else if p == "ar" {
+            anchor_rules = true;
+        } else if let Some(n) = p.strip_prefix("pf")
+            && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ADOPTED) } else { n.parse::<u32>().ok() }
+        {
+            weights = weights.with_play_fixes(mask);
         } else if p == "hc" {
             hold_all_casts = true;
         } else if p == "sv" {
@@ -863,6 +1072,50 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             win_discount = n as f64 / 100.0;
         } else if p == "wl" {
             wins_only = true;
+        } else if p == "ll" {
+            loss_by_turn = true;
+        } else if p == "ms" {
+            margin_scaled = true;
+        } else if p == "do" {
+            declare_only = true;
+        } else if p == "ra" {
+            reserve_attacks = true;
+        } else if p == "rg" {
+            rollout_guards = true;
+        } else if p == "rk" {
+            ranked_rollouts = true;
+        } else if p == "rt" {
+            rollout_timing = true;
+        } else if p == "rx" {
+            rollout_tricks = true;
+        } else if let Some(n) = p.strip_prefix("rw")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            reply_margin = n as f64 / 100.0;
+        } else if let Some(n) = p.strip_prefix("lh")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            late_horizon = n;
+        } else if p == "cr" {
+            weights.rating_fixes |= super::bot::RF_RULE_FIXES;
+        } else if p == "cf" {
+            weights.rating_fixes |= super::bot::RF_LIST_FIXES;
+        } else if p == "cr2" {
+            weights.rating_fixes |= super::bot::RF_RULE_FIXES_2;
+        } else if p == "cf2" {
+            weights.rating_fixes |= super::bot::RF_WIDE_LISTS;
+        } else if p == "cf3" {
+            weights.rating_fixes |= super::bot::RF_NAMED_ONLY;
+        } else if p == "cr3" {
+            weights.rating_fixes |= super::bot::RF_DIG_LAND;
+        } else if p == "lp" {
+            land_on_pass = true;
+        } else if p == "wp" {
+            walker_on_pass = true;
+        } else if let Some(n) = p.strip_prefix("pm")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            pass_margin = n as f64 / 100.0;
         } else if let Some(n) = p.strip_prefix("hm")
             && let Ok(n) = n.parse::<u32>()
         {
@@ -904,6 +1157,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             && let Ok(n) = n.parse::<u32>()
         {
             c_scale = n as f64 / 100.0;
+        } else if let Some(n) = p.strip_prefix("ca")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            cheap_attacks_from = Some(n);
         } else {
             horizon = p.strip_prefix('h')?.parse().ok()?;
         }
@@ -930,19 +1187,35 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         policy_rollouts: pol.is_some(),
         heuristic_rollouts,
         menu_declare_fix: declare_fix,
+        rollout_cheap_attacks_from: cheap_attacks_from,
         menu_anchor: anchor,
         menu_anchor_material: anchor_material,
+        menu_anchor_rules: anchor_rules,
         menu_cut: cut,
         policy_prompts,
         win_discount,
         win_discount_wins_only: wins_only,
+        loss_by_turn,
+        margin_scaled,
+        declare_only,
+        reserve_attacks,
+        rollout_guards,
+        ranked_rollouts,
+        rollout_tricks,
+        rollout_timing,
+        reply_margin,
+        late_horizon,
         hold_margin,
+        pass_margin,
+        land_on_pass,
+        walker_on_pass,
         hold_carry,
         two_seat_leaf: two_seat,
         menu_no_noise: no_noise,
         menu_state_keys: state_keys,
         menu_hold_arm: hold_arm,
         rollout_prompts,
+        rollout_extra_slots: extra_slots,
         hold_all_casts,
         menu_survivor_pick: survivor_pick,
         rollout_reseed: reseed,
@@ -954,6 +1227,69 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         search_guards,
         ..MctsConfig::default()
     })
+}
+
+/// `play_fixes::MENU_SLOTS`: moves the policy ranked out that the search
+/// looks at anyway, in the places of its last picks: the attack with
+/// everybody (three attackers or more), its favourite attack on a
+/// planeswalker, and, when no arm survives the attack and some block does,
+/// its favourite of those. `kept` (the anchor) is never the one displaced.
+fn hold_menu_slots(
+    state: &GameState,
+    seat: usize,
+    moves: &[&GameAction],
+    rank: &dyn Fn(usize) -> f64,
+    kept: Option<usize>,
+    order: &mut [usize],
+) {
+    use crate::game::AttackTarget;
+    let best = |test: &dyn Fn(usize) -> bool| {
+        (0..moves.len()).filter(|&i| test(i)).max_by(|&a, &b| rank(a).partial_cmp(&rank(b)).unwrap_or(std::cmp::Ordering::Equal))
+    };
+    let sent = |i: usize| if let GameAction::DeclareAttackers(v) = moves[i] { v.as_slice() } else { &[] };
+    let mut want: Vec<usize> = kept.into_iter().collect();
+    let most = (0..moves.len()).map(|i| sent(i).len()).max().unwrap_or(0);
+    if most >= 3 {
+        want.extend(best(&|i| sent(i).len() == most && sent(i).iter().all(|a| matches!(a.target, AttackTarget::Player(_)))));
+    }
+    want.extend(best(&|i| sent(i).iter().any(|a| matches!(a.target, AttackTarget::Planeswalker(_)))));
+    let lives = |i: usize| match moves[i] {
+        GameAction::DeclareBlockers(v) => super::bot::play_fixes::block_survives(state, seat, v),
+        _ => false,
+    };
+    if moves.iter().any(|a| matches!(a, GameAction::DeclareBlockers(_)))
+        && !super::bot::play_fixes::block_survives(state, seat, &[])
+        && !order.iter().any(|&i| lives(i))
+    {
+        want.extend(best(&lives));
+    }
+    for i in want.clone() {
+        if !order.contains(&i)
+            && let Some(slot) = order.iter_mut().rev().find(|o| !want.contains(o))
+        {
+            *slot = i;
+        }
+    }
+}
+
+/// The answer to a pending "choose another target" of a cast or loyalty
+/// activation, `None` when `g` asks something else: the caster's own policy
+/// as at the real table (each kind of pick, and declining, judged by its
+/// outcome), on material weights so a prompt inside a rollout never reaches
+/// the net. The policy without the outcome read aims the slot at the
+/// opponent's best creature, whatever the spell does
+/// ([`MctsConfig::rollout_extra_slots`]).
+fn extra_slot_answer(g: &GameState, w: &EvalWeights) -> Option<crate::decision::DecisionAnswer> {
+    use crate::game::types::ResumeContext;
+    let pending = g.pending_decision.as_ref()?;
+    if !matches!(
+        pending.resume,
+        ResumeContext::CastExtraTargetPick { .. } | ResumeContext::LoyaltyExtraTargetPick { .. }
+    ) {
+        return None;
+    }
+    let w = EvalWeights { net_slot: 0, target_eval: true, ..*w };
+    Some(super::bot::decide_pending_policy(g, pending.acting_player(), &w, &pending.decision, true))
 }
 
 /// `seat` still owes this step's attack or block declaration (the
@@ -983,8 +1319,20 @@ impl Bot for HoldCasts {
 fn declaration_due(g: &GameState, seat: usize) -> bool {
     match g.step {
         TurnStep::DeclareAttackers => g.attack_declarer() == seat && g.attacking().is_empty(),
-        TurnStep::DeclareBlockers => g.may_declare_blocks(seat) && !g.attacking().is_empty() && !g.blockers_declared(),
+        TurnStep::DeclareBlockers => g.block_declaration_due(seat),
         _ => false,
+    }
+}
+
+/// An instant-speed window worth a search ([`MctsConfig::reply_margin`]): an
+/// opponent's spell or ability is the next to resolve, or it is their end
+/// step with nothing on the stack.
+fn reply_due(g: &GameState, seat: usize) -> bool {
+    match g.stack.last() {
+        Some(crate::game::StackItem::Spell { caster: by, .. } | crate::game::StackItem::Trigger { controller: by, .. }) => {
+            !g.same_team(*by, seat)
+        }
+        None => g.step == TurnStep::End && !g.on_active_team(seat),
     }
 }
 
@@ -992,6 +1340,60 @@ fn declaration_due(g: &GameState, seat: usize) -> bool {
 fn is_declaration(a: &GameAction) -> bool {
     matches!(a, GameAction::DeclareAttackers(_) | GameAction::DeclareBlockers(_))
 }
+
+/// [`MctsConfig::reserve_attacks`]: put the best-ranked attack with the most
+/// attackers and the best-ranked one with somebody at a planeswalker into
+/// `order` (indices into `moves`, each with its prior logit), each in place
+/// of the last arm that is not `keep`, the empty attack or the other. A move
+/// already there keeps its place.
+fn reserve_attack_arms(order: &mut [usize], moves: &[(&GameAction, f64)], keep: Option<usize>) {
+    use crate::game::AttackTarget;
+    let attack = |i: usize| match moves[i].0 {
+        GameAction::DeclareAttackers(v) => Some(v),
+        _ => None,
+    };
+    let most = (0..moves.len()).filter_map(|i| attack(i).map(Vec::len)).max().unwrap_or(0);
+    if most < 2 {
+        return;
+    }
+    let best = |fits: &dyn Fn(&[crate::game::Attack]) -> bool| {
+        (0..moves.len()).filter(|&i| attack(i).is_some_and(|v| fits(v))).max_by(|&a, &b| moves[a].1.total_cmp(&moves[b].1))
+    };
+    let reserved =
+        [best(&|v| v.len() == most), best(&|v| v.iter().any(|a| matches!(a.target, AttackTarget::Planeswalker(_))))];
+    for i in reserved.into_iter().flatten() {
+        if order.contains(&i) {
+            continue;
+        }
+        let free = |j: usize| keep != Some(j) && !reserved.contains(&Some(j)) && attack(j).is_none_or(|v| !v.is_empty());
+        if let Some(slot) = order.iter_mut().rev().find(|j| free(**j)) {
+            *slot = i;
+        }
+    }
+}
+
+/// [`MctsConfig::pass_margin`]: the `plain` arm that takes the pick from the
+/// passing arm `pass`: the best by mean reward, if it is within `margin` of
+/// the pass and had at least half its rollouts (an arm the halving cut early
+/// has a mean over a handful). `pass` itself when there is none.
+fn over_the_pass(pass: usize, visits: &[u32], total: &[f64], plain: impl Fn(usize) -> bool, margin: f64) -> usize {
+    let q = |i: usize| total[i] / f64::from(visits[i]);
+    (0..visits.len())
+        .filter(|&i| i != pass && visits[i] > 0 && 2 * visits[i] >= visits[pass] && plain(i))
+        .max_by(|&a, &b| q(a).total_cmp(&q(b)))
+        .filter(|&i| q(pass) - q(i) <= margin)
+        .unwrap_or(pass)
+}
+
+/// [`MctsConfig::margin_scaled`]: `margin` cut by the spread of a win rate
+/// midway between `a` and `b`, whole at 0.5 and nothing at 0 and 1.
+fn scaled_margin(margin: f64, a: f64, b: f64) -> f64 {
+    let q = ((a + b) / 2.0).clamp(0.0, 1.0);
+    margin * 2.0 * (q * (1.0 - q)).sqrt()
+}
+
+/// What a lost rollout is worth at most under [`MctsConfig::loss_by_turn`].
+const LOSS_BY_TURN_CAP: f64 = 0.002;
 
 /// Sequential Halving's phase plan: `(surviving arms, rollouts per arm)`
 /// per phase, spending at most `budget` rollouts in total.
@@ -1221,6 +1623,98 @@ pub mod search_census {
             n[14],
             n[15],
         ))
+    }
+}
+
+/// `CRAB_ROLLOUT_ATTACK_CENSUS=1` (2026-12-20, PERF "(V8)" step 0): inside
+/// rollouts, every heuristic attack declaration also runs the cheap greedy
+/// picker (`pick_attacks_w`) beside the scored search and records, per
+/// rollout depth (turns since the rollout started: 0, 1, 2, 3+), how many
+/// declarations there were, how often the two picks differ, and the wall
+/// time of each. It prices "cheap attacks deep in rollouts" before anyone
+/// builds or gates it. A census, not a play mode: the extra picker may draw
+/// jitter, so a census run's games are not the plain run's games.
+/// PERF "(V8)": the turn from which this thread's current rollout declares
+/// attacks with the greedy picker ([`MctsConfig::rollout_cheap_attacks_from`]).
+/// `None` outside a rollout, so a real decision never reads it.
+pub mod rollout_cheap_attacks {
+    use std::cell::Cell;
+
+    thread_local! {
+        static FROM: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    pub(crate) fn enter(from_turn: Option<u32>) {
+        FROM.with(|f| f.set(from_turn));
+    }
+
+    /// Whether a declaration on `turn` takes the greedy pick.
+    pub(crate) fn now(turn: u32) -> bool {
+        FROM.with(|f| f.get()).is_some_and(|from| turn >= from)
+    }
+}
+
+pub mod rollout_attack_census {
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    thread_local! {
+        static START: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    /// `[depth bucket][0 declarations, 1 picks differ, 2 scored ns, 3 cheap ns]`.
+    pub static N: [[AtomicU64; 4]; 4] = [const { [const { AtomicU64::new(0) }; 4] }; 4];
+
+    pub fn on() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("CRAB_ROLLOUT_ATTACK_CENSUS").is_ok_and(|v| !v.is_empty() && v != "0"))
+    }
+
+    /// Mark this thread as inside a rollout that started on `turn` (`None`
+    /// clears it).
+    pub(crate) fn enter(turn: Option<u32>) {
+        if on() {
+            START.with(|s| s.set(turn));
+        }
+    }
+
+    /// The depth bucket of a declaration on `turn`, when the census is on
+    /// and this thread is inside a rollout.
+    pub(crate) fn bucket(turn: u32) -> Option<usize> {
+        if !on() {
+            return None;
+        }
+        START.with(|s| s.get()).map(|start| (turn.saturating_sub(start) as usize).min(3))
+    }
+
+    pub(crate) fn record(bucket: usize, differs: bool, scored_ns: u64, cheap_ns: u64) {
+        let row = &N[bucket];
+        row[0].fetch_add(1, Relaxed);
+        row[1].fetch_add(differs as u64, Relaxed);
+        row[2].fetch_add(scored_ns, Relaxed);
+        row[3].fetch_add(cheap_ns, Relaxed);
+    }
+
+    pub fn report() -> Option<String> {
+        if !on() {
+            return None;
+        }
+        let mut out = String::from("  rollout_attack_census (depth: declarations, picks differ, scored ms, cheap ms)\n");
+        let total_scored: u64 = N.iter().map(|r| r[2].load(Relaxed)).sum();
+        for (d, row) in N.iter().enumerate() {
+            let n: Vec<u64> = row.iter().map(|x| x.load(Relaxed)).collect();
+            out.push_str(&format!(
+                "    {}{}: {} declarations, differ {:.1} %, scored {:.1} ms ({:.1} % of scored), cheap {:.1} ms\n",
+                d,
+                if d == 3 { "+" } else { " " },
+                n[0],
+                if n[0] == 0 { 0.0 } else { 100.0 * n[1] as f64 / n[0] as f64 },
+                n[2] as f64 / 1e6,
+                if total_scored == 0 { 0.0 } else { 100.0 * n[2] as f64 / total_scored as f64 },
+                n[3] as f64 / 1e6,
+            ));
+        }
+        Some(out)
     }
 }
 
@@ -1540,6 +2034,20 @@ impl MctsBot {
         }
     }
 
+    /// The bot that plays both seats of a uniform rollout
+    /// ([`HeuristicBot::rollout_player`] with the rollout switches on top).
+    fn uniform_rollout_bot(&self) -> HeuristicBot {
+        use super::bot::{RF_RANKED_PICK, RF_ROLLOUT_GUARDS, RF_ROLLOUT_TRICKS, RF_TIMING};
+        let bit = |on: bool, bits: u64| if on { bits } else { 0 };
+        HeuristicBot::rollout_player(
+            &self.cfg.weights,
+            bit(self.cfg.rollout_guards, RF_ROLLOUT_GUARDS)
+                | bit(self.cfg.ranked_rollouts, RF_RANKED_PICK)
+                | bit(self.cfg.rollout_timing, RF_TIMING)
+                | bit(self.cfg.rollout_tricks, RF_ROLLOUT_TRICKS),
+        )
+    }
+
     /// Play `g` forward to the horizon and score it.
     fn rollout(&self, g: GameState, seat: usize) -> f64 {
         self.rollout_holding(g, seat, None)
@@ -1561,6 +2069,8 @@ impl MctsBot {
         let horizon = if self.cfg.pod_lap_horizon {
             let living = g.players.iter().filter(|p| p.is_alive()).count() as u32;
             self.cfg.horizon_turns.max(living)
+        } else if self.cfg.late_horizon > 0 && g.turn_number >= LATE_TURN {
+            self.cfg.late_horizon
         } else {
             self.cfg.horizon_turns
         };
@@ -1573,17 +2083,20 @@ impl MctsBot {
                     Box::new(super::policy_pilot::PolicyBot::for_rollout(
                         EvalWeights { net_slot: self.cfg.policy_slot, ..self.cfg.weights },
                         self.cfg.rollout_temp,
-                        rng().random::<u64>() ^ s as u64,
+                        // Off the pinned stream when there is one, so a
+                        // pinned decision (server, `--pin-search`) replays
+                        // with policy rollouts too.
+                        search_draw().unwrap_or_else(|| rng().random::<u64>()) ^ s as u64,
                     ))
                 } else if self.cfg.heuristic_rollouts {
                     Box::new(HeuristicBot::with_weights(self.cfg.weights))
                 } else {
-                    Box::new(HeuristicBot::uniform_baseline())
+                    Box::new(self.uniform_rollout_bot())
                 }
             })
             .collect();
         if let Some(turn) = hold {
-            let inner = std::mem::replace(&mut policy[seat], Box::new(HeuristicBot::uniform_baseline()));
+            let inner = std::mem::replace(&mut policy[seat], Box::new(self.uniform_rollout_bot()));
             policy[seat] = Box::new(HoldCasts { inner, turn, all: self.cfg.hold_all_casts });
         }
         // 400 at the profile's own horizon; a lap horizon buys fuel in
@@ -1594,6 +2107,8 @@ impl MctsBot {
             400u32
         };
         let mut stale = 0u32;
+        rollout_attack_census::enter(Some(start_turn));
+        rollout_cheap_attacks::enter(self.cfg.rollout_cheap_attacks_from.map(|d| start_turn + d));
         while !g.is_game_over() && g.turn_number < stop_turn && fuel > 0 && (stale as usize) < STALE_ROUNDS {
             fuel -= 1;
             if net_rollouts && let Some(owner) = g.pending_decision.as_ref().map(|p| p.acting_player()) {
@@ -1611,7 +2126,11 @@ impl MctsBot {
             if g.pending_decision.is_some() {
                 let answer = {
                     let pending = g.pending_decision.as_ref().unwrap();
-                    if self.cfg.heuristic_rollouts {
+                    if self.cfg.rollout_extra_slots
+                        && let Some(answer) = extra_slot_answer(&g, &self.cfg.weights)
+                    {
+                        answer
+                    } else if self.cfg.heuristic_rollouts {
                         // Answer decisions the way the bot's future self
                         // would, as every heuristic sim loop does; under
                         // AutoDecider the rollout scored no-op scries,
@@ -1650,9 +2169,21 @@ impl MctsBot {
             }
             let mut acted = false;
             for (s, p) in policy.iter_mut().enumerate() {
-                let Some(a) = p.next_action(&g, s) else { continue };
+                // A picker that dry-ran its finalist hands the result back
+                // (`Bot::next_action_settled`); adopt it rather than run the
+                // same action again (PERF "(V7)"). Events are discarded here,
+                // which is the condition the trait names for adopting.
+                let Some(step) = p.next_action_settled(&g, s) else { continue };
                 actions += 1;
-                if g.perform_action(a).is_ok() {
+                let ok = match step.settled {
+                    Some(next) => {
+                        timing::count(&timing::SIM_SETTLED, 1);
+                        g = *next;
+                        true
+                    }
+                    None => g.perform_action(step.action).is_ok(),
+                };
+                if ok {
                     acted = true;
                     if g.is_game_over() {
                         break;
@@ -1661,6 +2192,8 @@ impl MctsBot {
             }
             if acted { stale = 0 } else { stale += 1 }
         }
+        rollout_attack_census::enter(None);
+        rollout_cheap_attacks::enter(None);
         timing::count(&timing::SIM_ACTIONS, actions);
         timing::rollout_end(if g.is_game_over() {
             0
@@ -1677,9 +2210,17 @@ impl MctsBot {
             eprintln!("rollout-end r {r:.3} {}", rollout_board(&g));
         }
         if self.cfg.win_discount > 0.0 && g.is_game_over() {
-            let k = (self.cfg.win_discount * g.turn_number.saturating_sub(start_turn) as f64).min(0.5);
+            let ran = g.turn_number.saturating_sub(start_turn);
+            let ran = if self.cfg.late_horizon > 0 { ran.min(self.cfg.horizon_turns) } else { ran };
+            let k = (self.cfg.win_discount * ran as f64).min(0.5);
             if self.cfg.win_discount_wins_only {
-                return if r > 0.5 { (r - k).max(0.5) } else { r };
+                return if r > 0.5 {
+                    (r - k).max(0.5)
+                } else if self.cfg.loss_by_turn && r == 0.0 {
+                    (0.0005 * f64::from(g.turn_number.saturating_sub(start_turn))).min(LOSS_BY_TURN_CAP)
+                } else {
+                    r
+                };
             }
             return if r > 0.5 { (r - k).max(0.5) } else if r < 0.5 { (r + k).min(0.5) } else { r };
         }
@@ -1932,7 +2473,7 @@ impl MctsBot {
         if self.cfg.weights.mcts_cast_ties
             && matches!(candidates.get(best), Some(GameAction::PassPriority))
             && state.step == TurnStep::PostCombatMain
-            && state.active_player_idx == seat
+            && state.on_active_team(seat)
             && state.stack.is_empty()
         {
             let mean = |i: usize| total[i] / visits[i].max(1) as f64;
@@ -1953,6 +2494,14 @@ impl MctsBot {
                 best = cast;
             }
         }
+        super::game_record::searched(
+            seat,
+            best,
+            candidates.iter().enumerate().map(|(i, a)| match visits[i] {
+                u32::MAX | 0 => (a, 0, f64::NAN),
+                n => (a, n, total[i] / n as f64),
+            }),
+        );
         // `CRAB_MCTS_ROOT=1`: every root decision's arms on stderr — visits,
         // mean reward, the card each names — for reading why one replayed
         // game passed where it might have cast.
@@ -2271,7 +2820,7 @@ impl MctsBot {
             let window = match super::decision_menu::menu_class(state, seat)? {
                 MenuClass::Prompt => MENU_PROMPT,
                 MenuClass::Declare if self.menu_declared != Some(here) => MENU_COMBAT,
-                _ if state.active_player_idx == seat
+                _ if state.on_active_team(seat)
                     && state.stack.is_empty()
                     && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) =>
                 {
@@ -2279,11 +2828,16 @@ impl MctsBot {
                 }
                 _ => MENU_INSTANT,
             };
-            if self.cfg.menu_windows & window == 0 && !(self.cfg.policy_prompts && window == MENU_PROMPT) {
+            if self.cfg.menu_windows & window == 0
+                && !(self.cfg.policy_prompts && window == MENU_PROMPT)
+                && !(window == MENU_INSTANT && self.cfg.reply_margin >= 0.0 && reply_due(state, seat))
+            {
                 return None;
             }
             window
         };
+        // A reply window ([`MctsConfig::reply_margin`]), searched on its own.
+        let replying = early_window == MENU_INSTANT && self.cfg.menu_windows & MENU_INSTANT == 0;
         let keying = self.keying();
         let key = |a: &GameAction| super::decision_menu::key_with(state, seat, a, keying);
         let mut m = super::decision_menu::menu_with(state, seat, &self.cfg.weights, keying)?;
@@ -2304,7 +2858,7 @@ impl MctsBot {
             if state.player_with_priority() != seat || state.stack.is_empty() {
                 m.moves.retain(|a| !matches!(a, GameAction::PassPriority));
             }
-            if self.menu_predeclared.is_some_and(|(k, n)| k == here && n >= MENU_PREDECLARE_CAP) {
+            if self.cfg.declare_only || self.menu_predeclared.is_some_and(|(k, n)| k == here && n >= MENU_PREDECLARE_CAP) {
                 m.moves.retain(is_declaration);
             }
         }
@@ -2337,7 +2891,7 @@ impl MctsBot {
             Kind::Attack | Kind::Block => MENU_COMBAT,
             Kind::Prompt(_) => MENU_PROMPT,
             Kind::Priority
-                if state.active_player_idx == seat
+                if state.on_active_team(seat)
                     && state.stack.is_empty()
                     && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) =>
             {
@@ -2365,19 +2919,27 @@ impl MctsBot {
             }
             return Some(a);
         }
-        if self.cfg.menu_windows & window == 0 || m.moves.len() < 2 {
+        if (self.cfg.menu_windows & window == 0 && !replying) || m.moves.len() < 2 {
             return None;
         }
         // The anchor: what the heuristic would declare here, asked of a
         // fresh bot so the fallback's own step latches are untouched.
         // A defender asked before priority reaches it gets its block
         // straight from the picker; a pass is not an anchor.
+        // A reply is measured against what this pilot plays without the
+        // search, the scored bot on the net leaf.
         let anchor_weights =
-            if self.cfg.menu_anchor_material { EvalWeights { net_slot: 0, ..self.cfg.weights } } else { self.cfg.weights };
-        let instant_anchor = self.cfg.menu_instant_anchor && window == MENU_INSTANT;
+            if self.cfg.menu_anchor_material && !replying { EvalWeights { net_slot: 0, ..self.cfg.weights } } else { self.cfg.weights };
+        let instant_anchor = replying || (self.cfg.menu_instant_anchor && window == MENU_INSTANT);
+        let full_margin = if replying { self.cfg.reply_margin } else { self.cfg.menu_anchor };
         let anchor_key: Option<String> = (self.cfg.menu_anchor >= 0.0 && (open || instant_anchor))
             .then(|| match HeuristicBot::with_weights(anchor_weights).next_action(state, seat) {
-                None if m.kind == Kind::Block && state.active_player_idx != seat => {
+                // `declare_only`: the rule's block, not the spell it would
+                // cast first.
+                a if self.cfg.declare_only && m.kind == Kind::Block && !a.as_ref().is_some_and(is_declaration) => {
+                    Some(super::bot::heuristic_block_declaration(state, seat, &anchor_weights))
+                }
+                None if m.kind == Kind::Block && !state.on_active_team(seat) => {
                     Some(super::bot::heuristic_block_declaration(state, seat, &anchor_weights))
                 }
                 a => a,
@@ -2389,6 +2951,7 @@ impl MctsBot {
             // empty one leaves `attacking` empty and the engine takes it
             // again — round 88's `-ia` loop).
             .filter(|a| open || !is_declaration(a))
+            .filter(|a| !(self.cfg.declare_only && open) || is_declaration(a))
             .and_then(|a| {
                 let k = key(&a);
                 if !m.moves.iter().any(|x| key(x) == k) {
@@ -2407,7 +2970,10 @@ impl MctsBot {
         // cast nothing more this turn, beside the plain pass, when some arm
         // casts a spell.
         let mut hold: Option<usize> = None;
+        // After combat the hold arm is the pass arm (`pass_margin`).
+        let after_combat = window == MENU_MAIN && state.step == TurnStep::PostCombatMain;
         if self.cfg.menu_hold_arm
+            && !(self.cfg.pass_margin > 0.0 && after_combat)
             && window == MENU_MAIN
             && arms.iter().any(|a| {
                 if self.cfg.hold_all_casts { a.is_cast() } else { matches!(a, GameAction::CastSpell { .. }) }
@@ -2432,7 +2998,7 @@ impl MctsBot {
         let anchor = anchor_key.as_ref().and_then(|k| arms.iter().position(|a| &key(a) == k));
         // `hold_carry`: this turn's earlier main window chose to hold.
         let carried = hold.filter(|_| self.cfg.hold_carry > 0.0 && self.menu_held == Some(state.turn_number));
-        let pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
+        let mut pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
             search_census::add(13, u64::from(open));
             arms[0].clone()
         } else {
@@ -2442,7 +3008,16 @@ impl MctsBot {
             let best = match anchor {
                 Some(a) if a != st.best && st.visits[a] > 0 => {
                     let gap = q(st.best) - q(a);
-                    if gap.is_nan() || gap <= self.cfg.menu_anchor { a } else { st.best }
+                    let margin = if self.cfg.menu_anchor_rules && !replying {
+                        self.anchor_margin(state, seat, (q(st.best), &arms[st.best]), (q(a), &arms[a]))
+                    } else if !self.cfg.margin_scaled {
+                        full_margin
+                    } else if q(st.best) >= CARRY_WIN_NOW || q(a) <= LOSS_BY_TURN_CAP {
+                        0.0
+                    } else {
+                        scaled_margin(full_margin, q(a), q(st.best))
+                    };
+                    if gap.is_nan() || gap <= margin { a } else { st.best }
                 }
                 _ => st.best,
             };
@@ -2455,6 +3030,13 @@ impl MctsBot {
                     .filter(|&c| q(h) - q(c) <= self.cfg.hold_margin)
                     .unwrap_or(best),
                 _ => best,
+            };
+            // `pass_margin`: only among arms the last round still priced.
+            let best = if self.cfg.pass_margin > 0.0 && after_combat && matches!(arms[best], GameAction::PassPriority) {
+                let plain = |i: usize| super::bot::casts_plain_permanent(state, seat, &arms[i]);
+                over_the_pass(best, &st.visits, &st.total, plain, self.cfg.pass_margin)
+            } else {
+                best
             };
             // `hold_carry`: the hold stands against a cast that doesn't
             // clear it; a land drop spends nothing the hold keeps. A cast
@@ -2499,6 +3081,7 @@ impl MctsBot {
                     _ => search_census::add(14, 1),
                 }
             }
+            super::game_record::searched(seat, best, (0..arms.len()).map(|i| (&arms[i], st.visits[i], q(i))));
             // `CRAB_MCTS_ROOT=1`: the menu search's arms on stderr — prior
             // logit, Gumbel draw, rollouts, mean reward — and its pick.
             if root_log() {
@@ -2524,6 +3107,15 @@ impl MctsBot {
             }
             arms[best].clone()
         };
+        if after_combat && matches!(pick, GameAction::PassPriority) {
+            pick = self.instead_of_the_pass(state, seat).unwrap_or(pick);
+        }
+        if window == MENU_MAIN
+            && matches!(pick, GameAction::PassPriority)
+            && let Some(land) = super::bot::play_fixes::land_before_passing(state, seat, &self.cfg.weights)
+        {
+            pick = land;
+        }
         if declaring {
             if !self.cfg.menu_declare_fix {
                 self.menu_declared = Some(here);
@@ -2537,6 +3129,32 @@ impl MctsBot {
             }
         }
         Some(pick)
+    }
+
+    /// What a pass of the second main phase would leave unused: the land
+    /// drop ([`MctsConfig::land_on_pass`]), then an idle planeswalker
+    /// ([`MctsConfig::walker_on_pass`]).
+    fn instead_of_the_pass(&self, state: &GameState, seat: usize) -> Option<GameAction> {
+        let w = &self.cfg.weights;
+        let land = self.cfg.land_on_pass.then(|| super::bot::land_drop(state, seat, w)).flatten();
+        land.or_else(|| self.cfg.walker_on_pass.then(|| super::bot::pick_loyalty_ability(state, seat, w)).flatten())
+    }
+
+    /// How far above the anchor's mean the search's pick has to be under
+    /// [`MctsConfig::menu_anchor_rules`].
+    fn anchor_margin(&self, state: &GameState, seat: usize, pick: (f64, &GameAction), anchor: (f64, &GameAction)) -> f64 {
+        // `win_discount` pays a loss 0.02 a turn it is put off; two turns of
+        // that is a move that loses about every rollout.
+        let lost = 2.0 * self.cfg.win_discount + 1e-3;
+        if pick.0 >= CARRY_WIN_NOW && anchor.0 < CARRY_WIN_NOW {
+            0.0
+        } else if anchor.0 <= lost {
+            self.cfg.menu_anchor.min(0.01)
+        } else if super::bot::play_fixes::overrule_needs_more(state, seat, pick.1, anchor.1) {
+            self.cfg.menu_anchor.max(0.10)
+        } else {
+            self.cfg.menu_anchor
+        }
     }
 
     /// A menu window's arms, best-first, with their prior logits; the
@@ -2587,6 +3205,13 @@ impl MctsBot {
         let key = |i: usize| scored[i].1 + noise.as_ref().map_or(0.0, |g| g[i]);
         order.sort_by(|&a, &b| key(b).partial_cmp(&key(a)).unwrap_or(std::cmp::Ordering::Equal));
         order.truncate(k);
+        if self.cfg.weights.fixes(super::bot::play_fixes::MENU_SLOTS) {
+            let moves: Vec<&GameAction> = scored.iter().map(|(a, ..)| a).collect();
+            let kept = keep.and_then(|kk| {
+                moves.iter().position(|a| super::decision_menu::key_with(state, seat, a, self.keying()) == kk)
+            });
+            hold_menu_slots(state, seat, &moves, &|i| key(i), kept, &mut order);
+        }
         // The anchor (`MctsConfig::menu_anchor`) takes the last slot when
         // the policy ranked it out.
         if let Some(keep) = keep
@@ -2596,6 +3221,16 @@ impl MctsBot {
             && let Some(last) = order.last_mut()
         {
             *last = i;
+        }
+        if self.cfg.reserve_attacks {
+            let kept = keep.and_then(|kk| {
+                order
+                    .iter()
+                    .copied()
+                    .find(|&i| super::decision_menu::key_with(state, seat, &scored[i].0, self.keying()) == kk)
+            });
+            let moves: Vec<(&GameAction, f64)> = scored.iter().map(|(a, l, _)| (a, *l)).collect();
+            reserve_attack_arms(&mut order, &moves, kept);
         }
         let noise = noise.map(|g| order.iter().map(|&i| g[i]).collect());
         let mut slots: Vec<Option<(GameAction, f64, GameState)>> = scored.drain(..).map(Some).collect();
@@ -2651,6 +3286,10 @@ impl MctsBot {
         let mut visits = vec![0u32; n];
         let mut total = vec![0.0f64; n];
         let mut dead = vec![false; n];
+        let census = super::net_eval::ensemble_census::on();
+        if census {
+            ENSEMBLE_ALT.with(|a| a.borrow_mut().clear());
+        }
         let crn_base: Option<u64> = self.cfg.menu_crn.then(|| {
             use rand::RngExt;
             draw_rng().random::<u64>()
@@ -2726,6 +3365,27 @@ impl MctsBot {
                 (noise[a] + logits[a] + sig[a]).partial_cmp(&(noise[b] + logits[b] + sig[b])).unwrap_or(std::cmp::Ordering::Equal)
             })
             .unwrap_or(0);
+        if census {
+            // PERF "(V9)": the same rule over the one-member totals.
+            let mut alt_total = vec![0.0f64; n];
+            for (i, r) in ENSEMBLE_ALT.with(|a| std::mem::take(&mut *a.borrow_mut())) {
+                if let Some(r) = r {
+                    alt_total[i] += r;
+                }
+            }
+            let alt_sig = completed_sigma(&visits, &alt_total, self.cfg.gumbel_c_visit, self.cfg.gumbel_c_scale);
+            let alt_best = (0..n)
+                .filter(|&i| visits[i] > 0 && (!survivors || finalists.contains(&i)))
+                .max_by(|&a, &b| {
+                    (noise[a] + logits[a] + alt_sig[a])
+                        .partial_cmp(&(noise[b] + logits[b] + alt_sig[b]))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .unwrap_or(0);
+            if visits.iter().filter(|&&v| v > 0).count() > 1 {
+                super::net_eval::ensemble_census::decision(alt_best != best);
+            }
+        }
         PriorStats { best, visits, total, dead, noise }
     }
 
@@ -2750,19 +3410,48 @@ impl MctsBot {
         seeds: Option<&[u64]>,
     ) -> Vec<(usize, Option<f64>)> {
         let base = if seeds.is_none() { search_draw() } else { None };
+        let census = super::net_eval::ensemble_census::on();
         let one = |j: usize| {
             let i = jobs[j];
             let pin = seeds.map(|s| s[j]).or_else(|| base.map(|b| crn_seed(b, j as u32)));
             let _pin = pin.map(PinnedStreams::install);
-            (i, self.arm_rollout(state, seat, &arms[i], hold == Some(i)))
+            if census {
+                super::net_eval::ensemble_census::take();
+            }
+            let r = self.arm_rollout(state, seat, &arms[i], hold == Some(i));
+            if census {
+                // PERF "(V9)": the same reward read off one member, rotated
+                // by the rollout's ordinal among its arm's jobs this round.
+                let members = super::net_eval::ensemble_census::take();
+                let alt = r.map(|r| {
+                    if members.is_empty() {
+                        return r;
+                    }
+                    let k = jobs[..j].iter().filter(|&&x| x == i).count() % members.len();
+                    let mean = members.iter().sum::<f32>() as f64 / members.len() as f64;
+                    r + members[k] as f64 - mean
+                });
+                return (i, r, alt);
+            }
+            (i, r, None)
         };
         let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
         let workers = threads.min(jobs.len()).max(1);
+        // Hand each job's census reward to the calling thread's accumulator
+        // (`ENSEMBLE_ALT`, read back by `prior_search`).
+        let split = |all: Vec<(usize, Option<f64>, Option<f64>)>| -> Vec<(usize, Option<f64>)> {
+            if census {
+                ENSEMBLE_ALT.with(|a| a.borrow_mut().extend(all.iter().map(|&(i, _, alt)| (i, alt))));
+            }
+            all.into_iter().map(|(i, r, _)| (i, r)).collect()
+        };
         if workers == 1 {
-            return (0..jobs.len()).map(one).collect();
+            return split((0..jobs.len()).map(one).collect());
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
-        let mut done: Vec<(usize, (usize, Option<f64>))> = std::thread::scope(|scope| {
+        // (job, (arm, reward, census reward))
+        type Done = (usize, (usize, Option<f64>, Option<f64>));
+        let mut done: Vec<Done> = std::thread::scope(|scope| {
             let (one, next) = (&one, &next);
             let pull = move || {
                 let mut out = Vec::new();
@@ -2786,7 +3475,7 @@ impl MctsBot {
                 .collect()
         });
         done.sort_unstable_by_key(|x| x.0);
-        done.into_iter().map(|x| x.1).collect()
+        split(done.into_iter().map(|x| x.1).collect())
     }
 
     /// One rollout of `arm`: the hidden zones redealt *before* the arm is
@@ -2876,7 +3565,7 @@ impl MctsBot {
         {
             return None;
         }
-        let is_active = state.active_player_idx == seat;
+        let is_active = state.on_active_team(seat);
         let w = self.cfg.weights;
 
         if state.step == TurnStep::DeclareAttackers
@@ -2931,6 +3620,8 @@ impl MctsBot {
 impl Bot for MctsBot {
     fn rewound(&mut self) {
         self.fallback.rewound();
+        self.menu_declared = None;
+        self.menu_predeclared = None;
     }
 
     /// Only the player-slot polarity flag: the search's candidates come from
@@ -2942,7 +3633,7 @@ impl Bot for MctsBot {
         player.tap_timing = self.cfg.weights.tap_timing;
         player.color_fixing = self.cfg.weights.color_fixing;
         player.gy_value_picks = self.cfg.weights.rating_fixes & super::bot::RF_GRAVEYARD != 0;
-        player.rating_fixes = self.cfg.weights.rating_fixes;
+        player.rating_fixes = super::bot::seat_fixes(self.cfg.weights.rating_fixes);
     }
 
     fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
@@ -2968,6 +3659,12 @@ impl MctsBot {
     /// plain search's arms and the sink returns never passed them.
     fn next_action_untimed(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
         let a = self.searched_action(state, seat)?;
+        // Whoever made it: a declaration with nothing else on the list goes
+        // to the fallback, and an attack with nothing leaves the state as it
+        // was, so the menu would declare again (CR 508.1 is once a combat).
+        if is_declaration(&a) {
+            self.menu_declared = Some((state.turn_number, state.step));
+        }
         if !self.cfg.search_guards {
             return Some(a);
         }
@@ -2994,7 +3691,7 @@ impl MctsBot {
         // the heuristic bot's, unchanged.
         let searchable = state.pending_decision.is_none()
             && state.player_with_priority() == seat
-            && state.active_player_idx == seat
+            && state.on_active_team(seat)
             && state.stack.is_empty()
             && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
             && !state.is_game_over();
@@ -3139,6 +3836,84 @@ mod tests {
         assert!(
             matches!(super::super::Bot::next_action(&mut bot, &g, 0), Some(GameAction::CastSpell { card_id, .. }) if card_id == bears)
         );
+    }
+
+    /// `-pm`: a near-tie between passing and casting goes to the cast; a
+    /// clear lead, an arm cut early or a card that can wait does not.
+    #[test]
+    fn a_near_tie_with_the_pass_goes_to_the_cast() {
+        let visits = [40, 40, 6, 40];
+        let total = |cast: f64| [20.0, cast * 40.0, 6.0, 19.9];
+        let plain = |i: usize| i != 3;
+        assert_eq!(over_the_pass(0, &visits, &total(0.48), plain, 0.03), 1, "0.02 behind");
+        assert_eq!(over_the_pass(0, &visits, &total(0.45), plain, 0.03), 0, "0.05 behind");
+        assert_eq!(over_the_pass(0, &visits, &total(0.48), |_| false, 0.03), 0, "an instant can wait");
+    }
+
+    /// `-rw`: the windows it opens, and that the search answers there. The
+    /// Counterspell is the only reply; with the default windows the scored
+    /// bot decides, so `menu_window` hands the decision on.
+    #[test]
+    fn a_reply_to_their_spell_is_searched() {
+        let mut g = crate::game::two_player_game();
+        for seat in 0..2 {
+            for _ in 0..10 {
+                g.add_card_to_library(seat, crate::catalog::island());
+            }
+            for _ in 0..6 {
+                g.add_card_to_battlefield(seat, if seat == 0 { crate::catalog::island() } else { crate::catalog::forest() });
+            }
+        }
+        let counter = g.add_card_to_hand(0, crate::catalog::counterspell());
+        let wurm = g.add_card_to_hand(1, crate::catalog::craw_wurm());
+        g.active_player_idx = 1;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 1;
+        assert!(!reply_due(&g, 0), "an empty stack in their main phase");
+        let cast = GameAction::CastSpell { card_id: wurm, target: None, additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(cast).expect("the Wurm");
+        assert!(!reply_due(&g, 1), "their own spell");
+        g.perform_action(GameAction::PassPriority).expect("they pass priority");
+        assert!(reply_due(&g, 0));
+        let bot = |reply_margin| MctsBot::new(MctsConfig { iterations: 32, menu_windows: MENU_MAIN | MENU_COMBAT, reply_margin, ..MctsConfig::default() });
+        assert_eq!(bot(-1.0).menu_window(&g, 0), None, "off by default");
+        let answer = bot(0.0).menu_window(&g, 0);
+        assert!(matches!(answer, Some(GameAction::CastSpell { card_id, .. }) if card_id == counter), "{answer:?}");
+        // A game record keeps what the search weighed.
+        use crate::server::game_record::{GameRecord, Line, load};
+        let file = std::env::temp_dir().join(format!("crab-search-line-{}.jsonl", std::process::id()));
+        {
+            let _record = GameRecord::begin_at(&file, &g, &[]);
+            bot(0.0).menu_window(&g, 0);
+        }
+        let rec = load(&file).expect("the record loads");
+        let _ = std::fs::remove_file(&file);
+        let [Line::Search { seat: 0, pick, arms }] = &rec.lines[..] else { panic!("{} lines", rec.lines.len()) };
+        assert!(matches!(arms[*pick].0, GameAction::CastSpell { card_id, .. } if card_id == counter));
+        assert!(arms.iter().all(|(_, n, q)| (*n > 0) == q.is_some_and(|q| (0.0..=1.0).contains(&q))));
+        let mut end = g.clone();
+        end.stack.clear();
+        assert!(!reply_due(&end, 0));
+        end.step = TurnStep::End;
+        assert!(reply_due(&end, 0) && !reply_due(&end, 1), "their end step, not ours");
+    }
+
+    /// `-lp` / `-wp`: what a pass of the second main phase leaves unused.
+    #[test]
+    fn a_pass_after_combat_still_plays_the_land_and_the_walker() {
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_library(0, crate::catalog::island());
+        let walker = g.add_card_to_battlefield(0, crate::catalog::jace_beleren());
+        let land = g.add_card_to_hand(0, crate::catalog::island());
+        let bot = |land_on_pass, walker_on_pass| MctsBot::new(MctsConfig { land_on_pass, walker_on_pass, ..MctsConfig::default() });
+        assert_eq!(bot(false, false).instead_of_the_pass(&g, 0), None, "off by default");
+        assert_eq!(bot(true, true).instead_of_the_pass(&g, 0), Some(GameAction::PlayLand(land)), "the land first");
+        let uses = |a: Option<GameAction>| matches!(a, Some(GameAction::ActivateLoyaltyAbility { card_id, .. }) if card_id == walker);
+        assert!(uses(bot(false, true).instead_of_the_pass(&g, 0)));
+        g.perform_action(GameAction::PlayLand(land)).expect("the drop");
+        assert_eq!(bot(true, false).instead_of_the_pass(&g, 0), None, "one land a turn");
     }
 
     /// `mcts_land_first`: the land drop is made before the search. Searched,
@@ -3546,6 +4321,57 @@ mod tests {
         );
     }
 
+    /// `-ms`: whole at an even position, a third of it at 0.03, nothing at a
+    /// sure win. The corpus's overruled blocks (0.045 against 0.120, 0.040
+    /// against 0.142) clear it; a 0.06 gap near 0.86 still doesn't.
+    #[test]
+    fn the_scaled_margin_shrinks_toward_a_decided_game() {
+        assert!((scaled_margin(0.10, 0.5, 0.5) - 0.10).abs() < 1e-9);
+        assert!(scaled_margin(0.10, 0.045, 0.120) < 0.075);
+        assert!(scaled_margin(0.10, 0.040, 0.142) < 0.102);
+        assert!(scaled_margin(0.10, 0.83, 0.89) > 0.06);
+        assert_eq!(scaled_margin(0.10, 1.0, 1.0), 0.0);
+    }
+
+    /// `-ra`: "everyone attacks" and the best attack on a planeswalker take
+    /// the last arms that are neither the anchor nor the empty attack; what
+    /// is already there stays, and a menu of lone attackers is left alone.
+    #[test]
+    fn two_attack_arms_are_kept_for_the_big_attack_and_the_walker() {
+        use crate::game::{Attack, AttackTarget};
+        let id = crate::card::CardId;
+        let on = |v: &[(u32, bool)]| {
+            GameAction::DeclareAttackers(
+                v.iter()
+                    .map(|&(c, walker)| Attack {
+                        attacker: id(c),
+                        target: if walker { AttackTarget::Planeswalker(id(9)) } else { AttackTarget::Player(1) },
+                    })
+                    .collect(),
+            )
+        };
+        let all = [
+            on(&[]),
+            on(&[(1, false)]),
+            on(&[(2, false)]),
+            on(&[(3, false)]),
+            on(&[(1, true)]),
+            on(&[(1, false), (2, false), (3, false)]),
+            on(&[(1, true), (2, false), (3, false)]),
+        ];
+        let logits = [0.0, 3.0, 2.0, 1.0, -1.0, -2.0, -3.0];
+        let moves: Vec<(&GameAction, f64)> = all.iter().zip(logits).collect();
+        let mut order = vec![1, 2, 3, 0];
+        reserve_attack_arms(&mut order, &moves, Some(3));
+        assert_eq!(order, vec![4, 5, 3, 0]);
+        let mut there = vec![5, 4, 1, 0];
+        reserve_attack_arms(&mut there, &moves, None);
+        assert_eq!(there, vec![5, 4, 1, 0]);
+        let mut lone = vec![1, 2, 0];
+        reserve_attack_arms(&mut lone, &moves[..5], None);
+        assert_eq!(lone, vec![1, 2, 0]);
+    }
+
     /// The ladder's menu-search names: the combat fix and the anchor margin
     /// are suffixes, and `-an<N>` is not read as `-a<N>` (arms).
     #[test]
@@ -3562,6 +4388,10 @@ mod tests {
         let material = menu_profile("mcts-net67-menu-mc-df-anm10").expect("the material anchor");
         assert!(material.menu_anchor_material && (material.menu_anchor - 0.10).abs() < 1e-9 && material.menu_arms == 8);
         assert!(!fixed.menu_anchor_material);
+        let ruled = menu_profile("mcts-net67-menu-mc-df-anm5-ar-pf").unwrap();
+        assert!(ruled.menu_anchor_rules && (ruled.menu_anchor - 0.05).abs() < 1e-9 && ruled.menu_arms == 8);
+        assert_eq!(ruled.weights.play_fixes, super::super::bot::play_fixes::ADOPTED, "the ones gated, not every one there is");
+        assert_eq!(menu_profile("mcts-net67-menu-mc-df-pf4").unwrap().weights.play_fixes, 4);
         let all = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-ts-nn-ks").expect("the 2026-11-12 flags");
         assert!((all.win_discount - 0.02).abs() < 1e-9 && all.two_seat_leaf && all.menu_no_noise && all.menu_state_keys);
         assert!(all.menu_declare_fix && all.menu_anchor_material && (all.menu_anchor - 0.10).abs() < 1e-9);
@@ -3569,6 +4399,11 @@ mod tests {
         assert!((base.gumbel_c_scale - 0.1).abs() < 1e-9, "the default σ scale");
         let cs = menu_profile("mcts-net67-menu-mc-df-anm10-cs25").expect("the σ scale (x23)");
         assert!((cs.gumbel_c_scale - 0.25).abs() < 1e-9 && cs.menu_declare_fix && cs.menu_arms == 8);
+        // PERF (V8): cheap rollout attacks from depth N; off by default.
+        assert_eq!(cs.rollout_cheap_attacks_from, None);
+        let ca = menu_profile("mcts-net67-menu-mc-df-anm10-ca1").expect("cheap attacks (V8)");
+        assert_eq!(ca.rollout_cheap_attacks_from, Some(1));
+        assert!(ca.menu_declare_fix && ca.menu_arms == 8, "`ca` is not read as an arm count");
         // The builder the client and the lobby play is the profile gated.
         let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr").expect("the adopted bundle");
         let built = material.with_search_fixes();
@@ -3577,6 +4412,28 @@ mod tests {
         assert!(menu_profile("mcts-net67-menu-mc-df-anm10-rh").is_some_and(|c| c.heuristic_rollouts && c.horizon_turns == 3));
         assert!(menu_profile("mcts-net67-menu-mc-df-anm10-ho").is_some_and(|c| c.menu_hold_arm && c.horizon_turns == 3));
         assert!(!MctsConfig::default().menu_hold_arm, "the hold arm is opt-in");
+        // The 2026-12-23 corpus fixes, each opt-in and each its own suffix.
+        let d = MctsConfig::default();
+        assert!(!d.loss_by_turn && !d.margin_scaled && !d.declare_only && !d.reserve_attacks && !d.rollout_guards);
+        let c = menu_profile("mcts-net67-menu-mc-df-anm10-ll-ms-do-ra-rg-cf").expect("the corpus fixes");
+        assert!(c.loss_by_turn && c.margin_scaled && c.declare_only && c.reserve_attacks && c.rollout_guards);
+        assert_eq!((c.menu_arms, c.horizon_turns), (8, 3));
+        // The second round of them.
+        assert!(d.pass_margin == 0.0 && !d.land_on_pass && !d.walker_on_pass);
+        let c2 = menu_profile("mcts-net67-menu-mc-df-anm10-cf2-cr2-pm3-lp-wp").expect("the second round");
+        assert!((c2.pass_margin - 0.03).abs() < 1e-9 && c2.land_on_pass && c2.walker_on_pass);
+        let second = crate::server::bot::RF_WIDE_LISTS | crate::server::bot::RF_RULE_FIXES_2;
+        assert_eq!(c2.weights.rating_fixes & second, second);
+        assert_eq!(c.weights.rating_fixes & second, 0, "`-cf` is the set x66b gates");
+        assert_eq!(c.weights.rating_fixes & crate::server::bot::RF_LIST_FIXES, crate::server::bot::RF_LIST_FIXES);
+        // The third: how the playouts pick their spells, and the reply search.
+        assert!(!d.ranked_rollouts && !d.rollout_timing && !d.rollout_tricks && d.reply_margin < 0.0);
+        assert!(menu_profile("mcts-net67-menu-mc-df-anm10-rx").is_some_and(|c| c.rollout_tricks && !c.rollout_guards));
+        assert_eq!(d.late_horizon, 0);
+        let c3 = menu_profile("mcts-net67-menu-mc-df-anm10-rk-rt-rw5-lh8").expect("the third round");
+        assert_eq!((c3.late_horizon, c3.horizon_turns), (8, 3));
+        assert!(c3.ranked_rollouts && c3.rollout_timing && (c3.reply_margin - 0.05).abs() < 1e-9);
+        assert_eq!(c3.menu_windows, MENU_MAIN | MENU_COMBAT);
         let carried = menu_profile("mcts-net67-menu-mc-ho-hk10-fp-ea").expect("the profile parses");
         assert!((carried.hold_carry - 0.10).abs() < 1e-9 && carried.horizon_turns == 3);
         let both = crate::server::bot::RF_FACE_PUMP | crate::server::bot::RF_EVADER_AIM;
@@ -3603,8 +4460,83 @@ mod tests {
         let reviewed = MctsConfig { weights: reviewed.weights.evidence(), ..reviewed };
         let client = built.with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
         assert_eq!(format!("{reviewed:?}"), format!("{client:?}"), "the builder is the profiles gated");
+        // 2026-12-23: the extra-slot answer, opt-in and nothing else.
+        let xs = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-xs").expect("parses");
+        assert!(xs.rollout_extra_slots && !audited.rollout_extra_slots);
+        assert_eq!(format!("{:?}", MctsConfig { rollout_extra_slots: false, ..xs }), format!("{audited:?}"));
+        // Adopted the same day: x62's A, what the client and the lobby play.
+        let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs").expect("x62's A");
+        let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
+        assert_eq!(format!("{gated:?}"), format!("{:?}", client.with_extra_slots()), "the builder is the profile gated");
+        // x63's A sides, the lobby's (SOS) and the client's FRA one, and x64's.
+        let sos = client.with_extra_slots().with_play_fixes();
+        let fra = sos.with_wins_only_discount();
+        for (suffix, built) in [("-pf", sos), ("-pf-wl", fra), ("-pf-anm5-ar", sos.with_small_margin()), ("-pf-wl-anm5-ar", fra.with_small_margin())] {
+            let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");
+            let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
+            assert_eq!(format!("{gated:?}"), format!("{built:?}"), "the builder is the profile gated");
+        }
         assert!(menu_profile("mcts-net67-menu-mc-bogus").is_none());
         assert!(menu_profile("mcts-net67-256").is_none());
+    }
+
+    /// A rollout answers a cast's leftover target slot as the caster would
+    /// (`rollout_extra_slots`). `AutoDecider` put the second counter of
+    /// Predictive Preparations ("one or two target creatures") on the
+    /// opponent's creature when the caster had one, so the search priced
+    /// that cast as helping both sides; at the table the bot declines.
+    /// Twisted Fates' player slot went to seat 0 whoever cast it.
+    #[test]
+    fn a_rollout_fills_an_extra_target_slot_for_the_caster() {
+        use crate::decision::DecisionAnswer;
+        use crate::game::Target;
+        use crate::mana::Color;
+        let w = menu_profile("mcts-net67-menu-mc-xs").expect("parses").weights;
+        let board = |seat: usize, own: usize| {
+            let mut g = crate::game::GameState::new(vec![crate::player::Player::new(0, "A"), crate::player::Player::new(1, "B")]);
+            for p in &mut g.players {
+                p.wants_ui = true;
+            }
+            g.active_player_idx = seat;
+            g.priority.player_with_priority = seat;
+            g.step = TurnStep::PreCombatMain;
+            // Theirs first in play: the first legal target of any slot.
+            let theirs = g.add_card_to_battlefield(1 - seat, crate::catalog::hill_giant());
+            let mine: Vec<_> = (0..own).map(|_| g.add_card_to_battlefield(seat, crate::catalog::grizzly_bears())).collect();
+            for c in [Color::White, Color::White, Color::Black] {
+                g.players[seat].mana_pool.add(c, 1);
+            }
+            g.players[seat].mana_pool.add_colorless(2);
+            (g, theirs, mine)
+        };
+        let cast = |g: &mut GameState, seat: usize, card, target| {
+            let card_id = g.add_card_to_hand(seat, card);
+            g.perform_action(GameAction::CastSpell {
+                card_id,
+                target: Some(Target::Permanent(target)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("the cast asks for its second target");
+        };
+        for seat in 0..2 {
+            // One creature of our own: the slot stays empty.
+            let (mut g, theirs, mine) = board(seat, 1);
+            assert!(extra_slot_answer(&g, &w).is_none(), "nothing asked yet");
+            cast(&mut g, seat, crate::catalog::predictive_preparations(), mine[0]);
+            let ask = g.pending_decision.as_ref().expect("asked").decision.clone();
+            assert_eq!(AutoDecider.decide(&ask), DecisionAnswer::Target(Target::Permanent(theirs)), "the fault");
+            assert_eq!(extra_slot_answer(&g, &w), Some(DecisionAnswer::DeclineTarget), "seat {seat}");
+            // Two: the second counter goes on the other one.
+            let (mut g, _, mine) = board(seat, 2);
+            cast(&mut g, seat, crate::catalog::predictive_preparations(), mine[0]);
+            assert_eq!(extra_slot_answer(&g, &w), Some(DecisionAnswer::Target(Target::Permanent(mine[1]))), "seat {seat}");
+            // A player slot: our own side gets the counters.
+            let (mut g, theirs, _) = board(seat, 2);
+            cast(&mut g, seat, crate::catalog::twisted_fates(), theirs);
+            assert_eq!(extra_slot_answer(&g, &w), Some(DecisionAnswer::Target(Target::Player(seat))), "seat {seat}");
+        }
     }
 
     /// Diagnostic for the blunder set's "save the answer" items (ML_NOTES

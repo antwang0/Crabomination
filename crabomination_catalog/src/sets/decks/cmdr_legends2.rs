@@ -130,7 +130,7 @@ pub fn kratos_god_of_war() -> CardDefinition {
                 to: Selector::Player(PlayerRef::ActivePlayer),
                 amount: Value::PermanentCountControlledByMatching(
                     PlayerRef::ActivePlayer,
-                    R::Creature.and(R::Not(Box::new(R::AttackedThisTurn))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::AttackedThisTurn))),
                 ),
             },
         }],
@@ -181,9 +181,9 @@ pub fn myrel_shield_of_argive() -> CardDefinition {
 /// X the difference between its power and toughness.
 pub fn doran_besieged_by_time() -> CardDefinition {
     let pump = || {
-        let p = || Value::PowerOf(Box::new(Selector::TriggerSource));
-        let t = || Value::ToughnessOf(Box::new(Selector::TriggerSource));
-        let x = Value::Max(Box::new(Value::Diff(Box::new(p()), Box::new(t()))), Box::new(Value::Diff(Box::new(t()), Box::new(p()))));
+        let p = || Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource));
+        let t = || Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource));
+        let x = Value::Max(std::sync::Arc::new(Value::Diff(std::sync::Arc::new(p()), std::sync::Arc::new(t()))), std::sync::Arc::new(Value::Diff(std::sync::Arc::new(t()), std::sync::Arc::new(p()))));
         Effect::PumpPT { what: Selector::TriggerSource, power: x.clone(), toughness: x, duration: Duration::EndOfTurn }
     };
     CardDefinition {
@@ -224,7 +224,7 @@ pub fn gargos_vicious_watcher() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Fight {
                     attacker: Selector::This,
-                    defender: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                    defender: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                 }),
             },
         }],
@@ -419,7 +419,7 @@ pub fn thalia_and_the_gitrog_monster() -> CardDefinition {
 /// battlefield.
 pub fn rocco_cabaretti_caterer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(crate::effect::shortcut::etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::MayDo {
                 description: "Search for a creature card with mana value X or less?".into(),
@@ -430,7 +430,7 @@ pub fn rocco_cabaretti_caterer() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legend(
             "Rocco, Cabaretti Caterer",
             cost(&[crate::mana::x(), r(), g(), w()]),
@@ -453,14 +453,14 @@ pub fn anti_venom_horrifying_healer() -> CardDefinition {
                 how: crate::effect::DamageToCounters::PreventAndPut,
             },
         }],
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(crate::effect::shortcut::etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Move {
                 what: target_filtered(R::Creature.and(R::InGraveyard).and(R::OwnedByYou)),
                 to: crate::effect::ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legend(
             "Anti-Venom, Horrifying Healer",
             cost(&[w(), w(), w(), w(), w()]),
@@ -931,6 +931,7 @@ pub fn jon_irenicus_shattered_one() -> CardDefinition {
                 effect: Effect::OptionalTargets {
                     min: 0,
                     body: Box::new(Effect::Seq(vec![
+                        crate::effect::shortcut::declare_target_opponent_slot(1),
                         Effect::GainControl { what: gift(), to: Some(PlayerRef::Target(1)), duration: Duration::Permanent },
                         Effect::AddCounter { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne, amount: Value::Const(2) },
                         Effect::Tap { what: Selector::Target(0) },
@@ -967,7 +968,7 @@ pub fn aloy_savior_of_meridian() -> CardDefinition {
                 Predicate::SelectorExists(Selector::EachPermanent(attackers().and(R::ControlledByYou))),
             ),
             effect: Effect::Discover {
-                n: Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(attackers()))),
+                n: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(attackers()))),
                 filter: None,
             },
         }],

@@ -64,7 +64,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         let DecisionAnswer::Amount(i) = answer else { return Err(GameError::DecisionAnswerMismatch) };
         let Some(&pick) = seats.get(*i as usize).or(seats.first()) else { return Ok(()) };
-        if let Some(c) = self.battlefield_find_mut(source) {
+        if let Some(c) = self.source_choices_mut(source) {
             c.chosen_player = Some(pick);
         }
         Ok(())
@@ -86,11 +86,11 @@ impl GameState {
 
     /// "Choose an opponent" made where no resolution can suspend — a cast's
     /// additional cost (Gift, CR 702.174a / 601.2b), a replacement as a
-    /// permanent enters (a Siege's protector, CR 310.12a; Tribute, CR
-    /// 702.104a), a state-based action (CR 704.5x-y) or a cast trigger's copy
-    /// (Demonstrate, CR 702.144a). A scripted or bot decider answers the
-    /// [`gift_ballot`](Self::gift_ballot); a headless or live-UI seat takes
-    /// its headless pick.
+    /// permanent enters (a Siege's protector, CR 310.12a), a state-based action
+    /// (CR 704.5x-y) or a cast trigger's copy (Demonstrate, CR 702.144a) — with
+    /// nobody asked: a scripted decider answers the
+    /// [`gift_ballot`](Self::gift_ballot), any other seat takes its headless
+    /// pick. [`name_opponent`](Self::name_opponent) asks a person.
     pub(crate) fn choose_opponent_at_once(&mut self, chooser: usize, source: CardId, prompt: &str) -> Option<usize> {
         let opps = self.gift_ballot(chooser);
         self.choose_seat_at_once(source, &opps, prompt)
@@ -110,6 +110,123 @@ impl GameState {
         seats.get(i).or(seats.first()).copied()
     }
 
+    /// CR 608.2d — "an opponent" an effect gives something to or takes something
+    /// from is its controller's choice: a person makes it once a resolution, a
+    /// headless seat takes the most hostile.
+    pub(crate) fn name_the_opponent(&mut self, effect: &Effect, ctx: &EffectContext) {
+        use crate::effect::PlayerRef::HostileOpponent as H;
+        use crate::effect::Selector;
+        let p = ctx.controller;
+        let asks = matches!(
+            effect,
+            Effect::GainControl { to: Some(H), .. }
+                | Effect::Fateseal { who: H, .. }
+                | Effect::PlayerReturnsPermanentsToHand { who: H, .. }
+                | Effect::SkipTurns { who: H, .. }
+                | Effect::NameCreatureTypeBy { who: H, .. }
+                | Effect::TokenCopyOfOpponentChoice { who: H }
+                | Effect::SecretNumbersMatch { opponent: H, .. }
+                | Effect::LookAtHand { who: Selector::Player(H) }
+        );
+        if !asks || self.scratch.named_opponent.is_some_and(|(by, _)| by == p) {
+            return;
+        }
+        let seats = self.player_ballot(p, true);
+        if seats.len() > 1
+            && let Some(seat) = self.person_picks_seat(p, &seats)
+        {
+            self.scratch.named_opponent = Some((p, seat));
+        }
+    }
+
+    /// CR 608.2d — "a creature card from your graveyard" (`Selector::Take`, or its
+    /// priciest-first twin) is the controller's choice where nothing orders the
+    /// cards: the same effect on what a person picked. `None` for any other seat,
+    /// for another player's cards (that player's choice as often as not) and for a
+    /// library's top.
+    pub(crate) fn person_takes(&mut self, effect: &Effect, ctx: &EffectContext) -> Option<Effect> {
+        use crate::card::Zone;
+        use crate::decision::PickValue;
+        use crate::effect::{PlayerRef, Selector as S, ZoneDest};
+        let p = ctx.controller;
+        let (what, gain) = match effect {
+            Effect::Move { what, to } => (what, matches!(to, ZoneDest::Hand(_) | ZoneDest::Battlefield { .. })),
+            Effect::Untap { what, .. } => (what, true),
+            Effect::Destroy { what } => (what, false),
+            _ => return None,
+        };
+        let (S::Take { inner, count } | S::TakeGreatestManaValue { inner, count }) = what else { return None };
+        let theirs = match &**inner {
+            S::CardsInZone { who: PlayerRef::You, zone, .. } => !matches!(zone, Zone::Library),
+            S::EachPermanent(_) | S::CardExiledWithSource => true,
+            _ => false,
+        };
+        if !theirs || !self.poses_to_person(p) {
+            return None;
+        }
+        let n = self.evaluate_value(count, ctx).max(0) as usize;
+        let ids: Vec<CardId> = self.resolve_selector(inner, ctx).iter().filter_map(|e| e.as_card_id()).collect();
+        if n == 0 || ids.len() <= n {
+            return None;
+        }
+        // "Up to two" may stop short; one card, or a loss, may not.
+        let min = if gain && n > 1 { 0 } else { n };
+        let value = if gain { PickValue::Gain } else { PickValue::Cost };
+        let prompt = if n == 1 { "Choose a card".to_string() } else { format!("Choose {n} cards") };
+        let picked = S::ExactObjects(self.person_picks(p, ctx.source, prompt, &ids, (min, n), value)?);
+        let mut chosen = effect.clone();
+        match &mut chosen {
+            Effect::Move { what, .. } | Effect::Untap { what, .. } | Effect::Destroy { what } => *what = picked,
+            _ => {}
+        }
+        Some(chosen)
+    }
+
+    /// One of `seats`, picked by the person `p`; `None` when nobody is asked.
+    pub(crate) fn person_picks_seat(&mut self, p: usize, seats: &[usize]) -> Option<usize> {
+        match self.rehearsed_answer(p, &ballot_decision(CardId(0), seats, "Choose an opponent"))? {
+            DecisionAnswer::Amount(n) => seats.get(n as usize).copied(),
+            _ => None,
+        }
+    }
+
+    /// [`choose_opponent_at_once`](Self::choose_opponent_at_once), a person asked for theirs
+    /// (`game/rehearsal.rs`): for an arm with no logged ask after it.
+    pub(crate) fn name_opponent(&mut self, chooser: usize, source: CardId, prompt: &str) -> Option<usize> {
+        let opps = self.gift_ballot(chooser);
+        self.name_seat(chooser, source, &opps, prompt)
+    }
+
+    /// [`choose_seat_at_once`](Self::choose_seat_at_once) by `chooser`, a person asked.
+    pub(crate) fn name_seat(&mut self, chooser: usize, source: CardId, seats: &[usize], prompt: &str) -> Option<usize> {
+        if seats.len() > 1
+            && let Some(answer) = self.rehearsed_answer(chooser, &ballot_decision(source, seats, prompt))
+        {
+            let DecisionAnswer::Amount(i) = answer else { return seats.first().copied() };
+            return seats.get(i as usize).or(seats.first()).copied();
+        }
+        self.choose_seat_at_once(source, seats, prompt)
+    }
+
+    /// [`name_opponent`](Self::name_opponent) as an arm's logged ask, for one that asks
+    /// again after it. Outer `None` is a suspend.
+    pub(crate) fn ask_opponent(
+        &mut self,
+        cursor: &mut usize,
+        chooser: usize,
+        source: CardId,
+        prompt: &str,
+        effect: &crate::effect::Effect,
+    ) -> Option<Option<usize>> {
+        let opps = self.gift_ballot(chooser);
+        if opps.len() < 2 || !self.poses_to_person(chooser) {
+            return Some(self.choose_seat_at_once(source, &opps, prompt));
+        }
+        let names = opps.iter().map(|&p| self.players[p].name.clone()).collect();
+        let i = self.ask_seat_option(cursor, chooser, prompt.to_string(), source, names, effect)?;
+        Some(opps.get(i).copied())
+    }
+
     /// CR 704.5x / 704.5y — a battle with no protector in the game (its
     /// protector left) and nothing attacking it, or a Siege its own controller
     /// protects (a control change), gets a new protector from its
@@ -120,7 +237,8 @@ impl GameState {
         let stale: Vec<(CardId, usize)> = self
             .battlefield
             .iter()
-            .filter(|c| c.definition.is_battle())
+            // One at defense 0 is on its way out (CR 704.5v), not looking for a protector.
+            .filter(|c| c.definition.is_battle() && c.counter_count(crate::card::CounterType::Defense) > 0)
             .filter(|c| match c.protected_by {
                 Some(pr) if pr == c.controller => true,
                 Some(pr) if self.players.get(pr).is_some_and(|pl| pl.is_alive()) => false,
@@ -345,11 +463,11 @@ impl GameState {
         let seats = self.resolve_players(from, ctx);
         let bit = seats.iter().fold(0u64, |b, &q| b | 1u64.checked_shl(q as u32).unwrap_or(0));
         let Some(filter) =
-            seats.iter().map(|&q| R::ControlledBySeat(q as u8)).reduce(|a, b| R::Or(Box::new(a), Box::new(b)))
+            seats.iter().map(|&q| R::ControlledBySeat(q as u8)).reduce(|a, b| R::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
         else {
             return;
         };
-        let kw = crate::card::Keyword::ProtectionFromMatching(Box::new(filter));
+        let kw = crate::card::Keyword::ProtectionFromMatching(std::sync::Arc::new(filter));
         for ent in self.resolve_selector(what, ctx) {
             match ent {
                 EntityRef::Player(p) if duration == crate::effect::Duration::UntilNextTurn => {
@@ -427,11 +545,11 @@ impl GameState {
             .resolve_players(by, ctx)
             .into_iter()
             .map(|q| R::ControlledBySeat(q as u8))
-            .reduce(|a, b| R::Or(Box::new(a), Box::new(b)))
+            .reduce(|a, b| R::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
         else {
             return;
         };
-        let kw = crate::card::Keyword::CantBeBlockedBy(Box::new(filter));
+        let kw = crate::card::Keyword::CantBeBlockedBy(std::sync::Arc::new(filter));
         for ent in self.resolve_selector(what, ctx) {
             if let EntityRef::Permanent(cid) = ent {
                 self.grant_keyword_for(cid, kw.clone(), duration, ctx);

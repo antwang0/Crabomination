@@ -65,7 +65,7 @@ pub fn zinnia_valleys_voice() -> CardDefinition {
                 description: "Zinnia gets +X/+0, where X is the number of other creatures you control with base power 1.",
                 effect: StaticEffect::PumpPTByValue {
                     applies_to: Selector::This,
-                    power: Value::CountOf(Box::new(yours(R::Creature.and(R::BasePowerIs(1)).and(R::OtherThanSource)))),
+                    power: Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(R::BasePowerIs(1)).and(R::OtherThanSource)))),
                     toughness: Value::Const(0),
                 },
             },
@@ -125,7 +125,7 @@ pub fn bosss_chauffeur() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::Sum(vec![
                 Value::ONE,
-                Value::CountOf(Box::new(yours(R::Creature.and(R::OtherThanSource)))),
+                Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(R::OtherThanSource)))),
             ]),
         )),
         triggered_abilities: vec![
@@ -134,7 +134,7 @@ pub fn bosss_chauffeur() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                     definition: Arc::new(token(
                         "Citizen",
                         vec![Color::Green, Color::White],
@@ -187,7 +187,7 @@ pub fn devilish_valet() -> CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Haste],
         triggered_abilities: vec![alliance(Effect::PumpPT {
             what: Selector::This,
-            power: Value::PowerOf(Box::new(Selector::This)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],
@@ -297,7 +297,7 @@ pub fn jacked_rabbit() -> CardDefinition {
             }),
             on_attack(Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::This)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 definition: Arc::new(token("Rabbit", vec![Color::White], CreatureType::Rabbit, 1, 1, vec![])),
             }),
         ],
@@ -352,8 +352,8 @@ pub fn pollywog_prodigy() -> CardDefinition {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Noncreature },
                     Predicate::ValueAtMost(
-                        Value::Sum(vec![Value::ManaValueOf(Box::new(Selector::TriggerSource)), Value::ONE]),
-                        Value::PowerOf(Box::new(Selector::This)),
+                        Value::Sum(vec![Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), Value::ONE]),
+                        Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     ),
                 ])),
                 effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
@@ -458,7 +458,7 @@ pub fn stolen_by_the_fae() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Creature.and(R::ManaValueExactlyXFromCost)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::CreateToken {
                 who: PlayerRef::You,

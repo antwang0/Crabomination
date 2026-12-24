@@ -16,6 +16,8 @@ by the engine arm, a target that fizzles, or a zero-valued payoff.
 """
 import json, os, re, sys
 
+import printed_name
+
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 d = json.load(open(os.path.join(ROOT, 'scripts/.scryfall_cache.json')))
 fns = {}
@@ -32,9 +34,11 @@ may = '--may' in sys.argv
 gate = '--gate' in sys.argv
 # Read, gated one level down (an engine arm, an entry/additional cost, a fizzling target, X = 0).
 READ = {
-    'Blue Mage\'s Cane', 'Breath of Fury', 'Feather, the Redeemed', 'Flickerform', 'Kindle the Carnage',
-    'Lake of the Dead', 'Lilah, Undefeated Slickshot', 'Lotus Vale', 'Nyla, Shirshu Sleuth', 'Scorched Ruins',
-    'Search the City', 'Soldevi Excavations', 'Tawnos\'s Coffin', 'Thief of Existence', 'Transmute Artifact',
+    "Flameskull",  # gated on the exile having happened (`ExiledThisResolution`)
+    "Emeritus of Ideation",  # MayDo behind "eight cards in your graveyard"
+    'Blue Mage\'s Cane', 'Breath of Fury', 'Feather, the Redeemed', 'Flickerform', 'Heart of Yavimaya', 'Kindle the Carnage',
+    'Kjeldoran Outpost', 'Lake of the Dead', 'Lilah, Undefeated Slickshot', 'Lotus Vale', 'Nyla, Shirshu Sleuth', 'Scorched Ruins',
+    'Search the City', 'Soldevi Excavations', 'Balduvian Trading Post', 'Tawnos\'s Coffin', 'Thief of Existence', 'Transmute Artifact',
     'Triumph of Saint Katherine',
     # --may: the opening step is checked in the resolver or the payoff is zero on a failed cost.
     'Aegis Sculptor', 'Aven Mimeomancer', 'Brenard, Ginger Sculptor', 'Carrion Imp', 'Council\'s Deliberation',
@@ -50,7 +54,7 @@ rows = []
 for n, c in sorted(d.items()):
     if not isinstance(c, dict):
         continue
-    o = c.get('oracle_text') or ''
+    o = printed_name.oracle(c) or ''
     fn = re.sub(r'[^a-z0-9]+', '_', n.lower().replace("'", '').replace(',', '')).strip('_')
     if fn not in fns:
         continue

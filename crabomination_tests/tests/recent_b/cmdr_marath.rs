@@ -239,6 +239,19 @@ fn mystic_barrier_restricts_attacks() {
     assert_eq!(g.attackable_players_for(0), vec![1], "left is the next seat");
 }
 
+/// CR 508.1a — a prompting seat's Barrier direction is its own pick, not the
+/// headless "left": it turns the big board away from itself (seat 3 under
+/// "left" would attack seat 0 with a Craw Wurm; under "right" seat 1 does).
+#[test]
+fn mystic_barrier_prompting_seat_turns_the_threat_away() {
+    let mut g = main_phase(4);
+    g.players[0].wants_ui = true;
+    g.add_card_to_battlefield(3, catalog::craw_wurm());
+    let mb = g.add_card_to_hand(0, catalog::mystic_barrier());
+    cast_at(&mut g, mb, &[]).expect("cast");
+    assert_eq!(g.attackable_players_for(0), vec![3], "right: seat 3 is the target, seat 1 the attacker");
+}
+
 /// Naya Soulbeast grows by the top cards' mana values.
 #[test]
 fn naya_soulbeast_counts_the_top_cards() {

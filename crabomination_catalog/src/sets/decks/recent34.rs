@@ -44,7 +44,7 @@ pub fn quest_for_the_goblin_lord() -> CardDefinition {
             effect: StaticEffect::PumpTeamIf {
                 condition: Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Quest,
                     },
                     Value::Const(5),
@@ -234,6 +234,7 @@ pub fn atog() -> CardDefinition {
         power: 1,
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou),
                 1,

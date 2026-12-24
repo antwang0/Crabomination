@@ -156,7 +156,7 @@ pub fn helas_arcanum() -> CardDefinition {
                 },
                 Effect::Destroy {
                     what: Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Zombie)))).and(R::PowerAtMost(3)),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Zombie)))).and(R::PowerAtMost(3)),
                     ),
                 },
             ],
@@ -193,7 +193,7 @@ pub fn dr_leonard_bones_mccoy() -> CardDefinition {
                     what: target_filtered(
                         R::PermanentCard
                             .and(R::InYourGraveyard)
-                            .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Doctor)))),
+                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Doctor)))),
                     ),
                     to: ZoneDest::Hand(PlayerRef::You),
                 },

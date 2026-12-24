@@ -2758,7 +2758,7 @@ pub fn lorehold_reenactor() -> CardDefinition {
                     },
                 },
                 Effect::GrantKeyword {
-                    what: Selector::Target(0),
+                    what: Selector::LastMoved,
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },
@@ -10168,7 +10168,7 @@ pub fn lorehold_bonfire_b150() -> CardDefinition {
                 amount: Value::Const(4),
             },
             Effect::DealDamage {
-                to: Sel::Player(PlayerRef::ControllerOf(Box::new(Sel::Target(0)))),
+                to: Sel::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Sel::Target(0)))),
                 amount: Value::Const(1),
             },
         ]),

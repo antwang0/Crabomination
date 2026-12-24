@@ -191,6 +191,7 @@ pub fn marwyn_the_clearcutter() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.or(R::Land), 1)),
             effect: Effect::Draw {
                 who: Selector::You,
@@ -513,7 +514,7 @@ pub fn zuo_ci_the_mocking_sage() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Hexproof,
-            Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(Keyword::Horsemanship))),
+            Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(Keyword::Horsemanship))),
         ],
         ..legend(
             "Zuo Ci, the Mocking Sage",
@@ -564,7 +565,7 @@ pub fn ma_chao_western_warrior() -> CardDefinition {
 /// Gandalf, Wandering Wizard — {4}{U} legendary 4/5 Avatar Wizard, ward {3}.
 /// {6}: his owner shuffles him into their library and draws three cards.
 pub fn gandalf_wandering_wizard() -> CardDefinition {
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::This));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         keywords: vec![Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(3)])))],
         activated_abilities: vec![ActivatedAbility {
@@ -596,28 +597,44 @@ pub fn gandalf_wandering_wizard() -> CardDefinition {
 
 // ── Joven and Chandler ───────────────────────────────────────────────────────
 
-/// Joven and Chandler — {3}{R}{R} legendary 3/3 Human Rogue. Backup 2, haste.
-/// Whenever it deals combat damage to an opponent, destroy target artifact that
-/// player controls (backup grants both haste and that trigger).
+/// Joven and Chandler — {2}{R}{R}{R} legendary 3/3 Human Rogue (MBC, 2026; the
+/// 2023 playtest card of the same name was another text). Whenever an artifact
+/// is put into a graveyard from the battlefield, it gets +1/+1 counters equal
+/// to that artifact's mana value. {R}{R}{R}, {T}: gain control of target
+/// artifact until end of turn, untap it, it gains haste.
 pub fn joven_and_chandler() -> CardDefinition {
-    let raid = TriggeredAbility {
-        event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
-            .with_filter(Predicate::PlayerIsOpponent {
-                who: PlayerRef::TriggerEventPlayer,
-            }),
-        effect: Effect::Destroy {
-            what: target_filtered(R::Artifact.and(R::ControlledByTriggerPlayer)),
-        },
-    };
     CardDefinition {
-        keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![
-            crate::effect::shortcut::backup_with(2, vec![Keyword::Haste], vec![raid.clone()]),
-            raid,
-        ],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact },
+            ),
+            effect: Effect::AddCounter {
+                what: Selector::This,
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ManaValueOf(Arc::new(Selector::TriggerSource)),
+            },
+        }],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[r(), r(), r()]),
+            tap_cost: true,
+            effect: Effect::Seq(vec![
+                Effect::GainControl {
+                    what: target_filtered(R::Artifact),
+                    to: Some(PlayerRef::You),
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::Untap { what: Selector::Target(0), up_to: None },
+                Effect::GrantKeyword {
+                    what: Selector::Target(0),
+                    keyword: Keyword::Haste,
+                    duration: Duration::EndOfTurn,
+                },
+            ]),
+            ..Default::default()
+        }],
         ..legend(
             "Joven and Chandler",
-            cost(&[generic(3), r(), r()]),
+            cost(&[generic(2), r(), r(), r()]),
             vec![CreatureType::Human, CreatureType::Rogue],
             3,
             3,

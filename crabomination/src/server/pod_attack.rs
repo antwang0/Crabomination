@@ -14,7 +14,9 @@ use crate::game::types::{Attack, AttackTarget};
 /// opponent by [`GameState::hostile_opponent_score`], the same way, then the
 /// next. A defender the surplus can't finish gets none of it: what is left
 /// stays on `first`, as every attacker did before (a Krenko board killed one
-/// seat a turn with 292 Goblins while the table sat on 40 life).
+/// seat a turn with 292 Goblins while the table sat on 40 life). When `first`
+/// can't be finished at all, the attack still finishes any seat it can and
+/// the rest stays on `first`.
 ///
 /// A duel has one defender, so the answer there is unchanged. Goaded
 /// attackers stay on `first` (CR 701.15b is the planner's business).
@@ -36,7 +38,12 @@ pub(crate) fn spread_face_attacks(
         out.extend(attackers.into_iter().map(|id| at(id, first)));
         return;
     }
-    let power = |id: CardId| state.battlefield.find_by_id(id).map_or(0, |c| c.power().max(0));
+    // Computed power (CR 613.4): anthems and equipment count.
+    let power = |id: CardId| {
+        state.battlefield.find_by_id(id).map_or(0, |c| {
+            state.computed_permanent_on(c).map_or_else(|| c.power(), |cp| cp.power).max(0)
+        })
+    };
     let (pinned, mut free): (Vec<CardId>, Vec<CardId>) = attackers.into_iter().partition(|&id| {
         state.battlefield.find_by_id(id).is_some_and(|c| state.is_goaded(c))
     });
@@ -60,10 +67,13 @@ pub(crate) fn spread_face_attacks(
         first_powers.push(power(free[next]));
         next += 1;
     }
-    out.extend(pinned.into_iter().chain(free[..next].iter().copied()).map(|id| at(id, first)));
     if !finished(first, &mut first_powers) {
-        return;
+        // CR 104.3a / 508.1b — the attack can't finish `first`: spend the
+        // free attackers on seats it does finish (it used to keep every one
+        // on `first`), the rest stay on `first`.
+        next = 0;
     }
+    out.extend(pinned.into_iter().chain(free[..next].iter().copied()).map(|id| at(id, first)));
     for d in others {
         let start = next;
         let mut powers = Vec::new();
@@ -78,6 +88,54 @@ pub(crate) fn spread_face_attacks(
         out.extend(free[start..next].iter().map(|&id| at(id, d)));
     }
     out.extend(free[next..].iter().map(|&id| at(id, first)));
+}
+
+/// CR 510.1 / 603.2 — the most a blocker the attacked seat could put in front
+/// of `a` mints for being dealt the attacker's power ("whenever this is dealt
+/// damage, create that many": Hornet Nest). A stolen 10,000-power Jumbo
+/// Cactuar swung into one, 960 Insects (6 seats 32373 game 239). Commander
+/// games only; 0 elsewhere.
+pub(crate) fn blocker_damage_mint(state: &GameState, a: &Attack) -> i64 {
+    if !state.commander_game() {
+        return 0;
+    }
+    let defender = match a.target {
+        AttackTarget::Player(p) => Some(p),
+        AttackTarget::Planeswalker(pw) => state.battlefield_find(pw).map(|c| c.controller),
+        _ => None,
+    };
+    let (Some(d), Some(atk)) = (defender, state.battlefield_find(a.attacker)) else { return 0 };
+    let power = super::heuristic_pt::power(state, atk).saturating_add(self_attack_pump(atk));
+    if power <= 0 {
+        return 0;
+    }
+    state
+        .battlefield
+        .iter()
+        .filter(|b| b.controller == d && !b.tapped && state.computed_is_creature(b))
+        .filter(|b| state.blocker_can_block_attacker(b.id, a.attacker))
+        .map(|b| state.damage_mint_estimate(b, power))
+        .max()
+        .unwrap_or(0)
+}
+
+/// The power an attacker's own "whenever this attacks, it gets +N/+0" adds
+/// before blocks (Jumbo Cactuar's +9,999 — 1 power at the declaration).
+pub(crate) fn self_attack_pump(c: &crate::card::CardInstance) -> i32 {
+    use crate::card::{EventKind, EventScope};
+    use crate::effect::{Effect, Selector, Value};
+    let total = std::cell::Cell::new(0i32);
+    for t in &c.definition.triggered_abilities {
+        if t.event.kind == EventKind::Attacks && t.event.scope == EventScope::SelfSource {
+            t.effect.any_nested(&|e| {
+                if let Effect::PumpPT { what: Selector::This, power: Value::Const(n), .. } = e {
+                    total.set(total.get().saturating_add(*n));
+                }
+                false
+            });
+        }
+    }
+    total.get()
 }
 
 /// CR 508.1a — `pick` if `seat` may attack it, else the most hostile seat it
@@ -171,7 +229,7 @@ pub(crate) fn retarget_taxed_attacks(
 /// 0 off `seat`'s turn, from declare attackers on, and on an untaxed board.
 pub(crate) fn x_held_for_attack_tax(state: &GameState, seat: usize, max: u32) -> u32 {
     use crate::game::types::TurnStep;
-    if max == 0 || state.active_player_idx != seat || state.step > TurnStep::BeginCombat {
+    if max == 0 || !state.on_active_team(seat) || state.step > TurnStep::BeginCombat {
         return 0;
     }
     let statics = crate::game::combat::attack_static_scan(state);
@@ -364,6 +422,19 @@ fn fit_attacker_caps_with(state: &GameState, seat: usize, mut attacks: Vec<Attac
         }
         AttackTarget::Battle(_) => None,
     };
+    // The cap keeps the strongest: a 1/1 Spirit took Crawlspace's second slot
+    // over an army of anthem-pumped creatures, 113 turns into a 677-life seat
+    // (8 seats 32762 g2189). Only an over-cap defender's attacks reorder.
+    let over = |t: AttackTarget| cap_of(t).is_some_and(|cap| attacks.iter().filter(|a| a.target == t).count() > cap);
+    let slots: Vec<usize> = (0..attacks.len()).filter(|&i| over(attacks[i].target)).collect();
+    if !slots.is_empty() {
+        let power = |a: &Attack| state.battlefield_find(a.attacker).map_or(0, |c| super::heuristic_pt::power(state, c));
+        let mut capped: Vec<Attack> = slots.iter().map(|&i| attacks[i]).collect();
+        capped.sort_by_key(|a| std::cmp::Reverse(power(a)));
+        for (&i, a) in slots.iter().zip(capped) {
+            attacks[i] = a;
+        }
+    }
     let defenders = state.attackable_players_for(seat);
     let mut taken: Vec<(AttackTarget, usize)> = Vec::new();
     let room = |taken: &[(AttackTarget, usize)], t: AttackTarget| {
@@ -433,7 +504,20 @@ pub(crate) fn settle_declaration(state: &GameState, seat: usize, mut attacks: Ve
     {
         attacks.clear();
     }
+    drop_unpartnered(state, &mut attacks);
     attacks
+}
+
+/// CR 508.1c — an attacker short of the others it must attack beside (Orcish
+/// Conscripts) stays home, until the declaration stands.
+pub(crate) fn drop_unpartnered(state: &GameState, attacks: &mut Vec<Attack>) {
+    while let Some(i) = attacks.iter().position(|a| {
+        state
+            .computed_permanent(a.attacker)
+            .is_some_and(|cp| crate::game::combat::attack_partners(cp.keywords()) >= attacks.len())
+    }) {
+        attacks.remove(i);
+    }
 }
 
 /// CR 704.5b / 121.4 — an attacker whose own "whenever this attacks" trigger
@@ -486,11 +570,71 @@ pub(crate) fn drop_decking_attacks(state: &GameState, seat: usize, attacks: Vec<
     kept
 }
 
+/// CR 104.4a / 614.1 — under an opponent's Tainted Remedy (`seat`'s life gain
+/// becomes loss) lifelink attackers whose combat damage (strikes and `seat`'s
+/// damage multipliers counted) would take `seat`'s life stay home, the biggest
+/// first: a 4-life seat swung 13 lifelink power alongside its lethal infect and
+/// drew the table (8 seats 32755 game 28). Kept whole if the engine refuses.
+pub(crate) fn drop_self_draining_lifelinkers(state: &GameState, seat: usize, attacks: Vec<Attack>) -> Vec<Attack> {
+    use crate::card::{Keyword, KeywordSlice};
+    if attacks.is_empty() || !state.commander_game() || !state.life_gain_becomes_loss_now(seat) {
+        return attacks;
+    }
+    let factor = super::x_self_harm::damage_factor(state, seat);
+    let drain = |id: CardId| -> i32 {
+        let Some(cp) = state.computed_permanent(id) else { return 0 };
+        let kw = cp.keywords();
+        if !kw.has_kw(&Keyword::Lifelink) {
+            return 0;
+        }
+        let strikes = if kw.has_kw(&Keyword::DoubleStrike) { 2 } else { 1 };
+        cp.power.max(0).saturating_mul(strikes).saturating_mul(factor)
+    };
+    let life = state.effective_life(seat);
+    let mut total: i32 = attacks.iter().map(|a| drain(a.attacker)).fold(0, i32::saturating_add);
+    if total < life {
+        return attacks;
+    }
+    let mut kept = attacks.clone();
+    while total >= life {
+        let Some((i, d)) = kept.iter().enumerate().map(|(i, a)| (i, drain(a.attacker))).filter(|&(_, d)| d > 0).max_by_key(|&(i, d)| (d, std::cmp::Reverse(i)))
+        else {
+            break;
+        };
+        kept.remove(i);
+        total -= d;
+    }
+    if !state.would_accept(crate::game::GameAction::DeclareAttackers(kept.clone())) {
+        return attacks;
+    }
+    kept
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::game::multi_player_game;
     use crate::game::types::TurnStep;
+
+    /// CR 104.4a — at 4 life under an opponent's Tainted Remedy, a 4-power
+    /// lifelinker stays home and a vanilla bear still swings; a 3-power one
+    /// (3 < 4) goes too (8 seats 32755 game 28).
+    #[test]
+    fn a_lifelinker_that_drains_its_controller_under_tainted_remedy_stays_home() {
+        let (mut g, bears) = table([4, 20, 20, 20]);
+        let cmdr = g.add_card_to_hand(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmdr);
+        g.add_card_to_battlefield(1, crate::catalog::tainted_remedy());
+        let link = g.add_card_to_battlefield(0, crate::catalog::vampire_nighthawk());
+        for &id in bears.iter().chain([&link]) {
+            g.clear_sickness(id);
+        }
+        g.battlefield_find_mut(link).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 2);
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        assert_eq!(drop_self_draining_lifelinkers(&g, 0, vec![at(bears[0]), at(link)]), vec![at(bears[0])], "4 at 4 life");
+        let _ = g.battlefield_find_mut(link).unwrap().remove_counters(crate::card::CounterType::PlusOnePlusOne, 1);
+        assert_eq!(drop_self_draining_lifelinkers(&g, 0, vec![at(bears[0]), at(link)]).len(), 2, "3 at 4 life");
+    }
 
     fn table(lives: [i32; 4]) -> (GameState, Vec<CardId>) {
         let mut g = multi_player_game(4);
@@ -621,13 +765,53 @@ mod tests {
         assert_eq!(aimed(&out), [0, 3, 3, 0]);
     }
 
-    /// Not lethal on the chosen defender → everything stays on it, as before.
+    /// Not lethal on the chosen defender or anyone else → everything stays
+    /// on it.
     #[test]
     fn no_kill_no_spill() {
-        let (g, bears) = table([40, 40, 4, 4]);
+        let (g, bears) = table([40, 40, 40, 40]);
         let mut out = Vec::new();
         spread_face_attacks(&g, 0, 1, bears, &mut out);
         assert_eq!(aimed(&out), [0, 6, 0, 0]);
+    }
+
+    /// CR 104.3a / 508.1b — the chosen defender can't be finished, so the
+    /// attack finishes the two seats on 4 and the rest stays on it (everything
+    /// used to stay on it).
+    #[test]
+    fn cr_508_1b_an_unfinishable_defender_still_lets_the_others_be_finished() {
+        let (g, bears) = table([40, 40, 4, 4]);
+        let mut out = Vec::new();
+        spread_face_attacks(&g, 0, 1, bears, &mut out);
+        assert_eq!(aimed(&out), [0, 2, 2, 2]);
+    }
+
+    /// CR 613.4 / 506.2 — bug fix (7 seats 32364 game 1358): the walker
+    /// redirect ranked attackers by printed power, so the Colossus-Hammered
+    /// Bear (12) went at a 2-loyalty Jace beside a plain Bear. In a Commander
+    /// game the plain Bear takes the walker and the 12 goes face.
+    #[test]
+    fn cr_613_4_the_walker_redirect_reads_computed_power() {
+        let mut g = multi_player_game(3);
+        let big = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let small = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let hammer = g.add_card_to_battlefield(0, crate::catalog::colossus_hammer());
+        g.battlefield_find_mut(hammer).unwrap().attached_to = Some(big);
+        let jace = g.add_card_to_battlefield(1, crate::catalog::jace_beleren());
+        g.battlefield_find_mut(jace).unwrap().counters.insert(crate::card::CounterType::Loyalty, 2);
+        g.players[0].commanders.push(small);
+        for id in [big, small] {
+            g.clear_sickness(id);
+        }
+        g.players[1].life = 12;
+        g.monarch = Some(1);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let attacks = crate::server::bot::pick_attacks(&g, 0);
+        let aim = |id| attacks.iter().find(|a| a.attacker == id).map(|a| a.target);
+        assert_eq!(aim(small), Some(AttackTarget::Planeswalker(jace)), "{attacks:?}");
+        assert_eq!(aim(big), Some(AttackTarget::Player(1)), "{attacks:?}");
     }
 
     /// CR 508.1d / 508.1g — a Juggernaut must attack if able, and it is able:
@@ -832,7 +1016,7 @@ mod tests {
             g.clear_sickness(b);
         }
         g.players[1].attackable_only_by_until_next_turn =
-            Some(Box::new(crate::card::SelectionRequirement::HasKeyword(crate::card::Keyword::Flying)));
+            Some(std::sync::Arc::new(crate::card::SelectionRequirement::HasKeyword(crate::card::Keyword::Flying)));
         let attacks = vec![
             Attack { attacker: bears[0], target: AttackTarget::Player(1) },
             Attack { attacker: bears[1], target: AttackTarget::Player(2) },
@@ -870,6 +1054,27 @@ mod tests {
         let out = fit_attacker_caps(&g, 0, attacks);
         assert_eq!(out.iter().filter(|a| a.target == AttackTarget::Planeswalker(walker)).count(), 1);
         assert_eq!(aimed(&out), [0, 2, 2, 1], "{out:?}");
+        assert!(g.would_accept(crate::game::GameAction::DeclareAttackers(out)));
+    }
+
+    /// CR 506.2 — bug fix (8 seats 32762 g2189): Crawlspace's two slots go to
+    /// the strongest attackers, not the first declared; the rest re-aim.
+    #[test]
+    fn cr_506_2_a_capped_defender_takes_the_strongest_attackers() {
+        let (mut g, bears) = table([40; 4]);
+        g.seat_commanders(0, vec![crate::catalog::grizzly_bears()]);
+        let wurm = g.add_card_to_battlefield(0, crate::catalog::craw_wurm());
+        for &c in bears.iter().chain([&wurm]) {
+            g.clear_sickness(c);
+        }
+        g.add_card_to_battlefield(1, crate::catalog::crawlspace());
+        let attacks: Vec<Attack> = [bears[0], bears[1], bears[2], wurm]
+            .into_iter()
+            .map(|attacker| Attack { attacker, target: AttackTarget::Player(1) })
+            .collect();
+        let out = fit_attacker_caps(&g, 0, attacks);
+        assert!(out.contains(&Attack { attacker: wurm, target: AttackTarget::Player(1) }), "{out:?}");
+        assert_eq!(aimed(&out)[1], 2);
         assert!(g.would_accept(crate::game::GameAction::DeclareAttackers(out)));
     }
 
@@ -953,5 +1158,33 @@ mod tests {
         g.step = TurnStep::BeginCombat;
         g.active_player_idx = 1;
         assert_eq!(x_held_for_attack_tax(&g, 0, 3), 0, "not our combat");
+    }
+
+    /// CR 702.15b / 104.4a — at 4 life under the defender's Tainted Remedy a
+    /// pod seat keeps its lifelinker home; at 40 it swings.
+    #[test]
+    fn a_lifelink_hit_that_would_kill_its_controller_stays_home_beside_its_commander() {
+        let mut g = crate::game::multi_player_game(3);
+        let cmdr = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.players[0].commanders.push(cmdr);
+        g.add_card_to_battlefield(1, crate::catalog::tainted_remedy());
+        let mut def = crate::catalog::grizzly_bears();
+        def.keywords.push(crate::card::Keyword::Lifelink);
+        def.power = 5;
+        let lifelinker = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(cmdr);
+        g.clear_sickness(lifelinker);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let attacks = vec![
+            Attack { attacker: lifelinker, target: AttackTarget::Player(1) },
+            Attack { attacker: cmdr, target: AttackTarget::Player(1) },
+        ];
+        g.players[0].life = 4;
+        let kept = super::drop_self_draining_lifelinkers(&g, 0, attacks.clone());
+        assert_eq!(kept.iter().map(|a| a.attacker).collect::<Vec<_>>(), vec![cmdr]);
+        g.players[0].life = 40;
+        assert_eq!(super::drop_self_draining_lifelinkers(&g, 0, attacks).len(), 2);
     }
 }

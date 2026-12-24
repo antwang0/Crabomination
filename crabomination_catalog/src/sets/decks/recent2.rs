@@ -48,11 +48,11 @@ pub fn march_of_otherworldly_light() -> CardDefinition {
             what: Selector::TargetFiltered {
                 slot: 0,
                 filter: SelectionRequirement::Or(
-                    Box::new(SelectionRequirement::Or(
-                        Box::new(SelectionRequirement::Artifact),
-                        Box::new(SelectionRequirement::Creature),
+                    std::sync::Arc::new(SelectionRequirement::Or(
+                        std::sync::Arc::new(SelectionRequirement::Artifact),
+                        std::sync::Arc::new(SelectionRequirement::Creature),
                     )),
-                    Box::new(SelectionRequirement::Enchantment),
+                    std::sync::Arc::new(SelectionRequirement::Enchantment),
                 )
                 .and(SelectionRequirement::ManaValueAtMostXFromCost),
             },
@@ -371,6 +371,7 @@ pub fn sweettooth_witch() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Food),
                 1,
@@ -435,8 +436,8 @@ pub fn glistening_deluge() -> CardDefinition {
             Effect::PumpPT {
                 what: Selector::EachPermanent(SelectionRequirement::Creature.and(
                     SelectionRequirement::Or(
-                        Box::new(SelectionRequirement::HasColor(Color::Green)),
-                        Box::new(SelectionRequirement::HasColor(Color::White)),
+                        std::sync::Arc::new(SelectionRequirement::HasColor(Color::Green)),
+                        std::sync::Arc::new(SelectionRequirement::HasColor(Color::White)),
                     ),
                 )),
                 power: Value::Const(-2),
@@ -691,8 +692,8 @@ pub fn mocking_sprite() -> CardDefinition {
             description: "Instant and sorcery spells you cast cost {1} less to cast.",
             effect: StaticEffect::CostReduction {
                 filter: SelectionRequirement::Or(
-                    Box::new(SelectionRequirement::HasCardType(CardType::Instant)),
-                    Box::new(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                    std::sync::Arc::new(SelectionRequirement::HasCardType(CardType::Instant)),
+                    std::sync::Arc::new(SelectionRequirement::HasCardType(CardType::Sorcery)),
                 ),
                 amount: 1,
             },
@@ -928,8 +929,8 @@ pub fn tarrians_soulcleaver() -> CardDefinition {
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::Or(
-                            Box::new(SelectionRequirement::Artifact),
-                            Box::new(SelectionRequirement::Creature),
+                            std::sync::Arc::new(SelectionRequirement::Artifact),
+                            std::sync::Arc::new(SelectionRequirement::Creature),
                         )
                         .and(SelectionRequirement::OtherThanSource),
                     }),
@@ -1094,8 +1095,8 @@ pub fn ossification() -> CardDefinition {
                 what: Selector::TargetFiltered {
                     slot: 0,
                     filter: SelectionRequirement::Or(
-                        Box::new(SelectionRequirement::Creature),
-                        Box::new(SelectionRequirement::Planeswalker),
+                        std::sync::Arc::new(SelectionRequirement::Creature),
+                        std::sync::Arc::new(SelectionRequirement::Planeswalker),
                     )
                     .and(SelectionRequirement::ControlledByOpponent),
                 },
@@ -1175,7 +1176,7 @@ pub fn warden_of_the_inner_sky() -> CardDefinition {
             effect: StaticEffect::PumpSelfIf {
                 // "Three or more counters" — of any kind.
                 condition: Predicate::ValueAtLeast(
-                    Value::TotalCountersOn { what: Box::new(Selector::This) },
+                    Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
                     Value::Const(3),
                 ),
                 power: 0,
@@ -1188,8 +1189,8 @@ pub fn warden_of_the_inner_sky() -> CardDefinition {
             sorcery_speed: true,
             tap_n_filter: Some((
                 SelectionRequirement::Or(
-                    Box::new(SelectionRequirement::Artifact),
-                    Box::new(SelectionRequirement::Creature),
+                    std::sync::Arc::new(SelectionRequirement::Artifact),
+                    std::sync::Arc::new(SelectionRequirement::Creature),
                 )
                 .and(SelectionRequirement::ControlledByYou),
                 3,

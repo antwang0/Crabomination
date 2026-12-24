@@ -93,6 +93,16 @@ impl GameState {
             Vec::new()
         };
         // CR 701.23 — the searcher finds the card; headless, the priciest.
+        let found: Vec<CardId> = self.players[me]
+            .library
+            .iter()
+            .take(self.library_search_window(me))
+            .filter(|c| self.off_battlefield_card_matches(filter, c, me) && !taken.contains(&c.definition.name))
+            .map(|c| c.id)
+            .collect();
+        let seeker = self.search_hijacker(me).unwrap_or(me);
+        let prompt = "Search for a card";
+        let asked = self.person_picks(seeker, ctx.source, prompt, &found, (0, 1), crate::decision::PickValue::Gain);
         let pick = self.players[me]
             .library
             .iter()
@@ -101,6 +111,7 @@ impl GameState {
             .filter(|c| !taken.contains(&c.definition.name))
             .max_by_key(|c| c.definition.cost.cmc())
             .map(|c| c.id);
+        let pick = asked.map_or(pick, |v| v.first().copied());
         if let Some(id) = pick
             && let Some(card) = Self::take_card(&mut self.players[me].library, id)
         {
@@ -139,7 +150,7 @@ impl GameState {
                 .filter(|&p| p != seat && self.players[p].is_alive() && !self.same_team(p, me))
                 .collect();
             ballot.sort_by_key(|&p| std::cmp::Reverse(self.players[p].life));
-            let Some(to) = self.choose_seat_at_once(aura, &ballot, "Attach the Curse to") else { break };
+            let Some(to) = self.name_seat(me, aura, &ballot, "Attach the Curse to") else { break };
             if let Some(c) = self.battlefield_find_mut(aura) {
                 c.attached_to_player = Some(to);
                 events.push(GameEvent::AttachmentMoved { attachment: aura, attached_to: None });
@@ -174,15 +185,12 @@ impl GameState {
             }
             // A headless seat copies (a free spell of its choosing); a
             // scripted decider answers yes/no.
-            let yes = matches!(self.decider.kind(), crate::decision::DeciderKind::Auto)
-                || matches!(
-                    self.decider.decide(&Decision::OptionalTrigger {
-                        source,
-                        description: "Copy that spell?".to_string(),
-                        kind: OptionalKind::FreeUpside,
-                    }),
-                    DecisionAnswer::Bool(true)
-                );
+            let decision = Decision::OptionalTrigger {
+                source,
+                description: "Copy that spell?".to_string(),
+                kind: OptionalKind::FreeUpside,
+            };
+            let yes = self.decide_or_policy(seat, &decision).is_none_or(|a| matches!(a, DecisionAnswer::Bool(true)));
             if yes {
                 self.copy_stack_spell_controlled(spell, 1, true, Some(seat), None, events);
             }

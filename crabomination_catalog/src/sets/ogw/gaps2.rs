@@ -424,8 +424,8 @@ pub fn general_tazri() -> CardDefinition {
             mana_cost: cost(&[w(), u(), b(), r(), g()]),
             effect: Effect::PumpPT {
                 what: allies.clone(),
-                power: Value::DistinctColorsAmong(Box::new(allies.clone())),
-                toughness: Value::DistinctColorsAmong(Box::new(allies)),
+                power: Value::DistinctColorsAmong(std::sync::Arc::new(allies.clone())),
+                toughness: Value::DistinctColorsAmong(std::sync::Arc::new(allies)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

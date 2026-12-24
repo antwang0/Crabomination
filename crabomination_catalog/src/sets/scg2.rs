@@ -205,6 +205,7 @@ pub fn trap_digger() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Land.and(R::WithCounter(CounterType::Trap)), 1)),
                 effect: Effect::DealDamage {
                     to: target_filtered(
@@ -277,10 +278,10 @@ pub fn faces_of_the_past() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
             effect: Effect::ChooseMode(vec![
                 Effect::Tap {
-                    what: Selector::SharingCreatureTypeWith(Box::new(Selector::TriggerSource)),
+                    what: Selector::SharingCreatureTypeWith(std::sync::Arc::new(Selector::TriggerSource)),
                 },
                 Effect::Untap {
-                    what: Selector::SharingCreatureTypeWith(Box::new(Selector::TriggerSource)),
+                    what: Selector::SharingCreatureTypeWith(std::sync::Arc::new(Selector::TriggerSource)),
                     up_to: None,
                 },
             ]),
@@ -311,7 +312,7 @@ pub fn metamorphose() -> CardDefinition {
             Effect::Move {
                 what: target_filtered(R::Permanent.and(R::ControlledByOpponent)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             },
@@ -377,7 +378,17 @@ pub fn parallel_thoughts() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ExileFaceDownDrawPile { count: Value::Const(7) },
+            effect: Effect::Seq(vec![
+                Effect::ExileFaceDown {
+                    body: Box::new(Effect::SearchUpToN {
+                        who: PlayerRef::You,
+                        filter: R::Any,
+                        to: ZoneDest::ExileWithSourceStamp,
+                        count: Value::Const(7),
+                    }),
+                },
+                Effect::ShuffleExiledPile,
+            ]),
         }],
         static_abilities: vec![StaticAbility {
             description: "If you would draw a card, you may instead put the top card of the pile \
@@ -393,7 +404,7 @@ pub fn pemmins_aura() -> CardDefinition {
     let pump = |power: i32, toughness: i32| ActivatedAbility {
         mana_cost: cost(&[generic(1)]),
         effect: Effect::PumpPT {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             power: Value::Const(power),
             toughness: Value::Const(toughness),
             duration: Duration::EndOfTurn,
@@ -403,7 +414,7 @@ pub fn pemmins_aura() -> CardDefinition {
     let grant = |keyword: Keyword| ActivatedAbility {
         mana_cost: cost(&[u()]),
         effect: Effect::GrantKeyword {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             keyword,
             duration: Duration::EndOfTurn,
         },
@@ -414,7 +425,7 @@ pub fn pemmins_aura() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[u()]),
                 effect: Effect::Untap {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     up_to: None,
                 },
                 ..Default::default()
@@ -484,7 +495,7 @@ pub fn fatal_mutation() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::EnchantedBySource),
             effect: Effect::DestroyNoRegen {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura("Fatal Mutation", cost(&[b()]), R::Creature)
@@ -838,7 +849,7 @@ pub fn uncontrolled_infestation() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
-            effect: Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         ..aura("Uncontrolled Infestation", cost(&[generic(1), r()]), R::IsNonbasicLand)
     }

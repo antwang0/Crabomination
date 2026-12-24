@@ -157,7 +157,7 @@ pub fn chastise() -> CardDefinition {
         Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
         ]),
@@ -202,7 +202,7 @@ pub fn funeral_pyre() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move { what: target_filtered(R::InGraveyard), to: ZoneDest::Exile },
             Effect::CreateToken {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Spirit".into(),
@@ -365,7 +365,7 @@ pub fn keep_watch() -> CardDefinition {
         cost(&[generic(2), u()]),
         Effect::Draw {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::Creature.and(R::IsAttacking),
             ))),
         },
@@ -519,7 +519,7 @@ pub fn flaring_pain() -> CardDefinition {
         ..instant(
             "Flaring Pain",
             cost(&[generic(1), r()]),
-            Effect::TurnOffDamagePreventionThisTurn { what: Selector::None },
+            Effect::DamageCantBePreventedThisTurn,
         )
     }
 }
@@ -1264,7 +1264,7 @@ pub fn masked_gorgon() -> CardDefinition {
                         R::Creature
                             .and(R::HasColor(Color::Green).or(R::HasColor(Color::White))),
                     ),
-                    keyword: Keyword::ProtectionFromMatching(Box::new(R::HasCreatureType(
+                    keyword: Keyword::ProtectionFromMatching(std::sync::Arc::new(R::HasCreatureType(
                         CreatureType::Gorgon,
                     ))),
                 },
@@ -1417,16 +1417,13 @@ pub fn rats_feast() -> CardDefinition {
     sorcery(
         "Rats' Feast",
         cost(&[x(), b()]),
-        Effect::MoveChosen {
-            from: Selector::CardsInZone {
-                who: PlayerRef::Target(0),
-                zone: Zone::Graveyard,
-                filter: R::Any,
-            },
-            filter: None,
-            count: Value::XFromCost,
-            up_to: true,
-            to: ZoneDest::Exile,
+        Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+            }),
         },
     )
 }
@@ -1507,7 +1504,7 @@ pub fn dwarven_driller() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: punisher(
-                PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 2,
                 Effect::Destroy { what: target_filtered(R::Land) },
             ),
@@ -1521,7 +1518,7 @@ pub fn dwarven_driller() -> CardDefinition {
 pub fn dwarven_scorcher() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![sac_ability(punisher(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             2,
             Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(1) },
         ))],
@@ -1900,11 +1897,11 @@ pub fn soulcatchers_aerie() -> CardDefinition {
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::EachPermanent(R::HasCreatureType(CreatureType::Bird)),
                 power: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Feather,
                 },
                 toughness: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Feather,
                 },
             },
@@ -2117,16 +2114,28 @@ pub fn infectious_rage() -> CardDefinition {
 }
 
 /// Lost in Thought — {1}{U} Aura. The host stops attacking, blocking and
-/// activating. (The printed graveyard buy-off is not modeled.)
+/// activating, until its controller exiles three cards from their graveyard to
+/// ignore this for the turn.
 pub fn lost_in_thought() -> CardDefinition {
-    aura(
+    let mut def = aura(
         "Lost in Thought",
         cost(&[generic(1), u()]),
         EquipBonus {
             keywords: vec![Keyword::CantAttack, Keyword::CantBlock, Keyword::CantActivateAbilities],
             ..Default::default()
         },
-    )
+    );
+    def.activated_abilities = vec![ActivatedAbility {
+        any_player: true,
+        condition: Some(Predicate::SamePlayer(
+            PlayerRef::You,
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::attached_to(Selector::This))),
+        )),
+        exile_other_filter: Some((R::Any, 3)),
+        effect: Effect::IgnoreStaticFromSourceThisTurn,
+        ..Default::default()
+    }];
+    def
 }
 
 /// Morality Shift — {5}{B}{B}. Your graveyard becomes your library.
@@ -2170,7 +2179,7 @@ pub fn selfless_exorcist() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::This,
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::Move {
                     what: target_filtered(R::InGraveyard.and(R::Creature)),

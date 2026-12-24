@@ -118,7 +118,7 @@ pub fn kaervek_the_merciless() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl),
             effect: Effect::DealDamage {
                 to: target_any(),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..creature(
@@ -320,7 +320,7 @@ pub fn unlicensed_disintegration() -> CardDefinition {
             Effect::If {
                 cond: Predicate::SelectorExists(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))),
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(3),
                 }),
                 else_: Box::new(Effect::Noop),

@@ -11,13 +11,13 @@ impl GameState {
     /// player, wake the active player's dormant
     /// `HolderTurnsAfterOpponentLostLife` grants.
     pub(crate) fn wake_opponent_life_loss_grants(&mut self, loser: usize) {
-        let active = self.active_player_idx;
-        if active >= self.players.len() || self.same_team(loser, active) {
+        if self.active_player_idx >= self.players.len() || self.same_team(loser, self.active_player_idx) {
             return;
         }
+        let team = self.turn_team();
         let dormant = |perm: &MayPlayPermission| {
             perm.player == MAY_PLAY_DORMANT
-                && matches!(perm.duration, MayPlayDuration::HolderTurnsAfterOpponentLostLife { holder, .. } if holder == active)
+                && matches!(perm.duration, MayPlayDuration::HolderTurnsAfterOpponentLostLife { holder, .. } if team.has(holder))
         };
         if !self.exile.iter().any(|c| c.cold_any(|k| k.may_play_until.as_ref().is_some_and(dormant))) {
             return;
@@ -25,8 +25,9 @@ impl GameState {
         for c in self.exile.iter_mut() {
             if let Some(perm) = c.may_play_until
                 && dormant(&perm)
+                && let MayPlayDuration::HolderTurnsAfterOpponentLostLife { holder, .. } = perm.duration
             {
-                c.may_play_until = Some(MayPlayPermission { cast_only: false, locks_further_casts: false, player: active, ..perm });
+                c.may_play_until = Some(MayPlayPermission { cast_only: false, locks_further_casts: false, player: holder, ..perm });
             }
         }
     }
@@ -74,7 +75,7 @@ impl GameState {
     /// under: awake on the holder's turn once they've sacrificed a nontoken
     /// permanent, else dormant.
     pub(crate) fn nontoken_sacrifice_grant_seat(&self, holder: usize) -> usize {
-        let live = self.active_player_idx == holder
+        let live = self.on_active_team(holder)
             && self.players.get(holder).is_some_and(|p| p.nontoken_sacrificed_this_turn > 0);
         if live { holder } else { MAY_PLAY_DORMANT }
     }
@@ -83,8 +84,8 @@ impl GameState {
     /// under: awake when it is already the holder's turn and an opponent has
     /// lost life, else dormant.
     pub(crate) fn opponent_life_loss_grant_seat(&self, holder: usize) -> usize {
-        let live = self.active_player_idx == holder
-            && self.opponents_of(holder).iter().any(|&o| self.players[o].life_lost_this_turn > 0);
+        let live = self.on_active_team(holder)
+            && (0..self.players.len()).any(|o| !self.same_team(o, holder) && self.players[o].life_lost_this_turn > 0);
         if live { holder } else { MAY_PLAY_DORMANT }
     }
 }

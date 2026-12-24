@@ -104,7 +104,7 @@ pub fn aisling_leprechaun() -> CardDefinition {
             .map(|kind| TriggeredAbility {
                 event: EventSpec::new(kind, EventScope::SelfSource),
                 effect: Effect::BecomeColor {
-                    what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
                     colors: vec![Color::Green],
                     duration: Duration::Permanent,
                     additive: false,
@@ -175,7 +175,7 @@ pub fn clergy_of_the_holy_nimbus() -> CardDefinition {
 /// Elder Spawn — feed it an Island every upkeep or it takes you with it.
 pub fn elder_spawn() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(R::Not(Box::new(R::HasColor(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::Not(std::sync::Arc::new(R::HasColor(
             Color::Red,
         )))))],
         triggered_abilities: vec![TriggeredAbility {
@@ -197,16 +197,14 @@ pub fn elder_spawn() -> CardDefinition {
     }
 }
 
-/// Firestorm Phoenix — it goes to hand instead of dying. (The printed
-/// reveal-and-can't-play rider isn't modelled.)
+/// Firestorm Phoenix — it goes to hand instead of dying, unplayable until its
+/// owner's next turn. (The table saw it go: `known_to` reveals it.)
 pub fn firestorm_phoenix() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
-            description: "If this creature would die, return it to its owner's hand instead.",
-            effect: StaticEffect::DiesToOwnersHandInstead {
-                filter: R::HasName("Firestorm Phoenix".into()),
-            },
+            description: "If this creature would die, return it to its owner's hand instead. Until that player's next turn, that player plays with that card revealed in their hand and can't play it.",
+            effect: StaticEffect::SelfDiesToHandLocked,
         }],
         ..creature(
             "Firestorm Phoenix",
@@ -224,7 +222,7 @@ pub fn the_wretched() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::GainControlWhileYouControlSource {
-                what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..creature("The Wretched", cost(&[generic(3), b(), b()]), vec![CreatureType::Demon], 2, 5)
@@ -237,11 +235,14 @@ pub fn lesser_werewolf() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
-            condition: Some(Predicate::ValueAtLeast(
-                Value::PowerOf(Box::new(Selector::This)),
-                Value::ONE,
-            )),
-            effect: Effect::Seq(vec![
+            condition: Some(Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareBlockers)),
+            // "If this creature's power is 1 or more" is read on resolution.
+            effect: Effect::If {
+                cond: Predicate::ValueAtLeast(
+                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    Value::ONE,
+                ),
+                then: Box::new(Effect::Seq(vec![
                 Effect::PumpPT {
                     what: Selector::This,
                     power: Value::Const(-1),
@@ -253,7 +254,9 @@ pub fn lesser_werewolf() -> CardDefinition {
                     kind: CounterType::MinusZeroMinusOne,
                     amount: Value::ONE,
                 },
-            ]),
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
             ..Default::default()
         }],
         ..creature("Lesser Werewolf", cost(&[generic(3), b()]), vec![CreatureType::Werewolf], 2, 4)
@@ -419,7 +422,7 @@ pub fn primordial_ooze() -> CardDefinition {
                         Effect::DealDamage {
                             to: you(),
                             amount: Value::CountersOn {
-                                what: Box::new(Selector::This),
+                                what: std::sync::Arc::new(Selector::This),
                                 kind: CounterType::PlusOnePlusOne,
                             },
                         },
@@ -512,7 +515,7 @@ pub fn divine_intervention() -> CardDefinition {
                 )
                 .with_filter(Predicate::ValueAtMost(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Intervention,
                     },
                     Value::ZERO,

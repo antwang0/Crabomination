@@ -2,46 +2,6 @@
 //! EDHREC lists as commonly played with it that the catalog lacked.
 //! Tests in `tests/recent_b/cmdr_etali.rs`.
 //!
-//! Residuals (approximated or omitted clauses; each card's doc has the detail):
-//! - Hunting Velociraptor: a Dinosaur with a printed alternative cost keeps
-//!   that one instead of the granted prowl (a card carries one alt cost).
-//! - Passionate Archaeologist: gated on your controlling your own commander,
-//!   its trigger is printed on the Background (it deals the damage, once,
-//!   however many commanders you have).
-//! - Mirage Phalanx: the two granted begin-combat triggers are one trigger on
-//!   the Phalanx copying both halves of the pair; "loses soulbond" isn't
-//!   modeled.
-//! - Delina, Wild Mage: "you may roll again" is capped at five extra rolls.
-//! - Kindle the Inner Flame / Chandra, Flameshaper +1: the token's "at the
-//!   beginning of the end step, sacrifice" is a next-end-step delayed
-//!   sacrifice; Kindle's "behold three Elementals" is a count gate (nothing is
-//!   revealed). Chandra's −4 splits among at most eight targets.
-//! - Cursed Mirror: "as this enters" is an ETB trigger.
-//! - Nalfeshnee: a copied permanent spell keeps its target; foretold / plotted
-//!   casts aren't stamped "cast from exile" by the engine and don't trigger it.
-//! - Eternal Scourge: "cast this card from exile" is a {3} sorcery-speed
-//!   activation from exile (the Squee shape), not a cast.
-//! - Evendo Brushrazer: the play-from-exile window opens on the triggering
-//!   sacrifice (on your turn) rather than as a static.
-//! - Tibalt's Trickery: "different name" dropped; the random 1–3 is a d3 roll;
-//!   an uncounterable target skips the mill/cascade half.
-//! - Delayed Blast Fireball: "cast from exile" is read as "not cast from hand".
-//! - World War Hulk I: casts a red or green creature from hand for free as the
-//!   chapter resolves, instead of discounting the next such spell this turn.
-//! - Open the Omenpaths: the mana pays creature spells only (not
-//!   enchantments), and the two colors may coincide.
-//! - Tinder Wall: the damage targets any blocked creature.
-//! - Game Trail: the reveal is an ETB check (the Snarl shape).
-//! - Pia, Aether Ascetic / Formidable Speaker: the discarded card is the
-//!   engine's pick. Kogla and Yidaro: the shuffle-back moves the card from any
-//!   zone.
-//! - Valakut Awakening: the chosen cards are shuffled in, not bottomed.
-//! - Cream of the Crop: scry X (may keep more than one card on top).
-//! - Minsc & Boo: the −2's target is chosen on activation (not a reflexive
-//!   trigger) and the Hamster draw precedes the damage; no Minsc subtype.
-//! - Invasion of Ikoria: always searches library and graveyard together;
-//!   Zilortha's "you may" is always taken.
-//!
 //! New primitives: `Value::InstantsOrSorceriesCastThisTurn` (Rionya),
 //! `Value::TotalManaValueOfOtherSpellsCastThisTurn` (Call Forth the Tempest),
 //! `Selector::SoulbondPartner` (Mirage Phalanx), and flash grants read
@@ -405,7 +365,7 @@ pub fn mirage_phalanx() -> CardDefinition {
     let paired_copy = TriggeredAbility {
         event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl)
             .with_filter(Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::SoulbondPartner)),
+                Value::CountOf(std::sync::Arc::new(Selector::SoulbondPartner)),
                 Value::ONE,
             )),
         effect: Effect::Seq(temp_copy(Selector::This).into_iter().collect()),
@@ -517,10 +477,10 @@ pub fn kindle_the_inner_flame() -> CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(1), r()]))],
         flashback_condition: Some(Predicate::ValueAtLeast(
             Value::Sum(vec![
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Elemental).and(R::ControlledByYou),
                 ))),
-                Value::CountOf(Box::new(Selector::CardsInZone {
+                Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: Zone::Hand,
                     filter: R::HasCreatureType(CreatureType::Elemental),
@@ -767,7 +727,7 @@ pub fn passionate_archaeologist() -> CardDefinition {
                         .with_filter(Predicate::CastSpellFromExile),
                     effect: Effect::DealDamage {
                         to: target_filtered(R::OpponentPlayer),
-                        amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     },
                 }),
             },
@@ -922,7 +882,7 @@ pub fn keeper_of_secrets() -> CardDefinition {
             ),
             effect: Effect::DealDamage {
                 to: target_filtered(R::OpponentPlayer),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -983,6 +943,7 @@ pub fn professional_face_breaker() -> CardDefinition {
             effect: mint_treasures(1),
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Treasure), 1)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
@@ -1037,6 +998,7 @@ pub fn evendo_brushrazer() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
@@ -1070,7 +1032,7 @@ pub fn tibalts_trickery() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             Effect::EachPlayerDoes {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 body: Box::new(Effect::Seq(vec![
                     Effect::ChooseModeAtRandom(vec![mill(1), mill(2), mill(3)]),
                     Effect::Cascade { max_mv: Value::Const(1000), filter: Some(R::SameNameAsTarget.negate()) },
@@ -1210,8 +1172,8 @@ pub fn world_war_hulk() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::PumpPT {
                         what: target_filtered(yours()),
-                        power: Value::PowerOf(Box::new(Selector::Target(0))),
-                        toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                         duration: Duration::EndOfTurn,
                     },
                     Effect::GrantKeyword {
@@ -1335,7 +1297,7 @@ pub fn dragons_desire() -> CardDefinition {
             who: PlayerRef::You,
             pool: ManaPayload::OfColor(
                 Color::Red,
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Artifact.and(R::ControlledByOpponent),
                 ))),
             ),
@@ -1418,26 +1380,19 @@ pub fn gwenna_eyes_of_gaea() -> CardDefinition {
 /// one color and two mana of any other color. Spend this mana only to cast
 /// creature or enchantment spells. • Creatures you control get +1/+0 until
 /// end of turn.
-///
-/// Approximation: the mana is restricted to creature spells only
-/// (`SpendRestriction::CreatureOnly` — there is no creature-or-enchantment
-/// restriction), so it can't pay for an enchantment spell; and the two
-/// pairs are two independent "two of any one color" picks, so the second
-/// color isn't forced to differ from the first.
 pub fn open_the_omenpaths() -> CardDefinition {
-    let pair = || Effect::AddMana {
-        who: PlayerRef::You,
-        pool: ManaPayload::Restricted(
-            Box::new(ManaPayload::AnyOneColor(Value::Const(2))),
-            SpendRestriction::CreatureOnly,
-        ),
-    };
     CardDefinition {
         name: "Open the Omenpaths",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
-            Effect::Seq(vec![pair(), pair()]),
+            Effect::AddMana {
+                who: PlayerRef::You,
+                pool: ManaPayload::Restricted(
+                    Box::new(ManaPayload::EachOfDifferentColors { each: 2, colors: 2 }),
+                    SpendRestriction::CreatureOrEnchantment,
+                ),
+            },
             Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                 power: Value::ONE,
@@ -1557,7 +1512,7 @@ pub fn radagast_of_rhosgobel() -> CardDefinition {
 /// noncreature-spell count equals one), not once per turn, so it fires for
 /// each opponent in a pod.
 pub fn shadow_in_the_warp() -> CardDefinition {
-    let caster = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let caster = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         name: "Shadow in the Warp",
         cost: cost(&[generic(1), r(), g()]),
@@ -1625,7 +1580,7 @@ pub fn hexing_squelcher() -> CardDefinition {
 /// enters, you may put a name sticker on it. Add {R} for each unique vowel on
 /// that sticker. (The vowels are A, E, I, O, U, and Y.)
 ///
-/// `Effect::PutNameSticker` (CR 123.3/123.6): the ballot is the controller's
+/// `Effect::PutSticker` (CR 123.3/123.6): the ballot is the controller's
 /// unused name stickers off their three Unfinity sheets, richest first, plus
 /// "No sticker"; then where the word goes (the blank first, "Guacamole
 /// Goblin"). The sticker stays taken while the card is in a public zone. The
@@ -1633,7 +1588,11 @@ pub fn hexing_squelcher() -> CardDefinition {
 pub fn blank_goblin() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::PutNameSticker { what: Selector::This, optional: true },
+            Effect::PutSticker(Box::new(crate::effect::StickerPut {
+                on: Selector::This,
+                kinds: crate::sticker::StickerKinds::NAME,
+                ..Default::default()
+            })),
             Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::OfColor(Color::Red, Value::NameStickerUniqueVowels),
@@ -2021,7 +1980,7 @@ pub fn last_march_of_the_ents() -> CardDefinition {
             // creatures you control" here.
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
             },
             Effect::PutFromHandOntoBattlefield {
                 who: PlayerRef::You,
@@ -2063,7 +2022,7 @@ pub fn cream_of_the_crop() -> CardDefinition {
                 description: "Look at the top X cards of your library?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::LookTopKeepOneRestToGraveyard {
-                        count: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                        count: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         who: None,
                         exile_rest: false,
                         rest_bottom_random: true,
@@ -2073,11 +2032,11 @@ pub fn cream_of_the_crop() -> CardDefinition {
                         who: PlayerRef::You,
                         // A short library: the one kept on top isn't bottomed.
                         count: Value::Diff(
-                            Box::new(Value::Min(
-                                Box::new(Value::PowerOf(Box::new(Selector::TriggerSource))),
-                                Box::new(Value::LibrarySizeOf(PlayerRef::You)),
+                            std::sync::Arc::new(Value::Min(
+                                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                                std::sync::Arc::new(Value::LibrarySizeOf(PlayerRef::You)),
                             )),
-                            Box::new(Value::ONE),
+                            std::sync::Arc::new(Value::ONE),
                         ),
                     },
                 ])),
@@ -2238,7 +2197,7 @@ pub fn invasion_of_ikoria() -> CardDefinition {
                 applies_to: Selector::EachPermanent(
                     R::Creature
                         .and(R::ControlledByYou)
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
                 ),
                 keyword: Keyword::AssignsDamageAsThoughUnblocked,
             },
@@ -2260,7 +2219,7 @@ pub fn invasion_of_ikoria() -> CardDefinition {
             zones: vec![Zone::Library, Zone::Graveyard],
             library_optional: true,
             filter: R::Creature
-                .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human))))
+                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human))))
                 .and(R::ManaValueAtMostXFromCost),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         })],

@@ -238,7 +238,7 @@ pub fn gemstone_mine() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtMost(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Charge,
                         },
                         Value::Const(0),
@@ -322,7 +322,7 @@ pub fn gemstone_caverns() -> CardDefinition {
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Charge,
                         },
                         Value::Const(1),
@@ -571,7 +571,7 @@ pub fn mosswort_bridge() -> CardDefinition {
         Color::Green,
         g(),
         Predicate::ValueAtLeast(
-            Value::PowerOf(Box::new(Selector::EachPermanent(
+            Value::PowerOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             ))),
             Value::Const(10),
@@ -1213,7 +1213,7 @@ fn channel_land(
 pub fn boseiju_who_endures() -> CardDefinition {
     use crate::card::{LandType, SelectionRequirement as R};
     use crate::effect::shortcut::target_filtered;
-    let owner = PlayerRef::ControllerOf(Box::new(Selector::Target(0)));
+    let owner = PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)));
     let has_basic_type = R::HasLandType(LandType::Plains)
         .or(R::HasLandType(LandType::Island))
         .or(R::HasLandType(LandType::Swamp))
@@ -1496,7 +1496,7 @@ pub fn ghost_quarter() -> CardDefinition {
                     // The rider was omitted (`audit_oracle_verbs.py`,
                     // `search_library` class).
                     Effect::MayDoBy {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         description: "Search for a basic land?".into(),
                         body: Box::new(Effect::Search {
                             who: PlayerRef::You,
@@ -2588,6 +2588,7 @@ pub fn fountainport() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(2)]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::IsToken, 1)),
                 effect: Effect::Draw {
                     who: Selector::You,

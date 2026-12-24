@@ -86,7 +86,7 @@ pub fn invasion_of_fiora() -> CardDefinition {
             picks: vec![0, 1],
             modes: vec![
                 Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(legendary())) },
-                Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(legendary())))) },
+                Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(legendary())))) },
             ],
         },
         marchesa,
@@ -164,10 +164,7 @@ pub fn in_bolass_clutches() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Permanent) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
-        })],
-        static_abilities: vec![StaticAbility {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted(), StaticAbility {
             description: "Enchanted permanent is legendary.",
             effect: StaticEffect::AttachedHasSupertype(Supertype::Legendary),
         }],
@@ -238,7 +235,7 @@ pub fn pelia_immortal_innovator() -> CardDefinition {
         cost: cost(&[generic(3), u()]),
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         })],
         ..legend("Pelia, Immortal Innovator", vec![CreatureType::Lanthanite, CreatureType::Artificer], 3, 3)
     }
@@ -254,7 +251,7 @@ pub fn happy_hogan_bodyguard() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::SecondFromTopOrBottom,
             },
         })],
@@ -347,7 +344,7 @@ pub fn orchard_warden() -> CardDefinition {
                 description: "Gain life equal to that Treefolk's toughness?".into(),
                 body: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
             },
         }],
@@ -546,8 +543,7 @@ pub fn katerina_of_myras_marvels() -> CardDefinition {
 }
 
 /// Safe Passage — {2}{W} instant. Prevent all damage that would be dealt to
-/// you and creatures you control this turn. (The creatures are the ones you
-/// control as it resolves — see INCOMPLETE_CARDS.)
+/// you and creatures you control this turn, later arrivals included.
 pub fn safe_passage() -> CardDefinition {
     CardDefinition {
         name: "Safe Passage",
@@ -735,7 +731,10 @@ pub fn meddle() -> CardDefinition {
         name: "Meddle",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ChangeSpellCreatureTarget { what: target_filtered(R::IsSpellOnStack) },
+        effect: Effect::ChangeSpellTargetAmong {
+            what: target_filtered(R::IsSpellOnStack),
+            among: R::Creature,
+        },
         ..Default::default()
     }
 }
@@ -786,7 +785,7 @@ pub fn dains_company() -> CardDefinition {
 /// another target creature gets +X/+X until end of turn, X = Picard's power.
 /// Sorcery speed.
 pub fn picard_leading_by_example() -> CardDefinition {
-    let x = || Value::PowerOf(Box::new(Selector::This));
+    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         cost: cost(&[generic(1), w()]),
         activated_abilities: vec![ActivatedAbility {
@@ -1019,7 +1018,7 @@ pub fn absorb_identity() -> CardDefinition {
             },
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -1110,20 +1109,27 @@ pub fn howl_of_the_horde() -> CardDefinition {
 /// Noble. Whenever you attack with one or more Wraiths, exile the top X cards
 /// of your library (X = their total power); you may play them this turn.
 pub fn witch_king_sky_scourge() -> CardDefinition {
-    let wraiths = || Selector::EachPermanent(R::HasCreatureType(CreatureType::Wraith).and(R::IsAttacking).and(R::ControlledByYou));
     CardDefinition {
         cost: cost(&[generic(5), b(), r()]),
         keywords: vec![Keyword::Flying, Keyword::Undying],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(Predicate::SelectorExists(wraiths())),
-            effect: Effect::ExileTopAndGrantMayPlay {
-                who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(wraiths())),
-                duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                pay_any_color: false,
-                max_mana_value: None,
-                pay_own_cost: true,
-                uncast_penalty: None,
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                .with_filter(Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::HasCreatureType(CreatureType::Wraith),
+                })
+                .once_per_batch(),
+            effect: Effect::WithTriggerBatch {
+                ids: vec![],
+                body: Box::new(Effect::ExileTopAndGrantMayPlay {
+                    who: PlayerRef::You,
+                    count: Value::PowerOf(std::sync::Arc::new(Selector::BoundTriggerBatch)),
+                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                    pay_any_color: false,
+                    max_mana_value: None,
+                    pay_own_cost: true,
+                    uncast_penalty: None,
+                }),
             },
         }],
         ..legend("Witch-king, Sky Scourge", vec![CreatureType::Wraith, CreatureType::Noble], 5, 5)
@@ -1236,7 +1242,7 @@ pub fn madame_hydra_reanimated() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Madame Hydra gets +1/+1 for each creature card in your graveyard.",
             effect: StaticEffect::PumpSelfByValue {
-                amount: Value::CountOf(Box::new(Selector::EachMatching {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachMatching {
                     zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
                     filter: R::Creature,
                 })),
@@ -1258,7 +1264,7 @@ pub fn shake_the_foundations() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))),
+                to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))),
                 amount: Value::ONE,
             },
             Effect::Draw { who: Selector::You, amount: Value::ONE },
@@ -1328,7 +1334,7 @@ pub fn ghost_spider_gwen_stacy() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![on_attack(Effect::DealDamage {
             to: Selector::Player(PlayerRef::DefendingPlayer),
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking)))),
         })],
         ..legend("Ghost-Spider, Gwen Stacy", vec![CreatureType::Spider, CreatureType::Human, CreatureType::Hero], 4, 4)
     }
@@ -1363,7 +1369,7 @@ pub fn michelangelo_on_the_scene() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::CountOf(Box::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou)))),
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou)))),
         )),
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::Move {
             what: Selector::This,
@@ -1517,9 +1523,7 @@ pub fn mind_control() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }
@@ -1582,7 +1586,7 @@ pub fn spider_man_to_the_rescue() -> CardDefinition {
                 Effect::ReflexiveTrigger {
                     body: Box::new(Effect::GrantKeyword {
                         what: target_filtered(
-                            R::Creature.and(R::ControlledByYou).and(R::OtherThanSource).and(R::Not(Box::new(R::IsAttacking))),
+                            R::Creature.and(R::ControlledByYou).and(R::OtherThanSource).and(R::Not(std::sync::Arc::new(R::IsAttacking))),
                         ),
                         keyword: Keyword::Indestructible,
                         duration: Duration::EndOfTurn,
@@ -1837,8 +1841,8 @@ pub fn maular_the_next_evolution() -> CardDefinition {
                 .with_filter(trigger_is(R::Creature.and(R::ManaValueAtLeast(7)))),
             effect: Effect::PumpPT {
                 what: Selector::TriggerSource,
-                power: Value::PowerOf(Box::new(Selector::TriggerSource)),
-                toughness: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 duration: Duration::EndOfTurn,
             },
         }],

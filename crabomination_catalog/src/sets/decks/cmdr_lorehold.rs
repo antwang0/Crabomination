@@ -115,7 +115,7 @@ pub fn osgir_the_reconstructor() -> CardDefinition {
 /// whenever one or more artifact creatures you control attack, X damage to
 /// any target and scry X, X the tapped artifacts you control.
 pub fn alibou_ancient_witness() -> CardDefinition {
-    let x = || Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::Tapped).and(R::ControlledByYou))));
+    let x = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::Tapped).and(R::ControlledByYou))));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         static_abilities: vec![StaticAbility {
@@ -154,7 +154,7 @@ pub fn alibou_ancient_witness() -> CardDefinition {
 /// opponent's land entering while that player has more lands than you puts a
 /// land from your hand onto the battlefield.
 pub fn archaeomancers_map() -> CardDefinition {
-    let lands_of = |who: PlayerRef| Value::CountOf(Box::new(Selector::ControlledBy { who, filter: R::Land }));
+    let lands_of = |who: PlayerRef| Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who, filter: R::Land }));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::SearchUpToN {
@@ -168,7 +168,7 @@ pub fn archaeomancers_map() -> CardDefinition {
                     Predicate::All(vec![
                         Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
                         Predicate::ValueAtLeast(
-                            lands_of(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                            lands_of(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                             Value::Sum(vec![lands_of(PlayerRef::You), Value::ONE]),
                         ),
                     ]),
@@ -176,7 +176,7 @@ pub fn archaeomancers_map() -> CardDefinition {
                 // CR 603.4 — rechecked on resolution (2021-04-16 ruling).
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        lands_of(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                        lands_of(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         Value::Sum(vec![lands_of(PlayerRef::You), Value::ONE]),
                     ),
                     then: Box::new(Effect::PutFromHandOntoBattlefield {
@@ -204,6 +204,7 @@ pub fn audacious_reshapers() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::RevealUntilOneToBattlefieldRestBottom { filter: R::Artifact, damage_controller: true, may: false },
             ..Default::default()
@@ -274,7 +275,7 @@ pub fn combustible_gearhulk() -> CardDefinition {
                 // Slot 0's filter: "target opponent", never yourself.
                 Effect::DealDamage {
                     to: crate::effect::shortcut::target_filtered(R::OpponentPlayer),
-                    amount: Value::TotalManaValueOf(Box::new(Selector::LastMoved)),
+                    amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                 },
             ])),
         })],

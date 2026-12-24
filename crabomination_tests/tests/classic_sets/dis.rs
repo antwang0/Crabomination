@@ -1075,13 +1075,17 @@ fn cytoshape_copies_a_creature() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // 2/2
     let big = g.add_card_to_battlefield(1, catalog::ancestor_dragon()); // 5/6
     let spell = g.add_card_to_hand(0, catalog::cytoshape());
+    // The creature it becomes a copy of is chosen as the spell resolves.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Cards(vec![big]),
+    ]));
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
         target: Some(Target::Permanent(bear)),
-        additional_targets: vec![Target::Permanent(big)],
+        additional_targets: vec![],
         mode: None,
         x_value: None,
     })
@@ -1835,6 +1839,34 @@ fn aethermages_touch_deploys_then_bounces() {
     drain_stack(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Snapping Drake"), "returned to hand at end step");
     assert!(!g.battlefield.iter().any(|c| c.definition.name == "Snapping Drake"), "no longer on the battlefield");
+}
+
+/// CR 400.7 — "return it to its owner's hand" names the creature Aethermage's
+/// Touch put onto the battlefield: once it has died, the card in the
+/// graveyard is a new object and stays (bug fix: the delayed return moved it).
+#[test]
+fn aethermages_touch_leaves_a_dead_creature_in_the_graveyard() {
+    use crabomination::effect::Selector;
+    use crabomination::game::effects::EffectContext;
+    let mut g = two_player_game();
+    let drake = g.add_card_to_library(0, catalog::snapping_drake());
+    let spell = g.add_card_to_hand(0, catalog::aethermages_touch());
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add_colorless(2);
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast Aethermage's Touch");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(drake).is_some());
+    let ctx = EffectContext::for_spell(1, None, 0, 0);
+    g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![drake]) }, &ctx).unwrap();
+    g.active_player_idx = 0;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == drake), "the dead Drake stays dead");
 }
 
 /// Infernal Tutor fetches a same-named copy when you have a card in hand.

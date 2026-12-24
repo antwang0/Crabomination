@@ -139,6 +139,7 @@ impl GameState {
         let mut cost = card.definition.cost.clone();
         cost.reduce_generic(reduce);
         card.face_down = true;
+        card.known_to |= crate::card::seat_bit(seat);
         self.exile.push(card);
         self.foretold_this_turn.insert(id);
         self.granted_foretell_costs.retain(|(c, _)| *c != id);
@@ -163,6 +164,7 @@ impl GameState {
         self.move_card_to(id, &crate::effect::ZoneDest::Exile, ctx, events);
         if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
             c.face_down = true;
+            c.known_to |= crate::card::seat_bit(c.owner);
             self.foretold_this_turn.insert(id);
         }
         Ok(())

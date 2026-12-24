@@ -44,7 +44,7 @@ pub fn bounce_off() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Move {
             what: target_filtered(creature_or_vehicle()),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -287,7 +287,7 @@ pub fn road_rage() -> CardDefinition {
             to: target_filtered(creature_or_pw()),
             amount: Value::Sum(vec![
                 Value::Const(2),
-                Value::CountOf(Box::new(mounts_and_vehicles)),
+                Value::CountOf(std::sync::Arc::new(mounts_and_vehicles)),
             ]),
         },
         ..Default::default()
@@ -364,7 +364,7 @@ pub fn silken_strength() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![etb(Effect::Untap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             up_to: None,
         })],
         ..Default::default()
@@ -803,11 +803,11 @@ pub fn unwilling_vessel() -> CardDefinition {
             keywords: vec![Keyword::Flying],
             dynamic_pt: Some((
                 Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Possession,
                 },
                 Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Possession,
                 },
             )),
@@ -849,8 +849,8 @@ pub fn patched_plaything() -> CardDefinition {
             CounterType::MinusOneMinusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::CastFromHand),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         ..Default::default()
@@ -2061,7 +2061,7 @@ pub fn twitching_doll() -> CardDefinition {
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::TotalCountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                     },
                     definition: std::sync::Arc::new(spider_2_2_token()),
                 },
@@ -2333,6 +2333,7 @@ pub fn intruding_soulrager() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Room),
                 1,
@@ -2547,6 +2548,7 @@ pub fn glimmer_bairn() -> CardDefinition {
         power: 1,
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::IsToken, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,

@@ -225,8 +225,8 @@ fn cr_715_2_age_of_ultron_builds_robots_per_opponent() {
 #[test]
 fn extract_power_exiles_face_down_and_casts_face_up() {
     let mut g = main_phase(3);
-    for seat in 0..3 {
-        g.players[seat].library.clear();
+    for player in g.players.iter_mut().take(3) {
+        player.library.clear();
     }
     let bears = g.add_card_to_library(1, catalog::grizzly_bears());
     g.add_card_to_library(2, catalog::island());

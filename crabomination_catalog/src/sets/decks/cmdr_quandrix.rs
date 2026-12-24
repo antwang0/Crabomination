@@ -103,7 +103,7 @@ pub fn curiosity_crafter() -> CardDefinition {
 pub fn deekah_fractal_theorist() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(fractal(Value::ManaValueOf(Box::new(Selector::TriggerSource)))))],
+        triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(fractal(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)))))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), u()]),
             effect: Effect::GrantKeyword {
@@ -158,7 +158,7 @@ pub fn fractal_harness() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::DoubleCountersOnEach {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             }],
@@ -200,7 +200,7 @@ pub fn garruk_primal_hunter() -> CardDefinition {
                 loyalty_cost: -6,
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::CountOf(Box::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou)))),
+                    count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Land.and(R::ControlledByYou)))),
                     definition: green_token("Wurm", vec![CreatureType::Wurm], 6, 6),
                 },
                 ..Default::default()
@@ -304,7 +304,7 @@ pub fn paradox_zone() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
             effect: Effect::Seq(vec![
                 Effect::DoubleCountersOnEach { what: Selector::This, kind: CounterType::Growth },
-                fractal(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Growth }),
+                fractal(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Growth }),
             ]),
         }],
         ..Default::default()

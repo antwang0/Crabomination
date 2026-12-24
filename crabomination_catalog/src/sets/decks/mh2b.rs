@@ -118,7 +118,7 @@ pub fn chatterfang_squirrel_general() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::XFromCost,
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -388,7 +388,7 @@ pub fn unmarked_grave() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Search {
             who: PlayerRef::You,
-            filter: R::Not(Box::new(R::HasSupertype(Supertype::Legendary))),
+            filter: R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))),
             to: ZoneDest::Graveyard,
         },
         ..Default::default()
@@ -871,7 +871,7 @@ pub fn flametongue_yearling() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::TimesKicked)),
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_filtered(R::Creature),
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         ..Default::default()
     }
@@ -1319,13 +1319,13 @@ pub fn funnel_web_recluse() -> CardDefinition {
         power: 3,
         toughness: 5,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::CreaturesDiedThisTurnTotalAtLeast {
                 at_least: Value::ONE,
             },
             then: Box::new(crate::effect::shortcut::investigate(1)),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -1663,7 +1663,7 @@ pub fn echoing_return() -> CardDefinition {
         cost: cost(&[b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Move {
-            what: Selector::SharingNameWith(Box::new(Selector::TargetFiltered {
+            what: Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered {
                 slot: 0,
                 filter: R::Creature.from_your_graveyard(),
             })),

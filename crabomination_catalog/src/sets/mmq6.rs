@@ -95,8 +95,8 @@ pub fn generals_regalia() -> CardDefinition {
                 to: None,
                 gain_life: false,
                 redirect_to: Some(target_filtered(R::And(
-                    Box::new(R::Creature),
-                    Box::new(R::ControlledByYou),
+                    std::sync::Arc::new(R::Creature),
+                    std::sync::Arc::new(R::ControlledByYou),
                 ))),
                 whole_turn: false,
                 exile_top_per_prevented: false,
@@ -107,15 +107,12 @@ pub fn generals_regalia() -> CardDefinition {
     }
 }
 
-/// Bargaining Table — {5}. Draws a card for the price of an opponent's hand.
+/// Bargaining Table — {5}. Draws a card for the price of an opponent's hand (the cheapest is picked).
 pub fn bargaining_table() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            generic_cost_value: Some(Value::CardsInHandMatching {
-                who: PlayerRef::EachOpponent,
-                filter: R::Any,
-            }),
+            generic_cost_value: Some(Value::SmallestHandSizeAmong(PlayerRef::EachOpponent)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
         }],
@@ -269,8 +266,8 @@ pub fn mercadian_lift() -> CardDefinition {
                 effect: Effect::PutFromHandOntoBattlefield {
                     who: PlayerRef::You,
                     filter: R::And(
-                        Box::new(R::Creature),
-                        Box::new(R::ManaValueExactlyXFromCost),
+                        std::sync::Arc::new(R::Creature),
+                        std::sync::Arc::new(R::ManaValueExactlyXFromCost),
                     ),
                     count: Value::ONE,
                     tapped: false,

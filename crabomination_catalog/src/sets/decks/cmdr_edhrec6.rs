@@ -166,7 +166,7 @@ pub fn githzerai_monk() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![etb(tap(Selector::EachMatching {
             zone: ZoneRef::Battlefield,
-            filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
         }))],
         ..creature("Githzerai Monk", cost(&[generic(4), w()]), vec![CreatureType::Gith, CreatureType::Monk], 3, 2)
     }
@@ -200,7 +200,7 @@ pub fn illithid_harvester() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
             max_targets: 20,
             min_targets: 0,
-            filter: R::Creature.and(R::Tapped).and(R::Not(Box::new(R::IsToken))),
+            filter: R::Creature.and(R::Tapped).and(R::Not(std::sync::Arc::new(R::IsToken))),
             effect: Box::new(Effect::TurnFaceDownAs {
                 what: Selector::Target(0),
                 creature_type: CreatureType::Horror,
@@ -532,10 +532,10 @@ pub fn strength_testing_hammer() -> CardDefinition {
                     1,
                     u8::MAX,
                     Effect::Seq(vec![
-                        pump(Selector::AttachedTo(Box::new(Selector::This)), Value::LastDieRoll, Value::ZERO),
+                        pump(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), Value::LastDieRoll, Value::ZERO),
                         Effect::If {
                             cond: Predicate::EntityMatches {
-                                what: Selector::AttachedTo(Box::new(Selector::This)),
+                                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                                 filter: R::HasGreatestPowerAmongAllCreatures,
                             },
                             then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
@@ -565,7 +565,7 @@ pub fn the_deck_of_many_things() -> CardDefinition {
         },
         Effect::GrantTriggeredAbility {
             what: Selector::LastMoved,
-            trigger: Box::new(on_dies(Effect::LoseGame { who: PlayerRef::OwnerOf(Box::new(Selector::This)) })),
+            trigger: Box::new(on_dies(Effect::LoseGame { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)) })),
             duration: Duration::Permanent,
         },
     ]);
@@ -582,7 +582,7 @@ pub fn the_deck_of_many_things() -> CardDefinition {
             effect: Effect::RollDie {
                 sides: 20,
                 count: Value::ONE,
-                modifier: Value::Diff(Box::new(Value::ZERO), Box::new(Value::HandSizeOf(PlayerRef::You))),
+                modifier: Value::Diff(std::sync::Arc::new(Value::ZERO), std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You))),
                 reroll_at_most: 0,
                 ignore_lowest: 0,
                 results: vec![
@@ -791,7 +791,7 @@ pub fn hoarding_ogre() -> CardDefinition {
 /// being attacked, keeping only the highest: it hits you, the defending
 /// player, or each opponent for its power.
 pub fn iron_mastiff() -> CardDefinition {
-    let bite = |to: Selector| Effect::DealDamage { to, amount: Value::PowerOf(Box::new(Selector::This)) };
+    let bite = |to: Selector| Effect::DealDamage { to, amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) };
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         triggered_abilities: vec![on_attack(Effect::IgnoreAllButHighestRoll {
@@ -856,8 +856,7 @@ pub fn wyll_blade_of_frontiers() -> CardDefinition {
 
 /// Night Shift of the Living Dead — {3}{B} Enchantment. Once each turn you may
 /// pay 1 life to move a die result by one (CR 706.2); every 6 you roll makes a
-/// 2/2 Zombie Employee. Residual: a UI seat takes the headless shift
-/// (INCOMPLETE_CARDS).
+/// 2/2 Zombie Employee.
 pub fn night_shift_of_the_living_dead() -> CardDefinition {
     let six = Predicate::All(vec![
         Predicate::ValueAtLeast(Value::TriggerEventAmount, Value::Const(6)),
@@ -883,7 +882,7 @@ pub fn night_shift_of_the_living_dead() -> CardDefinition {
 /// its controller a 4/4 Ox, a 2/2 Boar or a 0/1 Goat.
 pub fn contraband_livestock() -> CardDefinition {
     let theirs = |def: TokenDefinition| Effect::CreateToken {
-        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
         count: Value::ONE,
         definition: Arc::new(def),
     };
@@ -920,7 +919,7 @@ pub fn six_sided_die() -> CardDefinition {
                         1,
                         Effect::SetBasePT {
                             what: it(),
-                            power: Value::BasePowerOf(Box::new(it())),
+                            power: Value::BasePowerOf(std::sync::Arc::new(it())),
                             toughness: Value::ONE,
                             duration: Duration::EndOfTurn,
                         },
@@ -1022,7 +1021,7 @@ pub fn comet_stellar_pup() -> CardDefinition {
                         5,
                         Effect::Seq(vec![
                             Effect::DealDamageToChosenCreatureOrPlayer {
-                                amount: Value::CountersOn { what: Box::new(me()), kind: CounterType::Loyalty },
+                                amount: Value::CountersOn { what: std::sync::Arc::new(me()), kind: CounterType::Loyalty },
                             },
                             loyalty(-2),
                         ]),
@@ -1099,7 +1098,7 @@ pub fn myrkuls_edict() -> CardDefinition {
                 u8::MAX,
                 sac(
                     Selector::Player(PlayerRef::EachOpponent),
-                    R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
+                    R::Creature.and(R::HasGreatestPowerAmongControlled(std::sync::Arc::new(R::Creature))),
                 ),
             ),
         ]),
@@ -1551,7 +1550,7 @@ pub fn etrata_the_silencer() -> CardDefinition {
             Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                     pos: crate::effect::LibraryPosition::Shuffled,
                 },
             },
@@ -2113,7 +2112,7 @@ pub fn cult_of_the_waxing_moon() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Transformed, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
             }),
             effect: make(1, wolf_token()),
         }],
@@ -2316,7 +2315,7 @@ pub fn immerwolf() -> CardDefinition {
                 "Non-Human Werewolves you control can't transform.",
                 StaticEffect::CantTransform {
                     filter: R::HasCreatureType(CreatureType::Werewolf)
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human))))
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human))))
                         .and(R::ControlledByYou),
                 },
             ),
@@ -2450,8 +2449,8 @@ pub fn ulrich_of_the_krallenhorde() -> CardDefinition {
                     attacker: Selector::This,
                     defender: target_filtered(
                         R::Creature
-                            .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Werewolf))))
-                            .and(R::Not(Box::new(R::ControlledByYou))),
+                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Werewolf))))
+                            .and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
                     ),
                 }),
             })],
@@ -2591,7 +2590,7 @@ pub fn moonlight_hunt() -> CardDefinition {
         CardType::Instant,
         Effect::EachDealsDamageEqualToPower {
             dealers: Selector::EachPermanent(your_wolfish()),
-            target: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+            target: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
         },
     )
 }

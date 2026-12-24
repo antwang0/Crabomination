@@ -519,7 +519,7 @@ pub fn soul_of_ravnica() -> CardDefinition {
         cost(&[generic(5), u(), u()]),
         Effect::Draw {
             who: Selector::You,
-            amount: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(
+            amount: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(
                 R::ControlledByYou,
             ))),
         },
@@ -840,7 +840,7 @@ pub fn kalonian_twingrove() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::HasLandType(LandType::Forest).and(R::ControlledByYou)),
+            filter: std::sync::Arc::new(R::HasLandType(LandType::Forest).and(R::ControlledByYou)),
         }),
         triggered_abilities: vec![etb(Effect::CreateToken {
             who: PlayerRef::You,
@@ -980,7 +980,7 @@ pub fn rotfeaster_maggot() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Exile {
                 what: target_filtered(R::Creature.and(R::InGraveyard)),
@@ -1281,7 +1281,7 @@ pub fn wall_of_limbs() -> CardDefinition {
             sac_cost: true,
             effect: Effect::LoseLife {
                 who: target_filtered(R::Player),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -1315,10 +1315,10 @@ pub fn cruel_sadist() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b()]),
                 tap_cost: true,
-                remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
+                remove_counter_x: Some(CounterType::PlusOnePlusOne),
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Creature),
-                    amount: Value::Const(1),
+                    amount: Value::XFromCost,
                 },
                 ..Default::default()
             },
@@ -1498,7 +1498,7 @@ pub fn blastfire_bolt() -> CardDefinition {
         // damage is lethal (CR 608.2: SBAs wait for the whole resolution).
         Effect::Seq(vec![
             Effect::Destroy {
-                what: Selector::AttachedToMe(Box::new(target_filtered(R::Creature))),
+                what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
             },
             Effect::DealDamage {
                 to: Selector::Target(0),
@@ -1934,7 +1934,7 @@ pub fn burning_anger() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
                 ..Default::default()
             }],
@@ -2055,9 +2055,7 @@ pub fn necromancers_stockpile() -> CardDefinition {
     }
 }
 
-/// First Response — {3}{W} Enchantment. Losing life mints a Soldier at the
-/// next upkeep. (The engine's life-loss tally is turn-scoped, so the check
-/// reads "this turn" rather than the printed "last turn".)
+/// First Response — {3}{W} Enchantment. Losing life mints a Soldier at the next upkeep.
 pub fn first_response() -> CardDefinition {
     CardDefinition {
         name: "First Response",
@@ -2209,6 +2207,7 @@ pub fn spirit_bonds() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Spirit), 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(
@@ -2254,6 +2253,7 @@ pub fn aggressive_mining() -> CardDefinition {
             effect: StaticEffect::ControllerCantPlayLands,
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land.and(R::ControlledByYou), 1)),
             once_per_turn: true,
             effect: Effect::Draw {
@@ -2507,7 +2507,7 @@ pub fn garruk_apex_predator() -> CardDefinition {
                     },
                     Effect::GainLife {
                         who: Selector::You,
-                        amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     },
                 ]),
                 ..Default::default()

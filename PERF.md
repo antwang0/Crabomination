@@ -3183,6 +3183,195 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-24 (Commander run, `modern_decks` two-hundred-fourteenth `01WRuXc4hV`) — guardrail
+
+```text
+release-fast, base 4dad1569 (the run's start) -> closing engine (the two-hundred-twelfth's work included)
+  callgrind          --bench --decks X --games 6 --threads 1: fixed 1,280,790,440 -> 1,283,082,171 (+0.18 %), cube 3,750,253,757 -> 3,752,661,106 (+0.06 %)
+  games/s            182 / 175 / 203 -> 171 / 185 / 188, three interleaved pairs on a busy host: noise
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+```
+
+### 2026-12-24 (Commander run, `modern_decks` two-hundred-twelfth `01WRuXc2M3`) — guardrail
+
+```text
+release-fast, the run's start -> closing engine (the two-hundred-thirteenth's work included), three interleaved --bench pairs
+  games/s            218.6 / 216.8 / 221.1 -> 214.8 / 215.0 / 214.8 (-1.9 %)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+```
+
+### 2026-12-24 (Commander run, `modern_decks` two-hundred-tenth `01WRuXc5VV`) — guardrail; two checks run only where they can matter
+
+```text
+release-fast, base 6034a314 -> closing engine (the two-hundred-eleventh's merged work included)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+  callgrind Ir, --bench --games 6 --threads 1   fixed 1,240,553,766 -> 1,240,907,231 (+0.03 %)   cube 3,588,592,325 -> 3,611,692,910 (+0.64 %)
+```
+
+Before the last commit it was +0.44 / +1.01 %: the sticker kicker walked every event batch for a cast (now behind the batch's
+`SpellCast` bit), and Titania's Song's farewell looked each departing card up a second time (now read off the lookup beside it).
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-eighth `01WRuXc3N6`) — guardrail; a strip that names its permanents
+
+```text
+release-fast, base c0a800ba -> closing engine (the two-hundred-ninth's cards included)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146, unchanged
+  callgrind Ir, --games 6 --threads 1   fixed 1,235,227,120 -> 1,240,565,428 (+0.43 %)   cube 3,570,172,662 -> 3,588,577,159 (+0.52 %)
+```
+
+`game/ability_strip.rs`: past a thousand copied tokens beside an Imprisoned in the Moon, each read of a static ran a layer pass for its source. A strip that names
+its permanents now asks the layers about those alone: pod 6 seats 33530 game 131, 8,405 actions, 120 s -> 24.8 s, same outcome; `fixed` / `cube` +0.02 / +0.01 % Ir (neither
+has a strip to speak of). What is left there is the state-based actions' whole-board pass.
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-third `01WRuXc4Bu`) — guardrail; a stripped permanent asked for less, "you" from its controller
+
+```text
+closing engine, release, one run each
+  --bench            194,086 decisions, 0 stalls, determinism ok, 155k decisions/s
+  pools (--games 200 --seed 30710)  fixed / cube / sos / sealed 499,324 / 752,312 / 463,138 / 1,066,464, unchanged by this run
+```
+
+No instruction A/B was taken. The reads added are behind `lost_all_abilities`' presence gate and an emptiness test. ⚠ One
+wall-clock run in another profile than the entry below, so it proves no regression on its own: take the callgrind row if a later base looks slow.
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-first `01WRuXc63J`) — guardrail; one cast pipeline for every zone
+
+```text
+base 5ea6982 against the closing engine (two-hundred-second's CR 400.7 work included), both release-fast, callgrind, --games 4 --seed 30710 --threads 1
+  fixed    878,777,818 ->   881,885,260   +0.35 %   (+0.07 % before that merge)
+  cube   1,668,499,483 -> 1,674,699,957   +0.37 %   (+0.05 %)
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube 499,324 / 751,646 identical; sos 463,150 -> 463,138, sealed 1,066,512 -> 1,066,464
+```
+
+`sos` and `sealed` moved with the costs of a cast from exile and a flashback, or a later slot's prompt; not bisected. On the tip merged with `6cc7f63`
+(a duel's declarations come first, six more card and rules commits) only `cube` differs: **752,312**. Wall clock x6: 109-144k decisions/s for the base, 122-134k for the tip.
+
+### 2026-12-23 (Commander run, `modern_decks` two-hundred-second `01WRuXc3mB`) — guardrail; a blinked permanent is a new object
+
+```text
+base b2529f2 against 8e8d72c + the names fix, both release-fast, callgrind, --games 6 --seed 11 --threads 1
+  fixed    255,414,690 ->   256,185,541   +0.30 %
+  cube     790,496,779 ->   792,880,523   +0.30 %
+  sealed   700,066,951 ->   701,673,532   +0.23 %
+  sos      574,226,537 ->   575,265,887   +0.18 %
+  --bench            194,086 decisions, 0 stalls, determinism ok
+  pools (--games 200 --seed 30710)  fixed / cube / sos 499,324 / 751,646 / 463,150 identical; sealed 1,065,920 -> 1,066,512 (a ruling)
+```
+
+Wall clock was not readable on this host: 16 pairs read +0.65 % median (sd 9.7), the next 48 read -6.1 % (sd 17.7) while both sides slowed by a sixth.
+The cost is the leave side: the last-known-information clone of an exiled or bounced permanent, and a dozen more registries asked whether they hold it.
+
+### 2026-12-23 (Commander run, `modern_decks` hundred-ninety-ninth `01WRuXc64S`) — guardrail; departed attackers and sources
+
+A combat, a source's choices and a copied permanent are read from last-known information once the object has left.
+`release-fast`, 4-core Xeon, base `0d71261`:
+
+```
+wall             bench_ab.py x10: median +1.16 %, sd 1.84 points (closing engine x8: +6.47 %, sd 8.98 — a noisy box, read as "no loss")
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,508 / 463,388 / 1,065,888 —
+                 fixed, sos and sealed identical; cube was 751,390
+--bench          194,086, 0 stalls, determinism ok (identical)
+```
+
+`cube` moves in about ten of 1,600 games, by two rulings: a creature sacrificed to Greater Good still explores under Path of
+Discovery (CR 701.44c), and a token copy of a sacrificed Scute Swarm still comes (CR 608.2h). 751,508 was this run's `cube` row before
+merging; **merged with other sessions' engine commits (likely `b6cc129`, five every-format rules fixes; not bisected) the rows at `a686877` are fixed
+499,324 / cube 751,646 / sos 463,150 / sealed 1,065,920, `--bench` 194,086, `determinism ok`.** Diff against these.
+
+### 2026-12-22 (Commander run, `modern_decks` hundred-eighty-ninth `01WRuXc4Q6`) — guardrail; CR 805 shared team turns
+
+Every "is it X's turn" read is `on_active_team` (one flag test ahead of the compare). `release`, 4-core Xeon, base
+`137fc73` vs the merged CR 805 tip:
+
+```
+Ir (callgrind)   --bench --games 4 --seed 30710: fixed 862.70 M -> 864.08 M (+0.16 %), cube 1,630.50 M -> 1,633.31 M (+0.17 %)
+wall             bench_ab.py x12: median -1.35 %, sd 2.8 points
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 —
+                 identical
+```
+
+### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-second `01WRuXc2qr`) — guardrail; two Commander-gated bot reads
+
+Bot only, behind `commander_game()` / a non-empty `commander_damage` / `is_commander`: `x_self_harm::etb_self_harm`
+in `kills_self`, `heuristic_pt::commander_hit` in the block / fog / lethal-pump commander reads. `release`, 4-core
+Xeon, base `b1fdfd0` vs `0d24b45` (the two later commits are unreachable in a duel by construction):
+
+```
+--bench          194,086 / 0 stalls — identical, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             --pod-random 2..8, 90,000 games over 32730-32735 (CONCEDE / FUZZ legs included): 0 panics,
+                 0.036 % undecided
+### 2026-12-21 (Commander run, `modern_decks` hundred-eighty-first `01WRuXc6Uz`) — guardrail; a capped stack-mint sum, two copy gates
+
+`pending_stack_tokens` stops at `MAX_BATTLEFIELD + 1` (every reader compares it past `BOARD_GATE`, so no decision
+moves); `pick_copy_response` adds the stacked mint; `spell_token_estimate_cast` adds the spell's own storm copies.
+`release`, 4-core box, base `5e00dad` vs tip `affe962`:
+
+```
+pod 32721 6s g938  1,649.0 s -> 4.0 s, decided both ways (424 stacked Second Harvests priced per gate call)
+--bench            194,086 / 0 stalls — byte-identical, determinism ok; 2 interleaved pairs under a concurrent
+                   clippy: base 169.9 / 191.6, tip 180.8 / 162.8 games/s (noise)
+pools              --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                   1,065,888 — identical
+golden             seeded_games_match_their_digests + seeded_commander_pods_match_their_digests: identical
+```
+
+### 2026-12-21 (Commander run, `modern_decks` hundred-eightieth `01WRuXc4sd`) — guardrail; a free-sacrifice payoff cap
+
+One headless-hint cap in `Effect::SacrificeAnyNumber`'s arm (`sacrifice_payoff_slots`: a definition walk only when the
+source holds an X-capped reflexive payoff). `release`, 4-core Xeon, base `1a2cea7` vs tip `22ea95b`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; interleaved x2 (under a clippy build) base
+                 77.1k / 90.5k, tip 93.5k / 81.7k dec/s (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             32710-32717 (53,650 games incl. CONCEDE=20, FUZZ=100, --a dflt): 0 panics, 12 undecided (11 draws)
+second commit    `fit_attacker_caps` reorders an over-cap defender's attacks by computed power (Commander, a cap
+                 exceeded only): --bench 194,086 and the four pools identical again; pods 32760-32764 (39,300
+                 games): 0 panics
+third commit     `blinks_copy_runs_away` adds `copy_entry_triggers` (read only with an entering copier out): --bench
+                 194,086 and the four pools identical; pods 32790-32794 (42,900 games): 0 panics
+```
+
+### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-ninth `01WRuXc5et`) — guardrail; two Commander-gated copy picks
+
+Bot only: `copy_pick.rs`'s `replicates` (read at an entering clone's off-stack ask, Commander seats) and
+`token_copy_nonlegend_targets`' entry-load filter (behind `commander_game()`). `release-fast`, 4-core Xeon, base
+`1a2cea7` vs tip `b990224`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; bench_ab.py 8 pairs: base median 175.72,
+                 tip 183.34 games/s, paired median +1.10 % (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             --pod-random 2..8 x 2,000, turns/game 18.98 / 28.90 / 39.13 / 48.85 / 58.62 / 68.94 / 79.87 (base,
+                 32390) vs 18.76 / 28.52 / 38.55 / 48.62 / 58.51 / 69.07 / 79.53 (tip, 32392) — different seeds,
+                 within seed-to-seed spread
+```
+
+### 2026-12-21 (Commander run, `modern_decks` hundred-seventy-eighth `01WRuXc5uc`) — guardrail; sequential entry, computed P/T for pod combat
+
+Engine (`sequential_entry.rs`, a resolver-local tag list), one card, and pod-only bot reads
+(`server/heuristic_pt.rs`: `commander_game()` then `computed_permanent_on`; the duel pays the `commander_game()` scan
+only). `release`, 4-core Xeon, base `0258500` vs tip `6031c82`:
+
+```
+--bench          194,086 / 0 stalls — byte-identical, determinism ok; interleaved x3 base 109.0k / 136.0k / 142.6k,
+                 tip 146.5k / 165.6k / 147.7k dec/s (noise: no regression)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 /
+                 1,065,888 — identical
+pods             A/B 32372 x 500, 3..8 seats, turns/game 28.48 / 39.30 / 49.25 / 58.99 / 69.32 / 79.77 (base) vs
+                 28.46 / 39.19 / 49.39 / 58.76 / 69.52 / 79.66 (tip); undecided 2 / 3,000 each. Pod wall clock ~4-6 %
+                 slower at the tip under concurrent load — a candidate, not a measurement
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-eighth) — guardrail; who-vs-picker over hands and permanents
 
 Catalog only (8 card definitions re-encoded onto existing shapes; no engine change). `release`, 4-core Xeon, at 0927b1d1d:
@@ -3212,6 +3401,341 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-20 (Commander run, `modern_decks` V16 / V18 tail pass) — guardrail; sinks wait for the seat's own triggers, the CR 613.8 re-run elided
+
+`release`, 24-core box shared with two other builders, A = `94f5e4c7f` (base) vs B = A + `(-390)` (sinks wait) vs C =
+B + `(-391)` (second-pass elision). Seeds claimed **32700-32709** (32709 released):
+
+```
+--bench          194,086 decisions / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — byte-identical A, B, C
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 decisions A and C — identical
+Ir               callgrind --a gang --b gang --games 6 --seed 1 --threads 1, A -> B -> C: fixed 1,135,750,839 ->
+                 1,136,045,730 -> 1,134,903,800 (-0.075 %), cube 4,492,110,177 -> 4,492,469,757 -> 4,485,383,586
+                 (-0.150 %), sealed 3,523,726,108 -> 3,524,353,438 -> 3,518,329,016 (-0.153 %)
+pod Ir           --pod-random --seats 4 --games 40 --seed 31499 --threads 1: 11.861 G -> 11.855 G -> 11.058 G (-6.77 %),
+                 1,938.1 actions/game all three (trajectory identical)
+pods             release --pod-random x 2..8: B 32700 x 200 (beside A, same seed); C-draft 32705 x 200, 32706 x 200
+                 CONCEDE=20; C 32707 x 300, 32708 x 300 CONCEDE=20 — 8,400 games, 0 panics, 8 undecided (7 CR 104.4a
+                 draws, 1 action cap: 32705 / 5 / 96, 19,483 actions, the same at A). Tail hunts 32701-32704 (below)
+suite            31,182 / 1 / 16 strict at C (124 s run): the one failure is `no_bare_env_lookup_on_a_simulator_path`
+                 on `recommend.rs`'s `CRAB_GY_AUDIT` read from `5f7b49d07`, already red at A; golden traces identical
+build            release bot_ladder 12m (A, cold), 9m / 7m warm; `release-fast` typecheck clean
+```
+
+### 2026-12-19 (Commander run, `modern_decks` hundred-forty-eighth `01WRuXc5jHDc`) — guardrail; free-sacrifice run, -X/-X lock pick, runaway sim
+
+`release`, 4-core box. Fixes `92fdb82` (attack-lock -X/-X, pods only), `c1a0035` (free-sacrifice per-victim trim, every
+format), `36a6a88` (sim past `BOARD_GATE` unscored, every format):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base and fixes; determinism ok; 204k vs 203k dec/s (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical after each fix
+pods             release 32050-32053 (19,000 games incl. FUZZ=100, CONCEDE=20, --a dflt), audit 32054-32055 (2,100):
+                 0 panics, 0 assertions, 9 undecided (all legal draws); 32024 / 5 / 243 board cap -> decided
+slow game        32051 / 7 / 296 735 s decided; 32053 / 6 / 422 (--a dflt) >1 h at base, still minutes a decision
+```
+
+Second half, `f864c08` (spree token gate) and `1dfaaf0` (optional-loop break), pod loop only: `--bench` 194,086,
+determinism ok; pods 32080-32082 25,500 games, 0 panics; 32080 / 3 / 1392 board cap and 32080 / 3 / 231 draw -> decided.
+
+### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-fifth `01WRuXc5Kx`) — guardrail; a lethal-damage LKI trigger, token gates
+
+`release`, 4-core box. Base = `0015e33` (session start); mine-only = `2425a26`-era build (pre-merge of the
+hundred-fifty-sixth); tip = `39b53c5` (merged). Engine-side: `DealtCombatDamage` in the died-snapshot LKI lane
+(CR 603.10); the rest are bot / pod gates:
+
+```
+--bench          194,086 decisions / 606.5 per game, 0 stalls — identical base / mine / tip; determinism ok
+                 games/s interleaved x6: base 316.4 / mine 318.1 / tip 312.9 (-1.1 %, noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix
+golden traces    identical (core_rules golden / determinism, 14 tests)
+pods             --pod-random 32130-32139 (95,200 games, 2..8 seats, incl. --a dflt and FUZZ=100 / CONCEDE=20): 0 panics
+suite            31,135 / 0 / 15 strict (430 s run; precon long pole excluded)
+```
+
+### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-third `01WRuXc4Pq`) — guardrail; seven token gates, a face-up LKI trigger, Yarus
+
+`release`, 4-core box (`host_calib_ms` 40). Base = `07ce298` + `97d5da7` (session start + the concurrent loop check);
+tip = `2bf54db` (also carries the concurrent `367e7dc`). Engine-side: the TurnedFaceUp LKI lane (CR 603.3) and
+`PutFaceDownOntoBattlefield { owners }`; the rest are bot / pod gates:
+
+```
+--bench          194,086 decisions, 0 stalls — identical base and tip; determinism ok; thread_determinism ok (3 vs 1)
+                 games/s alternating, 5 rounds: base 362.7 362.9 361.4 359.7 359.7 / tip 352.6 359.7 357.1 357.1 357.6
+                 (-1.2 %, inside the noise band)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix
+golden traces    identical (core_rules golden / determinism, 14 tests)
+pods             --pod-random 32110-32114 (~80,500 games, 2..8 seats, incl. CONCEDE=20): 0 panics
+suite            31,116 / 0 / 15 strict (379 s run; precon long pole excluded)
+```
+
+### 2026-12-19 (Commander run, `modern_decks` hundred-fifty-second `01WRuXc4bd`) — guardrail; trigger-queue bound, runaway gates, loop check
+
+`release`, 4-core box. Base = `9ed15ef` (pre-rebase `451cdb2`); fixes `6c1618b` (trigger-queue bound), `83957eb`
+(landfall gate), `4b7cf45` (blink copies), `b5d2cda` (loop check past the probe bound), then the myriad gate; all
+pods-only bar the queue bound, which needs 4,096 stacked items:
+
+```
+--bench          194,086 decisions / 606.5 per game, 0 stalls — identical base and tip; determinism ok;
+                 216.6k / 221.0k dec/s base vs 216.7k / 218.8k tip, alternating (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix
+pods             --pod-random 32100-32106 (~104,000 games, 2..8 seats, incl. --a dflt and FUZZ=100 / CONCEDE=20):
+                 1 process abort (OOM, 32101 8 seats game 2742 — fixed), 0 panics
+suite            31,108 / 0 / 15 strict (556 s run; precon long pole excluded)
+```
+
+### 2026-12-19 (Commander run, `modern_decks` hundred-forty-ninth `01WRuXc6qc`) — guardrail; runaway gates, reflip stop, the strip lane
+
+`release`, 4-core box. Base = `7cf8f19`; fixes `94992db` (attack gate), `7e3839e` (Game of Chaos), `17b09d6` /
+`b69d2a0` (token copiers), `f695500` / `0979132` (populate, cast gate), `65c8979` (`(-375)` strip lane); tip `a1994c0`:
+
+```
+--bench          194,086 decisions / 606.5 per game, 0 stalls — identical base and tip; determinism ok;
+                 205.8k / 213.4k dec/s base vs 211.6k / 214.8k tip, alternating (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical at every fix and at the tip
+callgrind        (-375) only: fixed +0.032 / cube -2.411 / sealed +0.117 % (release, gang x 6)
+pods             --pod-random 32060-32066 (~70,000 games, 2..8 seats, incl. --a dflt and FUZZ=100 / CONCEDE=20): 0 panics
+slow game        32062 6 seats game 581 (--a dflt): 1,206 s board cap -> 42.6 s decided
+build            release bot_ladder 12-17 min warm-deps; suite 31,086 / 0 / 15 strict at `05bbae7` (384 s run)
+```
+
+### 2026-12-18 (Commander run, `modern_decks` hundred-forty-sixth `01WRuXc2LF`) — guardrail; attack-lock pick, pod trigger polarity, copied mint
+
+`release`, 4-core box. Base = `da5e477`; fixes `14c7236` (CR 508.1c attack-lock pick), `7609741` (token gate copied
+mint), `96453d1` (pod trigger polarity) — every one gated on `players.len() > 2`:
+
+```
+--bench          194,086 decisions, 0 stalls — identical base and fixes; determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888
+                 identical
+pods             --pod-random 32020-32022 at base (21,500 games), 32023-32025 at the fixes (12,100 games, incl. FUZZ=100
+                 and CONCEDE=20): 0 panics; 13 undecided (11 CR 104.4a draws, 2 fuzzed board caps)
+slow game        32001 6 seats game 98: 355 turns / 258,428 actions / 2,249 s -> 70 turns / 5,554 actions / 4.0 s
+build            release bot_ladder 13-14 min warm-deps; suite 31,075 / 0 / 15 strict at the merged tip `b6ebcd1` (436 s run)
+```
+
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh second half `01WRuXc5JG`) — guardrail; cost reservation
+
+`release`, 4-core box. A = `8aa56c0` (the first half's tip); B = `ee13dd8` (CR 601.2g-h `reserve_for_cost` in ninjutsu
+and every activation — one `peekable` check per activation that pays mana, a scratch write only when something is
+reserved); C = `df9da58` (+ the granted self-feed trim, + `cast_spell`'s fodder reservation):
+
+```
+--bench          194,086 decisions, 0 stalls — identical A, B, C; determinism ok
+throughput       bench_ab.py A vs B, 16 pairs: median +2.85 % games/s (mean +6.15 %, sd 17.4; one A run at 200) — noise
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 A, B and C — no pool game pays a cost with a sacrifice outlet on its own fodder
+pods             --pod-random 2..8: 31920 x 2,000 + 31921 x 1,000 CONCEDE=20 at A, 31923 x 1,000 at `23c20c8`, 31924 x
+                 1,000 at `986835b` — 35,000 games, 0 panics; 1 action cap (31920 game 926, the ninjutsu loop, fixed)
+audit            pod_sweep.py 31922 3+5+7 x 1 FUZZ=100 CONCEDE=20 at A (4,311 games): 0 debug assertions
+build            release bot_ladder 13-14 min warm-deps; `-p crabomination --all-targets` clippy 45m37s; suite 31,033 /
+                 0 / 15 strict at C (398 s run)
+```
+
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-seventh `01WRuXc5JG`) — guardrail; restricted-retry carry, shielded-opponent trim
+
+`release`, 4-core box. Base = `0213c74` (session start); A = `0a0a9ec` (CR 605.3b retry carry); B = `b6a6419` (+ the
+bot's damage-trigger trim of a shielded opponent):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base, A, B and the closing tip C = `8aa56c0` (+ the FRA-only
+                 `lethal_face` shield check); determinism ok at C
+throughput       bench_ab.py base vs B, 16 pairs: median -0.83 % games/s (mean -0.12 %, sd 4.09) — noise
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 base, A, B and C — identical to the hundred-thirty-fifth
+pods             --pod-random 2..8 seats: base 31890 x 500, 31891 x 1,000 FUZZ=100 CONCEDE=20; A 31892 x 1,000; B 31894
+                 x 1,000, 31895 x 1,000 FUZZ=100 CONCEDE=20, 31896 x 2,000, 31897 x 1,000 FUZZ=1000 at 3 / 5 / 7 —
+                 48,500 games, 0 panics. Undecided at 31892: 9 / 7,000 (1 bot loop, fixed in B; the rest legal draws /
+                 growth); 31894: 6 / 7,000; 31895: 0; 31896: 10 / 14,000; 31897: 6 / 3,000 (all legal). Turns/game
+                 (31896) 19.01 / 29.05 / 39.47 / 49.31 / 59.86 / 70.67 / 80.45
+audit            pod_sweep.py 31893 4+6+8 x 1 FUZZ=100 CONCEDE=20 (3,454 games): 0 debug assertions, 1 legal draw
+build            release bot_ladder 15m26s cold, 13m19s warm-deps; overflow audit 16m11s (beside a sweep); suite
+                 31,028 / 0 / 15 strict at B (487 s run); workspace clippy 89m16s cold (one pre-existing
+                 type_complexity, fixed); `-p crabomination_tests --test core_rules` clippy 48m51s after a
+                 crabomination edit
+```
+
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-sixth `01WRuXc5cv`) — guardrail; CR 704.3 loss cover
+
+`release`, 4-core box. Base = `3e9af5c`'s engine (the hundred-thirty-fifth's tip); tip = `4683020` (the SBA pass
+reads "can't lose" before its deaths, gated on `a_seat_stands_on_a_loss`):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base vs tip; determinism ok. Base 202,542 dec/s (one run);
+                 tip 193,174 / 195,672 / 204,044 (idle box; noise). Not A/B'd: the new per-pass work is
+                 `a_seat_stands_on_a_loss` (two field reads a seat) unless a seat stands on a loss
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 the tip — identical to the hundred-thirty-fifth
+pods             --pod-random 2..8 seats, tip: 31878 x 1,000, 31879 x 500 FUZZ=100 CONCEDE=20 — 10,500 games,
+                 0 panics, 4 undecided (0.038 %: 1 CR 104.4a draw, 3 legal growth boards). Turns/game (31878)
+                 19.21 / 28.98 / 38.97 / 48.90 / 59.26 / 69.12 / 80.42
+build            release bot_ladder 13m27s-13m35s (deps warm); overflow audit 12m16s; workspace clippy 79m18s cold;
+                 suite 31,026 / 0 / 15 strict (443 s run)
+```
+
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-fourth `01WRuXc3oR`) — guardrail; copier stop, auto-tap, late payment drain
+
+`release`, 4-core box. Base = `590567d` (session start); A = `3ad1cb7` (CR 733.2a per-original copier stop, CR
+605.3a auto-tap re-pick, CR 603.3 late payment drain); B = A + a local failed-payment events keep, dropped unlanded for
+the hundred-thirty-fifth's `f9a8328`:
+
+```
+--bench          194,086 decisions, 0 stalls — identical base, A, B; determinism ok
+throughput       bench_ab.py base vs A, 16 pairs: median +7.86 % games/s (mean +7.86 %, sd 9.53) — noise; the new
+                 per-action work is one `pending_cost_events.is_empty()` read
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888 at
+                 A and B — identical to the hundred-thirty-third (the auto-tap fix reaches only a payment that needs a
+                 second self-sacrificing source, which no pool game did)
+pods             --pod-random 2..8 seats: A 31850 x 1,000, 31851 x 500 FUZZ=100 CONCEDE=20; B 31852 x 300 — 12,600
+                 games, 0 panics, 6 undecided (0.048 %: 2 CR 104.4a draws, 4 legal growth boards). Turns/game (31850)
+                 18.58 / 28.63 / 38.85 / 48.48 / 59.52 / 70.49 / 79.12
+audit            pod_sweep.py 31853 3+5+7 x 1 FUZZ=100 CONCEDE=20 at B (4,311 games): 0 debug assertions, 2 legal draws
+build            overflow audit 15m46s cold; debug suite 6m31s cold; release bot_ladder 16m39s-19m05s warm-deps;
+                 workspace clippy -j2 >2 h (stopped at the tool's 2 h limit in the test crate; finished -j4 in
+                 41m17s: 0 at A); suite 31,022 / 0 / 15 strict at A (603 s), 31,023 at B (542 s)
+```
+
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-third `01WRuXc3GX`) — guardrail; Sacred Boon, attach restamps
+
+`release`, 4-core box, base = `c6c4f8c` (session start), tip = `b7d335b` (Sacred Boon's stamp binding; the
+Enchantment Alteration / Scythe of the Wretched restamp):
+
+```
+--bench          194,086 decisions, 0 stalls — identical base vs tip; determinism ok. 201,381 / 213,556 (base) vs
+                 219,834 / 216,706 (tip) dec/s interleaved (noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,065,888,
+                 identical base vs tip. ⚠ sealed 1,066,286 -> 1,065,888 already at the base: the hundred-thirty-first /
+                 -second's retarget commits (`ad9dbd0` / `2ccc2b6`) moved it, not this run
+pods             --pod-random 2..8 seats: 31840 x 1,000, 31841 x 500 CONCEDE=20 — 10,500 games, 0 panics,
+                 6 undecided (0.057 %: 4 CR 104.4a draws, 2 legal exponential boards). Turns/game (31840) 18.73 /
+                 28.43 / 38.66 / 48.85 / 58.67 / 69.72 / 78.80
+build            release bot_ladder 16m03s cold, 12m01s warm-deps; suite 31,015 / 0 / 15 strict (378 s run)
+```
+
+### 2026-12-17 (Commander run, `modern_decks` hundred-thirty-second `01WRuXc4Cehq`) — guardrail; a changed / copied / dispatched target becomes the target
+
+`release`, 4-core box. A = session base `0be218b`; B = + `ad9dbd0` (target changes and copies announce: ward,
+`BecameTarget`); C = + the reflexive push; D = + the seventeen trigger dispatchers (`push_trigger_announced`); E = +
+Grip of Chaos's reroll there (`2a989fa`):
+
+```
+--bench          194,086 decisions, 606.5 dec/game, 0 stalls — identical A..E; determinism ok
+throughput       bench_ab.py A vs E, 16 pairs: median -1.00 % games/s (mean -0.99 %, sd 2.61) — at the
+                 instrument's floor; the new per-push work is one requires_target walk and Grip's board walk on a
+                 targeted trigger pushed past the main path
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 751,390 / 463,388 / 1,066,286;
+                 B..E 499,324 / 751,390 / 463,388 / 1,065,888 — sealed moved at B (intended: Mica, Reader of
+                 Ruins' copy of Homesickness keeps an opposing Emeritus of Ideation as target and its ward {2} now
+                 triggers; CRAB_DUMP_TRACES, 2 of 960 games differ); C, D, E move nothing
+pods             --pod-random 2..8 seats: B 31830 x 300, 31831 x 2,000, 31832 x 1,000 FUZZ=100, 31833 x 1,000
+                 CONCEDE=20 (30,100 games); E 31834 x 1,000, 31835 x 1,000 FUZZ=100 CONCEDE=20 (14,000) — 44,100
+                 games, 0 panics, 18 undecided (0.041 %): 12 draws, 5 board caps (31831 3 seats game 842: Adrix and
+                 Nev doubling Equipment under 73 Hammers of Nazahn, 122 s), 1 no-progress action cap (31834 6 seats
+                 game 26: two Abyssal Persecutors, every seat at <= 0 life unable to lose — A plays it identically).
+                 Turns/game (31831) 18.98 / 28.68 / 38.72 / 49.11 / 59.31 / 70.27 / 80.24
+F                merged tip `35415fb` (+ the hundred-thirty-third's CR 613.7e restamp, + Psychic Battle's ChoseTargets):
+                 --bench and the four pools identical to E; release 31836 x 1,000 FUZZ=100 (7,000 games): 0 panics,
+                 4 undecided (2 draws, 1 board cap, 1 Dualcaster / Ephemerate action cap — pre-existing, ENGINE_BACKLOG)
+audit            pod_sweep.py 31837 3+5+7 x 1 FUZZ=100 CONCEDE=20 (4,311 games): 1 debug assertion, pre-existing
+                 (CR 704.5d token in a graveyard after a CommanderRedirect resume; ENGINE_BACKLOG)
+build            release bot_ladder 12m18s-15m10s warm; overflow audit 14m17s cold; workspace clippy 84m29s cold;
+                 suite 31,019 / 0 / 15 strict (~380-410 s run)
+```
+
+### 2026-12-16 (Commander run, `modern_decks` hundred-thirtieth `01WRuXc678`) — guardrail; CR 400.7 delayed triggers
+
+`release`, 4-core box, tip = `0be218b` (Nefarious Lich's draw events; delayed triggers bound to their object / zone;
+merged with the hundred-thirty-first's CR 115.7d split):
+
+```
+--bench          194,086 decisions, 0 stalls — identical; determinism ok, thread_determinism ok (3 vs 1)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,066,286 —
+                 all identical at the Lich commit, at the DelayUntil zone binding (the cube's Flickerwisp) and at
+                 the tip (no pool game sees a flickered card leave exile before the end step)
+pods             --pod-random 2..8 seats x 300: 31816, 31817 (CONCEDE=20) — 4,200 games, 0 panics, 1 undecided
+                 (0.024 %: a legal board cap, Myrel's Soldiers doubled by Isshin). Turns/game (31816) 18.51 / 28.46 /
+                 39.15 / 48.96 / 60.15 / 70.29 / 80.55
+audit            pod_sweep.py 31810-31813, 31815 + ladder 31814 (37,349 games, 0 panics): ENGINE_BACKLOG
+                 hundred-thirtieth
+build            release bot_ladder 20m27s / 23m28s beside clippy; overflow audit 16m23s cold; workspace clippy
+                 114 min cold beside builds; suite 31,006 / 0 / 15 strict (1,140 s run beside clippy)
+```
+
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-ninth `01WRuXc3c9`) — guardrail; prompting-seat picks, a copy cycle
+
+`release`, 4-core box, tip = `75b2124` (entering body / left-right picks; CR 733.2a `closes_copy_cycle`; merged with
+the devour and growth-trough fixes):
+
+```
+--bench          194,086 decisions, 606.5 dec/game, 0 stalls — identical; determinism ok
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,066,286 —
+                 all identical (the picked cards are pod-only; no pool game reaches a copy cycle)
+pods             --pod-random 2..8 seats, pre-fix binary: 31800 x 300, 31801 x 2,000, 31802 x 1,000 FUZZ=100,
+                 31803 x 1,000 CONCEDE=20 — 30,100 games, 0 panics, 24 undecided (0.080 %): 17 CR 104.4a draws
+                 (Descent into Avernus x6), 6 board caps, 1 action cap (31802 5 seats game 661, the copy cycle;
+                 decides at the fix). Turns/game (31801) 18.91 / 28.83 / 39.10 / 49.38 / 58.92 / 69.49 / 80.18
+audit            pod_sweep.py 31804 3+5+7 x 1 FUZZ=100 CONCEDE=20 (4,311 games): ENGINE_BACKLOG hundred-twenty-ninth
+build            release bot_ladder 15m56s; overflow audit ~25 min beside a release sweep
+```
+
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-seventh `01WRuXc6Mb`) — guardrail; copies in sim games, stripped keyword activations
+
+`release`, 4-core box, tip = `c41eef4` (CR 113.10b `printed_keyword_cost`; CR 707.2 copier pick via `ask_entering`):
+
+```
+--bench          194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls — identical; determinism ok,
+                 thread_determinism ok (3 vs 1)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,066,286 —
+                 cube 751,002 -> 751,390 (intended: sim seats prompt, so the cube's eight copiers had always entered
+                 as themselves); fixed / sos / sealed identical. With the strip fix alone (and the pre-sweep stamp
+                 later reverted for 1c78a79) cube was 751,002, so the move is the copier fix
+pods             --pod-random 2..8 seats: 31783 x 300, 31784 x 1,000 (CRAB_POD_FUZZ=100), 31785 x 700
+                 (CRAB_POD_CONCEDE=20) — 14,000 games, 0 panics, 11 undecided (0.079 %): 7 draws (3 Descent into
+                 Avernus killing every live seat, CR 104.4a; 1 growth-watch draw of a finite Scute Swarm cascade,
+                 ENGINE_BACKLOG), 4 board caps. Turns/game (31783) 18.91 / 28.51 / 38.96 / 49.07 / 59.18 / 70.94 /
+                 81.28
+audit            pod_sweep.py 31780-31782 (24,152 games): ENGINE_BACKLOG hundred-twenty-seventh
+build            release bot_ladder 18m17s warm-deps; overflow audit 7m23s after an engine edit
+```
+
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-eighth `01WRuXc5LD`) — guardrail; growth-watch trough, Chancellor, threshold counts
+
+`release`, 4-core box. A = session base `0720700`; B = + Chancellor of the Annex's trigger + the per-window
+trough (`d815809`), merged over the hundred-twenty-seventh (`1ff70d9`); C = + threshold counts stop at the threshold:
+
+```
+--bench          A, B, C 194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls — identical; determinism ok;
+                 B thread_determinism ok (3 vs 1)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 751,002 / 463,388 / 1,066,286;
+                 B = C 499,324 / 751,390 / 463,388 / 1,066,286 (cube: the hundred-twenty-seventh's copier fix, merged)
+Ir               callgrind --a gang --b gang --games 6 --threads 1 --seed 1: fixed A 1,100,789,680 -> B 1,100,756,011
+                 -> C 1,100,755,212 (flat); cube A 4,417,734,127 -> B 4,509,370,001 (workload: the merged copier
+                 fix moves cube's games, fixed is the control) -> C 4,509,362,860
+pod game         31798 4 seats game 699 (696 Phoenix Fleet Airships, Chandra's Ignition): B 1,953.6 s -> C 63.7 s,
+                 same game (4,436 actions, same winner). Each Airship's "eight or more named …" counted the whole
+                 board in every layer gather, and every damage mark re-gathers (`battlefield.writes()`)
+pods             --pod-random 2..8 at A: 31790 x 300, 31791 x 3,000, 31792 x 3,000 CONCEDE=20 — 44,100 games, 0
+                 panics, 15 undecided (9 CR 104.4a draws, the Kate Stewart + Soultether Golem loop, 5 board caps).
+                 At B: 31798 x 1,000 — 7,000 games, 0 panics, 2 undecided (a CR 104.4a draw; a stack-4,096 Dualcaster
+                 Mage copy board, same at A). At C: 31799 x 1,000 FUZZ=100 CONCEDE=20 — 7,000 games, 0 panics, 1 CR
+                 104.4a draw. Turns/game (31791) 18.95 / 28.92 / 38.97 / 49.45 / 59.82 / 70.34 / 80.41
+audit            overflow + debug-assertions, strict: 31793-31796 — 8,565 pod games (one `--a dflt` block); ladder
+                 31797 all pools x 200 CRAB_LADDER_FUZZ=200 — 3,400 games, clean
+build            release bot_ladder 19m54s cold, 17m39s-21m12s warm; overflow audit 33m40s cold (beside two sweeps);
+                 release-fast typecheck 1m51s;
+                 clippy --workspace --exclude crabomination_client --all-targets 131m44s cold (beside a pod sweep)
+```
+
+Candidate (filed): the damage funnel re-gathers once per recipient (every mark bumps `battlefield.writes()`), so a
+"deals damage to each creature" spell is one gather per creature — C's 63.7 s game is still mostly that. A
+`Value::CountOf` threshold (47 catalog uses) still resolves its whole selector.
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth `01WRuXc3sF`) — guardrail; equip-cost sweep, crew reads computed power
 
 `release`, 4-core box, base = `bfb0cdb6` (session base; the hundred-twenty-fourth's crew-on-cost / ninjutsu / Cyclone
@@ -3227,6 +3751,10 @@ pods             --pod-random 2..8 x 1,000 at C: 31752 plain, 31753 FUZZ=100 + C
                  13 undecided (11 CR 104.4a draws, 2 board caps). Turns/game (31752) 18.49 / 38.82 / 59.36 / 79.85 at
                  2 / 4 / 6 / 8 seats
 build            release bot_ladder 16m cold (deps cached), 14m18s warm; overflow audit 12m30s cold
+second half      D = + CR 613.7e restamp sweep (`perform_action_inner` pass gate), merged over the hundred-twenty-sixth's
+                 CR 117.3c: --bench 194,086 identical; pools 499,324 / 751,002 / 463,388 / 1,066,286 identical to C;
+                 --pod-random 31774 2..8 x 1,000 CONCEDE=20: 0 panics, 2 draws. Release build 13m14s warm
+```
 
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-sixth `01WRuXc58F`) — guardrail; CR 117.3c in Commander
 
@@ -15506,7 +16034,7 @@ short to say so.
 
 Entries `(-249)` and older were in `PERF_ARCHIVE.md`, verbatim (removed 2026-12-16; in git).
 
-### 2026-12-24 — `(-375)` boards of hundreds of tokens: from 18+ minutes a game to 63 s
+### `(-384)` boards of hundreds of tokens: from 18+ minutes a game to 63 s (2026-12-24)
 
 A generated Commander game (`deck_odds_games --kind pod --games 1500 --seed
 2002`, game 1485) grew to 1,000 tokens and never ended: stopped at 22 minutes,
@@ -15515,8 +16043,9 @@ A generated Commander game (`deck_odds_games --kind pod --games 1500 --seed
 - **The ability-strip gate walked the board per static.** `live_statics` asks
   `ability_strip_possible` for each permanent with a static; the dispatch
   member list settles it, but the list ends at 64 permanents, and past them the
-  answer was a board walk. Fixed with a presence lane (`LANE_STRIP`, zone.rs) —
-  the last free field of the lane word.
+  answer was a board walk. Fixed with a presence lane (`LANE_STRIP`, zone.rs),
+  which `(-375)` had found and built on another branch at the same time; its
+  version is the one that stayed.
 - **A combat trick was tried on every creature of the combat**, and each try
   plays the combat out. `combat_targets` (server/bot.rs) tries one of each group
   of interchangeable creatures, and of more than 32 different ones the 32
@@ -15540,7 +16069,313 @@ column ran three. These three are the attack search on a wide, varied board
 each, side by side. 60 duels 4.05 / 3.93 s before, 3.38 / 3.34 s after (drafted
 decks differ between any two runs, so read it as "not slower"); 16 pods 7.95 /
 6.98 s before, 6.69 / 7.99 s after, with identical records. Golden traces
-unchanged.
+unchanged. Measured before the two branches were merged.
+
+### `(-383)` PGO gate binaries (V2) — **release-fast `bot_ladder` -40..-44 % cycles on search-pilot and gang cells, with the (-382) order on top -41..-46 %; 2.08x games/s at 23 threads**; pre-registered outcome tables identical
+
+**What:** `.ladder/xNN` gates ran plain release-fast copies. Outcomes are build-invariant, so a gate can run
+a PGO binary if its tables come out identical. `pgo_build.sh` now lets `PGO_TRAIN` replace the built-in
+heuristic workload for any binary (it used to apply only to binaries without one, so `bot_ladder` could
+not be trained on search) and honours `CARGO_TARGET_DIR`. Built in its own target dir (`~/crab-pgo-target`,
+so the main cache is not rebuilt twice; 12 min cold end to end).
+Training: the client pilot (`mcts-net67-...-kx-it64`, champion nets) vs gang, FRA and SOS sealed, 4
+games each, `--pin-search`; gang cube 40 and fixed 100; **seed 101**, outside every gate seed.
+
+**Pre-registered** before any build: exactness = TOTAL tables identical plain vs PGO on (a) the pilot vs gang,
+FRA sealed, seed 5, `--games 2 --pin-search` and (b) gang vs gang, cube, seed 1, `--games 6`. Both
+**identical** (whole report, timings aside), and every speed cell below also matched.
+
+| `perf_stat.py --cpus 7`, ABBA, 3-4 rounds, at `afb8d51eb` | (a) pilot FRA s5 | (b) gang cube s1 | (c) pilot SOS s5 (not pre-registered) | `--bench` 1 thread |
+|---|---|---|---|---|
+| PGO vs plain | **-42.84 %** (instr -16.2 %) | **-39.75 %** (-17.6 %) | **-43.83 %** (-15.3 %) | -50.5 % |
+| PGO + (-382) order (graph profiled on the PGO binary) vs PGO, two runs | -1.95..-2.16 % | -2.95..-3.69 % | -1.17..-2.51 % | -1.3 % (1 reading) |
+| `scripts/pgo_gate_build.sh` output vs PGO | -3.11 % | -2.47 % | -1.02 % | |
+| PGO + order, committed release-fast graph (90 % of edges resolve) vs PGO | -2.00 % | -1.89 % | -1.00 % | |
+
+Wall clock, `bench_ab.py` 10 paired runs at 23 threads: plain vs PGO + order, `--bench` fixed pool, **+108 % games/s**
+(2.08x, sd 11 %). PGO binary 277 MB vs 320 MB plain (-13.5 %, the size check `pgo_build.sh` documents
+for a fully applied profile).
+
+**On a real gate the gain is about 1.5x, not 2.08x** (x57, 2026-12-21): two concurrent 11-thread FRA cells of 120 x 12
+took 7,764 / 8,585 s against x41's 12,539 / 11,932 s, same pilot and threads. The tips differ and x41 did not pin the
+search, so this is a rough reading. 2.08x is `--bench` on the fixed pool; plan gates on 1.5x.
+
+**Trap found on the way (a void measurement, corrected here):** `layout_build.sh` first built with `-p
+crabomination` (`cargo rustc` needs `-p`). In this workspace `-p` resolves features for that package only,
+so its objects differ from `pgo_build.sh`'s `--bin` build and **most of the PGO profile silently fell
+away**: the "PGO" binary had plain cycles on `--bench` and was 313 MB. The size check caught it. The
+script now builds with the same `cargo build --bin` (it touches the bin's source and passes the
+ordering file through `.cargo/mold-cc`'s new `CRAB_LINK_ARGS`), which also made the plain-build order
+win larger (`(-382)`'s release-fast row).
+
+**How a gate uses it:** `scripts/pgo_gate_build.sh .ladder/xNN` (PILOT / CRAB_NET overridable) does all of
+it: PGO as above, callgrind of the PGO binary over `--bench`, cube and FRA sealed at seed 101, the graph
+(`LAYOUT_KEEP=0.995`), the order; ~17 min cold. Its output measured -3.11 / -2.47 / -1.02 % cycles over PGO
+alone (row above) and its (a) table was identical to plain. **Check one cell's table against
+a plain binary before trusting it.** Still opt-in; never a PERF baseline; compare PGO only to PGO.
+
+### `(-382)` opt-in link order: `scripts/layout_build.sh` relinks with lld's `--call-graph-ordering-file` — **release `bot_ladder` -4.2..-5.6 % cycles, +7.3 % games/s; release-fast trainer actors -5.5..-6.5 % cycles**; same instructions (±1 %), identical outcomes and shards
+
+**What (V6, the 2026-12-20 sweep's layout item, done without BOLT):** the 7900X3D's front end was the
+open question since (U) closed as layout. Ordering the hot functions closes most of it, and it is an
+ordinary lld flag, so no BOLT, no instrumented binary, no `perf`. Profiles: callgrind `--demangle=no`
+call edges (`fn=`/`cfn=`/`calls=`) of `--bench`, `--decks cube` and FRA `--decks sealed` (`--a gang --b
+gang --games 6 --threads 1 --seed 1`), each normalized by its own total so the three weigh the same,
+merged and cut to the edges carrying 99.9 % of the weight (release 4,372 of 68 k; release-fast 16,575 of
+215 k). Stored per build profile in `scripts/layout/callgraph.<profile>.txt` with crate hashes blanked;
+the script fills them in from the target binary's `nm`, also matching `.llvm.<n>` locals without the
+suffix, and warns when under 90 % of edges resolve (the shipped files resolve 99.9 % / 99.6-99.9 %).
+
+**Measured** at `7be4e235d`, `perf_stat.py --cpus 7` (one CCD1 core), ABBA, 4 rounds per binary unless
+noted; plain = the normal mold build of the same objects (md5 equal to the shipped binary):
+
+| binary / workload | cycles | iTLB misses | L1i misses | instructions | outcomes |
+|---|---|---|---|---|---|
+| release `bot_ladder` `--bench` | **-5.61 %** | -63.8 % | -16.0 % | -0.26 % | same |
+| release, cube | **-5.31 %** | -55.4 % | -16.6 % | -0.75 % | same |
+| release, FRA sealed | **-4.22 %** | -59.4 % | -14.4 % | -0.32 % | same |
+| release, SOS sealed seed 7 (never profiled) | **-4.81 %** | -55.4 % | -16.3 % | -0.90 % | same |
+| release, net-leaf search pilot cell (never profiled; lld-control base, full uncut release graph) | **-4.05 %** | -54.7 % | +8.4 % | 0.00 % | same |
+| release-fast `bot_ladder` `--bench` / cube / FRA / SOS s7, as the script builds it now (`--bin`, no `-p`) | **-6.80 / -3.87 / -4.82 / -6.37 %** | -32..-63 % | +2.5..+5 % | -0.3..-0.9 % | same |
+| (first version, built `-p crabomination`, superseded) | -3.49 / -2.54 / -2.12 / -2.77 % | -28..-31 % | +4..+8 % | -0.3..-0.9 % | same |
+| release-fast `selfplay_train`, FRA actors 200 games, 6 rounds, twice | **-6.50 / -5.48 %** (plain sd 1.8 %) | -61..-75 % | +3..+4 % | -0.22 % | shard byte-identical |
+
+Wall clock, `bench_ab.py` 16 paired runs, 23 threads: release `bot_ladder` **+7.30 % games/s** (sd 5.3).
+Instructions drop a little because lld relaxes and lays out PLT/GOT differently from mold; an lld
+control with no ordering file is within +0.1 % cycles of mold (sd 0.3), so the win is the order, not
+the linker.
+
+**Rejected on the way:** `--symbol-ordering-file` with the 1,958 hottest functions sorted by Ir
+(`--bench` -2.11 %, cube -0.86 %, FRA -0.24 %: iTLB -27..-46 % but L1i +9..+15 %, since sorting by
+self cost scatters callers from callees). The full 69 k-edge call graph measured no better than the
+99.9 % cut (`--bench` -4.91 vs -5.25 %, cube -4.35 vs -4.36, FRA -3.50 vs -3.64). A `release` graph used
+on a `release-fast` binary resolves only ~41 % of its edges (release-fast leaves out of line what thin
+LTO inlines), hence one file per profile.
+
+**Why opt-in, like PGO:** mold (the default linker, 2.3x on debug links) has no ordering option, and an
+ordered binary's speed depends on the profiled workloads, so it may only be compared to another ordered
+binary, never to the baselines here. Outcomes are build-invariant, so gate cells and trainer actors
+can use it freely. **Refresh** the graphs with `scripts/layout_profile.py <profile> dumps...` when the
+script warns. **Untested:** stacking with PGO (`pgo_build.sh` then this relink; orders should compose,
+since PGO changes code, not order, but the PGO binary needs its own profiled graph).
+
+### `(-381)` the whole-board strip answer is memoized on (`gather_key`, the set's `Arc`) — **FRA actor run -2.10 % Ir** (200 games; -2.69 / -1.19 % per hundred); fixed +0.005 / cube -0.001 / sealed +0.009 % (noise)
+
+**Found by the 2026-12-21 actor census** (ML_NOTES "x55"): callgrind of `selfplay_train --write-holdout
+PATH --dump-all-rows --holdout-games 100 --actors 1 --actor-rated-decks` under `CRAB_SEALED_SET=fra`
+(`profiling-fast`, recipe H's exact actor games: default pilot both seats, rated sealed builds, no learner).
+`permanents_with_abilities_removed_cold` was **13.9 %** of the run and `lost_all_abilities` 10.7 %: Flourishing
+Grapple (FRA, `LoseAllAbilities` until end of turn on one target) puts a real strip in the gathered set, so the
+presence gate says yes and the trigger dispatcher paid a whole-board `apply_layers` per event batch (84 k
+calls, 776 M Ir of `apply_layers` inside attack sims alone), nearly all repeats.
+
+**The change:** `stripped_by_memoized` keeps the thread's last whole-board answer on (`gather_key`, `Arc` of
+the effect set) — the key and the `Arc`-held guard `stripped_now` already used; `fx_pool::park` checks
+`Arc::get_mut`, so a held box is never recycled. `stripped_now` answers from that memo when it matches.
+`debug_assert_eq!` against a fresh `stripped_by` on every hit; suite 31,252 / 0 / 16 strict, golden traces
+identical.
+
+**Numbers.** Actor run (the shard is the instrument: **byte-identical** both ways): first 100 games
+15,887,238,869 -> 15,460,485,956 (-2.69 %); 200 games -2.10 % (games 100-199 alone -1.19 %). It is a
+property of how often a Grapple is live. `bot_ladder --a gang --b gang --games 6 --threads 1 --seed 1`
+(`profiling-fast --no-default-features`): fixed 1,198,403,489 -> 1,198,468,114 (+0.005 %), cube -0.001 %,
+sealed +0.009 %, and **FRA sealed** 11,255,151,594 -> 11,256,394,141 (+0.011 %, its six games rarely cast
+Grapple); outcomes identical in all four.
+
+**Tried and REVERTED, no build kept:** a shortcut answering "every strip is a resolved `Specific` effect and
+no permanent / command card / emblem can strip" from `continuous_effects` alone, skipping the gather: actor
+run 15,460,485,956 -> 15,492,659,785 (+0.21 % over the memo). The gathers it skipped were served by the cross
+memo anyway, and its own lane walk ran on every ask.
+
+📐 **What is left on that path is the gather itself:** `gathered_effects_and_gates_shared` is 21 % of the
+FRA actor run (368 k cross-memo misses at ~8.5 k Ir). The census's bigger number is the attack picker
+(47 %; PERF (V8) closed its greedy shortcut, so only an exact cheaper scored picker is left).
+
+### `(-380)` REFUTED — `affected_from_requirement`'s `types` as an inline `SmallVec<[CardType; 16]>`: **fixed +0.055 / cube -0.034 / sealed +0.025 %**, reverted
+
+The shortlist's other row. Census at the `(-379)` tip: `affected_from_requirement`
+runs **0 / 102,806 / 350** times (fixed / cube / sealed), all from
+`static_effect_to_effects` via `selector_to_affected`, and its `types` push
+is **20,744** `grow_one`s on `cube` (one per call that names a type; the list
+escapes into `AffectedPermanents::{All, AllOpponents, AllWithCounter}`, so a
+reserve or a deletion can't reach it). The one shape that removes it without
+touching the field's readers is an inline list the same size as the `Vec`:
+`CardType` is one byte, so `SmallVec<[CardType; 16]>` is 24 bytes (`const`
+asserted) and serializes as the same sequence.
+
+```text
+                  (-379)            candidate         delta
+  fixed          1,195,925,608     1,196,584,304     +0.0551 %
+  cube           4,705,428,567     4,703,839,397     -0.0338 %
+  sealed         3,719,576,293     3,720,508,939     +0.0251 %
+
+  __rust_alloc calls   fixed 311,638 -> 311,638 (0)
+                       cube 1,210,474 -> 1,189,730 (-20,744)
+                       sealed 1,088,079 -> 1,087,029 (-1,050)
+  all three pools      the same games
+```
+
+⚠ **`(-363)` again, on a smaller field.** The prediction was exact
+(20,744 allocations removed, 20,744 censused) and `fixed`, which never runs
+the function and lost nothing, paid +659 k: every `card_types` read in
+`affects()` became a `SmallVec` inline-or-heap branch, and that read is on
+every pool's layer pass. `cube` recovered 1.59 M for 20,744 allocations (77 Ir
+each, against 222 for a deletion), which the branch ate most of. **Not a
+lead at this size**; the row's real cost is the 102,806 calls themselves
+(50.7 M inclusive on `cube`, ~260 Ir of self each, recomputing a pure function
+of `(requirement, controller)` per static per gather) — a per-definition
+cache of the decomposed scope is the shape that would pay, not the list.
+
+
+### `(-379)` the shortlist's `computed_permanent_hinted` row: the unfrozen read's `Arc` box comes off `cp_pool` — **fixed -0.169 / cube -0.135 / sealed -0.165 %**
+
+(O)'s shortlist had this row at 5,852 allocations on `sealed`, "unread". At
+the `(-378)` tip it is **36,200 / 136,848 / 126,744** (fixed / cube / sealed),
+one `__rust_alloc` call site (all three `Arc::new`s in the function fold into
+it), and reading the paths says why it grew: `cp_pool` only serves the
+freeze-scope memo, whose handles come back through `recycle` when the scope
+closes. The **unfrozen** read (`(-303)`'s cross-memo path) and the two
+mid-gather reads have no scope, so each one was `Arc::new` plus a free
+moments later when the caller dropped the view.
+
+**The change:** `cp_pool::alloc_parked` = `alloc`, then park the returned
+handle unexamined (`(-166)`'s rule: ask "is it unique" at the reuse, not
+the release). The caller drops its view, the next read pops a unique box.
+Used at the three scope-less `Arc::new`s; the scoped path is unchanged.
+
+```text
+                  (-378)            (-379)            delta
+  fixed          1,197,953,689     1,195,925,608     -0.169 %
+  cube           4,711,784,518     4,705,428,567     -0.135 %
+  sealed         3,725,733,167     3,719,576,293     -0.165 %
+
+  __rust_alloc calls   fixed 347,838 -> 311,638 (-36,200)
+                       cube 1,346,186 -> 1,210,474 (-135,712)
+                       sealed 1,214,620 -> 1,088,079 (-126,541)
+  alloc_parked (cube)  136,848 calls, 33 misses (99.98 % hits)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games
+```
+
+📐 **Only 47-56 Ir per allocation removed**, a quarter of the 222 a deletion
+pays: every call still pays a pool pop, a `get_mut`, a `push` of a clone and
+the old `ComputedPermanent`'s drop in place (`drop_glue`, 4.8 M of the
+function's 17.1 M on `cube`). The allocation is gone; the round trip it
+rode on is not. A one-slot "last view" cell would skip the `RefCell<Vec>`
+but would lose the views a caller holds two at a time; not measured.
+
+
+### `(-378)` shape ③'s stock: `Box<SelectionRequirement>`, `Box<Selector>`, `Box<Value>` are `Arc`s — **fixed -0.133 / cube -0.125 / sealed -0.168 %**
+
+TODO NEXT 6's three remaining immutable boxes, swapped as `(-364)` swapped the
+token definition: every `Box<SelectionRequirement>` (the `And` / `Or` / `Not`
+tree itself, the keyword and cost filters, `AffectedPermanents::CardMatch*`),
+every `Box<Selector>` and `Box<Value>` in `effect.rs`, and the
+`Player::attackable_only_by_until_next_turn` filter. Not `Box<Effect>` (see NEXT
+6).
+
+**The census at the base** (`--demangle=no`, calls to each `Box<T>::clone`):
+
+```text
+                          fixed     cube   sealed
+  Box<SelectionRequirement>  2,070   27,827   26,971    nearly all from SelectionRequirement::clone's own recursion
+  Box<Selector>                  0    1,024       64
+  Box<Value>                     0        1      664
+```
+
+**One write site in the tree**: the hidden-agenda resolve in
+`GameState` (`**requirement = requirement.resolve_named_by_source(named)`),
+now a fresh `Arc` for the one filter it rewrites. Everything else was
+`Box::new` -> `std::sync::Arc::new` at a construction site: ~6,000 of them over
+~900 files, rewritten by a script that reads `cargo check --message-format=json`
+for E0308 "expected `Arc<T>`, found `Box<T>`" (primary span or note span)
+and edits the `Box::new` at that span, plus eleven `let f = || Box::new(..)`
+helper closures by hand. ⚠ No encoding change: `Box<T>` and `Arc<T>`
+serialize identically under serde's `rc` feature, so nets need no retrain.
+
+```text
+                  (-377)            (-378)            delta
+  fixed          1,199,549,939     1,197,953,689     -0.133 %
+  cube           4,717,694,533     4,711,784,518     -0.125 %
+  sealed         3,731,989,985     3,725,733,167     -0.168 %
+
+  __rust_alloc calls   fixed 350,074 -> 347,838 (-2,236)
+                       cube 1,377,448 -> 1,346,186 (-31,262)
+                       sealed 1,242,880 -> 1,214,620 (-28,260)
+  Box<SelectionRequirement>::clone   cube 27,827 -> 24 (what is left is Box<Effect>'s)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games
+```
+
+📐 **189 / 221 Ir per allocation removed on `cube` / `sealed`**, the plain-deletion
+price: these are leaf nodes, no payload `Vec`s. ⚠ `fixed` moved 0.133 % on
+2,236 allocations (713 Ir each), so part of that pool's row is codegen (a
+smaller `drop_in_place` for the three types), not allocations. The atomic is
+the same check `(-364)` passed: each thread builds its own definitions, so no
+refcount is shared across threads.
+
+
+### `(-377)` candidate (S)'s expensive half: a zone's `Arc<Vec<_>>` box comes off a free list — **fixed -0.468 / cube -0.316 / sealed -0.411 %**
+
+**The census first.** (S) left the pool's hit rate as the one unknown, so a
+throwaway build counted it before anything was written: an `impl Drop for
+CowBox<T>` noting every drop of a `CowBox<Vec<_>>` (unique or shared) and every
+unshare (`push`'s slow path and a `DerefMut` copy), against a simulated LIFO
+pool of 1 / 4 / 32 slots. `--games 6 --threads 1 --seed 1`, `sealed`, taken
+on an older tree (`0f992ed6e`) — a hit rate, not a filed number:
+
+```text
+  element            unique drops   shared drops   push unshares   DerefMut unshares   hits at 1 / 4 / 32 slots
+  CardInstance             62,918        239,086          18,978              43,148   19,332 / 43,286 / 62,120 (of 62,126)
+  StackItem                13,826         20,074          10,090               3,712    8,619 / 13,656 / 13,796 (of 13,802)
+  ContinuousEffect          2,852         31,048               2               2,826    2,755 /  2,826 /  2,826
+```
+
+📐 **Almost every unshare has a unique drop to feed it**: a bot probe unshares
+a zone, and the probe dies a moment later with that zone unique. At 32 slots
+the hit rate is ~100 % (91 % with enough capacity for the copy). `fixed` and
+`cube` read the same shape. ⚠ **And the census found twice the work (S)
+priced**: (S) counted only `push`'s 18,362 shared-path calls, but a `DerefMut`
+unshare (`Arc::make_mut` → `Vec::clone`) is the same two allocations, and on
+`CardInstance` zones it is 2.3x as common. The device serves both.
+
+**The change** (`crabomination_base/src/cow.rs`), shaped by (S)'s three ⚠s:
+- `CowBox<T: CowRelease>(ManuallyDrop<Arc<T>>)`, with a `Drop` that hands a
+  handle to `T::release` **only when it is unique** (`strong_count == 1`). A
+  shared handle is never parked, so the pool can't keep a holder's count at 2
+  and make its next write unshare.
+- `CowRelease` is a trait on the payload (default: plain drop and
+  `Arc::make_mut`, `const POOLED = false`, so every non-pooled payload compiles
+  to the glue it had). `Vec<U>` forwards to a per-element `CowElem`, because
+  the orphan rule forbids `impl CowRelease for Vec<StackItem>` in the engine
+  crate.
+- `cow_pool!(T, cap)` generates the `thread_local!` inside a per-type method,
+  so each type has its own static: `CardInstance` 32, `StackItem` 8,
+  `ContinuousEffect` 4. A parked box is emptied at park time, so it keeps no
+  card alive and elements drop when they always did.
+- `push`'s slow path and `DerefMut`'s (now an out-of-line `unshare`) take a
+  parked box, `extend_from_slice` into it and keep the `(-370)` headroom.
+- `into_inner` is `ManuallyDrop::take`, as (S) predicted (E0509).
+
+```text
+                  tip (94f5e4c7f)   (-377)            delta
+  fixed          1,205,191,278     1,199,549,939     -0.468 %
+  cube           4,732,667,615     4,717,694,533     -0.316 %
+  sealed         3,747,403,462     3,731,989,985     -0.411 %
+
+  __rust_alloc calls   fixed 407,703 -> 350,074 (-57,629)
+                       cube 1,514,355 -> 1,377,448 (-136,907)
+                       sealed 1,391,990 -> 1,242,880 (-149,110)
+  `--bench`            194,086 decisions, byte-identical but `bin_bytes`
+  all three pools      the same games (ladder printouts differ only in wall time)
+```
+
+📐 **98-109 Ir per allocation removed**, about half this file's 222 for a
+plain deletion: the park (a TLS touch and a `Vec::clear` of handles that the
+free used to drop anyway) and the take are paid out of the saving. That is
+the price (S)'s budget called "two pool touches per unshare"; it came in
+below that budget, and the count came in at 3.6x (S)'s 36,724.
+
 
 ### ML 2026-12-10 — `(-374)` the hidden-information model on the TRAINING actor: +0.027 %; the evidence deal −15 %
 
@@ -15966,6 +16801,126 @@ memo its own doc asks for, not once per permanent. A per-permanent form of
 the same gate would have been a whole-battlefield walk inside the walk it is
 pre-testing.
 
+
+### `(-376)` MCTS rollouts adopt the picker's settled successor — **-0.75 % Ir on the client pilot**, stream-identical (2026-12-20, sweep (V7))
+
+`rollout_holding` ran `next_action` and then `perform_action`, dropping the dry-run state
+`HeuristicBot`'s finalist path had already built. The rollout owns its state and discards events
+(`Bot::next_action_settled`'s condition), so it now adopts the settled state;
+`CRAB_MCTS_TIMING` prints the count. Search pilots only: scored pilots never reach the loop, so
+`--bench` and the three pools can't move.
+
+```text
+replay  --pin-search, the x45 pilot -it64 vs mcts-dflt-256, SOS sealed, --games 6 --seed 777
+        (72 games): identical report before and after
+adopted 1,224,082 of 49,205,428 rollout steps (2.5 %), the pilot at full budget, SOS sealed,
+        --games 4 --seed 2001 self-mirror
+callgrind release-fast, the pilot -it64 self-mirror, SOS sealed, CRAB_LADDER_ONLY=0 --games 2
+        --seed 4503 --threads 1 --pin-search, same games both sides:
+        55,261,590,003 -> 54,849,570,252 Ir (-0.746 %)
+```
+
+The sweep's 2-4 % estimate assumed more settled finalists than rollouts produce: a rollout's
+steps are mostly passes, declarations and prompts, which carry no dry run.
+
+### `(-393)` a parked view is written where it lies — **fixed -0.103 / cube -0.076 / sealed +0.028 %**; `(-392)` a static's scope is one walk of its filter — **cube -0.486 / sealed -0.028 / fixed +0.009 %**
+
+The two rows `(-380)` and `(-379)` left open, measured one on top of the other (batch 25, 2026-12-23).
+
+- **`(-392)`** `affected_from_requirement` asked `simple_walker_can_handle` and `extract_power_gate` first, a walk of the
+  filter's tree each, and then walked it a third time to build the scope. For a plain conjunction, nearly every filter, the
+  first two only confirm what the third finds. The first pass now skips them (`affected_walk::<false>`) and starts over with
+  them on at the first leaf outside the simple set and at every conflict. `debug_assert_eq!` compares the two on every
+  call. That is about half of the function's 53.4 M on `cube`, without the per-definition cache `(-380)` pointed at.
+- **`(-393)`** `cp_pool::alloc_parked` popped the last box, asked twice whether it was unique, wrote it and pushed it back.
+  It is now asked once and written in place; a box still held is dropped as before.
+
+```text
+callgrind --a dflt --b dflt --threads 1 --seed 1, --games 6 (sealed 1), profiling-fast, system allocator, base = both reverted:
+              base             (-392)           (-392) + (-393)     both
+  fixed   1,457,848,117    1,457,976,472    1,456,478,175      -0.094 %
+  cube    5,168,958,143    5,143,856,266    5,139,924,654      -0.562 %
+  sealed     55,669,736       55,654,330       55,669,864      +0.000 %
+the same games in all three pools; golden traces identical
+```
+
+### `(-391)` the CR 613.8 second pass returns pass 1 when its gates are moot — **4-seat pod Ir -6.72 %**; fixed -0.101 / cube -0.158 / sealed -0.171 %
+
+Candidate (V18). `compute_permanent_second_pass` re-ran the whole layer walk whenever a list held both halves of
+a gate (a keyword grant and a keyword-filtered set, a type changer and a type lord, ...), for every permanent —
+including the ones whose computed characteristic equals the printed one, where the re-run gathers exactly pass
+1's set. `affects` is the gates' only reader, so `second_pass_is_moot` compares what each enabled gate would hand
+in against the printed read pass 1 used — creature types and card types as sets, colours against
+`colors_from_card`, changeling's `every_type` against the instance — and returns pass 1 when all agree. Power-gated
+lists never elide (pass 1 excludes those sets). Keywords: a pristine card (`cold_pristine`) reads its printed
+list, so an equal set settles it; otherwise each keyword-filtered `CardMatch` is asked under both gates. A
+`debug_assert!` recomputes pass 2 and compares every computed field, so the suite checks the equivalence on every
+elided call.
+
+**Census** (4-seat pods, seed 31499 x 40): 570,891 second passes, **555,176 elided (97.2 %)**, 15,715 re-runs;
+the keyword fallback asked 61,702 sets. First cut (the per-effect keyword check only, no pristine path) took
+-5.15 %; calling `affects` from the check took it out of line in `compute_permanent_pass`'s loop (`cube` +0.26 %
+Ir), hence `affected_includes_gated` there.
+
+```text
+callgrind, release, B = (-390) tip, C = B + this row
+                  B                  C                  delta
+  pod 4 x 40       11,855,403,759     11,058,359,836     -6.723 %   (second pass incl. 1.92 G -> 1.17 G)
+  fixed             1,136,045,730      1,134,903,800     -0.101 %
+  cube              4,492,469,757      4,485,383,586     -0.158 %
+  sealed            3,524,353,438      3,518,329,016     -0.171 %
+--bench 194,086 identical; pools fixed / cube / sos / sealed identical; pod trajectory identical (1,938.1 a/g)
+```
+
+### `(-390)` Commander pods: the main-phase sinks wait while the stack is a pile of the seat's own triggers — a 6-seat pod batch **657.7 s -> 19.1 s**
+
+Candidate (V16), the lever the ninety-fourth's candidate names. `main_phase_sinks` prices every sink by settling
+the whole stack, so a seat whose own triggers stand >= `SINK_DEFER_STACK_FLOOR` (4) deep paid that per priority
+pass. `sinks_wait_for_own_triggers` passes instead (the seat gets priority again after each resolution, CR
+117.3b; the sinks run once the pile is under the floor). Gated on `commander_game()`, so duels, `--bench`, the
+pools and the nets are untouched by construction. A pod decision change, not a pure speedup.
+
+```text
+release, A = 94f5e4c7f, B = A + this row, run side by side
+  --seats 6 --pod-decks 5572,4176,3741,5628,2678,5587 --games 100 --seed 32703 (the ninety-ninth's decks):
+      A 657.7 s, 4,500.8 actions/game, longest 26,155 / B 19.1 s, 4,322.5 a/g, longest 8,029
+      game 46 alone: A 707.9 s at 26,155 actions / B 0.76 s at 6,746 actions (84 turns both)
+  CRAB_POD_FUZZ=100 --seats 3 --pod-decks 2678,3269,5727 --games 100 --seed 32704: 2.66 / 2.77 s, identical
+  the ninety-fourth / ninety-ninth / hundred-thirteenth replays at A: 0.1 s each — no longer slow at this tip
+  32701 / 7 / 345 (31 s at A): 38.0 / 32.6 s, identical 13,646 actions; callgrind 208.525 G / 208.526 G
+  4-seat pod Ir (31499 x 40): 11,861,429,269 -> 11,855,403,759 (-0.051 %), trajectory identical
+  --pod-random 2..8 x 200 seed 32700: games/s flat, actions/game moved <= 0.04 % at 3+ seats
+  callgrind fixed / cube / sealed +0.026 / +0.008 / +0.018 % (the stack-depth test in the sink entry)
+```
+
+### `(-375)` the strip lane — **fixed +0.032 / cube -2.411 / sealed +0.117 %**; a 6-seat pod game 1,206 s -> 53 s
+
+A correctness-of-runtime fix for pods that pays in `cube` too. `ability_strip_possible` answers
+from the dispatch lane's member list, but the list exists only for a board of <= 64 cards and
+only after a walk stored it; every other read fell back to `ability_strip_in_scope`, a
+whole-board `any(card_can_strip_abilities)`. `lost_all_abilities` asks it per token minted and
+per attacker considered, so a 1,000-permanent pod board under `--a dflt` attack sims spent 1,206 s
+on one game (32062 6 seats game 581, three gdb samples all in `ability_strip_in_scope`). The last
+lane slot (shift 62) is now `LANE_STRIP`, predicate `card_has_strip_bits` (both strip bits,
+without `card_can_strip_abilities`' `attached_to` read — the sound over-approximation, since
+lanes are definition-only); the fallback walks only when the lane says a stripper is present.
+
+```text
+callgrind, release binaries both sides (mimalloc on both), --a gang --b gang --games 6
+--threads 1 --seed 1; A = f695500, B = A + the lane
+                  A                 B                 delta
+  fixed            1,111,882,153     1,112,237,119     +0.0319 %
+  cube             4,553,478,743     4,443,711,086     -2.4106 %
+  sealed           3,473,868,276     3,477,943,232     +0.1173 %
+  cube ability_strip_possible (incl.)  227.8 M -> 117.6 M
+pod   --pod-random --seed 32062 --seats 6 --first 581 --a dflt: 1,206 s -> 53 s, identical
+      4,221 actions (both board-capped; the cast gate in the same run then decides it, 42.6 s)
+pools --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: identical
+```
+
+⚠ **The lane word is now full** (`zone.rs`'s assert). `fixed` / `sealed` pay the 32nd lane's
+predicate on every membership write; `cube`, whose boards read the strip question off an unknown
+dispatch list, takes the win.
 
 ### `(-370)` the CoW unshare materializes with headroom — **fixed -0.023 / cube -0.050 / sealed -0.026 %**
 
@@ -23251,6 +24206,271 @@ is a `--bench` reading and none of it belongs in the Baseline.
   62,906,974 -> 63,040,789 (+0.2 %), D1 19,765,134 -> 19,715,948, LL flat, cond mispredicts 19,423,868 -> 19,379,547,
   indirect 1,569,919 -> 1,625,606 (+3.5 %): the simulated deltas are well under 1 % of cycles, so the simulator doesn't
   see it either. No `perf` on this box; needs real counters.
+  **CLOSED 2026-12-20 as layout, not code** (PERF (V5) for the instrument). Both commits rebuilt on 1.99.0,
+  `perf_stat.py --cpus 10 --events cycles,instructions,iTLB-misses,L1-icache-misses,branch-misses`, `--bench
+  --threads 1`, 16 interleaved ABBA rounds, the x53 gate SIGSTOPped during the read (another user job still ran:
+  cycles sd 3-16 %, counts sd 1-8 %). Candidate vs base: `release-fast` cycles +0.37 %, instructions -0.05 %,
+  iTLB -2.6 %, **L1i misses +11.6 %** (sd ~1 %); `release` cycles -0.86 %, iTLB -4.4 %, **L1i misses -12.5 %**.
+  The same diff moves real L1i misses by +-12 % with the sign set by the profile, and neither profile
+  reproduces the 2-3 % cycle loss: a layout draw, with no inline or helper shape to fix. (The simulator's
+  +0.2 % I1 was the wrong instrument: real L1i moved 50x more.)
+
+### 2026-12-21 (`modern_decks` hundred-eighty-third) — a ~1,500-item Scute Swarm stack, ~77 ms an action (Commander only)
+
+Release `bot_tip2` at `e306b84`'s parent, `--threads 2` sweep: `--commander --pod-decks 2108,4419,579,1552 --first
+1551 --games 1 --seed 32746 --seats 4` — **246 s, 7,039 actions**, decided. Timed per trace line: t65 alone is 225 s
+over 2,920 actions (~77 ms each, the largest 0.44 s), a 900-permanent board with 500-1,528 stacked triggers (3,070
+Scute Swarm landfalls, Cultivator Colossus / Ancient Greenwarden land chains under Lotus Cobra). The same shape as
+the two entries below: per-pass cost on a huge board, not a loop. 1 game in 14,000 at 32746.
+
+### 2026-12-21 (`modern_decks` hundred-eighty-fifth) — a ~900-permanent Scute Swarm board, ~0.15 s a priority pass (Commander only)
+
+Release `bl_tip` at `0316d43`, 1 thread: `--commander --seats 2 --pod-decks 1002,5049 --first 1195 --games 1 --seed
+32776` — **117 s, 7,581 actions**, decided. t13: Scute Swarm copies itself off each landfall (Elemental Bond, Kodama of
+the East Tree, Selvala, The Great Henge triggers) to ~905 permanents; the slowest 15 lines are single passes / mode
+picks at 0.14-0.37 s with 6-131 items stacked. Same lever as the 148th's "(1)" and the 180th's: what one pass's bot
+probes walk per stack item on a ~1,000-permanent board. 1 game in 14,000 (2..8 seats x 2,000). Same session, the
+148th's Homunculus Horde shape again: `--pod-decks 1805,5417,3537,5064,783 --games 1 --seed 3281260 --seats 5` —
+**270 s, 13,943 actions** on release (past the audit sweep's 1,200 s timeout), 261 s of it in t48 at ~896 permanents.
+
+### 2026-12-21 (`modern_decks` hundred-eightieth) — a ~170-item stack, ~0.3 s a priority pass (Commander only)
+
+Release `bl_tip` at `5e00dad`'s parent, 1 thread: `--commander --pod-decks 432,3669,3248,5173,4458,5856 --first 203
+--games 1 --seed 32714 --seats 6` — **25 s, 3,988 actions**, decided. Displacer Kitten blinks Etali, Primal Conqueror
+off each free cast; ~170 spells and triggers stack at t30 and each pass by the six seats costs ~0.3 s (the top 15
+passes 0.29-0.37 s). Lever: what the passing seats' bot probes walk per stack item. 1 game in 15,300 at the fix.
+Same run, `bl` at `c97603c`: `--pod-decks 6167,6209,3547,5351,6046,2552,6298 --first 2443 --games 1 --seed 32762
+--seats 7` — 33 s, 7,084 actions, decided; the top decisions are one seat's `DeclareAttackers` over ~340 able
+creatures (Urza's Constructs), 0.97-1.25 s each, mostly an empty declaration. Lever: the planner's per-attacker
+walk when the board is a few hundred identical tokens.
+
+### 2026-12-19 (`modern_decks` hundred-forty-eighth) — gated no-op triggers and a heavy `dflt` horizon, 735 s / >1 h (Commander only)
+
+Release `bl` at `36a6a88`'s parent, 3 threads. (1) `CRAB_POD_FUZZ=100 --pod-decks 3763,230,4108,6136,2019,2177,293
+--first 296 --games 1 --seed 32051 --seats 7`: **735 s, 153,595 actions**, decided. Krang doubles 775 Homunculus
+Hordes' second-draw triggers; past `BOARD_GATE` each `CreateTokenCopyOf` mints nothing, so every turn stacks ~1,550
+empty triggers and each takes 7 passes on a ~920-permanent board (~11k actions a turn). Lever: a trigger whose only
+effect is a gated mint, or a whole-table pass round over an unanswerable stack, costs one pass not seven. (2)
+`--pod-random --seats 6 --seed 32053 --first 422 --games 1 --a dflt`: >15 min at turn 60, progressing (minutes a
+decision). gdb: `attack_chain_candidate` → `simulate_attack_leaf`, ~1.2 s a sim at ~85 permanents (myriad Shelobs and
+Shadow Kin copies in every `pod_horizon` turn); `attack_chain_sim_budget` (~200 sims here) prices board² x turns, not a
+sim's per-step cost. Lever: a deterministic work budget across the chain (sim steps x board, or tokens minted).
+
+**2026-12-20 read, not built** (lever (1)): no behaviour-preserving shortcut exists at the trigger. Whether a
+`CreateTokenCopyOf` trigger mints is a *resolution-time* read of `battlefield.len() >= BOARD_GATE`, and the board
+can fall back under the gate before it resolves (a sacrifice or wipe in response, or an earlier trigger in the
+same pile); and each stacked trigger is a CR 117.3 priority window in which any of the seven seats may act
+(instants, activations), so skipping the window or the push moves pod trajectories. A correctness-neutral form
+would have to prove "no seat has a legal non-pass action" per window, which costs what the passes cost. Viable
+directions: make the per-pass decision cheaper on a 1,000-permanent board (the response pickers' walks), or an
+explicit simulator bound — drop a pure-mint trigger at push while the board is past `BOARD_GATE` — accepted as a
+pod-only rules shortcut like `BOARD_GATE` itself (a user call; moves pods, not duels).
+
+### 2026-12-18 (`modern_decks` hundred-forty-third) — ~1 s a priority pass in a 2-seat pod (Commander only)
+
+`bot_ladder --commander --seats 2 --pod-decks 5458,1782 --first 559 --games 1 --seed 31984 --threads 1` (`release`,
+`ca4c7ee`'s parent): **164-181 s at 1,771 actions**, decided. Timed per trace line: the slow lines are single
+`PassPriority`s at ~0.9-1.0 s each over a run of Tangletrove Kelp triggers (t23 BeginCombat), a Staff of Domination
+activation 3.0 s, `DeclareAttackers` 2.1 s, a 90-blocker damage assignment 1.5 s — a large Soldier-token board. Not
+profiled; same family as the hundred-thirty-eighth's per-creature combat pickers.
+
+### 2026-12-17 (`modern_decks` hundred-thirty-ninth) — two slow pod games at few actions (Commander only)
+
+Release `--pod-random --seed 31941 --games 2000` (`f043860`'s parent, 3 threads): 6 seats game 1801 **212.6 s at 4,458
+actions** (~48 ms an action: a per-decision cost, not a trigger storm) — `--pod-decks 1081,3118,2583,1507,4773,5031
+--first 1801 --games 1`; 4 seats game 433 178.4 s at 21,273 actions — `--pod-decks 4544,3094,4306,4319 --first 433
+--games 1`. Not profiled. Both decided.
+
+### 2026-12-17 (`modern_decks` hundred-thirty-eighth) — 1,690 Council of Reeds copies, ~1-2 s a bot combat decision, 121 s (Commander only)
+
+`bot_ladder --commander --seats 8 --pod-decks 1268,5417,5128,1853,3213,2617,6109,1269 --first 91 --games 1 --seed
+31910` (`release`, `6708f96`): **120.9 s**, 20,053 actions, decided at turn 106. Council of Reeds copies itself each
+combat (printed: a doubling), 1,690 triggers on the stack at turn 72 (three 2.6 s gaps there). Then two seats are left
+for ~30 turns: every `DeclareAttackers` costs ~0.93 s and every `CombatDamage` assignment ~1.83 s (34 gaps > 0.5 s,
+timed per trace line). Not profiled; first read: the attack / block / damage pickers' cost per creature on a
+1,700-creature board.
+
+### 2026-12-16 (`modern_decks` hundred-twenty-eighth) — a "damage to each" spell re-gathers once per recipient, 64 s (Commander only)
+
+`bot_ladder --commander --seats 4 --pod-decks 1389,1789,2472,1804 --first 699 --games 1 --seed 31798 --threads 1`:
+**63.7 s** (`release`, after the threshold-count fix took it from 1,953.6 s). gdb samples all sat in a bot probe's
+`settle_to_quiescence` → Chandra's Ignition → `deal_damage_to_from_inner` → `computed_is_creature_slow` → a full
+gather: every damage mark bumps `battlefield.writes()`, the `gather_key` moves, and the next computed read (Blood of
+the Martyr's redirect check reads creature-ness before its cheap player flag; the source's keywords; planeswalker
+routing) re-gathers — ~700 gathers for 696 Airships. Levers: test the player flag first at `movement.rs`'s martyr
+check; read every recipient's computed view once before marking; or leave damage
+marks out of what the gather witnesses (damage-reading statics would then need their own witness). Also: a
+`Value::CountOf` threshold (47 catalog uses) resolves its whole selector — cap it like
+`PermanentCountControlledByMatching` if a sweep shows one slow.
+
+### 2026-12-20 — idea sweep across engine, search, inference, training and gates (UNMEASURED; read at `f44428c60`, before the merge into `modern_decks` — line numbers drift)
+
+56 ideas generated from eight angles and each checked against this file, ML_NOTES, TODO and the code by a refuting
+reader; 28 stood as new, 7 as partly done. **Nothing here was built or measured: every figure is a reader's estimate,
+and each row names the census that prices it before a build.** Two-player engine source has almost nothing left (the
+flat-profile reading holds); the stock is in how binaries are built, rollout work the search discards, and gate cost.
+
+**Build and box (no source risk):**
+- **(V1) mimalloc on the tools that lack it.** `#[global_allocator]` is set in `bot_ladder.rs:47`,
+  `selfplay_train.rs:54`, `table_train.rs:34`, server and client only; `fra_card_eval`, `bot_puzzles`,
+  `examples/fra_hidden.rs` / `fra_value.rs`, `deck_policy_train`, `deck_value_train` run glibc malloc. Estimate
+  1.2-1.6x wall on those runs, results unchanged. Add a suite test that fails when an engine-linked bin lacks it;
+  check with `nm | grep -c ' mi_'`. Not a Baseline number.
+- **(V2) DONE 2026-12-21 as `(-383)`:** PGO gate binaries, tables identical, -40..-44 % cycles on search cells
+  (the estimate was 1.1-1.3x; it is 1.75x), 2.08x games/s with the `(-382)` order on top. `scripts/pgo_gate_build.sh`.
+- **(V3) Hardware counters exist.** "No `perf`" is the binary, not the kernel: `perf_event_paranoid` = 2 and
+  `perf 7.3.9` is in Arch `extra` (or a ctypes `perf_event_open` script with no install). Cycles / IPC / L1i / iTLB
+  / branch-miss is the instrument (U) is waiting on.
+- **(V4) The box is a 7900X3D: 12 cores x 2 threads, two unequal CCDs** (cpus 0-5 + 12-17 share a 96 MB L3; 6-11 +
+  18-23 a 32 MB L3), governor `powersave`, nothing pinned. Owed: the 6 / 12 / 24-thread scaling curve with
+  `taskset` on `--a gang --b gang --games 2400 --decks fixed --seed 11` and on one net-leaf cell (~10 min, no
+  build). For timing A/Bs: both binaries on sibling-free cores of one CCD, swapped per ABBA block.
+- **(V5) Layout null for (U):** mold `--shuffle-sections=SEED`, 8-10 relinks of one set of objects (rerun the saved
+  link line; `cargo rustc` recompiles the bin), 5 pinned runs each, unshuffled binary included. Once, not a
+  standing mode. If the spread covers 2-3 %, (U) is layout and closes.
+- **(V6) DONE 2026-12-21 without BOLT, as `(-382)`:** lld `--call-graph-ordering-file` from callgrind call
+  edges, opt-in `scripts/layout_build.sh` (release -4.2..-5.6 % cycles, +7.3 % games/s; trainer actors
+  -5.5..-6.5 %). BOLT would add basic-block reordering and hot/cold splitting on top; not tried.
+
+**Search and rollouts (ML_NOTES x45: rollouts are 96.7 % of the client pilot's instructions):**
+- **(V7) Adopt the settled successor in rollouts.** `rollout_holding` (`server/mcts.rs:1550`, `:1602`, `:1653`)
+  calls `next_action` then `perform_action`; `HeuristicBot::next_action` (`bot.rs:4195`) drops the settled state
+  `main_phase_action_with` built. Keep the whole-pool validation and the single `jitter_below` draw and it is
+  stream-identical: a behaviour-preserving row, no gate. Estimate 2-4 % of search Ir, half that on the clock.
+  Price first: count discarded `settled.is_some()` steps per rollout beside `SIM_ACTIONS`.
+- **(V8) Rollout combat by depth.** `uniform_baseline()` is `scored: false` but the attack / block dispatch ignores
+  it (`bot.rs:4769`, `:4670`), so every rollout turn runs the full scored attack search (`pick_attacks_scored`
+  40.6 % of pilot Ir). Keep it for each seat's first attack; cheaper picks at turn >= start+2. Estimate 15-25 % of
+  pilot Ir, strength 0 to -1.5: needs a gate. Census first: bucket the calls by depth and how often the scored
+  pick differs from the cheap one. Largest lever found, and the riskiest.
+- **(V9) One ensemble member per rollout.** `Ensemble::eval` (`server/net_eval.rs:102-111`) runs all four nets at
+  every leaf. Rotate by rollout index, the same member across a round's arms, hint scoped to the leaf call.
+  Estimate 12-16 % of client-pilot CPU if it gates. Step 0: a counter of decisions whose pick would differ.
+- **(V10) Smaller, census-first:** anchor-aware early stop in combat windows (`mcts.rs:2441-2447`; `stop_margin` is
+  off whenever an anchor is kept), 3-8 % of rollouts; `menu_confident` (`mcts.rs:2612`, default 2.0 = never,
+  ungated) skipping MENU_MAIN when confident and no hold arm, 3-10 % of search CPU; half budget in main / block
+  windows as THREE arms (pilot / 128 unpaired / 128 CRN) — the saving is probably the budget, not CRN; rollout
+  early adjudication on decided boards, likely under 3 % — read the existing ENDS split and close it if under 10 %
+  of rollouts cross 0.9 at a turn boundary.
+- **(V11) Menu-search parallel efficiency is 50-62 %** (mt4 2.48x, mt8 3.98x): `arm_rollouts_seeded`
+  (`mcts.rs:2743-2795`) clones one shared root, so every worker bumps the same `Arc`s. Test a thread-private root
+  against a control of N independent single-worker searches. Client latency only.
+
+**Gate cost:**
+- **(V12) Pin the search dice.** `recommend.rs:2301` seeds only the jitter stream; MCTS `SEARCH`
+  (`mcts.rs:237-243`) is the thread RNG in every ladder run, so search games do not replay. A `--pin-search` flag
+  (~15 lines). Null first: P vs P must print 0 non-split pairs. Estimate 2-5x fewer games for rare-firing flags,
+  1.2-1.5x blended. It also gives a deterministic `pilot` callgrind pool (one deck, no `-mt`) — the three-pool gate
+  never executes the path gate cells spend their time in.
+- **(V13) Factorial gate cells:** side A plays base + S, side B base + complement(S), S drawn from the pair seed;
+  k independent search flags from one cell. Estimate 1.5-2.5x on screening rounds. Check on the three rf4 bits
+  against their archived one-flag cells. The two-seed bundle confirm stays the adoption gate.
+- **(V14) `--stop-bar`** (`bot_ladder.rs:1328-1339`, CHUNK at `:2052`) looks at most every 120 pairs and finishes
+  in-flight chunks. CHUNK 1-2 pairs under the flag, `--stop-z 2.5`, `--stop-min-frac 0.15`, a futility bound.
+  Estimate 10-20 % of search-gate thread time.
+- **(V15) `--ledger FILE`:** append-only JSONL per pair (header: binary md5, pilots, net hashes, env). ~80 lines;
+  lets a sequential rule be replayed offline on real gates before it is adopted.
+
+**Commander tail (zero on duels and training):**
+- **(V16) Settle once.** Defer `main_phase_sinks` (`bot.rs:14560`) while the stack is entirely the seat's own
+  triggers and holds >= ~4 of them. The lever the 2026-12-13 sink-sweep entry below names; estimate 60-90 % of
+  wall in its three games. The depth floor keeps `--bench` and golden traces identical by construction.
+  **TAKEN as `(-390)`** (2026-12-20): its three games no longer reproduce at `94f5e4c7f` (0.1 s each); on the
+  ninety-ninth's decks x 100 a 657.7 s batch -> 19.1 s. Gated on `commander_game()` as well as the floor.
+- **(V17) The 64-permanent cliff.** `dispatch_members` / `trigger_members` / `grant_members` are one `u64` and
+  `store_*_members` return early past 64 cards (`zone.rs:2033-2036`, `:2072`, `:2164`, `:2292`), so
+  `ability_strip_possible` (`mod.rs:13790-13805`) walks the board exactly on token boards. A `LANE_STRIP` presence
+  lane at the free shift 62. Estimate 2-5 % of 4-seat pod Ir. Census the asks by `battlefield.len() <= 64` first.
+  **Already landed as `(-375)`** (the sweep was read on a branch without it). Re-census at `94f5e4c7f` (seed
+  31499 x 40): `ability_strip_possible` 623 M incl. (5.25 %), of which 302 M self (the <= 64 member walk) and 320 M
+  `ability_strip_off_command_zone` (2.73 M calls, ~117 Ir each); the past-64 board walk ran 1,629 times. Left: memo
+  the command-zone half (it changes only on a command-zone or emblem write).
+- **(V18) Per-card elision of the CR 613.8 second pass** (`layers.rs:1143-1215`): return pass one when each
+  enabled gate equals its printed read for that card. Estimate 10-30 % where a gate flag is set and layers
+  dominate; under 0.1 % on cube.
+  **TAKEN as `(-391)`** (2026-12-20): 97.2 % of second passes elide in 4-seat pods, Ir -6.72 %; cube -0.16 %.
+- **(V19) A decision-snapshot corpus + `--tail-bench`:** serialize (state, bot state, next K actions) at slow
+  decisions so tail leads keep an Ir baseline after card changes move the trajectory. Instrument only.
+
+**Two-player engine source (both low confidence; price from an existing `--demangle=no` cube dump, no build):**
+- **(V20) `gather_key` write classes.** `battlefield.writes()` and `Player::writes` move on tap, damage and mana
+  (`zone.rs:1843-1876`, `player.rs:1817-1824`). Census the minimal blocking class per repeat-but-miss gather;
+  expect `stack.len()` and hand to dominate. Likely under 0.2 %.
+- **(V21) `Arc<Effect>` in `PendingTriggerPush` and `StackItem::Trigger`** (`types.rs:1645`, `:3305`): 0.15-0.5 %
+  of cube. Go only if `Effect::clone` plus the `Vec<StackItem>` `make_mut_slow` callers reach 0.4 %.
+
+**Training (little stood):** `TableModel::forward` (`crabomination_ml/src/table.rs:390-391`, pool dedup `:243-252`)
+reads both embedding tables to the host each step and runs a per-pool loop with `to_scalar` syncs; 1.3-2.5x on the
+164 ms step if another TableNet run is approved (`CRAB_TABLE_TIMING=1` first). Recording the heuristic-actor row
+stream once and replaying it (extend `--dump-all-rows`): ~20 -> 8-10 min a net, under 5 % of a gated round.
+
+**Outcomes, 2026-12-20 (same day, `claude/modern_decks` after the FRA branch merged in):**
+- (V1) DONE: mimalloc in `fra_card_eval`, `bot_puzzles`, both deck trainers and four examples, plus
+  `structural_audit::every_simulating_binary_sets_mimalloc` (proved red by removing one). Speedup not measured.
+- (V3) DONE without installing anything: `scripts/perf_stat.py` (perf_event_open, user space only).
+  Five events run unscaled (six PMU slots, the NMI watchdog holds one); `--cpus`, `--repeat`.
+- (V7) TAKEN as `(-376)`: -0.75 % Ir on the client pilot, stream-identical (the estimate was 2-4 %).
+- (V8) CENSUS (`CRAB_ROLLOUT_ATTACK_CENSUS=1`), the client pilot at full budget, SOS sealed, champion
+  leaf, `--games 4 --seed 2001 --pin-search` self-mirror (48 games): the scored attack search inside
+  rollouts is **770 s of 1,461 s rollout sim (53 %)**; by depth (turns since the rollout started)
+  0: 440 k declarations, 161 s, cheap pick differs 19.5 %; 1: 729 k, 304 s, 22.9 %; 2: 682 k, 305 s,
+  25.4 %. The greedy picker costs ~1 % of the scored one. Cheap picks at depth >= 1 would save ~39 % of
+  search CPU, but the pick differs on a quarter of those declarations: a strength gate is owed, not run.
+  GATED 2026-12-20 (`.ladder/x53`, pre-registered: KEEP iff pooled >= 49.5, each format >= 49.0, blunders
+  >= P - 1.0). Flag `-ca<N>` (`MctsConfig::rollout_cheap_attacks_from`, off). Blunders (98 items, 10 reps):
+  P 89.9, `-ca1` 90.0, `-ca2` 89.9. **`-ca1` FAILS:** sealed 120 x 12 paired, `--pin-search --stop-bar 50`:
+  FRA (EV9) 46.7 / 47.7 (both CIs below 50), SOS (champion) 48.8 / 49.4; pooled 48.15. The greedy picker one
+  turn into a rollout costs real FRA strength. **`-ca2` FAILS too** (depth 2 only, ~21 % of rollout sim):
+  FRA 48.3 / 48.7 (48.5 < 49.0), SOS 50.2 / 49.2; pooled 49.1. **(V8) CLOSED:** the scored attack search earns
+  its CPU even two turns deep, and the cost lands on FRA (the trick- and combat-dense pool). The blunder set
+  missed both losses (90.0 / 89.9 vs 89.9). `-ca<N>` stays as an off flag; a cheaper scored picker, not the
+  greedy one, is the only V8-shaped lead left.
+- (V9) CENSUS (`CRAB_ENSEMBLE_CENSUS=1`), the same pilot on the four v9 FRA nets, FRA sealed,
+  `--games 4 --seed 2002 --pin-search` (48 games): one member per rollout (rotated by rollout ordinal)
+  changes the pick in **2.97 % of menu decisions (134 / 4,510)**, over 999,944 ensemble leaves. Small
+  enough to gate; the leaf's share of CPU, READ at `3bc0683bd` (`CRAB_MCTS_TIMING=1`, `--games 2`, 24
+  games, CCD1): rollout sim 94.2 %, leaf eval **5.8 %** (forward 5.6 %, encode 0.1 %; 223 µs of 3,854 µs a rollout).
+  One member of four caps the saving at ~4.2 % of search CPU against a 2.97 % pick change: **low priority** —
+  V8 (the attack picker, 53 % of rollout sim) is the lead to gate first.
+- (V12) DONE: `bot_ladder --pin-search`. Null: two pinned runs identical, two unpinned 72.2 vs 80.6 %.
+  Policy-net rollouts also seed off the pinned stream now.
+- (V14) DONE in part: `--stop-chunk N` (default 10 keeps pre-registered games) and a curtailment stop.
+  z stays 3.0 (2.5 with more looks is unvalidated). In-flight chunks still finish.
+- (V15) DONE: `--ledger FILE` + `scripts/ledger_replay.py`.
+- (V17) WAS ALREADY TAKEN on `modern_decks` as `(-375)` the strip lane; the sweep was read on a branch
+  without it.
+- (V4) MEASURED at `676fd9582` (`release`, idle box, governor `powersave`). Fixed pool, `--bench --games 2000`
+  (8,000 games), `taskset`, 3 interleaved reps, median decisions/s:
+
+  | cpus | threads | dec/s | per thread |
+  |---|---|---|---|
+  | 0-5 (CCD0, 96 MB V-cache) | 6 | 432,573 | 72,096 |
+  | 6-11 (CCD1, 32 MB) | 6 | 484,869 | 80,812 |
+  | 0-5,12-17 (CCD0 + SMT) | 12 | 533,298 | 44,442 |
+  | 6-11,18-23 (CCD1 + SMT) | 12 | 579,232 | 48,269 |
+  | 0-11 (both, no SMT) | 12 | 899,315 | 74,943 |
+  | 0-23 | 24 | 1,067,783 | 44,491 |
+
+  Net-leaf cell (client pilot `-it64` vs `gang`, `CRAB_NET=nets/champion` + `policy-champion`, `--decks fixed
+  --games 240 --seed 11`, 960 games, one rep, wall s): CCD0 x6 325.6, CCD1 x6 298.4, both x12 170.5, all x24 149.1.
+  Read: **the engine is frequency-bound, not cache-bound** — CCD1 beats the V-cache CCD by 12 % (fixed) / 9 %
+  (net), so a timing A/B must keep both binaries on one CCD (CCD1's 6-11 for speed, siblings 18-23 idle).
+  The two CCDs add near-linearly (899 k vs 433 + 485 = 918 k); SMT adds +19-23 % on the fixed pool and **+14 %**
+  on the net cell. A 24-thread run is ~1.19x a 12-thread one, not 2x: size ladder cells by physical cores.
+- (V5) MEASURED at `676fd9582`: the `release` bin's objects kept with `cargo rustc -- -C save-temps --print
+  link-args`, relinked with mold (control relink md5-identical to the shipped binary) and with
+  `-Wl,--shuffle-sections=1..9`. `perf_stat.py --cpus 7`, `--bench --threads 1`, 5 interleaved rounds, all ten
+  binaries 194,086 decisions and instructions within 0.01 %. Median cycles: control 11.99 G; the nine shuffles
+  12.88-13.11 G, **+7.40..+9.36 %**; within-binary sd 0.2-0.5 %. Cause: iTLB misses 22.9 M -> 44.7 / 46.5 M
+  (2x); L1i misses and branch misses flat (`perf_stat.py --events cycles,iTLB-misses,...`). So (1) the default
+  layout is worth ~8 % over a random one, via the hot code's page footprint; (2) random layouts spread 1.8 %
+  among themselves. **(U) is not closed by the pre-registered rule** (1.8 % < 2-3 %), but it is now cheap to
+  settle: rebuild (U)'s two commits and compare `iTLB-misses`. DONE 2026-12-20: (U) CLOSED as layout (its
+  entry) — iTLB flat, L1i +-12 % by profile. (V6) gains a mechanism: a hot/cold function order (BOLT, or a linker symbol order
+  file) attacks the iTLB term directly; the front-end stall share is 55 % on the control.
+
+**REFUTED by inspection, do not build:** a card-resident `ComputedPermanent` memo keyed per card — `(-312)`'s
+"the lane is CLOSED" mechanisms (Arc allocation on batch misses, the CP clone on hits) still apply.
 
 ### 2026-12-14 (`modern_decks` hundred-fifth) — `ability_strip_possible` is 8 % of a Commander pod's Ir (Commander only)
 
@@ -23260,6 +24480,8 @@ final tip: 4.2 M calls, 1.05 G Ir of 15.30 G. Every
 funnels (`etb_trigger_multiplier` 359 k calls, `attack_left_right_defender` 235 k, `apply_enters_tapped_replacement`
 220 k, `active_static` 105 k), or memo it on `gather_key` (per thread, as `stripped_now` does). `--bench` can't see it (`fixed` has
 no strip source): measure with interleaved 4-seat pods.
+**2026-12-20 re-census** (`94f5e4c7f`, same command): 623 M of 11.86 G (5.25 %), 2.73 M calls; half of it is
+`ability_strip_off_command_zone` (320 M) — the next lever (see (V17) above).
 
 ### 2026-12-13 (`modern_decks` ninety-fourth) — the main-phase sink sweep settles a deep trigger stack per candidate, 152 s (Commander only)
 
@@ -23289,6 +24511,11 @@ trigger dispatch and SBA (1 each). **REFUTED:** `live_statics_any(c, pred)` — 
 match — at all 181 one-line `live_statics(c).iter().any(` sites plus the enters-as-copy walk: same game 422 s
 (−2.5 %, noise), `--pod-random --seats 4 --games 300 --seed 31589` 32.7 / 32.3 vs 31.8 / 34.8 games/s, `--bench`
 decisions identical. The gather rebuild is paid by the next reader anyway; the lever is not rebuilding per mint.
+
+**2026-12-20: the stack half TAKEN as `(-390)`** (sinks wait while >= 4 of the seat's own triggers stand,
+Commander only). The instances above no longer reproduce at `94f5e4c7f` (0.1 s each); the ninety-ninth's decks x
+100 at seed 32703 ran 657.7 s -> 19.1 s (game 46: 707.9 s -> 0.76 s). The hundred-thirteenth's cast-candidate path
+(`pick_by_outcome_with_cut`) is not deferred; it held flat on its decks (2.66 / 2.77 s x 100).
 
 ### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
 
@@ -23650,9 +24877,7 @@ Ordered by expected value. Each run pulls the top one, attaches numbers,
 and feeds what it finds back in. Re-profile and replenish when the list
 goes thin or stale.
 
-🔎🔎 **START AT CANDIDATE (S) — IT IS THE BIGGEST SINGLE NAMED ROW LEFT
-(36,724 allocations, 0.69 % of `cube`), CENSUSED AND PRICED, AND THE DEVICE
-IT NEEDS ALREADY EXISTS IN THE TREE** (`fx_pool::alloc_with`). Then **(R),
+🔎🔎 **CANDIDATE (S) IS TAKEN as `(-377)`.** Start at **(R),
 the clone census**, which is where the 2026-09-18 session's whole -1.134 % of
 `cube` came from; (O)'s line shortlist is still live and still the instrument that
 feeds it. **Their relationship is the method: (O) names the `Clone` impl that
@@ -23673,6 +24898,8 @@ the pair (`(-355)`..`(-358)`, `(-361)`, `(-362)`, `(-364)`..`(-367)`, `(-370)`).
       -> `Arc<T>`; the clone becomes a refcount bump.             (-364)
 ```
 
+     ✅ **`Box<SelectionRequirement>` / `Box<Selector>` / `Box<Value>` TAKEN as
+     `(-378)`; `Box<Effect>` is what is left.**
      **Shape 3 is the one with stock left.** `Effect` still carries
      `Box<Effect>` (3,354 `Box::clone` calls / 1.24 M inclusive on `cube`),
      `Box<SelectionRequirement>` (~5,900) and `Box<Selector>`/`Box<Value>`.
@@ -23687,7 +24914,10 @@ the pair (`(-355)`..`(-358)`, `(-361)`, `(-362)`, `(-364)`..`(-367)`, `(-370)`).
      field the engine indexes constantly lost by 2.5:1 even with an exact
      allocation prediction.
 
-  💡💡 **S. `CowBox<Vec<T>>::push`'s UNSHARE PATH COSTS TWO ALLOCATIONS AND
+  ✅✅ **S. TAKEN as `(-377)` (-0.468 / -0.316 / -0.411 %): a census put the
+     pool's hit rate at ~100 % at 32 slots, and the `DerefMut` unshare is the
+     same two allocations at 2.3x the `push` count. The filing below is kept.**
+     **`CowBox<Vec<T>>::push`'s UNSHARE PATH COSTS TWO ALLOCATIONS AND
      IT IS THE BIGGEST SINGLE NAMED ROW LEFT — 36,724 of `cube`'s 664,995
      (5.5 %), ~10.2 M Ir, 0.69 %.** Censused 2026-09-18 at the `(-365)` tip,
      no build spent. The slow path is three lines:
@@ -24677,11 +25907,11 @@ costs. `profiling-lto` separates the two as well but costs a cold build;
   22,034   ~22,000 mod.rs:3654 GameState::clone `players`        ❌ REFUTED as (-363)
   21,532   ~29,000 mod.rs:3687 GameState::clone `controlled_by`  ✅ TAKEN as (-362)
    6,274    5,342  combat.rs:3924 `lethals` collect              ✅ TAKEN as (-365)
-   3,684    ~3,600 mod.rs affected_from_requirement `types`       escapes into the return
+   3,684    ~3,600 mod.rs affected_from_requirement `types`       ❌ REFUTED as (-380) (inline list; 20,744 by then)
    2,642    ~2,600 mod.rs active_team_members `Vec<usize>`        ✅ TAKEN as (-366), with 3 siblings
    ——       8,796  combat.rs:1263 declare_attackers `events`      ❌ a deliberate `with_capacity`, returned
    ——       8,482  stack.rs:2194 Arc::new(ResolvingSpell)         structural
-   ——       5,852  mod.rs computed_permanent_hinted               unread
+   ——       5,852  mod.rs computed_permanent_hinted               ✅ TAKEN as (-379) (136,848 on cube by then)
 ```
 
      📐📐 **AND THE `TokenDefinition::clone` ROW IS THE ENTRY'S OWN LESSON

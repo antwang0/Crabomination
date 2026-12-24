@@ -1,9 +1,6 @@
 //! Commander: the cards the **Blast from the Past** precon (WHO, The Fourth
 //! Doctor + Sarah Jane Smith) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fourth_doctor.rs`.
-//!
-//! Residual (also on its card): **The Curse of Fenric** — II's name is a
-//! copiable value, so a copy of Fenric is named Fenric too.
 
 use std::sync::Arc;
 
@@ -226,7 +223,7 @@ pub fn the_second_doctor() -> CardDefinition {
                             // "Can't attack YOU": the body runs as the drawing
                             // opponent, so the Doctor's controller is named back.
                             Effect::AsPlayer {
-                                who: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
                                 body: Box::new(Effect::CantAttackYouDuringTheirNextTurn { who: PlayerRef::Triggerer }),
                             },
                         ])),
@@ -409,7 +406,7 @@ pub fn duggan_private_detective() -> CardDefinition {
             activate_once: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature.and(R::OtherThanSource)),
-                amount: Value::Times(Box::new(Value::PowerOf(Box::new(Selector::This))), Box::new(Value::Const(2))),
+                amount: Value::Times(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))), std::sync::Arc::new(Value::Const(2))),
             },
             ..Default::default()
         }],
@@ -436,7 +433,7 @@ pub fn ian_chesterton() -> CardDefinition {
 
 /// Jamie McCrimmon — trample; pumps by each historic spell's mana value.
 pub fn jamie_mccrimmon() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource));
     companion(CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![on_historic_cast(Effect::PumpPT {
@@ -1180,7 +1177,7 @@ pub fn traverse_eternity() -> CardDefinition {
         "Traverse Eternity",
         cost(&[generic(2), u(), u()]),
         CardType::Sorcery,
-        draw(Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching {
+        draw(Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
             who: PlayerRef::You,
             filter: historic(),
         }))),

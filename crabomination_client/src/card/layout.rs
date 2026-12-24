@@ -709,7 +709,7 @@ const OPP_HAND_STEP: f32 = CARD_WIDTH * 0.18;
 /// gliding flat at Y=0), so only X/Z are meaningful here.
 pub fn player_hand_anchor(seat: usize, viewer: usize, n_seats: usize) -> Vec3 {
     if let Some(f) = pod_frame(seat, viewer, n_seats) {
-        let z = if seat == viewer { HAND_CENTER_Z } else { FAR_HAND_Z } - HAND_ANCHOR_PULLBACK;
+        let z = if is_viewer(seat, viewer) { HAND_CENTER_Z } else { FAR_HAND_Z } - HAND_ANCHOR_PULLBACK;
         return f.point(Vec3::new(0.0, 0.01, z));
     }
     let spot = seat_spot(seat, viewer, n_seats);
@@ -1321,17 +1321,19 @@ pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
 // ── Stack cards ──────────────────────────────────────────────────────────────
 
 /// World transform for a back-row card (lands and support permanents),
-/// with stacking offsets for identical lands and token piles.
+/// with stacking offsets for identical lands and token piles, turned if
+/// `tapped`.
 pub fn back_row_card_transform(
     battlefield: &[crabomination::net::PermanentView],
     controller: usize,
     viewer: usize,
     n_seats: usize,
     card_id: CardId,
+    tapped: bool,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
         back_row_group_info_from_view(battlefield, controller, card_id)?;
-    let base = bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, true, false);
+    let base = bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, true, tapped);
     // Stagger pulls subsequent cards toward the back of the row (toward the
     // controller's edge of the table) so each land's name strip stays visible; a
     // token pile (Treasures, Clues) fans a few steps and piles up.
@@ -1347,6 +1349,22 @@ pub fn back_row_card_transform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A spectator sees the table from the first seat's side, at every size.
+    /// Matching no seat, a watched duel had both boards on the far edge.
+    #[test]
+    fn a_spectator_sits_behind_the_first_seat() {
+        let watching = crabomination::net::SPECTATOR_SEAT;
+        for n in 2..=6 {
+            for seat in 0..n {
+                assert_eq!(seat_spot(seat, watching, n), seat_spot(seat, 0, n), "seat {seat} of {n}");
+                assert_eq!(pod_frame(seat, watching, n), pod_frame(seat, 0, n), "seat {seat} of {n}");
+                let spread = Spread::default();
+                assert_eq!(seat_board_outline(seat, watching, n, &spread), seat_board_outline(seat, 0, n, &spread));
+            }
+        }
+        assert!(deck_position(0, watching, 2).z > 0.0 && deck_position(1, watching, 2).z < 0.0);
+    }
 
     #[test]
     fn a_token_pile_fans_a_few_steps_and_piles_up() {
@@ -1410,6 +1428,20 @@ mod tests {
         let mut p = crabomination::server::view::project(&g, 0).battlefield.remove(0);
         p.id = CardId(id);
         p
+    }
+
+    /// A stolen creature (owner 1, controller 0) sits in its controller's
+    /// row: seat 0's creature row holds it, seat 1's doesn't (audit
+    /// 2026-11-23: rows were laid out by owner).
+    #[test]
+    fn a_stolen_creature_sits_in_its_controllers_row() {
+        let mine = creature(1, 0);
+        let mut stolen = creature(2, 1);
+        stolen.controller = 0;
+        let board = vec![mine, stolen];
+        assert_eq!(creature_group_info_from_view(&board, 0, CardId(2)), Some((1, 0, 2)));
+        assert_eq!(creature_group_info_from_view(&board, 1, CardId(2)), None);
+        assert_eq!(creature_group_count(&board, 1), 0);
     }
 
     /// A 1v1 creature row lays out as it always has while its groups fit

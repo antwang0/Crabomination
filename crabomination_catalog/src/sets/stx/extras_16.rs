@@ -173,12 +173,12 @@ pub fn serpentine_curve() -> CardDefinition {
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(crate::catalog::sets::sos::fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::Sum(vec![
                     Value::Const(1),
-                    Value::CountOf(Box::new(Selector::CardsInZone {
+                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Graveyard,
                         filter: is_filter(),
                     })),
-                    Value::CountOf(Box::new(Selector::CardsInZone {
+                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Exile,
                         filter: is_filter(),
@@ -199,10 +199,10 @@ pub fn flunk() -> CardDefinition {
     let neg_x = || {
         // -X where X = 7 - hand → -X = hand - 7
         Value::Diff(
-            Box::new(Value::HandSizeOf(PlayerRef::ControllerOf(Box::new(
+            std::sync::Arc::new(Value::HandSizeOf(PlayerRef::ControllerOf(std::sync::Arc::new(
                 Selector::Target(0),
             )))),
-            Box::new(Value::Const(7)),
+            std::sync::Arc::new(Value::Const(7)),
         )
     };
     CardDefinition {
@@ -295,7 +295,7 @@ pub fn devouring_tendrils() -> CardDefinition {
                         .or(SelectionRequirement::Planeswalker)
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -417,7 +417,7 @@ pub fn geometric_nexus() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::Charge,
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -445,7 +445,7 @@ pub fn geometric_nexus() -> CardDefinition {
 /// library. For each land exiled this way create a Treasure, for each blue card
 /// draw a card, and for each red card deal 1 damage to each opponent.
 pub fn culmination_of_studies() -> CardDefinition {
-    let last = || Box::new(Selector::LastMoved);
+    let last = || std::sync::Arc::new(Selector::LastMoved);
     CardDefinition {
         name: "Culmination of Studies",
         cost: cost(&[x(), u(), r()]),
@@ -629,7 +629,7 @@ pub fn disperse() -> CardDefinition {
             what: target_filtered(
                 SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
             ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -862,7 +862,7 @@ pub fn retriever_phoenix() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying, Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             // "When this creature enters, if you cast it, learn." The
             // SourceWasCast gate matters here: returning via the
@@ -875,7 +875,7 @@ pub fn retriever_phoenix() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         static_abilities: vec![StaticAbility {
             description: "While in your graveyard, you may return this instead of learning.",
             effect: StaticEffect::MayReturnFromGraveyardInsteadOfLearn,

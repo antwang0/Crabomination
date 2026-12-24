@@ -374,6 +374,8 @@ fn coastline_chimera_buys_an_extra_block() {
     ];
     g.step = TurnStep::DeclareBlockers;
     assert!(g.declare_blockers(vec![(chimera, a1), (chimera, a2)]).is_err(), "one block by default");
+    // CR 509.1: bought before the declaration, in the attackers step.
+    g.step = TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 1;
     g.players[1].mana_pool.add(Color::White, 1);
     g.players[1].mana_pool.add(Color::Blue, 1);
@@ -386,6 +388,7 @@ fn coastline_chimera_buys_an_extra_block() {
     })
     .expect("buy an extra block");
     drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
     g.declare_blockers(vec![(chimera, a1), (chimera, a2)]).expect("now legal");
     assert_eq!(g.attackers_blocked_by(chimera).len(), 2);
 }

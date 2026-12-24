@@ -75,6 +75,8 @@ fn cr_702_62_a_printed_suspend_card_that_gains_suspend_ticks_once() {
     suspend(&mut g, whale, 3);
     assert_eq!(time(&g, whale), 3);
     g.process_suspend();
+    assert_eq!(g.stack.len(), 1, "one tick trigger, not two");
+    drain_stack(&mut g);
     assert_eq!(time(&g, whale), 2, "one counter per upkeep, not two");
 }
 

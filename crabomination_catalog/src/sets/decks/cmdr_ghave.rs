@@ -64,7 +64,7 @@ pub fn acorn_catapult() -> CardDefinition {
                     amount: Value::Const(1),
                 },
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::Const(1),
                     definition: token("Squirrel", Color::Green, CreatureType::Squirrel),
                 },
@@ -134,15 +134,15 @@ pub fn celestial_force() -> CardDefinition {
     }
 }
 
-/// Footbottom Feast — put any number of creature cards from your graveyard
-/// on top of your library, then draw a card.
+/// Footbottom Feast — put any number of target creature cards from your
+/// graveyard on top of your library, then draw a card.
 pub fn footbottom_feast() -> CardDefinition {
     CardDefinition {
         name: "Footbottom Feast",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::PutAnyNumberFromGraveyardOnTop { filter: R::Creature },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Creature.and(R::InYourGraveyard)),
             Effect::Draw { who: Selector::You, amount: Value::Const(1) },
         ]),
         ..Default::default()
@@ -347,8 +347,8 @@ pub fn vish_kal_blood_arbiter() -> CardDefinition {
                 remove_all_counters_cost: Some(CounterType::PlusOnePlusOne),
                 effect: Effect::PumpPT {
                     what: target_filtered(R::Creature),
-                    power: Value::Negate(Box::new(Value::CountersRemovedAsCost)),
-                    toughness: Value::Negate(Box::new(Value::CountersRemovedAsCost)),
+                    power: Value::Negate(std::sync::Arc::new(Value::CountersRemovedAsCost)),
+                    toughness: Value::Negate(std::sync::Arc::new(Value::CountersRemovedAsCost)),
                     duration: Duration::EndOfTurn,
                 },
                 ..Default::default()

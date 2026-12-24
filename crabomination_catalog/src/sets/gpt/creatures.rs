@@ -90,7 +90,7 @@ pub fn shrieking_grotesque() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
-            crate::effect::shortcut::etb(Effect::If {
+            crate::effect::shortcut::intervening_if(crate::effect::shortcut::etb(Effect::If {
                 cond: crate::card::Predicate::SourceCastWithColorSpent { color: Color::Black, at_least: 1 },
                 then: Box::new(Effect::Discard {
                     who: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Player),
@@ -98,7 +98,7 @@ pub fn shrieking_grotesque() -> CardDefinition {
                     random: false,
                 }),
                 else_: Box::new(Effect::Noop),
-            }),
+            })),
         ],
         ..Default::default()
     }

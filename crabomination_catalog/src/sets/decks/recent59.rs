@@ -79,7 +79,7 @@ pub fn ondu_cleric() -> CardDefinition {
                 description: "Gain life equal to your Ally count?".into(),
                 body: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Ally).and(R::ControlledByYou),
                     ))),
                 }),
@@ -129,7 +129,7 @@ pub fn storm_fleet_arsonist() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
@@ -139,7 +139,7 @@ pub fn storm_fleet_arsonist() -> CardDefinition {
                 filter: R::Permanent,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -174,8 +174,8 @@ pub fn metallurgic_summonings() -> CardDefinition {
                 count: Value::ONE,
                 definition: std::sync::Arc::new(TokenDefinition {
                     dynamic_pt: Some((
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     )),
                     ..construct
                 }),

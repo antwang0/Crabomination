@@ -25,7 +25,7 @@ fn artifact_creature(name: &'static str, mana: crate::mana::ManaCost, types: Vec
 }
 
 fn non_wall() -> R {
-    R::Not(Box::new(R::HasCreatureType(CreatureType::Wall)))
+    R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))
 }
 
 /// "Activate only before attackers are declared" (with `DeclareAttackers`
@@ -115,7 +115,7 @@ pub fn ronom_serpent() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Serpent], ..Default::default() },
         power: 5,
         toughness: 6,
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(snow_land()))],
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(snow_land()))],
         // CR 603.8 — a state trigger.
         sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             snow_land().and(R::ControlledByYou),
@@ -178,7 +178,7 @@ pub fn balduvian_shaman() -> CardDefinition {
                         R::Enchantment
                             .and(R::HasColor(Color::White))
                             .and(R::ControlledByYou)
-                            .and(R::Not(Box::new(R::HasCumulativeUpkeep))),
+                            .and(R::Not(std::sync::Arc::new(R::HasCumulativeUpkeep))),
                     ),
                     duration: Duration::Permanent,
                 },
@@ -208,7 +208,7 @@ pub fn arcums_whistle() -> CardDefinition {
             tap_cost: true,
             condition: Some(before_attackers(false)),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: WardCost::GenericTargetManaValue,
                 then: Box::new(Effect::Seq(vec![
                     Effect::GrantKeyword {
@@ -227,7 +227,7 @@ pub fn arcums_whistle() -> CardDefinition {
                         body: Box::new(Effect::If {
                             cond: Predicate::EntityMatches {
                                 what: Selector::Target(0),
-                                filter: R::Not(Box::new(R::AttackedThisTurn)),
+                                filter: R::Not(std::sync::Arc::new(R::AttackedThisTurn)),
                             },
                             then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
                             else_: Box::new(Effect::Noop),

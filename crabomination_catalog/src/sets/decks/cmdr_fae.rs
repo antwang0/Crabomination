@@ -204,7 +204,7 @@ pub fn faerie_bladecrafter() -> CardDefinition {
                 effect: Effect::Drain {
                     from: Selector::Player(PlayerRef::EachOpponent),
                     to: Selector::You,
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
             },
         ],
@@ -390,7 +390,7 @@ pub fn puppeteer_clique() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Persist],
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Move {
-                what: target_filtered(R::Creature.from_any_graveyard().and(R::Not(Box::new(R::OwnedByYou)))),
+                what: target_filtered(R::Creature.from_any_graveyard().and(R::Not(std::sync::Arc::new(R::OwnedByYou)))),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
             Effect::GrantKeyword { what: Selector::LastMoved, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
@@ -425,7 +425,7 @@ pub fn rankle_master_of_pranks() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::ChooseUpToN {
-                max: Box::new(Value::Const(3)),
+                max: std::sync::Arc::new(Value::Const(3)),
                 modes: vec![
                     each(Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }),
                     each(Effect::Seq(vec![Effect::LoseLife { who: Selector::You, amount: Value::ONE }, draw(1)])),

@@ -8,7 +8,7 @@ use crate::card::{
     StaticAbility, Subtypes, TokenDefinition, Zone,
 };
 use crate::effect::shortcut::{
-    adapt, battle_cry, etb, evolve, exalted, on_cast, on_exert, on_dies, target_any,
+    adapt, battle_cry, etb, evolve, on_cast, on_exert, on_dies, target_any,
     target_filtered,
 };
 use crate::effect::{LookPick, 
@@ -104,10 +104,10 @@ pub fn hydra_trainer() -> CardDefinition {
         triggered_abilities: vec![on_exert(Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: Value::TotalCountersOn {
-                what: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                what: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
             },
             toughness: Value::TotalCountersOn {
-                what: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+                what: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
             },
             duration: Duration::EndOfTurn,
         })],
@@ -778,8 +778,7 @@ pub fn drowner_of_truth() -> CardDefinition {
 }
 
 /// Emissary of Soulfire — {1}{W}{U} 1/4 Djinn Monk. ETB: get {E}{E}{E}. {E}{E}:
-/// put an exalted counter on target creature you control (sorcery speed). Each
-/// exalted counter is modeled as a permanently-granted `exalted()` instance.
+/// put an exalted counter on target creature you control (sorcery speed).
 pub fn emissary_of_soulfire() -> CardDefinition {
     CardDefinition {
         name: "Emissary of Soulfire",
@@ -797,13 +796,13 @@ pub fn emissary_of_soulfire() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             energy_cost: 2,
             sorcery_speed: true,
-            effect: Effect::GrantTriggeredAbility {
+            effect: Effect::AddCounter {
                 what: Selector::TargetFiltered {
                     slot: 0,
                     filter: R::Creature.and(R::ControlledByYou),
                 },
-                trigger: Box::new(exalted()),
-                duration: Duration::Permanent,
+                kind: crate::card::CounterType::Exalted,
+                amount: Value::ONE,
             },
             ..Default::default()
         }],
@@ -1049,7 +1048,7 @@ pub fn monstrous_vortex() -> CardDefinition {
                 },
             ),
             effect: Effect::Discover {
-                n: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                n: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 filter: None,
             },
         }],
@@ -1116,8 +1115,8 @@ pub fn bespoke_battlewagon() -> CardDefinition {
 /// artifact: deal damage equal to its mana value to any target.
 pub fn imskir_iron_eater() -> CardDefinition {
     let half_artifacts = || {
-        Value::HalvedRoundDown(Box::new(Value::CountMatching {
-            sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+        Value::HalvedRoundDown(std::sync::Arc::new(Value::CountMatching {
+            sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
             filter: R::Artifact,
         }))
     };
@@ -1145,6 +1144,7 @@ pub fn imskir_iron_eater() -> CardDefinition {
         ]))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
@@ -1168,7 +1168,7 @@ pub fn deem_inferior() -> CardDefinition {
         effect: Effect::Move {
             what: target_filtered(R::Nonland),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::SecondFromTopOrBottom,
             },
         },
@@ -1272,7 +1272,7 @@ pub fn wumpus_aberration() -> CardDefinition {
             // "TARGET opponent may put a creature card …" — one seat, targeted
             // as the cast trigger goes on the stack (CR 115.1).
             then: Box::new(Effect::PutFromHandOntoBattlefield {
-                who: PlayerRef::ControllerOf(Box::new(target_filtered(R::OpponentPlayer))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::OpponentPlayer))),
                 filter: R::Creature,
                 count: Value::Const(1),
                 tapped: false,
@@ -1367,9 +1367,8 @@ pub fn rush_of_inspiration() -> CardDefinition {
     }
 }
 
-/// Rosecot Knight — {4}{W} 3/4 Human Knight with vigilance. ETB: look at the top
-/// six, put an artifact or enchantment from among them into hand, rest on the
-/// bottom. (The "+1/+1 counter if you didn't take one" consolation is dropped.)
+/// Rosecot Knight — {4}{W} 3/4 Human Knight with vigilance. ETB: look at the top six, put
+/// an artifact or enchantment from among them into hand, rest on the bottom.
 pub fn rosecot_knight() -> CardDefinition {
     CardDefinition {
         name: "Rosecot Knight",

@@ -36,6 +36,12 @@ impl FastForward {
         self.end_turn.is_some() || self.next_turn.is_some() || self.pass_until.is_some()
     }
 
+    /// Whether Next Turn has got where it was going: your first main phase,
+    /// and not the one it was pressed in.
+    fn next_turn_arrived(&self, turn: u32, step: TurnStep, your_turn: bool) -> bool {
+        your_turn && step == TurnStep::PreCombatMain && self.next_turn.is_some_and(|armed_in| armed_in != (turn, step))
+    }
+
     /// End Turn (or, if not, Next Turn) pressed. `can_pass` when it is the
     /// player's to pass now: then it always arms, as a press at a stop on
     /// the way means "go on". Otherwise a second press disarms. Whether it
@@ -155,7 +161,7 @@ pub fn auto_advance_p0(
     use crate::systems::phase_bar::StopMode;
     let guided = lesson.as_ref().and_then(|lesson| lesson.stop_mode(cv.step));
     let stop_mode = guided
-        .or_else(|| Some(stops.as_ref()?.mode(cv.active_player == your_seat, cv.step)))
+        .or_else(|| Some(stops.as_ref()?.mode(cv.has_turn(your_seat), cv.step)))
         .unwrap_or_default();
     if stop_mode == StopMode::Always && !ff.armed() {
         return;
@@ -170,10 +176,7 @@ pub fn auto_advance_p0(
     if ff.end_turn.is_some_and(|turn| turn != cv.turn) {
         ff.end_turn = None;
     }
-    if ff.next_turn.is_some_and(|armed_in| armed_in != (cv.turn, cv.step))
-        && cv.active_player == your_seat
-        && cv.step == TurnStep::PreCombatMain
-    {
+    if ff.next_turn_arrived(cv.turn, cv.step, cv.has_turn(your_seat)) {
         ff.next_turn = None;
         return;
     }
@@ -187,7 +190,7 @@ pub fn auto_advance_p0(
     // override the hold so the player can still skip the response
     // window when they don't care.
     if cv.step == TurnStep::DeclareAttackers
-        && cv.active_player != your_seat
+        && !cv.has_turn(your_seat)
         && cv.battlefield.iter().any(|c| c.attacking)
         && !ff.armed()
         && stop_mode != StopMode::Skip
@@ -333,7 +336,7 @@ pub fn auto_advance_p0(
     // On an opponent's turn a play in hand isn't reason enough on its own:
     // only the windows [`opponent_window_worth_a_stop`] keeps hold (the
     // phase chart's Always still stops anywhere; it returned above).
-    let opponent_turn_pass = cv.active_player != your_seat
+    let opponent_turn_pass = !cv.has_turn(your_seat)
         && stop_mode == StopMode::Auto
         && !opponent_window_worth_a_stop(cv.step, cv.battlefield.iter().any(|c| c.attacking), cv.stack.is_empty());
     let should_advance = ff.armed()
@@ -341,7 +344,7 @@ pub fn auto_advance_p0(
         || stack_is_own_triggers_only
         || stop_mode == StopMode::Skip
         || opponent_turn_pass
-        || ((bookkeeping_step || cv.active_player != your_seat) && !has_instant_play);
+        || ((bookkeeping_step || !cv.has_turn(your_seat)) && !has_instant_play);
 
     if should_advance {
         outbox.submit_auto(GameAction::PassPriority);
@@ -377,9 +380,15 @@ pub fn press_turn_buttons(
     let (Some(cv), Some(outbox)) = (&view.0, outbox) else { return };
     let me = cv.your_seat;
     let choosing = cv.pending_decision.as_ref().is_some_and(|pd| pd.acting_player == me);
+    // Kept through somebody's mulligan, it would skip the first turn.
+    let mulligan = cv
+        .pending_decision
+        .as_ref()
+        .is_some_and(|pd| matches!(pd.decision, Some(crabomination::net::DecisionWire::Mulligan { .. })));
     if me >= cv.players.len()
         || cv.game_over.is_some()
         || choosing
+        || mulligan
         || targeting.active
         || pickers.covers_table()
     {
@@ -421,6 +430,34 @@ mod turn_button_tests {
         assert!(ff.press(true, 5, TurnStep::PreCombatMain, true));
         // Stopped on the way by an opponent's spell: pressing again goes on.
         assert!(ff.press(true, 5, TurnStep::PostCombatMain, true));
+        assert_eq!(ff.end_turn, Some(5));
+    }
+
+    /// Next Turn pressed while the bot is acting is kept, and stops at your
+    /// next main phase — also when pressed in your own, where the frame
+    /// after the press used to disarm it before the pass came back.
+    #[test]
+    fn next_turn_waits_for_your_next_main_phase() {
+        let mut ff = FastForward::default();
+        ff.press(false, 4, TurnStep::PreCombatMain, false);
+        assert!(!ff.next_turn_arrived(4, TurnStep::PreCombatMain, false), "their main phase");
+        assert!(!ff.next_turn_arrived(5, TurnStep::Upkeep, true));
+        assert!(ff.next_turn_arrived(5, TurnStep::PreCombatMain, true));
+
+        let mut ff = FastForward::default();
+        ff.press(false, 5, TurnStep::PreCombatMain, true);
+        assert!(!ff.next_turn_arrived(5, TurnStep::PreCombatMain, true), "the main phase it was pressed in");
+        assert!(ff.next_turn_arrived(7, TurnStep::PreCombatMain, true));
+    }
+
+    /// End Turn is about the turn it was pressed in: held over from the
+    /// opponent's, it would skip your next one.
+    #[test]
+    fn end_turn_is_kept_only_for_the_turn_it_was_pressed_in() {
+        let mut ff = FastForward::default();
+        ff.press(true, 4, TurnStep::PreCombatMain, false);
+        assert_eq!(ff.end_turn, Some(4), "turn 4's: `auto_advance_p0` drops it on turn 5");
+        assert!(ff.press(true, 5, TurnStep::PreCombatMain, false), "a press on turn 5 arms anew, not off");
         assert_eq!(ff.end_turn, Some(5));
     }
 

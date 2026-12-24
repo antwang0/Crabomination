@@ -452,10 +452,10 @@ pub fn wall_of_tears() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — one that died in the combat is a new object: it stays.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::BlockedAttacker),
+                        inner: std::sync::Arc::new(Selector::BlockedAttacker),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::BlockedAttacker))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::BlockedAttacker))),
                 }),
             },
         }],
@@ -800,7 +800,7 @@ pub fn heat_of_battle() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Blocks, EventScope::AnyPlayer),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -820,7 +820,7 @@ pub fn mortuary() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::TriggerSource,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     pos: crate::effect::LibraryPosition::Top,
                 },
             },
@@ -900,7 +900,7 @@ pub fn conviction() -> CardDefinition {
             mana_cost: cost(&[w()]),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -1242,7 +1242,7 @@ pub fn scapegoat() -> CardDefinition {
             filter: R::Creature.and(R::ControlledByYou),
             effect: Box::new(Effect::Move {
                 what: target_n(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(target_n(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(target_n(0)))),
             }),
         },
         ..Default::default()
@@ -1265,7 +1265,7 @@ pub fn mask_of_the_mimic() -> CardDefinition {
             filter: R::SameNameAsTarget.and(R::Creature),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             // The count names the target, so the slot is declared (CR 601.2c).
-            count: Value::CountOf(Box::new(target_filtered(R::Creature.and(R::NotToken)))),
+            count: Value::CountOf(std::sync::Arc::new(target_filtered(R::Creature.and(R::NotToken)))),
         },
         ..Default::default()
     }
@@ -1286,8 +1286,8 @@ pub fn mogg_infestation() -> CardDefinition {
                 who: PlayerRef::Target(0),
                 count: Value::Times(
                     // "each creature that died this way" — not the turn's tally.
-                    Box::new(Value::CreaturesDestroyedThisResolutionControlledBy(PlayerRef::Target(0))),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CreaturesDestroyedThisResolutionControlledBy(PlayerRef::Target(0))),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Goblin".into(),
@@ -1536,13 +1536,7 @@ pub fn walking_dream() -> CardDefinition {
                           opponent controls two or more creatures.",
             effect: StaticEffect::PreventUntapGlobal {
                 applies_to: Selector::This,
-                condition: Some(Predicate::SelectorCountAtLeast {
-                    sel: Selector::ControlledBy {
-                        who: PlayerRef::EachOpponent,
-                        filter: R::Creature,
-                    },
-                    n: Value::Const(2),
-                }),
+                condition: Some(Predicate::AnOpponentControlsAtLeast { filter: R::Creature, n: 2 }),
             },
         }],
         ..creature("Walking Dream", cost(&[generic(3), u()]), vec![CreatureType::Illusion], 3, 3)
@@ -1590,7 +1584,8 @@ pub fn silver_wyvern() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
-            effect: Effect::ChangeSpellCreatureTarget {
+            effect: Effect::ChangeSpellTargetAmong {
+                among: R::Creature,
                 what: target_filtered(
                     R::IsSpellOnStack
                         .and(R::SpellTargetsOnlySource)
@@ -1646,7 +1641,7 @@ pub fn volraths_stronghold() -> CardDefinition {
                 effect: Effect::Move {
                     what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(target_n(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(target_n(0))),
                         pos: crate::effect::LibraryPosition::Top,
                     },
                 },
@@ -2073,7 +2068,14 @@ pub fn rebound() -> CardDefinition {
         name: "Rebound",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack) },
+        effect: Effect::ChangeSpellTargetAmong {
+            what: target_filtered(
+                R::IsSpellOnStack
+                    .and(R::SpellWithSingleTarget)
+                    .and(R::SpellTargetsMatching(std::sync::Arc::new(R::Player))),
+            ),
+            among: R::Player,
+        },
         ..Default::default()
     }
 }
@@ -2090,8 +2092,8 @@ pub fn reins_of_power() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: crate::effect::shortcut::on_target_opponent(Effect::ForEach {
             selector: Selector::Both(
-                Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature }),
-                Box::new(Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature }),
+                std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature }),
+                std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature }),
             ),
             body: Box::new(Effect::Seq(vec![
                 Effect::Untap { what: Selector::TriggerSource, up_to: None },
@@ -2192,19 +2194,19 @@ pub fn contempt() -> CardDefinition {
                     // CR 400.7 — one that died in the combat is a new object: it stays.
                     Effect::Move {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::attached_to(Selector::This)),
+                            inner: std::sync::Arc::new(Selector::attached_to(Selector::This)),
                             filter: crate::card::SelectionRequirement::OnBattlefield,
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::attached_to(
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::attached_to(
                             Selector::This,
                         )))),
                     },
                     Effect::Move {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::This),
+                            inner: std::sync::Arc::new(Selector::This),
                             filter: crate::card::SelectionRequirement::OnBattlefield,
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                     },
                 ])),
             },
@@ -2257,6 +2259,7 @@ pub fn jinxed_ring() -> CardDefinition {
             effect: Effect::DealDamage { to: Selector::You, amount: Value::ONE },
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                 what: Selector::This,

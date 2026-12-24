@@ -49,7 +49,7 @@ pub fn luxurious_locomotive() -> CardDefinition {
 /// may put it onto the battlefield tapped.
 pub fn mobile_homestead() -> CardDefinition {
     let controls_mount = Predicate::ValueAtLeast(
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::HasCreatureType(CreatureType::Mount).and(R::ControlledByYou),
         ))),
         Value::ONE,

@@ -131,7 +131,7 @@ pub fn rinoa_angel_wing() -> CardDefinition {
     // CR 603.2c — "one of them": a pick among the batch still in a graveyard,
     // bound at the trigger's root (it read the batch's first card).
     let returns_one_of_them = |died: EventSpec| {
-        let them = || Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::InGraveyard };
+        let them = || Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::BoundTriggerBatch), filter: R::InGraveyard };
         let mut t = crate::effect::shortcut::may_once_each_turn(
             died,
             "Return one of them tapped with a flying counter?",
@@ -143,7 +143,7 @@ pub fn rinoa_angel_wing() -> CardDefinition {
                     Effect::Move {
                         what: crate::effect::shortcut::chosen_one(),
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(crate::effect::shortcut::chosen_one())),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(crate::effect::shortcut::chosen_one())),
                             tapped: true,
                         },
                     },

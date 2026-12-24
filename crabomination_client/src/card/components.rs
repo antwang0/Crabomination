@@ -79,6 +79,10 @@ pub struct PointerHovered;
 #[derive(Component)]
 pub struct CardBorderHighlight(pub Entity, pub Entity);
 
+/// The card back's texture, at the asset root rather than under `cards/`,
+/// which is gitignored (downloaded card art).
+pub const CARD_BACK_PATH: &str = "cardback.png";
+
 /// Stores the front texture path so the peek popup can load it.
 #[derive(Component)]
 pub struct CardFrontTexture(pub String);
@@ -353,11 +357,11 @@ pub struct ReturnToHandAnimation {
     pub target_scale: f32,
 }
 
-/// Animates a hand card back to the deck position during a mulligan.
-/// On completion the entity despawns: the deck pile's height already
-/// counts the card.
+/// Animates a card to a pile other than a graveyard — a library, exile, a
+/// command zone. On completion the entity despawns: the pile's height
+/// already counts the card.
 #[derive(Component)]
-pub struct ReturnToDeckAnimation {
+pub struct FlyAwayAnimation {
     pub progress: f32,
     pub speed: f32,
     pub start_translation: Vec3,

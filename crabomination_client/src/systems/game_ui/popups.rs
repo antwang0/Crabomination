@@ -13,10 +13,60 @@ use crate::net_plugin::{CurrentView, NetOutbox};
 use crate::systems::ui::RevealPopupState;
 use crate::theme::{self, UiFonts};
 
+/// Anchor the near corner so the panel grows into the larger half of
+/// the window, even when keyboard selection and the cursor are far apart.
+pub(super) fn menu_axis(anchor: f32, extent: f32, gap: f32) -> (Val, Val) {
+    let offset = Val::Px((anchor.min(extent - anchor) + gap).max(8.0));
+    if anchor <= extent * 0.5 { (offset, Val::Auto) } else { (Val::Auto, offset) }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct CardMenuPlacement<'w, 's> {
+    scale: Res<'w, UiScale>,
+    windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+    camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<crate::MainCamera>>,
+    cards: Query<'w, 's, (&'static crate::card::GameCardId, &'static GlobalTransform),
+        Or<(With<crate::card::HandCard>, With<crate::card::BattlefieldCard>)>>,
+}
+
+impl CardMenuPlacement<'_, '_> {
+    /// Snapshot the card at open time so hover animations cannot move a
+    /// button out from under the pointer. Fall back to the invocation point.
+    pub(super) fn node(&self, id: CardId, cursor: Vec2) -> Node {
+        let projected = self.camera.single().ok().and_then(|(cam, eye)| {
+            let (_, card) = self.cards.iter().find(|(g, _)| g.0 == id)?;
+            let project = |point| theme::project_to_ui(cam, eye, &self.scale, point);
+            let centre = project(card.translation())?;
+            let edge = project(card.transform_point(Vec3::X * crate::card::CARD_WIDTH * 0.5))?;
+            Some((centre, centre.distance(edge)))
+        });
+        let (pos, radius) = projected.unwrap_or((cursor / self.scale.0, 0.0));
+        let mut node = Node {
+            position_type: PositionType::Absolute,
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(4.0),
+            padding: UiRect::all(Val::Px(8.0)),
+            border_radius: BorderRadius::all(Val::Px(8.0)),
+            ..default()
+        };
+        if let Ok(window) = self.windows.single() {
+            let size = window.resolution.size() / self.scale.0;
+            (node.left, node.right) = menu_axis(pos.x, size.x, radius + 6.0);
+            (node.top, node.bottom) = menu_axis(pos.y, size.y, 0.0);
+            node.max_width = Val::Px((size.x * 0.5 - radius - 16.0).max(120.0));
+        } else {
+            node.left = Val::Px(pos.x);
+            node.top = Val::Px(pos.y);
+        }
+        node
+    }
+}
+
 // ── Ability menu (right-click context menu on own battlefield cards) ─────────
 
 /// Root entity of the floating ability context menu.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct AbilityMenu;
 
 /// One item in the ability menu.
@@ -90,7 +140,7 @@ pub fn spawn_ability_menu(
     ui_fonts: Res<UiFonts>,
     menu_state: Res<AbilityMenuState>,
     existing: Query<Entity, With<AbilityMenu>>,
-    ui_scale: Res<UiScale>,
+    placement: CardMenuPlacement,
 ) {
     if !menu_state.is_changed() { return; }
 
@@ -239,20 +289,9 @@ pub fn spawn_ability_menu(
     }
     let card_name = pv.name.clone();
 
-    // The cursor, in window px; a node's `Val::Px` is scaled by `UiScale`.
-    let pos = menu_state.spawn_pos / ui_scale.0;
-
     commands
         .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(pos.x),
-                top: Val::Px(pos.y),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
-                padding: UiRect::all(Val::Px(8.0)),
-                ..default()
-            },
+            placement.node(card_id, menu_state.spawn_pos),
             BackgroundColor(theme::PANEL_BG_SUNKEN),
             AbilityMenu,
             super::InGameRoot,
@@ -554,6 +593,7 @@ pub fn handle_ability_menu(
 // ── Alt-cast (pitch / evoke) modal ───────────────────────────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct AltCastModal;
 
 #[derive(Component)]
@@ -824,6 +864,7 @@ pub fn handle_alt_cast_buttons(
 // ── Squad / Replicate / Multikicker pay-times stepper ───────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct PayTimesModal;
 
 #[derive(Component)]
@@ -1122,6 +1163,7 @@ pub fn trigger_reveal_animation(
 
 /// Root entity of the split-card half-picker modal.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct SplitCastModal;
 
 /// A half-pick button: cast the right half or the fused whole.
@@ -1301,6 +1343,7 @@ pub fn handle_split_cast_buttons(
 // ── Spree / Tiered mode picker (CR 702.172) ─────────────────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct SpreeModal;
 
 #[derive(Component)]
@@ -1533,6 +1576,7 @@ pub fn handle_spree_cast_buttons(
 // ── Convoke / Improvise / waterbend helper picker ────────────────────────────
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct HelperTapModal;
 
 #[derive(Component)]
@@ -1942,12 +1986,93 @@ impl Pickers<'_> {
     }
 }
 
-/// Close a picker the game has moved on from. They used to wait for an
-/// answer or Esc: one left open while the timer passed for you, or as the
-/// game ended, stayed up over the result screen and its buttons did nothing.
-pub fn close_stale_pickers(view: Res<CurrentView>, mut pickers: Pickers) {
-    if view.0.as_ref().is_some_and(|cv| pickers.stale(cv)) {
+/// Close a picker the game has moved on from, and drop a target pick nobody
+/// but the player asked for (one behind a server prompt stays until it is
+/// answered). They used to wait for an answer or Esc: one left open while the
+/// timer passed for you, or as the game ended, stayed up over the result
+/// screen and its buttons did nothing. A new step is a new moment even with
+/// priority back in the same frame, as when the timer passes on an empty
+/// stack.
+pub fn close_stale_pickers(
+    view: Res<CurrentView>,
+    mut pickers: Pickers,
+    mut targeting: ResMut<TargetingState>,
+    mut legal: ResMut<crate::game::LegalTargets>,
+    mut last: Local<Option<(u32, crabomination::game::TurnStep)>>,
+) {
+    let Some(cv) = &view.0 else {
+        *last = None;
+        return;
+    };
+    let now = (cv.turn, cv.step);
+    let moved_on = last.replace(now).is_some_and(|then| then != now);
+    if pickers.stale(cv) || (moved_on && (pickers.covers_table() || pickers.menu_open())) {
         pickers.close();
+    }
+    if targeting.active
+        && !targeting.pending_decision_target
+        && (moved_on || cv.game_over.is_some() || cv.priority != cv.your_seat)
+    {
+        super::input::cancel_targeting(&mut targeting, &mut legal);
+    }
+}
+
+#[cfg(test)]
+mod stale_picker_tests {
+    use super::*;
+    use crabomination::game::TurnStep;
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.init_resource::<CurrentView>()
+            .init_resource::<TargetingState>()
+            .init_resource::<crate::game::LegalTargets>()
+            .init_resource::<crate::game::AltCastState>()
+            .init_resource::<crate::game::HelperTapState>()
+            .init_resource::<crate::game::SpreeCastState>()
+            .init_resource::<crate::game::SplitCastState>()
+            .init_resource::<crate::game::PayTimesState>()
+            .init_resource::<crate::game::PendingModalCast>()
+            .init_resource::<AbilityMenuState>()
+            .init_resource::<super::super::hand_menu::HandMenuState>()
+            .init_resource::<crate::systems::reactions::ReactionMenu>()
+            .add_systems(Update, close_stale_pickers);
+        app
+    }
+
+    /// The timer passes for the player with a pay-times picker open: it
+    /// closes, whether priority went on or came straight back in the next
+    /// step. A target pick of the player's own goes with it; one the server
+    /// is waiting on stays.
+    #[test]
+    fn the_rope_closes_an_open_picker() {
+        for (step, priority, prompted) in
+            [(TurnStep::PreCombatMain, 1, true), (TurnStep::PreCombatMain, 1, false), (TurnStep::BeginCombat, 0, false)]
+        {
+            let mut app = app();
+            let mut g = crabomination::game::two_player_game();
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            let bear = g.add_card_to_hand(0, crabomination::catalog::grizzly_bears());
+            let mut cv = crabomination::server::view::project(&g, 0);
+            app.insert_resource(CurrentView(Some(cv.clone())));
+            app.update();
+            let world = app.world_mut();
+            world.resource_mut::<crate::game::PayTimesState>().pending = Some((bear, crate::game::PayTimesMechanic::Squad));
+            let mut targeting = world.resource_mut::<TargetingState>();
+            targeting.active = true;
+            targeting.pending_decision_target = prompted;
+            world.resource_mut::<CurrentView>().set_changed();
+            app.update();
+            assert!(app.world().resource::<crate::game::PayTimesState>().pending.is_some(), "a refresh isn't a new moment");
+            assert!(app.world().resource::<TargetingState>().active);
+
+            (cv.step, cv.priority) = (step, priority);
+            app.world_mut().resource_mut::<CurrentView>().0 = Some(cv);
+            app.update();
+            assert!(app.world().resource::<crate::game::PayTimesState>().pending.is_none(), "{step:?}");
+            assert_eq!(app.world().resource::<TargetingState>().active, prompted, "{step:?}");
+        }
     }
 }
 

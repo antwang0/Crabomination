@@ -182,7 +182,7 @@ pub fn blackbloom_rogue() -> CardDefinition {
 /// entering adds a charge counter. {4}, sacrifice it: that many damage to a
 /// player and to up to one creature.
 pub fn dragonspark_reactor() -> CardDefinition {
-    let charges = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge };
+    let charges = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
@@ -267,7 +267,7 @@ pub fn fathom_fleet_swordjack() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::DealDamage {
             to: Selector::AttackedBySource,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Artifact)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Artifact)))),
         })],
         activated_abilities: vec![crate::effect::shortcut::encore(cost(&[generic(5), r()]))],
         ..creature("Fathom Fleet Swordjack", cost(&[generic(3), r()]), vec![CreatureType::Orc, CreatureType::Pirate], 4, 3)
@@ -424,19 +424,20 @@ pub fn rune_of_speed() -> CardDefinition {
 /// Scrap Welder — {2}{R} 3/3 Goblin Artificer. {T}, sacrifice an artifact
 /// with mana value X: target artifact card with mana value less than X returns
 /// from your graveyard with haste. The target needs an artifact of yours above
-/// its mana value, and only such an artifact pays (`sac_other_mv_above_target`).
+/// its mana value, and only such an artifact pays (`sac_other_mv`).
 pub fn scrap_welder() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
-            sac_other_mv_above_target: true,
+            sac_other_mv: crate::effect::SacOtherMv::AboveTarget,
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(
                         R::Artifact
                             .from_your_graveyard()
-                            .and(R::ManaValueLessThanOneAmong(Box::new(R::Artifact.and(R::ControlledByYou)))),
+                            .and(R::ManaValueLessThanOneAmong(std::sync::Arc::new(R::Artifact.and(R::ControlledByYou)))),
                     ),
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
@@ -468,22 +469,17 @@ pub fn scuzzback_scrounger() -> CardDefinition {
 /// Powerstone.
 pub fn slagstone_refinery() -> CardDefinition {
     let stone = || mint_token(TokenDefinition { tapped: true, ..powerstone_token() }, 1);
-    let nontoken_artifact = || Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact.and(R::NotToken) };
+    let leaves = |kind, scope, filter: R| TriggeredAbility {
+        event: EventSpec::new(kind, scope).with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter }),
+        effect: stone(),
+    };
+    let nontoken_artifact = || R::Artifact.and(R::NotToken);
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(nontoken_artifact()),
-                effect: stone(),
-            },
-            // An exiled card has no controller; its owner stands in.
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::CardExiledFrom(crate::effect::exile_from::BATTLEFIELD), EventScope::AnyPlayer)
-                    .with_filter(Predicate::All(vec![
-                        nontoken_artifact(),
-                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OwnedByYou },
-                    ])),
-                effect: stone(),
-            },
+            leaves(EventKind::PermanentDied, EventScope::YourControl, nontoken_artifact()),
+            leaves(EventKind::PermanentLeavesBattlefield, EventScope::AnotherOfYours, nontoken_artifact().and(R::InExile)),
+            // "This artifact": its own exile, seen as it leaves (CR 603.10a).
+            leaves(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource, R::InExile),
         ],
         ..artifact("Slagstone Refinery", cost(&[generic(4)]))
     }

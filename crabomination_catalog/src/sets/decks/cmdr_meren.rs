@@ -35,7 +35,7 @@ fn creature(
 }
 
 fn creature_cards_in_graveyard(who: PlayerRef) -> Value {
-    Value::CountOf(Box::new(Selector::CardsInZone { who, zone: Zone::Graveyard, filter: R::Creature }))
+    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone { who, zone: Zone::Graveyard, filter: R::Creature }))
 }
 
 fn token(name: &str, color: Color, t: CreatureType, p: i32, tough: i32, keywords: Vec<Keyword>) -> Arc<TokenDefinition> {
@@ -115,7 +115,7 @@ pub fn centaur_vinecrasher() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::CountOf(Box::new(Selector::CardsInZone {
+            Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::EachPlayer,
                 zone: Zone::Graveyard,
                 filter: R::Land,
@@ -221,6 +221,7 @@ pub fn grim_backwoods() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b(), g()]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
                 ..Default::default()
@@ -285,7 +286,7 @@ pub fn mycoloth() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 definition: token("Saproling", Color::Green, CreatureType::Saproling, 1, 1, vec![]),
             },
         }],
@@ -302,7 +303,7 @@ pub fn sever_the_bloodline() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Flashback(cost(&[generic(5), b(), b()]))],
         effect: Effect::Exile {
-            what: Selector::SharingNameWith(Box::new(Selector::TargetFiltered { slot: 0, filter: R::Creature })),
+            what: Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Creature })),
         },
         ..Default::default()
     }

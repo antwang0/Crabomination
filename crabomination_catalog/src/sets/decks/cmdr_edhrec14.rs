@@ -243,7 +243,7 @@ pub fn tainted_treats() -> CardDefinition {
         cost(&[generic(1), b(), g()]),
         CardType::Instant,
         Effect::If {
-            cond: Predicate::ValueAtMost(Value::ManaValueOf(Box::new(Selector::Target(0))), Value::Const(4)),
+            cond: Predicate::ValueAtMost(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(4)),
             then: Box::new(Effect::Seq(vec![
                 Effect::Destroy { what: target_filtered(R::Artifact.or(R::Creature)) },
                 Effect::CreateToken {
@@ -277,7 +277,7 @@ pub fn magus_of_the_moat() -> CardDefinition {
         static_abilities: vec![static_ab(
             "Creatures without flying can't attack.",
             StaticEffect::GrantKeyword {
-                applies_to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))),
+                applies_to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))),
                 keyword: Keyword::CantAttack,
             },
         )],
@@ -420,7 +420,7 @@ pub fn brightmare() -> CardDefinition {
             filter: R::Creature,
             effect: Box::new(Effect::Seq(vec![
                 Effect::Tap { what: Selector::Target(0) },
-                Effect::GainLife { who: Selector::You, amount: Value::PowerOf(Box::new(Selector::Target(0))) },
+                Effect::GainLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))) },
             ])),
         })],
         ..creature("Brightmare", cost(&[generic(2), w()]), vec![CreatureType::Unicorn], 2, 3)
@@ -597,7 +597,7 @@ pub fn desolation_of_smaug() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Dragon))))),
+                to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Dragon))))),
                 amount: Value::Const(3),
             },
             Effect::AddMana {
@@ -677,7 +677,7 @@ pub fn commandeer() -> CardDefinition {
             // "… You may choose new targets for it" (CR 115.7d).
             Effect::Seq(vec![
                 Effect::GainControlOfSpell {
-                    what: target_filtered(R::IsSpellOnStack.and(R::Not(Box::new(R::HasCardType(CardType::Creature))))),
+                    what: target_filtered(R::IsSpellOnStack.and(R::Not(std::sync::Arc::new(R::HasCardType(CardType::Creature))))),
                 },
                 Effect::ChooseNewTargetsForSpell { what: Selector::Target(0) },
             ]),
@@ -762,7 +762,7 @@ pub fn qala_ajanis_pridemate() -> CardDefinition {
         triggered_abilities: vec![
             on_attack(Effect::PumpPT {
                 what: Selector::EachPermanent(yours(R::IsAttacking).and(R::OtherThanSource)),
-                power: Value::TotalCountersOn { what: Box::new(Selector::This) },
+                power: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             }),
@@ -948,7 +948,7 @@ pub fn phantom_blade() -> CardDefinition {
 /// Sigil of Valor — {2} Equipment. Whenever equipped creature attacks alone,
 /// it gets +1/+1 for each other creature you control. Equip {1}.
 pub fn sigil_of_valor() -> CardDefinition {
-    let others = || Value::count(Selector::EachPermanent(yours(R::Creature).and(R::Not(Box::new(R::IsAttacking)))));
+    let others = || Value::count(Selector::EachPermanent(yours(R::Creature).and(R::Not(std::sync::Arc::new(R::IsAttacking)))));
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
@@ -957,7 +957,7 @@ pub fn sigil_of_valor() -> CardDefinition {
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::AttackingAlone),
-                effect: Effect::PumpPT { what: Selector::AttachedTo(Box::new(Selector::This)), power: others(), toughness: others(), duration: Duration::EndOfTurn },
+                effect: Effect::PumpPT { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), power: others(), toughness: others(), duration: Duration::EndOfTurn },
             }],
             ..Default::default()
         }),
@@ -971,7 +971,7 @@ pub fn sigil_of_valor() -> CardDefinition {
 pub fn firbolg_flutist() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(threaten(
-            R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+            R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
             vec![Effect::GrantTriggeredAbility {
                 what: Selector::Target(0),
                 trigger: Box::new(crate::effect::shortcut::myriad()),
@@ -991,7 +991,7 @@ pub fn frenzied_gorespawn() -> CardDefinition {
             etb(Effect::ForEachOpponentTarget {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 15,
-                    min_targets: 0,
+                    min_targets: 1,
                     filter: R::Creature.and(R::ControlledByOpponent),
                     effect: Box::new(Effect::Goad { what: Selector::Target(0) }),
                 }),
@@ -1184,7 +1184,7 @@ pub fn angrath_the_flame_chained() -> CardDefinition {
                 threaten(
                     R::Creature,
                     vec![Effect::If {
-                        cond: Predicate::ValueAtMost(Value::ManaValueOf(Box::new(Selector::Target(0))), Value::Const(3)),
+                        cond: Predicate::ValueAtMost(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(3)),
                         then: Box::new(Effect::SacrificeAtNextEndStep { what: Selector::Target(0) }),
                         else_: Box::new(Effect::Noop),
                     }],
@@ -1256,7 +1256,7 @@ pub fn drafna_founder_of_lat_nam() -> CardDefinition {
                 mana_cost: cost(&[generic(1), u()]),
                 effect: Effect::Move {
                     what: target_filtered(yours(R::Artifact)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 ..Default::default()
             },
@@ -1325,18 +1325,18 @@ pub fn zoyowas_justice() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::AsPlayer {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Move {
                         what: target_filtered(R::Artifact.or(R::Creature).and(R::ManaValueAtLeast(1))),
                         to: ZoneDest::Library {
-                            who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             pos: crate::effect::LibraryPosition::Shuffled,
                         },
                     },
                     // The card's mana value read from the library it was
                     // shuffled into.
-                    Effect::Discover { n: Value::ManaValueOf(Box::new(Selector::Target(0))), filter: None },
+                    Effect::Discover { n: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), filter: None },
                 ])),
             },
         ]),
@@ -1551,7 +1551,7 @@ pub fn key_to_the_side_door() -> CardDefinition {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
                 discard_cost: Some((
-                    R::HasSupertype(Supertype::Legendary).and(R::Not(Box::new(R::NameNotSharedWithYourPermanents))),
+                    R::HasSupertype(Supertype::Legendary).and(R::Not(std::sync::Arc::new(R::NameNotSharedWithYourPermanents))),
                     1,
                 )),
                 effect: draw(2),
@@ -1581,7 +1581,7 @@ pub fn demonic_gifts() -> CardDefinition {
                 what: Selector::Target(0),
                 trigger: Box::new(crate::effect::shortcut::on_dies(Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(Box::new(Selector::This)), tapped: false },
+                    to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), tapped: false },
                 })),
                 duration: Duration::EndOfTurn,
             },
@@ -1750,7 +1750,7 @@ pub fn zurgo_and_ojutai() -> CardDefinition {
                         "return one of those Dragons to its owner's hand",
                         crate::effect::shortcut::choose_one_then(
                             Selector::MatchingAmong {
-                                inner: Box::new(Selector::BoundTriggerBatch),
+                                inner: std::sync::Arc::new(Selector::BoundTriggerBatch),
                                 filter: R::OnBattlefield,
                             },
                             PlayerRef::You,
@@ -1801,7 +1801,7 @@ pub fn phyrexian_censor() -> CardDefinition {
                 "Non-Phyrexian creatures enter tapped.",
                 StaticEffect::EntersTapped {
                     applies_to: Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Phyrexian)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Phyrexian)))),
                     ),
                 },
             ),
@@ -2181,7 +2181,7 @@ pub fn sin_prodder() -> CardDefinition {
                 accepted: Box::new(Effect::Seq(vec![
                     Effect::DealDamage {
                         to: Selector::Player(PlayerRef::AcceptingPlayer),
-                        amount: Value::ManaValueOf(Box::new(top())),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(top())),
                     },
                     Effect::Move { what: top(), to: ZoneDest::Graveyard },
                 ])),

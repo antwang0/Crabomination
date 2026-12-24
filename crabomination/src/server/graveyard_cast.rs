@@ -18,7 +18,7 @@ const SPARE_HAND_AT: usize = 3;
 
 pub(super) fn pick_graveyard_cast_permission(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     if state.players.len() <= 2
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain)
         || !state.stack.is_empty()
         || state.graveyard_creature_cast_live(seat)

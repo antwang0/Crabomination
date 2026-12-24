@@ -22,19 +22,23 @@ impl GameState {
             Target::Player(p) => self.same_team(*p, me),
             Target::Permanent(id) => self.battlefield_find(*id).is_some_and(|c| self.same_team(c.controller, me)),
         };
+        // A person is asked for each of them, theirs included.
+        let person = self.poses_to_person(me);
         let ids: Vec<CardId> = self
             .stack
             .iter()
             .filter_map(|si| match si {
                 StackItem::Spell { card, caster, target, additional_targets, .. }
-                    if !self.same_team(*caster, me) && target.iter().chain(additional_targets).any(ours) =>
+                    if (person && target.is_some())
+                        || (!self.same_team(*caster, me) && target.iter().chain(additional_targets).any(ours)) =>
                 {
                     Some(card.id)
                 }
                 StackItem::Trigger { ability_id, controller, target, additional_targets, .. }
                     if *ability_id != 0
-                        && !self.same_team(*controller, me)
-                        && target.iter().chain(additional_targets).any(ours) =>
+                        && ((person && target.is_some())
+                            || (!self.same_team(*controller, me)
+                                && target.iter().chain(additional_targets).any(ours))) =>
                 {
                     Some(CardId(*ability_id))
                 }

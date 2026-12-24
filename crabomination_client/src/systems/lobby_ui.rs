@@ -898,8 +898,9 @@ mod tests {
     /// Run the client until `done`, and list the views it went through.
     #[track_caller]
     fn until(app: &mut App, done: impl Fn(&World) -> bool) -> Vec<View> {
-        // Opening packs, a bot builds decks too.
-        let deadline = Instant::now() + Duration::from_secs(60);
+        // Opening packs, a bot builds decks too: 12 s alone, and over 60 in a
+        // full suite run beside other builds.
+        let deadline = Instant::now() + Duration::from_secs(240);
         let mut seen = vec![view(app)];
         while !done(app.world()) {
             assert!(Instant::now() < deadline, "in time; saw {seen:?}");

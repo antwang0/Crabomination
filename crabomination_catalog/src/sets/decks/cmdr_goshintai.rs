@@ -102,7 +102,7 @@ pub fn baldurs_gate() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
-                    pool: ManaPayload::AnyOneColor(Value::CountOf(Box::new(Selector::EachPermanent(
+                    pool: ManaPayload::AnyOneColor(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         gate().and(R::ControlledByYou).and(R::OtherThanSource),
                     )))),
                 },
@@ -236,7 +236,7 @@ pub fn happily_ever_after() -> CardDefinition {
             ])),
             crate::effect::shortcut::intervening_if(upkeep_win(Predicate::All(vec![
                 Predicate::ValueAtLeast(
-                    Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(
+                    Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(
                         R::ControlledByYou,
                     ))),
                     Value::Const(5),
@@ -317,7 +317,7 @@ pub fn mechanized_production() -> CardDefinition {
                 Effect::CreateTokenCopyOf {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     extra_creature_types: vec![],
                     extra_card_types: vec![],
                     override_pt: None,
@@ -355,7 +355,7 @@ pub fn revel_in_riches() -> CardDefinition {
                 effect: mint_treasures(1),
             },
             crate::effect::shortcut::intervening_if(upkeep_win(Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::HasArtifactSubtype(ArtifactSubtype::Treasure).and(R::ControlledByYou),
                 ))),
                 Value::Const(10),
@@ -387,7 +387,7 @@ pub fn the_world_tree() -> CardDefinition {
                         ..Default::default()
                     },
                     condition: Some(Predicate::ValueAtLeast(
-                        Value::CountOf(Box::new(Selector::EachPermanent(your_lands()))),
+                        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_lands()))),
                         Value::Const(6),
                     )),
                 },
@@ -424,7 +424,7 @@ pub fn trace_of_abundance() -> CardDefinition {
             StaticAbility {
                 description: "Enchanted land has shroud.",
                 effect: StaticEffect::GrantKeyword {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: Keyword::Shroud,
                 },
             },

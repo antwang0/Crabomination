@@ -145,10 +145,10 @@ pub fn custodi_soulbinders() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Diff(
-                Box::new(Value::CountOf(Box::new(Selector::EachPermanent(
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature,
                 )))),
-                Box::new(Value::Const(1)),
+                std::sync::Arc::new(Value::Const(1)),
             ),
         )),
         activated_abilities: vec![ActivatedAbility {

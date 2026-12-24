@@ -115,7 +115,7 @@ fn mint(n: i32, def: Arc<TokenDefinition>) -> Effect {
 }
 
 fn bounce(what: Selector) -> Effect {
-    Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))) }
+    Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) }
 }
 
 // ── Lands ──────────────────────────────────────────────────────────────────
@@ -249,7 +249,7 @@ pub fn living_library() -> CardDefinition {
             sac_cost: true,
             effect: Effect::Move {
                 what: target_filtered(R::Creature.or(R::Planeswalker).and(R::ControlledByOpponent)),
-                to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Shuffled },
+                to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos: LibraryPosition::Shuffled },
             },
             ..Default::default()
         }],
@@ -358,7 +358,7 @@ pub fn keldon_warlord() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::Creature.and(R::HasCreatureType(CreatureType::Wall).negate())),
+            filter: std::sync::Arc::new(R::Creature.and(R::HasCreatureType(CreatureType::Wall).negate())),
         }),
         ..creature("Keldon Warlord", cost(&[generic(2), r(), r()]), vec![CreatureType::Human, CreatureType::Barbarian], 0, 0)
     }
@@ -369,8 +369,8 @@ pub fn keldon_warlord() -> CardDefinition {
 pub fn serpent_of_the_endless_sea() -> CardDefinition {
     let island = || R::HasLandType(LandType::Island);
     CardDefinition {
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(island()))],
-        dynamic_pt: Some(DynamicPt::PermanentsControlledMatching { base_p: 0, base_t: 0, filter: Box::new(island()) }),
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(island()))],
+        dynamic_pt: Some(DynamicPt::PermanentsControlledMatching { base_p: 0, base_t: 0, filter: std::sync::Arc::new(island()) }),
         ..creature("Serpent of the Endless Sea", cost(&[generic(4), u()]), vec![CreatureType::Serpent], 0, 0)
     }
 }
@@ -455,7 +455,7 @@ pub fn amorphous_axe() -> CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "Equipped creature is every creature type.",
             effect: crate::effect::StaticEffect::EveryCreatureType {
-                applies_to: crate::effect::Selector::AttachedTo(Box::new(crate::effect::Selector::This)),
+                applies_to: crate::effect::Selector::AttachedTo(std::sync::Arc::new(crate::effect::Selector::This)),
             },
         }],
         ..equipment("Amorphous Axe", cost(&[generic(2)]), cost(&[generic(3)]), EquipBonus { power: 3, ..Default::default() })
@@ -529,7 +529,7 @@ pub fn anchor_to_the_aether() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Top },
+                to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos: LibraryPosition::Top },
             },
             Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
         ]),
@@ -547,7 +547,7 @@ pub fn vanishment() -> CardDefinition {
             CardType::Instant,
             Effect::Move {
                 what: target_filtered(R::Permanent.and(R::Nonland)),
-                to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Top },
+                to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos: LibraryPosition::Top },
             },
         )
     }
@@ -685,7 +685,7 @@ pub fn break_under_pressure() -> CardDefinition {
             Effect::Sacrifice {
                 who: target_filtered(R::OpponentPlayer),
                 count: Value::ONE,
-                filter: big().and(R::HasGreatestManaValueAmongControlled(Box::new(big()))),
+                filter: big().and(R::HasGreatestManaValueAmongControlled(std::sync::Arc::new(big()))),
             },
             gain(2),
         ]),

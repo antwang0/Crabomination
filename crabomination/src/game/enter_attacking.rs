@@ -54,8 +54,7 @@ impl GameState {
             .collect();
         let source_target = ctx
             .source
-            .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
-            .map(|a| a.target)
+            .and_then(|src| self.attack_or_last_known(src))
             .filter(|t| self.defender_for(*t).is_some());
         let source = ctx.source.unwrap_or(CardId(0));
         let mut cursor = 0;
@@ -154,7 +153,8 @@ impl GameState {
     }
 
     /// Mark `id` (already on the battlefield) as attacking `target`, without
-    /// declaring it (CR 508.4). Returns false if it isn't on the battlefield,
+    /// declaring it (CR 508.4): it never "attacked", so `attacked_this_turn`
+    /// stays off. Returns false if it isn't on the battlefield,
     /// or it entered but is never an attacking creature (CR 506.3a-c): it isn't
     /// a creature, an attacking player doesn't control it (an Akroan Horse
     /// copy entering under an opponent's control), or its defender left.
@@ -169,8 +169,6 @@ impl GameState {
         {
             return false;
         }
-        let Some(c) = self.battlefield.find_by_id_mut(id) else { return false };
-        c.attacked_this_turn = true;
         self.note_attack_defender(target);
         self.attacking.push(Attack { attacker: id, target });
         true
@@ -179,8 +177,7 @@ impl GameState {
     /// Kira Nerys, Firebrand (`StaticEffect::YourCreaturesEnterAttacking`) —
     /// an entering creature of a seat that controls an attacking creature
     /// enters tapped and attacking (CR 508.4: never declared). Its controller
-    /// chooses the defender as it enters (no suspend: a scripted or bot seat is
-    /// asked); headless, the first attack of that seat's still in combat.
+    /// chooses the defender as it enters; headless, the first attack of that seat's still in combat.
     pub(crate) fn apply_enters_attacking_replacement(&mut self, id: CardId) {
         if self.attacking.is_empty() || self.attacking.iter().any(|a| a.attacker == id) {
             return;
@@ -208,8 +205,9 @@ impl GameState {
             return;
         }
         let Some(legal) = self.enters_attacking_options(seat, Some(first)) else { return };
-        let pick = if legal.len() > 1 && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
-            let answer = self.decider.decide(&crate::decision::Decision::ChooseTarget {
+        let asks = self.poses_to_person(seat) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
+        let pick = if legal.len() > 1 && asks {
+            let answer = self.decide_for(seat, &crate::decision::Decision::ChooseTarget {
                 optional: false,
                 extra_cast_slot: false,
                 source: id,
@@ -234,8 +232,8 @@ impl GameState {
     /// What the permanent `ctx.source` is attached to is attacking — an
     /// attachment's own combat trigger reads its host (CR 603.3a).
     pub(crate) fn attack_of_source_host(&self, ctx: &crate::game::effects::EffectContext) -> Option<AttackTarget> {
-        let host = self.battlefield.find_by_id(ctx.source?)?.attached_to?;
-        self.attacking.iter().find(|a| a.attacker == host).map(|a| a.target)
+        let host = self.source_or_last_known(ctx.source?)?.attached_to?;
+        self.attack_or_last_known(host)
     }
 
     /// Whether `id` is attacking the player `seat` itself (CR 506.3) — not
@@ -286,7 +284,7 @@ impl GameState {
         self.attacking.iter().any(|a| {
             a.attacker == id
                 && match a.target {
-                    AttackTarget::Player(p) => !self.same_team(p, seat),
+                    AttackTarget::Player(p) => self.players[p].is_alive() && !self.same_team(p, seat),
                     AttackTarget::Planeswalker(pw) => self
                         .battlefield_find(pw)
                         .is_some_and(|c| !self.same_team(c.controller, seat)),
@@ -305,6 +303,6 @@ impl GameState {
     pub(crate) fn creature_is_attacking_opponent_player(&self, id: CardId, seat: usize) -> bool {
         self.attacking
             .iter()
-            .any(|a| a.attacker == id && matches!(a.target, AttackTarget::Player(p) if !self.same_team(p, seat)))
+            .any(|a| a.attacker == id && matches!(a.target, AttackTarget::Player(p) if self.players[p].is_alive() && !self.same_team(p, seat)))
     }
 }

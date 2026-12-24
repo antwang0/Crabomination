@@ -87,7 +87,7 @@ fn karoo(name: &'static str, land: LandType, color: Color) -> CardDefinition {
         }],
         triggered_abilities: vec![etb(Effect::SacrificeSourceUnlessCost {
             cost: WardCost::ReturnMatchingToHand(
-                Box::new(R::HasLandType(land).and(R::Untapped).and(R::OtherThanSource)),
+                std::sync::Arc::new(R::HasLandType(land).and(R::Untapped).and(R::OtherThanSource)),
                 1,
             ),
         })],
@@ -251,6 +251,7 @@ pub fn army_ants() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Destroy { what: target_filtered(R::Land) },
             ..Default::default()
@@ -400,7 +401,7 @@ pub fn aku_djinn() -> CardDefinition {
 pub fn bull_elephant() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::SacrificeSourceUnlessCost {
-            cost: WardCost::ReturnMatchingToHand(Box::new(R::HasLandType(LandType::Forest)), 2),
+            cost: WardCost::ReturnMatchingToHand(std::sync::Arc::new(R::HasLandType(LandType::Forest)), 2),
         })],
         ..creature("Bull Elephant", cost(&[generic(3), g()]), vec![CreatureType::Elephant], 4, 4)
     }
@@ -473,20 +474,19 @@ pub fn lichenthrope() -> CardDefinition {
 
 /// Dark Privilege — {1}{B} Aura. +1/+1 and a creature-fuelled regenerator.
 pub fn dark_privilege() -> CardDefinition {
-    aura(
-        "Dark Privilege",
-        cost(&[generic(1), b()]),
-        EquipBonus {
-            power: 1,
-            toughness: 1,
-            activated_abilities: vec![ActivatedAbility {
-                sac_other_filter: Some((R::Creature, 1)),
-                effect: Effect::Regenerate { what: Selector::This },
-                ..Default::default()
-            }],
+    CardDefinition {
+        activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
+            sac_other_filter: Some((R::Creature, 1)),
+            effect: Effect::Regenerate { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ..Default::default()
-        },
-    )
+        }],
+        ..aura(
+            "Dark Privilege",
+            cost(&[generic(1), b()]),
+            EquipBonus { power: 1, toughness: 1, ..Default::default() },
+        )
+    }
 }
 
 /// Sun Clasp — {1}{W} Aura. +1/+3 with an escape hatch.
@@ -495,8 +495,8 @@ pub fn sun_clasp() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::LastMoved))),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::LastMoved))),
             },
             ..Default::default()
         }],
@@ -674,7 +674,7 @@ pub fn undo() -> CardDefinition {
             filter: R::Creature,
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::LastMoved))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::LastMoved))),
             }),
         },
     )
@@ -739,7 +739,7 @@ pub fn kaerveks_spite() -> CardDefinition {
     CardDefinition {
         additional_cast_cost: vec![
             AdditionalCastCost::SacrificeAll { filter: R::Permanent },
-            AdditionalCastCost::Discard { count: 7, filter: None },
+            AdditionalCastCost::DiscardHand,
         ],
         ..instant(
             "Kaervek's Spite",
@@ -975,7 +975,7 @@ pub fn gossamer_chains() -> CardDefinition {
 /// strips first strike from whatever it meets.
 pub fn talruum_champion() -> CardDefinition {
     let strip = || Effect::LoseKeyword {
-        what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+        what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
         keyword: Keyword::FirstStrike,
         duration: Duration::EndOfTurn,
     };
@@ -1145,6 +1145,10 @@ pub fn suqata_assassin() -> CardDefinition {
 pub fn talruum_piper() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::AllMustBlock],
+        static_abilities: vec![StaticAbility {
+            description: "All creatures with flying able to block this creature do so.",
+            effect: StaticEffect::LuresOnly { filter: R::HasKeyword(Keyword::Flying) },
+        }],
         ..creature("Talruum Piper", cost(&[generic(4), r()]), vec![CreatureType::Minotaur], 3, 3)
     }
 }
@@ -1158,7 +1162,7 @@ pub fn waterspout_djinn() -> CardDefinition {
             event: your_upkeep(),
             effect: Effect::SacrificeSourceUnlessCost {
                 cost: WardCost::ReturnMatchingToHand(
-                    Box::new(R::HasLandType(LandType::Island).and(R::Untapped)),
+                    std::sync::Arc::new(R::HasLandType(LandType::Island).and(R::Untapped)),
                     1,
                 ),
             },
@@ -1287,7 +1291,7 @@ pub fn mortal_wound() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
-            effect: Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         ..aura("Mortal Wound", cost(&[g()]), EquipBonus::default())
     }
@@ -1463,7 +1467,7 @@ pub fn magma_mine() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: target_any(),
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Pressure,
                     },
                 },
@@ -1552,7 +1556,7 @@ pub fn vanishing() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), u()]),
             effect: Effect::PhaseOut {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 until_source_leaves: false,
             },
             ..Default::default()
@@ -1569,14 +1573,14 @@ pub fn death_watch() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::Seq(vec![
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             ]),
         }],
@@ -1593,7 +1597,7 @@ pub fn flooded_shoreline() -> CardDefinition {
             bounce_other_filter: Some((R::HasLandType(LandType::Island), 2)),
             effect: Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             ..Default::default()
         }],
@@ -1676,7 +1680,7 @@ pub fn knight_of_valor() -> CardDefinition {
                 what: Selector::EachPermanent(
                     R::IsBlocking
                         .and(R::BlockingOrBlockedBySource)
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flanking)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flanking)))),
                 ),
                 power: Value::Const(-1),
                 toughness: Value::Const(-1),
@@ -1749,7 +1753,7 @@ pub fn brood_of_cockroaches() -> CardDefinition {
                     Effect::Move {
                         // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::This),
+                            inner: std::sync::Arc::new(Selector::This),
                             filter: crate::card::SelectionRequirement::InGraveyard,
                         },
                         to: ZoneDest::Hand(PlayerRef::You),
@@ -1767,8 +1771,8 @@ pub fn brood_of_cockroaches() -> CardDefinition {
     }
 }
 
-/// Vampirism — {1}{B} Aura. The host grows per other creature you control while
-/// the rest of your team shrinks. (The delayed ETB draw is dropped.)
+/// Vampirism — {1}{B} Aura. The host grows per other creature you control while the rest of
+/// your team shrinks.
 pub fn vampirism() -> CardDefinition {
     CardDefinition {
         // "When this Aura enters, draw a card at the beginning of the next

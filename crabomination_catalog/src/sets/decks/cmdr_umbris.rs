@@ -18,24 +18,6 @@
 //!
 //! - `StaticEffect::ControlOpponentsSearches` — Opposition Agent's search
 //!   hijack (`GameState::search_hijacker` + `exile_found_for_hijacker`).
-//!
-//! Residuals (approximations, each also on the card's doc comment):
-//! - "Put there from their library this turn" (The Weaver King, Captain
-//!   N'ghathrod) counts mills; a surveil isn't recorded.
-//! - Arvinox exiles face up (the look/face-down part is informational only).
-//! - Toxrill's -1/-1 per slime counter is stacked per counter up to 15.
-//! - Opponent-chosen picks the engine auto-resolves (Yarok's Fenlurker exiles
-//!   by hand order, Blot Out / Szat's Will break ties by board order, Braids'
-//!   "shares a card type" is the type you picked).
-//! - Stone of Erech exiles opponents' dying *nontoken* creatures (the engine's
-//!   Valentin replacement); a dying token still dies.
-//! - Opposition Agent hijacks every search of the searcher's own library
-//!   (`scripts/audit_search_hijack.py` gates it); only cards found in the
-//!   *library* are exiled — a multi-zone search's graveyard/hand find goes
-//!   where it was headed.
-//! - Mind Flayer's control lasts while it remains on the battlefield (not
-//!   "while you control it"); Elder Brain's trigger also fires attacking a
-//!   planeswalker (reading its controller).
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
@@ -431,7 +413,7 @@ pub fn grazilaxx_illithid_scholar() -> CardDefinition {
                     description: "Return the blocked creature to its owner's hand?".into(),
                     body: Box::new(Effect::Move {
                         what: Selector::TriggerSource,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     }),
                 },
             },
@@ -461,7 +443,7 @@ pub fn zellix_sanity_flayer() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Milled, EventScope::AnyPlayer)
                 .with_filter(trigger_matches(R::Creature))
-                .once_per_batch(),
+                .once_per_batch_per_player(),
             effect: mint(black_horror(), 1),
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -523,6 +505,7 @@ pub fn toxrill_the_corrosive() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::HasCreatureType(CreatureType::Slug).and(R::ControlledByYou),
                 1,
@@ -597,7 +580,7 @@ pub fn braids_arisen_nightmare() -> CardDefinition {
                     else_: Some(Box::new(Effect::Seq(vec![
                         Effect::LoseLife { who: Selector::You, amount: Value::Const(2) },
                         Effect::Draw {
-                            who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+                            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                             amount: Value::ONE,
                         },
                     ]))),
@@ -663,8 +646,9 @@ pub fn arvinox_the_mind_flail() -> CardDefinition {
                         }),
                     }),
                 },
+                Effect::LookAtFaceDown { what: Selector::CardExiledWithSource },
                 may_play_any_color(Selector::MatchingAmong {
-                    inner: Box::new(Selector::CardExiledWithSource),
+                    inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                     filter: R::PermanentCard.and(R::Nonland),
                 }),
             ]),
@@ -695,15 +679,15 @@ pub fn ancient_cellarspawn() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::ValueAtLeast(
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     Value::Sum(vec![Value::CastSpellManaSpent, Value::ONE]),
                 ),
             ),
             effect: Effect::LoseLife {
                 who: target_filtered(R::OpponentPlayer),
                 amount: Value::Diff(
-                    Box::new(Value::ManaValueOf(Box::new(Selector::TriggerSource))),
-                    Box::new(Value::CastSpellManaSpent),
+                    std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    std::sync::Arc::new(Value::CastSpellManaSpent),
                 ),
             },
         }],
@@ -903,7 +887,7 @@ pub fn elder_brain() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::Player(PlayerRef::DefendingPlayer),
-                amount: Value::CountOf(Box::new(Selector::LastMoved)),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::LastMoved)),
             },
             may_play_any_color(Selector::LastMoved),
         ]))],
@@ -979,8 +963,8 @@ pub fn brainstealer_dragon() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                     .with_filter(trigger_matches(R::Nonland.and(R::OwnedByYou.negate()))),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
         ],
@@ -1273,7 +1257,7 @@ pub fn endless_evil() -> CardDefinition {
                 effect: Effect::CreateTokenCopyOf {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     extra_creature_types: vec![],
                     extra_card_types: vec![],
                     override_pt: Some((1, 1)),
@@ -1292,7 +1276,7 @@ pub fn endless_evil() -> CardDefinition {
                     .with_filter(trigger_matches(R::HasCreatureType(CreatureType::Horror))),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
             },
         ],
@@ -1300,10 +1284,9 @@ pub fn endless_evil() -> CardDefinition {
     }
 }
 
-/// Stone of Erech — {1} Legendary Artifact. "If a creature an opponent
-/// controls would die, exile it instead. {2}, {T}, Sacrifice Stone of Erech:
-/// Exile target player's graveyard. Draw a card." (The replacement is the
-/// engine's Valentin one, which covers nontoken creatures.)
+/// Stone of Erech — {1} Legendary Artifact. "If a creature an opponent controls would die,
+/// exile it instead. {2}, {T}, Sacrifice Stone of Erech: Exile target player's graveyard.
+/// Draw a card."
 pub fn stone_of_erech() -> CardDefinition {
     CardDefinition {
         name: "Stone of Erech",
@@ -1381,7 +1364,7 @@ pub fn drown_in_dreams() -> CardDefinition {
                 Effect::Draw { who: target_filtered(R::Player), amount: Value::XFromCost },
                 Effect::Mill {
                     who: target_filtered(R::Player),
-                    amount: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+                    amount: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
                 },
             ]
         }),
@@ -1463,7 +1446,7 @@ pub fn blot_out() -> CardDefinition {
                 who: PlayerRef::Target(0),
                 count: Value::ONE,
                 filter: (R::Creature.or(R::Planeswalker))
-                    .and(R::HasGreatestManaValueAmongControlled(Box::new(R::Creature.or(R::Planeswalker)))),
+                    .and(R::HasGreatestManaValueAmongControlled(std::sync::Arc::new(R::Creature.or(R::Planeswalker)))),
             }),
         },
     )
@@ -1576,7 +1559,7 @@ pub fn szats_will() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::CreateToken {
                         who: PlayerRef::You,
-                        count: Value::GreatestPowerAmongCards(Box::new(Selector::CardsInZone {
+                        count: Value::GreatestPowerAmongCards(std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::EachOpponent,
                             zone: crate::card::Zone::Graveyard,
                             filter: R::Creature,
@@ -1644,7 +1627,7 @@ pub fn essence_harvest() -> CardDefinition {
 /// creature with power less than the number of cards in your hand."
 pub fn nightmare_unmaking() -> CardDefinition {
     let hand = || Value::HandSizeOf(PlayerRef::You);
-    let power = || Value::PowerOf(Box::new(Selector::TriggerSource));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource));
     let exile_each = |cond: Predicate| Effect::ForEach {
         selector: Selector::EachPermanent(R::Creature),
         body: Box::new(Effect::If {
@@ -1690,7 +1673,7 @@ pub fn dream_harvest() -> CardDefinition {
             },
             Effect::GrantMayPlay {
                 what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::LastMoved),
+                    inner: std::sync::Arc::new(Selector::LastMoved),
                     filter: R::Nonland,
                 },
                 duration: MayPlayDuration::EndOfThisTurn,
@@ -1737,14 +1720,14 @@ pub fn mandate_of_abaddon() -> CardDefinition {
         // itself) so the cast declares it.
         Effect::ForEach {
             selector: Selector::Both(
-                Box::new(target_filtered(your_creature())),
-                Box::new(Selector::EachPermanent(R::Creature)),
+                std::sync::Arc::new(target_filtered(your_creature())),
+                std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
             ),
             body: Box::new(Effect::If {
                 cond: Predicate::ValueAtLeast(
-                    Value::PowerOf(Box::new(Selector::Target(0))),
+                    Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     Value::Sum(vec![
-                        Value::PowerOf(Box::new(Selector::TriggerSource)),
+                        Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         Value::ONE,
                     ]),
                 ),
@@ -1791,7 +1774,7 @@ pub fn distant_melody() -> CardDefinition {
             who: PlayerRef::You,
             then: Box::new(Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::ControlledByYou.and(R::IsSourceChosenCreatureType),
                 ))),
             }),
@@ -1804,7 +1787,7 @@ pub fn distant_melody() -> CardDefinition {
 /// You may cast the copy without paying its mana cost. Exile Psionic Ritual."
 pub fn psionic_ritual() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::ReplicateTap(Box::new(R::HasCreatureType(CreatureType::Horror)))],
+        keywords: vec![Keyword::ReplicateTap(std::sync::Arc::new(R::HasCreatureType(CreatureType::Horror)))],
         exile_on_resolve: true,
         ..spell(
             "Psionic Ritual",
@@ -1852,7 +1835,7 @@ pub fn startled_awake() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..Default::default()

@@ -52,7 +52,7 @@ pub fn quandrix_surge() -> CardDefinition {
                 what: Selector::TriggerSource,
                 kind: CT::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::TriggerSource),
+                    what: std::sync::Arc::new(Selector::TriggerSource),
                     kind: CT::PlusOnePlusOne,
                 },
             }),
@@ -610,7 +610,7 @@ pub fn stern_dismissal() -> CardDefinition {
                     .or(SelectionRequirement::Enchantment)
                     .and(SelectionRequirement::ControlledByOpponent),
             ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()
     }
@@ -669,7 +669,7 @@ pub fn sublime_epiphany() -> CardDefinition {
                     what: target_filtered(
                         SelectionRequirement::Nonland.and(SelectionRequirement::Permanent),
                     ),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 // Mode 3: Create a token that's a copy of target creature you control.
                 Effect::CreateTokenCopyOf {
@@ -1625,14 +1625,14 @@ pub fn step_through() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature,
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
             },
         ]),
         ..Default::default()
@@ -1853,7 +1853,7 @@ pub fn heirloom_mirror() -> CardDefinition {
         }],
         ..Default::default()
     };
-    let rituals = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Ritual };
+    let rituals = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Ritual };
     CardDefinition {
         name: "Heirloom Mirror",
         cost: cost(&[generic(1), b()]),
@@ -1914,7 +1914,7 @@ pub fn quandrix_mascot() -> CardDefinition {
                 ),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::Target(0)),
+                    what: std::sync::Arc::new(Selector::Target(0)),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -2026,8 +2026,8 @@ pub fn master_symmetrist() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
                 Predicate::ValueEquals(
-                    Value::PowerOf(Box::new(Selector::TriggerSource)),
-                    Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 ),
             ),
             effect: Effect::GrantKeyword {
@@ -2091,11 +2091,8 @@ pub fn stinging_cave_crawler() -> CardDefinition {
 /// ✅ Real Oracle: "Reach / {2}, {T}: Put target card from a graveyard
 /// on the bottom of its owner's library."
 ///
-/// The activation moves one card from any graveyard to the bottom of
-/// its owner's library. "Target card from a graveyard" rides the
-/// engine's resolution-time pick (`Selector::one_of(CardsInZone)`) —
-/// cast-time `Target` only addresses players and permanents (same
-/// approximation as Rise of Extus / Pillardrop Warden).
+/// The activation moves one targeted card from any graveyard to the
+/// bottom of its owner's library.
 pub fn cogwork_archivist() -> CardDefinition {
     CardDefinition {
         name: "Cogwork Archivist",
@@ -2260,7 +2257,7 @@ pub fn strixhaven_stadium() -> CardDefinition {
                     Effect::If {
                         cond: Predicate::ValueAtLeast(
                             Value::CountersOn {
-                                what: Box::new(Selector::This),
+                                what: std::sync::Arc::new(Selector::This),
                                 kind: CounterType::Point,
                             },
                             Value::Const(10),
@@ -2270,7 +2267,7 @@ pub fn strixhaven_stadium() -> CardDefinition {
                                 what: Selector::This,
                                 kind: CounterType::Point,
                                 amount: Value::CountersOn {
-                                    what: Box::new(Selector::This),
+                                    what: std::sync::Arc::new(Selector::This),
                                     kind: CounterType::Point,
                                 },
                             },

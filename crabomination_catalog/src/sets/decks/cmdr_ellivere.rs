@@ -103,7 +103,7 @@ pub fn ellivere_of_the_wild_court() -> CardDefinition {
 /// Aura Gnarlid — smaller creatures can't block it; +1/+1 per Aura on the
 /// battlefield.
 pub fn aura_gnarlid() -> CardDefinition {
-    let auras = Value::CountOf(Box::new(Selector::EachPermanent(aura_card())));
+    let auras = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(aura_card())));
     CardDefinition {
         keywords: vec![Keyword::CantBeBlockedByPowerLess],
         static_abilities: vec![StaticAbility {
@@ -181,7 +181,7 @@ pub fn giant_inheritance() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..aura(
@@ -308,7 +308,7 @@ pub fn mantle_of_the_ancients() -> CardDefinition {
             filter: aura_or_equipment().and(R::InYourGraveyard),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::BattlefieldAttached { host: Box::new(Selector::AttachedTo(Box::new(Selector::This))) },
+                to: ZoneDest::BattlefieldAttached { host: std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))) },
             }),
         })],
         ..aura(
@@ -333,6 +333,7 @@ pub fn mantle_of_the_ancients() -> CardDefinition {
 pub fn ox_drover() -> CardDefinition {
     let gift = || {
         Effect::Seq(vec![
+            crate::effect::shortcut::declare_target_opponent(),
             Effect::CreateToken {
                 who: PlayerRef::Target(0),
                 count: Value::ONE,
@@ -372,7 +373,7 @@ pub fn retether() -> CardDefinition {
 pub fn sages_reverie() -> CardDefinition {
     let mine = || aura_card().and(R::AttachedToCreature);
     CardDefinition {
-        triggered_abilities: vec![etb(draw(Value::CountOf(Box::new(yours(mine())))))],
+        triggered_abilities: vec![etb(draw(Value::CountOf(std::sync::Arc::new(yours(mine())))))],
         ..aura(
             "Sage's Reverie",
             cost(&[generic(3), w()]),
@@ -420,7 +421,7 @@ pub fn spectral_steel() -> CardDefinition {
 /// Timber Paladin — base 3/3 with one Aura on it, 5/5 and vigilance with two,
 /// 10/10, vigilance and trample with three or more.
 pub fn timber_paladin() -> CardDefinition {
-    let n = || Value::AttachmentsOn { what: Box::new(Selector::This), filter: aura_card() };
+    let n = || Value::AttachmentsOn { what: std::sync::Arc::new(Selector::This), filter: aura_card() };
     let exactly = |k: i32| {
         Predicate::All(vec![
             Predicate::ValueAtLeast(n(), Value::Const(k)),
@@ -475,7 +476,7 @@ pub fn umbra_mystic() -> CardDefinition {
 pub fn unfinished_business() -> CardDefinition {
     let gear = |slot: u8, filter: R| Effect::Move {
         what: Selector::TargetFiltered { slot, filter: aura_or_equipment().and(R::InYourGraveyard).and(filter) },
-        to: ZoneDest::BattlefieldAttached { host: Box::new(Selector::Target(0)) },
+        to: ZoneDest::BattlefieldAttached { host: std::sync::Arc::new(Selector::Target(0)) },
     };
     CardDefinition {
         name: "Unfinished Business",

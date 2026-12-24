@@ -414,7 +414,7 @@ pub fn hunters_edge() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -459,7 +459,7 @@ pub fn kitsa_otterball_elite() -> CardDefinition {
                 tap_cost: true,
                 mana_cost: cost(&[generic(2)]),
                 condition: Some(Predicate::ValueAtLeast(
-                    Value::PowerOf(Box::new(Selector::This)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     Value::Const(3),
                 )),
                 // "instant or sorcery spell"; "you may choose new targets".

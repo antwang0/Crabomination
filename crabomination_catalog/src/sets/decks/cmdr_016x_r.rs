@@ -111,9 +111,13 @@ pub fn resolute_veggiesaur() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
-            event: per_die().with_filter(Predicate::All(vec![
+            // Once a roll: the third die is in this one.
+            event: EventSpec::new(EventKind::RolledDice, EventScope::YourControl).with_filter(Predicate::All(vec![
                 Predicate::ValueAtLeast(dice_rolled_this_turn(), Value::Const(3)),
-                Predicate::Not(Box::new(Predicate::ValueAtLeast(dice_rolled_this_turn(), Value::Const(4)))),
+                Predicate::Not(Box::new(Predicate::ValueAtLeast(
+                    Value::Diff(std::sync::Arc::new(dice_rolled_this_turn()), std::sync::Arc::new(Value::LastRollDice)),
+                    Value::Const(3),
+                ))),
             ])),
             effect: plus_one_counters(Value::ONE),
         }],
@@ -196,7 +200,7 @@ pub fn priority_boarding() -> CardDefinition {
             Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::Sum(vec![Value::TriggerEventAmount, Value::Const(-1)]),
-                    Value::ManaValueOf(Box::new(top)),
+                    Value::ManaValueOf(std::sync::Arc::new(top)),
                 ),
                 then: Box::new(Effect::MayDo {
                     description: "Exile it? You may play it this turn.".into(),

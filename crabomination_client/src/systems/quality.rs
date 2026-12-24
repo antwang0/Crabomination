@@ -635,7 +635,9 @@ pub fn handle_quality_buttons(
         .map(|(_, btn, _)| btn.0);
 
     if let Some(q) = pressed {
-        messages.write(ChangeQuality(q));
+        if q != *quality {
+            messages.write(ChangeQuality(q));
+        }
         if store.0.graphics.render_quality != q {
             crate::config::update_store(&mut store, |c| c.graphics.render_quality = q);
         }

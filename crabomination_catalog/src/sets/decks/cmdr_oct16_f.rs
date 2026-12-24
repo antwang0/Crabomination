@@ -190,24 +190,10 @@ pub fn sensation_gorger() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Goblin, CreatureType::Shaman], ..Default::default() },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                    filter: R::SharesCreatureTypeWithSource,
-                },
-                then: Box::new(Effect::MayDo {
-                    description: "Reveal the top card to have each player discard their hand and draw four?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::RevealTopOfLibrary { who: PlayerRef::You },
-                        Effect::Discard { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(100), random: false },
-                        Effect::Draw { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(4) },
-                    ])),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(Effect::Seq(vec![
+            Effect::Discard { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(100), random: false },
+            Effect::Draw { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(4) },
+        ]))],
         ..Default::default()
     }
 }
@@ -354,7 +340,7 @@ pub fn decimator_of_the_provinces() -> CardDefinition {
 /// creature. II: target creature you control +2/+2. III: return target creature
 /// card from your graveyard to your hand.
 pub fn kravens_last_hunt() -> CardDefinition {
-    let greatest = Value::GreatestPowerAmongCards(Box::new(Selector::CardsInZone {
+    let greatest = Value::GreatestPowerAmongCards(std::sync::Arc::new(Selector::CardsInZone {
         who: PlayerRef::You,
         zone: Zone::Graveyard,
         filter: R::Creature,
@@ -428,6 +414,7 @@ pub fn ronin_shadow_stalker() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 sorcery_speed: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToSource), 1)),
                 effect: Effect::PumpPT {
                     what: target_filtered(R::Creature),
@@ -594,7 +581,7 @@ pub fn trailblazers_torch() -> CardDefinition {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
                 // "It" — the equipped creature — deals the damage.
                 effect: Effect::DealDamageFrom {
-                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: Selector::EachPermanent(R::Creature.and(R::BlockingHostOfSource)),
                     amount: Value::Const(2),
                 },
@@ -1271,7 +1258,7 @@ pub fn prismatic_undercurrents() -> CardDefinition {
             who: PlayerRef::You,
             filter: R::IsBasicLand,
             to: ZoneDest::Hand(PlayerRef::You),
-            count: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou))),
+            count: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
         })],
         static_abilities: vec![StaticAbility {
             description: "You may play an additional land on each of your turns.",
@@ -1422,7 +1409,7 @@ pub fn gales_redirection() -> CardDefinition {
             Effect::RollDie {
                 sides: 20,
                 count: Value::ONE,
-                modifier: Value::ManaValueOf(Box::new(Selector::CardExiledWithSource)),
+                modifier: Value::ManaValueOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
                 reroll_at_most: 0,
                 ignore_lowest: 0,
                 results: vec![(1, 14, grant(false)), (15, u8::MAX, grant(true))],
@@ -1581,7 +1568,7 @@ pub fn golden_guardian() -> CardDefinition {
 /// sacrifice it: an X/X Golem with haste this turn, X three times its power
 /// (sorcery speed).
 pub fn rootwire_amalgam() -> CardDefinition {
-    let x = || Value::Times(Box::new(Value::Const(3)), Box::new(Value::SacrificedPower));
+    let x = || Value::Times(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::SacrificedPower));
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         prototype: Some(Box::new(crate::card::Prototype { cost: cost(&[generic(1), g()]), power: 2, toughness: 3 })),
@@ -1663,7 +1650,7 @@ pub fn shimmerwilds_growth() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Enchanted land is the chosen color.",
-                effect: StaticEffect::SetColorOfMatchingToChosen { applies_to: Selector::AttachedTo(Box::new(Selector::This)) },
+                effect: StaticEffect::SetColorOfMatchingToChosen { applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             },
             StaticAbility {
                 description: "Whenever enchanted land is tapped for mana, its controller adds an additional one mana of the chosen color.",
@@ -1758,8 +1745,8 @@ pub fn yuriko_hope_from_the_shadows() -> CardDefinition {
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Times(
-                    Box::new(Value::Const(-1)),
-                    Box::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: R::Any }),
+                    std::sync::Arc::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: R::Any }),
                 ),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
@@ -2183,7 +2170,7 @@ pub fn pummeler_for_hire() -> CardDefinition {
         ],
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::HasCreatureType(CreatureType::Giant)))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::HasCreatureType(CreatureType::Giant)))),
         })],
         ..creature("Pummeler for Hire", cost(&[generic(4), g()]), vec![CreatureType::Giant, CreatureType::Mercenary], 4, 4)
     }
@@ -2658,7 +2645,7 @@ pub fn sword_of_kaldra() -> CardDefinition {
                 // the damage killed is a new object in the graveyard.
                 effect: Effect::Exile {
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::Target(0)),
+                        inner: std::sync::Arc::new(Selector::Target(0)),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
                 },
@@ -2879,7 +2866,7 @@ pub fn dragons_disciple() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::IfAtLeast { value: Box::new(dragons), threshold: 1, then: Box::new(Value::ONE), else_: Box::new(Value::ZERO) },
+            Value::IfAtLeast { value: std::sync::Arc::new(dragons), threshold: 1, then: std::sync::Arc::new(Value::ONE), else_: std::sync::Arc::new(Value::ZERO) },
         )),
         static_abilities: vec![StaticAbility {
             description: "Dragons you control have ward {1}.",

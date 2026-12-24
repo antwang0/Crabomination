@@ -428,9 +428,9 @@ pub fn divert() -> CardDefinition {
         "Divert",
         cost(&[u()]),
         Effect::UnlessPlayerPays {
-            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             cost: crate::card::WardCost::Mana(cost(&[generic(2)])),
-            then: Box::new(Effect::ChooseNewTargetsForSpell {
+            then: Box::new(Effect::ChangeSpellTarget {
                 // "target spell with a single target"
                 what: Selector::TargetFiltered {
                     slot: 0,

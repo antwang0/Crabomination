@@ -44,7 +44,7 @@ fn yours(filter: R) -> Selector {
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn token(name: &str, color: Option<Color>, types: Vec<CreatureType>, p: i32, t: i32) -> TokenDefinition {
@@ -91,8 +91,8 @@ pub fn the_fantastic_four() -> CardDefinition {
         ],
     };
     let exactly_four = R::ManaValueExactly(4)
-        .or(R::PowerAtLeast(4).and(R::Not(Box::new(R::PowerAtLeast(5)))))
-        .or(R::ToughnessAtLeast(4).and(R::Not(Box::new(R::ToughnessAtLeast(5)))));
+        .or(R::PowerAtLeast(4).and(R::Not(std::sync::Arc::new(R::PowerAtLeast(5)))))
+        .or(R::ToughnessAtLeast(4).and(R::Not(std::sync::Arc::new(R::ToughnessAtLeast(5)))));
     CardDefinition {
         triggered_abilities: vec![
             etb(modes()),
@@ -139,7 +139,7 @@ pub fn wall_off() -> CardDefinition {
 /// Hedron Matrix — {4} Equipment. Equipped creature gets +X/+X, where X is its
 /// mana value. Equip {4}.
 pub fn hedron_matrix() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(enchanted()));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(enchanted()));
     CardDefinition {
         name: "Hedron Matrix",
         cost: cost(&[generic(4)]),
@@ -187,7 +187,7 @@ fn on_your_scry(effect: Effect) -> TriggeredAbility {
 /// here. {4}{U}{U}, exile it: draw a card per verse counter; with seven or
 /// more, take an extra turn after this one. Sorcery speed.
 pub fn lost_isle_calling() -> CardDefinition {
-    let verses = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Verse };
+    let verses = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Verse };
     CardDefinition {
         name: "Lost Isle Calling",
         cost: cost(&[generic(1), u()]),
@@ -307,7 +307,7 @@ fn attack_with_flyer(name: &str, types: Vec<CreatureType>, cleanup: AttackingTok
         event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
         // The enchanted creature's ability: its controller gets the token.
         effect: Effect::CreateTokenAttacking {
-            who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
             count: Value::ONE,
             definition: Arc::new(TokenDefinition {
                 keywords: vec![Keyword::Flying],
@@ -423,7 +423,7 @@ pub fn storm_windrider() -> CardDefinition {
                 description: "Creatures with flying can't block creatures you control.",
                 effect: StaticEffect::GrantKeyword {
                     applies_to: yours(R::Creature),
-                    keyword: Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(Keyword::Flying))),
+                    keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))),
                 },
             },
         ],
@@ -467,7 +467,7 @@ pub fn niambi_esteemed_speaker() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),

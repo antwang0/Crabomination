@@ -91,7 +91,7 @@ pub fn duskmantle_seer() -> CardDefinition {
                     // Read the top card's MV before it moves to hand.
                     Effect::LoseLife {
                         who: Selector::Player(PlayerRef::Triggerer),
-                        amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary {
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                             who: PlayerRef::Triggerer,
                             count: Value::ONE,
                         })),

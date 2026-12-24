@@ -147,6 +147,7 @@ pub fn primal_surge() -> CardDefinition {
                 },
             ])),
             again: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::OnBattlefield },
+            max: u32::MAX,
         },
     )
 }
@@ -217,10 +218,10 @@ pub fn aether_membrane() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — one that died in the combat is a new object: it stays.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::BlockedAttacker),
+                        inner: std::sync::Arc::new(Selector::BlockedAttacker),
                         filter: crate::card::SelectionRequirement::OnBattlefield,
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::BlockedAttacker))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::BlockedAttacker))),
                 }),
             },
         }],
@@ -309,7 +310,7 @@ pub fn you_come_to_a_river() -> CardDefinition {
         Effect::ChooseMode(vec![
             Effect::Move {
                 what: target_filtered(R::Permanent.and(R::Nonland)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Seq(vec![
                 Effect::PumpPT {
@@ -603,7 +604,7 @@ pub fn rootweaver_druid() -> CardDefinition {
                         who: PlayerRef::You,
                         filter: R::IsBasicLand,
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                            controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
                             tapped: true,
                         },
                         count: Value::ONE,
@@ -694,7 +695,7 @@ pub fn dream_fracture() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::Draw {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(R::IsSpellOnStack)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::IsSpellOnStack)))),
                 amount: Value::ONE,
             },
             Effect::CounterSpell { what: Selector::Target(0) },
@@ -714,8 +715,8 @@ pub fn ghastly_gloomhunter() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SpellWasKicked),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ZERO),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ZERO),
             },
         )),
         ..creature("Ghastly Gloomhunter", cost(&[generic(1), b()]), vec![CreatureType::Zombie, CreatureType::Bat], 1, 1)
@@ -884,7 +885,7 @@ pub fn the_balrog_durins_bane() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Haste,
-            Keyword::CantBeBlockedExceptBy(Box::new(R::HasSupertype(Supertype::Legendary))),
+            Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))),
         ],
         static_abilities: vec![static_ab(
             "This spell costs {1} less to cast for each permanent sacrificed this turn.",
@@ -970,11 +971,11 @@ pub fn mister_negative() -> CardDefinition {
             description: "Exchange life totals with target opponent?".into(),
             body: Box::new(Effect::WithX {
                 x: Value::Max(
-                    Box::new(Value::Diff(
-                        Box::new(Value::LifeOf(PlayerRef::You)),
-                        Box::new(Value::LifeOf(PlayerRef::Target(0))),
+                    std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::LifeOf(PlayerRef::You)),
+                        std::sync::Arc::new(Value::LifeOf(PlayerRef::Target(0))),
                     )),
-                    Box::new(Value::ZERO),
+                    std::sync::Arc::new(Value::ZERO),
                 ),
                 body: Box::new(Effect::Seq(vec![
                     Effect::ExchangeLifeTotals { a: Selector::You, b: target_filtered(R::OpponentPlayer) },
@@ -1012,10 +1013,10 @@ pub fn pact_weapon() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     draw(1),
                     Effect::WithX {
-                        x: Value::ManaValueOf(Box::new(Selector::LastCardYouDrew)),
+                        x: Value::ManaValueOf(std::sync::Arc::new(Selector::LastCardYouDrew)),
                         body: Box::new(Effect::Seq(vec![
                             Effect::PumpPT {
-                                what: Selector::AttachedTo(Box::new(Selector::This)),
+                                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                                 power: Value::XFromCost,
                                 toughness: Value::XFromCost,
                                 duration: Duration::EndOfTurn,
@@ -1124,7 +1125,7 @@ pub fn aspect_of_mongoose() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         ..Default::default()

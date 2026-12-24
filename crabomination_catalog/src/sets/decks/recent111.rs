@@ -46,12 +46,12 @@ pub fn silvergill_douser() -> CardDefinition {
                     filter: SelectionRequirement::Creature,
                 },
                 power: Value::Times(
-                    Box::new(Value::count(Selector::EachPermanent(
+                    std::sync::Arc::new(Value::count(Selector::EachPermanent(
                         SelectionRequirement::HasCreatureType(CreatureType::Merfolk)
                             .or(SelectionRequirement::HasCreatureType(CreatureType::Faerie))
                             .and(SelectionRequirement::ControlledByYou),
                     ))),
-                    Box::new(Value::Const(-1)),
+                    std::sync::Arc::new(Value::Const(-1)),
                 ),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
@@ -199,7 +199,7 @@ pub fn loaming_shaman() -> CardDefinition {
                         effect: Box::new(Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Library {
-                                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 pos: crate::effect::LibraryPosition::Bottom,
                             },
                         }),
@@ -439,7 +439,7 @@ pub fn rhonas_the_indomitable() -> CardDefinition {
             Keyword::Deathtouch,
             Keyword::Indestructible,
             Keyword::CantAttackOrBlockUnlessYouControlCount {
-                filter: Box::new(
+                filter: std::sync::Arc::new(
                     SelectionRequirement::Creature.and(SelectionRequirement::PowerAtLeast(4)),
                 ),
                 min: 1,
@@ -473,14 +473,18 @@ pub fn rhonas_the_indomitable() -> CardDefinition {
     }
 }
 
-/// Oath of Nissa — {G} Legendary Enchantment; ETB digs 3 for a creature,
-/// land, or planeswalker. The planeswalker any-color rider is unmodeled.
+/// Oath of Nissa — {G} Legendary Enchantment; ETB digs 3 for a creature, land, or planeswalker, and
+/// planeswalker spells may be paid for with mana of any color.
 pub fn oath_of_nissa() -> CardDefinition {
     CardDefinition {
         name: "Oath of Nissa",
         cost: cost(&[g()]),
         card_types: vec![CardType::Enchantment],
         supertypes: vec![Supertype::Legendary],
+        static_abilities: vec![StaticAbility {
+            description: "You may spend mana as though it were mana of any color to cast planeswalker spells.",
+            effect: StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells,
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::LookPickToHand(Box::new(LookPick {

@@ -46,7 +46,7 @@ impl GameState {
         self.run_effect(&Effect::Attach { what: Selector::This, to: Selector::ExactObjects(vec![top]) }, ctx, events)
     }
 
-    fn become_aura(&mut self, src: CardId) {
+    pub(crate) fn become_aura(&mut self, src: CardId) {
         use crate::card::EnchantmentSubtype;
         let Some(orig) = self.battlefield_find(src).map(|c| c.definition.arc()) else { return };
         if orig.is_aura() {
@@ -64,7 +64,7 @@ impl GameState {
             shapeshifter: false,
         });
         if let Some(c) = self.battlefield_find_mut(src) {
-            c.set_copiable_definition(std::sync::Arc::new(aura));
+            c.set_definition(std::sync::Arc::new(aura));
         }
     }
 
@@ -194,18 +194,37 @@ impl GameState {
         if n < 2 {
             return Ok(());
         }
-        let answer = self.decider.decide(&Decision::ChooseMode {
-            source: ctx.source.unwrap_or(CardId(0)),
-            num_modes: 2,
-            mode_texts: vec!["Left".into(), "Right".into()],
-        });
-        let step: isize = if matches!(answer, DecisionAnswer::Mode(1)) { -1 } else { 1 };
-        // Each seat receives the permanents of the next live seat that way.
-        let next = |s: usize| -> Option<usize> {
+        let next_by = |s: usize, step: isize| -> Option<usize> {
             (1..n as isize)
                 .map(|k| (s as isize + step * k).rem_euclid(n as isize) as usize)
                 .find(|&t| self.players[t].is_alive())
         };
+        // A prompting seat can't be asked mid-resolution here: it takes the
+        // way whose next seat (whose permanents it receives) holds more mana
+        // value; left on a tie.
+        let right = if self.seat_prompts(ctx.controller) {
+            let haul = |step: isize| -> u32 {
+                let Some(from) = next_by(ctx.controller, step) else { return 0 };
+                self.battlefield
+                    .iter()
+                    .filter(|c| c.controller == from && Some(c.id) != ctx.source && !c.definition.is_land())
+                    .map(|c| c.printed_cmc())
+                    .sum()
+            };
+            haul(-1) > haul(1)
+        } else {
+            matches!(
+                self.decider.decide(&Decision::ChooseMode {
+                    source: ctx.source.unwrap_or(CardId(0)),
+                    num_modes: 2,
+                    mode_texts: vec!["Left".into(), "Right".into()],
+                }),
+                DecisionAnswer::Mode(1)
+            )
+        };
+        let step: isize = if right { -1 } else { 1 };
+        // Each seat receives the permanents of the next live seat that way.
+        let next = |s: usize| next_by(s, step);
         let moves: Vec<(CardId, usize)> = self
             .battlefield
             .iter()
@@ -323,7 +342,7 @@ impl GameState {
         };
         // CR 305.2 — playing the land uses a land play: own turn, one left.
         let pl = &self.players[p];
-        if land_or_hand && land && self.active_player_idx == p && pl.lands_played_this_turn < 1 + pl.extra_land_plays {
+        if land_or_hand && land && self.on_active_team(p) && pl.lands_played_this_turn < 1 + pl.extra_land_plays {
             self.players[p].lands_played_this_turn += 1;
             let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
             self.move_card_to(top, &dest, ctx, events);
@@ -345,6 +364,10 @@ impl GameState {
                 ctx,
                 events,
             )?;
+        }
+        let uncast = if land_or_hand { crate::effect::UncastDest::Hand } else { crate::effect::UncastDest::StayAndDraw };
+        if self.settle_after_park(vec![top], p, Zone::Library, uncast) {
+            return Ok(());
         }
         if self.players[p].library.first().map(|c| c.id) == Some(top) {
             if land_or_hand {
@@ -370,7 +393,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         let p = ctx.controller;
         let pl = &self.players[p];
-        if self.active_player_idx != p || pl.lands_played_this_turn > pl.extra_land_plays {
+        if !self.on_active_team(p) || pl.lands_played_this_turn > pl.extra_land_plays {
             return Ok(());
         }
         let lands: Vec<(CardId, String)> = self
@@ -426,7 +449,7 @@ impl GameState {
         };
         if land {
             let pl = &self.players[p];
-            if self.active_player_idx == p
+            if self.on_active_team(p)
                 && pl.lands_played_this_turn < 1 + pl.extra_land_plays
                 && self
                     .choose_up_to_cards(
@@ -459,6 +482,9 @@ impl GameState {
                 ctx,
                 events,
             )?;
+        }
+        if self.settle_after_park(vec![top], p, Zone::Library, crate::effect::UncastDest::Exile) {
+            return Ok(());
         }
         if self.players[p].library.first().map(|c| c.id) == Some(top) {
             self.move_card_to(top, &ZoneDest::Exile, ctx, events);

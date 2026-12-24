@@ -21,6 +21,8 @@ import os
 import re
 import sys
 
+import printed_name
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "scripts", ".scryfall_cache.json")
 ATTACKS = re.compile(r"whenever (?:~|this creature|one or more [^,.]{0,40}?) attacks? (?:a player|an opponent)\b"
@@ -33,7 +35,7 @@ ONE_OR_MORE = re.compile(r"whenever one or more [^.]{0,60}? deal combat damage t
 # Forth Eorlingas!: its own delayed effect, and becoming the monarch twice is
 # becoming it once.
 BATCH_ALLOW = {"Killian's Confidence", "Forth Eorlingas!",
-               "Jacob Frye"}  # its quoted name lands on Evie Frye's PartnerWith; its own body is `yours_hit`
+               "Jacob Frye"}  # its own body is `yours_hit`
 TEXT = re.compile(r"combat damage to a player or (?:a )?planeswalker|combat damage to an opponent or (?:a )?planeswalker", re.I)
 
 
@@ -47,7 +49,11 @@ def bodies(names):
             for n in names:
                 if n in found:
                     continue
-                i = s.find('"' + n.replace('"', '\\"') + '"')
+                # The card's own frame, not its partner's `PartnerWith("…")`.
+                quoted = '"' + n.replace('"', '\\"') + '"'
+                i = s.find(quoted)
+                while i >= 0 and re.search(r"[Pp]artner_?[Ww]ith(?:_search)?\($", s[max(0, i - 24):i]):
+                    i = s.find(quoted, i + 1)
                 if i < 0:
                     continue
                 a = s.rfind("pub fn", 0, i)
@@ -62,12 +68,12 @@ def main():
         sys.exit(__doc__)
     cache = {k.lower(): v for k, v in json.load(open(CACHE)).items() if isinstance(v, dict)}
     names = {line.split("\t", 1)[0] for line in open(args[0], encoding="utf-8")}
-    hits = [n for n in names if TEXT.search((cache.get(n.lower()) or {}).get("oracle_text") or "")]
+    hits = [n for n in names if TEXT.search(printed_name.oracle(cache.get(n.lower())) or "")]
     src = bodies(hits)
     rows = sorted(n for n in hits if n in src and "DealsCombatDamageToPlaneswalker" not in src[n])
     def oracle(n):
         c = cache.get(n.lower()) or {}
-        return (c.get("oracle_text") or "").replace(n, "~").replace(n.split(",")[0], "~")
+        return (printed_name.oracle(c) or "").replace(n, "~").replace(n.split(",")[0], "~")
     attackers = [n for n in names if ATTACKS.search(oracle(n))]
     src.update(bodies([n for n in attackers if n not in src]))
     rows += sorted(f"{n}\t(attacks a player)" for n in attackers if n in src and not PLAYER_SIDE.search(src[n]))

@@ -102,7 +102,7 @@ pub fn boulderbranch_golem() -> CardDefinition {
         toughness: 5,
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         prototype: proto(cost(&[generic(3), g()]), 3, 3),
         ..Default::default()
@@ -122,7 +122,7 @@ pub fn spotter_thopter() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Scry {
             who: PlayerRef::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         prototype: proto(cost(&[generic(3), u()]), 2, 3),
         ..Default::default()
@@ -143,7 +143,7 @@ pub fn cradle_clearcutter() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -222,7 +222,7 @@ pub fn iron_craw_crusher() -> CardDefinition {
         toughness: 6,
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: target_filtered(SelectionRequirement::IsAttacking),
-            power: Value::PowerOf(Box::new(Selector::This)),
+            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],
@@ -245,7 +245,7 @@ pub fn skitterbeam_battalion() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Trample, Keyword::Haste],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::CreateTokenCopyOf {
                 extra_keywords: vec![],
@@ -264,7 +264,7 @@ pub fn skitterbeam_battalion() -> CardDefinition {
                 remove_keywords: vec![],
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         prototype: proto(cost(&[generic(3), r(), r()]), 2, 2),
         ..Default::default()
     }
@@ -458,7 +458,7 @@ pub fn powerstone_shard() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::Colorless(Value::CountOf(Box::new(Selector::ControlledBy {
+                pool: ManaPayload::Colorless(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: SelectionRequirement::HasName("Powerstone Shard".into()),
                 }))),
@@ -532,6 +532,7 @@ pub fn penregon_strongbull() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
@@ -565,7 +566,7 @@ pub fn phyrexian_warhorse() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Kicker(cost(&[w()]))],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -584,7 +585,7 @@ pub fn phyrexian_warhorse() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_other_filter: Some((

@@ -118,15 +118,15 @@ pub fn catacomb_dragon() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource).with_filter(
                 Predicate::EntityMatchesAny {
-                    what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
-                    filter: R::Not(Box::new(R::Artifact))
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Dragon)))),
+                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
+                    filter: R::Not(std::sync::Arc::new(R::Artifact))
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Dragon)))),
                 },
             ),
             effect: Effect::PumpPT {
-                what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
-                power: Value::Negate(Box::new(Value::HalvedRoundDown(Box::new(Value::PowerOf(
-                    Box::new(Selector::CreaturesInCombatWith(Box::new(Selector::This))),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
+                power: Value::Negate(std::sync::Arc::new(Value::HalvedRoundDown(std::sync::Arc::new(Value::PowerOf(
+                    std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This))),
                 ))))),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
@@ -234,7 +234,7 @@ pub fn vigilant_martyr() -> CardDefinition {
                 effect: Effect::CounterSpell {
                     what: target_filtered(
                         R::IsSpellOnStack
-                            .and(R::SpellTargetsMatching(Box::new(R::Enchantment))),
+                            .and(R::SpellTargetsMatching(std::sync::Arc::new(R::Enchantment))),
                     ),
                 },
                 ..Default::default()
@@ -290,11 +290,12 @@ pub fn sawback_manticore() -> CardDefinition {
 /// Kukemssa Serpent — {3}{U} 4/3 that needs water on both sides.
 pub fn kukemssa_serpent() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(R::HasLandType(
             LandType::Island,
         )))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
             effect: Effect::BecomeBasicLand {
                 what: target_filtered(R::Land.and(R::ControlledByOpponent)),
@@ -326,7 +327,7 @@ pub fn sand_golem() -> CardDefinition {
                 Effect::Move {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::This),
+                        inner: std::sync::Arc::new(Selector::This),
                         filter: crate::card::SelectionRequirement::InGraveyard,
                     },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
@@ -349,7 +350,7 @@ pub fn mangaras_blessing() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::This),
+                        inner: std::sync::Arc::new(Selector::This),
                         filter: crate::card::SelectionRequirement::InGraveyard,
                     },
                     to: ZoneDest::Hand(PlayerRef::You),
@@ -371,7 +372,7 @@ pub fn torrent_of_lava() -> CardDefinition {
         cost(&[x(), r(), r()]),
         Effect::DealDamage {
             to: Selector::EachPermanent(
-                R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             ),
             amount: Value::XFromCost,
         },
@@ -394,8 +395,8 @@ pub fn kaerveks_purge() -> CardDefinition {
                     filter: R::InGraveyard,
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -410,7 +411,7 @@ pub fn energy_bolt() -> CardDefinition {
         cost(&[x(), r(), w()]),
         Effect::ChooseMode(vec![
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Target(0)),
+                to: crate::effect::shortcut::target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::XFromCost,
             },
             Effect::GainLife {
@@ -492,8 +493,8 @@ pub fn jabaris_influence() -> CardDefinition {
                 Effect::GainControl {
                     what: target_filtered(
                         R::Creature
-                            .and(R::Not(Box::new(R::Artifact)))
-                            .and(R::Not(Box::new(R::HasColor(Color::Black))))
+                            .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                            .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))
                             .and(R::AttackedYouThisTurn),
                     ),
                     to: None,

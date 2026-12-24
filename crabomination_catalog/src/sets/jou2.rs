@@ -298,9 +298,8 @@ pub fn solidarity_of_heroes() -> CardDefinition {
     )
 }
 
-/// Silence the Believers — {2}{B}{B} Instant. Strive {2}{B}. Exile any number
-/// of target creatures. (The attached Auras ride along to the graveyard as an
-/// SBA rather than being exiled with them.)
+/// Silence the Believers — {2}{B}{B} Instant. Strive {2}{B}. Exile any number of target creatures and
+/// all Auras attached to them.
 pub fn silence_the_believers() -> CardDefinition {
     strive(
         "Silence the Believers",
@@ -308,9 +307,12 @@ pub fn silence_the_believers() -> CardDefinition {
         CardType::Instant,
         cost(&[generic(2), b()]),
         R::Creature,
-        Effect::Exile {
-            what: Selector::Target(0),
-        },
+        Effect::Seq(vec![
+            Effect::Exile {
+                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+            },
+            Effect::Exile { what: Selector::Target(0) },
+        ]),
     )
 }
 
@@ -353,7 +355,7 @@ pub fn hour_of_need() -> CardDefinition {
         R::Creature,
         Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Sphinx".into(),
@@ -410,24 +412,23 @@ pub fn twinflame() -> CardDefinition {
 /// Polymorphous Rush — {2}{U} Instant. Strive {1}{U}. Any number of target
 /// creatures you control become a copy of a chosen creature until end of turn.
 pub fn polymorphous_rush() -> CardDefinition {
-    strive(
+    let mut d = strive(
         "Polymorphous Rush",
         cost(&[generic(2), u()]),
         CardType::Instant,
         cost(&[generic(1), u()]),
         R::Creature.and(R::ControlledByYou),
-        Effect::Seq(vec![
-            Effect::ChoosePermanentForSource {
-                filter: R::Creature,
-            },
-            Effect::BecomeCopyOfFor {
-                what: Selector::Target(0),
-                source: Selector::ChosenPermanentOfSource,
-                duration: Duration::EndOfTurn,
-                non_legendary: false,
-            },
-        ]),
-    )
+        Effect::BecomeCopyOfFor {
+            what: Selector::Target(0),
+            source: Selector::ChosenPermanentOfSource,
+            duration: Duration::EndOfTurn,
+            non_legendary: false,
+        },
+    );
+    // One choice for them all, made before the first of them changes.
+    let copies = std::mem::replace(&mut d.effect, Effect::Noop);
+    d.effect = Effect::Seq(vec![Effect::ChoosePermanentForSource { filter: R::Creature }, copies]);
+    d
 }
 
 /// Launch the Fleet — {W} Sorcery. Strive {1}. Until end of turn, any number
@@ -1053,7 +1054,7 @@ pub fn godhunter_octopus() -> CardDefinition {
         5,
         5,
         vec![CreatureType::Octopus],
-        vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(
+        vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(
             R::Enchantment.or(R::IsEnchanted),
         ))],
     )
@@ -1065,7 +1066,7 @@ pub fn squelching_leeches() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
             base_p: 0,
             base_t: 0,
-            filter: Box::new(R::HasLandType(crate::card::LandType::Swamp)),
+            filter: std::sync::Arc::new(R::HasLandType(crate::card::LandType::Swamp)),
         }),
         ..creature(
             "Squelching Leeches",
@@ -1337,7 +1338,7 @@ pub fn starfall() -> CardDefinition {
                     filter: R::Enchantment,
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(3),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -1494,8 +1495,8 @@ pub fn ritual_of_the_returned() -> CardDefinition {
                         ..Default::default()
                     },
                     dynamic_pt: Some((
-                        Value::PowerOf(Box::new(Selector::Target(0))),
-                        Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     )),
                     ..Default::default()
                 }),

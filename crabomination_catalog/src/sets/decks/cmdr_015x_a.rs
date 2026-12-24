@@ -200,7 +200,7 @@ pub fn public_enemy() -> CardDefinition {
 /// you control (CR 604.3 characteristic-defining).
 pub fn maraxus_of_keld() -> CardDefinition {
     let untapped = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::Artifact.or(R::Creature).or(R::Land).and(R::Untapped).and(R::ControlledByYou),
         )))
     };
@@ -373,7 +373,15 @@ pub fn nick_fury_agent_of_shield() -> CardDefinition {
                     filter: R::HasCreatureType(CreatureType::Hero)
                         .or(R::HasArtifactSubtype(ArtifactSubtype::Equipment))
                         .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
-                    then: None,
+                    // "If it's a double-faced card, you may transform it."
+                    then: Some(Box::new(Effect::If {
+                        cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::HasBackFace },
+                        then: Box::new(Effect::MayDo {
+                            description: "Transform it?".into(),
+                            body: Box::new(Effect::Transform { what: Selector::LastMoved }),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    })),
                     max: Some(1),
                     tapped: false,
                     exile_rest: false,
@@ -703,7 +711,7 @@ pub fn ultra_magnus_tactician() -> CardDefinition {
                 duration: crate::effect::Duration::EndOfTurn,
             },
             Effect::If {
-                cond: Predicate::ValueAtLeast(Value::PowerOf(Box::new(attackers())), Value::Const(8)),
+                cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(attackers())), Value::Const(8)),
                 then: Box::new(Effect::Transform { what: Selector::This }),
                 else_: Box::new(Effect::Noop),
             },
@@ -726,7 +734,7 @@ pub fn ultra_magnus_tactician() -> CardDefinition {
                 return_to_hand_eot: false, same_defender: false,
             },
             Effect::If {
-                cond: Predicate::ValueAtLeast(Value::CountOf(Box::new(Selector::LastMoved)), Value::ONE),
+                cond: Predicate::ValueAtLeast(Value::CountOf(std::sync::Arc::new(Selector::LastMoved)), Value::ONE),
                 then: Box::new(Effect::AtEndOfCombat { body: Box::new(Effect::Transform { what: Selector::This }) }),
                 else_: Box::new(Effect::Noop),
             },
@@ -779,7 +787,7 @@ pub fn boiling_rock_rioter() -> CardDefinition {
             // "An Ally spell from among them": the seat picks which.
             effect: crate::effect::shortcut::choose_one_then(
                 Selector::MatchingAmong {
-                    inner: Box::new(Selector::CardExiledWithSource),
+                    inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                     filter: R::HasCreatureType(CreatureType::Ally).and(R::OwnedByYou),
                 },
                 PlayerRef::You,
@@ -827,7 +835,7 @@ pub fn nahiris_wrath() -> CardDefinition {
 /// library; you may cast a spell from among them — one you don't own with
 /// mana spent as though any color (its static), else your own.
 pub fn nathan_drake_treasure_hunter() -> CardDefinition {
-    let exiled = |filter: R| Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter };
+    let exiled = |filter: R| Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter };
     legend(CardDefinition {
         name: "Nathan Drake, Treasure Hunter",
         cost: cost(&[u(), b(), r()]),
@@ -848,7 +856,7 @@ pub fn nathan_drake_treasure_hunter() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountOf(Box::new(exiled(R::Nonland.and(R::OwnedByYou.negate())))),
+                        Value::CountOf(std::sync::Arc::new(exiled(R::Nonland.and(R::OwnedByYou.negate())))),
                         Value::ONE,
                     ),
                     then: Box::new(Effect::CastImmediateAnyManaType {
@@ -1330,7 +1338,7 @@ pub fn lodestone_bauble() -> CardDefinition {
             effect: Effect::Seq(vec![
                 crate::effect::shortcut::graveyard_targets_to_top_any_order(4, R::IsBasicLand),
                 Effect::AsPlayer {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     body: Box::new(Effect::AtNextTurnsUpkeep {
                         body: Box::new(Effect::Draw { who: Selector::Player(PlayerRef::You), amount: Value::ONE }),
                     }),
@@ -1462,7 +1470,7 @@ pub fn delifs_cone() -> CardDefinition {
                     body: Box::new(Effect::Seq(vec![
                         Effect::GainLife {
                             who: Selector::Player(PlayerRef::You),
-                            amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                            amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         },
                         Effect::AssignsNoCombatDamageThisTurn { what: Selector::TriggerSource },
                     ])),
@@ -1589,7 +1597,7 @@ pub fn sylvan_basilisk() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::Destroy {
-                what: Selector::EachPermanent(R::Creature.and(R::InCombatWithSource).and(R::OtherThanSource)),
+                what: Selector::BlockingCreatures,
             },
         }],
         ..Default::default()

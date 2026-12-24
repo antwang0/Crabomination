@@ -232,8 +232,8 @@ pub fn durnan_of_the_yawning_portal() -> CardDefinition {
                 Effect::OrderLibraryBottom {
                     who: PlayerRef::You,
                     count: Value::Diff(
-                        Box::new(Value::Const(4)),
-                        Box::new(Value::count(Selector::ExiledThisResolution { filter: R::Any })),
+                        std::sync::Arc::new(Value::Const(4)),
+                        std::sync::Arc::new(Value::count(Selector::ExiledThisResolution { filter: R::Any })),
                     ),
                 },
             ]),
@@ -255,9 +255,10 @@ pub fn greater_gargadon() -> CardDefinition {
         keywords: vec![Keyword::Suspend(10, cost(&[r()]))],
         activated_abilities: vec![ActivatedAbility {
             from_exile: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.or(R::Creature).or(R::Land), 1)),
             condition: Some(Predicate::ValueAtLeast(
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Time },
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Time },
                 Value::ONE,
             )),
             effect: Effect::RemoveTimeCounterFromSuspendedSource,
@@ -357,7 +358,7 @@ pub fn journey_to_the_lost_city() -> CardDefinition {
                             Effect::AddCounter {
                                 what: Selector::LastCreatedToken,
                                 kind: CounterType::PlusOnePlusOne,
-                                amount: Value::CountOf(Box::new(exiled(R::Creature))),
+                                amount: Value::CountOf(std::sync::Arc::new(exiled(R::Creature))),
                             },
                         ]),
                     ),
@@ -367,7 +368,7 @@ pub fn journey_to_the_lost_city() -> CardDefinition {
                         Effect::Seq(vec![
                             Effect::Move {
                                 what: Selector::MatchingAmong {
-                                    inner: Box::new(Selector::CardExiledWithSource),
+                                    inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                                     filter: R::PermanentCard,
                                 },
                                 to: ZoneDest::Battlefield {
@@ -521,7 +522,7 @@ pub fn wild_magic_sorcerer() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::FirstSpellCastFromExileThisTurn),
             effect: Effect::Cascade {
-                max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 filter: None,
             },
         }],

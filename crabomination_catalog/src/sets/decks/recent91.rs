@@ -61,6 +61,7 @@ pub fn kykar_winds_fury() -> CardDefinition {
             },
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Spirit), 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
@@ -121,7 +122,7 @@ pub fn the_locust_god() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::This),
+                        inner: std::sync::Arc::new(Selector::This),
                         filter: crate::card::SelectionRequirement::InGraveyard,
                     },
                     to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -291,7 +292,7 @@ pub fn pyromancer_ascension() -> CardDefinition {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
                     cast_is_instant_or_sorcery(),
                     Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Quest },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Quest },
                         Value::Const(2),
                     ),
                 ])),

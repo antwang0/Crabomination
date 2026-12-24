@@ -9,7 +9,7 @@ use crate::card::{
     hand_card_transform, layout::player_hand_anchor, Animating, BattlefieldCard,
     CardHoverLift, CardMeshAssets, CombatLurch, DeathBeat, DrawCardAnimation, FrontFaceMesh,
     GameCardId, HandCard, HandSlideAnimation, MdfcFlipAnimation, PlayCardAnimation,
-    ReturnToDeckAnimation, ReturnToHandAnimation, RevealPeekAnimation, SendToGraveyardAnimation,
+    FlyAwayAnimation, ReturnToHandAnimation, RevealPeekAnimation, SendToGraveyardAnimation,
     TapAnimation, Vanishing, BF_HOVER_GROW, BF_HOVER_LIFT, CARD_WIDTH, DEATH_BEAT_SECS,
     HOVER_LIFT_SPEED,
 };
@@ -60,7 +60,7 @@ pub fn animate_hover_lift(
             Without<PlayCardAnimation>,
             Without<TapAnimation>,
             Without<SendToGraveyardAnimation>,
-            Without<ReturnToDeckAnimation>,
+            Without<FlyAwayAnimation>,
             Without<ReturnToHandAnimation>,
             Without<RevealPeekAnimation>,
         ),
@@ -300,7 +300,7 @@ pub fn animate_combat_lurch(
             Without<PlayCardAnimation>,
             Without<TapAnimation>,
             Without<SendToGraveyardAnimation>,
-            Without<ReturnToDeckAnimation>,
+            Without<FlyAwayAnimation>,
             Without<ReturnToHandAnimation>,
             Without<RevealPeekAnimation>,
         ),
@@ -648,7 +648,7 @@ pub fn animate_jolt(
             Without<PlayCardAnimation>,
             Without<TapAnimation>,
             Without<SendToGraveyardAnimation>,
-            Without<ReturnToDeckAnimation>,
+            Without<FlyAwayAnimation>,
             Without<ReturnToHandAnimation>,
             Without<RevealPeekAnimation>,
         ),
@@ -670,11 +670,11 @@ pub fn animate_jolt(
 /// `library.size` and is updated by `sync_game_visuals`, so the visual deck
 /// height already reflects the returned card; keeping a separate per-card
 /// entity around would just clutter the deck pile with duplicates.
-pub fn animate_return_to_deck(
+pub fn animate_fly_away(
     mut commands: Commands,
     time: Res<Time>,
     speed: Res<AnimationSpeed>,
-    mut cards: Query<(Entity, &mut Transform, &mut ReturnToDeckAnimation)>,
+    mut cards: Query<(Entity, &mut Transform, &mut FlyAwayAnimation)>,
 ) {
     for (entity, mut transform, mut anim) in &mut cards {
         anim.progress += anim_dt(&time) * speed.0 * anim.speed;

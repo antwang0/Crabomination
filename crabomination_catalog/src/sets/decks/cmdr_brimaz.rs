@@ -1,12 +1,6 @@
 //! Commander: the cards the **Growing Threat** precon (MOC, Brimaz, Blight
 //! of Oreskos) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_brimaz.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Filigree Vector** — the counters go on every creature and artifact you
-//!   control rather than on chosen targets.
-//! - **Vulpine Harvester** — the target may be any artifact card in your
-//!   graveyard; the mana-value check happens as the trigger resolves.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,
@@ -99,7 +93,7 @@ pub fn brimaz_blight_of_oreskos() -> CardDefinition {
                 ),
                 effect: Effect::Incubate {
                     who: PlayerRef::You,
-                    amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
             TriggeredAbility {
@@ -274,8 +268,8 @@ pub fn excise_the_imperfect() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Exile { what: target_filtered(R::Permanent.and(R::Nonland)) },
             Effect::Incubate {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -431,7 +425,7 @@ pub fn moira_and_teshar() -> CardDefinition {
                     // CR 400.7 — one that left the battlefield is a new object: it stays.
                     body: Box::new(Effect::Move {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::Target(0)),
+                            inner: std::sync::Arc::new(Selector::Target(0)),
                             filter: crate::card::SelectionRequirement::OnBattlefield,
                         },
                         to: ZoneDest::Exile,
@@ -519,8 +513,8 @@ pub fn vulpine_harvester() -> CardDefinition {
             effect: Effect::WithTriggerBatch {
                 body: Box::new(Effect::If {
                     cond: Predicate::ValueAtMost(
-                        Value::ManaValueOf(Box::new(Selector::Target(0))),
-                        Value::PowerOf(Box::new(Selector::BoundTriggerBatch)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::BoundTriggerBatch)),
                     ),
                     then: Box::new(Effect::Move {
                         what: target_filtered(R::Artifact.and(R::InYourGraveyard)),

@@ -373,7 +373,7 @@ pub fn you_find_the_villains_lair() -> CardDefinition {
 /// your hand size. −10: exchange your hand and library, then shuffle; an
 /// emblem with no maximum hand size.
 pub fn mordenkainen() -> CardDefinition {
-    let twice_hand = || Value::Times(Box::new(Value::HandSizeOf(PlayerRef::You)), Box::new(Value::Const(2)));
+    let twice_hand = || Value::Times(std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)), std::sync::Arc::new(Value::Const(2)));
     let dog = TokenDefinition {
         static_abilities: vec![static_ab(
             "This token's power and toughness are each equal to twice the number of cards in your hand.",
@@ -470,7 +470,7 @@ pub fn consuming_blob() -> CardDefinition {
 /// the next end step a token copy of it enters with half that many, rounded
 /// down.
 pub fn ochre_jelly() -> CardDefinition {
-    let counters = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         keywords: vec![Keyword::Trample],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
@@ -494,7 +494,7 @@ pub fn ochre_jelly() -> CardDefinition {
                 legendary: false,
                 extra_keywords: vec![],
                 no_mana_cost: false,
-                enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::HalvedRoundDown(Box::new(Value::XFromCost)))),
+                enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::HalvedRoundDown(std::sync::Arc::new(Value::XFromCost)))),
                 remove_keywords: vec![],
             }),
             }) }),
@@ -632,7 +632,7 @@ pub fn in_search_of_greatness() -> CardDefinition {
             // *other* permanents, pinned as X (Brain in a Jar's shape).
             effect: Effect::WithX {
                 x: Value::Sum(vec![
-                    Value::HighestManaValueAmong(Box::new(Selector::EachPermanent(
+                    Value::HighestManaValueAmong(std::sync::Arc::new(Selector::EachPermanent(
                         R::ControlledByYou.and(R::OtherThanSource),
                     ))),
                     Value::ONE,
@@ -786,7 +786,7 @@ pub fn the_serpent_society() -> CardDefinition {
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 count: Value::ONE,
-                filter: R::Creature.and(R::Not(Box::new(R::IsToken))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))),
             },
         }],
         ..legend(
@@ -905,7 +905,7 @@ pub fn oketra_the_true() -> CardDefinition {
             Keyword::DoubleStrike,
             Keyword::Indestructible,
             Keyword::CantAttackOrBlockUnlessYouControlCount {
-                filter: Box::new(R::Creature),
+                filter: std::sync::Arc::new(R::Creature),
                 min: 3,
                 attack_only: false,
                 block_only: false,

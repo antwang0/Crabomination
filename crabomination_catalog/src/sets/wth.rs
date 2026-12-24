@@ -490,6 +490,7 @@ pub fn infernal_tribute() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Permanent.and(R::IsToken.negate()), 1)),
             effect: draw(1),
             ..Default::default()
@@ -516,7 +517,7 @@ pub fn dingus_staff() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
-            effect: deal(2, Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)))),
+            effect: deal(2, Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)))),
         }],
         ..artifact("Dingus Staff", cost(&[generic(4)]), vec![])
     }

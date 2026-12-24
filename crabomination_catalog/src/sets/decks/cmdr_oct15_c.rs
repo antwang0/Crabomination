@@ -373,7 +373,7 @@ pub fn rooftop_percher() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Changeling, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::ExileUpToNFromGraveyards { count: Value::Const(2), of: None, single: false },
+            crate::effect::shortcut::exile_up_to_target_cards(2),
             Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
         ]))],
         ..creature("Rooftop Percher", cost(&[generic(5)]), vec![CreatureType::Shapeshifter], 3, 3)
@@ -440,8 +440,8 @@ pub fn saproling_migration() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(4)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(4)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
                 definition: Arc::new(saproling()),
             },
@@ -454,7 +454,7 @@ pub fn saproling_migration() -> CardDefinition {
 /// Oviya Pashiri, Sage Lifecrafter — {G} legendary 1/2 Human Artificer.
 /// {2}{G}, {T}: a 1/1 Servo. {4}{G}, {T}: an X/X Construct, X your creatures.
 pub fn oviya_pashiri_sage_lifecrafter() -> CardDefinition {
-    let yours = || Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))));
+    let yours = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))));
     let construct = TokenDefinition {
         dynamic_pt: Some((yours(), yours())),
         ..token("Construct", 0, 0, None, vec![CreatureType::Construct], true)
@@ -671,7 +671,7 @@ pub fn coordinated_barrage() -> CardDefinition {
             who: PlayerRef::You,
             then: Box::new(Effect::DealDamage {
                 to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::ControlledByYou.and(R::IsSourceChosenCreatureType),
                 ))),
             }),
@@ -1104,7 +1104,7 @@ pub fn wisecrack() -> CardDefinition {
             Effect::If {
                 cond: Predicate::EntityMatches { what: it(), filter: R::IsAttacking },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(it()))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(it()))),
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -1154,7 +1154,7 @@ pub fn shadowfax_lord_of_horses() -> CardDefinition {
 /// by blue creatures; {1}{R}: +1/+0.
 pub fn lightning_mare() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBeCountered, Keyword::CantBeBlockedBy(Box::new(R::HasColor(Color::Blue)))],
+        keywords: vec![Keyword::CantBeCountered, Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasColor(Color::Blue)))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
             effect: Effect::PumpPT { what: Selector::This, power: Value::ONE, toughness: Value::Const(0), duration: Duration::EndOfTurn },
@@ -1174,6 +1174,7 @@ pub fn thallid_shell_dweller() -> CardDefinition {
 pub fn vitaspore_thallid() -> CardDefinition {
     let mut d = spore_thallid("Vitaspore Thallid", cost(&[generic(1), g()]), 1, 1);
     d.activated_abilities.push(ActivatedAbility {
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::HasCreatureType(CreatureType::Saproling), 1)),
         effect: Effect::GrantKeyword { what: target_filtered(R::Creature), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
         ..Default::default()
@@ -1246,7 +1247,7 @@ pub fn raven_clan_war_axe() -> CardDefinition {
 /// Settlement Blacksmith — {2}{W} 3/3 Human Artificer. Enters: draw if you
 /// control an Equipment.
 pub fn settlement_blacksmith() -> CardDefinition {
-    let equipment = Value::CountOf(Box::new(Selector::EachPermanent(
+    let equipment = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
         R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ControlledByYou),
     )));
     let mut draw = etb(Effect::Draw { who: Selector::You, amount: Value::ONE });
@@ -1341,7 +1342,7 @@ pub fn reapers_talisman() -> CardDefinition {
         EquipBonus {
             triggered_abilities: vec![
                 on_attack(Effect::GrantKeyword {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: Keyword::Deathtouch,
                     duration: Duration::EndOfTurn,
                 }),
@@ -1349,7 +1350,7 @@ pub fn reapers_talisman() -> CardDefinition {
                     event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::AttackingAlone),
                     effect: Effect::Seq(vec![
                         Effect::LoseLife {
-                            who: Selector::Player(PlayerRef::DefendingPlayerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                            who: Selector::Player(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                             amount: Value::Const(2),
                         },
                         Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
@@ -1598,7 +1599,7 @@ pub fn mausoleum_secrets() -> CardDefinition {
         cost(&[generic(1), b()]),
         true,
         Effect::WithX {
-            x: Value::CountOf(Box::new(Selector::CardsInZone {
+            x: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: crate::card::Zone::Graveyard,
                 filter: R::Creature,
@@ -1716,7 +1717,7 @@ pub fn griffin_rider() -> CardDefinition {
             description: "As long as you control a Griffin creature, this creature gets +3/+3 and has flying.",
             effect: StaticEffect::PumpSelfIf {
                 condition: Predicate::ValueAtLeast(
-                    Value::CountOf(Box::new(Selector::EachPermanent(
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::Creature.and(R::HasCreatureType(CreatureType::Griffin)).and(R::ControlledByYou),
                     ))),
                     Value::ONE,
@@ -1787,7 +1788,7 @@ pub fn ajani_inspiring_leader() -> CardDefinition {
                 loyalty_cost: -3,
                 effect: Effect::Seq(vec![
                     Effect::GainLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(R::Creature)))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Creature)))),
                         amount: Value::Const(2),
                     },
                     Effect::Exile { what: target_filtered(R::Creature) },
@@ -1818,7 +1819,7 @@ pub fn aviary_mechanic() -> CardDefinition {
             body: Box::new(choose_one_then(
                 Selector::ControlledBy { who: PlayerRef::You, filter: R::Permanent.and(R::OtherThanSource) },
                 PlayerRef::You,
-                Effect::Move { what: chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(chosen_one()))) },
+                Effect::Move { what: chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(chosen_one()))) },
             )),
         })],
         ..creature("Aviary Mechanic", cost(&[generic(1), w()]), vec![CreatureType::Dwarf, CreatureType::Artificer], 2, 2)
@@ -1831,7 +1832,7 @@ pub fn dwarven_priest() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
         })],
         ..creature("Dwarven Priest", cost(&[generic(3), w()]), vec![CreatureType::Dwarf, CreatureType::Cleric], 2, 4)
     }
@@ -1844,7 +1845,7 @@ pub fn master_skald() -> CardDefinition {
     let creature_cards = Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Creature };
     CardDefinition {
         triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(Value::CountOf(Box::new(creature_cards.clone())), Value::ONE),
+            cond: Predicate::ValueAtLeast(Value::CountOf(std::sync::Arc::new(creature_cards.clone())), Value::ONE),
             then: Box::new(Effect::MayDo {
                 description: "Exile a creature card from your graveyard to return an artifact or enchantment card?".into(),
                 body: Box::new(Effect::Seq(vec![
@@ -1934,7 +1935,7 @@ pub fn criminal_past() -> CardDefinition {
                 description: "Commander creatures you own get +X/+0, where X is the number of creature cards in your graveyard.",
                 effect: StaticEffect::PumpPTByValue {
                     applies_to: commanders(),
-                    power: Value::CountOf(Box::new(Selector::CardsInZone {
+                    power: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: crate::card::Zone::Graveyard,
                         filter: R::Creature,
@@ -1984,7 +1985,7 @@ fn red_human() -> TokenDefinition {
 /// Stensia Uprising — {2}{R}{R} enchantment. Your end step: a 1/1 Human; then
 /// with exactly thirteen permanents you may sacrifice it for 7 damage.
 pub fn stensia_uprising() -> CardDefinition {
-    let permanents = || Value::CountOf(Box::new(Selector::EachPermanent(R::ControlledByYou)));
+    let permanents = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)));
     CardDefinition {
         name: "Stensia Uprising",
         cost: cost(&[generic(2), r(), r()]),
@@ -2081,7 +2082,7 @@ pub fn speakeasy_server() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Creature).and(R::OtherThanSource)))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Creature).and(R::OtherThanSource)))),
         })],
         ..flier("Speakeasy Server", cost(&[generic(4), w()]), vec![CreatureType::Bird, CreatureType::Citizen], 3, 3)
     }
@@ -2100,15 +2101,15 @@ pub fn arni_brokenbrow() -> CardDefinition {
                 cond: Predicate::ValueAtLeast(
                     Value::Sum(vec![
                         Value::ONE,
-                        Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
                     ]),
-                    Value::Sum(vec![Value::ONE, Value::PowerOf(Box::new(Selector::This))]),
+                    Value::Sum(vec![Value::ONE, Value::PowerOf(std::sync::Arc::new(Selector::This))]),
                 ),
                 then: Box::new(Effect::SetBasePower {
                     what: Selector::This,
                     power: Value::Sum(vec![
                         Value::ONE,
-                        Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
+                        Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
                     ]),
                     duration: Duration::EndOfTurn,
                 }),
@@ -2131,7 +2132,7 @@ pub fn inferno_hellion() -> CardDefinition {
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                     pos: crate::effect::LibraryPosition::Shuffled,
                 },
             },
@@ -2147,7 +2148,7 @@ pub fn scourge_of_geier_reach() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature gets +1/+1 for each creature your opponents control.",
             effect: StaticEffect::PumpSelfByValue {
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)))),
                 per_power: 1,
                 per_toughness: 1,
             },
@@ -2164,7 +2165,7 @@ pub fn seismic_stomp() -> CardDefinition {
         cost(&[generic(1), r()]),
         false,
         Effect::GrantKeywordToMatchingThisTurn {
-            filter: R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
             keyword: Keyword::CantBlock,
         },
     )
@@ -2553,10 +2554,16 @@ pub fn lens_of_clarity() -> CardDefinition {
         name: "Lens of Clarity",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        static_abilities: vec![StaticAbility {
-            description: "You may look at the top card of your library and at face-down creatures you don't control any time.",
-            effect: StaticEffect::MayLookAtOwnLibraryTop,
-        }],
+        static_abilities: vec![
+            StaticAbility {
+                description: "You may look at the top card of your library any time.",
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
+            },
+            StaticAbility {
+                description: "You may look at face-down creatures you don't control any time.",
+                effect: StaticEffect::MayLookAtTheirFaceDownCreatures,
+            },
+        ],
         ..Default::default()
     }
 }
@@ -2569,7 +2576,7 @@ pub fn shambling_suit() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Shambling Suit's power is equal to the number of artifacts and/or enchantments you control.",
             effect: StaticEffect::SelfBasePtFromValue {
-                power: Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Artifact.or(R::Enchantment))))),
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Artifact.or(R::Enchantment))))),
                 toughness: Value::Const(3),
             },
         }],
@@ -2578,7 +2585,7 @@ pub fn shambling_suit() -> CardDefinition {
 }
 
 fn creature_cards_in_your_graveyard() -> Value {
-    Value::CountOf(Box::new(Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Creature }))
+    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Creature }))
 }
 
 /// Molderhulk — {7}{B}{G} 6/6 Fungus Zombie. Undergrowth: {1} less per
@@ -2627,7 +2634,7 @@ pub fn rune_of_sustenance() -> CardDefinition {
 /// planeswalker.
 pub fn face_yourself() -> CardDefinition {
     let no_walker = Predicate::Not(Box::new(Predicate::ValueAtLeast(
-        Value::CountOf(Box::new(Selector::EachPermanent(yours(R::Planeswalker)))),
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::Planeswalker)))),
         Value::ONE,
     )));
     spell(
@@ -2726,7 +2733,7 @@ pub fn winter_tormented_loner() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Winter gets +1/+0 for each creature and planeswalker card in your graveyard.",
             effect: StaticEffect::PumpSelfByValue {
-                amount: Value::CountOf(Box::new(Selector::CardsInZone {
+                amount: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Graveyard,
                     filter: R::Creature.or(R::Planeswalker),
@@ -2765,7 +2772,7 @@ pub fn gray_slaad() -> CardDefinition {
 // ── Batch 8 ─────────────────────────────────────────────────────────────────
 
 fn spiders_you_control() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(yours(R::HasCreatureType(CreatureType::Spider)))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(yours(R::HasCreatureType(CreatureType::Spider)))))
 }
 
 /// Spider-Mobile — {3} 3/3 trample Vehicle, crew 2. Attacking or blocking, it
@@ -2807,7 +2814,7 @@ pub fn wall_crawl() -> CardDefinition {
                 description: "Spiders you control can't be blocked by creatures with defender.",
                 effect: StaticEffect::GrantKeyword {
                     applies_to: spiders(),
-                    keyword: Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(Keyword::Defender))),
+                    keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(Keyword::Defender))),
                 },
             },
         ],
@@ -2964,7 +2971,7 @@ pub fn emerald_dragon() -> CardDefinition {
             cost: cost(&[generic(2), g()]),
             card_types: vec![CardType::Instant],
             effect: Effect::CounterAbility {
-                what: target_filtered(R::HasAbilityOnStack.and(R::Not(Box::new(R::Creature)))),
+                what: target_filtered(R::HasAbilityOnStack.and(R::Not(std::sync::Arc::new(R::Creature)))),
             },
         })),
         ..creature("Emerald Dragon", cost(&[generic(4), g(), g()]), vec![CreatureType::Dragon], 4, 4)

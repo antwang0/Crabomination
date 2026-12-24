@@ -8,6 +8,8 @@ cards whose printed text names a target opponent while the body reaches
 `Target(..)` slot).
 """
 import json, re, pathlib, sys
+
+import printed_name
 sys.path.insert(0, 'scripts')
 root = pathlib.Path('crabomination_catalog/src')
 fn_re = re.compile(r'^pub fn (\w+)\(\) -> CardDefinition', re.M)
@@ -34,7 +36,7 @@ for p in root.rglob('*.rs'):
     s = p.read_text()
     for mm in fn_re.finditer(s):
         body = body_of(s, mm.start())
-        m = name_re.search(body)
+        m = printed_name.match(mm.group(1), body, name_re)
         if not m:
             continue
         nm = m.group(1)

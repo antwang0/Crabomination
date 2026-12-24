@@ -107,7 +107,7 @@ pub fn rebuking_ceremony() -> CardDefinition {
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             }),
@@ -125,10 +125,10 @@ pub fn second_sight() -> CardDefinition {
             cost(&[generic(2), u()]),
             false,
             Effect::ChooseMode(vec![
-                Effect::RearrangeTop {
-                    who: PlayerRef::Target(0),
-                    amount: Value::Const(5),
-                },
+                Effect::Seq(vec![
+                    crate::effect::shortcut::declare_target_opponent(),
+                    Effect::RearrangeTop { who: PlayerRef::Target(0), amount: Value::Const(5) },
+                ]),
                 Effect::RearrangeTop {
                     who: PlayerRef::You,
                     amount: Value::Const(5),
@@ -182,13 +182,13 @@ pub fn pristine_angel() -> CardDefinition {
             untapped_protection(Keyword::Protection(Color::Red)),
             untapped_protection(Keyword::Protection(Color::Green)),
         ],
-        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::MayDo {
-            description: "Untap Pristine Angel".into(),
-            body: Box::new(Effect::Untap {
-                what: Selector::This,
-                up_to: None,
-            }),
-        })],
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::SpellCast, crate::card::EventScope::YourControl),
+            effect: Effect::MayDo {
+                description: "Untap Pristine Angel".into(),
+                body: Box::new(Effect::Untap { what: Selector::This, up_to: None }),
+            },
+        }],
         ..creature(
             "Pristine Angel",
             cost(&[generic(4), w(), w()]),
@@ -229,7 +229,7 @@ pub fn quicksilver_behemoth() -> CardDefinition {
         body: Box::new(Effect::Move {
             // CR 400.7 — one that left the battlefield is a new object: it stays.
             what: Selector::MatchingAmong {
-                inner: Box::new(Selector::This),
+                inner: std::sync::Arc::new(Selector::This),
                 filter: crate::card::SelectionRequirement::OnBattlefield,
             },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -347,19 +347,19 @@ pub fn psychic_overload() -> CardDefinition {
             to: target_filtered(R::Permanent),
         },
         triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![
             StaticAbility {
                 description: "Enchanted permanent doesn't untap during its untap step.",
                 effect: StaticEffect::PreventUntap {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             },
             StaticAbility {
                 description: "Enchanted permanent has \"Discard two artifact cards: Untap it.\"",
                 effect: StaticEffect::GrantActivatedAbility {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     ability: ActivatedAbility {
                         discard_cost: Some((R::Artifact, 2)),
                         effect: Effect::Untap {

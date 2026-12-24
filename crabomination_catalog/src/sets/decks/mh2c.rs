@@ -227,7 +227,7 @@ pub fn bottle_golems() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![on_dies(Effect::GainLife {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         ..Default::default()
     }
@@ -515,7 +515,7 @@ pub fn landscaper_colos() -> CardDefinition {
             // the owner in one atom.
             what: target_filtered(R::InOpponentGraveyard),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Bottom,
             },
         })],
@@ -587,7 +587,7 @@ pub fn moderation() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         static_abilities: vec![StaticAbility {
             description: "You can't cast more than one spell each turn.",
-            effect: StaticEffect::OneSpellPerTurn,
+            effect: StaticEffect::ControllerOneSpellPerTurn,
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
@@ -767,6 +767,7 @@ pub fn slag_strider() -> CardDefinition {
         affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 amount: Value::ONE,

@@ -167,7 +167,7 @@ pub fn torgaar_famine_incarnate() -> CardDefinition {
         self_cost_reduction_per_sacrificed_amount: 2,
         triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::SetLifeTotal {
             who: target_filtered(R::Player),
-            amount: Value::DivDown(Box::new(Value::StartingLifeTotal), 2),
+            amount: Value::DivDown(std::sync::Arc::new(Value::StartingLifeTotal), 2),
         }) })],
         ..legend("Torgaar, Famine Incarnate", cost(&[generic(6), b(), b()]), vec![CreatureType::Avatar], 7, 6)
     }
@@ -198,7 +198,7 @@ pub fn jace_unraveler_of_secrets() -> CardDefinition {
                 loyalty_cost: -2,
                 effect: Effect::Move {
                     what: target_filtered(R::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 ..Default::default()
             },

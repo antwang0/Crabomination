@@ -75,11 +75,7 @@ pub fn shred_memory() -> CardDefinition {
         name: "Shred Memory",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ExileUpToNFromGraveyards {
-            count: Value::Const(4),
-            of: None,
-            single: true,
-        },
+        effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(4),
         activated_abilities: vec![transmute(cost(&[generic(1), b(), b()]), 2)],
         ..Default::default()
     }
@@ -95,12 +91,12 @@ pub fn clutch_of_the_undercity() -> CardDefinition {
         // Lose life first (controller still on the battlefield), then bounce.
         effect: Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
             Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         activated_abilities: vec![transmute(cost(&[generic(1), u(), b()]), 4)],
@@ -256,7 +252,7 @@ pub fn sunhome_enforcer() -> CardDefinition {
         power: 2,
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::TriggerEventAmount,
@@ -474,7 +470,7 @@ pub fn vedalken_dismisser() -> CardDefinition {
             effect: Effect::Move {
                 what: target_filtered(R::Creature),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Top,
                 },
             },

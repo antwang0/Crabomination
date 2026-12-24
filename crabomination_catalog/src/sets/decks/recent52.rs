@@ -211,7 +211,7 @@ pub fn loot_exuberant_explorer() -> CardDefinition {
                 rest_bottom_random: true,
                 who: PlayerRef::You,
                 count: Value::Const(6),
-                pick_filter: Some(R::Creature.and(R::ManaValueAtMostYourCount(Box::new(R::Land)))),
+                pick_filter: Some(R::Creature.and(R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Land)))),
                 to_battlefield: true,
                 optional: true,
     ..Default::default()
@@ -434,7 +434,7 @@ pub fn ghostly_dancers() -> CardDefinition {
     };
     let locked_room = R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Room)
         .and(R::ControlledByYou)
-        .and(R::Not(Box::new(R::RoomDoorUnlocked(1).and(R::RoomDoorUnlocked(2)))));
+        .and(R::Not(std::sync::Arc::new(R::RoomDoorUnlocked(1).and(R::RoomDoorUnlocked(2)))));
     let mut triggered_abilities = vec![TriggeredAbility {
         event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
         // Untargeted "or": the controller picks which (CR 700.2 shape).
@@ -519,7 +519,7 @@ pub fn unwanted_remake() -> CardDefinition {
                 what: target_filtered(R::Creature),
             },
             Effect::ManifestDread {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -712,18 +712,23 @@ pub fn trail_of_crumbs() -> CardDefinition {
     }
 }
 
-/// Macabre Reconstruction — {3}{B} Sorcery. Costs {2} less if a creature died
-/// this turn (the printed "a creature card was put into your graveyard from
-/// anywhere" is approximated to the died case). Return up to two target
-/// creature cards from your graveyard to your hand.
+/// Macabre Reconstruction — {3}{B} Sorcery. Costs {2} less if a creature card was put into your
+/// graveyard from anywhere this turn. Return up to two target creature cards from your graveyard to
+/// your hand.
 pub fn macabre_reconstruction() -> CardDefinition {
     CardDefinition {
         name: "Macabre Reconstruction",
         cost: cost(&[generic(3), b()]),
         card_types: vec![CardType::Sorcery],
         static_abilities: vec![StaticAbility {
-            description: "This spell costs {2} less to cast if a creature died this turn.",
-            effect: StaticEffect::SelfCostReducedIfCreatureDiedThisTurn { amount: 2 },
+            description: "This spell costs {2} less to cast if a creature card was put into your graveyard this turn.",
+            effect: StaticEffect::SelfCostReducedIf {
+                condition: Predicate::ValueAtLeast(
+                    Value::CreatureCardsPutIntoGraveyardThisTurn(PlayerRef::You),
+                    Value::ONE,
+                ),
+                amount: 2,
+            },
         }],
         effect: Effect::ApplyToTargets {
             max_targets: 2,

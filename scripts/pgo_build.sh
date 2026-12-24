@@ -8,7 +8,8 @@
 #   scripts/pgo_build.sh selfplay_train       # the ML actor
 #   PGO_PROFILE=release scripts/pgo_build.sh  # the LTO profile instead
 #
-# Both binaries carry a default training workload; anything else needs
+# Both binaries carry a default training workload, which PGO_TRAIN replaces
+# when set (gate binaries want a search pilot, PERF `(-383)`); anything else needs
 # PGO_TRAIN. **A real training run should use the PGO actor** — it is worth
 # -23.1 % on the simulator side (PERF's Baseline), and the only reason it is
 # not the default build is that a PGO reading may only be quoted against
@@ -36,6 +37,8 @@ set -euo pipefail
 BIN="${1:-bot_ladder}"
 PGO_PROFILE="${PGO_PROFILE:-release-fast}"
 PGO_DIR="${PGO_DIR:-/tmp/pgo-$BIN}"
+# Extra cargo args for both builds, e.g. PGO_CARGO_ARGS="--features cuda" for
+# the GPU trainer (word-split on purpose).
 
 PROFDATA="$(find "$(rustc --print sysroot)" -name llvm-profdata -type f | head -1)"
 if [ -z "$PROFDATA" ]; then
@@ -49,7 +52,14 @@ fi
 # differs by pool: `fixed` carries no statics at all, `cube` is grant-heavy,
 # `sealed` is mostly the deck builder (see CLAUDE.md).
 train() {
-    local b="target/$PGO_PROFILE/$BIN"
+    local b="${CARGO_TARGET_DIR:-target}/$PGO_PROFILE/$BIN"
+    # PGO_TRAIN, when set, replaces the built-in workload for any binary: gate
+    # binaries want a search-pilot profile, not the heuristic cells below
+    # (PERF (V2)).
+    if [ -n "${PGO_TRAIN:-}" ]; then
+        PGO_BIN="$b" bash -c "$PGO_TRAIN"
+        return
+    fi
     case "$BIN" in
     bot_ladder)
         "$b" --a gang --b gang --games 300 --decks fixed  --threads 4 --seed 7 >/dev/null
@@ -83,7 +93,7 @@ train() {
 rm -rf "$PGO_DIR"
 echo "== instrumenting $BIN ($PGO_PROFILE)"
 RUSTFLAGS="-Cprofile-generate=$PGO_DIR" CARGO_INCREMENTAL=0 \
-    cargo build --profile "$PGO_PROFILE" --bin "$BIN"
+    cargo build --profile "$PGO_PROFILE" --bin "$BIN" ${PGO_CARGO_ARGS:-}
 
 echo "== training"
 train
@@ -94,6 +104,6 @@ echo "== merging"
 
 echo "== rebuilding with the profile"
 RUSTFLAGS="-Cprofile-use=$PGO_DIR.profdata" CARGO_INCREMENTAL=0 \
-    cargo build --profile "$PGO_PROFILE" --bin "$BIN"
+    cargo build --profile "$PGO_PROFILE" --bin "$BIN" ${PGO_CARGO_ARGS:-}
 
-echo "== target/$PGO_PROFILE/$BIN is PGO-built; profile at $PGO_DIR.profdata"
+echo "== ${CARGO_TARGET_DIR:-target}/$PGO_PROFILE/$BIN is PGO-built; profile at $PGO_DIR.profdata"

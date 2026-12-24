@@ -53,7 +53,7 @@ fn exiled() -> Selector {
 }
 
 fn non_saga_permanent() -> R {
-    R::PermanentCard.and(R::Not(Box::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga))))
+    R::PermanentCard.and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga))))
 }
 
 // ── Magar of the Magic Strings ───────────────────────────────────────────────
@@ -203,7 +203,7 @@ pub fn tale_of_tinuviel() -> CardDefinition {
 /// that many +1/+1 counters on target creature you control. III: return this
 /// Saga and the exiled card to their owner's hand.
 pub fn the_aesir_escape_valhalla() -> CardDefinition {
-    let mv = || Value::ManaValueOf(Box::new(exiled()));
+    let mv = || Value::ManaValueOf(std::sync::Arc::new(exiled()));
     saga(
         "The Aesir Escape Valhalla",
         cost(&[generic(2), g()]),
@@ -249,17 +249,29 @@ pub fn the_creation_of_avacyn() -> CardDefinition {
         "The Creation of Avacyn",
         cost(&[generic(1), b(), b()]),
         vec![
-            (1, Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::ExileWithSourceStamp }),
+            (
+                1,
+                Effect::ExileFaceDown {
+                    body: Box::new(Effect::Search {
+                        who: PlayerRef::You,
+                        filter: R::Any,
+                        to: ZoneDest::ExileWithSourceStamp,
+                    }),
+                },
+            ),
             (
                 2,
-                Effect::If {
-                    cond: is_creature(),
-                    then: Box::new(Effect::LoseLife {
-                        who: Selector::You,
-                        amount: Value::ManaValueOf(Box::new(exiled())),
-                    }),
-                    else_: Box::new(Effect::Noop),
-                },
+                Effect::Seq(vec![
+                    Effect::TurnExiledWithSourceFaceUp,
+                    Effect::If {
+                        cond: is_creature(),
+                        then: Box::new(Effect::LoseLife {
+                            who: Selector::You,
+                            amount: Value::ManaValueOf(std::sync::Arc::new(exiled())),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ]),
             ),
             (
                 3,
@@ -347,7 +359,7 @@ pub fn hidetsugu_and_kairi() -> CardDefinition {
                     },
                     Effect::LoseLife {
                         who: target_filtered(R::OpponentPlayer),
-                        amount: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                        amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     },
                     Effect::If {
                         cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: instant_or_sorcery() },

@@ -269,7 +269,7 @@ pub fn fate_foretold() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
                 effect: Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::TriggerSource,
                     ))),
                     amount: Value::ONE,
@@ -460,7 +460,7 @@ fn ordeal(name: &'static str, mana: ManaCost, payoff: Effect) -> CardDefinition 
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::CountersOn {
-                            what: Box::new(Selector::TriggerSource),
+                            what: std::sync::Arc::new(Selector::TriggerSource),
                             kind: CounterType::PlusOnePlusOne,
                         },
                         Value::Const(3),
@@ -773,9 +773,9 @@ pub fn glare_of_heresy() -> CardDefinition {
 /// control an enchantment.
 pub fn lagonna_band_elder() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::EachPermanent(
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Enchantment.and(R::ControlledByYou),
                 ))),
                 Value::ONE,
@@ -785,7 +785,7 @@ pub fn lagonna_band_elder() -> CardDefinition {
                 amount: Value::Const(3),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Lagonna-Band Elder",
             cost(&[generic(2), w()]),
@@ -887,7 +887,7 @@ pub fn decorated_griffin() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
-            effect: Effect::PreventNextDamage {
+            effect: Effect::PreventNextCombatDamage {
                 target: Selector::You,
                 amount: Value::ONE,
             },

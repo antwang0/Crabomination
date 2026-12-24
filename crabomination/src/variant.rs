@@ -46,7 +46,7 @@ impl Variant {
                 "The game takes place on a plane with a rule of its own. On your turn, roll the planar die to set off chaos or move on to the next."
             }
             Self::Archenemy => {
-                "One player against all the others: 60 life, the first turn, and a scheme every turn. The others win or lose together, with 60 life between them."
+                "One player against all the others: 60 life, the first turn, and a scheme every turn. The others share their turns and 60 life, and win or lose together."
             }
             Self::Emperor => {
                 "Two teams of three. The emperor sits in the middle, and a team is out when its emperor is. You attack the player beside you, and your spells only reach so far."

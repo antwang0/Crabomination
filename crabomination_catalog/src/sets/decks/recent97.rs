@@ -216,7 +216,7 @@ pub fn moonsnare_prototype() -> CardDefinition {
                 effect: Effect::Move {
                     what: target_filtered(R::Permanent.and(R::Nonland)),
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         pos: LibraryPosition::OwnerChoice,
                     },
                 },

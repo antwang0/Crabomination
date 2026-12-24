@@ -187,7 +187,7 @@ pub fn spaceshift() -> CardDefinition {
             Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     tapped: false,
                 },
             },
@@ -241,12 +241,12 @@ pub fn compelling_deterrence() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Permanent.and(R::Land.negate())),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::If {
                 cond: Predicate::SelectorExists(yours(R::HasCreatureType(CreatureType::Zombie))),
                 then: Box::new(Effect::Discard {
-                    who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                     random: false,
                 }),

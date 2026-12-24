@@ -844,7 +844,7 @@ pub fn stirring_honormancer() -> CardDefinition {
             // both restricted the pick and took the first match).
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
-                count: Value::CountOf(Box::new(Selector::EachPermanent(
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ))),
                 rest_to_graveyard: true,
@@ -910,7 +910,7 @@ pub fn conciliators_duelist() -> CardDefinition {
                         body: Box::new(Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                 tapped: false,
                             },
                         }),
@@ -1082,7 +1082,7 @@ pub fn scolding_administrator() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
                     Predicate::ValueAtLeast(
                         Value::TotalCountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                         },
                         Value::Const(1),
                     ),
@@ -1090,7 +1090,7 @@ pub fn scolding_administrator() -> CardDefinition {
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::TotalCountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                         },
                         Value::Const(1),
                     ),
@@ -1577,9 +1577,9 @@ pub fn slumbering_trudge() -> CardDefinition {
         toughness: 6,
         enters_with_counters: Some((
             CounterType::Stun,
-            Value::NonNeg(Box::new(Value::Diff(
-                Box::new(Value::Const(3)),
-                Box::new(Value::XFromCost),
+            Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                std::sync::Arc::new(Value::Const(3)),
+                std::sync::Arc::new(Value::XFromCost),
             ))),
         )),
         static_abilities: vec![StaticAbility {
@@ -2292,7 +2292,7 @@ pub fn molten_core_maestro() -> CardDefinition {
                     who: PlayerRef::You,
                     pool: ManaPayload::OfColor(
                         Color::Red,
-                        Value::PowerOf(Box::new(Selector::This)),
+                        Value::PowerOf(std::sync::Arc::new(Selector::This)),
                     ),
                 },
             ]),
@@ -2589,7 +2589,7 @@ pub fn quandrix_the_proof() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),
                 effect: Effect::Cascade {
-                    max_mv: Value::ManaValueOf(Box::new(Selector::This)),
+                    max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::This)),
                     filter: None,
                 },
             },
@@ -2606,7 +2606,7 @@ pub fn quandrix_the_proof() -> CardDefinition {
                     ]),
                 ),
                 effect: Effect::Cascade {
-                    max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: None,
                 },
             },
@@ -2685,7 +2685,7 @@ pub fn topiary_lecturer() -> CardDefinition {
             mana_cost: ManaCost::default(),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             once_per_turn: false,
             sorcery_speed: false,
@@ -2805,7 +2805,7 @@ pub fn sundering_archaic() -> CardDefinition {
             effect: Effect::Move {
                 what: crate::effect::shortcut::target_filtered(SelectionRequirement::InGraveyard),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Bottom,
                 },
             },
@@ -2827,7 +2827,7 @@ pub fn sundering_archaic() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     Value::ConvergedValue,
                 ),
                 then: Box::new(Effect::Exile {
@@ -3194,7 +3194,7 @@ pub fn matterbending_mage() -> CardDefinition {
                         .and(SelectionRequirement::OtherThanSource),
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 },
             },
@@ -3249,7 +3249,7 @@ pub fn orysa_tide_choreographer() -> CardDefinition {
                           control have total toughness 10 or greater.",
             effect: crate::effect::StaticEffect::SelfCostReducedIf {
                 condition: Predicate::ValueAtLeast(
-                    Value::ToughnessOf(Box::new(Selector::EachPermanent(
+                    Value::ToughnessOf(std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                     ))),
                     Value::Const(10),
@@ -3321,7 +3321,7 @@ pub fn practiced_scrollsmith() -> CardDefinition {
     use crate::mana::r;
     let target_card = target_filtered(
         SelectionRequirement::Nonland
-            .and(SelectionRequirement::Not(Box::new(
+            .and(SelectionRequirement::Not(std::sync::Arc::new(
                 SelectionRequirement::Creature,
             )))
             .and(SelectionRequirement::InYourGraveyard),
@@ -3870,7 +3870,7 @@ pub fn ennis_debate_moderator() -> CardDefinition {
                             body: Box::new(Effect::Move {
                                 what: Selector::Target(0),
                                 to: ZoneDest::Battlefield {
-                                    controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                                     tapped: false,
                                 },
                             }),
@@ -4273,7 +4273,7 @@ pub fn ambitious_augmenter() -> CardDefinition {
         event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
         effect: Effect::If {
             cond: Predicate::ValueAtLeast(
-                Value::TotalCountersOn { what: Box::new(Selector::This) },
+                Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
                 Value::Const(1),
             ),
             then: Box::new(Effect::Seq(vec![

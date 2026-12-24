@@ -595,7 +595,9 @@ mod recent52 {
         let mut g = two_player_game();
         let a = g.add_card_to_graveyard(0, catalog::grizzly_bears());
         let b = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-        g.players[0].creatures_died_this_turn = 1; // {2} cheaper → {1}{B}
+        // A creature card put into your graveyard this turn: {2} cheaper → {1}{B}.
+        let dying = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.remove_to_graveyard_with_triggers(dying);
         let mr = g.add_card_to_hand(0, catalog::macabre_reconstruction());
         g.players[0].mana_pool.add(Color::Black, 1);
         g.players[0].mana_pool.add_colorless(1);

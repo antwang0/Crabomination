@@ -126,9 +126,7 @@ impl GameState {
             doomed.extend(mine.iter().filter(|m| !keep.contains(&m.0)).map(|m| (m.0, p)));
         }
         self.clear_answer_log();
-        for (cid, who) in doomed {
-            self.sacrifice_by(ctx, cid, who, events);
-        }
+        self.sacrifice_together(doomed, ctx, events);
         Ok(())
     }
 

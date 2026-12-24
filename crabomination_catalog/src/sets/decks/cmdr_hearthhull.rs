@@ -1,13 +1,6 @@
 //! Commander: the cards the **World Shaper** precon (EOC, Hearthhull, the
 //! Worldseed) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_hearthhull.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Eumidian Wastewaker** — you and the defending player each discard a
-//!   card; neither may sacrifice a permanent instead.
-//! - **Moraug, Fury of Akoum** — +1/+0 once for a creature that has attacked
-//!   this turn, however many times it attacked; the untap rides every later
-//!   combat this turn.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,
@@ -174,7 +167,7 @@ pub fn eumidian_hatchery() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Hatchling },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Hatchling },
                 definition: insect_token(),
             },
         }],
@@ -208,8 +201,8 @@ pub fn eumidian_wastewaker() -> CardDefinition {
             Effect::Draw {
                 who: Selector::You,
                 amount: Value::Sum(vec![
-                    Value::CountOf(Box::new(Selector::DiscardedThisResolution { filter: R::Land })),
-                    Value::CountOf(Box::new(Selector::SacrificedThisResolution { filter: R::Land })),
+                    Value::CountOf(std::sync::Arc::new(Selector::DiscardedThisResolution { filter: R::Land })),
+                    Value::CountOf(std::sync::Arc::new(Selector::SacrificedThisResolution { filter: R::Land })),
                 ]),
             },
         ]))],
@@ -274,7 +267,7 @@ pub fn juri_master_of_the_revue() -> CardDefinition {
                 event: you_sacrifice(R::Permanent),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             },
-            on_dies(Effect::DealDamage { to: target_any(), amount: Value::PowerOf(Box::new(Selector::This)) }),
+            on_dies(Effect::DealDamage { to: target_any(), amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) }),
         ],
         ..legendary(creature(
             "Juri, Master of the Revue",
@@ -472,6 +465,7 @@ pub fn sprouting_goblin() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
@@ -508,7 +502,7 @@ pub fn szarel_genesis_shepherd() -> CardDefinition {
                 effect: Box::new(Effect::AddCounter {
                     what: Selector::Target(0),
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::PowerOf(Box::new(Selector::This)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 }),
             },
         }],
@@ -536,6 +530,7 @@ pub fn uurg_spawn_of_turg() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 1)),
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
             ..Default::default()

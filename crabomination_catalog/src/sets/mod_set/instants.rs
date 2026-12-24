@@ -24,7 +24,7 @@ pub fn path_to_exile() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::Creature),
             },
             Effect::Search {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: crate::effect::ZoneDest::Battlefield {
                     controller: PlayerRef::You,
@@ -105,11 +105,11 @@ pub fn fatal_push() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::ManaValueOf(Box::new(Selector::Target(0))),
+                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 Value::IfPred {
                     pred: Box::new(Predicate::RevoltActive { who: PlayerRef::You }),
-                    then: Box::new(Value::Const(4)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(4)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
             ),
             then: Box::new(Effect::Destroy {
@@ -189,12 +189,12 @@ pub fn vapor_snag() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(1),
             },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -457,7 +457,7 @@ pub fn swan_song() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Bird".into(),
@@ -479,10 +479,10 @@ pub fn swan_song() -> CardDefinition {
                 }),
             },
             Effect::CounterSpell {
-                what: target_filtered(
+                what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(
                     SelectionRequirement::HasCardType(CardType::Enchantment)
                         .or(SelectionRequirement::HasCardType(CardType::Instant))
-                        .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                        .or(SelectionRequirement::HasCardType(CardType::Sorcery))),
                 ),
             },
         ]),
@@ -538,7 +538,7 @@ pub fn paradoxical_outcome() -> CardDefinition {
                 },
                 Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
             ])),
         },
@@ -716,7 +716,7 @@ pub fn cryptic_command() -> CardDefinition {
                 // Mode 1: return target permanent to its owner's hand.
                 Effect::Move {
                     what: target_filtered(SelectionRequirement::Permanent),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 // Mode 2: tap all creatures your opponents control.
                 Effect::ForEach {
@@ -1080,7 +1080,7 @@ pub fn pongify() -> CardDefinition {
             // Mint the Ape for the target's controller first, while the
             // creature is still on the battlefield.
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(ape),
             },
@@ -1276,10 +1276,8 @@ pub fn brave_the_elements() -> CardDefinition {
     }
 }
 
-/// Apostle's Blessing — {1}{W/P} Instant. "Target artifact or creature you
-/// control gains protection from artifacts or from the color of your choice
-/// until end of turn." (Only the color-choice mode is modeled; the
-/// "protection from artifacts" alternative isn't a single-keyword grant yet.)
+/// Apostle's Blessing — {1}{W/P} Instant. "Target artifact or creature you control gains
+/// protection from artifacts or from the color of your choice until end of turn."
 pub fn apostles_blessing() -> CardDefinition {
     use crate::mana::ManaSymbol;
     let it = || {
@@ -1305,7 +1303,7 @@ pub fn apostles_blessing() -> CardDefinition {
                     "Protection from artifacts",
                     Effect::GrantKeyword {
                         what: it(),
-                        keyword: crate::card::Keyword::ProtectionFromMatching(Box::new(SelectionRequirement::Artifact)),
+                        keyword: crate::card::Keyword::ProtectionFromMatching(std::sync::Arc::new(SelectionRequirement::Artifact)),
                         duration: Duration::EndOfTurn,
                     },
                 ),
@@ -1488,7 +1486,7 @@ pub fn howl_from_beyond() -> CardDefinition {
 /// creatures. You lose 5 life." Slots 0 and 1 each target a nonblack creature.
 pub fn reckless_spite() -> CardDefinition {
     let nonblack_creature = || {
-        SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+        SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(
             SelectionRequirement::HasColor(Color::Black),
         )))
     };
@@ -1530,20 +1528,21 @@ pub fn mending_hands() -> CardDefinition {
     }
 }
 
-/// Reverse Damage — {1}{W}{W} Instant. "The next time a source of your
-/// choice would deal damage to you this turn, prevent that damage. You
-/// gain life equal to the damage prevented this way." (CR 615.1.) Modeled
-/// as a `gain_life` prevention shield on the caster; the source-of-your-
-/// choice restriction collapses (any source's next hit is soaked, up to a
-/// high cap that stands in for "that damage").
+/// Reverse Damage — {1}{W}{W} Instant. The next time a source of your choice would deal damage
+/// to you this turn, prevent it and gain that much life (CR 615.7).
 pub fn reverse_damage() -> CardDefinition {
     CardDefinition {
         name: "Reverse Damage",
         cost: cost(&[generic(1), w(), w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::PreventNextDamageAndGainLife {
-            target: Selector::You,
-            amount: Value::Const(99),
+        effect: Effect::PreventNextDamageFromChosenSource {
+            filter: SelectionRequirement::Any,
+            reflect: false,
+            to: None,
+            gain_life: true,
+            redirect_to: None,
+            whole_turn: false,
+            exile_top_per_prevented: false,
         },
         ..Default::default()
     }
@@ -1842,7 +1841,7 @@ pub fn settle_the_wreckage() -> CardDefinition {
                 // "That player" — bound off the exiled attackers' LKI
                 // controller, as Erode's searcher is, so it is the creatures'
                 // controller and not merely "the opponent".
-                who: PlayerRef::ControllerOf(Box::new(Selector::ExiledThisResolution {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::ExiledThisResolution {
                     filter: SelectionRequirement::Any,
                 })),
                 description: "Search for that many basic lands?".into(),

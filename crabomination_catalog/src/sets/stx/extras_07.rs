@@ -809,7 +809,7 @@ pub fn lorehold_recall() -> CardDefinition {
                 to: ZoneDest::Exile,
             },
             Effect::DealDamage {
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature.or(SelectionRequirement::Player),
@@ -1429,7 +1429,7 @@ pub fn quandrix_trampler() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::magecraft_add_counter_self()],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::CountOf(Box::new(Selector::EachPermanent(
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             ))),
         )),
@@ -1536,7 +1536,7 @@ pub fn lorehold_archivist() -> CardDefinition {
                 EventScope::ActivePlayer,
             )
             .with_filter(Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::CardsInZone {
+                Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Graveyard,
                     filter: SelectionRequirement::Artifact

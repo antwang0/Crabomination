@@ -172,6 +172,8 @@ enum Setting {
     Pool(CardPool),
     Players(usize),
     BestOfThree(bool),
+    /// How strong the bots play.
+    Bots(BotStrength),
     /// Host for the internet, not just for this network.
     Online(bool),
     Variant(Variant),
@@ -187,9 +189,9 @@ struct SettingsRow(fn(&MenuFields) -> bool);
 pub(crate) struct DecksButton;
 #[derive(Component)]
 struct DecksLabel;
-/// A line about the picked variant.
+/// A line about the picked variant and bots, where they aren't plain.
 #[derive(Component)]
-struct VariantNote;
+struct SettingsNote;
 
 /// Which of the menu's texts a [`TextField`] edits.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -440,6 +442,8 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
     settings("Players", |fields| fields.format == MatchFormat::Commander, &sizes);
     let games = [("One Game", Setting::BestOfThree(false)), ("Best of Three", Setting::BestOfThree(true))];
     settings("Match", |fields| fields.format != MatchFormat::Commander, &games);
+    let bots = BotStrength::ALL.map(|strength| (strength.label(), Setting::Bots(strength)));
+    settings("Bots", |_| true, &bots);
     let variants = Variant::ALL.map(|variant| (variant.label(), Setting::Variant(variant)));
     settings("Variant", |_| true, &variants);
     let leads = [("You", Setting::Lead(Lead::You)), ("A Bot", Setting::Lead(Lead::Bot)), ("Anyone", Setting::Lead(Lead::Anyone))];
@@ -451,7 +455,7 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
     line("Cube", |fields| fields.format == MatchFormat::Cube, &mut |r| {
         ui::button_with(r, f, "", Look::Plain, crate::cubes::CubesButton, crate::cubes::ChosenCube);
     });
-    d.spawn((note(f, ""), VariantNote, Node::default()));
+    d.spawn((note(f, ""), SettingsNote, Node::default()));
 }
 
 /// Play a decklist of your own (`deck_import`): from the ones kept
@@ -868,6 +872,7 @@ impl Setting {
             Setting::Pool(pool) => fields.format == MatchFormat::Constructed(pool),
             Setting::Players(n) => fields.seats_in(fields.format) == n,
             Setting::BestOfThree(on) => fields.best_of_three == on,
+            Setting::Bots(strength) => fields.bots == strength,
             Setting::Online(on) => fields.host_online == on,
             Setting::Variant(variant) => fields.variant_in(fields.format) == variant,
             Setting::Lead(lead) => fields.lead == lead,
@@ -879,6 +884,7 @@ impl Setting {
             Setting::Pool(pool) => (fields.pool, fields.format) = (pool, MatchFormat::Constructed(pool)),
             Setting::Players(n) => fields.pod_size = n,
             Setting::BestOfThree(on) => fields.best_of_three = on,
+            Setting::Bots(strength) => fields.bots = strength,
             Setting::Online(on) => fields.host_online = on,
             Setting::Variant(variant) => fields.variant = variant,
             Setting::Lead(lead) => fields.lead = lead,
@@ -909,6 +915,7 @@ fn pick_options(
     status.0.clear();
     match *setting {
         Setting::BestOfThree(on) => crate::config::update_store(&mut config, |c| c.gameplay.best_of_three = on),
+        Setting::Bots(strength) => crate::config::update_store(&mut config, |c| c.gameplay.bot_strength = strength),
         Setting::Online(on) => crate::config::update_store(&mut config, |c| c.gameplay.host_online = on),
         _ => {}
     }
@@ -920,9 +927,9 @@ fn pick_options(
 fn offer_options(
     fields: Res<MenuFields>,
     mut settings: Query<(&Setting, &mut Pick, &mut Node), Without<SettingsRow>>,
-    mut rows: Query<(&SettingsRow, &mut Node), Without<VariantNote>>,
-    mut notes: Query<(&mut Text, &mut Node), (With<VariantNote>, Without<Setting>)>,
-    mut decks: Query<&mut Text, (With<DecksLabel>, Without<VariantNote>)>,
+    mut rows: Query<(&SettingsRow, &mut Node), Without<SettingsNote>>,
+    mut notes: Query<(&mut Text, &mut Node), (With<SettingsNote>, Without<Setting>)>,
+    mut decks: Query<&mut Text, (With<DecksLabel>, Without<SettingsNote>)>,
 ) {
     for (setting, mut pick, mut node) in &mut settings {
         pick.set_if_neq(Pick(setting.is_set(&fields)));
@@ -931,10 +938,12 @@ fn offer_options(
     for (settings, mut node) in &mut rows {
         show(&mut node, settings.0(&fields));
     }
-    let variant = fields.variant_in(fields.format);
+    let variant = Some(fields.variant_in(fields.format)).filter(|variant| *variant != Variant::None);
+    let lines = [fields.bots.note(fields.seats_in(fields.format)), variant.map_or("", Variant::about)];
+    let about: Vec<&str> = lines.into_iter().filter(|line| !line.is_empty()).collect();
     for (mut text, mut node) in &mut notes {
-        show(&mut node, variant != Variant::None);
-        set_text(&mut text, variant.about());
+        show(&mut node, !about.is_empty());
+        set_text(&mut text, about.join("\n"));
     }
     if let Some(kind) = DeckKind::of(fields.format) {
         for mut label in &mut decks {

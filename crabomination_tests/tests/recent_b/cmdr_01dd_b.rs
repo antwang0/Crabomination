@@ -438,8 +438,8 @@ fn magus_of_the_jar_draws_everyone_seven() {
     g.add_card_to_hand(1, catalog::island());
     activate(&mut g, magus, 0, None).expect("activate");
     assert!(g.battlefield_find(magus).is_none(), "sacrificed");
-    for seat in 0..3 {
-        assert_eq!(g.players[seat].hand.len(), 7);
+    for player in g.players.iter().take(3) {
+        assert_eq!(player.hand.len(), 7);
     }
 }
 
@@ -1250,4 +1250,28 @@ fn scheming_fence_borrows_and_locks_a_permanents_abilities() {
     g.battlefield_find_mut(fence).unwrap().summoning_sick = false;
     activate(&mut g, fence, 0, None).expect("the Fence winds itself");
     assert_eq!(g.battlefield_find(fence).unwrap().counter_count(CounterType::Charge), 1);
+}
+
+/// "You may spend mana as though it were mana of any color to activate those
+/// abilities" (CR 609.4b): {W} pays a borrowed firebreathing {R}.
+#[test]
+fn scheming_fence_pays_borrowed_abilities_with_any_color() {
+    let mut g = pod(2);
+    let dragon = g.add_card_to_battlefield(1, catalog::shivan_dragon());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![dragon])]));
+    let fence = g.add_card_to_hand(0, catalog::scheming_fence());
+    cast(&mut g, fence, None);
+    g.players[0].mana_pool = Default::default();
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: fence,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("{W} pays the borrowed {R}");
+    drain_stack(&mut g);
+    assert_eq!(g.computed_permanent(fence).unwrap().power, 3);
 }

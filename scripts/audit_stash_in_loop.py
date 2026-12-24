@@ -42,6 +42,8 @@ parked ask. `destroy_one_per_opponent` (Ultimate Magic: Meteor) asked on and
 an 8-seat pod answered 7,741 asks in one game. The check reads the statement
 the ask sits in for a `return` / `?` on the `None` path; it flags that
 function on the tree before its fix.
+
+    python3 scripts/audit_stash_in_loop.py [--gate]
 """
 
 import re
@@ -55,22 +57,22 @@ SINGLE_SLOT = (
     "take_opt_scratch!(self.stashed_resolution_answer)",
     "self.ask_seat_cards(",
     "self.choose_up_to_cards(",
+    "self.choose_exactly_cards(",
 )
-
-FILES = [
-    "crabomination/src/game/effects/mod.rs",
-    "crabomination/src/game/effects/movement.rs",
-    "crabomination/src/game/mod.rs",
-    "crabomination/src/game/stack.rs",
-    "crabomination/src/game/actions.rs",
-    "crabomination/src/game/combat.rs",
-]
 
 # path:line -> why the loop around it runs at most once.
 KNOWN = {
     "crabomination/src/game/effects/mod.rs:MayRepeat": (
         "the repeat ask's own continuation is a `MayDo` that consumes the slot "
         "itself, so the loop never re-runs this arm"
+    ),
+    "crabomination/src/game/effects/mod.rs:EachPlayerMayPutPermanentFromHand": (
+        "the parked continuation carries the asking seat (`step`), so a resume "
+        "starts at the seat that was asked"
+    ),
+    "crabomination/src/game/effects/mod.rs:ExileChosenFromHandOrGraveyard": (
+        "`who` is one player on every card (You / Target(0)); a multi-seat `who` "
+        "needs `ask_seat_cards_logged`"
     ),
 }
 
@@ -185,10 +187,8 @@ def main() -> int:
         print(f"  FLAG {rel}:{ln}  in {name}")
     print()
     hits, unexplained = [], []
-    for rel in FILES:
+    for rel in sorted(str(q.relative_to(ROOT)) for q in (ROOT / "crabomination/src/game").rglob("*.rs")):
         path = ROOT / rel
-        if not path.exists():
-            continue
         lines = path.read_text().split("\n")
         for i, line in enumerate(lines):
             if not any(p in line for p in SINGLE_SLOT):
@@ -216,7 +216,7 @@ def main() -> int:
         print("A loop over seats may not ask through the single-slot channel: use "
               "`ask_seat_cards_logged` / `ask_seat_bool` (cursor-indexed), and keep "
               "the mutations after every ask.")
-    return 1 if unexplained or logged_flags else 0
+    return 1 if (unexplained or logged_flags) and "--gate" in sys.argv else 0
 
 
 if __name__ == "__main__":

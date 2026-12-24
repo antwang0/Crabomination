@@ -72,10 +72,10 @@ pub fn odric_blood_cursed() -> CardDefinition {
     use crate::game::effects::blood_token;
     let has = |kw: Keyword| {
         Value::Min(
-            Box::new(Value::count(Selector::EachPermanent(
+            std::sync::Arc::new(Value::count(Selector::EachPermanent(
                 R::Creature.and(R::ControlledByYou).and(R::HasKeyword(kw)),
             ))),
-            Box::new(Value::ONE),
+            std::sync::Arc::new(Value::ONE),
         )
     };
     let x = Value::Sum(
@@ -147,7 +147,7 @@ pub fn kellan_daring_traveler() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Sum(vec![
                     Value::ONE,
-                    Value::OpponentsControllingAnyOf(Box::new(Selector::EachPermanent(R::Artifact))),
+                    Value::OpponentsControllingAnyOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact))),
                 ]),
                 definition: Arc::new(map_token()),
             },
@@ -243,7 +243,7 @@ pub fn thorin_mountain_king() -> CardDefinition {
                         body: Box::new(Effect::OptionalTargets {
                             min: 0,
                             body: Box::new(Effect::DealDamageEqualToPower {
-                                source: Selector::AttachedTo(Box::new(Selector::LastMoved)),
+                                source: Selector::AttachedTo(std::sync::Arc::new(Selector::LastMoved)),
                                 target: Selector::TargetFiltered { slot: 0, filter: R::Creature },
                             }),
                         }),
@@ -415,7 +415,7 @@ pub fn cyclonus_the_saboteur() -> CardDefinition {
         triggered_abilities: vec![hit(Effect::Seq(vec![
             Effect::Connive { what: Selector::This, amount: Value::ONE },
             Effect::If {
-                cond: Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::This)), Value::Const(5)),
+                cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::Const(5)),
                 then: Box::new(Effect::Transform { what: Selector::This }),
                 else_: Box::new(Effect::Noop),
             },
@@ -493,8 +493,8 @@ pub fn wicked_slumber() -> CardDefinition {
 pub fn tetsuo_imperial_champion() -> CardDefinition {
     use crate::card::Predicate;
     let n = || {
-        Value::HighestManaValueAmong(Box::new(Selector::MatchingAmong {
-            inner: Box::new(Selector::AttachedToMe(Box::new(Selector::This))),
+        Value::HighestManaValueAmong(std::sync::Arc::new(Selector::MatchingAmong {
+            inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
             filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
         }))
     };
@@ -553,7 +553,7 @@ pub fn unscythe_killer_of_kings() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::DamagedThisTurnByMatching(Box::new(R::IsHostOfSource)),
+                filter: R::DamagedThisTurnByMatching(std::sync::Arc::new(R::IsHostOfSource)),
             }),
             effect: Effect::MayDo {
                 description: "Exile that card to create a 2/2 Zombie?".into(),
@@ -803,7 +803,7 @@ pub fn ajani_vengeant() -> CardDefinition {
 pub fn detritivore() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     use crate::effect::ZoneRef;
-    let nonbasic = R::Land.and(R::Not(Box::new(R::IsBasicLand)));
+    let nonbasic = R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand)));
     CardDefinition {
         name: "Detritivore",
         cost: cost(&[generic(2), r(), r()]),
@@ -896,7 +896,7 @@ pub fn animating_faerie() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::BecomeCreature {
                     what: crate::effect::shortcut::target_filtered(
-                        R::Artifact.and(R::Not(Box::new(R::Creature))).and(R::ControlledByYou),
+                        R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::ControlledByYou),
                     ),
                     power: Value::ZERO,
                     toughness: Value::ZERO,
@@ -1562,7 +1562,7 @@ pub fn ivory_giant() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Suspend(5, cost(&[w()]))],
         triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasColor(crate::mana::Color::White))))),
+            what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(crate::mana::Color::White))))),
         })],
         ..Default::default()
     }
@@ -1694,7 +1694,7 @@ pub fn super_strength() -> CardDefinition {
 /// Target creature you control deals damage equal to twice its power to
 /// target creature an opponent controls.
 pub fn thing_swing() -> CardDefinition {
-    let power = || Value::PowerOf(Box::new(Selector::Target(0)));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Thing Swing",
         cost: cost(&[generic(3), g()]),
@@ -1807,7 +1807,7 @@ pub fn tormentors_helm() -> CardDefinition {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
                 // "It deals" — the equipped creature is the damage source.
                 effect: Effect::DealDamageFrom {
-                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: Selector::Player(PlayerRef::DefendingPlayer),
                     amount: Value::ONE,
                 },
@@ -2229,7 +2229,7 @@ pub fn alhammarret_high_arbiter() -> CardDefinition {
 /// abilities and doesn't untap during its controller's untap step.
 pub fn infinite_coursework() -> CardDefinition {
     use crate::card::{CounterType, EquipBonus, StaticAbility, StaticEffect};
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Infinite Coursework",
         cost: cost(&[generic(2), u()]),
@@ -2246,7 +2246,7 @@ pub fn infinite_coursework() -> CardDefinition {
             Effect::RemoveCounter {
                 what: host(),
                 kind: CounterType::Prepared,
-                amount: Value::CountersOn { what: Box::new(host()), kind: CounterType::Prepared },
+                amount: Value::CountersOn { what: std::sync::Arc::new(host()), kind: CounterType::Prepared },
             },
         ]))],
         ..Default::default()
@@ -2274,7 +2274,7 @@ pub fn madame_web_clairvoyant() -> CardDefinition {
             StaticAbility {
                 description: "You may cast Spider spells and noncreature spells from the top of your library.",
                 effect: StaticEffect::PlayFromLibraryTop {
-                    filter: R::HasCreatureType(CreatureType::Spider).or(R::Not(Box::new(R::Creature))).and(R::Nonland),
+                    filter: R::HasCreatureType(CreatureType::Spider).or(R::Not(std::sync::Arc::new(R::Creature))).and(R::Nonland),
                 },
             },
         ],
@@ -2456,7 +2456,7 @@ pub fn alex_wilder_runaway() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Creature.and(R::EnteredByCast).and(R::Not(Box::new(R::WasCastFromHand))),
+                filter: R::Creature.and(R::EnteredByCast).and(R::Not(std::sync::Arc::new(R::WasCastFromHand))),
             }),
             effect: Effect::Seq(vec![
                 Effect::PumpPT { what: Selector::TriggerSource, power: Value::Const(2), toughness: Value::ZERO, duration: Duration::EndOfTurn },

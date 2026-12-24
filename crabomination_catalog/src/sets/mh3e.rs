@@ -171,7 +171,7 @@ pub fn volatile_stormdrake() -> CardDefinition {
             },
             Effect::AddEnergy(Value::Const(4)),
             Effect::PayEnergyOrElseValue {
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 otherwise: Box::new(Effect::SacrificePermanent {
                     what: Selector::Target(0),
                 }),
@@ -197,7 +197,7 @@ pub fn jolted_awake() -> CardDefinition {
             Effect::MayDo {
                 description: "Pay energy equal to its mana value to return it?".into(),
                 body: Box::new(Effect::PayEnergyValue {
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                     then: Box::new(Effect::Move {
                         what: Selector::TargetFiltered {
                             slot: 0,
@@ -215,44 +215,21 @@ pub fn jolted_awake() -> CardDefinition {
     }
 }
 
-/// Lethal Throwdown — {B} sorcery. Additional cost: sacrifice a creature (or a
-/// modified creature). Destroy target creature or planeswalker; if the modified
-/// creature was sacrificed, draw a card. (The two additional-cost options are
-/// folded into a cast-time `ChooseMode`.)
+/// Lethal Throwdown — {B} Sorcery. As an additional cost, sacrifice a creature (or a modified
+/// one). Destroy target creature or planeswalker; draw a card if the modified one was
+/// sacrificed.
 pub fn lethal_throwdown() -> CardDefinition {
     CardDefinition {
         name: "Lethal Throwdown",
         cost: cost(&[b()]),
         card_types: vec![CardType::Sorcery],
+        additional_cast_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent { filter: R::Creature, count: 1 }],
         effect: Effect::Seq(vec![
-            Effect::ChooseMode(vec![
-                Effect::Sacrifice {
-                    who: Selector::You,
-                    count: Value::ONE,
-                    filter: R::Creature,
-                },
-                Effect::Seq(vec![
-                    Effect::Sacrifice {
-                        who: Selector::You,
-                        count: Value::ONE,
-                        filter: R::Creature.and(R::IsModified),
-                    },
-                    // "If the modified creature was sacrificed, draw a card."
-                    Effect::If {
-                        cond: Predicate::ValueAtLeast(
-                            Value::CountOf(Box::new(Selector::SacrificedThisResolution { filter: R::Any })),
-                            Value::ONE,
-                        ),
-                        then: Box::new(Effect::Draw {
-                            who: Selector::You,
-                            amount: Value::ONE,
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    },
-                ]),
-            ]),
-            Effect::Destroy {
-                what: target_filtered(R::Creature.or(R::Planeswalker)),
+            Effect::Destroy { what: target_filtered(R::Creature.or(R::Planeswalker)) },
+            Effect::If {
+                cond: Predicate::SacrificedWasModified,
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         ..Default::default()
@@ -283,7 +260,7 @@ pub fn pyretic_rebirth() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature.or(R::Planeswalker),
                     },
-                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])),
         },
@@ -322,7 +299,7 @@ pub fn argent_dais() -> CardDefinition {
                     what: target_filtered(R::Permanent.and(R::Nonland).and(R::OtherThanSource)),
                 },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
             ]),
@@ -375,6 +352,7 @@ pub fn chthonian_nightmare() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
             energy_x_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             return_self_cost: true,
             effect: Effect::Move {

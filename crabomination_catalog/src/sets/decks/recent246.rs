@@ -51,6 +51,7 @@ pub fn rune_brand_juggler() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), b(), r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::IsSuspected), 1)),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
@@ -151,7 +152,7 @@ pub fn convenient_target() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![etb(Effect::Suspect {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
@@ -194,10 +195,8 @@ pub fn curious_inquiry() -> CardDefinition {
     }
 }
 
-/// Due Diligence — {2}{W} Aura. Enchant creature. ETB target creature you control
-/// gets +2/+2 and vigilance until end of turn. Enchanted creature gets +2/+2 and
-/// has vigilance. (The ETB "other than enchanted creature" exclusion is
-/// approximated by any creature you control.)
+/// Due Diligence — {2}{W} Aura. Enchant creature. ETB: another creature you control gets +2/+2 and
+/// vigilance until end of turn. Enchanted creature gets +2/+2 and has vigilance.
 pub fn due_diligence() -> CardDefinition {
     CardDefinition {
         name: "Due Diligence",
@@ -219,7 +218,7 @@ pub fn due_diligence() -> CardDefinition {
         }),
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::PumpPT {
-                what: target_filtered(R::Creature.and(R::ControlledByYou)),
+                what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::IsHostOfSource.negate())),
                 power: Value::Const(2),
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,

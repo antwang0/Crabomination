@@ -52,7 +52,7 @@ pub fn cyclone_summoner() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::SourceCastFromOwnersHand),
             effect: Effect::Move {
-                what: Selector::EachPermanent(R::Permanent.and(R::Not(Box::new(spared)))),
+                what: Selector::EachPermanent(R::Permanent.and(R::Not(std::sync::Arc::new(spared)))),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
         }],

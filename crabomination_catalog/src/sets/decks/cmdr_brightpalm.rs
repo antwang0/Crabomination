@@ -54,7 +54,7 @@ fn plus_one(what: Selector, n: i32) -> Effect {
 fn fight_mode() -> Effect {
     Effect::Fight {
         attacker: target_filtered(R::Creature.and(R::ControlledByYou)),
-        defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))) },
+        defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))) },
     }
 }
 
@@ -207,7 +207,7 @@ pub fn dromokas_command() -> CardDefinition {
 pub fn emergent_woodwurm() -> CardDefinition {
     let attack = || {
         on_attack(Effect::WithX {
-            x: Value::PowerOf(Box::new(Selector::This)),
+            x: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             body: Box::new(Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
                 count: Value::XFromCost,
@@ -238,7 +238,7 @@ pub fn falkenrath_exterminator() -> CardDefinition {
             mana_cost: cost(&[generic(2), r()]),
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
             },
             ..Default::default()
         }],
@@ -286,7 +286,7 @@ pub fn heaven_earth() -> CardDefinition {
                 cost: cost(&[x(), r(), r()]),
                 card_types: vec![CardType::Sorcery],
                 effect: Effect::DealDamage {
-                    to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))))),
+                    to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))))),
                     amount: Value::XFromCost,
                 },
             },

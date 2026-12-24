@@ -18,7 +18,7 @@ pub(crate) fn cast_mode(effect: &Effect, i: u8) -> Option<&Effect> {
     }
 }
 
-fn is_cast_modal(effect: &Effect) -> bool {
+pub(crate) fn is_cast_modal(effect: &Effect) -> bool {
     matches!(
         effect,
         Effect::Spree { .. } | Effect::Tiered { .. } | Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. }
@@ -108,4 +108,17 @@ pub(crate) fn per_controller_slot_ranges(effect: &Effect, chosen: &[u8]) -> Opti
         first += k;
     }
     Some(out)
+}
+
+/// CR 115.3 — the absolute `(first, len)` slots of each chosen mode's
+/// multi-target instance, which name distinct objects. Two modes may share one.
+pub(crate) fn distinct_slot_ranges<'a>(effect: &'a Effect, chosen: &'a [u8]) -> impl Iterator<Item = (usize, usize)> + 'a {
+    let mut next = 0usize;
+    chosen.iter().filter_map(|&i| cast_mode(effect, i)).filter(|m| m.requires_target()).filter_map(move |m| {
+        let (first, k) = (next, crate::game::effects::mode_slot_count(m));
+        next += k;
+        let (from, n) = m.distinct_target_range(None)?;
+        let from = usize::from(from);
+        Some((first + from, usize::from(n).min(k.saturating_sub(from))))
+    })
 }

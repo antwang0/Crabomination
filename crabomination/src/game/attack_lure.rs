@@ -14,7 +14,7 @@ impl GameState {
     /// requirement that can't be met isn't one, so otherwise `None`.
     pub(crate) fn attack_lure_of(&self, p: usize) -> Option<CardId> {
         let (pw, set_on) = self.players.get(p)?.attack_lure?;
-        if self.active_player_idx != p || self.turn_number <= set_on {
+        if !self.on_active_team(p) || self.turn_number <= set_on {
             return None;
         }
         let c = self.battlefield_find(pw)?;
@@ -29,7 +29,7 @@ impl GameState {
     /// [`attack_lure_of`](Self::attack_lure_of), read per creature.
     pub(crate) fn creature_lure_of(&self, p: usize, creature: CardId) -> Option<CardId> {
         let pl = self.players.get(p)?;
-        if pl.creature_attack_lures.is_empty() || self.active_player_idx != p {
+        if pl.creature_attack_lures.is_empty() || !self.on_active_team(p) {
             return None;
         }
         pl.creature_attack_lures
@@ -41,13 +41,13 @@ impl GameState {
     /// Rowan Kenrith's +2: every creature `p` controls attacks this turn if
     /// able — `p`'s first turn after it was set.
     pub(crate) fn side_attacks_if_able(&self, p: usize) -> bool {
-        (self.active_player_idx == p
+        (self.on_active_team(p)
             && self.players.get(p).and_then(|pl| pl.attacks_if_able_next_turn).is_some_and(|t| self.turn_number > t))
             || !self.public_enemies(p).is_empty()
     }
 
     /// CR 508.1d — the players `p`'s creatures must attack because a Public
-    /// Enemy enchants a creature each controls: live opponents of `p` only
+    /// Enemy enchants a creature each controls, or a Taunt binds them: live opponents of `p` only
     /// (a requirement that can't be met isn't one), one entry per Aura.
     pub(crate) fn public_enemies(&self, p: usize) -> smallvec::SmallVec<[usize; 2]> {
         let mut out = smallvec::SmallVec::new();
@@ -65,6 +65,16 @@ impl GameState {
             {
                 out.push(q);
             }
+        }
+        // Taunt, on `p`'s first turn after it.
+        if let Some((q, set_on)) = self.players.get(p).and_then(|pl| pl.taunted_by)
+            && self.on_active_team(p)
+            && self.turn_number > set_on
+            && q != p
+            && !self.same_team(p, q)
+            && self.players.get(q).is_some_and(|pl| pl.is_alive())
+        {
+            out.push(q);
         }
         out
     }
@@ -92,6 +102,9 @@ impl GameState {
         }
         if let Some(pl) = self.players.get_mut(ended_active) {
             pl.creature_attack_lures.retain(|&(_, _, set_on)| ended_turn <= set_on);
+            if pl.taunted_by.is_some_and(|(_, set_on)| ended_turn > set_on) {
+                pl.taunted_by = None;
+            }
             if pl.attacks_if_able_next_turn.is_some_and(|set_on| ended_turn > set_on) {
                 pl.attacks_if_able_next_turn = None;
             }

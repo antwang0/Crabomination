@@ -130,7 +130,7 @@ pub fn earth_tremor() -> CardDefinition {
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature.or(R::Planeswalker)),
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(R::Any)),
+                sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
                 filter: R::Land.and(R::ControlledByYou),
             },
         },
@@ -148,7 +148,7 @@ pub fn grafted_identity() -> CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         additional_cast_cost: vec![AdditionalCastCost::SacrificePermanent { filter: R::Creature.and(R::ControlledByYou), count: 1 }],
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains { what: Selector::AttachedTo(Box::new(Selector::This)) })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         equipped_bonus: Some(EquipBonus { power: 1, toughness: 1, ..Default::default() }),
         ..Default::default()
     }
@@ -189,9 +189,9 @@ pub fn call_to_heel() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
-            Effect::Draw { who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))), amount: Value::ONE },
+            Effect::Draw { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))), amount: Value::ONE },
         ]),
         ..Default::default()
     }
@@ -386,7 +386,7 @@ pub fn crop_sigil() -> CardDefinition {
 /// of turn (X = Forests you control).
 pub fn mirkwood_channeler() -> CardDefinition {
     let forests = || Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::Any)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::Any)),
         filter: R::HasLandType(LandType::Forest).and(R::ControlledByYou),
     };
     CardDefinition {
@@ -439,7 +439,7 @@ pub fn supplant_form() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             token_copy_of(PlayerRef::You, Value::ONE, target_filtered(R::Creature)),
-            Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))) },
+            Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) },
         ]),
         ..Default::default()
     }
@@ -465,7 +465,7 @@ pub fn linessa_zephyr_mage() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Move {
                     what: target_filtered(R::Creature.and(R::ManaValueExactlyXFromCost)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 ..Default::default()
             },
@@ -748,7 +748,7 @@ pub fn omnipresence() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         static_abilities: vec![StaticAbility {
             description: "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.",
-            effect: StaticEffect::CastFilteredSpellsFree { filter: R::ManaValueAtMostYourCount(Box::new(R::Creature)) },
+            effect: StaticEffect::CastFilteredSpellsFree { filter: R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Creature)) },
         }],
         ..Default::default()
     }
@@ -762,14 +762,14 @@ pub fn novel_nunchaku() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Attach { what: Selector::This, to: target_filtered(R::Creature.and(R::ControlledByYou)) },
             Effect::If {
-                cond: Predicate::SelectorExists(Selector::AttachedTo(Box::new(Selector::This))),
+                cond: Predicate::SelectorExists(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
                 then: Box::new(Effect::ReflexiveTrigger {
                     body: Box::new(Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 1,
                         filter: R::Creature.and(R::ControlledByOpponent),
                         effect: Box::new(Effect::Fight {
-                            attacker: Selector::AttachedTo(Box::new(Selector::This)),
+                            attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             defender: Selector::Target(0),
                         }),
                     }),

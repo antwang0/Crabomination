@@ -200,7 +200,7 @@ pub fn teferi_timebender() -> CardDefinition {
 /// Cartouche of Knowledge — {1}{U} Aura Cartouche on a creature you control.
 /// ETB draw; enchanted creature gets +1/+1 and has flying. (Ms. Marvel.)
 pub fn cartouche_of_knowledge() -> CardDefinition {
-    let host = || Selector::AttachedTo(Box::new(Selector::This));
+    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Cartouche of Knowledge",
         cost: cost(&[generic(1), u()]),
@@ -277,7 +277,7 @@ pub fn roaring_primadox() -> CardDefinition {
             effect: choose_one_then(
                 Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                 PlayerRef::You,
-                Effect::Move { what: chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(chosen_one()))) },
+                Effect::Move { what: chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(chosen_one()))) },
             ),
         }],
         ..creature("Roaring Primadox", cost(&[generic(3), g()]), vec![CreatureType::Beast], 4, 4)
@@ -336,8 +336,8 @@ pub fn thats_rough_buddy() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::CreatureLeftBattlefieldThisTurn { who: PlayerRef::You }),
-                    then: Box::new(Value::Const(2)),
-                    else_: Box::new(Value::ONE),
+                    then: std::sync::Arc::new(Value::Const(2)),
+                    else_: std::sync::Arc::new(Value::ONE),
                 },
             },
             draw(1),

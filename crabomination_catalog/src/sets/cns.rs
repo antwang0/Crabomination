@@ -615,7 +615,7 @@ pub fn realm_seekers() -> CardDefinition {
         enters_with_counters: Some((
             crate::card::CounterType::PlusOnePlusOne,
             // "the total number of cards in all players' hands"
-            Value::CountOf(Box::new(Selector::CardsInZone {
+            Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::EachPlayer,
                 zone: crate::card::Zone::Hand,
                 filter: R::Any,

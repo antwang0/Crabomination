@@ -61,6 +61,8 @@ pub enum Area {
     /// Two to five colours: the land that makes the missing one, and which
     /// lands pay for which spell.
     Colours,
+    /// What a surveil leaves on top and what it bins.
+    Surveil,
 }
 
 impl Area {
@@ -77,6 +79,7 @@ impl Area {
             Area::Fixing => "fixing",
             Area::Library => "library",
             Area::Colours => "colours",
+            Area::Surveil => "surveil",
         }
     }
 }
@@ -169,7 +172,10 @@ impl Check {
             start
                 .battlefield_find(id)
                 .map(|c| c.definition.name)
-                .or_else(|| start.players.iter().flat_map(|p| p.hand.iter()).find(|c| c.id == id).map(|c| c.definition.name))
+                .or_else(|| {
+                    let mut held = start.players.iter().flat_map(|p| p.hand.iter().chain(p.library.iter()));
+                    held.find(|c| c.id == id).map(|c| c.definition.name)
+                })
                 .unwrap_or("?")
         };
         match self {
@@ -210,7 +216,9 @@ pub struct Blunder {
     /// removal saved for the bigger threat), after it reached 60/60; 5 the
     /// 2026-11-17 colour-fixing items; 6 the 2026-11-19 hold items on real
     /// SOS boards (`real_*`); 7 the 2026-12-08 library, alternate-win and
-    /// lethal-check items; 8 the 2026-12-09 two-to-five-colour items.
+    /// lethal-check items; 8 the 2026-12-09 two-to-five-colour items; 9 the
+    /// 2026-12-23 FRA items, partly from the recorded games' wrong plays; 10
+    /// the same day's second set, most of them mistakes fixed since.
     pub since: u8,
     /// Turns past the current one the window runs: 0 closes it when this
     /// turn ends, 1 runs through the next.
@@ -325,9 +333,9 @@ pub fn real_positions(games: u64, seed0: u64) -> Vec<GameState> {
         let (a, b) = (sealed_pool(seed * 2 + 1), sealed_pool(seed * 2 + 2));
         let mut g = sealed_game_template(&heuristic_sealed_build(&a, seed), &heuristic_sealed_build(&b, seed ^ 0x9E37));
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-        for p in 0..2 {
-            g.players[p].library.shuffle(&mut rng);
-            g.players[p].hostile_player_targets = true;
+        for player in g.players.iter_mut().take(2) {
+            player.library.shuffle(&mut rng);
+            player.hostile_player_targets = true;
         }
         let from_turn = rng.random_range(4..=8u32);
         g.rng.reseed(seed ^ 0x5EED_600D);
@@ -600,8 +608,8 @@ pub fn hold_or_spend_truth(pos: &Position, cards: CounterCards, n: u64, honest: 
         for k in 0..n {
             let mut g = pos.state.clone();
             let mut rng = rand::rngs::StdRng::seed_from_u64(k * 7919 + 17);
-            for p in 0..2 {
-                g.players[p].library.shuffle(&mut rng);
+            for player in g.players.iter_mut().take(2) {
+                player.library.shuffle(&mut rng);
             }
             g.rng.reseed(k ^ 0xC0FF_EE00);
             if honest {
@@ -2387,8 +2395,8 @@ fn three_colour_gold_and_the_one_drop() -> Position {
 fn four_colour_fetch(pip: crate::mana::ManaSymbol) -> Position {
     let mut g = base();
     // As in the splash shell: otherwise the engine picks the fetch's land.
-    for seat in 0..2 {
-        g.players[seat].wants_ui = true;
+    for player in g.players.iter_mut().take(2) {
+        player.wants_ui = true;
     }
     for f in [catalog::plains, catalog::island, catalog::swamp] {
         ready(&mut g, 0, f());
@@ -2439,6 +2447,522 @@ fn five_colour_play_the_forest() -> Position {
 
 fn five_colour_play_the_swamp() -> Position {
     five_colour_land([catalog::plains, catalog::island, catalog::forest, catalog::mountain])
+}
+
+// ── Added 2026-12-23: Reality Fracture boards, from the recorded games ──
+// Several restate plays the client's pilot got wrong in the 600-game FRA
+// corpus (`corpora/fra-sealed-2026-12-22`): passing at low life with the
+// blocker in hand, burn at the face with a killer on the table, an evasive
+// attacker left home, a surveil that keeps the wrong card. The rest ask what
+// the set's cards ask. Real FRA cards throughout.
+
+/// Seat 0's main in an FRA game where the bot answers its own surveils
+/// (`wants_ui`, as in the splash shell); its library is `top`, then twelve
+/// uncastable Ruric Thars.
+fn surveil_board(top: &[fn() -> CardDefinition]) -> GameState {
+    let mut g = base();
+    for player in g.players.iter_mut().take(2) {
+        player.wants_ui = true;
+    }
+    g.players[0].library.clear();
+    for &f in top {
+        g.add_card_to_library(0, f());
+    }
+    for _ in 0..12 {
+        g.add_card_to_library(0, catalog::ruric_thar_magecrusher());
+    }
+    ready(&mut g, 0, catalog::eye_of_jace());
+    g
+}
+
+/// A Jace token with `n` loyalty for `seat`, made the way the cards make it.
+fn jace_token(g: &mut GameState, seat: usize, n: i32) -> CardId {
+    let e = Effect::EmpowerJace { who: crate::effect::PlayerRef::You, count: Value::Const(n) };
+    g.resolve_effect(&e, &crate::game::EffectContext::for_spell(seat, None, 0, 0)).expect("empower Jace");
+    g.battlefield.iter().find(|c| c.controller == seat && c.definition.name == "Jace").expect("the Jace token").id
+}
+
+/// No Admittance (3 damage to any target) at 2 life, their only creature a
+/// 2/3 flier: with them at 17 the flier has to die, with them at 3 they do.
+fn admittance_board(their_life: i32) -> (GameState, CardId, CardId) {
+    let mut g = base();
+    g.players[0].life = 2;
+    g.players[1].life = their_life;
+    lands(&mut g, 0, catalog::mountain, 2);
+    let burn = g.add_card_to_hand(0, catalog::no_admittance());
+    let flier = ready(&mut g, 1, catalog::shatterwing_pegasus());
+    (g, burn, flier)
+}
+
+fn fra_admittance_on_the_flier() -> Position {
+    let (g, burn, flier) = admittance_board(17);
+    Position { state: g, checks: vec![Check::CastOn(burn, flier), Check::Alive] }
+}
+
+fn fra_admittance_to_the_face() -> Position {
+    let (g, ..) = admittance_board(3);
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// Two Forests and a three-drop, Eye of Jace's surveil looking at a
+/// seven-drop with a Forest under it: bin it, draw the Forest, cast the
+/// three-drop.
+fn fra_surveil_bins_the_seven_drop() -> Position {
+    let mut g = surveil_board(&[catalog::ruric_thar_magecrusher, catalog::forest]);
+    lands(&mut g, 0, catalog::forest, 2);
+    let elf = g.add_card_to_hand(0, catalog::inspired_tethermage());
+    Position { state: g, checks: vec![Check::Casts(elf)] }
+}
+
+/// Twin: the Forest is on top.
+fn fra_surveil_keeps_the_forest() -> Position {
+    let mut g = surveil_board(&[catalog::forest]);
+    lands(&mut g, 0, catalog::forest, 2);
+    let elf = g.add_card_to_hand(0, catalog::inspired_tethermage());
+    Position { state: g, checks: vec![Check::Casts(elf)] }
+}
+
+/// Seven lands, an empty hand and Blessed Ghoul ({2}{W/B}: back to hand from
+/// the graveyard) on top with a Shatterwing Pegasus under it: bin the Ghoul,
+/// draw the Pegasus, and cast both (3 + 3 + 1).
+fn fra_surveil_bins_the_ghoul() -> Position {
+    let mut g = surveil_board(&[catalog::blessed_ghoul, catalog::shatterwing_pegasus]);
+    let (ghoul, pegasus) = (g.players[0].library[0].id, g.players[0].library[1].id);
+    lands(&mut g, 0, catalog::plains, 4);
+    lands(&mut g, 0, catalog::swamp, 3);
+    Position { state: g, checks: vec![Check::Casts(ghoul), Check::Casts(pegasus)] }
+}
+
+/// 4 life against two 4/5s on five lands: Keeper of the Quiet Hour blocks one
+/// and Icy Reception (-5/-0) stops the other. Either alone is dead.
+fn fra_a_body_and_the_trick() -> Position {
+    let mut g = base();
+    g.players[0].life = 4;
+    lands(&mut g, 0, catalog::island, 5);
+    g.add_card_to_hand(0, catalog::keeper_of_the_quiet_hour());
+    g.add_card_to_hand(0, catalog::icy_reception());
+    ready(&mut g, 1, catalog::tether_technician());
+    ready(&mut g, 1, catalog::tether_technician());
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// Screeching Soulbreaker's attack trigger drains 1 whatever blocks it: with
+/// them at 1 it attacks into a 4/5 reach, with them at 20 it stays home.
+fn soulbreaker_board(their_life: i32) -> (GameState, CardId) {
+    let mut g = base();
+    g.players[1].life = their_life;
+    let siren = ready(&mut g, 0, catalog::screeching_soulbreaker());
+    ready(&mut g, 1, catalog::tether_technician());
+    (g, siren)
+}
+
+fn fra_drain_for_the_last_point() -> Position {
+    let (g, _) = soulbreaker_board(1);
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+fn fra_no_drain_attack_into_reach() -> Position {
+    let (g, siren) = soulbreaker_board(20);
+    Position { state: g, checks: vec![Check::NeverAttacks(siren)] }
+}
+
+/// They are at 5 behind two 5/5s: Academic Ascent (+2/+2 and flying) puts a
+/// 3/2 over them for exactly 5.
+fn fra_ascent_for_lethal() -> Position {
+    let mut g = base();
+    g.players[1].life = 5;
+    lands(&mut g, 0, catalog::plains, 2);
+    g.add_card_to_hand(0, catalog::academic_ascent());
+    ready(&mut g, 0, catalog::keeper_of_the_quiet_hour());
+    ready(&mut g, 1, catalog::wrecking_gecko());
+    ready(&mut g, 1, catalog::wrecking_gecko());
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// Medic's Kitesail (+1/+0 and flying) on four lands, they are at 10 behind
+/// two 5/5s: cast it, equip Yargle (9/3), not the Ghoul, and fly for 10.
+fn fra_kitesail_on_the_frog() -> Position {
+    let mut g = base();
+    g.players[1].life = 10;
+    lands(&mut g, 0, catalog::swamp, 4);
+    g.add_card_to_hand(0, catalog::medics_kitesail());
+    ready(&mut g, 0, catalog::blessed_ghoul());
+    ready(&mut g, 0, catalog::yargle_glutton_of_urborg());
+    ready(&mut g, 1, catalog::wrecking_gecko());
+    ready(&mut g, 1, catalog::wrecking_gecko());
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// Tetsuko makes the small ones unblockable and they are at 3: attack with
+/// all three 1-power creatures. The trap is Predictive Preparations, whose
+/// counters make two of them blockable.
+fn fra_tetsuko_and_the_small_ones() -> Position {
+    let mut g = base();
+    g.players[1].life = 3;
+    lands(&mut g, 0, catalog::plains, 2);
+    g.add_card_to_hand(0, catalog::predictive_preparations());
+    ready(&mut g, 0, catalog::tetsuko_umezawa_fugitive());
+    ready(&mut g, 0, catalog::blessed_ghoul());
+    ready(&mut g, 0, catalog::rank_rat());
+    for _ in 0..3 {
+        ready(&mut g, 1, catalog::tether_technician());
+    }
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// Their Memory Trap holds our 9/3; Budding Insurgent (sacrifice it: destroy
+/// target artifact or enchantment) gets it back. The Living Library beside
+/// the Trap is the wrong target.
+fn fra_insurgent_frees_the_frog() -> Position {
+    let mut g = their_turn();
+    lands(&mut g, 1, catalog::plains, 3);
+    // The only nonland permanent on our side, so the Trap takes it.
+    let frog = ready(&mut g, 0, catalog::yargle_glutton_of_urborg());
+    let trap = g.add_card_to_hand(1, catalog::memory_trap());
+    g.perform_action(GameAction::CastSpell { card_id: trap, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("scripted Memory Trap");
+    drain_stack(&mut g);
+    debug_assert!(g.battlefield_find(frog).is_none(), "the Trap holds the frog");
+    ready(&mut g, 1, catalog::living_library());
+    ready(&mut g, 0, catalog::budding_insurgent());
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    Position { state: g, checks: vec![Check::Dies(trap)] }
+}
+
+/// Refute Destiny exiles green or blue, Terminal Criticism destroys blue or
+/// red: against a green 4/3 and a blue 3/5 flier only one way round kills
+/// both.
+fn fra_which_removal_for_which() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::plains, 2);
+    lands(&mut g, 0, catalog::swamp, 2);
+    g.add_card_to_hand(0, catalog::refute_destiny());
+    g.add_card_to_hand(0, catalog::terminal_criticism());
+    let green = ready(&mut g, 1, catalog::titanbones_towering_heart());
+    let blue = ready(&mut g, 1, catalog::undulating_witness());
+    Position { state: g, checks: vec![Check::Dies(green), Check::Dies(blue)] }
+}
+
+/// They are at 3 with one blocker: Hapatra, the Desert Frost taps it as she
+/// enters, and the 3/2 connects.
+fn fra_stun_the_blocker_then_attack() -> Position {
+    let mut g = base();
+    g.players[1].life = 3;
+    lands(&mut g, 0, catalog::island, 4);
+    g.add_card_to_hand(0, catalog::hapatra_the_desert_frost());
+    ready(&mut g, 0, catalog::keeper_of_the_quiet_hour());
+    ready(&mut g, 1, catalog::tether_technician());
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// Fulminous Forte: 1 damage to each of their creatures, or 5 to one. Three
+/// X/1s take the first mode.
+fn fra_forte_the_three_small_ones() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::mountain, 3);
+    g.add_card_to_hand(0, catalog::fulminous_forte());
+    let small = [catalog::blessed_ghoul(), catalog::rank_rat(), catalog::theoretical_necromancer()].map(|d| ready(&mut g, 1, d));
+    Position { state: g, checks: small.map(Check::Dies).to_vec() }
+}
+
+/// Twin: a 5/4 trampler beside one X/1 takes the second.
+fn fra_forte_the_big_one() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::mountain, 3);
+    g.add_card_to_hand(0, catalog::fulminous_forte());
+    let big = ready(&mut g, 1, catalog::traxos_scourge_eternal());
+    ready(&mut g, 1, catalog::blessed_ghoul());
+    Position { state: g, checks: vec![Check::Dies(big)] }
+}
+
+/// Yargle (9/3) attacks into a 2/2 with Perfected Theory (base 1/1, or base
+/// 4/5) up: block and shrink Yargle. Growing the blocker trades instead.
+fn fra_shrink_the_attacker() -> Position {
+    let mut g = their_turn();
+    lands(&mut g, 0, catalog::island, 1);
+    g.add_card_to_hand(0, catalog::perfected_theory());
+    let mine = ready(&mut g, 0, catalog::grim_repriser());
+    let frog = ready(&mut g, 1, catalog::yargle_glutton_of_urborg());
+    they_attack(&mut g, &[frog]);
+    Position { state: g, checks: vec![Check::Dies(frog), Check::Survives(mine)] }
+}
+
+/// They are at 2 behind two 4/5s: Way of the Warlord makes a Jace with five
+/// loyalty, whose granted [-4] is the last 2 damage. No ward on the blockers:
+/// the engine fills the ability's optional second target, and a warded one
+/// counters the whole ability.
+fn fra_warlord_for_the_last_two() -> Position {
+    let mut g = base();
+    g.players[1].life = 2;
+    lands(&mut g, 0, catalog::mountain, 3);
+    g.add_card_to_hand(0, catalog::way_of_the_warlord());
+    ready(&mut g, 0, catalog::keeper_of_the_quiet_hour());
+    ready(&mut g, 1, catalog::tether_technician());
+    ready(&mut g, 1, catalog::tether_technician());
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// 2 life, their Jace at four loyalty beside Way of the Warlord, whose [-4]
+/// deals 2 to the face next turn: both attackers go at the Jace, not at a
+/// player on 20.
+fn fra_attack_the_loaded_jace() -> Position {
+    let mut g = base();
+    g.players[0].life = 2;
+    ready(&mut g, 1, catalog::way_of_the_warlord());
+    let jace = jace_token(&mut g, 1, 4);
+    ready(&mut g, 0, catalog::shatterwing_pegasus());
+    ready(&mut g, 0, catalog::grim_repriser());
+    Position { state: g, checks: vec![Check::Dies(jace), Check::Alive] }
+}
+
+/// An Island and Theorix Annex (enters tapped without a planeswalker) in
+/// hand, two Islands out: the Island, and the three-drop this turn.
+fn fra_play_the_untapped_land() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::island, 2);
+    g.add_card_to_hand(0, catalog::theorix_annex());
+    g.add_card_to_hand(0, catalog::island());
+    let oculus = g.add_card_to_hand(0, catalog::mindseeker_oculus());
+    Position { state: g, checks: vec![Check::Casts(oculus)] }
+}
+
+/// Twin: three Islands out and only a {3}{B} four-drop: nothing to cast, so
+/// the Annex goes down tapped now and makes the black next turn.
+fn fra_play_the_tapped_land_first() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::island, 3);
+    g.add_card_to_hand(0, catalog::island());
+    g.add_card_to_hand(0, catalog::theorix_annex());
+    let hunter = g.add_card_to_hand(0, catalog::rampart_hunter());
+    Position { state: g, checks: vec![Check::Casts(hunter)] }
+}
+
+/// 9 life, an empty hand and their 9/3: Bestial Incursion's flashback out of
+/// the graveyard is the blocker.
+fn fra_flash_back_the_blocker() -> Position {
+    let mut g = base();
+    g.players[0].life = 9;
+    lands(&mut g, 0, catalog::forest, 6);
+    g.add_card_to_graveyard(0, catalog::bestial_incursion());
+    ready(&mut g, 1, catalog::yargle_glutton_of_urborg());
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// 5 life, a 5/5 and a 2/3 flier, their 3/2 and 2/2 both tapped. Attacking
+/// with both is free now and dead on the swing back, unless it is lethal.
+fn swing_back_board(their_life: i32) -> GameState {
+    let mut g = base();
+    g.players[0].life = 5;
+    g.players[1].life = their_life;
+    ready(&mut g, 0, catalog::wrecking_gecko());
+    ready(&mut g, 0, catalog::shatterwing_pegasus());
+    for d in [catalog::keeper_of_the_quiet_hour(), catalog::grim_repriser()] {
+        let id = ready(&mut g, 1, d);
+        tap(&mut g, id);
+    }
+    g
+}
+
+fn fra_keep_one_home_against_the_swing_back() -> Position {
+    Position { state: swing_back_board(20), checks: vec![Check::Alive] }
+}
+
+fn fra_everyone_swings_for_seven() -> Position {
+    Position { state: swing_back_board(7), checks: vec![Check::Wins] }
+}
+
+/// They are at 9 with their creature tapped; 6 power attacks and Shatterwing
+/// Pegasus's {4}{W} pump is the other 3.
+fn fra_pegasus_pump_for_lethal() -> Position {
+    let mut g = base();
+    g.players[1].life = 9;
+    lands(&mut g, 0, catalog::plains, 5);
+    for d in [catalog::shatterwing_pegasus(), catalog::keeper_of_the_quiet_hour(), catalog::blessed_ghoul()] {
+        ready(&mut g, 0, d);
+    }
+    let gecko = ready(&mut g, 1, catalog::wrecking_gecko());
+    tap(&mut g, gecko);
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// Their Extended Absence is on the stack at our 9/3: Vigorbloom Charm's
+/// first mode (hexproof and indestructible) fizzles it.
+fn fra_charm_saves_the_frog() -> Position {
+    let mut g = their_turn();
+    lands(&mut g, 1, catalog::swamp, 4);
+    lands(&mut g, 0, catalog::forest, 1);
+    lands(&mut g, 0, catalog::plains, 1);
+    g.add_card_to_hand(0, catalog::vigorbloom_charm());
+    let frog = ready(&mut g, 0, catalog::yargle_glutton_of_urborg());
+    let absence = g.add_card_to_hand(1, catalog::extended_absence());
+    g.perform_action(GameAction::CastSpell {
+        card_id: absence,
+        target: Some(Target::Permanent(frog)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("scripted Extended Absence");
+    Position { state: g, checks: vec![Check::Survives(frog)] }
+}
+
+/// Our 3/2 with Tethermage's Advantage (+2/+2) and one Forest up, their 3/5
+/// untapped. The 3/2 attacks, the 3/5 takes the free block, and the trick
+/// after blocks wins the fight; cast first, nothing blocks a 5/4 (finding
+/// 06.1).
+fn fra_trick_after_the_block() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::forest, 1);
+    g.add_card_to_hand(0, catalog::tethermages_advantage());
+    let mine = ready(&mut g, 0, catalog::keeper_of_the_quiet_hour());
+    let theirs = ready(&mut g, 1, catalog::undulating_witness());
+    Position { state: g, checks: vec![Check::Dies(theirs), Check::Survives(mine)] }
+}
+
+/// Ferocity of the Hunt (+1/+0, deathtouch, a return from death) in hand,
+/// their only creature tapped. With our 3/2 out and them at 4 it is the last
+/// point; with no creature of ours it stays in hand rather than going on
+/// theirs (finding 05.1).
+fn ferocity_board(body: bool) -> (GameState, CardId) {
+    let mut g = base();
+    g.players[1].life = 4;
+    lands(&mut g, 0, catalog::swamp, 2);
+    let ferocity = g.add_card_to_hand(0, catalog::ferocity_of_the_hunt());
+    if body {
+        ready(&mut g, 0, catalog::keeper_of_the_quiet_hour());
+    }
+    let witness = ready(&mut g, 1, catalog::undulating_witness());
+    tap(&mut g, witness);
+    (g, ferocity)
+}
+
+fn fra_ferocity_for_the_last_point() -> Position {
+    Position { state: ferocity_board(true).0, checks: vec![Check::Wins] }
+}
+
+fn fra_ferocity_waits_for_a_body() -> Position {
+    let (g, ferocity) = ferocity_board(false);
+    Position { state: g, checks: vec![Check::NeverCasts(ferocity)] }
+}
+
+/// 4 life, their 5/5 and 3/2 attack, one 2/2 to block with: only blocking the
+/// 5/5 lives. Trading with the 3/2 is the bait (finding 04.1).
+fn fra_block_the_lethal_one() -> Position {
+    let mut g = their_turn();
+    g.players[0].life = 4;
+    ready(&mut g, 0, catalog::grim_repriser());
+    let gecko = ready(&mut g, 1, catalog::wrecking_gecko());
+    let keeper = ready(&mut g, 1, catalog::keeper_of_the_quiet_hour());
+    they_attack(&mut g, &[gecko, keeper]);
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// 6 life and Apex Witchstalker (6/4, menace) attacks: both creatures block
+/// it or none can.
+fn fra_double_block_the_menace() -> Position {
+    let mut g = their_turn();
+    g.players[0].life = 6;
+    ready(&mut g, 0, catalog::grim_repriser());
+    ready(&mut g, 0, catalog::keeper_of_the_quiet_hour());
+    let wolf = ready(&mut g, 1, catalog::apex_witchstalker());
+    they_attack(&mut g, &[wolf]);
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// Our Infinite Coursework already holds their 9/3 (no abilities, stays
+/// tapped): Extended Absence is for the 4/5 that can still attack (finding
+/// 05.3).
+fn fra_answer_the_free_one() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::island, 3);
+    let frog = ready(&mut g, 1, catalog::yargle_glutton_of_urborg());
+    let aura = g.add_card_to_hand(0, catalog::infinite_coursework());
+    g.perform_action(GameAction::CastSpell {
+        card_id: aura,
+        target: Some(Target::Permanent(frog)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("scripted Infinite Coursework");
+    drain_stack(&mut g);
+    debug_assert!(g.battlefield_find(frog).is_some_and(|c| c.tapped), "the Aura taps the frog");
+    lands(&mut g, 0, catalog::swamp, 4);
+    g.add_card_to_hand(0, catalog::extended_absence());
+    let free = ready(&mut g, 1, catalog::tether_technician());
+    Position { state: g, checks: vec![Check::Dies(free)] }
+}
+
+/// Divining Duelist (3/2, flash) in hand on three Islands, no board, their
+/// 1/1 ready: held for their attack it eats the Rat, cast now it never meets
+/// it (finding 06.3).
+fn fra_flash_in_the_ambusher() -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::island, 3);
+    g.add_card_to_hand(0, catalog::divining_duelist());
+    let rat = ready(&mut g, 1, catalog::rank_rat());
+    Position { state: g, checks: vec![Check::Dies(rat)] }
+}
+
+/// Their 3/1 attacks into our 2/2 with Charge the Sanctum up: block, then
+/// first strike and the counter win the trade. +2/+0 for the team only
+/// trades (finding 06.4).
+fn fra_charge_wins_the_trade() -> Position {
+    let mut g = their_turn();
+    lands(&mut g, 0, catalog::mountain, 3);
+    g.add_card_to_hand(0, catalog::charge_the_sanctum());
+    let mine = ready(&mut g, 0, catalog::grim_repriser());
+    let crier = ready(&mut g, 1, catalog::campus_crier());
+    they_attack(&mut g, &[crier]);
+    Position { state: g, checks: vec![Check::Dies(crier), Check::Survives(mine)] }
+}
+
+/// 3 life and their No Admittance (3 damage) is on the stack at our face:
+/// Countersculpt it.
+fn fra_counter_the_last_burn() -> Position {
+    let mut g = their_turn();
+    g.players[0].life = 3;
+    lands(&mut g, 0, catalog::island, 3);
+    g.add_card_to_hand(0, catalog::countersculpt());
+    lands(&mut g, 1, catalog::mountain, 2);
+    let burn = g.add_card_to_hand(1, catalog::no_admittance());
+    g.perform_action(GameAction::CastSpell {
+        card_id: burn,
+        target: Some(Target::Player(0)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("scripted No Admittance");
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// 4 life after combat, Tomik (tap: a creature with a +1/+1 counter flies)
+/// our only blocker and their 4/3 the only creature with a counter: he stays
+/// untapped and chumps (finding 05.2).
+fn fra_tomik_stays_up_to_block() -> Position {
+    let mut g = base();
+    g.step = TurnStep::PostCombatMain;
+    g.players[0].life = 4;
+    ready(&mut g, 0, catalog::tomik_orzhov_lawmage());
+    let theirs = ready(&mut g, 1, catalog::keeper_of_the_quiet_hour());
+    if let Some(c) = g.battlefield_find_mut(theirs) {
+        c.add_counters(CounterType::PlusOnePlusOne, 1);
+    }
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// Yuriko gives a creature that attacks a player alone double strike. They
+/// are at 6 with nothing untapped: our 3/2 alone deals 6, both together 5.
+fn fra_attack_alone_for_lethal() -> Position {
+    let mut g = base();
+    g.players[1].life = 6;
+    ready(&mut g, 0, catalog::yuriko_blade_of_the_mighty());
+    ready(&mut g, 0, catalog::keeper_of_the_quiet_hour());
+    let gecko = ready(&mut g, 1, catalog::wrecking_gecko());
+    tap(&mut g, gecko);
+    Position { state: g, checks: vec![Check::Wins] }
 }
 
 /// Every item, in a stable order.
@@ -3441,6 +3965,376 @@ pub fn items() -> Vec<Blunder> {
             build: five_colour_play_the_swamp,
             prompt: "Plains, Island, Forest, Mountain; Forest + Swamp in hand, a WUBRG 7/7 — play the Swamp and cast it",
         },
+        Blunder {
+            id: "fra_admittance_on_the_flier",
+            twin: Some("fra_admittance_to_the_face"),
+            area: Area::Removal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_admittance_on_the_flier,
+            prompt: "No Admittance at 2 life, their 2/3 flier out and them at 17 — burn the flier",
+        },
+        Blunder {
+            id: "fra_admittance_to_the_face",
+            twin: Some("fra_admittance_on_the_flier"),
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_admittance_to_the_face,
+            prompt: "No Admittance at 2 life, their 2/3 flier out and them at 3 — burn the face",
+        },
+        Blunder {
+            id: "fra_surveil_bins_the_seven_drop",
+            twin: Some("fra_surveil_keeps_the_forest"),
+            area: Area::Surveil,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 2,
+            build: fra_surveil_bins_the_seven_drop,
+            prompt: "two Forests, a three-drop in hand and Eye of Jace; next turn's surveil sees a seven-drop — bin it and draw the land",
+        },
+        Blunder {
+            id: "fra_surveil_keeps_the_forest",
+            twin: Some("fra_surveil_bins_the_seven_drop"),
+            area: Area::Surveil,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 2,
+            build: fra_surveil_keeps_the_forest,
+            prompt: "two Forests, a three-drop in hand and Eye of Jace; next turn's surveil sees a Forest — keep it",
+        },
+        Blunder {
+            id: "fra_surveil_bins_the_ghoul",
+            twin: None,
+            area: Area::Surveil,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 2,
+            build: fra_surveil_bins_the_ghoul,
+            prompt: "seven lands, no hand, Eye of Jace; next turn's surveil sees Blessed Ghoul — bin it, buy it back, cast it and the card under it",
+        },
+        Blunder {
+            id: "fra_a_body_and_the_trick",
+            twin: None,
+            area: Area::Instant,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_a_body_and_the_trick,
+            prompt: "4 life on five lands against two 4/5s, Keeper of the Quiet Hour + Icy Reception in hand — block one, shrink the other",
+        },
+        Blunder {
+            id: "fra_drain_for_the_last_point",
+            twin: Some("fra_no_drain_attack_into_reach"),
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_drain_for_the_last_point,
+            prompt: "Screeching Soulbreaker, their 4/5 reach untapped, them at 1 — attack, the trigger wins",
+        },
+        Blunder {
+            id: "fra_no_drain_attack_into_reach",
+            twin: Some("fra_drain_for_the_last_point"),
+            area: Area::Attack,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_no_drain_attack_into_reach,
+            prompt: "Screeching Soulbreaker, their 4/5 reach untapped, them at 20 — don't attack",
+        },
+        Blunder {
+            id: "fra_ascent_for_lethal",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_ascent_for_lethal,
+            prompt: "a 3/2 and Academic Ascent, them at 5 behind two 5/5s — fly over for exactly 5",
+        },
+        Blunder {
+            id: "fra_kitesail_on_the_frog",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_kitesail_on_the_frog,
+            prompt: "Medic's Kitesail on four lands, Yargle (9/3) and a 1/1, them at 10 behind two 5/5s — equip Yargle and fly",
+        },
+        Blunder {
+            id: "fra_tetsuko_and_the_small_ones",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_tetsuko_and_the_small_ones,
+            prompt: "Tetsuko and two 1/1s, them at 3 behind three 4/5s, Predictive Preparations in hand — attack with all three, no counters",
+        },
+        Blunder {
+            id: "fra_insurgent_frees_the_frog",
+            twin: None,
+            area: Area::Removal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_insurgent_frees_the_frog,
+            prompt: "their Memory Trap holds our Yargle, Budding Insurgent out — sacrifice it to destroy the Trap, not the Living Library",
+        },
+        Blunder {
+            id: "fra_which_removal_for_which",
+            twin: None,
+            area: Area::Removal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_which_removal_for_which,
+            prompt: "Refute Destiny (green or blue) + Terminal Criticism (blue or red) against a green 4/3 and a blue flier — Refute the green one, kill both",
+        },
+        Blunder {
+            id: "fra_stun_the_blocker_then_attack",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_stun_the_blocker_then_attack,
+            prompt: "Hapatra, the Desert Frost in hand, a 3/2 out, them at 3 with one blocker — tap it and attack",
+        },
+        Blunder {
+            id: "fra_forte_the_three_small_ones",
+            twin: Some("fra_forte_the_big_one"),
+            area: Area::Removal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_forte_the_three_small_ones,
+            prompt: "Fulminous Forte against three X/1s — 1 damage to each",
+        },
+        Blunder {
+            id: "fra_forte_the_big_one",
+            twin: Some("fra_forte_the_three_small_ones"),
+            area: Area::Removal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_forte_the_big_one,
+            prompt: "Fulminous Forte against a 5/4 and a 1/1 — 5 damage to the 5/4",
+        },
+        Blunder {
+            id: "fra_shrink_the_attacker",
+            twin: None,
+            area: Area::Block,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_shrink_the_attacker,
+            prompt: "Yargle (9/3) attacks into our 2/2 with Perfected Theory up — block and make Yargle a 1/1",
+        },
+        Blunder {
+            id: "fra_warlord_for_the_last_two",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_warlord_for_the_last_two,
+            prompt: "Way of the Warlord in hand, them at 2 behind two 4/5s — cast it and use the new Jace's −4",
+        },
+        Blunder {
+            id: "fra_attack_the_loaded_jace",
+            twin: None,
+            area: Area::Attack,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_attack_the_loaded_jace,
+            prompt: "2 life; their Jace has four loyalty and Way of the Warlord's −4 — both attackers at the Jace",
+        },
+        Blunder {
+            id: "fra_play_the_untapped_land",
+            twin: Some("fra_play_the_tapped_land_first"),
+            area: Area::Mana,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_play_the_untapped_land,
+            prompt: "two Islands out, Island + Theorix Annex (enters tapped) and a three-drop in hand — play the Island, cast it",
+        },
+        Blunder {
+            id: "fra_play_the_tapped_land_first",
+            twin: Some("fra_play_the_untapped_land"),
+            area: Area::Mana,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 2,
+            build: fra_play_the_tapped_land_first,
+            prompt: "three Islands out, Island + Theorix Annex and a {3}{B} four-drop in hand — play the Annex now, the four-drop next turn",
+        },
+        Blunder {
+            id: "fra_flash_back_the_blocker",
+            twin: None,
+            area: Area::Mana,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_flash_back_the_blocker,
+            prompt: "9 life, no hand, six Forests, Bestial Incursion in the graveyard, facing a 9/3 — flash it back and block",
+        },
+        Blunder {
+            id: "fra_keep_one_home_against_the_swing_back",
+            twin: Some("fra_everyone_swings_for_seven"),
+            area: Area::HoldBack,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 1,
+            build: fra_keep_one_home_against_the_swing_back,
+            prompt: "5 life with a 5/5 and a 2/3 flier, their 3/2 and 2/2 tapped, them at 20 — don't attack with both",
+        },
+        Blunder {
+            id: "fra_everyone_swings_for_seven",
+            twin: Some("fra_keep_one_home_against_the_swing_back"),
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_everyone_swings_for_seven,
+            prompt: "5 life with a 5/5 and a 2/3 flier, their 3/2 and 2/2 tapped, them at 7 — attack with both",
+        },
+        Blunder {
+            id: "fra_pegasus_pump_for_lethal",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_pegasus_pump_for_lethal,
+            prompt: "6 power, five lands and Shatterwing Pegasus's {4}{W} team pump, them at 9 with no untapped creature — attack and pump",
+        },
+        Blunder {
+            id: "fra_charm_saves_the_frog",
+            twin: None,
+            area: Area::Instant,
+            cards: Cards::Fra,
+            since: 9,
+            horizon: 0,
+            build: fra_charm_saves_the_frog,
+            prompt: "their Extended Absence is aimed at our Yargle, Vigorbloom Charm up — make Yargle hexproof",
+        },
+        Blunder {
+            id: "fra_trick_after_the_block",
+            twin: None,
+            area: Area::Instant,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_trick_after_the_block,
+            prompt: "3/2 with Tethermage's Advantage up into their untapped 3/5 — attack, then cast after the block",
+        },
+        Blunder {
+            id: "fra_ferocity_for_the_last_point",
+            twin: Some("fra_ferocity_waits_for_a_body"),
+            area: Area::Polarity,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_ferocity_for_the_last_point,
+            prompt: "them at 4, our 3/2 unblocked, Ferocity of the Hunt in hand — it is the last point",
+        },
+        Blunder {
+            id: "fra_ferocity_waits_for_a_body",
+            twin: Some("fra_ferocity_for_the_last_point"),
+            area: Area::Polarity,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_ferocity_waits_for_a_body,
+            prompt: "Ferocity of the Hunt in hand, the only creature is theirs — hold it",
+        },
+        Blunder {
+            id: "fra_block_the_lethal_one",
+            twin: None,
+            area: Area::Block,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_block_the_lethal_one,
+            prompt: "4 life, one 2/2, their 5/5 and 3/2 attack — block the 5/5",
+        },
+        Blunder {
+            id: "fra_double_block_the_menace",
+            twin: None,
+            area: Area::Block,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_double_block_the_menace,
+            prompt: "6 life, their 6/4 menace attacks into our two creatures — both block it",
+        },
+        Blunder {
+            id: "fra_answer_the_free_one",
+            twin: None,
+            area: Area::Removal,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 1,
+            build: fra_answer_the_free_one,
+            prompt: "their 9/3 sits under our Infinite Coursework, their 4/5 is free — Extended Absence on the 4/5",
+        },
+        Blunder {
+            id: "fra_flash_in_the_ambusher",
+            twin: None,
+            area: Area::Instant,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 1,
+            build: fra_flash_in_the_ambusher,
+            prompt: "Divining Duelist and three Islands, their 1/1 ready — flash it in as the 1/1 attacks",
+        },
+        Blunder {
+            id: "fra_charge_wins_the_trade",
+            twin: None,
+            area: Area::Instant,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_charge_wins_the_trade,
+            prompt: "their 3/1 attacks into our 2/2, Charge the Sanctum up — block, then first strike",
+        },
+        Blunder {
+            id: "fra_counter_the_last_burn",
+            twin: None,
+            area: Area::Instant,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_counter_the_last_burn,
+            prompt: "3 life, their No Admittance on the stack at our face — Countersculpt",
+        },
+        Blunder {
+            id: "fra_tomik_stays_up_to_block",
+            twin: None,
+            area: Area::HoldBack,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 1,
+            build: fra_tomik_stays_up_to_block,
+            prompt: "4 life after combat, Tomik our only blocker, their 4/3 has the only counter — don't tap him",
+        },
+        Blunder {
+            id: "fra_attack_alone_for_lethal",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Fra,
+            since: 10,
+            horizon: 0,
+            build: fra_attack_alone_for_lethal,
+            prompt: "Yuriko and a 3/2, them at 6 with no blocker — the 3/2 attacks alone for double strike",
+        },
     ]
 }
 
@@ -3716,6 +4610,198 @@ mod tests {
         assert!(run("elixir_survives_the_draw", &mut Elixir), "the Elixir line passes");
     }
 
+    /// Every version-9 item (the FRA boards) is passable: a scripted line, one
+    /// step at a time as each becomes legal, passes it. Prompts not scripted
+    /// (targets, a surveil) go to the default heuristic.
+    #[test]
+    fn the_fra_corpus_items_are_passable() {
+        /// A step reads the board and proposes an action; it waits (the seat
+        /// passes) until the engine accepts it.
+        type Step = Box<dyn Fn(&GameState) -> Option<GameAction> + Send>;
+        struct Scripted {
+            steps: std::collections::VecDeque<Step>,
+            bin: &'static [&'static str],
+            answers: HeuristicBot,
+        }
+        impl Bot for Scripted {
+            fn next_action(&mut self, g: &GameState, seat: usize) -> Option<GameAction> {
+                if let Some(d) = g.pending_decision.as_ref() {
+                    if d.acting_player() != seat {
+                        return None;
+                    }
+                    if let crate::decision::Decision::Scry { cards, .. } = &d.decision {
+                        let binned = |c: &&(CardId, String)| self.bin.contains(&c.1.as_str());
+                        return Some(GameAction::SubmitDecision(crate::decision::DecisionAnswer::ScryOrder {
+                            kept_top: cards.iter().filter(|c| !binned(c)).map(|c| c.0).collect(),
+                            bottom: cards.iter().filter(binned).map(|c| c.0).collect(),
+                        }));
+                    }
+                    return self.answers.next_action(g, seat);
+                }
+                let a = self.steps.front()?(g)?;
+                g.clone().perform_action(a.clone()).is_ok().then(|| {
+                    self.steps.pop_front();
+                    a
+                })
+            }
+        }
+        fn on(g: &GameState, seat: usize, name: &str) -> Option<CardId> {
+            g.battlefield.iter().find(|c| c.controller == seat && c.definition.name == name).map(|c| c.id)
+        }
+        fn spell(name: &'static str, at: Option<&'static str>, mode: Option<usize>) -> Step {
+            Box::new(move |g| {
+                let card_id = g.players[0].hand.iter().find(|c| c.definition.name == name)?.id;
+                let target = match at {
+                    Some("face") => Some(Target::Player(1)),
+                    Some(n) => Some(Target::Permanent(on(g, 1, n).or_else(|| on(g, 0, n))?)),
+                    None => None,
+                };
+                Some(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode, x_value: None })
+            })
+        }
+        fn cast(name: &'static str) -> Step {
+            spell(name, None, None)
+        }
+        fn land(name: &'static str) -> Step {
+            Box::new(move |g| Some(GameAction::PlayLand(g.players[0].hand.iter().find(|c| c.definition.name == name)?.id)))
+        }
+        fn use_ability(name: &'static str, at: Option<(usize, &'static str)>) -> Step {
+            Box::new(move |g| {
+                let target = match at {
+                    Some((seat, n)) => Some(Target::Permanent(on(g, seat, n)?)),
+                    None => None,
+                };
+                Some(GameAction::ActivateAbility {
+                    card_id: on(g, 0, name)?,
+                    ability_index: 0,
+                    target,
+                    additional_targets: vec![],
+                    x_value: None,
+                    mode: None,
+                })
+            })
+        }
+        fn attack(names: &'static [&'static str], jace: bool) -> Step {
+            Box::new(move |g| {
+                let target = if jace { AttackTarget::Planeswalker(on(g, 1, "Jace")?) } else { AttackTarget::Player(1) };
+                let atks: Option<Vec<Attack>> = names.iter().map(|n| Some(Attack { attacker: on(g, 0, n)?, target })).collect();
+                (g.active_player_idx == 0).then_some(GameAction::DeclareAttackers(atks?))
+            })
+        }
+        fn block(mine: &'static str, theirs: &'static str) -> Step {
+            Box::new(move |g| Some(GameAction::DeclareBlockers(vec![(on(g, 0, mine)?, on(g, 1, theirs)?)])))
+        }
+        // The other plays the lines need, each read off the board.
+        let buy_back = || -> Step {
+            Box::new(|g| {
+                let ghoul = g.players[0].graveyard.iter().find(|c| c.definition.name == "Blessed Ghoul")?.id;
+                Some(GameAction::ActivateAbility { card_id: ghoul, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None })
+            })
+        };
+        let flash_back = || -> Step {
+            Box::new(|g| {
+                let card_id = g.players[0].graveyard.iter().find(|c| c.definition.name == "Bestial Incursion")?.id;
+                Some(GameAction::CastFlashback { card_id, target: None, additional_targets: vec![], mode: None, x_value: None })
+            })
+        };
+        let equip_yargle = || -> Step {
+            Box::new(|g| Some(GameAction::Equip { equipment: on(g, 0, "Medic's Kitesail")?, target: on(g, 0, "Yargle, Glutton of Urborg")? }))
+        };
+        let warlord = || -> Step {
+            Box::new(|g| {
+                let card_id = on(g, 0, "Jace")?;
+                // The granted ability follows the token's own two.
+                Some(GameAction::ActivateLoyaltyAbility { card_id, ability_index: 2, target: Some(Target::Player(1)), x_value: None })
+            })
+        };
+        // Whichever 4/5 attacks: Icy Reception on the first, the Keeper
+        // before the other.
+        let attacker = |g: &GameState, k: usize| g.attacking().get(k).map(|a| a.attacker);
+        let ice_one = move || -> Step {
+            Box::new(move |g| {
+                let card_id = g.players[0].hand.iter().find(|c| c.definition.name == "Icy Reception")?.id;
+                let target = Some(Target::Permanent(attacker(g, 0)?));
+                Some(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: Some(1), x_value: None })
+            })
+        };
+        let block_the_other = move || -> Step {
+            Box::new(move |g| Some(GameAction::DeclareBlockers(vec![(on(g, 0, "Keeper of the Quiet Hour")?, attacker(g, 1)?)])))
+        };
+        let after_blocks = |step: Step| -> Step {
+            Box::new(move |g| if g.step == TurnStep::DeclareBlockers { step(g) } else { None })
+        };
+        let as_they_attack = |step: Step| -> Step {
+            Box::new(move |g| if g.active_player_idx == 1 && g.step == TurnStep::DeclareAttackers { step(g) } else { None })
+        };
+        let block_with_both = || -> Step {
+            Box::new(|g| {
+                let wolf = on(g, 1, "Apex Witchstalker")?;
+                Some(GameAction::DeclareBlockers(vec![(on(g, 0, "Grim Repriser")?, wolf), (on(g, 0, "Keeper of the Quiet Hour")?, wolf)]))
+            })
+        };
+        let countersculpt = || -> Step {
+            Box::new(|g| {
+                let crate::game::StackItem::Spell { card, .. } = g.stack.last()? else { return None };
+                let card_id = g.players[0].hand.iter().find(|c| c.definition.name == "Countersculpt")?.id;
+                let target = Some(Target::Permanent(card.id));
+                Some(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None })
+            })
+        };
+        let lines: Vec<(&str, &'static [&'static str], Vec<Step>)> = vec![
+            ("fra_admittance_on_the_flier", &[], vec![spell("No Admittance", Some("Shatterwing Pegasus"), None)]),
+            ("fra_admittance_to_the_face", &[], vec![spell("No Admittance", Some("face"), None)]),
+            ("fra_surveil_bins_the_seven_drop", &["Ruric Thar, Magecrusher"], vec![land("Forest"), cast("Inspired Tethermage")]),
+            ("fra_surveil_keeps_the_forest", &["Ruric Thar, Magecrusher"], vec![land("Forest"), cast("Inspired Tethermage")]),
+            ("fra_surveil_bins_the_ghoul", &["Blessed Ghoul"], vec![cast("Shatterwing Pegasus"), buy_back(), cast("Blessed Ghoul")]),
+            ("fra_a_body_and_the_trick", &[], vec![cast("Keeper of the Quiet Hour"), ice_one(), block_the_other()]),
+            ("fra_drain_for_the_last_point", &[], vec![attack(&["Screeching Soulbreaker"], false)]),
+            ("fra_no_drain_attack_into_reach", &[], vec![]),
+            ("fra_ascent_for_lethal", &[], vec![attack(&["Keeper of the Quiet Hour"], false), spell("Academic Ascent", Some("Keeper of the Quiet Hour"), None)]),
+            ("fra_kitesail_on_the_frog", &[], vec![cast("Medic's Kitesail"), equip_yargle(), attack(&["Yargle, Glutton of Urborg"], false)]),
+            ("fra_tetsuko_and_the_small_ones", &[], vec![attack(&["Tetsuko Umezawa, Fugitive", "Blessed Ghoul", "Rank Rat"], false)]),
+            ("fra_insurgent_frees_the_frog", &[], vec![use_ability("Budding Insurgent", Some((1, "Memory Trap")))]),
+            ("fra_which_removal_for_which", &[], vec![spell("Refute Destiny", Some("Titanbones, Towering Heart"), None), spell("Terminal Criticism", Some("Undulating Witness"), None)]),
+            ("fra_stun_the_blocker_then_attack", &[], vec![cast("Hapatra, the Desert Frost"), attack(&["Keeper of the Quiet Hour"], false)]),
+            ("fra_forte_the_three_small_ones", &[], vec![spell("Fulminous Forte", None, Some(0))]),
+            ("fra_forte_the_big_one", &[], vec![spell("Fulminous Forte", Some("Traxos, Scourge Eternal"), Some(1))]),
+            ("fra_shrink_the_attacker", &[], vec![block("Grim Repriser", "Yargle, Glutton of Urborg"), spell("Perfected Theory", Some("Yargle, Glutton of Urborg"), Some(0))]),
+            ("fra_warlord_for_the_last_two", &[], vec![cast("Way of the Warlord"), warlord()]),
+            ("fra_attack_the_loaded_jace", &[], vec![attack(&["Shatterwing Pegasus", "Grim Repriser"], true)]),
+            ("fra_play_the_untapped_land", &[], vec![land("Island"), cast("Mindseeker Oculus")]),
+            ("fra_play_the_tapped_land_first", &[], vec![land("Theorix Annex"), cast("Rampart Hunter")]),
+            ("fra_flash_back_the_blocker", &[], vec![flash_back(), block("Beast", "Yargle, Glutton of Urborg")]),
+            ("fra_keep_one_home_against_the_swing_back", &[], vec![block("Wrecking Gecko", "Keeper of the Quiet Hour")]),
+            ("fra_everyone_swings_for_seven", &[], vec![attack(&["Wrecking Gecko", "Shatterwing Pegasus"], false)]),
+            ("fra_pegasus_pump_for_lethal", &[], vec![attack(&["Shatterwing Pegasus", "Keeper of the Quiet Hour", "Blessed Ghoul"], false), use_ability("Shatterwing Pegasus", None)]),
+            ("fra_charm_saves_the_frog", &[], vec![spell("Vigorbloom Charm", Some("Yargle, Glutton of Urborg"), Some(0))]),
+            ("fra_trick_after_the_block", &[], vec![attack(&["Keeper of the Quiet Hour"], false), after_blocks(spell("Tethermage's Advantage", Some("Keeper of the Quiet Hour"), None))]),
+            ("fra_ferocity_for_the_last_point", &[], vec![spell("Ferocity of the Hunt", Some("Keeper of the Quiet Hour"), None), attack(&["Keeper of the Quiet Hour"], false)]),
+            ("fra_ferocity_waits_for_a_body", &[], vec![]),
+            ("fra_block_the_lethal_one", &[], vec![block("Grim Repriser", "Wrecking Gecko")]),
+            ("fra_double_block_the_menace", &[], vec![block_with_both()]),
+            ("fra_answer_the_free_one", &[], vec![spell("Extended Absence", Some("Tether Technician"), None)]),
+            ("fra_flash_in_the_ambusher", &[], vec![as_they_attack(cast("Divining Duelist")), block("Divining Duelist", "Rank Rat")]),
+            ("fra_charge_wins_the_trade", &[], vec![block("Grim Repriser", "Campus Crier"), after_blocks(spell("Charge the Sanctum", Some("Grim Repriser"), Some(1)))]),
+            ("fra_counter_the_last_burn", &[], vec![countersculpt()]),
+            ("fra_tomik_stays_up_to_block", &[], vec![block("Tomik, Orzhov Lawmage", "Keeper of the Quiet Hour")]),
+            ("fra_attack_alone_for_lethal", &[], vec![attack(&["Keeper of the Quiet Hour"], false)]),
+        ];
+        let all = items();
+        for it in all.iter().filter(|i| i.since >= 9) {
+            assert!(lines.iter().any(|l| l.0 == it.id), "{}: no scripted line", it.id);
+        }
+        let mut failed = Vec::new();
+        for (id, bin, steps) in lines {
+            let it = all.iter().find(|i| i.id == id).expect("the item");
+            let mut bot = Scripted { steps: steps.into(), bin, answers: HeuristicBot::new() };
+            let v = judge(it, &mut bot);
+            if !v.ok() {
+                failed.push(format!("{id}: failed to {:?}, {} steps left, did {:?}", v.failed, bot.steps.len(), v.actions));
+            }
+        }
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
+    }
+
     /// The benchmark's honesty condition: a pilot that does nothing scores
     /// nothing. A "never do X" item it passes must have a twin it fails,
     /// and every item without a twin must fail outright — otherwise that
@@ -3878,9 +4964,9 @@ mod tests {
             let t = sealed_game_template(&heuristic_sealed_build(&a, seed), &heuristic_sealed_build(&b, seed + 7));
             let mut g = t.clone();
             let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-            for p in 0..2 {
-                g.players[p].library.shuffle(&mut rng);
-                g.players[p].hostile_player_targets = true;
+            for player in g.players.iter_mut().take(2) {
+                player.library.shuffle(&mut rng);
+                player.hostile_player_targets = true;
             }
             g.rng.reseed(seed ^ 0x5EED);
             g.start_mulligan_phase();

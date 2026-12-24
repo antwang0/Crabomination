@@ -276,7 +276,7 @@ pub fn prototype_portal() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            mana_cost_increase: Some(Value::ManaValueOf(Box::new(Selector::CardExiledWithSource))),
+            mana_cost_increase: Some(Value::ManaValueOf(std::sync::Arc::new(Selector::CardExiledWithSource))),
             effect: token_copy(Selector::CardExiledWithSource, vec![]),
             ..Default::default()
         }],
@@ -306,12 +306,14 @@ pub fn retrofitter_foundry() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Servo), 1)),
                 effect: mint(artifact_token("Thopter", vec![CreatureType::Thopter], 1, 1, vec![Keyword::Flying])),
                 ..Default::default()
             },
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasCreatureType(CreatureType::Thopter), 1)),
                 effect: mint(artifact_token("Construct", vec![CreatureType::Construct], 4, 4, vec![])),
                 ..Default::default()
@@ -495,7 +497,7 @@ pub fn vessel_of_endless_rest() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Move {
             what: target_filtered(R::InGraveyard),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Bottom,
             },
         })],

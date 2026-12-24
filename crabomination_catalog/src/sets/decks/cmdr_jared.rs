@@ -65,7 +65,7 @@ fn on_multicolored_cast(effect: Effect) -> TriggeredAbility {
 }
 
 fn spell_colors() -> Value {
-    Value::ColorCountOf(Box::new(Selector::TriggerSource))
+    Value::ColorCountOf(std::sync::Arc::new(Selector::TriggerSource))
 }
 
 /// Jared Carthalion — can be your commander; +1: an all-colors 3/3 trample
@@ -97,7 +97,7 @@ pub fn jared_carthalion() -> CardDefinition {
                     effect: Box::new(Effect::AddCounter {
                         what: Selector::Target(0),
                         kind: CounterType::PlusOnePlusOne,
-                        amount: Value::ColorCountOf(Box::new(Selector::Target(0))),
+                        amount: Value::ColorCountOf(std::sync::Arc::new(Selector::Target(0))),
                     }),
                 }) },
             },
@@ -376,10 +376,10 @@ pub fn rienne_angel_of_rebirth() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::TriggerSource),
+                        inner: std::sync::Arc::new(Selector::TriggerSource),
                         filter: crate::card::SelectionRequirement::InGraveyard,
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 }),
             },
         }],

@@ -64,7 +64,7 @@ pub fn dauthi_marauder() -> CardDefinition {
 /// Dauthi Horror — {1}{B} 2/1 shadow that white creatures can't block.
 pub fn dauthi_horror() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Shadow, Keyword::CantBeBlockedBy(Box::new(R::HasColor(Color::White)))],
+        keywords: vec![Keyword::Shadow, Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasColor(Color::White)))],
         ..creature(
             "Dauthi Horror",
             cost(&[generic(1), b()]),
@@ -217,6 +217,7 @@ pub fn angelic_protector() -> CardDefinition {
 pub fn auratog() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Enchantment, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,
@@ -329,7 +330,7 @@ pub fn fighting_drake() -> CardDefinition {
 /// creature blue to widen that.
 pub fn fylamarid() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Flying, Keyword::CantBeBlockedBy(Box::new(R::HasColor(Color::Blue)))],
+        keywords: vec![Keyword::Flying, Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasColor(Color::Blue)))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
             effect: Effect::BecomeColor {
@@ -636,7 +637,7 @@ pub fn soltari_lancer() -> CardDefinition {
             description: "This creature has first strike as long as it's attacking.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::MatchingAmong {
-                    inner: Box::new(Selector::This),
+                    inner: std::sync::Arc::new(Selector::This),
                     filter: R::IsAttacking,
                 },
                 keyword: Keyword::FirstStrike,
@@ -1196,10 +1197,24 @@ pub fn verdant_force() -> CardDefinition {
     }
 }
 
+/// "... during combat."
+fn during_combat(mut t: crate::card::TriggeredAbility) -> crate::card::TriggeredAbility {
+    use crate::game::types::TurnStep as S;
+    t.event = t.event.with_filter(crate::effect::shortcut::cast_in_steps(&[
+        S::BeginCombat,
+        S::DeclareAttackers,
+        S::DeclareBlockers,
+        S::FirstStrikeDamage,
+        S::CombatDamage,
+        S::EndCombat,
+    ]));
+    t
+}
+
 /// Mongrel Pack — {3}{G} 4/1 that leaves a litter behind.
 pub fn mongrel_pack() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![on_dies(Effect::CreateToken {
+        triggered_abilities: vec![during_combat(on_dies(Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::Const(4),
             definition: std::sync::Arc::new(crate::card::TokenDefinition {
@@ -1214,7 +1229,7 @@ pub fn mongrel_pack() -> CardDefinition {
                 },
                 ..Default::default()
             }),
-        })],
+        }))],
         ..creature("Mongrel Pack", cost(&[generic(3), g()]), vec![CreatureType::Dog], 4, 1)
     }
 }
@@ -1323,6 +1338,7 @@ pub fn heartwood_giant() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: deal(2, target_filtered(R::Player.or(R::Planeswalker))),
             ..Default::default()
@@ -1341,6 +1357,7 @@ pub fn heartwood_giant() -> CardDefinition {
 pub fn marsh_lurker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Swamp), 1)),
             effect: Effect::GrantKeyword {
                 what: Selector::This,
@@ -1420,7 +1437,7 @@ pub fn bellowing_fiend() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::AnyPlayer)
                 .dealt_by(R::IsSource),
             effect: Effect::Seq(vec![
-                deal(3, Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)))),
+                deal(3, Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)))),
                 deal(3, Selector::Player(PlayerRef::You)),
             ]),
         }],
@@ -1588,7 +1605,7 @@ pub fn vhati_il_dal() -> CardDefinition {
                 Effect::SetBasePT {
                     what: target_filtered(R::Creature),
                     // Base toughness 1 only: keep the base power, not the pumped one.
-                    power: Value::BasePowerOf(Box::new(Selector::Target(0))),
+                    power: Value::BasePowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 },
@@ -1678,7 +1695,7 @@ pub fn elven_warhounds() -> CardDefinition {
 /// Flailing Drake — {3}{G} 2/3 flier that pumps whatever it meets in combat.
 pub fn flailing_drake() -> CardDefinition {
     let pump = || Effect::PumpPT {
-        what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+        what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
         power: Value::ONE,
         toughness: Value::ONE,
         duration: Duration::EndOfTurn,
@@ -1778,10 +1795,10 @@ pub fn mogg_squad() -> CardDefinition {
             description: "This creature gets -1/-1 for each other creature on the battlefield.",
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::This,
-                power: Value::Negate(Box::new(Value::count(Selector::EachPermanent(
+                power: Value::Negate(std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     R::Creature.and(R::OtherThanSource),
                 )))),
-                toughness: Value::Negate(Box::new(Value::count(Selector::EachPermanent(
+                toughness: Value::Negate(std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     R::Creature.and(R::OtherThanSource),
                 )))),
             },
@@ -1798,7 +1815,7 @@ pub fn bounty_hunter() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::AddCounter {
                     what: target_filtered(
-                        R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                     ),
                     kind: CounterType::Bounty,
                     amount: Value::ONE,

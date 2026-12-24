@@ -649,8 +649,8 @@ fn al_bhed_salvagers_hears_an_artifact_die() {
 fn rampant_frogantua_counts_every_loser() {
     let mut g = pod(6);
     let frog = g.add_card_to_battlefield(0, catalog::rampant_frogantua());
-    for p in 1..5 {
-        g.players[p].life = 0;
+    for player in g.players.iter_mut().take(5).skip(1) {
+        player.life = 0;
     }
     let _ = g.check_state_based_actions();
     assert_eq!(g.computed_permanent(frog).unwrap().power, 3 + 40);
@@ -1996,12 +1996,12 @@ fn take_last_reads_the_top_of_a_graveyard() {
     let old = g.add_card_to_graveyard(1, catalog::hill_giant());
     let new = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let top = Selector::TakeLast {
-        inner: Box::new(Selector::CardsInZone {
+        inner: std::sync::Arc::new(Selector::CardsInZone {
             who: PlayerRef::Seat(1),
             zone: crabomination::card::Zone::Graveyard,
             filter: crabomination::card::SelectionRequirement::Creature,
         }),
-        count: Box::new(Value::ONE),
+        count: std::sync::Arc::new(Value::ONE),
     };
     run_as(&mut g, src, 0, &Effect::Move { what: top, to: crabomination::effect::ZoneDest::Exile });
     assert!(g.exile.iter().any(|c| c.id == new), "the top card left");

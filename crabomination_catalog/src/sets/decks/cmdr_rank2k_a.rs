@@ -62,7 +62,7 @@ fn equipment(name: &'static str, mana: ManaCost, equip: ManaCost, bonus: EquipBo
 }
 
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 fn draw(n: Value) -> Effect {
@@ -125,7 +125,7 @@ pub fn beguiler_of_wills() -> CardDefinition {
             tap_cost: true,
             effect: Effect::GainControl {
                 what: target_filtered(
-                    R::Creature.and(R::PowerAtMostYourCount(Box::new(R::Creature.and(R::ControlledByYou)))),
+                    R::Creature.and(R::PowerAtMostYourCount(std::sync::Arc::new(R::Creature.and(R::ControlledByYou)))),
                 ),
                 to: None,
                 duration: Duration::Permanent,
@@ -234,7 +234,7 @@ pub fn cerulean_drake() -> CardDefinition {
             sac_cost: true,
             effect: Effect::CounterSpell {
                 what: target_filtered(
-                    R::IsSpellOnStack.and(R::SpellTargetsMatching(Box::new(R::Player.and(R::ControlledByYou)))),
+                    R::IsSpellOnStack.and(R::SpellTargetsMatching(std::sync::Arc::new(R::Player.and(R::ControlledByYou)))),
                 ),
             },
             ..Default::default()
@@ -245,7 +245,7 @@ pub fn cerulean_drake() -> CardDefinition {
 
 /// Crystalline Armor — {3}{G} Aura: +1/+1 per land you control and trample.
 pub fn crystalline_armor() -> CardDefinition {
-    let lands = || Value::CountOf(Box::new(yours(R::Land)));
+    let lands = || Value::CountOf(std::sync::Arc::new(yours(R::Land)));
     CardDefinition {
         static_abilities: vec![
             static_ab(
@@ -280,7 +280,7 @@ pub fn gregor_shrewd_magistrate() -> CardDefinition {
         keywords: vec![Keyword::Skulk],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: draw(Value::PowerOf(Box::new(Selector::This))),
+            effect: draw(Value::PowerOf(std::sync::Arc::new(Selector::This))),
         }],
         ..legend(
             "Gregor, Shrewd Magistrate",
@@ -307,7 +307,7 @@ pub fn hawkeyes_bow() -> CardDefinition {
                 // "It deals 1 damage to each opponent": the equipped creature
                 // deals it, to the Equipment controller's opponents (CR 603.3a).
                 effect: Effect::DealDamageFrom {
-                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: Selector::Player(PlayerRef::EachOpponent),
                     amount: Value::ONE,
                 },
@@ -361,7 +361,7 @@ pub fn jaheiras_respite() -> CardDefinition {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                count: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::IsAttackingYou)))),
+                count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::IsAttackingYou)))),
             },
             Effect::PreventAllCombatDamageThisTurn,
         ]),
@@ -491,7 +491,7 @@ pub fn merrow_bonegnawer() -> CardDefinition {
 /// Entering fetches a basic Mountain tapped; +1/+1 per Mountain you control;
 /// leaving sacrifices a land.
 pub fn molten_man_inferno_incarnate() -> CardDefinition {
-    let mountains = || Value::CountOf(Box::new(yours(mountain())));
+    let mountains = || Value::CountOf(std::sync::Arc::new(yours(mountain())));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Search {
@@ -545,7 +545,7 @@ pub fn pestilence_rats() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsOnBattlefieldMatching {
             base_p: 0,
             base_t: 3,
-            filter: Box::new(R::HasCreatureType(CreatureType::Rat).and(R::OtherThanSource)),
+            filter: std::sync::Arc::new(R::HasCreatureType(CreatureType::Rat).and(R::OtherThanSource)),
         }),
         ..creature("Pestilence Rats", cost(&[generic(2), b()]), vec![CreatureType::Rat], 0, 3)
     }
@@ -563,7 +563,7 @@ pub fn prodigious_growth() -> CardDefinition {
 /// turn; look at and play lands from the top of your library; {4}{R}{G}:
 /// +X/+X where X is the lands you control.
 pub fn radha_heart_of_keld() -> CardDefinition {
-    let lands = || Value::CountOf(Box::new(yours(R::Land)));
+    let lands = || Value::CountOf(std::sync::Arc::new(yours(R::Land)));
     CardDefinition {
         static_abilities: vec![
             static_ab(
@@ -605,10 +605,10 @@ pub fn skanos_dragonheart() -> CardDefinition {
     let dragon = || R::HasCreatureType(CreatureType::Dragon);
     let x = || {
         Value::Max(
-            Box::new(Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(
+            std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(
                 R::Creature.and(dragon()).and(R::OtherThanSource),
             )))),
-            Box::new(Value::GreatestPowerAmongCards(Box::new(Selector::CardsInZone {
+            std::sync::Arc::new(Value::GreatestPowerAmongCards(std::sync::Arc::new(Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
                 filter: R::Creature.and(dragon()),

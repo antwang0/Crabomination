@@ -7,6 +7,7 @@ use bevy::ui::ScrollPosition;
 use super::*;
 use crate::game::{LogEntry, LogTopic};
 use crate::systems::scroll::KeepPlace;
+use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldFocus, Pick, TextField, set_text, show, text_field, with_node};
 
 /// Per-variant log color. Damage / death is red, life-gain green,
@@ -585,14 +586,14 @@ pub fn toggle_game_log(
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
     text_input: crate::systems::input_guard::TextInputGuard,
-    stub: Query<&crate::ui_button::Interaction, (Changed<crate::ui_button::Interaction>, With<GameLogStub>)>,
+    stub: Query<&Interaction, (Changed<Interaction>, With<GameLogStub>)>,
     lesson: Res<crate::lesson::Lesson>,
     mut collapsed: ResMut<GameLogCollapsed>,
     mut log_q: Query<&mut Node, (With<GameLogOuterPanel>, Without<GameLogStub>)>,
     mut stub_q: Query<&mut Node, (With<GameLogStub>, Without<GameLogOuterPanel>)>,
 ) {
     let key = !text_input.typing() && binds.just_pressed(&keyboard, crate::keybinds::Action::ToggleLog);
-    let clicked = stub.iter().any(|i| *i == crate::ui_button::Interaction::Pressed);
+    let clicked = stub.iter().any(|i| *i == Interaction::Pressed);
     if key || clicked {
         collapsed.0 = !collapsed.0;
     }
@@ -616,6 +617,10 @@ pub fn toggle_game_log(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crabomination::card::{CardId, CounterType};
+    use crabomination::catalog;
+    use crabomination::game::{GameAction, TurnStep};
+    use crabomination::net::GameEventWire as E;
 
     fn log() -> GameLog {
         let mut log = GameLog::default();
@@ -654,5 +659,44 @@ mod tests {
         assert!(more && lines.len() == 3 && lines[0].text.starts_with("💬"));
         let (lines, more) = view.lines(&log, 8);
         assert!(!more && lines.len() == 8);
+    }
+
+    /// Log lines name steps and counters in words, not `Debug` names
+    /// ("Step → PreCombatMain", "+1 PlusOnePlusOne on …").
+    #[test]
+    fn log_lines_name_steps_and_counters_in_words() {
+        let name = |_: CardId| "Bear".to_string();
+        let pn = |s: usize| format!("P{s}");
+        let say = |e: E| e.fmt_for_log(&name, &pn);
+        assert_eq!(say(E::StepChanged(TurnStep::PreCombatMain)), "Step → Main 1");
+        assert_eq!(
+            say(E::CounterAdded { card_id: CardId(1), counter_type: CounterType::PlusOnePlusOne, count: 1 }),
+            "Bear got a +1/+1 counter"
+        );
+        assert_eq!(
+            say(E::CounterRemoved { card_id: CardId(1), counter_type: CounterType::Charge, count: 2 }),
+            "Bear lost 2 charge counters"
+        );
+        assert_eq!(CounterType::MinusZeroMinusOne.label(), "-0/-1");
+    }
+
+    /// A rejection names the card ("Card CardId(42) is …" reached the log),
+    /// but only one the player may see: an opponent's hand card stays
+    /// "that card".
+    #[test]
+    fn rejections_name_the_cards_the_player_can_see() {
+        let mut g = crabomination::game::two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+        let theirs = g.add_card_to_hand(1, catalog::lightning_bolt());
+        let say = |g: &mut crabomination::game::GameState, action| {
+            let e = g.perform_action(action).expect_err("rejected");
+            crabomination::server::player_facing_error(g, 0, &e)
+        };
+        let not_land = say(&mut g, GameAction::PlayLand(bear));
+        assert!(not_land.contains("Grizzly Bears") && !not_land.contains("CardId"), "{not_land}");
+        let hidden = say(&mut g, GameAction::PlayLand(theirs));
+        assert!(!hidden.contains("Lightning Bolt") && !hidden.contains("CardId"), "{hidden}");
     }
 }

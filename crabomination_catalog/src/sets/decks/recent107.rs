@@ -129,6 +129,7 @@ pub fn asmoranomardicadaistinaculdacar() -> CardDefinition {
             to: ZoneDest::Hand(PlayerRef::You),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Food),
                 2,
@@ -364,11 +365,11 @@ pub fn tezzeret_agent_of_bolas() -> CardDefinition {
                     from: target_filtered(SelectionRequirement::Player),
                     to: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::CountOf(Box::new(Selector::EachPermanent(
+                        std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                             SelectionRequirement::Artifact
                                 .and(SelectionRequirement::ControlledByYou),
                         )))),
-                        Box::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::Const(2)),
                     ),
                 },
                 ..Default::default()

@@ -127,7 +127,7 @@ pub fn trepanation_blade() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::MillUntilLands { who: Selector::Player(PlayerRef::DefendingPlayer), lands: Value::ONE },
                     Effect::PumpPT {
-                        what: Selector::AttachedTo(Box::new(Selector::This)),
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                         power: Value::CardsMilledThisEffectMatching { filter: R::Any },
                         toughness: Value::Const(0),
                         duration: Duration::EndOfTurn,
@@ -153,8 +153,8 @@ pub fn kraven_the_hunter() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl).with_filter(
                 Predicate::ValueAtLeast(
-                    Value::PowerOf(Box::new(died())),
-                    Value::GreatestPowerControlledLookBack { who: PlayerRef::ControllerOf(Box::new(died())) },
+                    Value::PowerOf(std::sync::Arc::new(died())),
+                    Value::GreatestPowerControlledLookBack { who: PlayerRef::ControllerOf(std::sync::Arc::new(died())) },
                 ),
             ),
             effect: Effect::Seq(vec![
@@ -211,7 +211,7 @@ pub fn fires_of_invention() -> CardDefinition {
             StaticAbility {
                 description: "You may cast spells with mana value less than or equal to the number of lands you control without paying their mana costs.",
                 effect: StaticEffect::CastFilteredSpellsFree {
-                    filter: R::ManaValueAtMostYourCount(Box::new(R::Land)),
+                    filter: R::ManaValueAtMostYourCount(std::sync::Arc::new(R::Land)),
                 },
             },
         ],
@@ -263,9 +263,9 @@ pub fn parker_luck() -> CardDefinition {
         let filter = if n == 0 { R::Player } else { R::Player.and(R::OtherThanTargetSlot(0)) };
         Selector::TargetFiltered { slot: n, filter }
     };
-    let seat = |n: u8| PlayerRef::ControllerOf(Box::new(slot(n)));
+    let seat = |n: u8| PlayerRef::ControllerOf(std::sync::Arc::new(slot(n)));
     let top_mv = |n: u8| {
-        Value::ManaValueOf(Box::new(Selector::TopOfLibrary { who: seat(n), count: Value::ONE }))
+        Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary { who: seat(n), count: Value::ONE }))
     };
     let to_hand = |n: u8| Effect::Move {
         what: Selector::TopOfLibrary { who: seat(n), count: Value::ONE },
@@ -301,12 +301,13 @@ pub fn vaevictis_asmadi_the_dire() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::ForEachPlayerTarget {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
-                min_targets: 0,
+                // One for each player, none left out.
+                min_targets: 1,
                 filter: R::Permanent,
                 effect: Box::new(Effect::Seq(vec![
                     Effect::SacrificeSelected { what: Selector::Target(0) },
                     Effect::EachPlayerDoes {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         body: Box::new(Effect::RevealTopDeployIfMatch {
                             filter: R::PermanentCard,
                             haste: false,
@@ -391,7 +392,7 @@ pub fn thorn_mammoth() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Fight {
                     attacker: Selector::This,
-                    defender: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                    defender: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                 }),
             },
         }],

@@ -82,46 +82,102 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
 /// (CR 614.13): every later mint is then board-bound. The resolving-offer twin
 /// of the pod loop's activation gate — Calix, Guided by Fate copying Doubling
 /// Season each combat made 980 of them (8 seats, `--pod-decks
-/// 734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`).
+/// 734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`). The engine's
+/// own test, so a copy of a creature tripler is tripled: Cadric's paid copy
+/// of Ojer Taq under Mondrak read 2 copies for 6 (4 seats 32194 game 1444).
 pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) -> bool {
+    let Some((controller, id)) = copied_object(state, body) else { return false };
+    state.battlefield.find_by_id(id).is_some_and(|c| GameState::token_multiplier_weight(c) > 0)
+        && state.token_copy_is_runaway_doubler(controller, id)
+}
+
+/// The controller of the pending trigger and the permanent `body` copies: its
+/// slot-0 target, or the trigger's subject (Cadric, Soul Kindler copying an
+/// entering Mondrak; Ondu Spiritdancer copying an entering enchantment).
+fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
     use crate::effect::Selector;
     use crate::game::effects::EntityRef;
     use crate::game::types::{ResumeContext, Target};
-    /// Which object the body copies: its slot-0 target, or the trigger's
-    /// subject (Cadric, Soul Kindler copying an entering Mondrak).
     #[derive(PartialEq)]
     enum Copies {
         SlotZero,
         TriggerSubject,
+        // The permanent the source is attached to: Springheart Nantuko
+        // bestowed on Bard, King of Dale copied it to eighteen doublers
+        // (5 seats 32191 game 635).
+        Host,
     }
     fn copied(e: &Effect) -> Option<Copies> {
         match e {
             Effect::CreateTokenCopyOf { source, .. } | Effect::CreateTokenCopiesHasteSac { source, .. } => match source {
                 Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } => Some(Copies::SlotZero),
                 Selector::TriggerSource => Some(Copies::TriggerSubject),
+                Selector::AttachedTo(s) if matches!(**s, Selector::This) => Some(Copies::Host),
                 _ => None,
             },
             Effect::Seq(steps) => steps.iter().find_map(copied),
             _ => None,
         }
     }
-    let Some(kind) = copied(body) else { return false };
-    let Some(pd) = &state.pending_decision else { return false };
-    let ResumeContext::Trigger { controller, target, trigger_source_ent, .. } = &pd.resume else {
-        return false;
+    let kind = copied(body)?;
+    let ResumeContext::Trigger { source, controller, target, trigger_source_ent, .. } =
+        &state.pending_decision.as_ref()?.resume
+    else {
+        return None;
     };
     let id = match (kind, target, trigger_source_ent) {
         (Copies::SlotZero, Some(Target::Permanent(id)), _) => *id,
         (Copies::TriggerSubject, _, Some(EntityRef::Permanent(id))) => *id,
-        _ => return false,
+        (Copies::Host, _, _) => state.battlefield.find_by_id(*source)?.attached_to?,
+        _ => return None,
     };
-    let Some(weight) = state.battlefield.find_by_id(id).map(GameState::token_multiplier_weight).filter(|&w| w > 0)
-    else {
+    Some((*controller, id))
+}
+
+/// True when `body`'s token copies of a permanent whose triggers mint would,
+/// with those triggers' own doublers (CR 614.13), mint a quarter of
+/// [`BOARD_GATE`](crate::recommend::BOARD_GATE) a round: an "each opponent's"
+/// trigger fires once per living opponent. Ondu Spiritdancer copying Smothering
+/// Tithe under three Doubling Seasons made eight Tithes, 64 Treasures a draw
+/// and a 945-Treasure board cap (7 seats 32139 game 246, `--a dflt`).
+pub(super) fn token_copy_of_runaway_minter(state: &GameState, body: &Effect) -> bool {
+    use crate::card::EventScope;
+    use crate::game::effects::EffectContext;
+    let Some((controller, id)) = copied_object(state, body) else { return false };
+    let Some(c) = state.battlefield.find_by_id(id) else { return false };
+    let opponents = state.opponents_of(controller).len() as i64;
+    let per_round: i64 = c
+        .definition
+        .triggered_abilities
+        .iter()
+        .map(|t| {
+            let mut ctx = EffectContext::for_trigger(id, controller, None, 0);
+            ctx.source = Some(id);
+            let fires = if t.event.scope == EventScope::OpponentControl { opponents } else { 1 };
+            state.effect_token_estimate(&t.effect, &ctx).saturating_mul(fires)
+        })
+        .fold(0i64, i64::saturating_add);
+    if per_round == 0 {
         return false;
-    };
-    let made = state.scaled_token_count(*controller, 1, false);
-    state.token_doubling_equivalents(*controller).saturating_add(made.saturating_mul(weight))
-        >= crate::recommend::TOKEN_DOUBLER_CEILING
+    }
+    let copies = i64::from(state.scaled_token_count(controller, 1, state.computed_is_creature(c)));
+    copies.saturating_mul(per_round) >= (crate::recommend::BOARD_GATE / 4) as i64
+}
+
+/// True when `body` token-copies a permanent that hears its controller's
+/// entries (CR 603.6a) and [`SELF_COPY_CAP`] permanents of that name are already
+/// out: each further copy adds a trigger to every later entry. Springheart
+/// Nantuko bestowed on Kodama of the East Tree paid "copy the host" on each
+/// landfall — 14 Kodamas over 718 Scute Swarms, 6,703 Kodama asks and an action
+/// cap (8 seats 32271 game 926). Commander games only (the frozen duel pools).
+pub(super) fn token_copy_of_crowded_entry_listener(state: &GameState, body: &Effect) -> bool {
+    if !state.commander_game() {
+        return false;
+    }
+    let Some((controller, id)) = copied_object(state, body) else { return false };
+    let Some(c) = state.battlefield.find_by_id(id) else { return false };
+    GameState::entry_listeners_on(c, controller, controller) > 0
+        && state.battlefield.iter().filter(|o| o.definition.name == c.definition.name).count() >= SELF_COPY_CAP
 }
 
 /// How many same-named permanents a token copier may reach before the bot
@@ -257,8 +313,8 @@ mod tests {
     fn an_overkill_board_stops_minting_tokens() {
         let mut g = multi_player_game(3);
         let me = 0;
-        for p in 1..3 {
-            g.players[p].life = 20;
+        for player in g.players.iter_mut().take(3).skip(1) {
+            player.life = 20;
         }
         for _ in 0..59 {
             g.add_card_to_battlefield(me, catalog::grizzly_bears());
@@ -371,7 +427,7 @@ mod tests {
                     event_amount: 0,
                     trigger_player: None,
                     additional_targets: vec![],
-                    ts_in_gy: false,
+                    gone: 0,
                 },
             }));
             decide_optional_trigger(g, 0, calix, &OptionalKind::MayBody, ask, &EvalWeights::default(), true)
@@ -424,6 +480,106 @@ mod tests {
             g.add_card_to_battlefield(me, catalog::forest());
         }
         assert!(!optional_trigger_beneficial(&g, ondu, ask), "150 permanents: no more copies");
+    }
+
+    /// CR 614.13 — Springheart Nantuko's paid copy of its host is a copy of a
+    /// doubler: bestowed on Bard, King of Dale it made eighteen Bards, then
+    /// 957 Trostanis (5 seats 32191 game 635). Declined under three doublers
+    /// (3 + 8 doublings), taken under one.
+    #[test]
+    fn a_paid_copy_of_a_doubler_host_stops_at_the_ceiling() {
+        use crate::decision::Decision;
+        use crate::server::bot::{Bot, HeuristicBot, decide_optional_trigger};
+        let ask = |bards: usize| {
+            let mut g = multi_player_game(3);
+            let me = 0;
+            g.players[me].wants_ui = true;
+            let bard = g.add_card_to_battlefield(me, catalog::bard_king_of_dale());
+            // Bard is legendary: the other doublers are Doubling Seasons.
+            for _ in 1..bards {
+                g.add_card_to_battlefield(me, catalog::doubling_season());
+            }
+            let nantuko = g.add_card_to_battlefield(me, catalog::springheart_nantuko());
+            g.battlefield_find_mut(nantuko).unwrap().attached_to = Some(bard);
+            for _ in 0..4 {
+                g.add_card_to_battlefield(me, catalog::forest());
+            }
+            let land = g.add_card_to_hand(me, catalog::forest());
+            g.active_player_idx = me;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = me;
+            g.perform_action(GameAction::PlayLand(land)).expect("land");
+            for _ in 0..12 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && let Decision::OptionalTrigger { description, kind, .. } = &pd.decision
+                    && description == "Pay {1}{G}: copy the host?"
+                {
+                    return decide_optional_trigger(&g, me, nantuko, kind, description, &EvalWeights::default(), true);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to copy the host");
+        };
+        assert!(ask(1), "Bard alone: two more doublers");
+        assert!(!ask(3), "Bard and two Doubling Seasons: eight more");
+    }
+
+    /// CR 603.6a — Springheart Nantuko bestowed on Kodama of the East Tree pays
+    /// "copy the host" each landfall; every Kodama hears every later entry
+    /// (14 Kodamas, 6,703 asks: 8 seats 32271 game 926). In a Commander game
+    /// the fifth copy is declined; a duel keeps the legacy answer.
+    #[test]
+    fn a_paid_copy_of_a_fourth_entry_listener_host_is_declined() {
+        use crate::decision::Decision;
+        use crate::server::bot::{Bot, HeuristicBot, decide_optional_trigger};
+        let ask = |kodamas: usize, commander: bool| {
+            let mut g = multi_player_game(3);
+            let me = 0;
+            g.players[me].wants_ui = true;
+            if commander {
+                let cmd = g.add_card_to_battlefield(me, catalog::grizzly_bears());
+                g.players[me].commanders.push(cmd);
+            }
+            // Kodama is legendary: Sakashima keeps the legend rule off, as in the pod.
+            g.add_card_to_battlefield(me, catalog::sakashima_of_a_thousand_faces());
+            let host = g.add_card_to_battlefield(me, catalog::kodama_of_the_east_tree());
+            for _ in 1..kodamas {
+                let k = g.add_card_to_battlefield(me, catalog::kodama_of_the_east_tree());
+                g.battlefield_find_mut(k).unwrap().is_token = true;
+            }
+            let nantuko = g.add_card_to_battlefield(me, catalog::springheart_nantuko());
+            g.battlefield_find_mut(nantuko).unwrap().attached_to = Some(host);
+            for _ in 0..4 {
+                g.add_card_to_battlefield(me, catalog::forest());
+            }
+            g.players[me].hand.clear();
+            let land = g.add_card_to_hand(me, catalog::forest());
+            g.active_player_idx = me;
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = me;
+            g.perform_action(GameAction::PlayLand(land)).expect("land");
+            for _ in 0..40 {
+                if let Some(pd) = g.pending_decision.as_ref()
+                    && let Decision::OptionalTrigger { description, kind, .. } = &pd.decision
+                    && description == "Pay {1}{G}: copy the host?"
+                {
+                    return decide_optional_trigger(&g, me, nantuko, kind, description, &EvalWeights::default(), true);
+                }
+                let a = match g.pending_decision.as_ref() {
+                    Some(pd) => HeuristicBot::new().next_action(&g, pd.acting_player()).expect("an answer"),
+                    None => GameAction::PassPriority,
+                };
+                g.perform_action(a).expect("legal");
+            }
+            panic!("never asked to copy the host");
+        };
+        assert!(ask(3, true), "three Kodamas: a fourth is taken");
+        assert!(!ask(4, true), "four Kodamas: the fifth is declined");
+        assert!(ask(4, false), "no commander: the duel pools' answer");
     }
 
     /// Lucy MacLean hands each copy to another player, whose Lucy copies back:

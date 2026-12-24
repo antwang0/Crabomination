@@ -41,9 +41,7 @@ pub fn dream_leash() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Permanent.and(R::TappedAsCastTarget)),
         },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }

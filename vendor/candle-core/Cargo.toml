@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 name = "candle-core"
-version = "0.11.0"
+version = "0.11.1"
 build = false
 autolib = false
 autobins = false
@@ -35,18 +35,20 @@ accelerate = ["dep:accelerate-src"]
 cuda = [
     "cudarc",
     "dep:candle-kernels",
-    "candle-ug?/cuda",
 ]
 cudnn = [
     "cuda",
     "cudarc/cudnn",
+]
+cutile = [
+    "cuda",
+    "dep:cutile",
 ]
 default = []
 metal = [
     "dep:objc2-metal",
     "dep:objc2-foundation",
     "dep:candle-metal-kernels",
-    "candle-ug?/metal",
 ]
 metal-debug-labels = [
     "metal",
@@ -57,7 +59,6 @@ nccl = [
     "cuda",
     "cudarc/nccl",
 ]
-ug = ["dep:candle-ug"]
 
 [lib]
 name = "candle_core"
@@ -77,6 +78,11 @@ name = "cuda_sum_benchmark"
 path = "examples/cuda_sum_benchmark.rs"
 
 [[example]]
+name = "cutile"
+path = "examples/cutile.rs"
+required-features = ["cutile"]
+
+[[example]]
 name = "metal_basics"
 path = "examples/metal_basics.rs"
 required-features = ["metal"]
@@ -92,6 +98,10 @@ path = "tests/conv_tests.rs"
 [[test]]
 name = "custom_op_tests"
 path = "tests/custom_op_tests.rs"
+
+[[test]]
+name = "cutile_tests"
+path = "tests/cutile_tests.rs"
 
 [[test]]
 name = "display_tests"
@@ -154,15 +164,15 @@ optional = true
 version = "1.4.3"
 
 [dependencies.candle-kernels]
-version = "0.11.0"
+version = "0.11.1"
 optional = true
 
 [dependencies.candle-metal-kernels]
-version = "0.11.0"
+version = "0.11.1"
 optional = true
 
 [dependencies.cudarc]
-version = "0.19.8"
+version = "0.19.10"
 features = [
     "std",
     "cublas",
@@ -177,6 +187,10 @@ features = [
 ]
 optional = true
 default-features = false
+
+[dependencies.cutile]
+version = "=0.3.1"
+optional = true
 
 [dependencies.float8]
 version = "0.7.0"
@@ -228,6 +242,9 @@ optional = true
 version = "0.3.1"
 optional = true
 
+[dependencies.parking_lot]
+version = "0.12.5"
+
 [dependencies.rand]
 version = "0.9.0"
 
@@ -251,7 +268,7 @@ features = ["derive"]
 version = "0.8"
 
 [dependencies.zip]
-version = "8.6.0"
+version = "9.1.3"
 default-features = false
 
 [dev-dependencies.anyhow]
@@ -266,11 +283,7 @@ features = ["derive"]
 version = "0.8"
 default-features = false
 
-[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))'.dependencies.candle-ug]
-version = "0.11.0"
-optional = true
-
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.tokenizers]
-version = "0.22.0"
-features = ["onig"]
+version = "0.23.1"
+features = ["fancy-regex"]
 default-features = false

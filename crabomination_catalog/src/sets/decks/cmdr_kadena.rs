@@ -1,14 +1,6 @@
 //! Commander: the cards the **Faceless Menace** precon (C19, Kadena,
 //! Slinking Sorcerer) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_kadena.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Gift of Doom** — turned face up it isn't attached as it turns (the
-//!   "as" replacement), so it attaches by a trigger if it survives.
-//! - **Rayami, First of the Fallen** — protection isn't among the shared
-//!   keywords.
-//! - **Vesuvan Shapeshifter** — it copies only as it enters (not as it's
-//!   turned face up), and has no upkeep turn-face-down ability.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EntersAsCopy,
@@ -90,7 +82,7 @@ pub fn apex_altisaur() -> CardDefinition {
 /// it and draw.
 pub fn bounty_of_the_luxa() -> CardDefinition {
     let flooded = Predicate::ValueAtLeast(
-        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Flood },
+        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Flood },
         Value::ONE,
     );
     CardDefinition {
@@ -105,7 +97,7 @@ pub fn bounty_of_the_luxa() -> CardDefinition {
                     Effect::RemoveCounter {
                         what: Selector::This,
                         kind: CounterType::Flood,
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Flood },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Flood },
                     },
                     Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colorless(Value::ONE) },
                     Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colors(vec![Color::Green, Color::Blue]) },
@@ -138,7 +130,7 @@ pub fn foul_orchard() -> CardDefinition {
 pub fn gift_of_doom() -> CardDefinition {
     let grant = |keyword: Keyword| StaticAbility {
         description: "Enchanted creature has deathtouch and indestructible.",
-        effect: StaticEffect::GrantKeyword { applies_to: Selector::AttachedTo(Box::new(Selector::This)), keyword },
+        effect: StaticEffect::GrantKeyword { applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), keyword },
     };
     CardDefinition {
         name: "Gift of Doom",
@@ -146,7 +138,7 @@ pub fn gift_of_doom() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         keywords: vec![Keyword::MorphCost(Box::new(WardCost::SacrificeMatchingN(
-            Box::new(R::Creature.and(R::OtherThanSource)),
+            std::sync::Arc::new(R::Creature.and(R::OtherThanSource)),
             1,
         )))],
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
@@ -207,7 +199,7 @@ pub fn icefeather_aven() -> CardDefinition {
             description: "Return another target creature to its owner's hand?".into(),
             body: Box::new(Effect::Move {
                 what: target_filtered(R::Creature.and(R::OtherThanSource)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature("Icefeather Aven", cost(&[g(), u()]), vec![CreatureType::Bird, CreatureType::Shaman], 2, 2)
@@ -423,7 +415,7 @@ pub fn thought_sponge() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::GreatestCardsDrawnThisTurnByAnOpponent)),
         triggered_abilities: vec![on_dies(Effect::Draw {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
         })],
         ..creature("Thought Sponge", cost(&[generic(3), u()]), vec![CreatureType::Sponge], 1, 1)
     }

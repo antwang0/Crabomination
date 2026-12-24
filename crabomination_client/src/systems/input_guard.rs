@@ -1,9 +1,10 @@
 //! One answer to "does a text surface own the keyboard right now?".
 //!
 //! Four surfaces capture typing mid-match: the chat bar (`T`), the debug
-//! console's card field (`` ` ``), the export prompt's message field (`X`)
-//! and the game-over screen's auto-rematch count. `handle_export_prompt_input`'s docstring states the rule for all
-//! of them — "the caller's input handlers should bail out early in that
+//! console's card field (`` ` ``), the export prompt's message field (`X`),
+//! and the game-over screen's auto-rematch count.
+//! `handle_export_prompt_input`'s docstring states the rule for all of them
+//! — "the caller's input handlers should bail out early in that
 //! same frame to avoid double-binding (typing `x` mid-message must not
 //! re-open the prompt, etc.)".
 //!

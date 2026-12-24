@@ -110,7 +110,7 @@ pub fn gnat_alley_creeper() -> CardDefinition {
         },
         power: 3,
         toughness: 1,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(
             Keyword::Flying,
         )))],
         ..Default::default()

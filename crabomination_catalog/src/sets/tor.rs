@@ -181,14 +181,14 @@ pub fn breakthrough() -> CardDefinition {
             Effect::Discard {
                 who: Selector::You,
                 amount: Value::Max(
-                    Box::new(Value::ZERO),
-                    Box::new(Value::Diff(
-                        Box::new(Value::CountOf(Box::new(Selector::CardsInZone {
+                    std::sync::Arc::new(Value::ZERO),
+                    std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: crate::card::Zone::Hand,
                             filter: R::Any,
                         }))),
-                        Box::new(Value::XFromCost),
+                        std::sync::Arc::new(Value::XFromCost),
                     )),
                 ),
                 random: false,
@@ -561,7 +561,7 @@ pub fn cephalid_vandal() -> CardDefinition {
             Effect::Mill {
                 who: Selector::You,
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::Shred,
                 },
             },
@@ -1020,7 +1020,7 @@ pub fn hell_bent_raider() -> CardDefinition {
     }
 }
 
-/// The Hydromorph pair — {U}, sacrifice: counter a spell aimed at your side.
+/// The Hydromorph pair — {U}, sacrifice: counter a spell aimed at a creature of yours.
 fn hydromorph(
     name: &'static str,
     c: ManaCost,
@@ -1036,7 +1036,7 @@ fn hydromorph(
             sac_cost: true,
             effect: Effect::CounterSpell {
                 what: target_filtered(
-                    R::IsSpellOnStack.and(R::SpellTargetsControllerOrControlled),
+                    R::IsSpellOnStack.and(R::SpellTargetsMatching(std::sync::Arc::new(R::Creature.and(R::ControlledByYou)))),
                 ),
             },
             ..Default::default()

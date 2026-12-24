@@ -334,11 +334,11 @@ pub fn martyr_of_sands() -> CardDefinition {
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::CardsInHandMatching {
+                    std::sync::Arc::new(Value::CardsInHandMatching {
                         who: PlayerRef::You,
                         filter: SelectionRequirement::HasColor(Color::White),
                     }),
-                    Box::new(Value::Const(3)),
+                    std::sync::Arc::new(Value::Const(3)),
                 ),
             },
             ..Default::default()
@@ -347,40 +347,28 @@ pub fn martyr_of_sands() -> CardDefinition {
     }
 }
 
-/// Proclamation of Rebirth — {2}{W} Sorcery. Return up to three MV≤1
-/// creature cards from your graveyard to the battlefield. Forecast —
+/// Proclamation of Rebirth — {2}{W} Sorcery. Return up to three target
+/// MV≤1 creature cards from your graveyard to the battlefield. Forecast —
 /// {5}{W}: return one.
 pub fn proclamation_of_rebirth() -> CardDefinition {
-    let small = SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMost(1));
+    let small = SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMost(1)).from_your_graveyard();
     CardDefinition {
         name: "Proclamation of Rebirth",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Move {
-            what: Selector::Take {
-                inner: Box::new(Selector::CardsInZone {
-                    who: PlayerRef::You,
-                    zone: crate::card::Zone::Graveyard,
-                    filter: small.clone(),
-                }),
-                count: Box::new(Value::Const(3)),
-            },
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::You,
-                tapped: false,
-            },
+        effect: Effect::ApplyToTargets {
+            max_targets: 3,
+            min_targets: 0,
+            filter: small.clone(),
+            effect: Box::new(Effect::Move {
+                what: Selector::Target(0),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            }),
         },
         activated_abilities: vec![crate::effect::shortcut::forecast(
             cost(&[generic(5), w()]),
             Effect::Move {
-                what: Selector::Take {
-                    inner: Box::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: small,
-                    }),
-                    count: Box::new(Value::Const(1)),
-                },
+                what: crate::effect::shortcut::target_filtered(small),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: false,
@@ -455,7 +443,7 @@ pub fn genesis_chamber() -> CardDefinition {
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(
-                            Box::new(SelectionRequirement::IsToken),
+                            std::sync::Arc::new(SelectionRequirement::IsToken),
                         )),
                     },
                     Predicate::EntityMatches {
@@ -465,7 +453,7 @@ pub fn genesis_chamber() -> CardDefinition {
                 ]),
             ),
             effect: Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Myr".into(),
@@ -539,15 +527,15 @@ pub fn fracturing_gust() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Destroy {
                 what: Selector::EachPermanent(SelectionRequirement::Or(
-                    Box::new(SelectionRequirement::Artifact),
-                    Box::new(SelectionRequirement::Enchantment),
+                    std::sync::Arc::new(SelectionRequirement::Artifact),
+                    std::sync::Arc::new(SelectionRequirement::Enchantment),
                 )),
             },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Times(
-                    Box::new(Value::PermanentsDestroyedThisResolution),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::PermanentsDestroyedThisResolution),
+                    std::sync::Arc::new(Value::Const(2)),
                 ),
             },
         ]),
@@ -630,7 +618,7 @@ pub fn tempest_djinn() -> CardDefinition {
         dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatchingPower {
             base_p: 0,
             base_t: 4,
-            filter: Box::new(
+            filter: std::sync::Arc::new(
                 SelectionRequirement::Land
                     .and(SelectionRequirement::HasLandType(LandType::Island))
                     .and(SelectionRequirement::HasSupertype(Supertype::Basic)),

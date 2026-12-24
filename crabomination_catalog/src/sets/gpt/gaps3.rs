@@ -66,8 +66,8 @@ pub fn seize_the_soul() -> CardDefinition {
         Effect::Destroy {
             what: target_filtered(
                 R::Creature
-                    .and(R::Not(Box::new(R::HasColor(Color::White))))
-                    .and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::White))))
+                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
             ),
         },
         Effect::CreateToken {
@@ -138,7 +138,7 @@ pub fn rabble_rouser() -> CardDefinition {
             mana_cost: cost(&[r()]),
             effect: Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
-                power: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },

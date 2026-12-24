@@ -243,7 +243,7 @@ pub fn bower_passage() -> CardDefinition {
             description: "Creatures with flying can't block creatures you control.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::CantBeBlockedBy(Box::new(R::HasKeyword(Keyword::Flying))),
+                keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))),
             },
         }],
         ..Default::default()
@@ -314,6 +314,7 @@ pub fn maximus_knight_apparent() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::AddEnergy(Value::Const(2)),
             ..Default::default()

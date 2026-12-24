@@ -70,12 +70,19 @@ impl GameState {
             return Ok(());
         }
         // Headless: the chooser gives up someone else's priciest, else its
-        // own cheapest.
+        // own cheapest; a +1/+1 counter (Erithizon) goes to its own priciest.
+        let gift = matches!(
+            body,
+            Effect::AddCounter { kind: crate::card::CounterType::PlusOnePlusOne, .. }
+        );
         let auto = candidates
             .iter()
             .max_by_key(|c| {
                 let mv = c.definition.cost.cmc() as i64;
-                if c.controller != chooser { (1, mv, c.id.0) } else { (0, -mv, c.id.0) }
+                match (c.controller != chooser, gift) {
+                    (true, false) | (false, true) => (1, mv, c.id.0),
+                    _ => (0, -mv, c.id.0),
+                }
             })
             .map(|c| c.id);
         let named: Vec<(CardId, String)> = candidates.iter().map(|c| (c.id, c.definition.name.to_string())).collect();
@@ -159,9 +166,7 @@ impl GameState {
             }
         }
         self.clear_answer_log();
-        for id in picks {
-            self.sacrifice_by(ctx, id, p, events);
-        }
+        self.sacrifice_together(picks.into_iter().map(|id| (id, p)).collect(), ctx, events);
         Ok(())
     }
 
@@ -191,17 +196,16 @@ impl GameState {
             }
             exiled.push((s, ids));
         }
+        let mut doomed: Vec<(CardId, usize)> = Vec::new();
         for &s in &seats {
-            let mine: Vec<CardId> = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == s && self.computed_has_card_type(c, crate::card::CardType::Artifact))
-                .map(|c| c.id)
-                .collect();
-            for id in mine {
-                self.sacrifice_by(ctx, id, s, events);
-            }
+            doomed.extend(
+                self.battlefield
+                    .iter()
+                    .filter(|c| c.controller == s && self.computed_has_card_type(c, crate::card::CardType::Artifact))
+                    .map(|c| (c.id, s)),
+            );
         }
+        self.sacrifice_together(doomed, ctx, events);
         for (s, ids) in exiled {
             for id in ids {
                 if let Some(card) = self.take_from_exile(id) {

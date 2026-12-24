@@ -28,7 +28,7 @@ fn aura() -> Subtypes {
 }
 fn creatures_you_control() -> Value {
     Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::ControlledByYou)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
         filter: R::Creature,
     }
 }
@@ -137,8 +137,8 @@ pub fn simic_fluxmage() -> CardDefinition {
 
 /// Renegade Krasis — {1}{G}{G} 3/2 Beast Mutant. Evolve; whenever this evolves,
 /// put a +1/+1 counter on each other creature you control with a +1/+1 counter.
-/// "Evolves" shares evolve's exact trigger condition, so the two abilities are
-/// modeled as a paired trigger off the same greater-P/T ETB filter.
+/// CR 702.100b: it evolves when its evolve ability resolves and the counter
+/// lands, so the payoff is pushed then as its own trigger (a response window).
 pub fn renegade_krasis() -> CardDefinition {
     CardDefinition {
         name: "Renegade Krasis",
@@ -149,15 +149,17 @@ pub fn renegade_krasis() -> CardDefinition {
         toughness: 2,
         // "Whenever Renegade Krasis evolves, put a +1/+1 counter on each
         // other creature you control with a +1/+1 counter on it."
-        triggered_abilities: vec![evolve_then(Effect::AddCounter {
-            what: Selector::EachPermanent(
-                R::Creature
-                    .and(R::ControlledByYou)
-                    .and(R::OtherThanSource)
-                    .and(R::WithCounter(CounterType::PlusOnePlusOne)),
-            ),
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::ONE,
+        triggered_abilities: vec![evolve_then(Effect::ReflexiveTrigger {
+            body: Box::new(Effect::AddCounter {
+                what: Selector::EachPermanent(
+                    R::Creature
+                        .and(R::ControlledByYou)
+                        .and(R::OtherThanSource)
+                        .and(R::WithCounter(CounterType::PlusOnePlusOne)),
+                ),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
+            }),
         })],
         ..Default::default()
     }
@@ -243,7 +245,7 @@ pub fn realmwright() -> CardDefinition {
 /// Miming Slime — {2}{G} Sorcery. Create an X/X green Ooze token, where X is
 /// the greatest power among creatures you control.
 pub fn miming_slime() -> CardDefinition {
-    let x = Value::PowerOf(Box::new(Selector::GreatestPowerYouControl));
+    let x = Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl));
     CardDefinition {
         name: "Miming Slime",
         cost: cost(&[generic(2), g()]),
@@ -600,7 +602,7 @@ pub fn skygames() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Target creature gains flying EOT (sorcery speed).\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     sorcery_speed: true,

@@ -24,6 +24,7 @@ pub fn vampiric_rites() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Seq(vec![gain_life(1), draw(1)]),
             ..Default::default()
@@ -41,6 +42,7 @@ pub fn blasting_station() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
@@ -113,8 +115,7 @@ pub fn blood_divination() -> CardDefinition {
 // ── Curiosity aura family ──────────────────────────────────────────────────────
 
 /// "Whenever enchanted creature deals combat damage to a player, you may draw a
-/// card." (The printed "deals damage to an opponent" on Curiosity/Ophidian
-/// Eye/Keen Sense is modeled as combat damage — the common case.)
+/// card" (Curious Obsession; Snake Umbra swaps the event for any damage to an opponent).
 fn combat_damage_draw() -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
@@ -312,7 +313,7 @@ pub fn wall_of_reverence() -> CardDefinition {
                 description: "Gain life equal to its power?".into(),
                 body: Box::new(Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::PowerOf(Box::new(target_filtered(R::Creature.and(R::ControlledByYou)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(target_filtered(R::Creature.and(R::ControlledByYou)))),
                 }),
             },
         }],
@@ -390,7 +391,7 @@ pub fn underworld_coinsmith() -> CardDefinition {
 /// Fecundity — {2}{G} Enchantment. Whenever a creature dies, that creature's
 /// controller may draw a card (their choice — `MayDoBy`).
 pub fn fecundity() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
+    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         name: "Fecundity",
         cost: cost(&[generic(2), g()]),
@@ -563,10 +564,10 @@ pub fn mask_of_griselbrand() -> CardDefinition {
                 // cards."
                 effect: Effect::MayPayLife {
                     description: "Pay X life to draw X cards?".into(),
-                    amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     body: Box::new(Effect::Draw {
                         who: Selector::You,
-                        amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                        amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     }),
                     else_: None,
                 },

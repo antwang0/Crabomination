@@ -61,7 +61,7 @@ fn shrines() -> Value {
 /// counter on it. With two or more counters it has first strike and is an
 /// Assassin too. (Bayek of Siwa, Aya of Alexandria.)
 pub fn ezio_brash_novice() -> CardDefinition {
-    let two_counters = || Predicate::ValueAtLeast(Value::TotalCountersOn { what: Box::new(Selector::This) }, Value::Const(2));
+    let two_counters = || Predicate::ValueAtLeast(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }, Value::Const(2));
     CardDefinition {
         triggered_abilities: vec![on_attack(plus_one(Selector::This, Value::ONE))],
         static_abilities: vec![
@@ -417,7 +417,7 @@ pub fn gandalf_white_rider() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
                         pos: LibraryPosition::FromTop(4),
                     },
                 }),

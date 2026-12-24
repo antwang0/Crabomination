@@ -356,6 +356,7 @@ pub fn spot_felis_catus() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::Destroy { what: target_filtered(R::Artifact) },
             ..Default::default()
@@ -448,7 +449,7 @@ pub fn geordi_la_forge_innovator() -> CardDefinition {
 /// step: a time counter on her, draw one card per time counter, then sacrifice
 /// her at nine or more.
 pub fn kes_evolving_telepath() -> CardDefinition {
-    let time = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Time };
+    let time = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Time };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
@@ -758,7 +759,7 @@ pub fn tom_paris_risk_taker() -> CardDefinition {
 /// Spacecraft card from your hand or graveyard onto the battlefield. III — you
 /// and target opponent each draw two.
 pub fn unification() -> CardDefinition {
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
+    let owner = || PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Unification",
         cost: cost(&[generic(3), w(), u()]),

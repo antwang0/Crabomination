@@ -735,6 +735,30 @@ fn lifeline_returns_the_dead_at_end_step() {
     assert!(g.battlefield_find(victim).is_some(), "back at the end step");
 }
 
+/// CR 400.7 — Lifeline's "return that card" finds it only in the graveyard:
+/// one exiled from there before the end step is a new object (bug fix: the
+/// return pulled it out of exile).
+#[test]
+fn lifeline_leaves_a_card_exiled_from_the_graveyard() {
+    use crabomination::effect::{Effect, Selector, ZoneDest};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::lifeline());
+    let victim = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::wild_dogs());
+    let mut ev = vec![];
+    g.destroy_permanent(victim, false, &mut ev);
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    let bog = Effect::Move { what: Selector::ExactObjects(vec![victim]), to: ZoneDest::Exile };
+    g.resolve_effect(&bog, &ctx).unwrap();
+    while g.step != TurnStep::End {
+        g.advance_step(vec![]).expect("advance");
+    }
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(victim).is_none() && g.exile.iter().any(|c| c.id == victim));
+}
+
 /// Persecute strips one color out of a hand.
 #[test]
 fn persecute_strips_one_color() {

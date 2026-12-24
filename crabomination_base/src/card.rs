@@ -451,8 +451,25 @@ pub enum CreatureType {
     // Star Trek (Saru, Unthreatened; Giant Space Amoeba).
     Kelpien,
     Germ,
+    // Star Trek (TRK / TRC commons).
+    Gorn,
+    Tellarite,
+    Andorian,
+    Tholian,
+    JemHadar,
+    Nakuhl,
+    Tosk,
     // Fifth Dawn (Moriok Rigger).
     Rigger,
+    // CR 205.3m types only a token ever has.
+    Caribou,
+    Deserter,
+    Orb,
+    Pentavite,
+    Prism,
+    Serf,
+    Splinter,
+    Tetravite,
 }
 
 impl CreatureType {
@@ -723,6 +740,22 @@ impl CounterType {
     /// The counter's name as a card prints it: "+1/+1", "Charge".
     pub const fn label(self) -> &'static str {
         match self {
+            CounterType::MinusTwoMinusTwo => "-2/-2",
+            CounterType::Cube => "Cube",
+            CounterType::Despair => "Despair",
+            CounterType::Exalted => "Exalted",
+            CounterType::Flame => "Flame",
+            CounterType::Healing => "Healing",
+            CounterType::Invasion => "Invasion",
+            CounterType::Mannequin => "Mannequin",
+            CounterType::Mire => "Mire",
+            CounterType::Paralyzation => "Paralyzation",
+            CounterType::Reprieve => "Reprieve",
+            CounterType::Sleight => "Sleight",
+            CounterType::Velocity => "Velocity",
+            CounterType::Vitality => "Vitality",
+            CounterType::Vortex => "Vortex",
+            CounterType::Wage => "Wage",
             CounterType::PlusOnePlusOne => "+1/+1",
             CounterType::MinusOneMinusOne => "-1/-1",
             CounterType::MinusZeroMinusOne => "-0/-1",
@@ -955,6 +988,8 @@ pub enum CounterType {
     PlusOnePlusTwo,
     /// -2/-1 counter (Contagion).
     MinusTwoMinusOne,
+    /// Ebon Praetor.
+    MinusTwoMinusTwo,
     /// Currency counter (Trade Caravan) — pure bookkeeping, no P/T effect.
     Currency,
     /// -0/-2 counter (Spirit Shackle).
@@ -993,6 +1028,8 @@ pub enum CounterType {
     Fuse,
     /// Wind counter — Cyclone's escalating upkeep tally.
     Wind,
+    /// Cube counter — Delif's Cube banks one per unblocked attack; spend one to regenerate.
+    Cube,
     /// Pressure counter — Magma Mine's charge-then-blow tally. Distinct from
     /// `Charge` so a Charge-matters payoff doesn't read it.
     Pressure,
@@ -1116,7 +1153,7 @@ pub enum CounterType {
     /// Hone counter — Strixhaven cast-from-exile timer (Uvilda, Dean of
     /// Perfection). An instant/sorcery exiled with hone counters ticks one off
     /// each of the owner's upkeeps; when the last is removed it becomes
-    /// castable from exile for {4} less (`GameState::process_hone`).
+    /// castable from exile for {4} less (`game/exiled_ticks.rs`).
     Hone,
     /// Burden counter — The One Ring's draw/life tally.
     Burden,
@@ -1145,6 +1182,8 @@ pub enum CounterType {
     /// CR 122 — a flood counter (Quicksilver Fountain: a land with one is an
     /// Island).
     Flood,
+    /// Cyclopean Tomb: a land with a mire counter on it is a Swamp.
+    Mire,
     /// Bounty counter — Chevill, Bane of Monsters marks an opponent's
     /// creature/planeswalker; when a bounty-countered creature dies, Chevill's
     /// controller draws and gains a life.
@@ -1290,6 +1329,10 @@ pub enum CounterType {
     Enlightened,
     /// Story counter — Staff of the Storyteller's token tally (ONC).
     Story,
+    /// Exalted counter — an instance of exalted for each (CR 122.1b, 702.83;
+    /// Emissary of Soulfire): `add_counters` / `remove_counters` keep the
+    /// triggers in step.
+    Exalted,
     /// Spite counter — Curse of Vengeance's tally of the cursed player's spells.
     Spite,
     /// Strife counter — Crescendo of War adds one each upkeep and pumps
@@ -1445,6 +1488,10 @@ pub enum CounterType {
     Rope,
     /// Braided Net's net counters.
     Net,
+    /// Descent into Madness's despair counters.
+    Despair,
+    /// Dread Wight's paralyzation counters.
+    Paralyzation,
     /// Soul Echo's echo counters.
     Echo,
     /// CR 718 — a midway counter on an Attraction (Myra the Magnificent).
@@ -1455,6 +1502,26 @@ pub enum CounterType {
     Peace,
     /// Heliod's Punishment's task counters (its four-upkeep timer).
     Task,
+    /// Alien Invasion's invasion counters.
+    Invasion,
+    /// Embodiment of Flame's flame counters.
+    Flame,
+    /// Fylgja's and Ursine Fylgja's healing counters.
+    Healing,
+    /// Tornado's and Daredevil Dragster's velocity counters.
+    Velocity,
+    /// Living Artifact's vitality counters.
+    Vitality,
+    /// Makeshift Mannequin.
+    Mannequin,
+    /// Magnanimous Magistrate.
+    Reprieve,
+    /// Energy Vortex.
+    Vortex,
+    /// Rogue Skycaptain.
+    Wage,
+    /// Chromatic Armor.
+    Sleight,
 }
 
 /// Every zone a card can occupy.
@@ -1485,6 +1552,8 @@ pub enum WardCost {
     /// Generic mana equal to the number of `CounterType` counters on the
     /// ability's source (Primordial Ooze's escalating upkeep).
     GenericCountersOnSource(CounterType),
+    /// "… pay {N} for each [counter] on it" (Rogue Skycaptain).
+    GenericPerCounterOnSource(CounterType, u32),
     /// Generic mana equal to the experience counters the source's controller
     /// has — "ward {X}, where X is the number of experience counters you
     /// have" (Minthara, Merciless Soul).
@@ -1499,11 +1568,11 @@ pub enum WardCost {
     /// "…unless you discard a [filter] card" — the filtered sibling of
     /// `Discard` (Body Snatcher). Unpayable when the hand holds too few
     /// matching cards.
-    DiscardMatching(Box<SelectionRequirement>, u32),
+    DiscardMatching(std::sync::Arc<SelectionRequirement>, u32),
     /// "Reveal a [filter] card in your hand" (Ruthless Ripper's morph cost,
     /// CR 702.37 / 701.20): payable while the hand holds a match; the card
     /// stays in hand.
-    RevealMatching(Box<SelectionRequirement>),
+    RevealMatching(std::sync::Arc<SelectionRequirement>),
     /// "...unless its controller discards their hand." (Perplex.) Payable
     /// even from an empty hand — discarding zero cards is a legal payment.
     DiscardHand,
@@ -1527,10 +1596,10 @@ pub enum WardCost {
     /// "…unless you exile the top [filter] card of your graveyard" (Barrow
     /// Ghoul, Circling Vultures). The graveyard is ordered, so "the top one"
     /// is the last matching card — no choice to make.
-    ExileTopFromGraveyardMatching(Box<SelectionRequirement>),
+    ExileTopFromGraveyardMatching(std::sync::Arc<SelectionRequirement>),
     /// "…unless you return a [filter] card from your graveyard to your hand"
     /// (Harvest Wurm). Auto-pay returns the cheapest match.
-    ReturnMatchingFromGraveyardToHand(Box<SelectionRequirement>),
+    ReturnMatchingFromGraveyardToHand(std::sync::Arc<SelectionRequirement>),
     /// "…unless [player] has [this source] deal N damage to them" — the
     /// Odyssey pay-in-damage menu (Blazing Salvo, Lava Blister, Molten
     /// Influence). Always payable; the damage comes from the effect's source.
@@ -1542,17 +1611,17 @@ pub enum WardCost {
     /// "…unless you sacrifice a [filter]" — the filtered sibling of
     /// `SacrificeCreature` (Endless Wurm's enchantment, Contamination's
     /// creature). Unpayable when nothing matches.
-    SacrificeMatching(Box<SelectionRequirement>),
+    SacrificeMatching(std::sync::Arc<SelectionRequirement>),
     /// "Ward—Sacrifice N permanents." (Ulamog, the Defiler.)
     SacrificePermanents(u32),
     /// "…unless you sacrifice N [filter]" — the counted sibling of
     /// `SacrificeMatching` ("Morph—Sacrifice two Mountains", Skirk Volcanist).
     /// Unpayable when fewer than N match.
-    SacrificeMatchingN(Box<SelectionRequirement>, u32),
+    SacrificeMatchingN(std::sync::Arc<SelectionRequirement>, u32),
     /// "…unless you return N [filter] you control to their owner's hand"
     /// ("Morph—Return a Bird you control to its owner's hand", Raven Guild
     /// Initiate; Ovinomancer's three basics). Unpayable when fewer than N match.
-    ReturnMatchingToHand(Box<SelectionRequirement>, u32),
+    ReturnMatchingToHand(std::sync::Arc<SelectionRequirement>, u32),
     /// "{X}, where X is this creature's power" — a dynamic generic cost read
     /// off the source's computed power at payment time (Esper Sentinel's
     /// rhystic tax).
@@ -1635,6 +1704,7 @@ impl WardCost {
             W::GenericCountersOnSource(kind) => {
                 format!("Ward—{{X}} (this permanent's {kind:?} counters)")
             }
+            W::GenericPerCounterOnSource(kind, n) => format!("{{{n}}} for each {kind:?} counter on it"),
             W::GenericControllerExperience => "Ward—{X} (your experience counters)".to_string(),
             W::LifeSourcePower => "Ward—pay life equal to this creature's power".to_string(),
             W::DamageSourcePower => "take damage equal to this creature's power".to_string(),
@@ -1710,6 +1780,10 @@ pub enum MayPlayDuration {
     /// declares any attacker, ended as `source` leaves (CR 611.3a). Printed
     /// with holder 0 and `CardId(0)`.
     TurnsHolderAttacks { holder: usize, source: CardId },
+    /// "During any turn you attacked with this creature, you may play that
+    /// card" (Goblin Researcher): dormant until `source` attacks for `holder`,
+    /// and again after that turn. It outlives the creature.
+    TurnsSourceAttacks { holder: usize, source: CardId },
     /// "During any turn you attacked with three or more creatures, you may
     /// play that card" (Boros Strike-Captain's battalion): re-armed as
     /// `holder` declares three or more attackers at once.
@@ -1823,6 +1897,7 @@ impl MayPlayDuration {
                 Self::TurnsHolderAttacksWithType { holder: seat, creature_type }
             }
             Self::TurnsHolderAttacks { source, .. } => Self::TurnsHolderAttacks { holder: seat, source },
+            Self::TurnsSourceAttacks { source, .. } => Self::TurnsSourceAttacks { holder: seat, source },
             Self::TurnsHolderAttacksWithThreeOrMore { .. } => Self::TurnsHolderAttacksWithThreeOrMore { holder: seat },
             Self::HolderTurnsAfterOpponentLostLife { source, .. } => {
                 Self::HolderTurnsAfterOpponentLostLife { holder: seat, source }
@@ -1859,6 +1934,7 @@ impl MayPlayDuration {
                 Self::HolderTurnsAfterNontokenSacrifice { holder, source }
             }
             (Self::TurnsHolderAttacks { holder, .. }, Some(source)) => Self::TurnsHolderAttacks { holder, source },
+            (Self::TurnsSourceAttacks { holder, .. }, Some(source)) => Self::TurnsSourceAttacks { holder, source },
             (Self::HolderTurnsAfterOpponentLostLife { holder, .. }, Some(source)) => {
                 Self::HolderTurnsAfterOpponentLostLife { holder, source }
             }
@@ -1886,6 +1962,10 @@ pub const GRANTED_OFFSPRING_OPTION: u8 = u8::MAX;
 /// cost's `marks_kicked` set (surge, prowl, web-slinging riders) rather than
 /// a paid kicker or offspring, so it is never read as a granted offspring.
 pub const ALT_COST_KICK_OPTION: u8 = u8::MAX - 1;
+
+/// CR 702.33h — a `kicked_options` entry paying the sticker kicker a static
+/// gives the spell (Wicker Picker).
+pub const GRANTED_STICKER_KICKER_OPTION: u8 = u8::MAX - 2;
 
 /// Per-instance "you may cast that card without paying its mana cost"
 /// permission (Practiced Scrollsmith, Suspend Aggression). Lives on the card,
@@ -2180,7 +2260,7 @@ pub enum Keyword {
     /// CR 702.14c — generalized landwalk: can't be blocked while the
     /// defending player controls a land matching the filter (artifact
     /// landwalk — Vectis Gloves; nonbasic/snow landwalk variants).
-    LandwalkFiltered(Box<SelectionRequirement>),
+    LandwalkFiltered(std::sync::Arc<SelectionRequirement>),
     /// Domain landwalk (CR 702.15 + 702.43) — "for each basic land type among
     /// lands you control, this creature has landwalk of that type"
     /// (Magnigoth Treefolk). Evaluated live against both players' lands.
@@ -2267,7 +2347,7 @@ pub enum Keyword {
     /// general form of the fixed protection keywords ("protection from
     /// non-Spirit creatures" — Harbinger of Spring). Checked wherever
     /// `ProtectionFromCreatureType` is.
-    ProtectionFromMatching(Box<SelectionRequirement>),
+    ProtectionFromMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 702.16e — protection from a creature type (Kitsune Riftwalker's
     /// "protection from Spirits"): can't be blocked by, damaged by, enchanted
     /// or equipped by, or targeted by a permanent of that creature type.
@@ -2320,6 +2400,12 @@ pub enum Keyword {
     /// CR 702.61 — split second only while the spell was kicked (Molten
     /// Disaster). Read by `stack_has_split_second` with `CardInstance.kicked`.
     SplitSecondIfKicked,
+    /// The card's `Kicker` / `Multikicker` is a plain "as an additional cost to cast this spell, you may pay …"
+    /// (Undergrowth): paid the same way, but the spell isn't kicked and has no kicker (CR 702.33d).
+    PaidNotKicked,
+    /// CR 614 — "If this creature would untap during your untap step, remove a `0` counter from it instead. If you do,
+    /// untap it" (Bewitching Leechcraft): with none to remove it stays tapped.
+    UntapsByRemoving(CounterType),
     /// CR 702.89 — Umbra armor (on an Aura): if the enchanted creature
     /// would be destroyed, instead remove all damage from it and destroy
     /// this Aura (Hyena Umbra, Spider Umbra).
@@ -2409,7 +2495,7 @@ pub enum Keyword {
     /// Strands). Recognized by `GameAction::CastFlashbackTap`. Mutually
     /// exclusive with `Keyword::Flashback(_)` in practice (a card has
     /// one Flashback variant or the other).
-    FlashbackTap { count: u32, filter: Option<Box<SelectionRequirement>> },
+    FlashbackTap { count: u32, filter: Option<std::sync::Arc<SelectionRequirement>> },
     /// CR 702.133 — Jump-start: cast from the graveyard for the card's own
     /// mana cost plus discarding a card; exiles after resolving (rides the
     /// flashback cast path). Chemister's Insight, Radical Idea.
@@ -2489,7 +2575,7 @@ pub enum Keyword {
     CyclingLife(u32),
     /// CR 702.29 — Cycling whose cost is sacrificing a permanent matching the
     /// filter ("Cycling—Sacrifice a land", Edge of Autumn).
-    CyclingSacrifice(Box<SelectionRequirement>),
+    CyclingSacrifice(std::sync::Arc<SelectionRequirement>),
     /// CR 702.29e — Typecycling (landcycling). A variant of Cycling: pay the
     /// cost + discard this card, then search your library for a land card with
     /// the given land type, reveal it, and put it into your hand (then
@@ -2506,6 +2592,9 @@ pub enum Keyword {
     /// (Rakdos Headliner). Processed by the same `process_echo` turn-based
     /// check as `Echo`.
     EchoDiscard,
+    /// CR 702.30b — "Echo—Sacrifice two lands" (Skizzik Surger): paid with
+    /// `count` permanents matching `filter`.
+    EchoSacrifice { filter: std::sync::Arc<SelectionRequirement>, count: u32 },
     /// Echo {X} where X is your life total, read at the upkeep it is paid
     /// (Volcano Hellion). Processed by `process_echo` with `Echo`.
     EchoLifeTotal,
@@ -2549,10 +2638,10 @@ pub enum Keyword {
     /// "Prevent all damage that would be dealt to this by [filter] sources"
     /// (Argothian Treefolk's artifact sources, Argothian Pixies' artifact
     /// creatures, Artifact Ward's host). Applied in the damage funnel.
-    PreventDamageFromMatching(Box<SelectionRequirement>),
+    PreventDamageFromMatching(std::sync::Arc<SelectionRequirement>),
     /// "This can't be the target of abilities from [filter] sources"
     /// (Artifact Ward). Checked at the activated/triggered targeting gate.
-    CantBeTargetedByAbilitiesFromMatching(Box<SelectionRequirement>),
+    CantBeTargetedByAbilitiesFromMatching(std::sync::Arc<SelectionRequirement>),
     /// "This creature can't be the target of Aura spells" (Bartel Runeaxe,
     /// Tetsuo Umezawa). Checked alongside protection in the cast-time target
     /// gate; abilities and non-Aura spells still reach it.
@@ -2563,11 +2652,11 @@ pub enum Keyword {
     CantBeTargetedBySpells,
     /// "This can't be the target of [filter] spells" (Karplusan Strider's
     /// "blue or black spells") — `CantBeTargetedBySpells` for matching spells.
-    CantBeTargetedBySpellsMatching(Box<SelectionRequirement>),
+    CantBeTargetedBySpellsMatching(std::sync::Arc<SelectionRequirement>),
     /// "This can't be the target of [filter] spells your opponents control"
     /// (Fiendslayer Paladin's black or red spells): `CantBeTargetedBySpellsMatching`
     /// that only stops a spell whose caster isn't this permanent's controller.
-    CantBeTargetedByOpponentSpellsMatching(Box<SelectionRequirement>),
+    CantBeTargetedByOpponentSpellsMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 704.5g — "can't be destroyed by lethal damage unless lethal damage
     /// dealt by a single source is marked on it" (Ogre Enforcer). Read against
     /// `CardInstance::max_damage_from_single_source` in the lethal-damage SBA.
@@ -2622,7 +2711,7 @@ pub enum Keyword {
     /// quality may attack as a band as long as one of them has this ability,
     /// and the defending player divides the damage of a creature blocked by
     /// two or more of them (Adventurers' Guildhouse, Master of the Hunt).
-    BandsWithOther(Box<SelectionRequirement>),
+    BandsWithOther(std::sync::Arc<SelectionRequirement>),
     Equip(crate::mana::ManaCost),
     /// CR 702.151 — Reconfigure [cost]. An Equipment-creature attaches to a
     /// creature you control (or unattaches) for this cost at sorcery speed,
@@ -2740,7 +2829,10 @@ pub enum Keyword {
     /// Hyenas' "can't block black creatures"). The general sibling of
     /// `CantBlockCreatureType`; the attacker is matched with the full
     /// requirement walker in `declare_blockers`.
-    CantBlockMatching(Box<SelectionRequirement>),
+    CantBlockMatching(std::sync::Arc<SelectionRequirement>),
+    /// "Enchanted creature can't block creatures you control" — "you" being an
+    /// attached Aura's controller (Spectral Grasp).
+    CantBlockAuraControllers,
     /// CR 509.1b — "This creature can't block creatures with power greater
     /// than this creature's power" (Spitfire Handler). The self-relative
     /// sibling of `CantBlockPowerAtLeast`; both powers are the computed ones.
@@ -2797,6 +2889,12 @@ pub enum Keyword {
     /// a batch where this is the *only* attacker (resp. only blocker this
     /// combat) is rejected.
     CantAttackOrBlockAlone,
+    /// CR 508.1c — "can't attack unless at least N other creatures attack"
+    /// (Orcish Conscripts' two).
+    CantAttackUnlessOthersAttack(u8),
+    /// CR 509.1b — "can't block unless at least N other creatures block"; one
+    /// is "can't block alone" (Craven Hulk).
+    CantBlockUnlessOthersBlock(u8),
     /// CR 508.1a restriction — "This creature can't attack unless you've cast
     /// a creature spell this turn" (Goblin Cohort, Goblin War Strike-era
     /// aggro). Enforced in `declare_attackers` against the controller's
@@ -2827,6 +2925,9 @@ pub enum Keyword {
     /// CR 508.1a restriction — "This creature can't attack if defending player
     /// controls an untapped land" (Branded Brawlers).
     CantAttackIfDefenderHasUntappedLand,
+    /// CR 508.1a — "can't attack if defending player controls a [filter]"
+    /// (Orgg's untapped creature with power 3 or greater).
+    CantAttackIfDefenderControls(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1g cost — "This creature can't attack unless its controller pays
     /// {N}" (Brainwash). The attack-only sibling of
     /// `CantAttackOrBlockUnlessPay`; paid out of the same declare-attackers
@@ -2863,7 +2964,7 @@ pub enum Keyword {
     /// untapped [filter] you control not declared as an attacking or blocking
     /// creature this combat" (Hollow Warrior). Paid as attackers / blockers
     /// are declared; each such creature consumes its own helper.
-    AttackBlockCostTapAnother(Box<SelectionRequirement>),
+    AttackBlockCostTapAnother(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1a restriction — "This creature can't attack unless you control
     /// more creatures than the defending player" (Mogg Toady).
     CantAttackUnlessMoreCreaturesThanDefender,
@@ -2881,11 +2982,11 @@ pub enum Keyword {
     /// you control to its owner's hand." An additional cost paid as attackers
     /// are declared (Floodtide Serpent); enforced in `declare_attackers`,
     /// which picks and bounces one matching permanent per such attacker.
-    AttackCostBounce(Box<SelectionRequirement>),
+    AttackCostBounce(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1g cost — "This creature can't attack unless you sacrifice N
     /// [filter]" (Leviathan). Paid as attackers are declared; the declaration
     /// is rejected when the pool is short.
-    AttackCostSacrifice(Box<SelectionRequirement>, u32),
+    AttackCostSacrifice(std::sync::Arc<SelectionRequirement>, u32),
     /// CR 508.1a / 509.1b — "This creature can't attack or block unless there
     /// are N or more cards in exile" (Ketramose, the New Dawn). Every owner's
     /// exiled cards count.
@@ -2917,7 +3018,7 @@ pub enum Keyword {
     /// attack or block unless its controller pays {1} for each Cleric on the
     /// battlefield" (Whipgrass Entangler). Every matching permanent counts,
     /// whoever controls it.
-    CantAttackOrBlockUnlessPayPerPermanent(Box<SelectionRequirement>),
+    CantAttackOrBlockUnlessPayPerPermanent(std::sync::Arc<SelectionRequirement>),
     /// CR 508.1a / 509.1a restriction — "This creature can't attack or block
     /// unless there are four or more card types among cards in your graveyard"
     /// (Delirium; Patchwork Beastie). Enforced against `delirium_active`.
@@ -2952,6 +3053,9 @@ pub enum Keyword {
     /// the bearer's damage bypasses the CR 510.1c blocker order entirely and
     /// is divided freely over the defending player and their creatures.
     DividesCombatDamageAmongDefenders,
+    /// "If this creature is unblocked, you may have it assign its combat damage to a creature
+    /// defending player controls" (Cunning Giant): the same division, all to one of them.
+    AssignsUnblockedDamageToOneDefender,
     /// "Assigns combat damage equal to its toughness rather than its power"
     /// (Doran, the Siege Tower; Bill the Pony's temporary grant). A marker
     /// keyword read off the *computed* keyword set in `combat.rs`: the bearer
@@ -2959,6 +3063,11 @@ pub enum Keyword {
     /// steps (CR 510.1c — the substitution is unconditional, so a 5/1 bearer
     /// assigns 1).
     AssignsCombatDamageByToughness,
+    /// "Each creature you control *with toughness greater than its power*
+    /// assigns combat damage equal to its toughness" (Ghalta the Immovable).
+    /// The comparison is made on the computed body as damage is assigned: a
+    /// layer-6 grant can't see layer 7.
+    AssignsCombatDamageByGreaterToughness,
     /// CR 510.1a — "If this creature's power is negative, it assigns combat
     /// damage as though its power were positive" (Loot, the Anomaly): read off
     /// the computed keyword set in `combat.rs`, the bearer assigns |power|.
@@ -3015,19 +3124,19 @@ pub enum Keyword {
     /// "This creature can't attack unless defending player controls a [filter]"
     /// (Dandân: an Island), matched among that player's permanents in
     /// `declare_attackers`.
-    CanAttackOnlyIfDefenderControls(Box<SelectionRequirement>),
+    CanAttackOnlyIfDefenderControls(std::sync::Arc<SelectionRequirement>),
     /// "This creature can't attack unless you control a [filter]." Mirror of
     /// `CanAttackOnlyIfDefenderControls`, enforced against the attacking
     /// creature's own controller. Lovestruck Beast ("can't attack unless you
     /// control a 1/1 creature").
-    CanAttackOnlyIfYouControl(Box<SelectionRequirement>),
+    CanAttackOnlyIfYouControl(std::sync::Arc<SelectionRequirement>),
     /// "This creature can't attack or block unless you control N or more
     /// [filter]" (Topiary Stomper), checked against the bearer's controller.
     /// `attack_only` gates attacking only (Lambholt Pacifist), `block_only`
     /// blocking only (Olog-hai Crusher); `exclude_self` leaves the bearer out
     /// of the count for "another [filter]" (Tiger-Dillo).
     CantAttackOrBlockUnlessYouControlCount {
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
         min: u32,
         #[serde(default)]
         attack_only: bool,
@@ -3058,7 +3167,7 @@ pub enum Keyword {
     /// Replicate whose cost is tapping an untapped permanent you control
     /// matching the filter, once per copy: "Replicate—Tap an untapped Horror
     /// you control" (Psionic Ritual).
-    ReplicateTap(Box<SelectionRequirement>),
+    ReplicateTap(std::sync::Arc<SelectionRequirement>),
     /// CR 702.78 — Conspire. An optional additional cast cost on an
     /// instant/sorcery: as you cast it, you may tap two untapped creatures you
     /// control that each share a color with the spell. Doing so copies the
@@ -3125,12 +3234,12 @@ pub enum Keyword {
     /// A blocker may be assigned to this attacker only if it matches the
     /// filter. Enforced in `can_block_attacker_computed` against the
     /// blocker's *computed* characteristics.
-    CantBeBlockedExceptBy(Box<SelectionRequirement>),
+    CantBeBlockedExceptBy(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "This creature can't be blocked by [filter]"
     /// (Steel Leaf Champion — "can't be blocked by creatures with power 2 or
     /// less"). A blocker matching the filter may not be assigned to this
     /// attacker. Enforced in `can_block_attacker_computed`.
-    CantBeBlockedBy(Box<SelectionRequirement>),
+    CantBeBlockedBy(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1g — "This creature can't be blocked by more than one creature"
     /// (Charging Rhino, Spectral Force). At most one blocker may be assigned
     /// to it. Enforced in `declare_blockers` (the inverse of Menace).
@@ -3171,7 +3280,7 @@ pub enum Keyword {
     /// CR 509.1b — "can't be blocked as long as defending player controls a
     /// [filter]" (Neurok Spy). Enforced in `declare_blockers` against the
     /// defender's board.
-    CantBeBlockedIfDefenderControls(Box<SelectionRequirement>),
+    CantBeBlockedIfDefenderControls(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "can't be blocked unless defending player controls N or
     /// more creatures that share a creature type" (Graxiplon).
     CantBeBlockedUnlessDefenderSharedType(u32),
@@ -3185,19 +3294,19 @@ pub enum Keyword {
     /// can't block this creature" (Kraken of the Straits). The threshold is
     /// the attacker controller's count of matching permanents, so it's
     /// enforced in the stateful `declare_blockers` path (CR 509.1b).
-    CantBeBlockedByPowerLessThanCount(Box<SelectionRequirement>),
+    CantBeBlockedByPowerLessThanCount(std::sync::Arc<SelectionRequirement>),
     /// "Creatures with power less than [the greatest power among `filter`
     /// permanents you control] can't block creatures you control" (Champion
     /// of Lambholt, granted with the filter naming it — several Champions
     /// demand the greatest of their powers). Stateful, so enforced beside
     /// `CantBeBlockedByPowerLessThanCount` in `declare_blockers` (CR 509.1b).
-    CantBeBlockedByPowerLessThanGreatestAmong(Box<SelectionRequirement>),
+    CantBeBlockedByPowerLessThanGreatestAmong(std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "can't be blocked except by [filter]" only while this
     /// creature's power is `max` or less (Sidar Kondo of Jamuraa: creatures
     /// without flying or reach can't block creatures with power 2 or less).
     /// The power is the attacker's computed power at block declaration, so the
     /// grant itself needs no power filter the layers can't route.
-    CantBeBlockedExceptByWhilePowerAtMost(u32, Box<SelectionRequirement>),
+    CantBeBlockedExceptByWhilePowerAtMost(u32, std::sync::Arc<SelectionRequirement>),
     /// CR 509.1b — "can't be blocked" only while this creature's power or
     /// toughness is `max` or less (Tetsuko Umezawa, Fugitive, granting it to
     /// every creature you control). Read off the attacker's computed stats at
@@ -3225,6 +3334,9 @@ pub enum Keyword {
     /// the bearer still isn't a shadow creature, so nonshadow attackers can
     /// still be blocked by it (Heartwood Dryad, Wall of Diffusion).
     CanBlockShadow,
+    /// "This creature can block creatures with landwalk abilities as though
+    /// they didn't have those abilities" (Street Savvy).
+    CanBlockLandwalkers,
     /// "This creature can block [type]s as though it had reach" (Dragon
     /// Hunter): a flying attacker of that creature type is blockable by it.
     CanBlockCreatureTypeAsThoughReach(CreatureType),
@@ -3276,6 +3388,8 @@ pub enum Keyword {
     /// CR 701.60 — "can't become suspected" (Airtight Alibi's enchanted
     /// creature): `Effect::Suspect` skips it, read off the layer view.
     CantBeSuspected,
+    /// "… can't crew Vehicles" (Revoke Privileges).
+    CantCrew,
     /// CR 615.1 — "prevent all combat damage it would deal" as a granted
     /// marker (Woolly Razorback while iced): unlike `DealsNoCombatDamage` it
     /// is a prevention, so "damage can't be prevented" (615.12) lets it through.
@@ -3373,7 +3487,10 @@ impl Keyword {
 pub enum CumulativeUpkeepCost {
     Mana(crate::mana::ManaCost),
     Life(u32),
-    Sacrifice(Box<SelectionRequirement>),
+    /// "Cumulative upkeep—Pay {B} and 1 life" (Infernal Darkness): both, or
+    /// neither, per age counter.
+    ManaAndLife(crate::mana::ManaCost, u32),
+    Sacrifice(std::sync::Arc<SelectionRequirement>),
     /// "Cumulative upkeep—Flip a coin." Always payable; each flip fires the
     /// controller's win/lose-a-flip triggers (Karplusan Minotaur).
     FlipCoin,
@@ -3382,6 +3499,8 @@ pub enum CumulativeUpkeepCost {
     PutCounterOnSelf(CounterType),
     /// "Cumulative upkeep—Draw a card" (Psychic Vortex). Always payable.
     Draw(u32),
+    /// "Cumulative upkeep—Discard a card" (Vexing Sphinx): N cards per age counter.
+    Discard(u32),
     /// "Cumulative upkeep—Exile the top card of your library" (Thought Lash):
     /// `n` cards per age counter. Unpayable with fewer in the library.
     ExileTop(u32),
@@ -3416,10 +3535,12 @@ impl CumulativeUpkeepCost {
         match self {
             CumulativeUpkeepCost::Mana(c) => c.summary(),
             CumulativeUpkeepCost::Life(n) => format!("Pay {n} life"),
+            CumulativeUpkeepCost::ManaAndLife(c, n) => format!("{} and {n} life", c.summary()),
             CumulativeUpkeepCost::Sacrifice(_) => "Sacrifice".into(),
             CumulativeUpkeepCost::FlipCoin => "Flip a coin".into(),
             CumulativeUpkeepCost::PutCounterOnSelf(k) => format!("Put a {k:?} counter on this"),
             CumulativeUpkeepCost::Draw(n) => format!("Draw {n} card(s)"),
+            CumulativeUpkeepCost::Discard(n) => format!("Discard {n} card(s)"),
             CumulativeUpkeepCost::ExileTop(n) => format!("Exile the top {n} card(s) of your library"),
             CumulativeUpkeepCost::OpponentCreatesSurvivor => "Have an opponent create a 1/1 red Survivor".into(),
             CumulativeUpkeepCost::OpponentGainsLife(n) => format!("An opponent gains {n} life"),
@@ -3546,6 +3667,8 @@ pub enum SelectionRequirement {
     /// CR 120.x — the permanent has been dealt damage this turn (Initiate of
     /// Blood // Goka's "target creature that was dealt damage this turn").
     DealtDamageThisTurn,
+    /// "It was dealt noncombat damage this turn" (Grisly Sigil).
+    DealtNoncombatDamageThisTurn,
     /// The permanent was dealt damage *by the evaluating source* this turn
     /// (Bushi Tenderfoot's "a creature dealt damage by this creature this
     /// turn"). Reads the dying object's LKI snapshot.
@@ -3557,6 +3680,9 @@ pub enum SelectionRequirement {
     /// The *player* target was dealt damage by the evaluating source this turn
     /// (Wicked Akuba's "target player dealt damage by this creature this turn").
     PlayerDamagedBySourceThisTurn,
+    /// The *player* target was dealt damage by the evaluating source at any
+    /// time this game (Diseased Vermin's "previously dealt damage by it").
+    PlayerDamagedBySourceThisGame,
     /// The permanent's controller was dealt combat damage by the evaluating
     /// source this turn, whoever controlled the permanent then (Steel
     /// Hellkite's ruling). Reads `creatures_that_combat_damaged_me_this_turn`.
@@ -3657,7 +3783,7 @@ pub enum SelectionRequirement {
     /// "Toughness X or less, where X is the number of [filter] you control"
     /// (Scourge of Fleets' Islands). The count is taken from the evaluating
     /// player's battlefield.
-    ToughnessAtMostYourCount(Box<SelectionRequirement>),
+    ToughnessAtMostYourCount(std::sync::Arc<SelectionRequirement>),
     /// "Toughness less than or equal to the number of cards in your graveyard"
     /// (Ghastly Demise). Counted from the evaluating player's graveyard.
     ToughnessAtMostGraveyardCount,
@@ -3667,7 +3793,7 @@ pub enum SelectionRequirement {
     /// "Power X or less, where X is the number of [filter] you control"
     /// (Vedalken Shackles' Islands) — the power-side mirror of
     /// `ToughnessAtMostYourCount`.
-    PowerAtMostYourCount(Box<SelectionRequirement>),
+    PowerAtMostYourCount(std::sync::Arc<SelectionRequirement>),
     /// "…with power less than or equal to the number of [kind] counters on
     /// this" (Legacy's Allure). Reads the *source's* counters, not the
     /// candidate's.
@@ -3746,6 +3872,9 @@ pub enum SelectionRequirement {
     /// Controlled by one fixed seat (a spell by its caster) — the filter of a
     /// resolved "protection from that player" grant.
     ControlledBySeat(u8),
+    /// This very object, bound as an effect resolves ("creatures other than
+    /// target creature" outlives the target slot). Never printed.
+    IsObject(CardId),
     /// Controlled by "the opponent to your left" (Barroom Brawl) — the nearest
     /// living opponent clockwise of the evaluating player (CR 101.4 seats).
     ControlledByOpponentToYourLeft,
@@ -3787,6 +3916,13 @@ pub enum SelectionRequirement {
     /// Creature whose power and toughness aren't equal (Gilt-Leaf Winnower).
     /// Battlefield-only; false for non-creatures.
     PowerToughnessUnequal,
+    /// CR 123.4 — has a sticker of one of these kinds on it.
+    HasSticker(crate::sticker::StickerKinds),
+    /// Has the source's power and/or its toughness (Unhinged Beast Hunt's
+    /// ability sticker).
+    PowerOrToughnessOfSource,
+    /// Has at least this many creature types.
+    CreatureTypesAtLeast(u8),
     /// Candidate's current power exceeds its printed base power — i.e. it has
     /// been pumped (counters / bonuses). Kutzil, Malamet Exemplar; Sovereign
     /// Okinec Ahau. Battlefield-only; false for non-creatures.
@@ -3865,7 +4001,7 @@ pub enum SelectionRequirement {
     /// Shares a color with a permanent the evaluating player controls that
     /// matches the inner filter (Ringsight: "a legendary creature you
     /// control"). A colorless candidate shares nothing.
-    SharesColorWithYourPermanentMatching(Box<SelectionRequirement>),
+    SharesColorWithYourPermanentMatching(std::sync::Arc<SelectionRequirement>),
     /// Shares a creature type with a creature the evaluating player controls
     /// (Descendants' Path's revealed card). Changelings on either side share
     /// with everything; a creature's layer-4 types count.
@@ -3954,6 +4090,9 @@ pub enum SelectionRequirement {
     /// control that share a creature type" — Secret Tunnel). Vacuously true
     /// while that slot is unchosen.
     SharesCreatureTypeWithTargetSlot(u8),
+    /// "Two target creatures that share no creature types" (Rivals' Duel). Its
+    /// own atom, not a `Not`: a slot atom read with no slots bound says yes.
+    SharesNoCreatureTypeWithTargetSlot(u8),
     /// CR 601.2c — cross-slot filter: shares a card type with the object
     /// already chosen for slot `.0` ("two target permanents that share a
     /// permanent type" — Role Reversal). Vacuously true while unchosen.
@@ -4080,7 +4219,7 @@ pub enum SelectionRequirement {
     /// "that blocked or was blocked by a [filter] this turn" (You Cannot
     /// Pass!): a block pair in this turn's log with the candidate on one
     /// side and a permanent matching the inner filter on the other.
-    BlockedOrWasBlockedByThisTurn(Box<SelectionRequirement>),
+    BlockedOrWasBlockedByThisTurn(std::sync::Arc<SelectionRequirement>),
     /// True when the candidate is blocking, or is blocked by, the ability's
     /// source — the symmetric combat-partner filter (Sisters of Stone Death's
     /// "creature blocking or blocked by this creature").
@@ -4101,6 +4240,19 @@ pub enum SelectionRequirement {
     /// this turn (read off `GameState.blocks_declared_this_turn`). Fyndhorn
     /// Druid's "if it was blocked this turn".
     WasBlockedThisTurn,
+    /// The candidate creature attacked / blocked / was blocked since the evaluating player's last
+    /// upkeep, this turn included (the two Wiitigos). Earlier turns are
+    /// `GameState::combat_history`, kept only while a permanent that asks is out
+    /// (`StaticEffect::RemembersCombat`).
+    InCombatSinceYourLastUpkeep {
+        attacked: bool,
+        blocked: bool,
+        was_blocked: bool,
+    },
+    /// "… chosen at random" on a target (CR 115.1): every candidate matches, and slot 0 is
+    /// drawn uniformly from the legal ones as the ability goes on the stack, by nobody's
+    /// choice (`game/random_target.rs`; Scab-Clan Giant, Goblin Test Pilot).
+    TargetChosenAtRandom,
     /// CR 708 — true when the candidate permanent is face down (a manifested /
     /// morphed / cloaked / disguised permanent showing a 2/2 vanilla). Powers
     /// DSK "face-down permanent you control" matters (Cryptid Inspector).
@@ -4118,6 +4270,12 @@ pub enum SelectionRequirement {
     /// entered the battlefield under your control this turn" (Shaile, Dean of
     /// Radiance). Combine with `ControlledByYou` for the controller clause.
     EnteredThisTurn,
+    /// Entered since the evaluating player's last turn ended (Premature
+    /// Burial): this turn, and every turn between, whoever's it was.
+    EnteredSinceYourLastTurn,
+    /// The spell on the stack was the second any player cast this turn
+    /// (Second Guess).
+    SecondSpellCastThisTurn,
     /// CR 302.6 — its controller has controlled it continuously since their
     /// most recent turn began (any permanent: `summoning_sick` is clear).
     /// Rocket Launcher's activation window.
@@ -4185,10 +4343,10 @@ pub enum SelectionRequirement {
     /// An Equipment matching the filter is attached (Kassandra, Eagle
     /// Bearer's "with a legendary Equipment attached to it"). Battlefield-only;
     /// the filter is read from the evaluating controller's view.
-    EquippedByMatching(Box<SelectionRequirement>),
+    EquippedByMatching(std::sync::Arc<SelectionRequirement>),
     /// Any permanent attached to it matches the filter (Marooned's "can't be
     /// beamed up").
-    AttachedByMatching(Box<SelectionRequirement>),
+    AttachedByMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 701.60 — true while the candidate creature is suspected (has the
     /// `suspected` flag). Powers "Sacrifice a suspected creature" costs
     /// (Rune-Brand Juggler) and suspected-creature payoffs.
@@ -4215,6 +4373,8 @@ pub enum SelectionRequirement {
     /// The candidate is attached to a creature on the battlefield — "each
     /// Aura you control that's attached to a creature" (Sage's Reverie).
     AttachedToCreature,
+    /// ... to a land (Pyramids).
+    AttachedToLand,
     /// [`Self::AttachedToCreature`] whose host the evaluating player controls
     /// — "target Aura or Equipment attached to a creature you control"
     /// (Halvar, God of Battle).
@@ -4258,14 +4418,14 @@ pub enum SelectionRequirement {
     /// inner filter (read as it last existed) — "another creature dealt
     /// damage this turn by a Spider you controlled" (Shelob, Child of
     /// Ungoliant). A creature that just died is read off its death snapshot.
-    DamagedThisTurnByMatching(Box<SelectionRequirement>),
+    DamagedThisTurnByMatching(std::sync::Arc<SelectionRequirement>),
     /// "a source you controlled" in the past tense: the candidate dealt damage
     /// this turn while you controlled it (a resolved spell's caster is in the
     /// turn's damage log); a source with no logged damage reads its controller.
     YouControlledAsItDealtDamage,
     /// The candidate Vehicle was crewed this turn by a creature matching the
     /// inner filter ("if an Assassin crewed it this turn" — Adrestia).
-    CrewedThisTurnByMatching(Box<SelectionRequirement>),
+    CrewedThisTurnByMatching(std::sync::Arc<SelectionRequirement>),
     /// The candidate dealt COMBAT damage this turn to the controller of the
     /// ability's source — not the evaluating player, who is the sacrificer in
     /// an edict (Witch-king of Angmar). Battlefield-only.
@@ -4306,12 +4466,12 @@ pub enum SelectionRequirement {
     /// A stack spell at least one of whose targets is a permanent matching the
     /// inner filter (Echoing Boon's "targets a creature you control with the
     /// chosen name").
-    SpellTargetsMatching(Box<SelectionRequirement>),
+    SpellTargetsMatching(std::sync::Arc<SelectionRequirement>),
     /// A permanent that is the source of an ability on the stack at least one
     /// of whose targets matches the inner filter (Siren Stormtamer's "ability
     /// that targets you or a creature you control"). `HasAbilityOnStack`'s
     /// narrowing, as `SpellTargetsMatching` narrows `IsSpellOnStack`.
-    AbilityTargetsMatching(Box<SelectionRequirement>),
+    AbilityTargetsMatching(std::sync::Arc<SelectionRequirement>),
     /// A stack spell whose effect would destroy a land the evaluating player
     /// controls — either a mass destroy whose filter can catch one, or a
     /// targeted destroy pointed at one (Equinox).
@@ -4321,7 +4481,7 @@ pub enum SelectionRequirement {
     /// A spell *or ability* on the stack with a permanent the evaluating
     /// player controls matching the inner filter among its targets (Not of
     /// This World).
-    TargetsAPermanentYouControlMatching(Box<SelectionRequirement>),
+    TargetsAPermanentYouControlMatching(std::sync::Arc<SelectionRequirement>),
     /// True when the candidate stack spell targets *only* the ability's
     /// source — one target slot, filled with the source (Ink-Treader
     /// Nephilim's "if that spell targets only this creature").
@@ -4333,7 +4493,7 @@ pub enum SelectionRequirement {
     /// The permanent's latest activated ability on the stack has a target
     /// matching the inner filter (Ertha Jo, Frontier Mentor's "an ability that
     /// targets a creature or player").
-    ActivatedAbilityTargetsMatching(Box<SelectionRequirement>),
+    ActivatedAbilityTargetsMatching(std::sync::Arc<SelectionRequirement>),
     /// CR 115.7 — a stack spell with exactly one target ("target spell with a
     /// single target" — Ricochet Trap, Deflection), any object: a counterspell
     /// aimed at a spell qualifies (Redirect Lightning).
@@ -4377,7 +4537,7 @@ pub enum SelectionRequirement {
     /// MV at most the number of battlefield permanents matching the inner
     /// filter that the evaluating player controls (Spellstutter Sprite's
     /// "mana value X or less, where X is the number of Faeries you control").
-    ManaValueAtMostYourCount(Box<SelectionRequirement>),
+    ManaValueAtMostYourCount(std::sync::Arc<SelectionRequirement>),
     /// MV at most the number of counters (every kind, keyword counters
     /// included — CR 122.1) among permanents the evaluating player controls
     /// (Dimension X Pizzasaur's reflexive destroy).
@@ -4493,7 +4653,7 @@ pub enum SelectionRequirement {
     /// was dealt combat damage by three or more Pirates this turn"). Reads
     /// `Player.creatures_that_combat_damaged_me_this_turn` against the
     /// creatures' current characteristics.
-    ControlledByPlayerDamagedByAtLeast { filter: Box<SelectionRequirement>, n: u32 },
+    ControlledByPlayerDamagedByAtLeast { filter: std::sync::Arc<SelectionRequirement>, n: u32 },
     /// A card its owner discarded this turn (Ghost of Ramirez DePietro's
     /// "a card in a graveyard that was discarded … this turn").
     DiscardedThisTurn,
@@ -4562,11 +4722,15 @@ pub enum SelectionRequirement {
     /// the inner filter, read from the evaluating controller's side — Rebbec,
     /// Architect of Ascension's "protection from each mana value among
     /// artifacts you control" (CR 702.16b).
-    ManaValueEqualsOneAmong(Box<SelectionRequirement>),
+    ManaValueEqualsOneAmong(std::sync::Arc<SelectionRequirement>),
     /// Mana value less than that of at least one battlefield permanent
     /// matching the inner filter, from the evaluating controller's side —
     /// Scrap Welder's target, payable by some artifact it could sacrifice.
-    ManaValueLessThanOneAmong(Box<SelectionRequirement>),
+    ManaValueLessThanOneAmong(std::sync::Arc<SelectionRequirement>),
+    /// The card's mana value is one more than that of some permanent matching
+    /// the filter ("sacrifice a creature with mana value X: … target creature
+    /// card with mana value X plus 1").
+    ManaValueOneAboveOneAmong(std::sync::Arc<SelectionRequirement>),
     /// A land whose activated abilities include at least one that isn't a mana
     /// ability (CR 605.1a) — Tsabo's Web's untap lock.
     HasNonManaActivatedAbility,
@@ -4657,6 +4821,26 @@ pub enum SelectionRequirement {
     TurnedFaceUpThisTurn,
     /// CR 716.1 — the card has an Adventure (Frantic Firebolt's count).
     HasAdventure,
+    /// CR 712.18 — a permanent with its back face up: "transformed permanents
+    /// you control" (Mutagen Connoisseur, Oculus Whelp, Invasion of Pyrulea).
+    IsTransformed,
+    /// Exactly `n` colors ("exactly three colors": Threefold Signal, Meeting
+    /// of the Five).
+    ColorCount(u8),
+    /// A permanent card with level up (CR 702.87 — Venerated Teacher).
+    HasLevelUp,
+    /// Power at least the evaluating player's life total (Blazing Hope).
+    PowerAtLeastYourLife,
+    /// Toughness less than the source creature's power (Stone Giant).
+    ToughnessLessThanSourcePower,
+    /// Shares a land type with a land the evaluating player controls
+    /// (Hiveheart Shaman, negated).
+    SharesLandTypeWithLandYouControl,
+    /// Has the name of a spell any player cast this turn (Twinning Glass).
+    SameNameAsSpellCastThisTurn,
+    /// Mana value at least that of every other permanent matching `inner`,
+    /// whoever controls it; ties pass (Favor of the Mighty). Battlefield only.
+    HasGreatestManaValueAmong(std::sync::Arc<SelectionRequirement>),
     /// CR 701.14 — the candidate fought this turn
     /// (`TurnRegistries.fought_this_turn`; Boxing Ring).
     FoughtThisTurn,
@@ -4747,14 +4931,14 @@ pub enum SelectionRequirement {
     /// greatest mana value among creatures and planeswalkers they control").
     /// Ties pass permissively (the auto-target heuristic picks among them).
     /// Battlefield-only.
-    HasGreatestManaValueAmongControlled(Box<SelectionRequirement>),
+    HasGreatestManaValueAmongControlled(std::sync::Arc<SelectionRequirement>),
     /// The power sibling of `HasGreatestManaValueAmongControlled` (Professor
     /// Onyx's −3: "each opponent sacrifices a creature with the greatest power
     /// among creatures that player controls"). Ties pass; battlefield-only.
-    HasGreatestPowerAmongControlled(Box<SelectionRequirement>),
+    HasGreatestPowerAmongControlled(std::sync::Arc<SelectionRequirement>),
     /// "A creature with the least power among [filter] that player controls"
     /// (Witch-king, Bringer of Ruin). Ties pass; battlefield-only.
-    HasLeastPowerAmongControlled(Box<SelectionRequirement>),
+    HasLeastPowerAmongControlled(std::sync::Arc<SelectionRequirement>),
     /// "A creature with the greatest power among all creatures on the
     /// battlefield" — the candidate must be a creature whose power ≥ every
     /// other creature's (any controller). Ties pass. Gates Getaway Glamer's
@@ -4767,13 +4951,13 @@ pub enum SelectionRequirement {
     /// matching `inner` has greater computed power, across controllers —
     /// "the greatest power among creatures your opponents control"
     /// (Padishah Emperor Shaddam IV). Ties pass; battlefield-only.
-    HasGreatestPowerAmong(Box<SelectionRequirement>),
+    HasGreatestPowerAmong(std::sync::Arc<SelectionRequirement>),
     /// [`Self::HasGreatestPowerAmong`]'s least-power mirror (ties pass): with
     /// `choose_one_then`, "the creature with the least power … if two or more
     /// are tied, you choose one" (Drop of Honey, Porphyry Nodes).
-    HasLeastPowerAmong(Box<SelectionRequirement>),
+    HasLeastPowerAmong(std::sync::Arc<SelectionRequirement>),
     /// The least-toughness mirror (ties pass): Purging Scythe, Bounce Chamber.
-    HasLeastToughnessAmong(Box<SelectionRequirement>),
+    HasLeastToughnessAmong(std::sync::Arc<SelectionRequirement>),
     /// The candidate's printed `definition.name` matches exactly
     /// (Grandeur-style "discard another card with this name": Page, Loose
     /// Leaf). A `String` so it round-trips through serde without a
@@ -4808,7 +4992,7 @@ pub enum SelectionRequirement {
     /// The candidate's mana value is ≤ the number of permanents matching
     /// `inner` that the evaluating player controls (Lay Down Arms: "…number of
     /// Plains you control").
-    ManaValueAtMostControlledCount(Box<SelectionRequirement>),
+    ManaValueAtMostControlledCount(std::sync::Arc<SelectionRequirement>),
     /// "with mana value less than or equal to the number of cards in your
     /// hand" (Rending Vines). Counts the *evaluating controller's* hand, not
     /// the candidate's owner's.
@@ -4817,6 +5001,9 @@ pub enum SelectionRequirement {
     /// graveyard (Drown in the Loch). Works on stack spells and permanents
     /// alike, since both carry a `controller`.
     ManaValueAtMostControllerGraveyard,
+    /// "…whose controller has N or more cards in their graveyard" (Lullmage's
+    /// Domination).
+    ControllerGraveyardAtLeast(u32),
     /// A double-faced card (CR 712.1): one carrying a back-face
     /// `CardDefinition`, or a permanent showing its back face (transformed —
     /// Tetzin's "double-faced artifact", The Golden-Gear Colossus's target).
@@ -4830,9 +5017,9 @@ pub enum SelectionRequirement {
     /// CR 310.9e — a battle whose protector is an opponent of the evaluating
     /// player ("each battle they protect", Joyful Stormsculptor).
     ProtectedByOpponent,
-    And(Box<SelectionRequirement>, Box<SelectionRequirement>),
-    Or(Box<SelectionRequirement>, Box<SelectionRequirement>),
-    Not(Box<SelectionRequirement>),
+    And(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
+    Or(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
+    Not(std::sync::Arc<SelectionRequirement>),
     /// The player the effect's source is attached to, as a player target — a
     /// Curse's "target players other than that player" is
     /// `Player.and(Not(SourceEnchantedPlayer))` (Curse of Surveillance).
@@ -4851,10 +5038,16 @@ pub enum SelectionRequirement {
 impl SelectionRequirement {
     /// The filter less a trailing cast-only leaf (`And(f, TappedAsCastTarget)`
     /// → `f`): what the target must still satisfy at resolution (CR 601.2c,
-    /// 608.2b) and what "enchant ___" means (CR 303.4a).
+    /// 608.2b) and what "enchant ___" means (CR 303.4a). A mana value held
+    /// against what the cost sacrificed is settled once that is paid.
     pub fn without_cast_only(&self) -> &SelectionRequirement {
         match self {
-            SelectionRequirement::And(f, cast) if matches!(**cast, SelectionRequirement::TappedAsCastTarget) => f,
+            SelectionRequirement::And(f, cast) if matches!(
+                **cast,
+                SelectionRequirement::TappedAsCastTarget
+                    | SelectionRequirement::ManaValueLessThanOneAmong(_)
+                    | SelectionRequirement::ManaValueOneAboveOneAmong(_)
+            ) => f,
             f => f,
         }
     }
@@ -4881,13 +5074,13 @@ impl SelectionRequirement {
     }
 
     pub fn and(self, other: Self) -> Self {
-        Self::And(Box::new(self), Box::new(other))
+        Self::And(std::sync::Arc::new(self), std::sync::Arc::new(other))
     }
     pub fn or(self, other: Self) -> Self {
-        Self::Or(Box::new(self), Box::new(other))
+        Self::Or(std::sync::Arc::new(self), std::sync::Arc::new(other))
     }
     pub fn negate(self) -> Self {
-        Self::Not(Box::new(self))
+        Self::Not(std::sync::Arc::new(self))
     }
 
     /// This filter, restricted to a card in your graveyard. The filter language
@@ -4952,17 +5145,17 @@ impl SelectionRequirement {
         match self {
             Self::NamedBySource => match name {
                 Some(n) => Self::HasName(n.to_string()),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_named_by_source(name)),
-                Box::new(b.resolve_named_by_source(name)),
+                std::sync::Arc::new(a.resolve_named_by_source(name)),
+                std::sync::Arc::new(b.resolve_named_by_source(name)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_named_by_source(name)),
-                Box::new(b.resolve_named_by_source(name)),
+                std::sync::Arc::new(a.resolve_named_by_source(name)),
+                std::sync::Arc::new(b.resolve_named_by_source(name)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_named_by_source(name))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_named_by_source(name))),
             other => other.clone(),
         }
     }
@@ -4988,17 +5181,17 @@ impl SelectionRequirement {
             Self::NameNotedForSource => names
                 .iter()
                 .map(|n| Self::HasName(n.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_noted_names(names)),
-                Box::new(b.resolve_noted_names(names)),
+                std::sync::Arc::new(a.resolve_noted_names(names)),
+                std::sync::Arc::new(b.resolve_noted_names(names)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_noted_names(names)),
-                Box::new(b.resolve_noted_names(names)),
+                std::sync::Arc::new(a.resolve_noted_names(names)),
+                std::sync::Arc::new(b.resolve_noted_names(names)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_noted_names(names))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_noted_names(names))),
             other => other.clone(),
         }
     }
@@ -5033,17 +5226,17 @@ impl SelectionRequirement {
             Self::SharesCardTypeWithExiledBySource => types
                 .iter()
                 .map(|t| Self::HasCardType(t.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_exiled_by_source_types(types)),
-                Box::new(b.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(a.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(b.resolve_exiled_by_source_types(types)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_exiled_by_source_types(types)),
-                Box::new(b.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(a.resolve_exiled_by_source_types(types)),
+                std::sync::Arc::new(b.resolve_exiled_by_source_types(types)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_exiled_by_source_types(types))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_exiled_by_source_types(types))),
             other => other.clone(),
         }
     }
@@ -5056,17 +5249,53 @@ impl SelectionRequirement {
             Self::SharesCardTypeWithTarget => types
                 .iter()
                 .map(|t| Self::HasCardType(t.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_target_card_types(types)),
-                Box::new(b.resolve_target_card_types(types)),
+                std::sync::Arc::new(a.resolve_target_card_types(types)),
+                std::sync::Arc::new(b.resolve_target_card_types(types)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_target_card_types(types)),
-                Box::new(b.resolve_target_card_types(types)),
+                std::sync::Arc::new(a.resolve_target_card_types(types)),
+                std::sync::Arc::new(b.resolve_target_card_types(types)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_target_card_types(types))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_target_card_types(types))),
+            other => other.clone(),
+        }
+    }
+
+    /// Does this tree compare a permanent with a target slot's controller, or
+    /// with the target itself?
+    pub fn mentions_target_slot(&self) -> bool {
+        match self {
+            Self::SameControllerAsTargetSlot(_)
+            | Self::DifferentControllerFromTargetSlot(_)
+            | Self::OtherThanTargetSlot(_) => true,
+            Self::And(a, b) | Self::Or(a, b) => a.mentions_target_slot() || b.mentions_target_slot(),
+            Self::Not(inner) => inner.mentions_target_slot(),
+            _ => false,
+        }
+    }
+
+    /// Bind those comparisons to what each slot holds, `(object, controller)`:
+    /// an untargeted "another permanent with the same controller" (Glamer
+    /// Spinners) is read as the effect resolves, when no slot is being chosen.
+    pub fn resolve_target_slots(&self, slots: &[(Option<CardId>, u8)]) -> Self {
+        let arc = std::sync::Arc::new;
+        match self {
+            Self::SameControllerAsTargetSlot(n) => {
+                slots.get(usize::from(*n)).map_or(Self::Not(arc(Self::Any)), |&(_, seat)| Self::ControlledBySeat(seat))
+            }
+            Self::DifferentControllerFromTargetSlot(n) => slots
+                .get(usize::from(*n))
+                .map_or(Self::Any, |&(_, seat)| Self::Not(arc(Self::ControlledBySeat(seat)))),
+            Self::OtherThanTargetSlot(n) => slots
+                .get(usize::from(*n))
+                .and_then(|&(id, _)| id)
+                .map_or(Self::Any, |id| Self::Not(arc(Self::IsObject(id)))),
+            Self::And(a, b) => Self::And(arc(a.resolve_target_slots(slots)), arc(b.resolve_target_slots(slots))),
+            Self::Or(a, b) => Self::Or(arc(a.resolve_target_slots(slots)), arc(b.resolve_target_slots(slots))),
+            Self::Not(inner) => Self::Not(arc(inner.resolve_target_slots(slots))),
             other => other.clone(),
         }
     }
@@ -5078,16 +5307,16 @@ impl SelectionRequirement {
         match self {
             Self::SameNameAsTarget => match name {
                 Some(n) => Self::HasName(n.to_string()),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_target_name(name)),
-                Box::new(b.resolve_target_name(name)),
+                std::sync::Arc::new(a.resolve_target_name(name)),
+                std::sync::Arc::new(b.resolve_target_name(name)),
             ),
             Self::Or(a, b) => {
-                Self::Or(Box::new(a.resolve_target_name(name)), Box::new(b.resolve_target_name(name)))
+                Self::Or(std::sync::Arc::new(a.resolve_target_name(name)), std::sync::Arc::new(b.resolve_target_name(name)))
             }
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_target_name(name))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_target_name(name))),
             other => other.clone(),
         }
     }
@@ -5100,17 +5329,17 @@ impl SelectionRequirement {
             Self::SameNameAsACreatureYouControl => names
                 .iter()
                 .map(|n| Self::HasName(n.clone()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_same_name_creature(names)),
-                Box::new(b.resolve_same_name_creature(names)),
+                std::sync::Arc::new(a.resolve_same_name_creature(names)),
+                std::sync::Arc::new(b.resolve_same_name_creature(names)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_same_name_creature(names)),
-                Box::new(b.resolve_same_name_creature(names)),
+                std::sync::Arc::new(a.resolve_same_name_creature(names)),
+                std::sync::Arc::new(b.resolve_same_name_creature(names)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_same_name_creature(names))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_same_name_creature(names))),
             other => other.clone(),
         }
     }
@@ -5147,6 +5376,42 @@ impl SelectionRequirement {
         }
     }
 
+    /// Does this ask the matched object's own color?
+    pub fn reads_own_color(&self) -> bool {
+        match self {
+            Self::And(a, b) | Self::Or(a, b) => a.reads_own_color() || b.reads_own_color(),
+            Self::Not(inner) => inner.reads_own_color(),
+            other => other.colorless_answer().is_some(),
+        }
+    }
+
+    /// This filter as a colorless object answers it (Ghostly Flame).
+    pub fn as_if_colorless(&self) -> Self {
+        let arc = std::sync::Arc::new;
+        match self {
+            Self::And(a, b) => Self::And(arc(a.as_if_colorless()), arc(b.as_if_colorless())),
+            Self::Or(a, b) => Self::Or(arc(a.as_if_colorless()), arc(b.as_if_colorless())),
+            Self::Not(inner) => Self::Not(arc(inner.as_if_colorless())),
+            other => match other.colorless_answer() {
+                Some(true) => Self::Any,
+                Some(false) => Self::Not(arc(Self::Any)),
+                None => other.clone(),
+            },
+        }
+    }
+
+    fn colorless_answer(&self) -> Option<bool> {
+        match self {
+            Self::Colorless => Some(true),
+            Self::HasColor(_)
+            | Self::HasChosenColorOfSource
+            | Self::SharesColorWithManaSpent
+            | Self::Multicolored
+            | Self::Monocolored => Some(false),
+            _ => None,
+        }
+    }
+
     /// Concretize `SharesColorWithSource` against the source's colours: an `Or`
     /// of `HasColor`, "matches nothing" for a colourless source.
     pub fn resolve_source_colors(&self, colors: &[Color]) -> Self {
@@ -5154,11 +5419,11 @@ impl SelectionRequirement {
             Self::SharesColorWithSource => colors
                 .iter()
                 .map(|c| Self::HasColor(*c))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
-            Self::And(a, b) => Self::And(Box::new(a.resolve_source_colors(colors)), Box::new(b.resolve_source_colors(colors))),
-            Self::Or(a, b) => Self::Or(Box::new(a.resolve_source_colors(colors)), Box::new(b.resolve_source_colors(colors))),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_source_colors(colors))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_source_colors(colors)), std::sync::Arc::new(b.resolve_source_colors(colors))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_source_colors(colors)), std::sync::Arc::new(b.resolve_source_colors(colors))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_source_colors(colors))),
             other => other.clone(),
         }
     }
@@ -5186,20 +5451,20 @@ impl SelectionRequirement {
                     types
                         .iter()
                         .map(|t| Self::HasCreatureType(*t))
-                        .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                        .unwrap_or_else(|| Self::Not(Box::new(Self::Any)))
+                        .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                        .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any)))
                 }
             }
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_source_creature_types(types, changeling)),
-                Box::new(b.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(a.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(b.resolve_source_creature_types(types, changeling)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_source_creature_types(types, changeling)),
-                Box::new(b.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(a.resolve_source_creature_types(types, changeling)),
+                std::sync::Arc::new(b.resolve_source_creature_types(types, changeling)),
             ),
             Self::Not(inner) => {
-                Self::Not(Box::new(inner.resolve_source_creature_types(types, changeling)))
+                Self::Not(std::sync::Arc::new(inner.resolve_source_creature_types(types, changeling)))
             }
             other => other.clone(),
         }
@@ -5212,17 +5477,17 @@ impl SelectionRequirement {
         match self {
             Self::IsSourceChosenCreatureType => match chosen {
                 Some(ct) => Self::HasCreatureType(ct),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_chosen_creature_type(chosen)),
-                Box::new(b.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(a.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(b.resolve_chosen_creature_type(chosen)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_chosen_creature_type(chosen)),
-                Box::new(b.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(a.resolve_chosen_creature_type(chosen)),
+                std::sync::Arc::new(b.resolve_chosen_creature_type(chosen)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_chosen_creature_type(chosen))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_chosen_creature_type(chosen))),
             other => other.clone(),
         }
     }
@@ -5235,11 +5500,11 @@ impl SelectionRequirement {
         match self {
             Self::HasChosenColorOfSource => match chosen {
                 Some(c) => Self::HasColor(c),
-                None => Self::Not(Box::new(Self::Any)),
+                None => Self::Not(std::sync::Arc::new(Self::Any)),
             },
-            Self::And(a, b) => Self::And(Box::new(a.resolve_chosen_color(chosen)), Box::new(b.resolve_chosen_color(chosen))),
-            Self::Or(a, b) => Self::Or(Box::new(a.resolve_chosen_color(chosen)), Box::new(b.resolve_chosen_color(chosen))),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_chosen_color(chosen))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_chosen_color(chosen)), std::sync::Arc::new(b.resolve_chosen_color(chosen))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_chosen_color(chosen)), std::sync::Arc::new(b.resolve_chosen_color(chosen))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_chosen_color(chosen))),
             other => other.clone(),
         }
     }
@@ -5259,10 +5524,10 @@ impl SelectionRequirement {
     pub fn bind_damaged_by_source(&self, hit: bool) -> Self {
         match self {
             Self::DamagedBySourceThisTurn if hit => Self::Any,
-            Self::DamagedBySourceThisTurn => Self::Not(Box::new(Self::Any)),
-            Self::And(a, b) => Self::And(Box::new(a.bind_damaged_by_source(hit)), Box::new(b.bind_damaged_by_source(hit))),
-            Self::Or(a, b) => Self::Or(Box::new(a.bind_damaged_by_source(hit)), Box::new(b.bind_damaged_by_source(hit))),
-            Self::Not(a) => Self::Not(Box::new(a.bind_damaged_by_source(hit))),
+            Self::DamagedBySourceThisTurn => Self::Not(std::sync::Arc::new(Self::Any)),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.bind_damaged_by_source(hit)), std::sync::Arc::new(b.bind_damaged_by_source(hit))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.bind_damaged_by_source(hit)), std::sync::Arc::new(b.bind_damaged_by_source(hit))),
+            Self::Not(a) => Self::Not(std::sync::Arc::new(a.bind_damaged_by_source(hit))),
             other => other.clone(),
         }
     }
@@ -5326,16 +5591,16 @@ impl SelectionRequirement {
             Self::ManaValueExactlyXFromCost => Self::ManaValueExactly(x),
             Self::PowerAtMostXFromCost => Self::PowerAtMost(x as i32),
             Self::PowerExactlyXFromCost => {
-                Self::And(Box::new(Self::PowerAtMost(x as i32)), Box::new(Self::PowerAtLeast(x as i32)))
+                Self::And(std::sync::Arc::new(Self::PowerAtMost(x as i32)), std::sync::Arc::new(Self::PowerAtLeast(x as i32)))
             }
             Self::ToughnessAtMostXFromCost => Self::ToughnessAtMost(x as i32),
             Self::PowerPlusToughnessExactlyXFromCost => Self::And(
-                Box::new(Self::PowerPlusToughnessAtMost(x as i32)),
-                Box::new(Self::Not(Box::new(Self::PowerPlusToughnessAtMost(x as i32 - 1)))),
+                std::sync::Arc::new(Self::PowerPlusToughnessAtMost(x as i32)),
+                std::sync::Arc::new(Self::Not(std::sync::Arc::new(Self::PowerPlusToughnessAtMost(x as i32 - 1)))),
             ),
-            Self::And(a, b) => Self::And(Box::new(a.resolve_x(x)), Box::new(b.resolve_x(x))),
-            Self::Or(a, b) => Self::Or(Box::new(a.resolve_x(x)), Box::new(b.resolve_x(x))),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_x(x))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_x(x))),
             other => other.clone(),
         }
     }
@@ -5359,15 +5624,15 @@ impl SelectionRequirement {
             Self::SameNameAsExiledWithSource => names
                 .iter()
                 .map(|n| Self::HasName((*n).to_string()))
-                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
-                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+                .reduce(|a, b| Self::Or(std::sync::Arc::new(a), std::sync::Arc::new(b)))
+                .unwrap_or_else(|| Self::Not(std::sync::Arc::new(Self::Any))),
             Self::And(a, b) => {
-                Self::And(Box::new(a.resolve_exiled_names(names)), Box::new(b.resolve_exiled_names(names)))
+                Self::And(std::sync::Arc::new(a.resolve_exiled_names(names)), std::sync::Arc::new(b.resolve_exiled_names(names)))
             }
             Self::Or(a, b) => {
-                Self::Or(Box::new(a.resolve_exiled_names(names)), Box::new(b.resolve_exiled_names(names)))
+                Self::Or(std::sync::Arc::new(a.resolve_exiled_names(names)), std::sync::Arc::new(b.resolve_exiled_names(names)))
             }
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_exiled_names(names))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_exiled_names(names))),
             other => other.clone(),
         }
     }
@@ -5380,18 +5645,18 @@ impl SelectionRequirement {
         match self {
             Self::ManaValueAtMostSourcePower => Self::ManaValueAtMost(power.max(0) as u32),
             Self::ManaValueLessThanSourcePower if power >= 1 => Self::ManaValueAtMost((power - 1) as u32),
-            Self::ManaValueLessThanSourcePower => Self::Not(Box::new(Self::Any)),
+            Self::ManaValueLessThanSourcePower => Self::Not(std::sync::Arc::new(Self::Any)),
             // Shadowfax's "creature card with lesser power" from hand.
             Self::PowerLessThanSource => Self::PowerAtMost(power - 1),
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_source_power(power)),
-                Box::new(b.resolve_source_power(power)),
+                std::sync::Arc::new(a.resolve_source_power(power)),
+                std::sync::Arc::new(b.resolve_source_power(power)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_source_power(power)),
-                Box::new(b.resolve_source_power(power)),
+                std::sync::Arc::new(a.resolve_source_power(power)),
+                std::sync::Arc::new(b.resolve_source_power(power)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_source_power(power))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_source_power(power))),
             other => other.clone(),
         }
     }
@@ -5416,14 +5681,30 @@ impl SelectionRequirement {
         }
     }
 
-    /// CR 109.2 / 110.1 — the filter says "permanent" (not "permanent card"):
-    /// every branch of it requires `Permanent`, so off the battlefield it
-    /// names nothing ("return up to one other target nonland permanent").
-    pub fn names_permanent(&self) -> bool {
+    /// CR 109.2 — "target creature", "target artifact", "target nonland …":
+    /// the filter names a kind of permanent and no zone, so it is a permanent.
+    /// "Target creature card from your graveyard" names its zone
+    /// (`scripts/audit_target_zone.py`); a bare `Any` or "instant or sorcery"
+    /// could be a card anywhere, and is not.
+    pub fn is_board_only(&self) -> bool {
+        !self.mentions_offboard_zone() && self.names_permanent_kind()
+    }
+
+    fn names_permanent_kind(&self) -> bool {
         match self {
-            Self::Permanent => true,
-            Self::And(a, b) => a.names_permanent() || b.names_permanent(),
-            Self::Or(a, b) => a.names_permanent() && b.names_permanent(),
+            Self::Permanent
+            | Self::Creature
+            | Self::Artifact
+            | Self::Enchantment
+            | Self::Planeswalker
+            | Self::Land
+            | Self::Nonland
+            // "Any target" (CR 115.4): a player is no card either.
+            | Self::Player
+            | Self::OpponentPlayer => true,
+            Self::HasCardType(t) => !matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred),
+            Self::And(a, b) => a.names_permanent_kind() || b.names_permanent_kind(),
+            Self::Or(a, b) => a.names_permanent_kind() && b.names_permanent_kind(),
             _ => false,
         }
     }
@@ -5611,6 +5892,7 @@ impl SelectionRequirement {
             | Self::PowerAtMostTargetSlot(_)
             | Self::AttachedToTargetSlot(_)
             | Self::SharesCreatureTypeWithTargetSlot(_)
+            | Self::SharesNoCreatureTypeWithTargetSlot(_)
             | Self::SharesCardTypeWithTargetSlot(_)
             | Self::NameDiffersFromOtherTargets
             | Self::ManaValueDiffersFromOtherTargets
@@ -5642,6 +5924,7 @@ impl SelectionRequirement {
             | Self::PowerAtMostTargetSlot(_)
             | Self::AttachedToTargetSlot(_)
             | Self::SharesCreatureTypeWithTargetSlot(_)
+            | Self::SharesNoCreatureTypeWithTargetSlot(_)
             | Self::SharesCardTypeWithTargetSlot(_)
             | Self::NameDiffersFromOtherTargets
             | Self::ManaValueDiffersFromOtherTargets
@@ -5652,8 +5935,8 @@ impl SelectionRequirement {
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
             | Self::TargetsTakeDistinctTypeSlots(_) => Self::Any,
-            Self::And(a, b) => Self::And(Box::new(a.without_cross_slot()), Box::new(b.without_cross_slot())),
-            Self::Or(a, b) => Self::Or(Box::new(a.without_cross_slot()), Box::new(b.without_cross_slot())),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.without_cross_slot()), std::sync::Arc::new(b.without_cross_slot())),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.without_cross_slot()), std::sync::Arc::new(b.without_cross_slot())),
             // "Not" of a cross atom: leave it to the slot-aware check.
             Self::Not(a) if a.mentions_cross_slot() => Self::Any,
             other => other.clone(),
@@ -5672,14 +5955,15 @@ impl SelectionRequirement {
             Self::PowerAtMostTargetSlot(n) => Self::PowerAtMostTargetSlot(s(n)),
             Self::AttachedToTargetSlot(n) => Self::AttachedToTargetSlot(s(n)),
             Self::SharesCreatureTypeWithTargetSlot(n) => Self::SharesCreatureTypeWithTargetSlot(s(n)),
+            Self::SharesNoCreatureTypeWithTargetSlot(n) => Self::SharesNoCreatureTypeWithTargetSlot(s(n)),
             Self::SharesCardTypeWithTargetSlot(n) => Self::SharesCardTypeWithTargetSlot(s(n)),
             Self::SameGraveyardAsTargetSlot(n) => Self::SameGraveyardAsTargetSlot(s(n)),
             Self::InGraveyardOfTargetSlotController(n) => Self::InGraveyardOfTargetSlotController(s(n)),
             Self::ControlledByOpponentOfTargetSlot(n) => Self::ControlledByOpponentOfTargetSlot(s(n)),
             Self::DifferentControllerFromTargetSlot(n) => Self::DifferentControllerFromTargetSlot(s(n)),
-            Self::And(a, b) => Self::And(Box::new(a.shift_target_slots(by)), Box::new(b.shift_target_slots(by))),
-            Self::Or(a, b) => Self::Or(Box::new(a.shift_target_slots(by)), Box::new(b.shift_target_slots(by))),
-            Self::Not(a) => Self::Not(Box::new(a.shift_target_slots(by))),
+            Self::And(a, b) => Self::And(std::sync::Arc::new(a.shift_target_slots(by)), std::sync::Arc::new(b.shift_target_slots(by))),
+            Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.shift_target_slots(by)), std::sync::Arc::new(b.shift_target_slots(by))),
+            Self::Not(a) => Self::Not(std::sync::Arc::new(a.shift_target_slots(by))),
             other => other.clone(),
         }
     }
@@ -5691,12 +5975,12 @@ impl SelectionRequirement {
         match self {
             Self::ManaValueAtMostConverged => Self::ManaValueAtMost(n),
             Self::And(a, b) => {
-                Self::And(Box::new(a.resolve_converge(n)), Box::new(b.resolve_converge(n)))
+                Self::And(std::sync::Arc::new(a.resolve_converge(n)), std::sync::Arc::new(b.resolve_converge(n)))
             }
             Self::Or(a, b) => {
-                Self::Or(Box::new(a.resolve_converge(n)), Box::new(b.resolve_converge(n)))
+                Self::Or(std::sync::Arc::new(a.resolve_converge(n)), std::sync::Arc::new(b.resolve_converge(n)))
             }
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_converge(n))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_converge(n))),
             other => other.clone(),
         }
     }
@@ -5709,15 +5993,22 @@ impl SelectionRequirement {
         match self {
             Self::ManaValueEqualsSourceCounters(kind) => Self::ManaValueExactly(counts(*kind)),
             Self::ManaValueAtMostSourceCounters(kind) => Self::ManaValueAtMost(counts(*kind)),
+            // The live-read trio, for a walk that can't see the source.
+            Self::ManaValueEqualsCountersOnSource(kind) => Self::ManaValueExactly(counts(*kind)),
+            Self::ManaValueAtMostCountersOnSource(kind) => Self::ManaValueAtMost(counts(*kind)),
+            Self::ManaValueLessThanCountersOnSource(kind) => match counts(*kind) {
+                0 => Self::Not(std::sync::Arc::new(Self::Any)),
+                n => Self::ManaValueAtMost(n - 1),
+            },
             Self::And(a, b) => Self::And(
-                Box::new(a.resolve_source_counters(counts)),
-                Box::new(b.resolve_source_counters(counts)),
+                std::sync::Arc::new(a.resolve_source_counters(counts)),
+                std::sync::Arc::new(b.resolve_source_counters(counts)),
             ),
             Self::Or(a, b) => Self::Or(
-                Box::new(a.resolve_source_counters(counts)),
-                Box::new(b.resolve_source_counters(counts)),
+                std::sync::Arc::new(a.resolve_source_counters(counts)),
+                std::sync::Arc::new(b.resolve_source_counters(counts)),
             ),
-            Self::Not(inner) => Self::Not(Box::new(inner.resolve_source_counters(counts))),
+            Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_source_counters(counts))),
             other => other.clone(),
         }
     }
@@ -5931,18 +6222,17 @@ pub const KEYWORD_ACTIVATION_SLOT: usize = usize::MAX;
 /// `Default` (empty name, free cost, empty `Vec`s, `Effect::Noop`, `None`s, 0
 /// P/T and loyalty) lets a constructor write `..Default::default()` and set
 /// only `name`, `cost`, `card_types`, P/T and the relevant abilities.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(bound = "")]
 pub struct CardDefinition {
     #[serde(with = "crate::static_str_serde")]
     pub name: crate::static_str_serde::StaticStr,
-    /// CR 123.1 — set only on the clone a name sticker makes
-    /// (`CardInstance::put_name_sticker`): the name before any sticker went
-    /// on. Changes from stickers aren't copiable values, so a new object
-    /// built from this definition (a token or spell copy) and a permanent
-    /// becoming a copy of it read [`CardDefinition::copiable`] instead.
+    /// CR 123.1 — set only on the clone stickers make (`sticker::stickered`):
+    /// the definition they went on over, and how many there were. Changes from
+    /// stickers aren't copiable values, so a copy reads
+    /// [`CardDefinition::copiable`].
     #[serde(skip)]
-    pub unstickered_name: Option<crate::static_str_serde::StaticStr>,
+    pub unstickered: Option<(Arc<CardDefinition>, u8)>,
     pub cost: ManaCost,
     pub supertypes: Vec<Supertype>,
     pub card_types: Vec<CardType>,
@@ -6511,6 +6801,15 @@ pub struct CardDefinition {
     /// `ActivatedAbility::x_mana_color`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x_mana_color: Option<crate::mana::Color>,
+    /// … "and/or" a second colour (Soul Burn): X is paid as pips of either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_mana_also: Option<crate::mana::Color>,
+    /// "X is [this] as you cast this spell", and it is paid for (Spoils of War): the caster names no X.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_exact: Option<Value>,
+    /// CR 601.2g — "Spend only mana produced by [these] to cast this spell" (Imperiosaur).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_mana_from: Option<ManaFrom>,
     /// CR 702.95 — Soulbond bonus. When `Some`, this card carries the Soulbond
     /// keyword and, while paired (`CardInstance.soulbond_partner`), confers
     /// this bonus on BOTH itself and its partner. Defaults to `None`.
@@ -6742,7 +7041,7 @@ pub struct CardDefinition {
 /// always-on abilities (its first line); this struct holds the "To solve"
 /// condition and the "Solved —" abilities that switch on once the Case is
 /// solved.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct CaseData {
     /// "To solve —" condition, evaluated (source = the Case, controller = its
@@ -6753,23 +7052,21 @@ pub struct CaseData {
     pub solved_triggered: Vec<TriggeredAbility>,
     #[serde(default)]
     pub solved_activated: Vec<ActivatedAbility>,
-    // Skipped on the wire — a Case round-trips by name + `case_solved`, and the
-    // live definition is rebuilt from the catalog factory on load.
-    #[serde(skip)]
+    #[serde(default)]
     pub solved_static: Vec<StaticAbility>,
 }
 
 /// CR 709.5 — a Room's two door halves. The parent `CardDefinition` is the
 /// combined object (full name, Enchantment — Room); each door carries its
 /// own name, cost, and abilities, live only while that door is unlocked.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct RoomDoors {
     pub left: RoomDoor,
     pub right: RoomDoor,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct RoomDoor {
     /// Door name (e.g. "Ritual Chamber"). Owned: door names only feed
@@ -6778,17 +7075,14 @@ pub struct RoomDoor {
     pub cost: ManaCost,
     pub triggered_abilities: Vec<TriggeredAbility>,
     pub activated_abilities: Vec<ActivatedAbility>,
-    // Skipped on the wire — a Room instance round-trips by card name +
-    // `unlocked_doors`, and the live definition is rebuilt from the
-    // catalog factory on load.
-    #[serde(skip)]
+    #[serde(default)]
     pub static_abilities: Vec<StaticAbility>,
 }
 
 /// CR 709 — the split layout. The left half lives on the parent
 /// [`CardDefinition`]'s own `cost` / `card_types` / `effect`; this struct
 /// carries the right half plus the Fuse flag.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct SplitCard {
     pub right: SplitHalf,
@@ -6804,7 +7098,7 @@ pub struct SplitCard {
 /// One half of a split card (the left half's data lives directly on the
 /// parent [`CardDefinition`]). The half's name isn't stored — the combined
 /// card name on the parent definition is used for the log.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct SplitHalf {
     pub cost: ManaCost,
@@ -6823,7 +7117,7 @@ impl SplitHalf {
 /// CR 716 — the instant/sorcery "adventure" half of an Adventurer card. The
 /// creature half lives on the parent [`CardDefinition`]; this struct holds
 /// only what the adventure spell needs to be cast and resolved.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct Adventure {
     #[serde(with = "crate::static_str_serde")]
@@ -6844,7 +7138,7 @@ impl Adventure {
 /// A "[cost], Discard this card: [effect]" ability usable from the hand at
 /// instant speed (Magma Opus's {U/R}{U/R} Treasure mode). The effect resolves
 /// as a targetless activated ability with the card as its source.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct DiscardActivated {
     pub cost: ManaCost,
@@ -6856,7 +7150,7 @@ pub struct DiscardActivated {
 /// `gifted_effect` (which itself bestows the promised gift on the opponent
 /// before its other effects). `label` is the gift's printed name, for the
 /// client's "Gift a Food / a card / a tapped Fish" prompt.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct Gift {
     #[serde(with = "crate::static_str_serde")]
@@ -6868,7 +7162,7 @@ pub struct Gift {
 /// is the generic to pay (a [`Value`] so `waterbend {X}` reads the chosen X);
 /// `optional` marks "you may waterbend {N}" riders, where paying enables an
 /// "if its additional cost was paid" clause (`Predicate::SpellWasWaterbend`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(bound = "")]
 pub struct Waterbend {
     pub amount: Value,
@@ -6885,7 +7179,7 @@ impl Default for Waterbend {
 /// CR 702.160 — the Prototype alternative cast of a Brothers' War artifact
 /// creature. The printed (full) cost/color/size live on the parent
 /// [`CardDefinition`]; this holds the smaller, colored prototype face.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Prototype {
     pub cost: ManaCost,
     pub power: i32,
@@ -7295,6 +7589,11 @@ pub enum AdditionalCastCost {
     /// "Discard X cards", where X is the cast's chosen X (Conflagrate's
     /// flashback). Concretized to a `Discard` of that count at cast time.
     DiscardXFromCost,
+    /// "Remove X loyalty counters from among planeswalkers you control. … X
+    /// can't be 0" (Light Up the Night's flashback), X the cast's chosen X.
+    RemoveLoyaltyXFromCost,
+    /// The above with its X settled.
+    RemoveLoyalty { count: u32 },
     /// "As an additional cost to cast this spell, exile X [filter] cards from
     /// your graveyard" (Haunting Misery). Like `DiscardXFromCost`, X is the
     /// cast's declared `x_value` even though the mana cost has no `{X}` pip.
@@ -7305,6 +7604,9 @@ pub enum AdditionalCastCost {
     /// "Discard X cards at random", where X is the cast's chosen X
     /// (Devastating Dreams). Concretized to a `DiscardRandom` at cast time.
     DiscardXRandomFromCost,
+    /// "Discard your hand" (Kaervek's Spite), empty or not. Concretized to a
+    /// `Discard` of the rest of the hand at cast time.
+    DiscardHand,
     /// "As an additional cost to cast this spell, return N permanent(s) you
     /// control matching `filter` to their owner's hand." Devour in Flames
     /// ("return a land you control"). Auto-picker bounces the lowest-impact
@@ -7372,6 +7674,9 @@ pub enum AdditionalCastCost {
         #[serde(default)]
         pay_pips: Vec<crate::mana::Color>,
     },
+    /// "As an additional cost to cast this spell, tap any number of untapped
+    /// [filter] you control" (Burn at the Stake): the count is the cast's X.
+    TapAnyNumber { filter: SelectionRequirement },
     /// "As an additional cost to cast this spell, tap N untapped permanents you
     /// control matching `filter`." Guardian of the Great Door ("tap four
     /// untapped artifacts, creatures, and/or lands you control"). The cast is
@@ -7423,6 +7728,9 @@ pub enum AdditionalCastCost {
     /// caster controls no creature and reveals none. Auto-picks the highest
     /// power (battlefield first, then hand).
     ChooseOrRevealCreature,
+    /// "…, choose a creature you control or a warped creature card you own in
+    /// exile" (Close Encounter); its power becomes the spell's X as above.
+    ChooseCreatureOrWarped,
     /// "As an additional cost to cast this spell, you may behold a [filter]"
     /// whose power the spell then reads (CR 701.4a — Dragon's Fire). Taken
     /// only for a power of `at_least` or more (where it beats the default the
@@ -7834,7 +8142,7 @@ pub enum DynamicPt {
     PermanentsControlledMatching {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power is the fixed `base_p`; toughness = `base_t` + the number of
     /// permanents matching `filter` the controller controls. The `*`-toughness
@@ -7842,7 +8150,7 @@ pub enum DynamicPt {
     PermanentsControlledMatchingToughness {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// The `*`-power sibling: power = `base_p` + the number of permanents
     /// matching `filter` the controller controls; toughness is the fixed
@@ -7850,7 +8158,7 @@ pub enum DynamicPt {
     PermanentsControlledMatchingPower {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power is the fixed `base_p`; toughness = `base_t` + the number of
     /// permanents matching `filter` on the battlefield, under **any** control
@@ -7859,7 +8167,7 @@ pub enum DynamicPt {
     PermanentsOnBattlefieldMatchingToughness {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power = `base_p` + the number of permanents matching `filter` on the
     /// battlefield under **any** control; toughness is the fixed `base_t`
@@ -7868,7 +8176,7 @@ pub enum DynamicPt {
     PermanentsOnBattlefieldMatching {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// `*/*` = the lands of `land_type` on the battlefield, by computed type
     /// (Swampbenders' Swamps, its own "lands you control are Swamps" counted).
@@ -7878,7 +8186,7 @@ pub enum DynamicPt {
     BasePlusOpponentsMatching {
         base_p: i32,
         base_t: i32,
-        filter: Box<SelectionRequirement>,
+        filter: std::sync::Arc<SelectionRequirement>,
     },
     /// Power = toughness = the controller's life total (Serra Avatar).
     ControllerLife,
@@ -7954,6 +8262,9 @@ pub enum DynamicPt {
     /// Power = the number of creatures the controller controls (including
     /// itself), with a fixed printed toughness. Snow Villiers (`*/3`).
     CreaturesYouControl { base_t: i32 },
+    /// Power: permanents you control and cards in your graveyard with a sticker
+    /// of one of these kinds (Roxi, Publicist to the Stars).
+    Stickered { kinds: crate::sticker::StickerKinds, base_t: i32 },
     /// Power = toughness = `base` + the number of *other* creatures the
     /// controller controls that have flying. Skycat Sovereign (base 1/1).
     /// Reads printed flying (granted flying isn't counted).
@@ -8169,6 +8480,8 @@ pub enum DynamicPt {
     /// Power = toughness = the total power of the cards exiled with this
     /// permanent (Wretched Bonemass — "the exiled cards used to craft it").
     ExiledWithSourceTotalPower,
+    /// Its power-only sibling with a printed toughness (Mastercraft Raptor's */4).
+    ExiledWithSourceTotalPowerFixedToughness { base_t: i32 },
     /// Power = toughness = the mana value of the card exiled with this
     /// permanent; 0 with none (Living Lore).
     ExiledWithSourceManaValue,
@@ -8181,14 +8494,26 @@ pub enum DynamicPt {
     GreatestNoncreatureManaValueYoursAndGraveyard { toughness: i32 },
 }
 
+/// The sources whose mana alone may pay a cost (`only_mana_from`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ManaFrom {
+    BasicLands,
+    /// Any land (Word of Command's victim).
+    Lands,
+    Treasures,
+}
+
 fn one_i32() -> i32 { 1 }
 
 /// An alternative (pitch) cost. Replaces the normal mana cost when the
 /// player chooses to cast via this path. Models pitch (Force of Will,
 /// Force of Negation) and evoke (Solitude) — the latter additionally
 /// sacrifices the resulting permanent on ETB via `evoke_sacrifice`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct AlternativeCost {
+    /// CR 601.2g — "Spend only mana produced by Treasures to cast it this way" (Security Rhox).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_mana_from: Option<ManaFrom>,
     /// Mana paid for the alternative cast (often empty / `{0}` for pitch
     /// spells, but non-empty for evoke or kicker-style alternatives).
     /// The alternative cost is only for a cast **from the graveyard** ("you
@@ -8253,6 +8578,14 @@ pub struct AlternativeCost {
     /// (Soaring Stoneglider).
     #[serde(default)]
     pub exile_from_graveyard_count: u32,
+    /// What those cards must be — "exile a creature card from your graveyard"
+    /// (Stalwart Valkyrie); `None` takes any.
+    #[serde(default)]
+    pub exile_from_graveyard_filter: Option<SelectionRequirement>,
+    /// "…exile the **top** N [filter] cards of your graveyard" (Spinning
+    /// Darkness): the most recent matches, not the player's pick.
+    #[serde(default)]
+    pub exile_from_graveyard_top: bool,
     /// Optional additional cost: return N matching permanents the caster
     /// controls to their owner's hand (Gush, Daze). The auto-picker returns the
     /// lowest-impact ones (untapped basics first); rejected with
@@ -8336,6 +8669,10 @@ pub struct AlternativeCost {
     /// lowest life total.
     #[serde(default)]
     pub opponent_gains_life: u32,
+    /// "…you may have each other player gain N life" (Reverent Silence,
+    /// Skyshroud Cutter): paid to every other player still in the game.
+    #[serde(default)]
+    pub each_other_player_gains_life: u32,
     /// Optional additional cost: discard N cards matching each filter ("you
     /// may discard a Plains card rather than pay this spell's mana cost" —
     /// Abolish; Foil's "an Island card and another card" is two entries).
@@ -8428,17 +8765,9 @@ impl CardDefinition {
     }
 
     /// CR 123.1 / 707.2 — this definition's copiable values: itself, or, on a
-    /// name-stickered definition, the same card with its unstickered name.
+    /// stickered definition, the one under the stickers.
     pub fn copiable(self: &Arc<Self>) -> Arc<Self> {
-        match self.unstickered_name {
-            None => Arc::clone(self),
-            Some(name) => {
-                let mut def = (**self).clone();
-                def.name = name;
-                def.unstickered_name = None;
-                Arc::new(def)
-            }
-        }
+        Arc::clone(self.unstickered.as_ref().map_or(self, |(d, _)| d))
     }
 
     /// `Arc::new(self.clone())` in its own frame: a `CardDefinition` is
@@ -8654,7 +8983,9 @@ impl CardDefinition {
                 | StaticEffect::LegendRuleDoesntApplyToYourPermanents
                 | StaticEffect::LegendRuleDoesntApplyToYourMatching(_) => m |= b::LEGEND_RULE_OFF,
                 StaticEffect::LethalDamageByPower { .. } => m |= b::LETHAL_BY_POWER,
-                StaticEffect::GrantStaticAbility { .. } => {
+                StaticEffect::GrantStaticAbility { .. }
+                | StaticEffect::ControlEnchanted
+                | StaticEffect::GraveyardCardsLoseAbilities => {
                     STATIC_GRANT_SEEN.store(true, std::sync::atomic::Ordering::Relaxed)
                 }
                 _ => {}
@@ -9089,6 +9420,7 @@ impl CardDefinition {
                     // "Whenever a player casts a spell of the chosen color,
                     // that player loses 1 life" (Curse of Wizardry) — the
                     // caster pays, so name the opponents' colour.
+                    || (dbg.contains("DiscardChosen") && dbg.contains("HasChosenColorOfSource"))
                     || (dbg.contains("CastSpellSharesChosenColorOfSource")
                         && dbg.contains("LoseLife { who: Player(Triggerer)"))
                 {
@@ -9114,7 +9446,12 @@ impl CardDefinition {
         let artifact = self.is_artifact();
         let kindred = self.card_types.contains(&CardType::Kindred);
         crate::mana::SpellKind {
+            card: None,
+            flashback: self.keywords.iter().any(|k| matches!(k, Keyword::Flashback(_) | Keyword::FlashbackTap { .. }))
+                || !self.flashback_additional_cost.is_empty(),
+            disturb: false,
             not_owned: false,
+            cumulative_upkeep: false,
             not_a_cast_or_activation: false,
             freerunning: self.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
             wants_converge: self.wants_converge(),
@@ -9195,6 +9532,7 @@ impl CardDefinition {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::HasActivatedAbilitiesOfOpponentCreatures
+                        | crate::effect::StaticEffect::HasActivatedAbilitiesOfChosenPermanent
                         | crate::effect::StaticEffect::HasActivatedAbilitiesOfBattlefieldLands
                         | crate::effect::StaticEffect::HasNonmanaActivatedAbilitiesOfOpponentLands
                 )
@@ -9361,7 +9699,8 @@ impl CardDefinition {
     /// CR 702.33 — any kicker: a mana kicker, a "kicker and/or" pair, or a
     /// non-mana kicker cost.
     pub fn has_kicker_ability(&self) -> bool {
-        self.has_kicker().is_some() || !self.kicker_options.is_empty() || self.kicker_action_cost.is_some()
+        !self.keywords.has_kw(&Keyword::PaidNotKicked)
+            && (self.has_kicker().is_some() || !self.kicker_options.is_empty() || self.kicker_action_cost.is_some())
     }
 
     pub fn has_cycling_ability(&self) -> bool {
@@ -9656,6 +9995,16 @@ pub fn facedown_cyberman_definition() -> CardDefinition {
     }
 }
 
+/// Tezzeret, Cruel Machinist's −7: "They're 5/5 artifact creatures."
+pub fn facedown_construct_definition() -> CardDefinition {
+    CardDefinition {
+        card_types: vec![CardType::Artifact, CardType::Creature],
+        power: 5,
+        toughness: 5,
+        ..facedown_creature_definition()
+    }
+}
+
 /// Magar of the Magic Strings' face-down body: a nameless colorless 3/3. Its
 /// combat-damage ability is baked on by `Effect::PutFaceDownAsNotedSpell`.
 pub fn facedown_noted_spell_definition() -> CardDefinition {
@@ -9757,6 +10106,7 @@ macro_rules! eot_wear_off_hot {
         $m!(scalar loyalty_twice_this_turn, false);
         $m!(scalar dealt_deathtouch_damage, false);
         $m!(scalar dealt_damage_this_turn, false);
+        $m!(scalar dealt_noncombat_damage_this_turn, false);
         $m!(scalar damage_dealt_to_this_turn, 0);
         $m!(scalar excess_damage_this_turn, 0);
         $m!(empty damaged_by_this_turn);
@@ -9788,6 +10138,8 @@ macro_rules! eot_wear_off_cold {
         $m!(scalar granted_jumpstart_eot, false);
         $m!(none granted_alt_cast_cost_eot);
         $m!(none granted_cast_surcharge_eot);
+        $m!(empty regeneration_draws);
+        $m!(empty tapped_to_pay_this_turn);
         $m!(empty saddled_by);
         $m!(empty crewed_by);
     };
@@ -9820,6 +10172,7 @@ macro_rules! cast_history {
         $m!(scalar cast_from_exile, false);
         $m!(scalar cast_from_library, false);
         $m!(scalar cast_from_graveyard, false);
+        $m!(scalar cast_from_command, false);
         $m!(scalar cast_from_suspend, false);
         $m!(scalar cast_from_escape, false);
         $m!(scalar cast_via_flashback, false);
@@ -9832,6 +10185,7 @@ macro_rules! cast_history {
         $m!(scalar cast_marked_mana, 0);
         $m!(scalar cast_artifact_mana, 0);
         $m!(scalar cast_desert_mana, 0);
+        $m!(scalar cast_cave_mana, 0);
         $m!(scalar cast_snow_mana, 0);
         $m!(scalar cast_snow_colors, 0);
         $m!(scalar cast_creature_mana, 0);
@@ -10027,6 +10381,12 @@ pub struct CardCold {
     /// creature that saddled it this turn" (Fortune, Loyal Steed). Cleared with
     /// `saddled`.
     pub saddled_by: Vec<CardId>,
+    /// Seats that may draw as a shield of `Effect::RegenerateThenMayDraw` is used, one per
+    /// shield; gone with the shields.
+    pub regeneration_draws: Vec<u8>,
+    /// Permanents tapped this turn to pay for abilities of this one that say so
+    /// (`ActivatedAbility::remembers_tapped`, Vodalian War Machine).
+    pub tapped_to_pay_this_turn: Vec<CardId>,
     /// CR 702.9 — the creatures that have crewed this Vehicle this turn. Read by
     /// `Value::SourceCrewerCount` for "for each creature that crewed it this
     /// turn" (Luxurious Locomotive). Cleared at end of turn / on leaving play.
@@ -10128,31 +10488,33 @@ pub struct CardCold {
     /// battlefield the engine returns this card to `ExileLink::return_to`.
     /// `None` for ordinary (permanent) exile.
     pub exiled_by: Option<ExileLink>,
-    /// CR 123.6 — the name stickers on this object, `(sticker, position)` in
-    /// timestamp order (the position is the word count the sticker follows,
-    /// CR 123.6b/c). Empty for every object that never met a sticker card.
-    /// Written only by [`CardInstance::put_name_sticker`] /
-    /// [`CardInstance::strip_name_stickers`], both guarded.
-    pub name_stickers: Vec<(crate::sticker::NameStickerId, u8)>,
-    /// The definition the name stickers are applied over — restored when the
-    /// stickers come off (CR 123.5, a move to a hidden zone). `Some` exactly
-    /// while `name_stickers` is non-empty. In-memory only: the wire stores
-    /// its name plus `name_stickers` and re-applies them on load.
-    pub name_sticker_base: Option<Arc<CardDefinition>>,
+    /// CR 123 — the stickers on this object, `(sticker, position)` in timestamp
+    /// order (a name sticker's word follows `position` words, CR 123.6b/c; 0 on
+    /// the other kinds). Written by [`CardInstance::put_sticker`] /
+    /// [`CardInstance::strip_stickers`], both guarded.
+    pub stickers: Vec<(crate::sticker::StickerId, u8)>,
+    /// Ability stickers on something else whose abilities this permanent has
+    /// (Pin Collection, Clandestine Chameleon); `game/stickers.rs` keeps it.
+    pub borrowed_stickers: Vec<crate::sticker::StickerId>,
     /// CR 400.7 — this permanent's definition before a `Duration::Permanent`
     /// keyword / trigger grant was baked into it ([`CardInstance::bake_grant`]);
     /// restored as it leaves the battlefield so the grant ends with the
-    /// object. Any wholesale definition swap drops it. In-memory only.
+    /// object. Any wholesale definition swap drops it.
     pub pre_grant_definition: Option<Arc<CardDefinition>>,
+    /// Its abilities are off while it lies in a graveyard (Yixlid Jailer), the
+    /// whole of it kept in `pre_grant_definition` ([`CardInstance::mute`]).
+    pub muted: bool,
     /// The Rod of Absorption / River Song's Diary on the battlefield as this
     /// instant or sorcery was cast: it is exiled with that permanent as it
     /// resolves (`game/absorb.rs`).
     pub absorbed_by: Option<CardId>,
     /// CR 702.82 — the creatures this permanent devoured as it entered, as
     /// they last existed (Voracious Dragon's "twice the number of Goblins it
-    /// devoured"). Cleared as it leaves the battlefield. In-memory only.
+    /// devoured"). Cleared as it leaves the battlefield.
     pub devoured: Vec<CardInstance>,
 }
+
+impl crate::cow::CowRelease for CardCold {}
 
 /// `slice.has_kw(&Keyword::X)` without the out-of-line `Keyword::eq` call.
 /// `Keyword`'s derived `PartialEq` is a real call, not inlined at `-C lto=off`.
@@ -11010,7 +11372,7 @@ pub struct CardData {
     /// Sources that have dealt damage to this creature this turn ("When a
     /// creature dealt damage by this creature this turn dies", Bushi
     /// Tenderfoot), read off the LKI snapshot at death-trigger time. Reset at
-    /// cleanup; in-memory only.
+    /// cleanup.
     ///
     /// Inline (the same 24 bytes as the `Vec` it was), because the first push
     /// onto an empty list was the combat damage step's allocator growth (PERF
@@ -11032,7 +11394,7 @@ pub struct CardData {
     pub damaged_permanents_this_game: crate::oftenempty::OftenEmpty<CardId>,
     /// Damage dealt to this permanent this turn, tallied per damaging
     /// source's *name* (Blazing Effigy's "other sources named Blazing
-    /// Effigy"). Reset at cleanup; in-memory only.
+    /// Effigy"). Reset at cleanup.
     pub damage_by_source_name_this_turn: crate::oftenempty::OftenEmpty<(&'static str, u32)>,
     /// The rarely-written tail — see [`CardCold`].
     pub cold: crate::cow::CowBox<CardCold>,
@@ -11191,15 +11553,15 @@ pub struct CardData {
     /// (rebound does **not** chain).
     pub cast_from_hand: bool,
     /// CR 608.2b — bit `i` set when this spell's target slot `i` was a
-    /// battlefield permanent at cast time (slots past 7 unchecked), so
+    /// battlefield permanent at cast time (slots past 31 unchecked), so
     /// resolution can tell "left the battlefield" from a graveyard-card slot.
-    pub cast_bf_slots: u8,
+    pub cast_bf_slots: u32,
     /// True if this permanent's current battlefield entry was caused by
     /// resolving the spell you cast (not a token, reanimation, or blink).
     /// Set when a permanent spell resolves; cleared at the CR 400.7 new-object
     /// reset on any other entry. Read by `Predicate::EnteredByCast` for
     /// "whenever a creature you control enters, if you cast it, …" (The Sibsig
-    /// Ceremony). Not serialized — a fresh object reconstructs it as `false`.
+    /// Ceremony).
     pub entered_by_cast: bool,
     /// True if this card was cast from a graveyard via its Flashback
     /// cost. On resolution the resolver routes the card to exile instead
@@ -11209,64 +11571,66 @@ pub struct CardData {
     pub cast_via_flashback: bool,
     /// Feather, the Redeemed — when set on a stacked instant/sorcery, the
     /// resolver exiles it instead of routing to the graveyard, then schedules
-    /// its return to the caster's hand at the next end step. Not serialized;
-    /// cleared off the stack.
+    /// its return to the caster's hand at the next end step.
+    /// Cleared off the stack.
     pub feather_exile_return: bool,
     /// Lilah, Undefeated Slickshot — when set on a stacked instant/sorcery, the
     /// resolver exiles it plotted (CR 702.170) instead of routing it to the
-    /// graveyard. Not serialized; cleared off the stack.
+    /// graveyard. Cleared off the stack.
     pub plot_on_resolve: bool,
     /// Goliath Daydreamer — when set on a stacked spell, the resolver exiles
     /// it with one counter of this kind instead of routing it to the
-    /// graveyard. Not serialized; consumed as the spell resolves.
+    /// graveyard. Consumed as the spell resolves.
     pub exile_on_resolve_counter: Option<CounterType>,
     /// Gandalf of the Secret Fire — when non-zero on a stacked spell, the
     /// resolver exiles it with this many time counters and suspend
-    /// (CR 702.62a). Not serialized; consumed as the spell resolves.
+    /// (CR 702.62a). Consumed as the spell resolves.
     pub suspend_on_resolve: u8,
     /// Quintorius, Loremaster — "if that spell would be put into a graveyard,
     /// put it on the bottom of its owner's library instead": set by a cast
     /// through a `MayPlayPermission::bottom_after` grant, read wherever the
-    /// spell leaves the stack for a graveyard. Not serialized.
+    /// spell leaves the stack for a graveyard.
     pub bottom_on_leave_stack: bool,
     /// Forger's Foundry — the permanent whose rider mana funded this stacked
     /// instant/sorcery; as it resolves it is exiled "with" that permanent
-    /// instead of going to the graveyard. Not serialized; taken on resolution.
+    /// instead of going to the graveyard. Taken on resolution.
     pub exile_with_on_resolve: Option<CardId>,
     /// Mana from a Treasure was spent to cast this spell (the pool's
     /// Treasure provenance fell during its payment). Read by
-    /// `Predicate::CastWithTreasureMana`. Not serialized.
+    /// `Predicate::CastWithTreasureMana`.
     pub cast_with_treasure_mana: bool,
     /// How much Treasure mana was spent to cast this spell, capped at 255.
     /// Read by `StaticEffect::OtherCreaturesEnterWithCountersPerTreasureMana`
-    /// (Kalain, Reclusive Painter). Not serialized.
+    /// (Kalain, Reclusive Painter).
     pub cast_treasure_mana: u8,
     /// Bit `i` set: `SpendRestriction::MarksCast(i)` mana funded this spell.
-    /// Read by `Predicate::CastWithMarkedMana`. Not serialized.
+    /// Read by `Predicate::CastWithMarkedMana`.
     pub cast_marked_mana: u8,
     /// Mana from artifact sources spent to cast this spell, capped at 255.
-    /// Read by `Value::ArtifactManaSpentToCastSource` (Coin of Mastery). Not
-    /// serialized.
+    /// Read by `Value::ArtifactManaSpentToCastSource` (Coin of
+    /// Mastery).
     pub cast_artifact_mana: u8,
     /// Mana from Deserts spent to cast this spell, capped at 255. Read by
-    /// `Value::DesertManaSpentToCastSource` (Cataclysmic Prospecting). Not
-    /// serialized.
+    /// `Value::DesertManaSpentToCastSource` (Cataclysmic
+    /// Prospecting).
     pub cast_desert_mana: u8,
+    /// Its twin for Caves (Bat Colony).
+    pub cast_cave_mana: u8,
     /// Mana from snow sources spent to cast this spell, capped at 255. Read
-    /// by `Value::SnowManaSpentToCastSource` (Blessing of Frost). Not
-    /// serialized.
+    /// by `Value::SnowManaSpentToCastSource` (Blessing of
+    /// Frost).
     pub cast_snow_mana: u8,
     /// The colours of that snow mana, a WUBRG bitmask (bit `i` for
     /// `Color::ALL[i]`). Read by `Predicate::SnowOfItsColorSpentToCast`
-    /// (Boreal Outrider). Not serialized.
+    /// (Boreal Outrider).
     pub cast_snow_colors: u8,
     /// Mana from creatures spent to cast this spell, capped at 255. Read by
-    /// `Value::CreatureManaSpentToCastTriggerSource` (Inga and Esika). Not
-    /// serialized.
+    /// `Value::CreatureManaSpentToCastTriggerSource` (Inga and
+    /// Esika).
     pub cast_creature_mana: u8,
     /// The source whose `PutFromHandOntoBattlefield` put this permanent onto
     /// the battlefield; cleared as it leaves (CR 400.7). Read by
-    /// `SelectionRequirement::PutOntoBattlefieldBySource`. Not serialized.
+    /// `SelectionRequirement::PutOntoBattlefieldBySource`.
     pub put_onto_battlefield_by: Option<CardId>,
     /// CR 702.187 — true if this card was cast from a graveyard for its Mayhem
     /// cost. Read by `Predicate::SpellWasMayhem` so "if this spell's mayhem cost
@@ -11301,6 +11665,9 @@ pub struct CardData {
     /// Kept on the permanent it becomes, like `cast_from_hand`. River
     /// Kelpie's "whenever a player casts a spell from a graveyard".
     pub cast_from_graveyard: bool,
+    /// CR 903.8 — cast from the command zone on its current trip through the
+    /// stack; kept on the permanent, like `cast_from_hand`.
+    pub cast_from_command: bool,
     /// One-shot permission to cast this MDFC's back face from the graveyard:
     /// set by `Effect::GrantCastBackFromGraveyard` while the card is there,
     /// cleared by `cast_spell_back_face` when it hops the card to hand to cast
@@ -11318,6 +11685,8 @@ pub struct CardData {
     /// `StaticEffect::LandsYouControlAreChosenType` to add that type to the
     /// controller's lands. `None` until the ETB choice resolves.
     pub chosen_land_type: Option<LandType>,
+    /// The second type of a pair chosen as this entered (Illusionary Terrain).
+    pub second_land_type: Option<LandType>,
     /// A number chosen as this permanent entered (Sanctum Prelate — "choose a
     /// number"). Read by `noncreature_spell_cast_locked` for the chosen-MV lock.
     pub chosen_number: Option<u32>,
@@ -11359,8 +11728,8 @@ pub struct CardData {
     pub chosen_permanent: Option<CardId>,
     /// The first permanent tapped to pay this spell's `TapPermanents`
     /// additional cost (CR 601.2h), stamped by the cast path. Read by
-    /// `Selector::CostTappedPermanentOfSource` (Swallow Whole). Not
-    /// serialized.
+    /// `Selector::CostTappedPermanentOfSource` (Swallow
+    /// Whole).
     pub cost_tapped: Option<CardId>,
     /// A player chosen and remembered by this permanent
     /// (`Effect::RememberPlayerOnSource`). `PlayerRef::ChosenPlayerOfSource`
@@ -11377,46 +11746,48 @@ pub struct CardData {
     /// CR 120.x — true if this permanent has been dealt damage this turn
     /// (any source, combat or not, including wither/-1/-1 damage). Reset at
     /// cleanup. Powers "target creature that was dealt damage this turn"
-    /// (Initiate of Blood // Goka). In-memory only.
+    /// (Initiate of Blood // Goka).
     pub dealt_damage_this_turn: bool,
+    /// Its noncombat half (Grisly Sigil).
+    pub dealt_noncombat_damage_this_turn: bool,
     /// This permanent has dealt damage since it entered (Ratonhnhaké꞉ton's
     /// "hasn't dealt damage yet"). Written only for a card that asks
-    /// (`CardDefinition::stamps_own_damage`). In-memory only.
+    /// (`CardDefinition::stamps_own_damage`).
     pub has_dealt_damage: bool,
     /// CR 120.x — total damage dealt to this permanent this turn (any source,
     /// combat or not). Unlike `damage`, this survives regeneration and damage
     /// wipes, so "if 4 or more damage was dealt to it this turn" (Rushing-Tide
-    /// Zubera) reads correctly. Reset at cleanup. In-memory only.
+    /// Zubera) reads correctly. Reset at cleanup.
     pub damage_dealt_to_this_turn: u32,
     /// CR 120.10 — excess damage dealt to this creature this turn: what each
     /// damage event dealt beyond lethal (Overclocked Electromancer). Reset at
-    /// cleanup; in-memory only.
+    /// cleanup.
     pub excess_damage_this_turn: u32,
     /// Controller of the source that most recently dealt *combat* damage to
     /// this creature. Stamped at the combat-damage chokepoint so a
     /// "whenever this is dealt combat damage" trigger can name the attacking
     /// player (`PlayerRef::CombatDamagerController` — Souls of the Faultless)
-    /// after `block_map` has already been torn down. Transient; in-memory only.
+    /// after `block_map` has already been torn down. Transient.
     pub combat_damager_controller: Option<usize>,
     /// CR 701.15 — Regeneration shields. Each is a one-shot replacement:
     /// "the next time this permanent would be destroyed this turn, instead
     /// remove a regeneration shield, tap it, remove it from combat, and
     /// heal all marked damage." Transient (cleared every cleanup, like
-    /// `granted_keywords_eot`), so it's intentionally **not** serialized —
-    /// a mid-turn snapshot reload defaults shields back to 0.
+    /// `granted_keywords_eot`), and like it on the wire: a reloaded turn
+    /// keeps its shields.
     pub regeneration_shields: u32,
     /// CR 701.19 — "it can't be regenerated this turn": shields already on
     /// the permanent stop applying and new ones do nothing. Transient, cleared
-    /// at cleanup like `regeneration_shields`, so it isn't serialized.
+    /// at cleanup like `regeneration_shields`.
     pub cant_regenerate_this_turn: bool,
     /// "You gain control of that creature if it regenerates this way" (Debt of
     /// Loyalty) — the seat a consumed regeneration shield hands control to.
-    /// Transient alongside `regeneration_shields`, so it isn't serialized.
+    /// Transient alongside `regeneration_shields`.
     pub regeneration_control_grant: Option<usize>,
     /// CR 702.83 — Exert. When this creature attacks and is exerted, it
     /// won't untap during its controller's next untap step. Set at attack
-    /// time; consumed (and the untap skipped) by `do_untap`. Transient —
-    /// not serialized (defaults to false on snapshot reload).
+    /// time; consumed (and the untap skipped) by `do_untap`.
+    /// On the wire with the rest (`card_rest.rs`).
     pub skip_next_untap: bool,
     /// Entrancing Lyre — this permanent doesn't untap during its controller's
     /// untap step for as long as the linked source permanent stays tapped (and
@@ -11437,11 +11808,11 @@ pub struct CardData {
     pub attack_ban: AttackBan,
     /// Damage marked on this permanent this turn, tallied per damaging source
     /// *instance* — "unless lethal damage dealt by a single source is marked
-    /// on it" (Ogre Enforcer). Reset at cleanup; in-memory only.
+    /// on it" (Ogre Enforcer). Reset at cleanup.
     pub damage_by_source_this_turn: crate::copyvec::CopyVec<[(CardId, u32); 2]>,
     /// CR 702.39 — Provoke: the attacker this creature must block this
     /// combat if able. Set when an attacker provokes it (untap + force
-    /// block); cleared at end of combat. Transient — not serialized.
+    /// block); cleared at end of combat. Transient.
     pub must_block: Option<CardId>,
     /// The permanent whose ability created this token — "tokens created with
     /// this enchantment" (Saproling Burst). `None` for cards and for tokens
@@ -11621,12 +11992,100 @@ impl CardData {
     /// clearing the memo. See [`Definition`].
     #[inline]
     pub fn set_definition(&mut self, def: Arc<CardDefinition>) {
+        // CR 123.5 / 123.6c — whatever it becomes, its stickers go on over it.
+        let def = if def.unstickered.is_some() || self.has_stickers() { self.restickered(def) } else { def };
+        self.swap_definition(def);
+    }
+
+    fn swap_definition(&mut self, def: Arc<CardDefinition>) {
         self.definition.memo.clear();
         bump_definition_epoch();
         self.definition.def = def;
         if self.pre_grant_definition.is_some() {
             self.pre_grant_definition = None;
         }
+    }
+
+    /// Whether any sticker shapes this object: its own, or one it borrows.
+    #[inline]
+    pub fn has_stickers(&self) -> bool {
+        self.cold_any(|k| !k.stickers.is_empty() || !k.borrowed_stickers.is_empty())
+    }
+
+    /// CR 123.4 — it has a sticker of one of `kinds` on it.
+    pub fn has_sticker_of(&self, kinds: crate::sticker::StickerKinds) -> bool {
+        self.cold_any(|k| k.stickers.iter().any(|(id, _)| kinds.meets(crate::sticker::sticker_kind(*id))))
+    }
+
+    #[inline(never)]
+    fn restickered(&self, def: Arc<CardDefinition>) -> Arc<CardDefinition> {
+        let printed = (self.stickers.len() + self.borrowed_stickers.len()) as u8;
+        // The current definition with something else written into it (an Aura
+        // subtype) has its stickers on already; a stashed face may lack some.
+        if printed > 0 && def.unstickered.as_ref().is_some_and(|(_, n)| *n == printed) {
+            return def;
+        }
+        let base = def.copiable();
+        if printed == 0 {
+            return base;
+        }
+        crate::sticker::stickered(base, &self.stickers, &self.borrowed_stickers)
+    }
+
+    /// CR 123.3 — put `sticker` on this object; a name sticker goes after `pos`
+    /// words of its name (CR 123.6b). What else was written into the
+    /// definition stays.
+    pub fn put_sticker(&mut self, sticker: crate::sticker::StickerId, pos: u8) {
+        self.stickers.push((sticker, pos));
+        self.print_stickers(&[sticker]);
+    }
+
+    /// Have the abilities of `stickers`, ability stickers on something else,
+    /// in place of those borrowed before.
+    pub fn borrow_stickers(&mut self, stickers: Vec<crate::sticker::StickerId>) {
+        let before = std::mem::take(&mut self.borrowed_stickers);
+        if let Some(more) = stickers.strip_prefix(&before[..]) {
+            let more = more.to_vec();
+            self.borrowed_stickers = stickers;
+            self.print_stickers(&more);
+            return;
+        }
+        // An ability can't be taken back out of a definition: start over.
+        let base = self.copiable_definition();
+        self.borrowed_stickers = stickers;
+        self.set_definition(base);
+    }
+
+    /// Write `new`, the last of the stickers on this object, into its
+    /// definition and into the one kept under a baked grant.
+    fn print_stickers(&mut self, new: &[crate::sticker::StickerId]) {
+        use crate::sticker::{StickerKinds, print_sticker, sticker_kind, stickered_name};
+        let printed = (self.stickers.len() + self.borrowed_stickers.len()) as u8;
+        let names: Vec<_> =
+            self.stickers.iter().copied().filter(|(id, _)| sticker_kind(*id) == StickerKinds::NAME).collect();
+        let base = self.copiable_definition();
+        let write = |def: &CardDefinition| {
+            let mut def = def.clone();
+            if new.iter().any(|id| sticker_kind(*id) == StickerKinds::NAME) {
+                def.name = crate::static_str_serde::intern(stickered_name(base.name, &names));
+            }
+            new.iter().for_each(|id| print_sticker(&mut def, *id));
+            def.unstickered = Some((Arc::clone(&base), printed));
+            Arc::new(def)
+        };
+        let under = self.pre_grant_definition.as_ref().map(|d| write(d));
+        let def = write(&self.definition);
+        self.swap_definition(def);
+        if under.is_some() {
+            self.pre_grant_definition = under;
+        }
+    }
+
+    /// This object's copiable values — its definition without its stickers,
+    /// and without what [`Self::bake_grant`] wrote into it: a granted ability
+    /// is an effect, not a copiable value (CR 707.2).
+    pub fn copiable_definition(&self) -> Arc<CardDefinition> {
+        self.pre_grant_definition.as_ref().unwrap_or(&self.definition.arc()).copiable()
     }
 
     /// [`Self::definition_make_mut`] for a grant that lasts as long as this
@@ -11639,9 +12098,45 @@ impl CardData {
         self.definition_make_mut()
     }
 
+    /// CR 613.1f — a card in a graveyard loses its abilities: what it can do
+    /// from there, and what it would do on its way out of it. The spell a
+    /// nonpermanent card makes (`effect`) stays: it is not one it has here.
+    pub fn mute(&mut self) {
+        if self.cold_any(|k| k.muted) {
+            return;
+        }
+        self.muted = true;
+        let def = self.bake_grant();
+        def.keywords = Default::default();
+        def.static_abilities.clear();
+        def.triggered_abilities.clear();
+        def.activated_abilities.clear();
+        def.dynamic_pt = None;
+        def.counts_as_named_in_graveyard = None;
+        def.mutate_from_graveyard = false;
+        if def.alternative_cost.as_ref().is_some_and(|a| a.from_graveyard || a.also_from_graveyard) {
+            def.alternative_cost = None;
+        }
+        if let Some(split) = def.split.as_mut().filter(|s| s.aftermath) {
+            split.aftermath = false;
+        }
+    }
+
+    /// Every way out of a graveyard gives a [`Self::mute`]d card itself back.
+    #[inline]
+    pub fn unmute(&mut self) {
+        if self.cold_any(|k| k.muted) {
+            self.muted = false;
+            self.revert_baked_grants();
+        }
+    }
+
     /// CR 400.7 — the object that left the battlefield is gone, and with it
     /// every grant [`Self::bake_grant`] wrote into its definition.
     pub fn revert_baked_grants(&mut self) {
+        if self.cold_any(|k| !k.borrowed_stickers.is_empty()) {
+            self.borrow_stickers(Vec::new());
+        }
         if self.pre_grant_definition.is_none() {
             return;
         }
@@ -12008,6 +12503,9 @@ pub struct CardInstance {
     pub hand_evidence: u8,
 }
 
+// PERF `(-377)`: a zone's `Arc<Vec<_>>` box is recycled across unshares.
+crate::cow_pool!(CardInstance, 32);
+
 // The knowledge bytes ride the handle's padding: a card handle stays three
 // words (zones are vectors of handles, cloned on every probe). In a 32-bit
 // browser the words are smaller.
@@ -12255,7 +12753,7 @@ impl CardInstance {
         // CR 123.1 — a new object has no stickers: one built from a stickered
         // definition (a token copy of a stickered permanent) gets its
         // copiable values.
-        let definition = if definition.unstickered_name.is_some() {
+        let definition = if definition.unstickered.is_some() {
             definition.copiable()
         } else {
             definition
@@ -12337,6 +12835,7 @@ impl CardInstance {
             cast_marked_mana: 0,
             cast_artifact_mana: 0,
             cast_desert_mana: 0,
+            cast_cave_mana: 0,
             cast_snow_mana: 0,
             cast_snow_colors: 0,
             cast_creature_mana: 0,
@@ -12348,9 +12847,11 @@ impl CardInstance {
             cast_from_exile: false,
             cast_from_library: false,
             cast_from_graveyard: false,
+            cast_from_command: false,
             may_cast_back_from_graveyard: false,
             chosen_creature_type: None,
             chosen_land_type: None,
+            second_land_type: None,
             chosen_number: None,
             chosen_mode: None,
             chosen_card_type: None,
@@ -12366,6 +12867,7 @@ impl CardInstance {
             remembered_amount: None,
             dealt_deathtouch_damage: false,
             dealt_damage_this_turn: false,
+            dealt_noncombat_damage_this_turn: false,
             has_dealt_damage: false,
             damage_dealt_to_this_turn: 0,
             excess_damage_this_turn: 0,
@@ -12467,7 +12969,7 @@ impl CardInstance {
                 CounterType::PlusOnePlusOne | CounterType::PlusOnePlusZero | CounterType::PlusOnePlusTwo => n,
                 CounterType::MinusOneMinusOne | CounterType::MinusOneMinusZero => -n,
                 CounterType::PlusTwoPlusZero | CounterType::PlusTwoPlusTwo => 2 * n,
-                CounterType::MinusTwoMinusOne => -2 * n,
+                CounterType::MinusTwoMinusOne | CounterType::MinusTwoMinusTwo => -2 * n,
                 _ => 0,
             });
         }
@@ -12485,7 +12987,7 @@ impl CardInstance {
             t = t.saturating_add(match ct {
                 CounterType::PlusOnePlusOne | CounterType::PlusZeroPlusOne => n,
                 CounterType::MinusOneMinusOne | CounterType::MinusZeroMinusOne | CounterType::MinusTwoMinusOne => -n,
-                CounterType::MinusZeroMinusTwo => -2 * n,
+                CounterType::MinusZeroMinusTwo | CounterType::MinusTwoMinusTwo => -2 * n,
                 CounterType::PlusZeroPlusTwo | CounterType::PlusTwoPlusTwo | CounterType::PlusOnePlusTwo => 2 * n,
                 _ => 0,
             });
@@ -12512,6 +13014,10 @@ impl CardInstance {
             return;
         }
         self.counters.add(ct, n);
+        if ct == CounterType::Exalted {
+            let list = &mut self.bake_grant().triggered_abilities;
+            (0..n.min(64)).for_each(|_| list.push(crate::effect::shortcut::exalted()));
+        }
     }
 
     /// Remove up to `n` counters of kind `ct`; returns how many came off.
@@ -12523,6 +13029,15 @@ impl CardInstance {
         *have -= removed;
         if *have == 0 {
             self.counters.remove(&ct);
+        }
+        if ct == CounterType::Exalted && removed > 0 {
+            let exalted = crate::effect::shortcut::exalted();
+            let list = &mut self.bake_grant().triggered_abilities;
+            for _ in 0..removed.min(64) {
+                if let Some(i) = list.iter().rposition(|t| *t == exalted) {
+                    list.remove(i);
+                }
+            }
         }
         removed
     }
@@ -12833,6 +13348,18 @@ impl CardInstance {
         self.granted_suspend || self.definition.keywords.iter().any(|k| matches!(k, Keyword::Suspend(..)))
     }
 
+    /// Turn this card face down as a 5/5 artifact creature
+    /// ([`facedown_construct_definition`]); no-op if already face down.
+    pub fn turn_face_down_as_construct(&mut self) {
+        if self.face_up_def.is_some() {
+            return;
+        }
+        self.face_up_def = Some(self.definition.arc());
+        self.set_definition(Arc::new(facedown_construct_definition()));
+        self.face_down = true;
+        self.turn_up_by_morph_only = true;
+    }
+
     /// Turn this card face down as a 2/2 Cyberman artifact creature
     /// ([`facedown_cyberman_definition`]); no-op if already face down.
     pub fn turn_face_down_as_cyberman(&mut self) {
@@ -13033,64 +13560,16 @@ impl CardInstance {
         Some(name)
     }
 
-    /// CR 123.6 — put name sticker `sticker` on this object after `pos`
-    /// words of its name, which becomes the printed name with every sticker
-    /// on it added (CR 123.6b). The name change is a definition swap: the
-    /// definition the stickers apply over is kept in `name_sticker_base` and
-    /// the active one is a clone carrying the stickered (interned) name.
-    pub fn put_name_sticker(&mut self, sticker: crate::sticker::NameStickerId, pos: u8) {
-        let base = match self.name_sticker_base.clone() {
-            Some(b) => b,
-            None => self.definition.arc(),
-        };
-        let mut stickers = self.name_stickers.clone();
-        stickers.push((sticker, pos));
-        let name = crate::sticker::stickered_name(base.name, &stickers);
-        let mut def = (*base).clone();
-        def.unstickered_name = Some(base.name);
-        def.name = crate::static_str_serde::intern(name);
-        self.name_sticker_base = Some(base);
-        self.name_stickers = stickers;
-        self.set_definition(Arc::new(def));
-    }
-
-    /// CR 123.6c / 707.2 — give this object new copiable values `def` (it
-    /// becomes a copy, or a copy effect on it ends) and keep its own name
-    /// stickers on top: "start with the object's copiable values, then apply
-    /// each name sticker". Without stickers this is `set_definition`.
-    pub fn set_copiable_definition(&mut self, def: Arc<CardDefinition>) {
-        let def = def.copiable();
-        if self.name_stickers.is_empty() {
-            self.set_definition(def);
-            return;
-        }
-        let mut stickered = (*def).clone();
-        stickered.unstickered_name = Some(def.name);
-        stickered.name =
-            crate::static_str_serde::intern(crate::sticker::stickered_name(def.name, &self.name_stickers));
-        self.name_sticker_base = Some(def);
-        self.set_definition(Arc::new(stickered));
-    }
-
-    /// This object's copiable values — its definition without its stickers,
-    /// and without what [`Self::bake_grant`] wrote into it: a granted ability
-    /// is an effect, not a copiable value (CR 707.2).
-    pub fn copiable_definition(&self) -> Arc<CardDefinition> {
-        self.pre_grant_definition.as_ref().unwrap_or(&self.definition.arc()).copiable()
-    }
-
     /// CR 123.5 — stickers are not retained as an object moves to a hidden
-    /// zone: take them off and restore the unstickered definition. Guarded,
-    /// so an unstickered card (every card in a game without sticker cards)
-    /// pays no CoW unshare.
-    pub fn strip_name_stickers(&mut self) {
-        if self.name_stickers.is_empty() && self.name_sticker_base.is_none() {
+    /// zone. Guarded, so an unstickered card pays no CoW unshare.
+    pub fn strip_stickers(&mut self) {
+        if !self.has_stickers() {
             return;
         }
-        self.name_stickers.clear();
-        if let Some(base) = self.name_sticker_base.take() {
-            self.set_definition(base);
-        }
+        let base = self.copiable_definition();
+        self.stickers.clear();
+        self.borrowed_stickers.clear();
+        self.set_definition(base);
     }
 
     /// CR 710.2 — outside the battlefield only the unflipped characteristics
@@ -13356,12 +13835,18 @@ impl CardInstance {
         self.forget_cast_history();
     }
 
+    /// CR 702.33d — is this a kicked spell? Its optional cost was paid, and that cost is a kicker.
+    pub fn is_kicked_spell(&self) -> bool {
+        self.kicked && !self.definition.keywords.has_kw(&Keyword::PaidNotKicked)
+    }
+
     /// CR 702.175 — see `SelectionRequirement::PaidGrantedOffspring`. A card
     /// with no optional cost of its own pays it through `kicked`; one with its
     /// own (Agate Instigator) through [`GRANTED_OFFSPRING_OPTION`].
     pub fn paid_granted_offspring(&self) -> bool {
         self.kicked
             && !self.kicked_options.contains(&ALT_COST_KICK_OPTION)
+            && !self.kicked_options.contains(&GRANTED_STICKER_KICKER_OPTION)
             && ((self.definition.has_kicker().is_none()
                 && self.definition.kicker_action_cost.is_none()
                 && self.definition.kicker_options.is_empty())
@@ -13467,6 +13952,9 @@ impl CardInstance {
         if self.chosen_land_type.is_some() {
             self.chosen_land_type = None;
         }
+        if self.second_land_type.is_some() {
+            self.second_land_type = None;
+        }
         if self.chosen_number.is_some() {
             self.chosen_number = None;
         }
@@ -13504,8 +13992,38 @@ impl CardInstance {
         if !self.modes_chosen.is_empty() {
             self.modes_chosen.clear();
         }
+        if self.cold_any(|k| !k.chosen_names.is_empty() || !k.chosen_numbers.is_empty()) {
+            self.chosen_names.clear();
+            self.chosen_numbers.clear();
+        }
+        if self.name_choices_used != 0 {
+            self.name_choices_used = 0;
+        }
         if self.assimilated_by.is_some() {
             self.assimilated_by = None;
+        }
+        // CR 400.7 — a goad, a detain, an untap lock and a provocation were
+        // put on the creature that left.
+        if self.cold_any(|k| !k.goaded_by.is_empty() || !k.goad_holds.is_empty()) {
+            self.goaded_by.clear();
+            self.goad_holds.clear();
+        }
+        if self.detained_by.is_some() {
+            self.detained_by = None;
+        }
+        if self.skip_next_untap {
+            self.skip_next_untap = false;
+        }
+        if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
+            self.untap_locked_by = None;
+            self.untap_locked_while_present = None;
+            self.untap_lock_controller = None;
+        }
+        if self.must_block.is_some() {
+            self.must_block = None;
+        }
+        if self.attack_ban != AttackBan::default() {
+            self.attack_ban = AttackBan::default();
         }
     }
 
@@ -13559,6 +14077,7 @@ impl CardInstance {
             (empty damage_by_source_this_turn) => {};
             (scalar dealt_deathtouch_damage, $v:expr) => {};
             (scalar dealt_damage_this_turn, $v:expr) => {};
+            (scalar dealt_noncombat_damage_this_turn, $v:expr) => {};
             (scalar damage_dealt_to_this_turn, $v:expr) => {};
             (scalar excess_damage_this_turn, $v:expr) => {};
             (scalar $f:ident, $v:expr) => {
@@ -13597,6 +14116,7 @@ impl CardInstance {
             (empty damage_by_source_this_turn) => {};
             (scalar dealt_deathtouch_damage, $v:expr) => {};
             (scalar dealt_damage_this_turn, $v:expr) => {};
+            (scalar dealt_noncombat_damage_this_turn, $v:expr) => {};
             (scalar damage_dealt_to_this_turn, $v:expr) => {};
             (scalar excess_damage_this_turn, $v:expr) => {};
             (scalar $f:ident, $v:expr) => {
@@ -13661,9 +14181,9 @@ impl CardInstance {
 //
 // Manual impls so `CardInstance: Deserialize<'de>` for any `'de` (a derive
 // would inherit `'de: 'static` from the definition's `&'static str` name): the
-// name is serialized and re-resolved through `catalog::lookup_by_name`. Tokens
-// missing from the catalog (ad-hoc ones; Clue/Treasure/Food/Blood are in it)
-// fail with `unknown card name: ...`.
+// name is serialized and re-resolved through `catalog::lookup_by_name`. A
+// definition the name doesn't give back (most tokens, a copy, a rewritten
+// permanent) rides along in `base_def` / `live_def` (`def_wire.rs`).
 
 #[derive(Serialize, Deserialize)]
 struct CardInstanceWire {
@@ -13726,7 +14246,7 @@ struct CardInstanceWire {
     encoded_on: Option<CardId>,
     /// CR 608.2b fizzle bookkeeping — `CardInstance::cast_bf_slots`.
     #[serde(default)]
-    cast_bf_slots: u8,
+    cast_bf_slots: u32,
     /// `Effect::GainActivatedAbility` grants (Urza's Saga). `#[serde(default)]`
     /// for back-compat.
     #[serde(default)]
@@ -13826,6 +14346,8 @@ struct CardInstanceWire {
     cast_from_library: bool,
     #[serde(default)]
     cast_from_graveyard: bool,
+    #[serde(default)]
+    cast_from_command: bool,
     #[serde(default)]
     modes_chosen: Vec<u8>,
     #[serde(default)]
@@ -14028,33 +14550,75 @@ struct CardInstanceWire {
     /// for back-compat.
     #[serde(default)]
     resolve_riders: Option<(bool, bool)>,
-    /// CR 123.6 name stickers, re-applied over `name` on load.
+    /// CR 123 stickers, re-applied over `name` on load.
     #[serde(default)]
-    name_stickers: Vec<(crate::sticker::NameStickerId, u8)>,
+    stickers: Vec<(crate::sticker::StickerId, u8)>,
+    #[serde(default)]
+    borrowed_stickers: Vec<crate::sticker::StickerId>,
     /// [`CardInstance::known_to`]; absent in older snapshots (knows nothing).
     #[serde(default)]
     known_to: u8,
     /// [`CardInstance::hand_evidence`]; absent in older snapshots.
     #[serde(default)]
     hand_evidence: u8,
+    /// The definition the other fields apply over, where `name` alone gives
+    /// a different one or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base_def: Option<crate::def_wire::DefWire>,
+    /// The live definition, where the restore above ends on another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    live_def: Option<crate::def_wire::DefWire>,
+    /// Everything else the instance carries (`card_rest.rs`).
+    #[serde(default)]
+    rest: crate::card_rest::CardRest,
 }
 
 impl serde::Serialize for CardInstance {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        let wire = CardInstanceWire {
+        self.wire().serialize(ser)
+    }
+}
+
+impl CardInstance {
+    /// The printed definition a face, sticker or Aura form is stashed over.
+    fn stashed_definition(&self) -> Option<&Arc<CardDefinition>> {
+        self.face_up_def
+            .as_ref()
+            .or(self.front_face.as_ref())
+            .or(self.unflipped_def.as_ref())
+            .or(self.licid_creature_def.as_ref())
+            .or(self.prototype_printed.as_ref())
+            // CR 123.6 — the unstickered card; the stickers ride along.
+            .map(|d| d.unstickered.as_ref().map_or(d, |(d, _)| d))
+            .or(self.definition.unstickered.as_ref().map(|(d, _)| d))
+    }
+
+    /// The wire form, with the definitions a restore by name would lose: the
+    /// restore itself is run and its definition compared.
+    fn wire(&self) -> CardInstanceWire {
+        use crate::def_wire::{DefWire, is_registered};
+        let mut wire = self.wire_by_name();
+        let stash = self.stashed_definition();
+        if stash.is_none() && is_registered(&self.definition) {
+            return wire;
+        }
+        let base = stash.cloned().unwrap_or_else(|| self.definition.arc());
+        if !is_registered(&base) && (stash.is_some() || crate::registry::resolve_card(&wire.name).is_none()) {
+            wire.base_def = Some(DefWire(base));
+        }
+        let restored = CardInstance::from_wire(CardInstanceWire { base_def: wire.base_def.clone(), ..self.wire_by_name() });
+        if !restored.is_ok_and(|c| **c.definition == **self.definition) {
+            wire.live_def = Some(DefWire(self.definition.arc()));
+        }
+        wire
+    }
+
+    fn wire_by_name(&self) -> CardInstanceWire {
+        CardInstanceWire {
             id: self.id,
-            // Always serialize the FRONT name so the registry can resolve it;
-            // a transformed permanent's active definition is the (unregistered)
-            // back face.
-            name: self
-                .face_up_def
-                .as_ref()
-                .or(self.front_face.as_ref())
-                .or(self.unflipped_def.as_ref())
-                // CR 123.6 — the unstickered name; the stickers ride along.
-                .or(self.name_sticker_base.as_ref())
-                .map(|f| f.name.to_string())
-                .unwrap_or_else(|| self.definition.name.to_string()),
+            // The FRONT name, so the registry can resolve it: a transformed
+            // permanent's active definition is the (unregistered) back face.
+            name: self.stashed_definition().map_or(self.definition.name, |f| f.name).to_string(),
             owner: self.owner,
             controller: self.controller,
             tapped: self.tapped,
@@ -14119,6 +14683,7 @@ impl serde::Serialize for CardInstance {
             cast_from_exile: self.cast_from_exile,
             cast_from_library: self.cast_from_library,
             cast_from_graveyard: self.cast_from_graveyard,
+            cast_from_command: self.cast_from_command,
             modes_chosen: self.modes_chosen.clone(),
             assimilated_by: self.assimilated_by,
             may_cast_back_from_graveyard: self.may_cast_back_from_graveyard,
@@ -14186,21 +14751,24 @@ impl serde::Serialize for CardInstance {
             created_by: self.created_by,
             protected_by: self.protected_by,
             resolve_riders: self.resolve_riders,
-            name_stickers: self.name_stickers.clone(),
+            stickers: self.stickers.clone(),
+            borrowed_stickers: self.borrowed_stickers.clone(),
             known_to: self.known_to,
             hand_evidence: self.hand_evidence,
-        };
-        wire.serialize(ser)
+            base_def: None,
+            live_def: None,
+            rest: crate::card_rest::CardRest::of(self),
+        }
     }
-}
 
-impl<'de> serde::Deserialize<'de> for CardInstance {
-    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        let wire = CardInstanceWire::deserialize(de)?;
-        let def = crate::registry::resolve_card(&wire.name).ok_or_else(|| {
-            serde::de::Error::custom(format!("unknown card name: {:?}", wire.name))
-        })?;
-        let mut c = CardInstance::new(wire.id, Arc::new(def), wire.owner);
+    fn from_wire(wire: CardInstanceWire) -> Result<Self, String> {
+        let def = match wire.base_def {
+            Some(d) => d.0,
+            None => Arc::new(
+                crate::registry::resolve_card(&wire.name).ok_or_else(|| format!("unknown card name: {:?}", wire.name))?,
+            ),
+        };
+        let mut c = CardInstance::new(wire.id, def, wire.owner);
         c.controller = wire.controller;
         c.tapped = wire.tapped;
         c.damage = wire.damage;
@@ -14297,6 +14865,7 @@ impl<'de> serde::Deserialize<'de> for CardInstance {
         c.cast_from_exile = wire.cast_from_exile;
         c.cast_from_library = wire.cast_from_library;
         c.cast_from_graveyard = wire.cast_from_graveyard;
+        c.cast_from_command = wire.cast_from_command;
         c.modes_chosen = wire.modes_chosen;
         if wire.assimilated_by.is_some() {
             c.assimilated_by = wire.assimilated_by;
@@ -14387,12 +14956,28 @@ impl<'de> serde::Deserialize<'de> for CardInstance {
         c.created_by = wire.created_by;
         c.protected_by = wire.protected_by;
         c.resolve_riders = wire.resolve_riders;
-        for (sticker, pos) in wire.name_stickers {
-            c.put_name_sticker(sticker, pos);
+        if !wire.stickers.is_empty() || !wire.borrowed_stickers.is_empty() {
+            c.stickers = wire.stickers;
+            c.borrow_stickers(wire.borrowed_stickers);
         }
         c.known_to = wire.known_to;
         c.hand_evidence = wire.hand_evidence;
+        if let Some(d) = wire.live_def {
+            // Already stickered: only what is under the stickers was skipped.
+            let mut def = d.0;
+            if c.definition.unstickered.is_some() {
+                Arc::make_mut(&mut def).unstickered = c.definition.unstickered.clone();
+            }
+            c.swap_definition(def);
+        }
+        wire.rest.restore(&mut c);
         Ok(c)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for CardInstance {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        Self::from_wire(CardInstanceWire::deserialize(de)?).map_err(serde::de::Error::custom)
     }
 }
 

@@ -110,11 +110,7 @@ pub fn lurking_deadeye() -> CardDefinition {
 /// Return target permanent card from your graveyard to your hand."
 ///
 /// Clause 1 bounces any target permanent (lands included) to its
-/// owner's hand. Clause 2's "target permanent card from your
-/// graveyard" rides the engine's resolution-time pick
-/// (`Selector::one_of(CardsInZone)`) — cast-time `Target` only
-/// addresses players and permanents (same approximation as Rise of
-/// Extus / Pillardrop Warden).
+/// owner's hand; clause 2's graveyard card is target slot 1.
 pub fn aether_helix() -> CardDefinition {
     CardDefinition {
         name: "Aether Helix",
@@ -123,7 +119,7 @@ pub fn aether_helix() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Move {
                 // The second printed target: slot 1, not a second read of slot 0.
@@ -349,7 +345,7 @@ pub fn mavindas_verdict() -> CardDefinition {
             },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -413,7 +409,7 @@ pub fn quandrix_pop_quiz() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(Box::new(Selector::EachPermanent(
+                definition: std::sync::Arc::new(fractal_token().entering_with(CounterType::PlusOnePlusOne, Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
                 ))))),
             },
@@ -1080,8 +1076,8 @@ pub fn wandering_mind() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Const(6),
             pick_filter: Some(
-                SelectionRequirement::Not(Box::new(SelectionRequirement::Creature))
-                    .and(SelectionRequirement::Not(Box::new(SelectionRequirement::Land))),
+                SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Creature))
+                    .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Land))),
             ),
             take: Some(Value::Const(1)),
             ..Default::default()
@@ -1310,9 +1306,7 @@ pub fn final_payment() -> CardDefinition {
             life: 5,
         }],
         effect: Effect::Destroy {
-            what: target_filtered(
-                SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-            ),
+            what: target_filtered(SelectionRequirement::Creature),
         },
         ..Default::default()
     }
@@ -1356,6 +1350,7 @@ pub fn witchs_cauldron() -> CardDefinition {
             exile_self_cost: false,
             exile_other_filter: None,
             self_counter_cost_reduction: None,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             tap_other_filter: None,
             from_hand: false,

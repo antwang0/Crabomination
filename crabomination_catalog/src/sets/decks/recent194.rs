@@ -29,14 +29,14 @@ pub fn double_down() -> CardDefinition {
     }
 }
 
-/// Mystical Tether — {2}{W} Enchantment. ETB: exile target artifact or creature
-/// an opponent controls until this leaves. (Flash-for-{2}-more is omitted, as
-/// with the rest of the flash-rider enchantment cycle.)
+/// Mystical Tether — {2}{W} Enchantment, flash for {2} more. ETB: exile target artifact or creature
+/// an opponent controls until this leaves.
 pub fn mystical_tether() -> CardDefinition {
     CardDefinition {
         name: "Mystical Tether",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Enchantment],
+        flash_surcharge: Some(cost(&[generic(2)])),
         triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
             what: target_filtered((R::Artifact.or(R::Creature)).and(R::ControlledByOpponent)),
             return_to: ExileReturnZone::Battlefield,

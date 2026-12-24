@@ -124,8 +124,11 @@ impl Series {
     /// The match that `first`, not begun yet and without the players' own
     /// `sides`, is the first game of.
     pub fn new(first: &GameState, sides: [Cards; 2], constructed: bool) -> Self {
+        // Libraries are shuffled already, and a player reads this as a list.
         let main = [0, 1].map(|seat: usize| -> Cards {
-            first.players[seat].library.iter().map(|c| Arc::clone(&c.definition)).collect()
+            let mut cards: Vec<_> = first.players[seat].library.iter().map(|c| Arc::clone(&c.definition)).collect();
+            cards.sort_unstable_by_key(|c| c.name);
+            cards
         });
         let [a, b] = sides;
         let mut seats = first.clone();

@@ -124,9 +124,10 @@ pub(super) struct TurnOrderEntry {
     pub eliminated: bool,
 }
 
-/// Seats in turn order (ascending seat, wrapping — the engine's
-/// `next_alive_seat` rotation), starting at the viewer so the strip reads
-/// "You → next → …". Eliminated seats stay in (struck through by the
+/// Seats in turn order (ascending seat, wrapping, or descending while the
+/// order is `reversed` — the engine's `next_alive_seat` rotation), starting
+/// at the viewer so the strip reads "You → next → …". Eliminated seats stay
+/// in (struck through by the
 /// renderer) so the table's shape doesn't jump when someone dies.
 pub(super) fn turn_order_entries(
     seats: &[(usize, String, bool)],
@@ -252,12 +253,15 @@ pub(crate) fn plan_defender(cv: &ClientView, target: AttackTarget) -> Option<usi
     }
 }
 
-/// True while the viewer is assembling an attack plan this frame (their
-/// DeclareAttackers step, holding priority).
-fn planning_attack(cv: &ClientView) -> bool {
+/// True while the viewer has attackers to declare: their DeclareAttackers
+/// step, holding priority, and nothing attacking yet. Once the attack is in,
+/// the rest of the step is an ordinary response window (CR 508.2); picking
+/// went on through it, offering the creatures held back another attack.
+pub(crate) fn planning_attack(cv: &ClientView) -> bool {
     cv.step == TurnStep::DeclareAttackers
         && cv.declares_attacks(cv.your_seat)
         && cv.priority == cv.your_seat
+        && !cv.battlefield.iter().any(|c| c.attacking)
 }
 
 // ── Opponent summary (spawned into each opponent row) ────────────────────────
@@ -430,7 +434,7 @@ pub(super) fn spawn_opponent_summary(
         return true;
     }
     spawn_seat_avatar(row, ui_fonts, p.seat, &p.name, false);
-    let active = cv.active_player == p.seat;
+    let active = cv.has_turn(p.seat);
     let (name_bg, name_fg) = if active {
         (Color::srgba(0.36, 0.28, 0.10, 1.0), theme::ACCENT_GOLD)
     } else {

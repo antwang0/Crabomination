@@ -131,8 +131,8 @@ pub fn borrowing_100_000_arrows() -> CardDefinition {
         CardType::Sorcery,
         Effect::Draw {
             who: Selector::You,
-            amount: Value::CountOf(Box::new(Selector::ControlledBy {
-                who: PlayerRef::ControllerOf(Box::new(target_filtered(R::OpponentPlayer))),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::OpponentPlayer))),
                 filter: R::Creature.and(R::Tapped),
             })),
         },
@@ -147,9 +147,7 @@ pub fn control_magic() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: Selector::attached_to(Selector::This),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }
@@ -200,7 +198,7 @@ pub fn curse_of_the_forsaken() -> CardDefinition {
         "Curse of the Forsaken",
         cost(&[generic(2), w()]),
         vec![creature_attacks_enchanted_player(Effect::GainLife {
-            who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
             amount: Value::ONE,
         })],
     )
@@ -266,7 +264,7 @@ pub fn diviner_spirit() -> CardDefinition {
 /// Djinn of Infinite Deceits — flying; {T}: exchange control of two target
 /// nonlegendary creatures; not during combat.
 pub fn djinn_of_infinite_deceits() -> CardDefinition {
-    let nonlegendary = || R::Creature.and(R::Not(Box::new(R::HasSupertype(Supertype::Legendary))));
+    let nonlegendary = || R::Creature.and(R::Not(std::sync::Arc::new(R::HasSupertype(Supertype::Legendary))));
     CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
@@ -437,7 +435,7 @@ pub fn unexpectedly_absent() -> CardDefinition {
         Effect::Move {
             what: target_filtered(R::Permanent.and(R::Nonland)),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::BeneathTopX,
             },
         },

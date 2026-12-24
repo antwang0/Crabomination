@@ -106,7 +106,7 @@ pub fn bouncers_beatdown() -> CardDefinition {
                 },
                 Effect::DealDamage {
                     to: it(),
-                    amount: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
                 },
             ]),
         )
@@ -165,7 +165,7 @@ pub fn monstrous_growth() -> CardDefinition {
 pub fn wooden_stake() -> CardDefinition {
     let stake = || Effect::DestroyNoRegen {
         what: Selector::MatchingAmong {
-            inner: Box::new(Selector::CreaturesInCombatWith(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+            inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             filter: R::HasCreatureType(CreatureType::Vampire),
         },
     };
@@ -233,8 +233,8 @@ pub fn helicarrier_strike() -> CardDefinition {
                 to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
                 amount: Value::IfPred {
                     pred: Box::new(Predicate::SpellWasKicked),
-                    then: Box::new(Value::Const(4)),
-                    else_: Box::new(Value::Const(2)),
+                    then: std::sync::Arc::new(Value::Const(4)),
+                    else_: std::sync::Arc::new(Value::Const(2)),
                 },
             },
         )

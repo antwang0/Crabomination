@@ -132,8 +132,8 @@ pub fn birth_of_the_imperium() -> CardDefinition {
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::PlayersWithFewerTally(PlayerTally::CreaturesControlled)),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::PlayersWithFewerTally(PlayerTally::CreaturesControlled)),
                     ),
                 },
             ),
@@ -192,7 +192,7 @@ pub fn commissar_severina_raine() -> CardDefinition {
     legendary(CardDefinition {
         triggered_abilities: vec![on_attack(Effect::LoseLife {
             who: Selector::Player(PlayerRef::EachOpponent),
-            amount: Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 R::Creature.and(R::IsAttacking).and(R::OtherThanSource),
             ))),
         })],
@@ -252,7 +252,7 @@ pub fn cybernetica_datasmith() -> CardDefinition {
                 Effect::Draw { who: target_filtered(R::Player), amount: Value::ONE },
                 // "Another target player" — a filtered slot, not a bare `Target(1)`.
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TargetFiltered {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered {
                         slot: 1,
                         filter: R::Player.and(R::OtherThanTargetSlot(0)),
                     })),
@@ -303,7 +303,7 @@ pub fn deny_the_witch() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
                     R::IsSpellOnStack.or(R::HasAbilityOnStack),
                 )))),
                 amount: Value::CreatureCountControlledBy(PlayerRef::You),
@@ -320,7 +320,7 @@ pub fn epistolary_librarian() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayCastFromHandFreeMatching {
             filter: R::Nonland,
-            max_mv: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking)))),
+            max_mv: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::IsAttacking)))),
             else_: Box::new(Effect::Noop),
         })],
         ..creature("Epistolary Librarian", cost(&[generic(2), w(), u()]), vec![CreatureType::Astartes, CreatureType::Wizard], 3, 4)
@@ -528,7 +528,7 @@ pub fn neyam_shai_murad() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::Move {
                         what: target_filtered(R::PermanentCard.and(R::InGraveyard).and(R::ControlledByTriggerPlayer)),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     },
                     // CR 608.2d — "that player chooses" the card, as it resolves.
                     crate::effect::shortcut::choose_one_then(
@@ -578,7 +578,7 @@ pub fn primaris_eliminator() -> CardDefinition {
 /// each opponent; crew 4.
 pub fn reaver_titan() -> CardDefinition {
     let mut def = vehicle("Reaver Titan", cost(&[generic(7)]), 10, 10, 4);
-    def.keywords.push(Keyword::ProtectionFromMatching(Box::new(R::ManaValueAtMost(3))));
+    def.keywords.push(Keyword::ProtectionFromMatching(std::sync::Arc::new(R::ManaValueAtMost(3))));
     def.triggered_abilities =
         vec![on_attack(Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(5) })];
     def
@@ -600,8 +600,8 @@ pub fn redemptor_dreadnought() -> CardDefinition {
             )),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::CardExiledWithSource)),
-                toughness: Value::PowerOf(Box::new(Selector::CardExiledWithSource)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
+                toughness: Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -626,7 +626,7 @@ pub fn sister_hospitaller() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
-            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(Selector::Target(0))) },
+            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))) },
         ]))],
         ..creature("Sister Hospitaller", cost(&[generic(4), w(), b()]), vec![CreatureType::Human, CreatureType::Cleric], 3, 2)
     }
@@ -729,6 +729,7 @@ pub fn the_golden_throne() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyColors(Value::Const(3)) },
             ..Default::default()

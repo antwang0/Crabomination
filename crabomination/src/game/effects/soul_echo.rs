@@ -44,7 +44,7 @@ impl GameState {
         };
         self.clear_answer_log();
         let turn = self.turn_number;
-        if let Some(c) = self.battlefield_find_mut(source) {
+        if let Some(c) = self.source_choices_mut(source) {
             c.chosen_number = yes.then_some(turn);
         }
         Ok(())
@@ -54,7 +54,7 @@ impl GameState {
     pub(crate) fn stamped_damage_replacement(&self, seat: usize) -> Option<(CardId, crate::card::CounterType)> {
         self.battlefield.iter().find_map(|c| {
             let stamped = c.chosen_number?;
-            let live = self.turn_number == stamped || (self.turn_number > stamped && self.active_player_idx != seat);
+            let live = self.turn_number == stamped || (self.turn_number > stamped && !self.on_active_team(seat));
             if c.controller != seat || !live {
                 return None;
             }

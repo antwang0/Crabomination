@@ -94,7 +94,7 @@ pub fn temporary_truce() -> CardDefinition {
         "Temporary Truce",
         cost(&[generic(1), w()]),
         CardType::Sorcery,
-        Effect::EachPlayerDrawsUpToElseGainsLife { max: 2, life_per_card: 2 },
+        Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachPlayer, max: 2, life_per_card: 2 },
     )
 }
 
@@ -117,8 +117,8 @@ pub fn targ_nar_demon_fang_gnoll() -> CardDefinition {
             mana_cost: cost(&[generic(2), r(), g()]),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::This)),
-                toughness: Value::ToughnessOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -219,7 +219,7 @@ pub fn ka_zar_of_the_savage_land() -> CardDefinition {
 /// {B}, {T}: target creature gets -2/-2. LEVEL 4+: 4/4, {B}, {T}: -4/-4.
 pub fn guul_draz_assassin() -> CardDefinition {
     use crate::card::LevelBand;
-    let levels = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Level };
+    let levels = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Level };
     let shrink = |n: i32, cond: Predicate| ActivatedAbility {
         mana_cost: cost(&[b()]),
         tap_cost: true,
@@ -405,7 +405,7 @@ pub fn dread() -> CardDefinition {
 /// creature you control. Your end step: remove a hope counter; if you do, draw.
 /// Then with none left, sacrifice it and gain 4 life.
 pub fn dawn_of_a_new_age() -> CardDefinition {
-    let hope = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Hope };
+    let hope = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Hope };
     CardDefinition {
         enters_with_counters: Some((CounterType::Hope, Value::count(Selector::EachPermanent(your_creature())))),
         triggered_abilities: vec![TriggeredAbility {
@@ -444,8 +444,8 @@ pub fn cloudkill() -> CardDefinition {
         CardType::Sorcery,
         Effect::PumpPT {
             what: Selector::EachPermanent(R::Creature),
-            power: Value::Negate(Box::new(x())),
-            toughness: Value::Negate(Box::new(x())),
+            power: Value::Negate(std::sync::Arc::new(x())),
+            toughness: Value::Negate(std::sync::Arc::new(x())),
             duration: Duration::EndOfTurn,
         },
     )
@@ -524,7 +524,7 @@ pub fn banes_contingency() -> CardDefinition {
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
-                    filter: R::SpellTargetsMatching(Box::new(R::IsCommander.and(R::ControlledByYou))),
+                    filter: R::SpellTargetsMatching(std::sync::Arc::new(R::IsCommander.and(R::ControlledByYou))),
                 },
                 then: Box::new(Effect::Seq(vec![
                     Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
@@ -541,7 +541,7 @@ pub fn banes_contingency() -> CardDefinition {
 /// player: with fewer than four +1/+1 counters, add one; then at exactly four,
 /// tutor a card.
 pub fn ayaras_oathsworn() -> CardDefinition {
-    let counters = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
@@ -688,7 +688,7 @@ pub fn mister_hyde_monster_within() -> CardDefinition {
 /// life, a feeding counter on Nazar. Attacks: you may remove three feeding
 /// counters; if you do, draw three and lose 3 life.
 pub fn nazar_the_velvet_fang() -> CardDefinition {
-    let feeding = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Feeding };
+    let feeding = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Feeding };
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![
@@ -904,7 +904,7 @@ pub fn the_duke_rebel_sentry() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::ONE)),
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            remove_counter_among_filter: Some((None, 1, R::Not(Box::new(R::OtherThanSource)))),
+            remove_counter_among_filter: Some((None, 1, R::Not(std::sync::Arc::new(R::OtherThanSource)))),
             effect: Effect::Seq(vec![
                 counter_on(target_filtered(your_creature().and(R::OtherThanSource)), 1),
                 Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Hexproof, duration: Duration::EndOfTurn },

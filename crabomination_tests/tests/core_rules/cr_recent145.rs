@@ -225,6 +225,32 @@ fn enchantment_alteration_wont_move_an_aura_onto_a_host_protected_from_it() {
     assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(bear));
 }
 
+/// CR 613.7e — an Aura moved onto a new host gets a new timestamp: Kenrith's
+/// Transformation (older) moved onto a Frogified Bears now applies last, so
+/// the Bears is a 3/3 Elk. Before, the move kept the old stamp (1/1 Frog).
+#[test]
+fn cr_613_7e_enchantment_alteration_restamps_the_moved_aura() {
+    use crabomination::game::types::Target;
+    let mut g = main_phase();
+    let wolf = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let elk = g.add_card_to_battlefield(0, catalog::kenriths_transformation());
+    g.battlefield_find_mut(elk).unwrap().attached_to = Some(wolf);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let frog = g.add_card_to_battlefield(0, catalog::frogify());
+    g.battlefield_find_mut(frog).unwrap().attached_to = Some(bear);
+    assert_eq!(g.computed_permanent(bear).map(|c| (c.power, c.toughness)), Some((1, 1)));
+    let alt = g.add_card_to_hand(0, catalog::enchantment_alteration());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: alt, target: Some(Target::Permanent(elk)),
+        additional_targets: vec![Target::Permanent(bear)], mode: None, x_value: None,
+    })
+    .expect("alteration");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(elk).and_then(|c| c.attached_to), Some(bear));
+    assert_eq!(g.computed_permanent(bear).map(|c| (c.power, c.toughness)), Some((3, 3)));
+}
+
 /// CR 303.4f + 702.16c — Storm Herald's returned Aura skips a creature
 /// protected from it: Pacifism goes on the plain Bears, not the pro-white one
 /// first in line (attached there, the SBA binned it, CR 704.5m).

@@ -126,6 +126,7 @@ pub fn high_market() -> CardDefinition {
             tap_add_colorless(),
             ActivatedAbility {
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::Creature, 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,
@@ -311,7 +312,7 @@ pub fn verdant_suns_avatar() -> CardDefinition {
                 }),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -396,7 +397,7 @@ pub fn chain_reaction() -> CardDefinition {
             selector: Selector::EachPermanent(SelectionRequirement::Creature),
             body: Box::new(Effect::DealDamage {
                 to: Selector::TriggerSource,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature,
                 ))),
             }),
@@ -522,6 +523,7 @@ pub fn phyrexias_core() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
                 effect: Effect::GainLife {
                     who: Selector::You,
@@ -545,7 +547,7 @@ pub fn brasss_bounty() -> CardDefinition {
         effect: Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::ControlledByYou,
                 )),
                 filter: SelectionRequirement::Land,
@@ -569,7 +571,7 @@ pub fn oblation() -> CardDefinition {
         // printed "shuffle, then draw" order.
         effect: Effect::Seq(vec![
             Effect::Draw {
-                who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
             Effect::Move {

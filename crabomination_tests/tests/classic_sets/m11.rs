@@ -765,6 +765,32 @@ fn m11_combat_damage_payoffs() {
         .contains(&Keyword::Landwalk(crabomination::card::LandType::Island)));
 }
 
+/// CR 701.20a: Merfolk Spy's combat damage shows one random card of the hand,
+/// not the whole hand.
+#[test]
+fn merfolk_spy_reveals_a_single_card() {
+    let mut g = two_player_game();
+    let spy = g.add_card_to_battlefield(0, catalog::merfolk_spy());
+    for _ in 0..3 {
+        g.add_card_to_hand(1, catalog::grizzly_bears());
+    }
+    g.clear_sickness(spy);
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: spy,
+        target: AttackTarget::Player(1),
+    }]))
+    .expect("attack");
+    drain_stack(&mut g);
+    let seen = |g: &GameState| g.players[1].hand.iter().filter(|c| c.known_to & 1 != 0).count();
+    let before = seen(&g);
+    g.resolve_combat().expect("combat");
+    drain_stack(&mut g);
+    assert_eq!(seen(&g), before + 1);
+}
+
 /// Nightwing Shade pumps itself.
 #[test]
 fn nightwing_shade_pumps() {

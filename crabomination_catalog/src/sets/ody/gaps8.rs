@@ -180,14 +180,10 @@ fn pilgrim(name: &'static str, color: Color) -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
             sac_cost: true,
-            effect: Effect::PreventNextDamageFromChosenSource {
-                filter: R::HasColor(color),
+            effect: Effect::PreventNextEventFromChosenSourceAnywhere {
+                what: None,
                 reflect: false,
-                to: None,
-                gain_life: false,
-                redirect_to: None,
-                whole_turn: false,
-                exile_top_per_prevented: false,
+                filter: Some(R::HasColor(color)),
             },
             ..Default::default()
         }],
@@ -218,11 +214,7 @@ pub fn persuasion() -> CardDefinition {
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        triggered_abilities: vec![crate::effect::shortcut::etb(
-            Effect::GainControlWhileSourceRemains {
-                what: Selector::attached_to(Selector::This),
-            },
-        )],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..enchantment("Persuasion", cost(&[generic(3), u(), u()]))
     }
 }
@@ -362,17 +354,7 @@ pub fn pipers_melody() -> CardDefinition {
     sorcery(
         "Piper's Melody",
         cost(&[g()]),
-        Effect::Move {
-            what: Selector::CardsInZone {
-                who: PlayerRef::You,
-                zone: crate::card::Zone::Graveyard,
-                filter: R::Creature,
-            },
-            to: crate::effect::ZoneDest::Library {
-                who: PlayerRef::OwnerOfMoved,
-                pos: crate::effect::LibraryPosition::Shuffled,
-            },
-        },
+        crate::effect::shortcut::shuffle_up_to_targets_into_library(20, R::Creature.from_your_graveyard()),
     )
 }
 

@@ -1,18 +1,6 @@
 //! Commander: the cards the **Planeswalker Party** precon (CMM, Commodore
 //! Guff) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_guff.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Chandra, Legacy of Fire** — the 0 removes a loyalty counter from each
-//!   planeswalker you control with two or more (never "any number" chosen).
-//! - **Leori** — the planeswalker type is the one most common among yours on
-//!   the battlefield and in hand, not a free choice.
-//! - **Repeated Reverberation** — its instant, sorcery and loyalty halves are
-//!   three separate "next" riders; each can fire.
-//! - **Sparkshaper Visionary** — all or none of your planeswalkers become
-//!   Birds; they stay their colour and lack the scry trigger.
-//! - **Vronos** — the +1 phases out every other planeswalker you control (not
-//!   up to two targets).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
@@ -65,7 +53,7 @@ fn your_walkers() -> R {
 }
 
 fn count_your_walkers() -> Value {
-    Value::CountOf(Box::new(Selector::EachPermanent(your_walkers())))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_walkers())))
 }
 
 fn your_step(step: TurnStep) -> EventSpec {
@@ -155,7 +143,7 @@ pub fn chandra_awakened_inferno() -> CardDefinition {
                     -3,
                     Effect::DealDamage {
                         to: Selector::EachPermanent(
-                            R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Elemental)))),
+                            R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Elemental)))),
                         ),
                         amount: Value::Const(3),
                     },
@@ -264,7 +252,7 @@ pub fn gatewatch_beacon() -> CardDefinition {
                 Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Planeswalker },
                     Predicate::ValueAtLeast(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Loyalty },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Loyalty },
                         Value::ONE,
                     ),
                 ]),
@@ -293,8 +281,8 @@ pub fn guff_rewrites_history() -> CardDefinition {
         effect: Effect::ForEachPlayerTarget {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
-                min_targets: 0,
-                filter: R::Nonland.and(R::Not(Box::new(R::Enchantment))),
+                min_targets: 1,
+                filter: R::Nonland.and(R::Not(std::sync::Arc::new(R::Enchantment))),
                 effect: Box::new(Effect::ShuffleInThenCastFromTopFree { what: Selector::Target(0) }),
             }),
         },
@@ -307,7 +295,7 @@ pub fn guff_rewrites_history() -> CardDefinition {
 pub fn jace_mirror_mage() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::CreateTokenCopyOf {
@@ -329,7 +317,7 @@ pub fn jace_mirror_mage() -> CardDefinition {
                 Effect::SetLoyalty { what: Selector::LastCreatedToken, value: Value::ONE },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..walker(
             "Jace, Mirror Mage",
             cost(&[generic(1), u(), u()]),
@@ -344,7 +332,7 @@ pub fn jace_mirror_mage() -> CardDefinition {
                         Effect::RemoveCounter {
                             what: Selector::This,
                             kind: CounterType::Loyalty,
-                            amount: Value::ManaValueOf(Box::new(Selector::LastCardYouDrew)),
+                            amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastCardYouDrew)),
                         },
                     ]),
                 ),
@@ -411,7 +399,7 @@ pub fn leori_sparktouched_hunter() -> CardDefinition {
 pub fn narset_of_the_ancient_way() -> CardDefinition {
     let emblem = TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-            .with_filter(Predicate::CastSpellMatches(R::Not(Box::new(R::Creature)))),
+            .with_filter(Predicate::CastSpellMatches(R::Not(std::sync::Arc::new(R::Creature)))),
         effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::Const(2) },
     };
     walker(
@@ -486,7 +474,7 @@ pub fn narset_enlightened_master() -> CardDefinition {
                 },
                 Effect::GrantMayPlay {
                     what: Selector::ExiledThisResolution {
-                        filter: R::Nonland.and(R::Not(Box::new(R::Creature))),
+                        filter: R::Nonland.and(R::Not(std::sync::Arc::new(R::Creature))),
                     },
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
                     to_owner: false,
@@ -696,7 +684,7 @@ pub fn vronos_masked_inquisitor() -> CardDefinition {
                         filter: R::Nonland.and(R::ControlledByOpponent),
                         effect: Box::new(Effect::Move {
                             what: Selector::Target(0),
-                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                         }),
                     }),
                 },

@@ -7,10 +7,36 @@
 //! Repetition): `eval_material` prices it at zero, so it only goes when
 //! nothing else would.
 
-use crate::card::CardType;
+use crate::card::{CardId, CardInstance, CardType};
 use crate::effect::{Effect, PlayerRef, Selector};
 use crate::game::GameState;
 use crate::game::types::{GameAction, StackItem, Target};
+
+/// Pods: a spree instant (CR 702.172) cast with the one mode `wants` names, aimed at
+/// `spell_id` (Return the Favor copies or redirects; no picker read a spree's modes
+/// as an answer, and 120 decks held it).
+pub(super) fn spree_answer(
+    state: &GameState,
+    c: &CardInstance,
+    spell_id: CardId,
+    wants: fn(&Effect) -> bool,
+) -> Option<GameAction> {
+    let Effect::Spree { modes } = &c.definition.effect else { return None };
+    let i = modes.iter().position(|m| wants(&m.effect)).filter(|_| state.commander_game())?;
+    Some(GameAction::CastSpellSpree {
+        card_id: c.id,
+        spree_modes: vec![i as u8],
+        target: Some(Target::Permanent(spell_id)),
+        additional_targets: vec![],
+        x_value: None,
+    })
+}
+
+/// A copy effect once its target is a spell: "copy target instant spell, sorcery
+/// spell, activated ability, or triggered ability".
+pub(super) fn copies_if_a_spell(e: &Effect) -> bool {
+    e.copies_target_spell() || matches!(e, Effect::If { then, .. } if then.copies_target_spell())
+}
 
 /// Graveyard casts that copy `spell_id`: flashback instants and aftermath
 /// instant halves whose effect copies a target spell. `copies` is the bot's

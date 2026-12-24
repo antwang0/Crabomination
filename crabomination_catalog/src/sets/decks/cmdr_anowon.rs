@@ -117,7 +117,7 @@ pub fn enigma_thief() -> CardDefinition {
                 filter: R::Permanent.and(R::Nonland).and(R::ControlledByOpponent),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             }),
         })],

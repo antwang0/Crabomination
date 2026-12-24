@@ -500,9 +500,9 @@ pub fn ivory_tower() -> CardDefinition {
             ),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
-                    Box::new(Value::Const(4)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Const(4)),
                 ))),
             },
         }],
@@ -569,7 +569,7 @@ pub fn noxious_revival() -> CardDefinition {
                 filter: SelectionRequirement::InGraveyard,
             },
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Top,
             },
         },

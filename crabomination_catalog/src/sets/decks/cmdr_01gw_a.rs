@@ -43,16 +43,18 @@ pub fn the_ruinous_wrecking_crew() -> CardDefinition {
                 Effect::Destroy { what: target_filtered(R::IsToken) },
                 Effect::Sacrifice { who: Selector::Player(PlayerRef::EachPlayer), count: Value::ONE, filter: R::Creature },
             ],
-            up_to: Some(Box::new(Value::XFromCost)),
+            up_to: Some(std::sync::Arc::new(Value::XFromCost)),
         })],
         ..Default::default()
     }
 }
 
 /// Wee Champion — {R} 0/1 Minotaur Child Guest. Whenever you place a sticker,
-/// it gets +1/+1 until end of turn (an art sticker's counter never comes up:
-/// only name stickers exist, CR 123.6).
+/// it gets +1/+1 until end of turn; for an art sticker, a +1/+1 counter instead.
 pub fn wee_champion() -> CardDefinition {
+    use crate::sticker::StickerKinds;
+    let placed =
+        |kinds| EventSpec::new(EventKind::Performed(KeywordAct::StickerPlaced(kinds)), EventScope::YourControl);
     CardDefinition {
         name: "Wee Champion",
         cost: cost(&[r()]),
@@ -64,12 +66,19 @@ pub fn wee_champion() -> CardDefinition {
         power: 0,
         toughness: 1,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Performed(KeywordAct::StickerPlaced), EventScope::YourControl),
+            event: placed(StickerKinds::NAME.or(StickerKinds::ABILITY).or(StickerKinds::PT)),
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::ONE,
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
+            },
+        }, TriggeredAbility {
+            event: placed(StickerKinds::ART),
+            effect: Effect::AddCounter {
+                what: Selector::This,
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
             },
         }],
         ..Default::default()
@@ -175,7 +184,7 @@ pub fn sanar_innovative_first_year() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::PreCombatMain), EventScope::YourControl),
             effect: Effect::RevealUntilNonlandsExileOnePerColor {
-                count: Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou))),
+                count: Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
             },
         }],
         ..Default::default()
@@ -292,7 +301,7 @@ pub fn grubs_command() -> CardDefinition {
                     Effect::Mill { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(5) },
                     Effect::Move {
                         what: Selector::MatchingAmong {
-                            inner: Box::new(Selector::LastMoved),
+                            inner: std::sync::Arc::new(Selector::LastMoved),
                             filter: R::HasCreatureType(CreatureType::Goblin).and(R::InGraveyard),
                         },
                         to: ZoneDest::Hand(PlayerRef::Target(0)),

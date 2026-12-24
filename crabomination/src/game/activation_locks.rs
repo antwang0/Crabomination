@@ -4,10 +4,33 @@
 //! (hand sources). `activate_ability_inner` keeps its own copy of each gate.
 
 use super::{GameError, GameState};
-use crate::card::{CardId, CardType, Keyword, KeywordSlice};
+use crate::card::{CardId, CardInstance, CardType, Keyword, KeywordSlice};
 use crate::effect::StaticEffect;
 
 impl GameState {
+    /// CR 605.1a — does `src`'s live static `e` stop every activated ability of the
+    /// permanent `c`, mana abilities too, for its controller? What the mana
+    /// walkers leave out (`GrantScan::locked`), so the payer and the bot count
+    /// no source `activate_ability` refuses.
+    pub(crate) fn static_locks_mana_of(&self, src: &CardInstance, e: &StaticEffect, c: &CardInstance) -> bool {
+        let is = |t: CardType| self.computed_has_card_type(c, t);
+        let theirs = || !self.same_team(src.controller, c.controller);
+        match e {
+            StaticEffect::NamedSourcesAbilitiesCantBeActivatedInclMana => src
+                .cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(c.battlefield_name(), n))),
+            StaticEffect::ArtifactActivatedAbilitiesLockedInclMana => is(CardType::Artifact),
+            StaticEffect::CreatureActivatedAbilitiesLockedInclMana => self.computed_is_creature(c),
+            StaticEffect::OpponentsCantActivateArtifactAbilities => theirs() && is(CardType::Artifact),
+            StaticEffect::OpponentsCreatureAbilitiesLocked => theirs() && self.computed_is_creature(c),
+            StaticEffect::OpponentsCantActDuringYourTurn => {
+                self.on_active_team(src.controller)
+                    && !self.on_active_team(c.controller)
+                    && [CardType::Artifact, CardType::Creature, CardType::Enchantment].into_iter().any(is)
+            }
+            _ => false,
+        }
+    }
+
     /// `Err` when seat `p` can't activate a non-mana ability of `source` (on
     /// the battlefield, or a card in `p`'s hand) because of a lock: the
     /// seat's own (Abeyance, Sen Triplets, Overwhelming Splendor, Hand to
@@ -31,7 +54,6 @@ impl GameState {
                 None => return Ok(()),
             },
         };
-        let active = self.active_player_idx;
         let ace = |c: &crate::card::CardInstance| {
             [CardType::Artifact, CardType::Creature, CardType::Enchantment]
                 .into_iter()
@@ -64,9 +86,8 @@ impl GameState {
                     !self.same_team(c.controller, s.controller) && self.computed_is_creature(s)
                 }),
                 StaticEffect::OpponentsCantActDuringYourTurn => {
-                    c.controller == active
-                        && p != active
-                        && !self.same_team(p, active)
+                    self.on_active_team(c.controller)
+                        && !self.on_active_team(p)
                         && perm.is_some_and(ace)
                 }
                 _ => false,
@@ -93,13 +114,30 @@ impl GameState {
         Ok(())
     }
 
+    /// CR 601.2f — what Skyseer's Chariot adds to a mana ability of `source`, as a
+    /// chosen name.
+    pub(crate) fn mana_source_tax(&self, source: CardId) -> u32 {
+        if !self.board_has_mana_static() {
+            return 0;
+        }
+        let Some(name) = self.battlefield_find(source).map(|c| c.battlefield_name()) else { return 0 };
+        self.battlefield
+            .iter()
+            .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
+            .flat_map(|c| self.live_statics(c).iter())
+            .map(|sa| match sa.effect {
+                StaticEffect::NamedSourcesActivationTax { amount } => amount,
+                _ => 0,
+            })
+            .sum()
+    }
+
     /// CR 602.2b — the generic {N} a non-mana activation of `source` by `p`
     /// costs more: Suppression Field, a filtered or attached tax, Tithe Taker
     /// on its controller's turn, Skyseer's Chariot's chosen name. One walker
     /// for `activate_ability` and the keyword actions (equip, crew, loyalty,
     /// cycling, ninjutsu, ...).
     pub(crate) fn nonmana_activation_tax(&self, p: usize, source: CardId) -> u32 {
-        let active = self.active_player_idx;
         let name = std::cell::OnceCell::new();
         let named = |n: &str| {
             name.get_or_init(|| match self.battlefield.find_by_id(source) {
@@ -112,7 +150,7 @@ impl GameState {
             .iter()
             .filter(|c| !c.definition.static_abilities.is_empty())
             .flat_map(|c| {
-                let opp_your_turn = c.controller == active && !self.same_team(c.controller, p);
+                let opp_your_turn = self.on_active_team(c.controller) && !self.same_team(c.controller, p);
                 let attached_here = c.attached_to == Some(source);
                 self.live_statics(c).iter().map(move |sa| match &sa.effect {
                     StaticEffect::ActivationTax { amount } => *amount,

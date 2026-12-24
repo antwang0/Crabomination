@@ -3,7 +3,8 @@
 
 use crabomination::card::{CardId, Keyword};
 use crabomination::catalog;
-use crabomination::game::types::{GameAction, TurnStep};
+use crabomination::decision::{Decision, PickValue};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
@@ -50,6 +51,62 @@ fn campsite_cuisine_feeds_on_legends() {
     let legend = g.add_card_to_hand(0, catalog::kraven_the_hunter());
     cast(&mut g, legend).expect("legend");
     assert_eq!(named(&g, "Food"), 2);
+}
+
+/// CR 601.2c — Campsite Cuisine's "sacrifice X Foods. When you do, up to X
+/// target attacking creatures": a headless seat gives one Food per attacker,
+/// not the pile (58 Foods for six attackers fed Nuka-Cola and Academy
+/// Manufactor to 1,011 permanents, 8 seats 32712 game 2545).
+#[test]
+fn campsite_cuisine_sacrifices_one_food_per_attacker() {
+    let mut g = pod(2);
+    let id = g.add_card_to_hand(0, catalog::campsite_cuisine());
+    cast(&mut g, id).expect("cast");
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let food = crabomination::effect::Effect::CreateToken {
+        who: crabomination::effect::PlayerRef::You,
+        count: crabomination::effect::Value::Const(5),
+        definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
+    };
+    g.resolve_effect(&food, &ctx).unwrap();
+    let bears = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears())];
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    let attacks = bears.iter().map(|&attacker| Attack { attacker, target: AttackTarget::Player(1) }).collect();
+    g.perform_action(GameAction::DeclareAttackers(attacks)).expect("attack");
+    g.players[0].wants_ui = true;
+    drain_stack(&mut g);
+    match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(Decision::ChooseCards { value: PickValue::Free(n), candidates, .. }) => {
+            assert_eq!((*n, candidates.len()), (2, 6), "two of six Foods are the seat's free pick")
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The cap reads only a payoff that is all targets: Nyssa of Traken's
+/// reflexive trigger also draws that many, so every free Treasure still goes.
+#[test]
+fn nyssa_of_traken_keeps_its_whole_free_run() {
+    let mut g = pod(2);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let treasure = crabomination::effect::Effect::CreateToken {
+        who: crabomination::effect::PlayerRef::You,
+        count: crabomination::effect::Value::Const(5),
+        definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
+    };
+    g.resolve_effect(&treasure, &ctx).unwrap();
+    let nyssa = ready(&mut g, 0, catalog::nyssa_of_traken());
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: nyssa, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    g.players[0].wants_ui = true;
+    drain_stack(&mut g);
+    match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(Decision::ChooseCards { value: PickValue::Free(n), .. }) => assert_eq!(*n, 5),
+        other => panic!("{other:?}"),
+    }
 }
 
 /// The Ring Goes South puts one land per legendary creature onto the

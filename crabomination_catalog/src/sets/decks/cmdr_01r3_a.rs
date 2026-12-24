@@ -89,11 +89,11 @@ pub fn braided_net() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
+                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
                 },
                 Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::This)), pos: LibraryPosition::FromTop(2) },
+                    to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)), pos: LibraryPosition::FromTop(2) },
                 },
             ]),
             ..Default::default()
@@ -329,7 +329,7 @@ pub fn invasion_of_arcavios() -> CardDefinition {
 /// creature.
 pub fn fungal_behemoth() -> CardDefinition {
     let counters = || Value::CountersOn {
-        what: Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
+        what: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
         kind: CounterType::PlusOnePlusOne,
     };
     CardDefinition {
@@ -411,7 +411,7 @@ pub fn vedalken_squirrel_whacker() -> CardDefinition {
 /// choose that each 1 damage dealt to you until your next upkeep removes an
 /// echo counter from it instead (CR 614.1a).
 pub fn soul_echo() -> CardDefinition {
-    let echoes = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Echo };
+    let echoes = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Echo };
     CardDefinition {
         name: "Soul Echo",
         cost: cost(&[x(), w(), w()]),
@@ -496,7 +496,7 @@ pub fn encrust() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Artifact.or(R::Creature)) },
         static_abilities: vec![StaticAbility {
             description: "Enchanted permanent doesn't untap during its controller's untap step.",
-            effect: StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(Box::new(Selector::This)) },
+            effect: StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::CantActivateAbilities], ..Default::default() }),
         ..Default::default()
@@ -1001,12 +1001,15 @@ pub fn jesters_scepter() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ExileTopOfLibrary {
-                who: target_filtered(R::Player),
-                amount: Value::Const(5),
-                link_to_source: true,
-                face_down: true,
-            },
+            effect: Effect::Seq(vec![
+                Effect::ExileTopOfLibrary {
+                    who: target_filtered(R::Player),
+                    amount: Value::Const(5),
+                    link_to_source: true,
+                    face_down: true,
+                },
+                Effect::LookAtFaceDown { what: Selector::CardExiledWithSource },
+            ]),
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
@@ -1077,7 +1080,7 @@ pub fn monitor_monitor() -> CardDefinition {
 
 /// Command Performance — {1}{U} sorcery, choose two: open an Attraction; roll
 /// to visit your Attractions; you get {TK}{TK}; you may put a sticker on a
-/// nonland permanent you own (name stickers only, CR 123).
+/// nonland permanent you own (CR 123).
 pub fn command_performance() -> CardDefinition {
     CardDefinition {
         name: "Command Performance",
@@ -1088,15 +1091,7 @@ pub fn command_performance() -> CardDefinition {
                 Effect::OpenAnAttraction,
                 Effect::RollToVisitAttractions,
                 Effect::GainTickets { who: PlayerRef::You, amount: 2 },
-                Effect::ChooseOneAmong {
-                    what: Selector::EachPermanent(R::Land.negate().and(R::OwnedByYou)),
-                    chooser: PlayerRef::You,
-                    chosen: Box::new(Effect::PutNameSticker {
-                        what: Selector::SeparatedPile { chosen: true },
-                        optional: true,
-                    }),
-                    other: Box::new(Effect::Noop),
-                },
+                Effect::PutSticker(Default::default()),
             ],
             min: 2,
             max: 2,

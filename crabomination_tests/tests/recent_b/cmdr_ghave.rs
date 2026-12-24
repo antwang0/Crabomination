@@ -137,11 +137,12 @@ fn celestial_force_gains_three_on_every_upkeep() {
 #[test]
 fn footbottom_feast_stacks_creatures_and_draws_the_best() {
     let mut g = main_phase(2);
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    g.add_card_to_graveyard(0, catalog::celestial_force());
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let force = g.add_card_to_graveyard(0, catalog::celestial_force());
     let f = g.add_card_to_hand(0, catalog::footbottom_feast());
-    cast(&mut g, f, &[]);
-    assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Celestial Force"));
+    cast(&mut g, f, &[Target::Permanent(bear), Target::Permanent(force)]);
+    assert!(g.players[0].hand.iter().any(|c| c.id == force));
+    assert_eq!(g.players[0].library[0].id, bear);
 }
 
 #[test]

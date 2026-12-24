@@ -5576,7 +5576,7 @@ mod recent {
         assert!(g.battlefield_find(ground).is_none(), "grounded creature destroyed");
         // Targeting a flyer is illegal.
         assert!(!g.evaluate_requirement_static(
-            &SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasKeyword(Keyword::Flying)))),
+            &SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasKeyword(Keyword::Flying)))),
             &Target::Permanent(flyer), 0, None));
     }
 
@@ -10710,7 +10710,7 @@ mod recent6 {
         let mut g = two_player_game();
         let id = g.add_card_to_hand(0, catalog::profane_tutor());
         let wanted = g.add_card_to_library(0, catalog::grizzly_bears());
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(wanted))]));
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Search(Some(wanted))]));
         g.players[0].mana_pool.add(Color::Black, 1);
         g.players[0].mana_pool.add_colorless(1);
         g.perform_action(GameAction::Suspend { card_id: id }).expect("suspend");
@@ -11190,7 +11190,7 @@ mod recent7 {
         let id = g.add_card_to_hand(0, catalog::peek());
         g.players[0].mana_pool.add(Color::Blue, 1);
         let hand = g.players[0].hand.len();
-        cast(&mut g, id);
+        cast_at(&mut g, id, Target::Player(1));
         assert_eq!(g.players[0].hand.len(), hand, "net hand unchanged (cast 1, drew 1)");
     }
 

@@ -120,7 +120,7 @@ fn tap_any_color() -> ActivatedAbility {
 }
 
 fn bounce(what: Selector) -> Effect {
-    Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))) }
+    Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) }
 }
 
 fn spell_of_color(colors: &[Color]) -> R {
@@ -613,6 +613,7 @@ pub fn ferrovore() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: pump(Selector::This, 3, 0),
             ..Default::default()
@@ -777,7 +778,7 @@ pub fn arachnoform() -> CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "Enchanted creature is every creature type.",
             effect: crate::effect::StaticEffect::EveryCreatureType {
-                applies_to: crate::effect::Selector::AttachedTo(Box::new(crate::effect::Selector::This)),
+                applies_to: crate::effect::Selector::AttachedTo(std::sync::Arc::new(crate::effect::Selector::This)),
             },
         }],
         ..aura(
@@ -1034,7 +1035,7 @@ pub fn festival_of_trokin() -> CardDefinition {
         "Festival of Trokin",
         cost(&[w()]),
         CardType::Sorcery,
-        Effect::GainLife { who: Selector::You, amount: Value::Times(Box::new(Value::Const(2)), Box::new(count_mine(R::Creature))) },
+        Effect::GainLife { who: Selector::You, amount: Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(count_mine(R::Creature))) },
     )
 }
 
@@ -1082,7 +1083,7 @@ pub fn time_ebb() -> CardDefinition {
         CardType::Sorcery,
         Effect::Move {
             what: target_filtered(R::Creature),
-            to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Top },
+            to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos: LibraryPosition::Top },
         },
     )
 }
@@ -1285,7 +1286,7 @@ pub fn punish_ignorance() -> CardDefinition {
         cost(&[w(), u(), u(), b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::LoseLife { who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))), amount: Value::Const(3) },
+            Effect::LoseLife { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))), amount: Value::Const(3) },
             gain(3),
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
         ]),
@@ -1363,7 +1364,7 @@ pub fn deglamer() -> CardDefinition {
         CardType::Instant,
         Effect::Move {
             what: target_filtered(R::Artifact.or(R::Enchantment)),
-            to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Shuffled },
+            to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos: LibraryPosition::Shuffled },
         },
     )
 }
@@ -1434,9 +1435,9 @@ pub fn balance_of_power() -> CardDefinition {
             filter: R::OpponentPlayer,
             effect: Box::new(Effect::Draw {
                 who: Selector::You,
-                amount: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::HandSizeOf(PlayerRef::Target(0))),
-                    Box::new(Value::HandSizeOf(PlayerRef::You)),
+                amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::Target(0))),
+                    std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ))),
             }),
         },

@@ -122,7 +122,7 @@ fn tap_stack_own_creature(mana: ManaCost) -> ActivatedAbility {
         effect: Effect::Move {
             what: target_filtered(R::Creature.and(R::ControlledByYou)),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: crate::effect::LibraryPosition::Top,
             },
         },
@@ -149,8 +149,8 @@ fn tap_ping_self(mana: ManaCost) -> ActivatedAbility {
 /// the partner.
 fn nonflying_subject() -> Predicate {
     Predicate::EntityMatchesAny {
-        what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
-        filter: R::Not(Box::new(R::HasKeyword(Keyword::Flying))),
+        what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
+        filter: R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))),
     }
 }
 
@@ -262,9 +262,7 @@ pub fn ebony_charm() -> CardDefinition {
         cost(&[b()]),
         Effect::ChooseMode(vec![
             crate::effect::shortcut::drain_target_opponent(1),
-            // "Up to three target cards from a single graveyard": your picks
-            // (the Rag Dealer shape), not the graveyard owner's.
-            Effect::ExileUpToNFromGraveyards { count: Value::Const(3), of: None, single: true },
+            crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
             Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
                 keyword: Keyword::Fear,
@@ -305,7 +303,7 @@ pub fn seedling_charm() -> CardDefinition {
                         .and(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura))
                         .and(R::AttachedToCreature),
                 ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Regenerate {
                 what: target_filtered(R::Creature.and(R::HasColor(Color::Green))),
@@ -353,12 +351,12 @@ pub fn jungle_wurm() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Diff(
-                    Box::new(Value::ONE),
-                    Box::new(Value::BlockersOf(Box::new(Selector::This))),
+                    std::sync::Arc::new(Value::ONE),
+                    std::sync::Arc::new(Value::BlockersOf(std::sync::Arc::new(Selector::This))),
                 ),
                 toughness: Value::Diff(
-                    Box::new(Value::ONE),
-                    Box::new(Value::BlockersOf(Box::new(Selector::This))),
+                    std::sync::Arc::new(Value::ONE),
+                    std::sync::Arc::new(Value::BlockersOf(std::sync::Arc::new(Selector::This))),
                 ),
                 duration: Duration::EndOfTurn,
             },
@@ -395,7 +393,7 @@ pub fn crimson_roc() -> CardDefinition {
 /// Dread Specter — {3}{B} 2/2 that kills any nonblack creature it meets.
 pub fn dread_specter() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: combat_partner_punisher(R::Not(Box::new(R::HasColor(Color::Black)))),
+        triggered_abilities: combat_partner_punisher(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
         ..creature("Dread Specter", cost(&[generic(3), b()]), vec![CreatureType::Specter], 2, 2)
     }
 }
@@ -403,7 +401,7 @@ pub fn dread_specter() -> CardDefinition {
 /// Rock Basilisk — {4}{R}{G} 4/5 whose gaze kills anything but a Wall.
 pub fn rock_basilisk() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: combat_partner_punisher(R::Not(Box::new(R::HasCreatureType(
+        triggered_abilities: combat_partner_punisher(R::Not(std::sync::Arc::new(R::HasCreatureType(
             CreatureType::Wall,
         )))),
         ..creature(
@@ -466,7 +464,7 @@ pub fn wall_of_corpses() -> CardDefinition {
             mana_cost: cost(&[b()]),
             sac_cost: true,
             effect: Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::IsAttacking)),
+                what: target_filtered(R::Creature.and(R::BlockedBySourceNowOrAsItLeft)),
             },
             ..Default::default()
         }],
@@ -504,7 +502,7 @@ pub fn radiant_essence() -> CardDefinition {
 /// Uktabi Wildcats — {4}{G} whose body is your Forest count.
 pub fn uktabi_wildcats() -> CardDefinition {
     let forests = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
+        Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
             R::HasLandType(LandType::Forest).and(R::ControlledByYou),
         )))
     };
@@ -515,6 +513,7 @@ pub fn uktabi_wildcats() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
@@ -663,7 +662,7 @@ pub fn goblin_tinkerer() -> CardDefinition {
                 Effect::Destroy { what: target_filtered(R::Artifact) },
                 Effect::DealDamage {
                     to: Selector::This,
-                    amount: Value::TotalManaValueOf(Box::new(Selector::Target(0))),
+                    amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ]),
             ..Default::default()
@@ -686,7 +685,7 @@ pub fn subterranean_spirit() -> CardDefinition {
             tap_cost: true,
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::ONE,
             },
@@ -735,7 +734,7 @@ pub fn rashida_scalebane() -> CardDefinition {
                 },
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ]),
             ..Default::default()
@@ -812,7 +811,7 @@ pub fn kaerveks_hex() -> CardDefinition {
         Effect::Seq(vec![
             Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 ),
                 amount: Value::ONE,
             },
@@ -867,15 +866,24 @@ pub fn painful_memories() -> CardDefinition {
 
 /// Ether Well — {3}{U}: stack a creature (a red one may be bottomed instead).
 pub fn ether_well() -> CardDefinition {
+    let put = |pos| {
+        Box::new(Effect::Move {
+            what: target_filtered(R::Creature),
+            to: ZoneDest::Library { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))), pos },
+        })
+    };
+    let top = || put(crate::effect::LibraryPosition::Top);
     instant(
         "Ether Well",
         cost(&[generic(3), u()]),
-        Effect::Move {
-            what: target_filtered(R::Creature),
-            to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
-                pos: crate::effect::LibraryPosition::Top,
-            },
+        Effect::If {
+            cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::HasColor(Color::Red) },
+            then: Box::new(Effect::MayDoElse {
+                description: "Put it on the bottom of its owner's library instead?".into(),
+                body: put(crate::effect::LibraryPosition::Bottom),
+                else_: top(),
+            }),
+            else_: top(),
         },
     )
 }
@@ -1063,7 +1071,7 @@ pub fn armor_of_thorns() -> CardDefinition {
         ..aura(
             "Armor of Thorns",
             cost(&[generic(1), g()]),
-            R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+            R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
             EquipBonus { power: 2, toughness: 2, ..Default::default() },
         )
     }
@@ -1096,7 +1104,7 @@ pub fn binding_agony() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                     Selector::attached_to(Selector::This),
                 ))),
                 amount: Value::TriggerEventAmount,
@@ -1141,7 +1149,7 @@ pub fn grim_feast() -> CardDefinition {
                 ),
                 effect: Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 },
             },
         ],
@@ -1267,7 +1275,7 @@ pub fn chariot_of_the_sun() -> CardDefinition {
                     what: Selector::Target(0),
                     // Only base toughness changes: keep base power, so counters
                     // and pumps aren't counted twice.
-                    power: Value::BasePowerOf(Box::new(Selector::Target(0))),
+                    power: Value::BasePowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 },

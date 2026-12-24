@@ -72,7 +72,7 @@ pub fn dark_confidant() -> CardDefinition {
                 // would resolve against the *next* card.
                 Effect::LoseLife {
                     who: Selector::You,
-                    amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary {
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary {
                         who: PlayerRef::You,
                         count: Value::Const(1),
                     })),
@@ -104,7 +104,7 @@ pub fn aether_adept() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         }],
         ..Default::default()
@@ -387,7 +387,7 @@ pub fn flickerwisp() -> CardDefinition {
                     body: Box::new(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: false,
                         },
                     }),
@@ -622,7 +622,7 @@ pub fn haywire_mite() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Artifact
                         .or(SelectionRequirement::Enchantment)
-                        .and(SelectionRequirement::Not(Box::new(SelectionRequirement::Creature))),
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Creature))),
                 ),
             },
             ..Default::default()
@@ -823,15 +823,15 @@ pub fn bloodtithe_harvester() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: target_filtered(SelectionRequirement::Creature),
                 power: Value::Times(
-                    Box::new(Value::Const(-2)),
-                    Box::new(Value::PermanentCountControlledByMatching(
+                    std::sync::Arc::new(Value::Const(-2)),
+                    std::sync::Arc::new(Value::PermanentCountControlledByMatching(
                         PlayerRef::You,
                         SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Blood),
                     )),
                 ),
                 toughness: Value::Times(
-                    Box::new(Value::Const(-2)),
-                    Box::new(Value::PermanentCountControlledByMatching(
+                    std::sync::Arc::new(Value::Const(-2)),
+                    std::sync::Arc::new(Value::PermanentCountControlledByMatching(
                         PlayerRef::You,
                         SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Blood),
                     )),
@@ -908,7 +908,7 @@ pub fn up_the_beanstalk() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::ValueAtLeast(
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                         Value::Const(5),
                     ),
                 ),
@@ -1289,7 +1289,7 @@ pub fn silhana_ledgewalker() -> CardDefinition {
         toughness: 1,
         keywords: vec![
             Keyword::Hexproof,
-            Keyword::CantBeBlockedExceptBy(Box::new(SelectionRequirement::HasKeyword(
+            Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(SelectionRequirement::HasKeyword(
                 Keyword::Flying,
             ))),
         ],
@@ -1310,7 +1310,7 @@ pub fn steel_leaf_champion() -> CardDefinition {
         },
         power: 5,
         toughness: 4,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(
             SelectionRequirement::PowerAtMost(2),
         ))],
         ..Default::default()
@@ -2175,7 +2175,7 @@ pub fn suture_priest() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Have that player lose 1 life?".into(),
                     body: Box::new(Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         amount: Value::Const(1),
                     }),
                 },
@@ -2284,7 +2284,7 @@ pub fn reflector_mage() -> CardDefinition {
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::ControlledByOpponent),
                     ),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 // Lock the bounced creature's name against its owner recasting
                 // it until your next turn.
@@ -2314,7 +2314,7 @@ pub fn man_o_war() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         }],
         ..Default::default()
@@ -4008,7 +4008,7 @@ pub fn dandan() -> CardDefinition {
         },
         power: 4,
         toughness: 1,
-        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(
             SelectionRequirement::HasLandType(LandType::Island),
         ))],
         ..Default::default()
@@ -4063,7 +4063,7 @@ pub fn temur_ascendancy() -> CardDefinition {
                 .with_filter(Predicate::All(vec![
                     Predicate::EntityMatches { what: Sel::TriggerSource, filter: SelectionRequirement::Creature },
                     Predicate::ValueAtLeast(
-                        crate::card::Value::PowerOf(Box::new(Sel::TriggerSource)),
+                        crate::card::Value::PowerOf(std::sync::Arc::new(Sel::TriggerSource)),
                         crate::card::Value::Const(4),
                     ),
                 ])),
@@ -4153,11 +4153,11 @@ pub fn vendilion_clique() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::BottomChosenFromHandAndDraw {
+            effect: Effect::MayPickFromHand { body: Box::new(Effect::BottomChosenFromHandAndDraw {
                 from: target_filtered(SelectionRequirement::Player),
                 count: Value::Const(1),
                 filter: SelectionRequirement::Nonland,
-            },
+            }) },
         }],
         ..Default::default()
     }
@@ -4296,9 +4296,7 @@ pub fn grave_titan() -> CardDefinition {
 // ── Shriekmaw ──────────────────────────────────────────────────────────────
 
 /// Shriekmaw — {4}{B}, 3/2 Elemental with fear. Evoke {1}{B}. ETB: destroy
-/// target nonartifact, nonblack creature. 🟡 Narrowed to an opponent's, as
-/// Atzocan Archer's comment explains: the printed trigger is mandatory and
-/// would take one of your own on a board with no opposing target.
+/// target nonartifact, nonblack creature.
 pub fn shriekmaw() -> CardDefinition {
     CardDefinition {
         name: "Shriekmaw",
@@ -4350,7 +4348,7 @@ pub fn phyrexian_obliterator() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
             effect: Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::LastDamagerControllerOf(Box::new(Selector::This))),
+                who: Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
                 count: Value::TriggerEventAmount,
                 filter: SelectionRequirement::Permanent,
             },
@@ -4523,10 +4521,10 @@ pub fn craterhoof_behemoth() -> CardDefinition {
                 ),
                 body: Box::new(Effect::PumpPT {
                     what: Selector::TriggerSource,
-                    power: Value::CountOf(Box::new(Selector::EachPermanent(
+                    power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                     ))),
-                    toughness: Value::CountOf(Box::new(Selector::EachPermanent(
+                    toughness: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                     ))),
                     duration: Duration::EndOfTurn,
@@ -5030,7 +5028,7 @@ pub fn mesmeric_orb() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesUntapped, EventScope::AnyPlayer),
             effect: Effect::Mill {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -5059,9 +5057,9 @@ pub fn chalice_of_the_void() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer).with_filter(
                 Predicate::ValueEquals(
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     },
                 ),
@@ -5542,7 +5540,7 @@ pub fn ramos_dragon_engine() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::ColorCountOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ColorCountOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -5805,8 +5803,6 @@ pub fn cloudfin_raptor() -> CardDefinition {
 }
 
 /// Experiment One — {G}, 1/1 Human Ooze. "Evolve."
-/// (The "Remove two +1/+1 counters: Regenerate" ability needs a
-/// counter-removal activation cost the engine doesn't model yet.)
 pub fn experiment_one() -> CardDefinition {
     use crate::effect::shortcut::evolve;
     CardDefinition {
@@ -6818,7 +6814,7 @@ pub fn rampaging_ferocidon() -> CardDefinition {
                 },
             ),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::Const(1),
             },
         }],
@@ -7891,7 +7887,7 @@ pub fn wingmate_roc() -> CardDefinition {
             })),
             crate::effect::shortcut::on_attack(Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::IsAttacking,
                 ))),
             }),
@@ -8183,7 +8179,7 @@ pub fn avatar_of_the_resolute() -> CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Trample],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::CountOf(Box::new(Selector::EachPermanent(
+            Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::Creature
                     .and(SelectionRequirement::ControlledByYou)
                     .and(SelectionRequirement::OtherThanSource)
@@ -8236,7 +8232,7 @@ pub fn pelt_collector() -> CardDefinition {
             effect: StaticEffect::PumpSelfIf {
                 condition: crate::card::Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                     Value::Const(3),
@@ -9492,7 +9488,7 @@ pub fn seal_of_doom() -> CardDefinition {
             sac_cost: true,
             effect: Effect::DestroyNoRegen {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::HasColor(
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasColor(
                         Color::Black,
                     ))),
                 )),
@@ -9653,7 +9649,7 @@ pub fn esper_sentinel() -> CardDefinition {
                         filter: SelectionRequirement::Noncreature,
                     },
                     Predicate::ValueEquals(
-                        Value::NoncreatureSpellsCastThisTurn(PlayerRef::ControllerOf(Box::new(
+                        Value::NoncreatureSpellsCastThisTurn(PlayerRef::ControllerOf(std::sync::Arc::new(
                             Selector::TriggerSource,
                         ))),
                         Value::ONE,
@@ -9884,12 +9880,12 @@ pub fn dauthi_voidwalker() -> CardDefinition {
             // priciest one.
             effect: Effect::GrantMayPlay {
                 what: Selector::TakeGreatestManaValue {
-                    inner: Box::new(Selector::EachMatching {
+                    inner: std::sync::Arc::new(Selector::EachMatching {
                         zone: crate::effect::ZoneRef::Exile,
                         filter: SelectionRequirement::WithCounter(CounterType::Void)
                             .and(SelectionRequirement::OwnedByYou.negate()),
                     }),
-                    count: Box::new(Value::ONE),
+                    count: std::sync::Arc::new(Value::ONE),
                 },
                 duration: MayPlayDuration::EndOfThisTurn,
                 to_owner: false,
@@ -10078,7 +10074,7 @@ pub fn lightkeeper_of_emeria() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::Times(Box::new(Value::TimesKicked), Box::new(Value::Const(2))),
+                amount: Value::Times(std::sync::Arc::new(Value::TimesKicked), std::sync::Arc::new(Value::Const(2))),
             },
         }],
         ..Default::default()
@@ -10174,7 +10170,7 @@ pub fn chasm_skulker() -> CardDefinition {
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::PlusOnePlusOne,
                     },
                     definition: std::sync::Arc::new(TokenDefinition {
@@ -10309,7 +10305,7 @@ pub fn gatekeeper_of_malakir() -> CardDefinition {
 pub fn malakir_bloodwitch() -> CardDefinition {
     use crate::mana::Color;
     let vampires = || Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(
+        sel: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::ControlledByYou,
         )),
         filter: SelectionRequirement::HasCreatureType(CreatureType::Vampire),
@@ -10378,7 +10374,7 @@ pub fn stromkirk_noble() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(
             SelectionRequirement::HasCreatureType(CreatureType::Human),
         ))],
         triggered_abilities: vec![TriggeredAbility {

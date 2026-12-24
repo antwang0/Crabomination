@@ -25,7 +25,7 @@ pub fn bog_badger() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Kicker(cost(&[b()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
@@ -33,7 +33,7 @@ pub fn bog_badger() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -183,7 +183,7 @@ pub fn buy_your_silence() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
             },

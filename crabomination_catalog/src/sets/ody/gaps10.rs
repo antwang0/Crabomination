@@ -78,7 +78,7 @@ pub fn blazing_salvo() -> CardDefinition {
         "Blazing Salvo",
         cost(&[r()]),
         unless_takes(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             5,
             Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(3) },
         ),
@@ -91,7 +91,7 @@ pub fn lava_blister() -> CardDefinition {
         "Lava Blister",
         cost(&[generic(1), r()]),
         unless_takes(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             6,
             Effect::Destroy { what: target_filtered(R::Land.and(R::IsNonbasicLand)) },
         ),
@@ -104,7 +104,7 @@ pub fn molten_influence() -> CardDefinition {
         "Molten Influence",
         cost(&[generic(1), r()]),
         unless_takes(
-            PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             4,
             Effect::CounterSpell {
                 what: target_filtered(
@@ -221,11 +221,9 @@ pub fn cultural_exchange() -> CardDefinition {
     sorcery(
         "Cultural Exchange",
         cost(&[generic(4), u(), u()]),
-        // Approximation: one creature of yours for one target opponent's
-        // creature ("any number", between two target players, is not modelled).
-        Effect::ExchangeControlChoosing {
-            filter: R::Creature,
-            with: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+        Effect::ExchangeCreaturesBetween {
+            a: target_filtered(R::Player),
+            b: Selector::TargetFiltered { slot: 1, filter: R::Player.and(R::OtherThanTargetSlot(0)) },
         },
     )
 }
@@ -237,7 +235,7 @@ pub fn immobilizing_ink() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         equipped_bonus: Some(EquipBonus {
@@ -326,13 +324,13 @@ pub fn graceful_antelope() -> CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Plains)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            // The printed clause is "until this creature leaves the
-            // battlefield"; the engine has no such duration, so the change is
-            // permanent.
-            effect: Effect::BecomeBasicLand {
-                what: target_filtered(R::Land),
-                land_type: LandType::Plains,
-                duration: Duration::WhileSourceOnBattlefield,
+            effect: Effect::MayDo {
+                description: "Have the land become a Plains?".into(),
+                body: Box::new(Effect::BecomeBasicLand {
+                    what: target_filtered(R::Land),
+                    land_type: LandType::Plains,
+                    duration: Duration::WhileSourceOnBattlefield,
+                }),
             },
         }],
         ..creature("Graceful Antelope", cost(&[generic(2), w(), w()]), vec![CreatureType::Antelope], 1, 4)
@@ -415,16 +413,7 @@ pub fn aegis_of_honor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
-            effect: Effect::PreventNextDamageFromChosenSource {
-                filter: R::IsSpellOnStack
-                    .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
-                reflect: true,
-                to: None,
-                gain_life: false,
-                redirect_to: None,
-                whole_turn: false,
-                exile_top_per_prevented: false,
-            },
+            effect: Effect::ReflectNextSpellDamage,
             ..Default::default()
         }],
         ..enchantment("Aegis of Honor", cost(&[w()]))

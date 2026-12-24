@@ -64,7 +64,7 @@ fn danger(state: &GameState, seat: usize) -> Option<Vec<CardId>> {
         total = total.saturating_add(power);
         if let Some(cmd) = state.commander_card_of(c.id) {
             let dealt = state.commander_damage.get(&(seat, cmd)).copied().unwrap_or(0);
-            cmd_lethal |= dealt.saturating_add(power as u32) >= 21;
+            cmd_lethal |= dealt.saturating_add(super::heuristic_pt::commander_hit(state, c, power)) >= 21;
         }
         incoming.push(c.id);
     }
@@ -75,7 +75,7 @@ fn danger(state: &GameState, seat: usize) -> Option<Vec<CardId>> {
 /// creature, when [`danger`] says the unblocked damage warrants it.
 pub(super) fn pick_fog(state: &GameState, seat: usize) -> Option<GameAction> {
     let p = &state.players[seat];
-    if p.commanders.is_empty() || state.active_player_idx == seat {
+    if p.commanders.is_empty() || state.on_active_team(seat) {
         return None;
     }
     let has_fog = p.hand.iter().any(|c| fog_mode(&c.definition).is_some())

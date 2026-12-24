@@ -34,7 +34,7 @@ pub fn mizzix_of_the_izmagnus() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
                 cast_is_instant_or_sorcery(),
                 Predicate::ValueAtLeast(
-                    Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     Value::Sum(vec![Value::ControllerExperience, Value::ONE]),
                 ),
             ])),
@@ -183,7 +183,7 @@ pub fn meren_of_clan_nel_toth() -> CardDefinition {
                 ),
                 effect: Effect::If {
                     cond: Predicate::ValueAtMost(
-                        Value::ManaValueOf(Box::new(Selector::Target(0))),
+                        Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                         Value::ControllerExperience,
                     ),
                     then: Box::new(Effect::Move {
@@ -195,7 +195,7 @@ pub fn meren_of_clan_nel_toth() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Move {
                         what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 },
             },

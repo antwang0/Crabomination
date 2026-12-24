@@ -53,9 +53,16 @@ impl GameState {
             } else {
                 mine.iter().max_by_key(|c| c.definition.cost.cmc()).map(|c| c.id)
             };
-            let candidates: Vec<(CardId, String)> =
-                mine.iter().map(|c| (c.id, c.definition.name.to_string())).collect();
             let ids: Vec<CardId> = mine.iter().map(|c| c.id).collect();
+            // Past the board gate the keep is the biggest death minter (the
+            // simulator's bound, not a rules choice: no human board nears it).
+            let forced = if bounce { None } else { self.board_bound_keep(p, &ids) };
+            let auto = forced.or(auto);
+            let candidates: Vec<(CardId, String)> = mine
+                .iter()
+                .filter(|c| forced.is_none_or(|f| f == c.id))
+                .map(|c| (c.id, c.definition.name.to_string()))
+                .collect();
             let Some(picked) = self.ask_seat_cards_logged(
                 &mut cursor,
                 chooser,
@@ -75,15 +82,15 @@ impl GameState {
             doomed.extend(ids.into_iter().filter(|id| Some(*id) != keep).map(|id| (p, id)));
         }
         self.clear_answer_log();
-        for (p, id) in doomed {
-            if bounce {
+        if bounce {
+            for (p, id) in doomed {
                 let owner = self.battlefield_find(id).map_or(p, |c| c.owner);
                 self.move_card_to(id, &crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::Seat(owner)), ctx, events);
-            } else if destroy {
-                self.destroy_permanent(id, false, events);
-            } else {
-                self.sacrifice_by(ctx, id, p, events);
             }
+        } else if destroy {
+            self.destroy_together(doomed.into_iter().map(|(_, id)| id).collect(), false, events);
+        } else {
+            self.sacrifice_together(doomed.into_iter().map(|(p, id)| (id, p)).collect(), ctx, events);
         }
         Ok(())
     }
@@ -147,9 +154,7 @@ impl GameState {
             doomed.extend(mine.iter().map(|m| m.2).filter(|id| !kept.contains(id)).map(|id| (p, id)));
         }
         self.clear_answer_log();
-        for (p, id) in doomed {
-            self.sacrifice_by(ctx, id, p, events);
-        }
+        self.sacrifice_together(doomed.into_iter().map(|(p, id)| (id, p)).collect(), ctx, events);
         Ok(())
     }
 
@@ -162,6 +167,7 @@ impl GameState {
         what: &Selector,
         duration: crate::effect::Duration,
         ctx: &EffectContext,
+        effect: &Effect,
     ) -> Result<(), GameError> {
         use crate::game::layers::{AffectedPermanents, ContinuousEffect, Layer, Modification};
         let source = ctx.source.unwrap_or(CardId(0));
@@ -182,7 +188,9 @@ impl GameState {
             })
             .collect();
         let options: &[crate::mana::Color] = if lacked.is_empty() { &crate::mana::Color::ALL } else { &lacked };
-        let land_type = super::basic_land_type_for(self.chosen_mana_color(ctx.controller, options, Some(source)));
+        let want = self.best_color_for_hand_among(ctx.controller, options);
+        let Some(color) = self.pose_color(ctx, options, want, effect) else { return Ok(()) };
+        let land_type = super::basic_land_type_for(color);
         let duration_kind = self.effect_duration_for(duration, ctx.controller);
         for cid in lands {
             let ts = self.next_timestamp();
@@ -365,9 +373,7 @@ impl GameState {
             );
         }
         self.clear_answer_log();
-        for (p, id) in doomed {
-            self.sacrifice_by(ctx, id, p, events);
-        }
+        self.sacrifice_together(doomed.into_iter().map(|(p, id)| (id, p)).collect(), ctx, events);
         Ok(())
     }
 
@@ -403,12 +409,16 @@ impl GameState {
             }
             .map(|(_, id, _)| *id);
             let Some(auto) = auto else { continue };
+            // Past the board gate the keep is the biggest death minter.
+            let ids: Vec<CardId> = mine.iter().map(|(_, id, _)| *id).collect();
+            let forced = self.board_bound_keep(p, &ids);
+            let auto = forced.unwrap_or(auto);
             let Some(picked) = self.ask_seat_cards_logged(
                 &mut cursor,
                 me,
                 format!("Choose the creature seat {p} keeps"),
                 source,
-                mine.iter().map(|(_, id, name)| (*id, name.clone())).collect(),
+                mine.iter().filter(|(_, id, _)| forced.is_none_or(|f| f == *id)).map(|(_, id, name)| (*id, name.clone())).collect(),
                 1,
                 1,
                 PickValue::Gain,
@@ -427,9 +437,7 @@ impl GameState {
             .filter(|c| self.evaluate_requirement_static(of, &crate::game::Target::Permanent(c.id), me, ctx.source))
             .map(|c| c.id)
             .collect();
-        for id in doomed {
-            self.destroy_permanent(id, false, events);
-        }
+        self.destroy_together(doomed, false, events);
         Ok(())
     }
 }

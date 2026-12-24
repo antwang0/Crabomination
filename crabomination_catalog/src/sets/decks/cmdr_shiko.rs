@@ -71,7 +71,7 @@ pub fn caldera_pyremaw() -> CardDefinition {
             },
             Effect::DealDamage {
                 to: target_filtered(R::OpponentPlayer),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
         ]))],
         ..creature("Caldera Pyremaw", cost(&[generic(3), r(), r()]), vec![CreatureType::Dragon], 3, 3)
@@ -123,7 +123,7 @@ pub fn adaptive_training_post() -> CardDefinition {
                 Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: instant_or_sorcery() },
                     Predicate::ValueAtMost(
-                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                         Value::Const(2),
                     ),
                 ]),
@@ -131,7 +131,7 @@ pub fn adaptive_training_post() -> CardDefinition {
             // ... and again on resolution.
             effect: Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                     Value::Const(2),
                 ),
                 then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE }),
@@ -159,7 +159,7 @@ pub fn aligned_heart() -> CardDefinition {
             Effect::AddCounter { what: Selector::This, kind: CounterType::Rally, amount: Value::ONE },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Rally },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Rally },
                 definition: monk(),
             },
         ]))],
@@ -237,7 +237,7 @@ pub fn barals_expertise() -> CardDefinition {
                 filter: R::Artifact.or(R::Creature),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
-                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
             Effect::CastFromHandWithoutPaying { filter: Some(R::ManaValueAtMost(4)) },
@@ -268,7 +268,7 @@ pub fn curse_of_opulence() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: gold() },
                 Effect::If {
-                    cond: Predicate::PlayerIsOpponent { who: PlayerRef::ActivePlayer },
+                    cond: crate::effect::shortcut::opponent_attacking_enchanted_player(),
                     then: Box::new(Effect::CreateToken {
                         who: PlayerRef::ActivePlayer,
                         count: Value::ONE,
@@ -368,7 +368,7 @@ pub fn shiny_impetus() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                    who: PlayerRef::You,
                     count: Value::ONE,
                     definition: Arc::new(crabomination_base::tokens::treasure_token()),
                 },
@@ -385,7 +385,7 @@ pub fn shiny_impetus() -> CardDefinition {
 
 /// Tempest Technique — storm, and +1/+1 per enchantment you control.
 pub fn tempest_technique() -> CardDefinition {
-    let n = || Value::CountOf(Box::new(Selector::EachPermanent(R::Enchantment.and(R::ControlledByYou))));
+    let n = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Enchantment.and(R::ControlledByYou))));
     CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         keywords: vec![Keyword::Storm],
@@ -396,7 +396,7 @@ pub fn tempest_technique() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature gets +1/+1 for each enchantment you control.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: n(),
                 toughness: n(),
             },
@@ -440,7 +440,7 @@ pub fn voracious_bibliophile() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
             effect: Effect::Draw {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::AllCastSpellTargets)),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::AllCastSpellTargets)),
             },
         }],
         ..creature(

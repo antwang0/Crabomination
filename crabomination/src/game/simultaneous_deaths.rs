@@ -12,11 +12,194 @@
 
 use super::GameState;
 use super::types::{GameEvent, TriggerCandidate};
-use crate::card::CardId;
+use crate::card::{CardId, CardInstance};
 use crate::effect::{EventKind, EventScope};
 use crate::game::effects::{EffectContext, events};
+use smallvec::SmallVec;
+
+/// The resolution step (CR 608.2c) of `events` in which `id` died.
+fn death_step(events: &[GameEvent], id: CardId) -> Option<usize> {
+    let mut step = 0usize;
+    for ev in events {
+        match ev {
+            GameEvent::DeathStepEnded => step += 1,
+            GameEvent::CreatureDied { card_id } if *card_id == id => return Some(step),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Can `e` make a trigger that a permanent leaving caused trigger again?
+fn doubles_departures(e: &crate::effect::StaticEffect) -> bool {
+    use crate::effect::StaticEffect as SE;
+    matches!(
+        e,
+        SE::DoubleControllerDeathTriggers
+            | SE::DoubleControllerLeaveTriggers { .. }
+            | SE::DoubleControllerPermanentTriggers
+            | SE::DoubleControllerAllyTriggers
+            | SE::DoubleControllerTriggersOfType { .. }
+            | SE::DoubleControllerTriggersMatching { .. }
+            | SE::DoubleControllerLegendaryCreatureTriggers
+    )
+}
 
 impl GameState {
+    /// The last-known information of the creatures that died in `events` and
+    /// are gone, with their death steps. A static of theirs still governed what
+    /// died with them or before them.
+    fn gone_with_step<'a>(&'a self, events: &'a [GameEvent]) -> impl Iterator<Item = (usize, &'a CardInstance)> + 'a {
+        let mut step = 0usize;
+        events.iter().filter_map(move |ev| match ev {
+            GameEvent::DeathStepEnded => {
+                step += 1;
+                None
+            }
+            GameEvent::CreatureDied { card_id } if self.battlefield_find(*card_id).is_none() => {
+                self.died_card_snapshots.get(card_id).map(|c| (step, c))
+            }
+            _ => None,
+        })
+    }
+
+    /// "A creature dying at the same time as Hushbringer won't cause abilities
+    /// to trigger" (ruling 2019-10-04): the last death step a suppressor that
+    /// died in this batch was still there for.
+    pub(crate) fn last_step_hushed(&self, events: &[GameEvent]) -> Option<usize> {
+        if self.died_card_snapshots.is_empty() {
+            return None;
+        }
+        self.gone_with_step(events)
+            .filter(|(_, c)| c.dispatch_scan_bits() & crate::card::dispatch_bits::DIES_SUPPRESS != 0)
+            .map(|(step, _)| step)
+            .max()
+    }
+
+    /// Was `victim`'s death hushed by a suppressor that died with or after it?
+    pub(crate) fn death_was_hushed(&self, events: &[GameEvent], hushed: Option<usize>, victim: CardId) -> bool {
+        hushed.is_some_and(|last| death_step(events, victim).is_some_and(|step| step <= last))
+    }
+
+    /// CR 608.2c / 603.10a — after a resolution step that killed or otherwise
+    /// removed something, with another step still to come, mark the boundary so
+    /// the look-backs read departures on either side as sequential.
+    pub(crate) fn end_death_step(&mut self, events: &mut Vec<GameEvent>, before: usize) {
+        mark_death_step(events, before);
+        clear_scratch!(self.departed_doublers);
+    }
+
+    /// Remember a "triggers an additional time" permanent as it dies, for the
+    /// dies triggers of what dies with it.
+    pub(crate) fn note_departing_doubler(&mut self, id: CardId) {
+        let Some(c) = self.battlefield_find(id) else { return };
+        if self.live_statics(c).iter().any(|sa| doubles_departures(&sa.effect)) {
+            let snap = self.lki_clone(c);
+            self.scratch.departed_doublers.push(snap);
+        }
+    }
+
+    /// CR 603.2d / 603.10a — how many more times a trigger of `source`'s, caused by
+    /// `left` leaving the battlefield (dying as a creature when `died`), fires for
+    /// `doubler`, which is itself gone ("a creature dying at the same time as Teysa
+    /// (including Teysa itself dying)", ruling 2019-01-25). `source` is a permanent,
+    /// or the last known information of one.
+    fn departed_doubler_fires(&self, doubler: &CardInstance, source: &CardInstance, left: &CardInstance, died: bool) -> usize {
+        use crate::effect::StaticEffect as SE;
+        let you = doubler.controller;
+        if source.controller != you {
+            return 0;
+        }
+        self.live_statics(doubler)
+            .iter()
+            .filter(|sa| match &sa.effect {
+                SE::DoubleControllerDeathTriggers => died,
+                SE::DoubleControllerLeaveTriggers { leaving } => self.evaluate_requirement_on_card(leaving, left, you),
+                e => self.doubles_triggers_of_card(e, doubler.id, source, you),
+            })
+            .count()
+    }
+
+    /// Does the source-keyed doubler `e`, printed on `doubler`, count a trigger of
+    /// `source`, a permanent known by its last information (CR 603.10a)?
+    pub(crate) fn doubles_triggers_of_card(
+        &self,
+        e: &crate::effect::StaticEffect,
+        doubler: CardId,
+        source: &CardInstance,
+        you: usize,
+    ) -> bool {
+        use crate::card::{CreatureType, SelectionRequirement as R, Supertype};
+        use crate::effect::StaticEffect as SE;
+        let was = |r: &R| self.evaluate_requirement_on_card(r, source, you);
+        let was_type = |t: CreatureType| was(&R::HasCreatureType(t));
+        match e {
+            SE::DoubleControllerPermanentTriggers => true,
+            SE::DoubleControllerAllyTriggers => was_type(CreatureType::Ally),
+            SE::DoubleControllerTriggersOfType { types, exclude_source } => {
+                (!*exclude_source || doubler != source.id) && types.iter().any(|t| was_type(*t))
+            }
+            SE::DoubleControllerTriggersMatching { filter, .. } => was(filter),
+            SE::DoubleControllerLegendaryCreatureTriggers => {
+                was(&R::Creature) && was(&R::HasSupertype(Supertype::Legendary))
+            }
+            _ => false,
+        }
+    }
+
+    /// [`Self::departed_doubler_fires`] over the doublers that died in this step,
+    /// for a trigger of `source`'s that the death of `left` caused.
+    pub(crate) fn departed_doubler_extra_fires(&self, source: CardId, left: CardId, died: bool) -> usize {
+        if self.scratch.departed_doublers.is_empty() {
+            return 0;
+        }
+        let gone = |id: CardId| self.died_card_snapshots.get(&id).or_else(|| self.leaves_bf_lki.get(&id));
+        let (Some(source), Some(left)) = (self.battlefield_find(source).or_else(|| gone(source)), gone(left)) else {
+            return 0;
+        };
+        self.scratch.departed_doublers.iter().map(|d| self.departed_doubler_fires(d, source, left, died)).sum()
+    }
+
+    /// The same for the dispatcher's candidates: the queue counts the doublers on
+    /// the battlefield; one more fire here for each that died with the creature or
+    /// after it.
+    pub(crate) fn repeat_for_dead_doublers(&self, events: &[GameEvent], candidates: &mut Vec<TriggerCandidate>) {
+        if !candidates.iter().any(|c| c.triggered_by_death) {
+            return;
+        }
+        let doublers: Vec<(usize, &CardInstance)> = self
+            .gone_with_step(events)
+            .filter(|(_, c)| self.live_statics(c).iter().any(|sa| doubles_departures(&sa.effect)))
+            .collect();
+        if doublers.is_empty() {
+            return;
+        }
+        let mut repeated = Vec::with_capacity(candidates.len());
+        for c in candidates.drain(..) {
+            let extra = match c.subject {
+                Some(crate::game::effects::EntityRef::Permanent(id) | crate::game::effects::EntityRef::Card(id))
+                    if c.triggered_by_death =>
+                {
+                    let source = self.battlefield_find(c.source).or_else(|| self.died_card_snapshots.get(&c.source));
+                    match (death_step(events, id), source, self.died_card_snapshots.get(&id)) {
+                        (Some(step), Some(source), Some(left)) => doublers
+                            .iter()
+                            .filter(|(last, _)| step <= *last)
+                            .map(|(_, d)| self.departed_doubler_fires(d, source, left, true))
+                            .sum(),
+                        _ => 0,
+                    }
+                }
+                _ => 0,
+            };
+            // An extra fire is one ability, not a base the live doublers multiply.
+            let again = TriggerCandidate { triggered_by_death: false, triggered_by_leave: None, ..c.clone() };
+            repeated.push(c);
+            repeated.extend(std::iter::repeat_n(again, extra));
+        }
+        *candidates = repeated;
+    }
+
     /// One candidate per (dying observer, other permanent that died in the
     /// same batch) its printed death trigger matches. Empty unless two or
     /// more permanents died in `events`.
@@ -46,17 +229,8 @@ impl GameState {
         }
         // CR 608.2c — the resolution step each creature died in; a death in a
         // later step than the observer's happened after it left.
-        let step_of = |id: CardId| -> Option<usize> {
-            let mut step = 0usize;
-            for ev in events {
-                match ev {
-                    GameEvent::DeathStepEnded => step += 1,
-                    GameEvent::CreatureDied { card_id } if *card_id == id => return Some(step),
-                    _ => {}
-                }
-            }
-            None
-        };
+        let step_of = |id: CardId| death_step(events, id);
+        let hushed = self.last_step_hushed(events);
         let stepped = events.iter().any(|e| matches!(e, GameEvent::DeathStepEnded));
         for &observer in &died {
             // Only a creature that is gone: one still on the battlefield
@@ -102,7 +276,7 @@ impl GameState {
                         continue;
                     };
                     // Its own death is the self-death funnel's.
-                    if *card_id == observer || !died.contains(card_id) {
+                    if *card_id == observer || !died.contains(card_id) || self.death_was_hushed(events, hushed, *card_id) {
                         continue;
                     }
                     if let (Some(o), Some(d)) = (observer_step, step_of(*card_id))
@@ -138,7 +312,7 @@ impl GameState {
                         lifegain_player: None,
                         damaged_creature_controller: None,
                         from_mana_ability: false,
-                        actor: events::event_actor(self, ev),
+                        actor: events::trigger_that_player(self, ev),
                     });
                     if ta.event.once_per_turn {
                         once_spent.push(once_key);
@@ -162,13 +336,17 @@ impl GameState {
     /// battlefield. Every per-object exile loop brackets itself with this and
     /// [`close_exile_batch`](Self::close_exile_batch).
     pub(crate) fn open_exile_batch(&mut self, ids: impl IntoIterator<Item = CardId>) -> ExileBatchToken {
-        let n = ids.into_iter().filter(|id| self.battlefield_find(*id).is_some()).take(2).count();
-        (n > 1).then(|| self.scratch.exile_batch.replace(Vec::new()))
+        let ids: SmallVec<[CardId; 8]> = ids.into_iter().filter(|id| self.battlefield_find(*id).is_some()).collect();
+        (ids.len() > 1).then(|| {
+            self.open_leave_group(&ids);
+            self.scratch.exile_batch.replace(Vec::new())
+        })
     }
 
     pub(crate) fn close_exile_batch(&mut self, token: ExileBatchToken) {
         if let Some(outer) = token {
             self.scratch.exile_batch = outer;
+            self.close_leave_group();
         }
     }
 }
@@ -238,7 +416,7 @@ impl GameState {
                         lifegain_player: None,
                         damaged_creature_controller: None,
                         from_mana_ability: false,
-                        actor: events::event_actor(self, ev),
+                        actor: events::trigger_that_player(self, ev),
                     });
                     if ta.event.once_per_turn {
                         once_spent.push(once_key);
@@ -351,7 +529,7 @@ impl GameState {
                         lifegain_player: None,
                         damaged_creature_controller: None,
                         from_mana_ability: false,
-                        actor: events::event_actor(self, other),
+                        actor: events::trigger_that_player(self, other),
                     });
                     if ta.event.once_per_turn {
                         once_spent.push(once_key);
@@ -366,10 +544,8 @@ impl GameState {
     }
 }
 
-/// CR 608.2c / 603.10a — after a resolution step that killed or otherwise
-/// removed something, with another step still to come, mark the boundary so
-/// the look-backs read departures on either side as sequential.
-pub(crate) fn mark_death_step(events: &mut Vec<GameEvent>, before: usize) {
+/// See [`GameState::end_death_step`].
+fn mark_death_step(events: &mut Vec<GameEvent>, before: usize) {
     if events[before.min(events.len())..].iter().any(|e| leave_departure(e).is_some()) {
         events.push(GameEvent::DeathStepEnded);
     }

@@ -252,6 +252,27 @@ fn phytotitan_returns_at_your_upkeep() {
     assert!(back.tapped);
 }
 
+/// CR 400.7 — Phytotitan's return names the card it put in the graveyard: one
+/// exiled from there meanwhile (Bojuka Bog) is a new object and stays exiled
+/// (bug fix: the delayed return pulled it out of exile).
+#[test]
+fn phytotitan_exiled_from_the_graveyard_stays_exiled() {
+    use crabomination::effect::{Selector, ZoneDest};
+    use crabomination::game::effects::EffectContext;
+    let mut g = main_phase();
+    let titan = g.add_card_to_battlefield(0, catalog::phytotitan());
+    let mut evs = Vec::new();
+    g.destroy_permanent(titan, false, &mut evs);
+    drain_stack(&mut g);
+    let ctx = EffectContext::for_spell(1, None, 0, 0);
+    g.resolve_effect(&Effect::Move { what: Selector::ExactObjects(vec![titan]), to: ZoneDest::Exile }, &ctx).unwrap();
+    assert!(g.exile.iter().any(|c| c.id == titan));
+    g.turn_number += 1;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(titan).is_none() && g.exile.iter().any(|c| c.id == titan));
+}
+
 /// "under its owner's control at the beginning of THEIR next upkeep": a stolen
 /// Phytotitan waits for its owner's upkeep (it came back on the thief's).
 #[test]

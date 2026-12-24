@@ -171,7 +171,7 @@ pub fn camel() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Banding,
-            Keyword::PreventDamageFromMatching(Box::new(R::HasLandType(LandType::Desert))),
+            Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
         ],
         ..creature("Camel", cost(&[w()]), vec![CreatureType::Camel], 0, 1)
     }
@@ -182,7 +182,7 @@ pub fn desert_nomads() -> CardDefinition {
     CardDefinition {
         keywords: vec![
             Keyword::Landwalk(LandType::Desert),
-            Keyword::PreventDamageFromMatching(Box::new(R::HasLandType(LandType::Desert))),
+            Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
         ],
         ..creature(
             "Desert Nomads",
@@ -381,7 +381,7 @@ pub fn sorceress_queen() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::SetBasePT {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::IsSource)))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::IsSource)))),
                 power: Value::ZERO,
                 toughness: Value::Const(2),
                 duration: Duration::EndOfTurn,
@@ -422,7 +422,7 @@ pub fn erhnam_djinn() -> CardDefinition {
             what: target_filtered(
                 R::Creature
                     .and(R::ControlledByOpponent)
-                    .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall)))),
+                    .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
             ),
             keyword: Keyword::Landwalk(LandType::Forest),
             duration: Duration::UntilYourNextUpkeep,
@@ -490,10 +490,10 @@ pub fn unstable_mutation() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer).with_filter(
-                Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             ),
             effect: Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::MinusOneMinusOne,
                 amount: Value::ONE,
             },
@@ -599,6 +599,7 @@ pub fn diamond_valley() -> CardDefinition {
         "Diamond Valley",
         vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature.and(R::ControlledByYou), 1)),
             effect: Effect::GainLife {
                 who: Selector::You,
@@ -730,7 +731,7 @@ pub fn abu_jafar() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::DestroyNoRegen {
-                what: Selector::CreaturesInCombatWith(Box::new(Selector::This)),
+                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..creature("Abu Ja'far", cost(&[w()]), vec![CreatureType::Human], 0, 1)
@@ -935,7 +936,7 @@ pub fn ebony_horse() -> CardDefinition {
                     what: target_filtered(R::Creature.and(R::IsAttacking).and(R::ControlledByYou)),
                     up_to: None,
                 },
-                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) },
+                Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0), this_combat: false },
             ]),
             ..Default::default()
         }],
@@ -985,7 +986,7 @@ pub fn pyramids() -> CardDefinition {
             effect: Effect::ChooseMode(vec![
                 Effect::Destroy {
                     what: target_filtered(
-                        R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                        R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::AttachedToLand),
                     ),
                 },
                 Effect::Regenerate { what: target_filtered(R::Land) },
@@ -997,19 +998,23 @@ pub fn pyramids() -> CardDefinition {
 
 /// City in a Bottle — wipes Arabian Nights off the table and keeps it off.
 pub fn city_in_a_bottle() -> CardDefinition {
+    let arabian = || {
+        R::Not(std::sync::Arc::new(R::IsToken))
+            .and(R::Not(std::sync::Arc::new(R::IsSource)))
+            .and(R::OriginallyPrintedIn(crate::card::OriginalSet::ArabianNights))
+    };
     CardDefinition {
         name: "City in a Bottle",
         cost: cost(&[generic(2)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
+        // CR 603.8 — "are on the battlefield" is a state, not an event.
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::SelectorExists(Selector::EachPermanent(arabian())),
             effect: Effect::SacrificeAllMatching {
                 who: Selector::Player(PlayerRef::EachPlayer),
-                filter: R::Not(Box::new(R::IsToken))
-                    .and(R::Not(Box::new(R::IsSource)))
-                    .and(R::OriginallyPrintedIn(crate::card::OriginalSet::ArabianNights)),
+                filter: arabian(),
             },
-        }],
+        }),
         static_abilities: vec![crate::card::StaticAbility {
             description: "Players can't cast spells or play lands originally printed in Arabian Nights.",
             effect: crate::effect::StaticEffect::PlayersCantPlayMatching {
@@ -1074,7 +1079,7 @@ pub fn drop_of_honey() -> CardDefinition {
         triggered_abilities: vec![
             // "If two or more creatures are tied for least power, you choose one."
             upkeep(crate::effect::shortcut::choose_one_then(
-                Selector::EachPermanent(R::HasLeastPowerAmong(Box::new(R::Creature))),
+                Selector::EachPermanent(R::HasLeastPowerAmong(std::sync::Arc::new(R::Creature))),
                 PlayerRef::You,
                 Effect::DestroyNoRegen { what: crate::effect::shortcut::chosen_one() },
             )),
@@ -1105,11 +1110,11 @@ pub fn cyclone() -> CardDefinition {
                 then: Box::new(Effect::Seq(vec![
                     Effect::DealDamage {
                         to: Selector::EachPermanent(R::Creature),
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Wind },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Wind },
                     },
                     Effect::DealDamage {
                         to: Selector::Player(PlayerRef::EachPlayer),
-                        amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Wind },
+                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Wind },
                     },
                 ])),
             },
@@ -1143,7 +1148,8 @@ pub fn magnetic_mountain() -> CardDefinition {
                         R::Creature
                             .and(R::HasColor(Color::Blue))
                             .and(R::Tapped)
-                            
+                            // The body runs as the paying player.
+                            .and(R::ControlledByYou),
                     ),
                     up_to: Some(Value::ONE),
                 }),
@@ -1159,7 +1165,7 @@ pub fn guardian_beast() -> CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "While untapped, your noncreature artifacts are indestructible and can't be enchanted.",
             effect: crate::effect::StaticEffect::AnthemForFilterIf {
-                filter: R::Artifact.and(R::Not(Box::new(R::Creature))),
+                filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
                 power: 0,
                 toughness: 0,
                 keywords: vec![Keyword::Indestructible, Keyword::CantBeTargetedByAuras],
@@ -1223,22 +1229,26 @@ pub fn nafs_asp() -> CardDefinition {
     }
 }
 
-/// Jihad — white creatures swell while an opponent still shows the chosen colour.
+/// Jihad — white creatures swell while the chosen opponent still shows the
+/// chosen colour.
 pub fn jihad() -> CardDefinition {
     let chosen_on_board = || {
         Predicate::SelectorExists(Selector::EachPermanent(
             R::HasChosenColorOfSource
-                .and(R::Not(Box::new(R::IsToken)))
-                .and(R::ControlledByOpponent),
+                .and(R::Not(std::sync::Arc::new(R::IsToken)))
+                .and(R::ControlledByChosenPlayerOfSource),
         ))
     };
     CardDefinition {
         name: "Jihad",
         cost: cost(&[w(), w(), w()]),
         card_types: vec![CardType::Enchantment],
-        as_enters_effect: Some(Effect::ChooseColorForSelf),
+        as_enters_effect: Some(Effect::Seq(vec![
+            Effect::ChooseColorForSelf,
+            Effect::ChoosePlayerForSource { opponent: true },
+        ])),
         static_abilities: vec![crate::card::StaticAbility {
-            description: "White creatures get +2/+1 while the chosen colour is on an opponent's board.",
+            description: "White creatures get +2/+1 while the chosen player controls a nontoken permanent of the chosen colour.",
             effect: crate::effect::StaticEffect::AnthemForFilterIf {
                 filter: R::Creature.and(R::HasColor(Color::White)),
                 power: 2,
@@ -1248,14 +1258,10 @@ pub fn jihad() -> CardDefinition {
                 all_players: true,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
-            effect: Effect::If {
-                cond: Predicate::Not(Box::new(chosen_on_board())),
-                then: Box::new(Effect::SacrificeSource),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::Not(Box::new(chosen_on_board())),
+            effect: Effect::SacrificeSource,
+        }),
         ..Default::default()
     }
 }

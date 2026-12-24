@@ -20,7 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audit_counter_kinds import CACHE, oracle_of  # noqa: E402
 
-OTHER = re.compile(r"\bother [^.]*?\byou control (get|have|gain)\b", re.I)
+OTHER = re.compile(r"\bother (?!than )[^.]*?\byou control (get|have|gain)\b", re.I)
 OTHER_OK = re.compile(r"OtherThan|Other\w*|Another|OtherCreatures|NotSource|ExceptSource")
 SIDE = re.compile(r"\b(all|each) [^.]*?(you don't control|your opponents control)\b", re.I)
 SIDE_OK = re.compile(r"ControlledByOpponent|Not\(ControlledByYou\)|NotControlledByYou|EachOpponent|"
@@ -30,12 +30,12 @@ SIDE_OK = re.compile(r"ControlledByOpponent|Not\(ControlledByYou\)|NotControlled
 # Reviewed rows: the filter is right and the regex cannot see why.
 REVIEWED = {
     "Comeuppance": "`PreventOpposingDamageThisTurnReflecting` reads 'sources you don't control'",
+    "Judgment of Alexander": "`ShieldYouThisTurn { from_opponents }` reads 'sources your opponents control'",
+    "In Oketra's Name": "'other creatures' is the non-Zombies, a filter of their own",
     "Energy Field": "`PreventAllDamageToControllerFromOthersSources`",
     "Exhilarating Elocution": "+1/+1 to all, then -1/-1 to the countered target: 'other' net",
     "Frontline Medic": "'other creatures attack' is battalion's condition, not the grant",
     "Legion Loyalist": "'other creatures attack' is battalion's condition, not the grant",
-    "Glory of Warfare": "'turns other than yours' is the turn condition",
-    "Oak Street Innkeeper": "'turns other than yours' is the turn condition (`WhileNotYourTurn`)",
     "Pest Rescuer": "'if you don't control a Pest' is the intervening-if",
     "Remove Enchantments": "your own enchantments; the opposing-attacker Aura clause is unmodeled",
     "Vampire Nocturnus": "'this creature and other Vampires' — `IsSource` joins the filter",

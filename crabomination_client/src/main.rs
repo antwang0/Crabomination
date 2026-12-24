@@ -49,6 +49,7 @@ mod storage;
 #[cfg(target_arch = "wasm32")]
 mod ws_client;
 mod systems;
+mod text;
 mod theme;
 mod ui_button;
 mod ui_kit;
@@ -71,7 +72,7 @@ use systems::input_guard::text_input_active;
 use systems::animate::{
     adjust_animation_speed, animate_combat_lurch, animate_draw_card,
     animate_mdfc_flip, animate_hand_slide,
-    animate_hover_lift, animate_play_card, animate_return_to_deck, animate_return_to_hand,
+    animate_hover_lift, animate_play_card, animate_fly_away, animate_return_to_hand,
     animate_reveal_peek, animate_send_to_graveyard, animate_tap, update_combat_lurch_targets,
     AnimationSpeed,
 };
@@ -96,7 +97,7 @@ use systems::game_ui::{
     draw_log, draw_log_bar, press_log_buttons, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
     update_hint, update_pass_button, update_phase_chart, update_player_chip_target_outline,
     update_player_stats_chips, update_stack_panel,
-    handle_stack_resolve_button, update_turn_text,
+    update_turn_text,
     ButtonState, GameLogicSet,
 };
 use systems::gizmos::{
@@ -451,6 +452,7 @@ fn main() {
                 layout_harness::stage_combat_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_decision_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::swing_life_for_screenshot.run_if(in_state(AppState::InGame)),
+                layout_harness::end_game_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::fire_impacts_for_screenshot.run_if(in_state(AppState::InGame)),
             )
                 .after(crate::net_plugin::poll_net),
@@ -588,7 +590,12 @@ fn main() {
         // act a frame late, or on a press that had already been handled.
         .add_systems(
             PreUpdate,
-            (systems::esc::compute_esc_focus.after(bevy::input::InputSystems), systems::reactions::hold_the_keys),
+            (
+                systems::esc::compute_esc_focus
+                    .after(bevy::input::InputSystems)
+                    .after(systems::gamepad::PadKeys),
+                systems::reactions::hold_the_keys,
+            ),
         )
         // The pause menu sits at both ends of the precedence: it closes
         // ahead of everything, and opens only on a press no open surface
@@ -739,7 +746,6 @@ fn main() {
                 update_hint,
                 update_phase_chart,
                 (press_log_buttons, draw_log_bar, draw_log).chain(),
-                handle_stack_resolve_button,
                 update_stack_panel,
                 update_combat_preview_panel,
                 update_pass_button,
@@ -767,7 +773,7 @@ fn main() {
                 animate_draw_card,
                 animate_hand_slide,
                 animate_play_card,
-                animate_return_to_deck,
+                animate_fly_away,
                 animate_send_to_graveyard,
                 animate_tap,
                 animate_reveal_peek,
@@ -822,6 +828,8 @@ fn main() {
             (
                 crate::systems::counter_coins::sync_counter_coins,
                 crate::systems::counter_coins::animate_coin_drops,
+                crate::systems::counter_coins::counter_changes.after(sync_game_visuals),
+                crate::systems::counter_coins::animate_counter_changes,
             )
                 .run_if(in_state(AppState::InGame)),
         )
@@ -830,6 +838,8 @@ fn main() {
         .add_systems(
             Update,
             (
+                crate::systems::impact::watch_resolution,
+                crate::systems::impact::animate_resolution,
                 crate::systems::impact::spawn_impact_effects,
                 crate::systems::impact::spawn_mana_motes,
                 crate::systems::impact::animate_impacts,
@@ -957,6 +967,7 @@ fn main() {
                 crate::systems::combat_badge::sync_combat_chips,
                 crate::systems::focus::apply_focus_dim,
                 draw_stack_arrows,
+                systems::arrows::place_captions.after(draw_stack_arrows),
                 draw_attack_plan_arrows,
                 draw_legal_target_rings,
                 draw_target_arrow,
@@ -1048,6 +1059,7 @@ fn main() {
             PreUpdate,
             systems::modal_keys::modal_keyboard_nav
                 .after(ui_button::update_interaction)
+                .after(systems::gamepad::PadKeys)
                 .run_if(in_state(AppState::InGame)),
         )
         .init_resource::<systems::puzzles::PuzzleRun>()

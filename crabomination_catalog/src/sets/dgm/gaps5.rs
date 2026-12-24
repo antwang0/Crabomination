@@ -97,7 +97,7 @@ pub fn goblin_test_pilot() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::DealDamage {
-                to: Selector::RandomAmong(R::any_target()),
+                to: target_filtered(R::any_target().and(R::TargetChosenAtRandom)),
                 amount: Value::Const(2),
             },
             ..Default::default()
@@ -115,7 +115,7 @@ pub fn catch_release() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::GainControl {
-                what: target_filtered(R::Creature),
+                what: target_filtered(R::Permanent),
                 to: None,
                 duration: Duration::EndOfTurn,
             },
@@ -202,7 +202,7 @@ pub fn flesh_blood() -> CardDefinition {
                     filter: R::Creature,
                 },
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Exile {
                 what: target_filtered(R::Creature.and(R::InGraveyard)),

@@ -177,8 +177,8 @@ pub fn expunge() -> CardDefinition {
             Effect::DestroyNoRegen {
                 what: target_filtered(
                     R::Creature
-                        .and(R::Not(Box::new(R::Artifact)))
-                        .and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                        .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 ),
             },
         )
@@ -217,8 +217,8 @@ pub fn rescind() -> CardDefinition {
             "Rescind",
             cost(&[generic(1), u(), u()]),
             Effect::Move {
-                what: target_filtered(R::Any),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                what: target_filtered(R::Permanent),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         )
     }
@@ -390,11 +390,7 @@ pub fn carrion_beetles() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
             tap_cost: true,
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(3),
-                of: Some(PlayerRef::Target(0)),
-                single: true,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(3),
             ..Default::default()
         }],
         ..creature("Carrion Beetles", cost(&[b()]), vec![CreatureType::Insect], 1, 1)
@@ -464,7 +460,7 @@ pub fn fire_ants() -> CardDefinition {
                 to: Selector::EachPermanent(
                     R::Creature
                         .and(R::OtherThanSource)
-                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::ONE,
             },
@@ -576,6 +572,7 @@ pub fn order_of_yawgmoth() -> CardDefinition {
 pub fn phyrexian_ghoul() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::PumpPT {
                 what: Selector::This,
@@ -666,7 +663,7 @@ pub fn sanctum_guardian() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            effect: Effect::PreventNextEventFromChosenSourceAnywhere { what: None, reflect: false },
+            effect: Effect::PreventNextEventFromChosenSourceAnywhere { what: None, reflect: false, filter: None },
             ..Default::default()
         }],
         ..creature(

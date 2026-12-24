@@ -399,7 +399,7 @@ pub fn angler_drake() -> CardDefinition {
             filter: R::Creature,
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature("Angler Drake", cost(&[generic(4), u(), u()]), vec![CreatureType::Drake], 4, 4)
@@ -416,7 +416,7 @@ pub fn rimekin_recluse() -> CardDefinition {
             filter: R::Creature.and(R::OtherThanSource),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature("Rimekin Recluse", cost(&[generic(2), u()]), vec![CreatureType::Elemental, CreatureType::Wizard], 3, 2)
@@ -603,7 +603,7 @@ pub fn deathknell_berserker() -> CardDefinition {
             // CR 603.10 — the dying creature's last-known power, read in the
             // body (the trigger filter sees the graveyard card's printed 2).
             effect: Effect::If {
-                cond: Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::TriggerSource)), Value::Const(3)),
+                cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)), Value::Const(3)),
                 then: Box::new(Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(zombie) }),
                 else_: Box::new(Effect::Noop),
             },
@@ -885,7 +885,7 @@ pub fn perilous_voyage() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByYou.negate())),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::If {
                 cond: Predicate::EntityMatchesAny { what: Selector::LastMoved, filter: R::ManaValueAtMost(2) },
@@ -966,7 +966,7 @@ pub fn wreath_of_geists() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature gets +X/+X, where X is the number of creature cards in your graveyard.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::count(Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::HasCardType(CardType::Creature) }),
                 toughness: Value::count(Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::HasCardType(CardType::Creature) }),
             },
@@ -1036,7 +1036,7 @@ pub fn mind_unbound() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Lore, amount: Value::ONE },
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Lore },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Lore },
                 },
             ]),
         }],

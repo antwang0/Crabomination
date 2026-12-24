@@ -304,7 +304,7 @@ pub fn nim_abomination() -> CardDefinition {
             )
             .with_filter(Predicate::EntityMatches {
                 what: Selector::This,
-                filter: R::Not(Box::new(R::Tapped)),
+                filter: R::Not(std::sync::Arc::new(R::Tapped)),
             }),
             effect: Effect::LoseLife {
                 who: Selector::You,
@@ -444,20 +444,15 @@ pub fn tel_jilad_outrider() -> CardDefinition {
 /// creature.
 pub fn tel_jilad_wolf() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::BlockingCreatures,
-                    filter: R::Artifact.and(R::Creature),
-                },
-            ),
-            effect: Effect::PumpPT {
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            R::Artifact,
+            Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(3),
                 toughness: Value::Const(3),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        )],
         ..creature(
             "Tel-Jilad Wolf",
             cost(&[generic(2), g()]),
@@ -575,13 +570,13 @@ pub fn leonin_battlemage() -> CardDefinition {
             },
             ..Default::default()
         }],
-        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::MayDo {
-            description: "Untap Leonin Battlemage".into(),
-            body: Box::new(Effect::Untap {
-                what: Selector::This,
-                up_to: None,
-            }),
-        })],
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::SpellCast, crate::card::EventScope::YourControl),
+            effect: Effect::MayDo {
+                description: "Untap Leonin Battlemage".into(),
+                body: Box::new(Effect::Untap { what: Selector::This, up_to: None }),
+            },
+        }],
         ..creature(
             "Leonin Battlemage",
             cost(&[generic(3), w()]),
@@ -667,6 +662,7 @@ pub fn krark_clan_stoker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: crate::effect::shortcut::add_mana(vec![Color::Red, Color::Red]),
             ..Default::default()
@@ -688,6 +684,7 @@ pub fn slobad_goblin_tinkerer() -> CardDefinition {
     CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Artifact),
@@ -892,6 +889,7 @@ pub fn spawning_pit() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Creature, 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,
@@ -975,7 +973,7 @@ pub fn darksteel_reactor() -> CardDefinition {
                 )
                 .with_filter(Predicate::ValueAtLeast(
                     Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Charge,
                     },
                     Value::Const(20),
@@ -1039,9 +1037,9 @@ pub fn surestrike_trident() -> CardDefinition {
             effect: Effect::Seq(vec![
                 // "This creature deals damage" — the host is the source.
                 Effect::DealDamageFrom {
-                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: target_filtered(R::Player.or(R::Planeswalker)),
-                    amount: Value::PowerOf(Box::new(Selector::AttachedTo(Box::new(
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                         Selector::This,
                     )))),
                 },
@@ -1247,7 +1245,7 @@ pub fn unforge() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: Selector::AttachedTo(Box::new(Selector::Target(0))),
+                to: Selector::AttachedTo(std::sync::Arc::new(Selector::Target(0))),
                 amount: Value::Const(2),
             },
             Effect::Destroy {
@@ -1264,7 +1262,7 @@ pub fn soulscour() -> CardDefinition {
         cost(&[generic(7), w(), w(), w()]),
         true,
         Effect::Destroy {
-            what: Selector::EachPermanent(R::Not(Box::new(R::Artifact))),
+            what: Selector::EachPermanent(R::Not(std::sync::Arc::new(R::Artifact))),
         },
     )
 }
@@ -1272,7 +1270,7 @@ pub fn soulscour() -> CardDefinition {
 /// Flamebreak — 3 damage to each creature without flying and each player;
 /// those creatures can't be regenerated this turn.
 pub fn flamebreak() -> CardDefinition {
-    let non_flyers = R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying))));
+    let non_flyers = R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying))));
     spell(
         "Flamebreak",
         cost(&[r(), r(), r()]),
@@ -1317,7 +1315,7 @@ pub fn vex() -> CardDefinition {
             Effect::MayDo {
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 }),
             },
@@ -1352,7 +1350,7 @@ fn echoing(
     filter: R,
     body: impl FnOnce(Selector) -> Effect,
 ) -> CardDefinition {
-    let group = Selector::SharingNameWith(Box::new(Selector::TargetFiltered { slot: 0, filter }));
+    let group = Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter }));
     spell(name, mana, sorcery, body(group))
 }
 

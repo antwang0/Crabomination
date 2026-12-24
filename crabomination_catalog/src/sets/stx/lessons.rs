@@ -244,7 +244,7 @@ pub fn pest_inheritance() -> CardDefinition {
         },
         effect: Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::CountOf(Box::new(Selector::EachPermanent(
+            count: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                 SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
             ))),
             definition: std::sync::Arc::new(pest),
@@ -392,13 +392,13 @@ pub fn reflective_anatomy() -> CardDefinition {
             // Use Value::CountersOn on a fan-out selector — sums +1/+1
             // counters across all controlled creatures.
             power: Value::CountersOn {
-                what: Box::new(Selector::EachPermanent(
+                what: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 )),
                 kind: CounterType::PlusOnePlusOne,
             },
             toughness: Value::CountersOn {
-                what: Box::new(Selector::EachPermanent(
+                what: std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 )),
                 kind: CounterType::PlusOnePlusOne,
@@ -590,7 +590,7 @@ pub fn fractal_studies() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(fractal.entering_with(CounterType::PlusOnePlusOne, Value::CountOf(Box::new(Selector::EachPermanent(
+                definition: std::sync::Arc::new(fractal.entering_with(CounterType::PlusOnePlusOne, Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ))))),
             },
@@ -717,7 +717,7 @@ pub fn confront_the_doubt() -> CardDefinition {
             Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::Const(1),
-                filter: SelectionRequirement::Nonland.and(SelectionRequirement::Not(Box::new(
+                filter: SelectionRequirement::Nonland.and(SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::Creature,
                 ))),
             },
@@ -774,7 +774,7 @@ pub fn reduce_to_ashes() -> CardDefinition {
                     filter: SelectionRequirement::Creature,
                 },
                 Predicate::ValueAtMost(
-                    Value::ToughnessOf(Box::new(Selector::Target(0))),
+                    Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     Value::Const(5),
                 ),
             ]),

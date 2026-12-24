@@ -274,6 +274,7 @@ pub fn barrage_of_expendables() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::ONE },
             ..Default::default()
@@ -305,7 +306,7 @@ pub fn graceful_reprieve() -> CardDefinition {
             body: Box::new(Effect::Move {
                 what: Selector::TriggerSource,
                 to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
+                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     tapped: false,
                 },
             }),
@@ -556,8 +557,8 @@ pub fn dong_zhou_the_tyrant() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::DealDamageFrom {
             source: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-            to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+            to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         })],
         ..legend(
             "Dong Zhou, the Tyrant",
@@ -581,7 +582,7 @@ pub fn ghost_lantern() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl),
             effect: Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             },

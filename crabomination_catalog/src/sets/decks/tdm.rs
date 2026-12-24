@@ -88,7 +88,7 @@ pub fn fire_rim_form() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![etb(Effect::GrantKeyword {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             keyword: Keyword::FirstStrike,
             duration: Duration::EndOfTurn,
         })],
@@ -244,7 +244,7 @@ pub fn lie_in_wait() -> CardDefinition {
                     slot: 1,
                     filter: R::Creature,
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -407,19 +407,19 @@ pub fn ringing_strike_mastery() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![
             StaticAbility {
                 description: "Enchanted creature doesn't untap during its controller's untap step.",
                 effect: StaticEffect::PreventUntap {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
             },
             StaticAbility {
                 description: "Enchanted creature has \"{5}: Untap this creature.\"",
                 effect: StaticEffect::GrantActivatedAbility {
-                    applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                    applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     ability: ActivatedAbility {
                         mana_cost: cost(&[generic(5)]),
                         effect: Effect::Untap {
@@ -894,8 +894,8 @@ pub fn dragonclaw_strike() -> CardDefinition {
                         slot: 0,
                         filter: R::Creature.and(R::ControlledByYou),
                     },
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
-                    toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::Fight {
@@ -1054,10 +1054,10 @@ pub fn bewilder() -> CardDefinition {
     }
 }
 
-/// Sarkhan, Dragon Ascendant — {1}{R} 2/2 Human Druid. ETB: if you control a
-/// Dragon (our "behold" proxy), create a Treasure. Whenever a Dragon you
-/// control enters, put a +1/+1 counter on Sarkhan; until end of turn it becomes
-/// a Dragon in addition to its other types and gains flying.
+/// Sarkhan, Dragon Ascendant — {1}{R} 2/2 Human Druid. ETB: you may behold a Dragon (one you
+/// control or one in hand); if you do, create a Treasure. Whenever a Dragon you control
+/// enters, put a +1/+1 counter on Sarkhan; until end of turn it becomes a Dragon in
+/// addition to its other types and gains flying.
 pub fn sarkhan_dragon_ascendant() -> CardDefinition {
     CardDefinition {
         name: "Sarkhan, Dragon Ascendant",
@@ -1072,16 +1072,23 @@ pub fn sarkhan_dragon_ascendant() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![
             etb(Effect::If {
-                cond: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
+                cond: Predicate::Any(vec![
+                    Predicate::SelectorExists(Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Dragon).and(R::ControlledByYou),
-                    ),
-                    n: Value::Const(1),
-                },
-                then: Box::new(Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::Const(1),
-                    definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
+                    )),
+                    Predicate::SelectorExists(Selector::CardsInZone {
+                        who: PlayerRef::You,
+                        zone: crate::card::Zone::Hand,
+                        filter: R::HasCreatureType(CreatureType::Dragon),
+                    }),
+                ]),
+                then: Box::new(Effect::MayDo {
+                    description: "Behold a Dragon?".into(),
+                    body: Box::new(Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::Const(1),
+                        definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
+                    }),
                 }),
                 else_: Box::new(Effect::Noop),
             }),
@@ -1170,7 +1177,7 @@ pub fn flowstone_slide() -> CardDefinition {
         effect: Effect::PumpPT {
             what: Selector::EachPermanent(R::Creature),
             power: Value::XFromCost,
-            toughness: Value::Times(Box::new(Value::Const(-1)), Box::new(Value::XFromCost)),
+            toughness: Value::Times(std::sync::Arc::new(Value::Const(-1)), std::sync::Arc::new(Value::XFromCost)),
             duration: Duration::EndOfTurn,
         },
         ..Default::default()
@@ -1463,7 +1470,7 @@ pub fn hollowmurk_siege() -> CardDefinition {
 /// to hand. {1}{W}{B}{G}, {T}, Sac: create an X/X white Spirit, X = greatest
 /// toughness among creatures you control (sorcery speed).
 pub fn abzan_monument() -> CardDefinition {
-    let greatest_toughness = || Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl));
+    let greatest_toughness = || Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl));
     CardDefinition {
         name: "Abzan Monument",
         cost: cost(&[generic(2)]),
@@ -2013,7 +2020,7 @@ pub fn yathan_roadwatcher() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceWasCast,
             then: Box::new(Effect::Seq(vec![
                 Effect::Mill {
@@ -2033,7 +2040,7 @@ pub fn yathan_roadwatcher() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -2181,8 +2188,8 @@ pub fn roar_of_endless_song() -> CardDefinition {
                     selector: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                     body: Box::new(Effect::PumpPT {
                         what: Selector::TriggerSource,
-                        power: Value::PowerOf(Box::new(Selector::TriggerSource)),
-                        toughness: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                        power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                        toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                         duration: Duration::EndOfTurn,
                     }),
                 },
@@ -2519,20 +2526,15 @@ pub fn cathartic_parting() -> CardDefinition {
         name: "Cathartic Parting",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: Effect::SlotGroups(vec![
             Effect::Move {
                 what: target_filtered(R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                     pos: LibraryPosition::Shuffled,
                 },
             },
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::You,
-                filter: R::Any,
-                max: Value::Const(4),
-                to_top: false,
-            },
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(4, R::InYourGraveyard),
         ]),
         ..Default::default()
     }
@@ -2590,11 +2592,13 @@ pub fn sidisi_regent_of_the_mire() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             sac_other_filter: Some((R::Creature.and(R::ControlledByYou), 1)),
+            sac_other_mv: crate::effect::SacOtherMv::OneBelowTarget,
             effect: Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: R::Creature.and(R::ManaValueEqualsSacrificedPlus(1))
-                        .from_your_graveyard(),
+                    filter: R::Creature.from_your_graveyard().and(R::ManaValueOneAboveOneAmong(std::sync::Arc::new(
+                        R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
+                    ))),
                 },
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
@@ -2656,7 +2660,7 @@ pub fn shiko_paragon_of_the_way() -> CardDefinition {
             Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: R::Not(Box::new(R::Land))
+                    filter: R::Not(std::sync::Arc::new(R::Land))
                         .and(R::ManaValueAtMost(3))
                         .from_your_graveyard(),
                 },

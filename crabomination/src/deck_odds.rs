@@ -98,7 +98,8 @@ type Known = Mutex<HashMap<(bool, &'static str), [f32; 2]>>;
 static KNOWN: LazyLock<Known> = LazyLock::new(Known::default);
 
 /// The words of a card's rules text ([`definition_tokens`]), by its name.
-static WORDS: LazyLock<Mutex<HashMap<&'static str, Arc<[u16]>>>> = LazyLock::new(Default::default);
+type Words = Mutex<HashMap<&'static str, Arc<[u16]>>>;
+static WORDS: LazyLock<Words> = LazyLock::new(Words::default);
 
 pub(crate) fn words_of(def: &CardDefinition) -> Arc<[u16]> {
     let known = WORDS.lock().unwrap_or_else(|p| p.into_inner()).get(def.name).cloned();

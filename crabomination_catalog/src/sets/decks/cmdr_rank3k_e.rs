@@ -204,7 +204,7 @@ pub fn curse_of_stalked_prey() -> CardDefinition {
 /// its counters.
 pub fn savanti_romero_times_exile() -> CardDefinition {
     // "the number of counters on" it — every kind (ruling).
-    let x = || Value::TotalCountersOn { what: Box::new(Selector::This) };
+    let x = || Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) };
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
@@ -229,7 +229,7 @@ pub fn savanti_romero_times_exile() -> CardDefinition {
 /// you control enters: you may pay life equal to its power; if you do, that
 /// many +1/+1 counters on it.
 pub fn madame_null_power_broker() -> CardDefinition {
-    let power = || Value::PowerOf(Box::new(Selector::TriggerSource));
+    let power = || Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
@@ -508,7 +508,7 @@ pub fn doc_samson_super_psychiatrist() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::AnyOneColor(Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::AnyOneColor(Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -702,7 +702,7 @@ pub fn elektra_daughter_of_the_hand() -> CardDefinition {
 /// Syr Faren, the Hengehammer — {G}{G} legendary 2/2. Attacks: another target
 /// attacking creature gets +X/+X until end of turn, X Syr Faren's power.
 pub fn syr_faren_the_hengehammer() -> CardDefinition {
-    let x = || Value::PowerOf(Box::new(Selector::This));
+    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: target_filtered(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
@@ -719,7 +719,7 @@ pub fn syr_faren_the_hengehammer() -> CardDefinition {
 /// than that player, another target creature you control gets +X/+X until end
 /// of turn, X this creature's power." Your own life total doesn't count.
 pub fn hardy_outlander() -> CardDefinition {
-    let x = || Value::PowerOf(Box::new(Selector::This));
+    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Background], ..Default::default() },
@@ -792,7 +792,7 @@ pub fn runechanters_pike() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Equipped creature gets +X/+0, where X is the number of instant and sorcery cards in your graveyard.",
             effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::CardsInGraveyardMatching {
                     who: PlayerRef::You,
                     filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
@@ -816,7 +816,7 @@ pub fn glen_elendra_pranksters() -> CardDefinition {
                 description: "Return a creature you control to its owner's hand?".into(),
                 body: Box::new(Effect::Move {
                     what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
             },
         }],

@@ -11,7 +11,7 @@ use crate::card::{
     TriggeredAbility, Value, WardCost,
 };
 use crate::effect::shortcut::{
-    each_opponent_creature, etb, magecraft_self_pump, on_attack, on_dies, on_other_dies,
+    etb, magecraft_self_pump, on_attack, on_dies, on_other_dies,
     target_filtered,
 };
 use crate::effect::{LookPick, Duration, PlayerRef, ZoneDest};
@@ -480,7 +480,7 @@ pub fn lunar_rejection() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(filter),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::Draw {
                 who: Selector::You,
@@ -950,7 +950,7 @@ pub fn resistance_squad() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     SelectionRequirement::OtherThanSource
@@ -964,7 +964,7 @@ pub fn resistance_squad() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -1286,7 +1286,7 @@ pub fn bat_whisperer() -> CardDefinition {
         },
         power: 4,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -1296,7 +1296,7 @@ pub fn bat_whisperer() -> CardDefinition {
                 definition: std::sync::Arc::new(flying_bat_token()),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -1439,7 +1439,7 @@ pub fn dormant_grove() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::ToughnessOf(Box::new(Selector::Target(0))),
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                         Value::Const(6),
                     ),
                     then: Box::new(Effect::Transform {
@@ -1776,6 +1776,7 @@ pub fn restless_bloodseeker() -> CardDefinition {
         triggered_abilities: vec![blood_on_lifegain()],
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Blood),
                 2,
@@ -1949,7 +1950,7 @@ pub fn clear_shot() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -2050,8 +2051,8 @@ pub fn hamlet_vanguard() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::count(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     SelectionRequirement::OtherThanSource
                         .and(SelectionRequirement::HasCreatureType(CreatureType::Human))
                         .and(SelectionRequirement::NotToken)
@@ -2092,7 +2093,7 @@ pub fn willow_geist() -> CardDefinition {
             },
             on_dies(Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..Default::default()
@@ -2140,7 +2141,7 @@ pub fn packsong_pup() -> CardDefinition {
             },
             on_dies(Effect::GainLife {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             }),
         ],
         ..Default::default()
@@ -2151,7 +2152,6 @@ pub fn packsong_pup() -> CardDefinition {
 /// creature cards are in your graveyard. {T}: add one mana of any color.
 pub fn reclusive_taxidermist() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
-    use crate::effect::shortcut::grant_tap_for_any_color;
     CardDefinition {
         name: "Reclusive Taxidermist",
         cost: cost(&[generic(1), g()]),
@@ -2179,8 +2179,8 @@ pub fn reclusive_taxidermist() -> CardDefinition {
                     keywords: vec![],
                 },
             },
-            grant_tap_for_any_color(SelectionRequirement::Any),
         ],
+        activated_abilities: vec![super::super::tap_add_any_color()],
         ..Default::default()
     }
 }
@@ -2355,7 +2355,7 @@ pub fn neonates_rush() -> CardDefinition {
                 amount: Value::Const(1),
             },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(1),
             },
             Effect::Draw {
@@ -2387,7 +2387,7 @@ pub fn rending_flame() -> CardDefinition {
                     filter: SelectionRequirement::HasCreatureType(CreatureType::Spirit),
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
@@ -2760,7 +2760,7 @@ pub fn voldaren_ambusher() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -2774,7 +2774,7 @@ pub fn voldaren_ambusher() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -2890,7 +2890,7 @@ pub fn wolf_strike() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -2905,7 +2905,7 @@ pub fn fateful_absence() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(Box::new(Selector::Target(0))), Value::Const(1)),
+            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(1)),
             Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
@@ -3138,7 +3138,7 @@ pub fn lambholt_pacifist() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::CantAttackOrBlockUnlessYouControlCount {
-            filter: Box::new(
+            filter: std::sync::Arc::new(
                 SelectionRequirement::Creature.and(SelectionRequirement::PowerAtLeast(4)),
             ),
             min: 1,
@@ -3280,8 +3280,8 @@ pub fn secrets_of_the_key() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: crate::effect::shortcut::investigate_by(PlayerRef::You, Value::IfPred {
                 pred: Box::new(Predicate::CastFromGraveyard),
-                then: Box::new(Value::Const(2)),
-                else_: Box::new(Value::ONE),
+                then: std::sync::Arc::new(Value::Const(2)),
+                else_: std::sync::Arc::new(Value::ONE),
             }),
         keywords: vec![Keyword::Flashback(cost(&[generic(3), u()]))],
         ..Default::default()
@@ -3924,7 +3924,7 @@ pub fn dreadfeast_demon() -> CardDefinition {
                     who: Selector::You,
                     count: Value::Const(1),
                     filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(
-                        Box::new(SelectionRequirement::HasCreatureType(CreatureType::Demon)),
+                        std::sync::Arc::new(SelectionRequirement::HasCreatureType(CreatureType::Demon)),
                     )),
                 },
                 Effect::If {
@@ -4067,7 +4067,7 @@ pub fn dominating_vampire() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::GainControl {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::ManaValueAtMostControlledCount(Box::new(
+                    SelectionRequirement::ManaValueAtMostControlledCount(std::sync::Arc::new(
                         SelectionRequirement::HasCreatureType(CreatureType::Vampire),
                     )),
                 )),
@@ -4618,9 +4618,8 @@ pub fn dreadlight_monstrosity() -> CardDefinition {
     }
 }
 
-/// Skulking Killer — {3}{B} 4/2 Vampire Assassin. ETB: target creature an
-/// opponent controls gets -2/-2 until end of turn if that opponent controls no
-/// other creatures (approximated as "opponents control fewer than two creatures").
+/// Skulking Killer — {3}{B} 4/2 Vampire Assassin. ETB: target creature an opponent controls gets
+/// -2/-2 until end of turn if that opponent controls no other creatures.
 pub fn skulking_killer() -> CardDefinition {
     CardDefinition {
         name: "Skulking Killer",
@@ -4634,7 +4633,10 @@ pub fn skulking_killer() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![etb(Effect::If {
             cond: Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
-                sel: each_opponent_creature(),
+                sel: Selector::ControlledBy {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                    filter: SelectionRequirement::Creature,
+                },
                 n: Value::Const(2),
             })),
             then: Box::new(Effect::PumpPT {
@@ -4808,7 +4810,7 @@ pub fn flourishing_hunter() -> CardDefinition {
         toughness: 6,
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
-            amount: Value::ToughnessOf(Box::new(Selector::GreatestToughnessYouControl)),
+            amount: Value::ToughnessOf(std::sync::Arc::new(Selector::GreatestToughnessYouControl)),
         })],
         ..Default::default()
     }
@@ -5029,10 +5031,9 @@ pub fn purifying_dragon() -> CardDefinition {
     }
 }
 
-/// Obsessive Astronomer — {1}{R} 2/2 Human Wizard. If it's neither day nor
-/// night, it becomes day as this enters. Whenever day becomes night or night
-/// becomes day, discard up to two cards, then draw that many (the up-to-two cap
-/// is approximated as discard any number).
+/// Obsessive Astronomer — {1}{R} 2/2 Human Wizard. If it's neither day nor night, it becomes day as
+/// this enters. Whenever day becomes night or night becomes day, discard up to two cards, then draw
+/// that many.
 pub fn obsessive_astronomer() -> CardDefinition {
     CardDefinition {
         name: "Obsessive Astronomer",
@@ -5056,7 +5057,7 @@ pub fn obsessive_astronomer() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::Seq(vec![
-                    Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: None},
+                    Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: Some(Value::Const(2))},
                     Effect::Draw {
                         who: Selector::You,
                         amount: Value::CardsDiscardedThisEffect,
@@ -5297,7 +5298,7 @@ pub fn moonsilver_key() -> CardDefinition {
 }
 
 /// Unblinking Observer — {1}{U} 2/1 Homunculus. {T}: add {U}, spendable only on
-/// instant/sorcery spells. (The disturb-cost clause is approximated.)
+/// instant/sorcery spells.
 pub fn unblinking_observer() -> CardDefinition {
     use crate::effect::ManaPayload;
     CardDefinition {
@@ -5316,7 +5317,7 @@ pub fn unblinking_observer() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::OfColor(Color::Blue, Value::Const(1))),
-                    crate::mana::SpendRestriction::InstantSorceryOnly,
+                    crate::mana::SpendRestriction::InstantSorceryOrDisturb,
                 ),
             },
             ..Default::default()
@@ -5437,7 +5438,7 @@ pub fn spiked_ripsaw() -> CardDefinition {
                 filter: SelectionRequirement::HasLandType(LandType::Forest),
                 count: Value::Const(1),
                 then: Box::new(Effect::GrantKeyword {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     keyword: Keyword::Trample,
                     duration: Duration::EndOfTurn,
                 }),

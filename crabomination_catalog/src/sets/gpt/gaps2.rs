@@ -172,7 +172,7 @@ pub fn ogre_savant() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SourceCastWithColorSpent {
@@ -181,11 +181,11 @@ pub fn ogre_savant() -> CardDefinition {
                 },
                 then: Box::new(Effect::Move {
                     what: target_filtered(R::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -204,7 +204,7 @@ pub fn revenant_patriarch() -> CardDefinition {
         power: 4,
         toughness: 3,
         keywords: vec![Keyword::CantBlock],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SourceCastWithColorSpent {
@@ -216,7 +216,7 @@ pub fn revenant_patriarch() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

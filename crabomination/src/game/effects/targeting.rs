@@ -97,6 +97,10 @@ impl GameState {
         converge: u32,
         source: CardId,
     ) -> Option<Target> {
+        // "Chosen at random": whatever path puts it on the stack (`game/random_target.rs`).
+        if Self::targets_at_random(eff) {
+            return self.draw_random_target(eff, controller, source);
+        }
         let mut avoid: smallvec::SmallVec<[CardId; 8]> = avoid.iter().copied().collect();
         let mut skip = 0u64;
         loop {
@@ -104,6 +108,18 @@ impl GameState {
                 self.auto_target_for_effect_avoiding_set_xc(eff, controller, &avoid, x, converge)
             })?;
             if !self.ability_target_has_protection(&t, source) {
+                // Another trigger of this seat's is taking that one already.
+                if let Some(other) = self.unspoken_target(eff, controller, &avoid, x, converge, source, &t) {
+                    return Some(other);
+                }
+                // CR 303.4f — another graveyard card when this one loops.
+                if let Target::Permanent(id) = &t
+                    && avoid.len() <= 16
+                    && crate::server::loop_hazard::trigger_target_loops(self, controller, source, eff, &t)
+                {
+                    avoid.push(*id);
+                    return self.auto_target_for_trigger_xc(eff, controller, &avoid, x, converge, source).or(Some(t));
+                }
                 return Some(t);
             }
             // A protected player is passed over like a protected permanent
@@ -186,6 +202,9 @@ impl GameState {
         if let Some(picks) = self.portal_redirect_pick(eff, controller) {
             return picks.first().cloned();
         }
+        if let Some(pick) = self.counter_kinds_pick(eff, controller, avoid) {
+            return Some(pick);
+        }
         // One freeze over the whole candidate walk — see
         // `legal_targets_for_filter`, which the picker mirrors.
         self.with_frozen_layers(|s| {
@@ -219,7 +238,7 @@ impl GameState {
             return None;
         }
         let source = avoid.first().copied();
-        let precombat = self.active_player_idx == controller
+        let precombat = self.on_active_team(controller)
             && matches!(
                 self.step,
                 TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain | TurnStep::BeginCombat
@@ -342,7 +361,7 @@ impl GameState {
         let defenders: Vec<(&CardInstance, _)> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller != controller && legal(theirs, c) && !self.has_hostile_ward(c.id, controller))
+            .filter(|c| !self.same_team(c.controller, controller) && legal(theirs, c) && !self.has_hostile_ward(c.id, controller))
             .filter_map(|c| Some((c, stats(c)?)))
             .collect();
         let mut best: Option<((i32, i32), CardId, CardId)> = None;
@@ -471,12 +490,16 @@ impl GameState {
             .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
         let prefer_friendly = eff.prefers_friendly_target();
+        // Pods: a tap or "can't block" on the attack is for the attacked
+        // player's blockers (`attack_clear.rs`).
+        let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
+        let opp = clears.unwrap_or(opp);
         // `prefers_graveyard_target` covers reanimation and graveyard hate
         // (Ghost Vacuum): walk graveyards BEFORE the battlefield so an
         // `Any`-filtered Move-to-Exile doesn't grab a permanent. A filter
-        // naming a permanent (`.and(R::Permanent)`, CR 109.2) never takes a
+        // naming a permanent ("exile target creature", CR 109.2) never takes a
         // graveyard card (`target_out_of_zone`), so it skips the sweep.
-        let prefer_graveyard = eff.prefers_graveyard_target() && !req.names_permanent();
+        let prefer_graveyard = eff.graveyard_first(req);
         // Skip players when the effect operates on permanents/stack, or an
         // `Any`-filtered Move (Regrowth) targets the caster and fizzles. A
         // player-only slot-0 filter wins, though: the slot can be a player
@@ -542,8 +565,8 @@ impl GameState {
                 let gift = || eff.player_slot_is_gift(0) && eff.target_slot_optional(0, None);
                 if player_ok(&player_secondary) && !gift() { return Some(player_secondary); }
             } else if let Some(t) = self
-                .living_seats()
-                .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
+                .opponents_in_turn_order(controller)
+                .filter(|&p| p != primary_player)
                 .map(Target::Player)
                 .find(|t| player_ok(t))
             {
@@ -577,7 +600,7 @@ impl GameState {
                 if let StackItem::Spell { card, caster, .. } = si {
                     let t = Target::Permanent(card.id);
                     if is_legal(&t) {
-                        if *caster != controller {
+                        if !self.same_team(*caster, controller) {
                             hostile = Some(t);
                             break;
                         } else if friendly.is_none() {
@@ -678,13 +701,21 @@ impl GameState {
         // So does a doubler past the doubling ceiling: Extravagant Replication
         // copied an Ojer Taq token each upkeep to 996 of them (8 seats, seed
         // 31154 game 594).
-        let legend_copy = |cid: CardId| {
-            copies_to_token
-                && (self
-                    .battlefield
-                    .find_by_id(cid)
-                    .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
-                    || self.token_copy_is_runaway_doubler(controller, cid))
+        // A runaway doubler ranks after a legend, not beside it: with every
+        // non-doubler legendary (Jaheira), Quantum Misalignment's rebound took
+        // an Adrix and Nev token with three out (972 Soldiers, audit 32000).
+        let legend_copy = |cid: CardId| -> u8 {
+            if !copies_to_token {
+                0
+            } else if self.token_copy_compounds(controller, avoid_source, cid) {
+                2
+            } else {
+                u8::from(
+                    self.battlefield
+                        .find_by_id(cid)
+                        .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary)),
+                )
+            }
         };
         let mut primary_candidates = collect_legal_on_player(primary_player);
         if prefer_friendly && !primary_candidates.is_empty() {
@@ -721,14 +752,35 @@ impl GameState {
             // Hostile pick: un-warded first, then the biggest threat (without
             // the power term removal took whichever enemy sat earliest on the
             // board).
+            // Pods: removal takes the attack lock that keeps this seat's
+            // board home (`attack_lock_pick`) before any body.
+            if let Some(lock) = self.attack_lock_pick(controller, |c| {
+                !is_avoided(c.id) && !hostile_ward(c.id) && is_legal_bf(c) && self.effect_removes_permanent(controller, eff, c)
+            }) {
+                return Some(Target::Permanent(lock));
+            }
             // A counter strip wants a permanent that carries counters.
             let strips = primary_candidates.len() > 1 && counter_aim(eff) == CounterAim::Strip;
             let bare = |cid: CardId| strips && self.battlefield.find_by_id(cid).is_some_and(|c| c.counter_sum() == 0);
-            primary_candidates
-                .sort_by_cached_key(|c| (legend_copy(c.0), hostile_ward(c.0), bare(c.0), std::cmp::Reverse(c.1)));
+            primary_candidates.sort_by_cached_key(|c| {
+                (
+                    legend_copy(c.0),
+                    self.removal_floods_board(controller, eff, c.0),
+                    hostile_ward(c.0),
+                    bare(c.0),
+                    clears.is_some() && self.no_blocker(c.0),
+                    std::cmp::Reverse(c.1),
+                )
+            });
         }
+        // A hostile pick that floods the board (`removal_floods_board`) tries
+        // the other opponents first.
+        let mut flooding = None;
         if let Some(&(cid, _)) = primary_candidates.first() {
-            return Some(Target::Permanent(cid));
+            if prefer_friendly || !self.removal_floods_board(controller, eff, cid) {
+                return Some(Target::Permanent(cid));
+            }
+            flooding = Some(Target::Permanent(cid));
         }
         // A hostile pick whose ranked opponent has nothing legal goes to the
         // other opponents next, ranked the same way — the battlefield-order
@@ -736,14 +788,21 @@ impl GameState {
         // a third seat's sat there. A duel has no other opponent.
         if !prefer_friendly && self.players.len() > 2 {
             let mut others: Vec<(CardId, i32)> = self
-                .living_seats()
-                .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
+                .opponents_in_turn_order(controller)
+                .filter(|&p| p != primary_player)
                 .flat_map(collect_legal_on_player)
                 .collect();
-            others.sort_by_cached_key(|c| (legend_copy(c.0), hostile_ward(c.0), std::cmp::Reverse(c.1)));
-            if let Some(&(cid, _)) = others.first() {
+            others.sort_by_cached_key(|c| {
+                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
+            });
+            if let Some(&(cid, _)) = others.first()
+                && (flooding.is_none() || !self.removal_floods_board(controller, eff, cid))
+            {
                 return Some(Target::Permanent(cid));
             }
+        }
+        if flooding.is_some() {
+            return flooding;
         }
         // A hostile "any target" reaches its own controller only once no
         // opponent and no opposing permanent is legal: The Black Arrow's ping
@@ -812,6 +871,17 @@ impl GameState {
         // after one target. The source itself is this last resort's to take
         // (Golgari Thug's dies trigger tops the Thug).
         let avoid = avoid.get(1..).unwrap_or(&[]);
+        // Seat order had a seat-0 controller name its own graveyard and then
+        // decline it. A duel keeps the old walk (frozen until the nets retrain).
+        if self.players.len() > 2 || self.commander_game() {
+            let friendly = !eff.graveyard_slot_is_hostile(0, None);
+            let pick = best_graveyard_card(self, controller, opp, friendly, false, |c| {
+                !avoid.contains(&c.id) && is_legal(&Target::Permanent(c.id))
+            });
+            if pick.is_some() {
+                return pick;
+            }
+        }
         for player in &self.players {
             if let Some(c) = player
                 .graveyard
@@ -1205,6 +1275,9 @@ impl GameState {
             let first = picks.remove(0);
             return (Some(first), picks);
         }
+        if let Some(pick) = self.reanimate_for_life_pick(eff, controller, source) {
+            return pick;
+        }
         let slot0_filter = eff.target_filter_for_slot_in_mode_kicked(0, mode, kicked);
         let mut slot_0 = if slot0_filter.is_some() {
             None
@@ -1219,9 +1292,11 @@ impl GameState {
         let per_opponent = eff.per_opponent_targets(mode);
         let mut picked_controllers: Vec<usize> = Vec::new();
         let mut slot: u8 = if slot0_filter.is_some() { 0 } else { 1 };
-        // Loop-invariant: the seat does not change between slots.
+        // Loop-invariant: the seat does not change between slots. Ranked as in
+        // the single-slot picker, or a hostile slot names the lowest seat.
         let opp = self
-            .first_opponent_of(controller)
+            .default_hostile_opponent(controller)
+            .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
         // Asked lazily: most effects meet no player or counter question.
         let strips = std::cell::OnceCell::new();
@@ -1230,7 +1305,10 @@ impl GameState {
         // the targets; 0 is "not known yet" (a trigger's amount) and caps nothing.
         let divided_cap = eff
             .divided_total()
-            .map(|v| self.evaluate_value(v, &crate::game::EffectContext::for_ability(source.unwrap_or(CardId(0)), controller, None)))
+            .map(|v| {
+                let ctx = crate::game::EffectContext::for_ability(source.unwrap_or(CardId(0)), controller, None);
+                self.evaluate_value(v, &crate::game::EffectContext { kicked, ..ctx })
+            })
             .filter(|&n| n > 0)
             .map(|n| n as u32);
         // Cap at 16 slots — no real card uses more than 4, but cap defensively.
@@ -1350,8 +1428,7 @@ impl GameState {
                         // CR 102.2 — at N seats a hostile slot the first
                         // opponent can't take ("any other target") names the
                         // next opponent, not the caster's own face.
-                        self.opponents_of(controller)
-                            .into_iter()
+                        self.opponents_in_turn_order(controller)
                             .map(Target::Player)
                             .find(|t| *t != player_first && is_legal(t) && !taken(t) && !strip_skip(t))
                     })
@@ -1373,7 +1450,7 @@ impl GameState {
                 // Necromancer's reflexive return) must not grab a battlefield
                 // permanent that happens to match the filter; sweep
                 // graveyards first for those.
-                if found.is_none() && eff.prefers_graveyard_target() && !req.names_permanent() {
+                if found.is_none() && eff.graveyard_first(req) {
                     found = best_graveyard_card(
                         self,
                         controller,
@@ -1457,8 +1534,26 @@ impl GameState {
                     // A plain loop, not a `filter().filter().map().min()` chain, which
                     // pays adapter forwarding per permanent per slot (PERF (-78)'s test
                     // 1). The key ends in the id, so ties can't happen.
-                    let mut best: Option<(u8, bool, bool, i32, CardId)> = None;
-                    for c in self.battlefield.iter() {
+                    let mut best: Option<(u8, bool, bool, bool, i32, CardId)> = None;
+                    // Pods: a victim whose leave mints flood the board goes
+                    // last (`removal_floods_board`: The Ooze).
+                    let pod = !prefer_friendly && self.players.len() > 2;
+                    // Pods: removal takes the attack lock that keeps this
+                    // seat's board home first (`attack_lock_pick`).
+                    if !prefer_friendly
+                        && !req.excludes_opponents_side()
+                        && let Some(lock) = self.attack_lock_pick(controller, |c| {
+                            !already_picked.contains(&c.id)
+                                && !(per_opponent && picked_controllers.contains(&c.controller))
+                                && !self.has_hostile_ward(c.id, controller)
+                                && is_legal_bf(c)
+                                && self.effect_removes_permanent(controller, eff, c)
+                        })
+                    {
+                        best = Some((0, false, true, false, 0, lock));
+                    }
+                    let locked = best.is_some();
+                    for c in self.battlefield.iter().take_while(|_| !locked) {
                         if already_picked.contains(&c.id)
                             || (per_opponent && picked_controllers.contains(&c.controller))
                             || (cheap_only && c.definition.cost.cmc() > 2)
@@ -1476,7 +1571,8 @@ impl GameState {
                             && copies_to_the_team(c);
                         // A counter strip wants a permanent carrying counters.
                         let bare = c.counter_sum() == 0 && aim() != CounterAim::None;
-                        let key = (rank(c.id, c.controller), !fan, bare, -power, c.id);
+                        let floods = pod && self.removal_floods_board(controller, eff, c.id);
+                        let key = (rank(c.id, c.controller), floods, !fan, bare, -power, c.id);
                         if best.is_none_or(|b| key < b) {
                             best = Some(key);
                         }

@@ -494,7 +494,7 @@ fn bedrock_tortoise_turn_hexproof_and_toughness_damage() {
     g.active_player_idx = 1;
     assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Hexproof), "no hexproof off-turn");
     // The 0/6 tortoise (T>P) assigns combat damage by toughness.
-    assert!(g.computed_permanent(tortoise).unwrap().keywords().contains(&Keyword::AssignsCombatDamageByToughness));
+    assert!(g.computed_permanent(tortoise).unwrap().keywords().contains(&Keyword::AssignsCombatDamageByGreaterToughness));
 }
 
 /// Amalia explores on lifegain; at exactly 20 power she wraths the board.
@@ -1802,25 +1802,31 @@ fn glimpse_the_core_returns_cave() {
     assert!(back.tapped, "entered tapped");
 }
 
-/// Reckless Detective's attack discard draws a card and pumps it +2/+0.
+/// Reckless Detective's attack cost — discard a card, or sacrifice an
+/// artifact instead — draws a card and pumps it +2/+0.
 #[test]
 fn reckless_detective_attack_loots_and_pumps() {
-    let mut g = two_player_game();
-    g.add_card_to_library(0, catalog::grizzly_bears());
-    let det = g.add_card_to_battlefield(0, catalog::reckless_detective()); // 0/3
-    g.add_card_to_hand(0, catalog::grizzly_bears()); // to discard
-    g.clear_sickness(det);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
-    let hand_before = g.players[0].hand.len();
-    g.active_player_idx = 0;
-    g.step = TurnStep::DeclareAttackers;
-    g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
-        attacker: det, target: crabomination::game::types::AttackTarget::Player(1),
-    }])).expect("attack");
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), hand_before, "discarded 1, drew 1 → net 0");
-    assert_eq!(g.computed_permanent(det).unwrap().power, 2, "+2/+0 this turn");
+    for with_artifact in [false, true] {
+        let mut g = two_player_game();
+        g.add_card_to_library(0, catalog::grizzly_bears());
+        let det = g.add_card_to_battlefield(0, catalog::reckless_detective()); // 0/3
+        let ring = with_artifact.then(|| g.add_card_to_battlefield(0, catalog::sol_ring()));
+        g.add_card_to_hand(0, catalog::grizzly_bears()); // to discard
+        g.clear_sickness(det);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        let hand_before = g.players[0].hand.len();
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+            attacker: det, target: crabomination::game::types::AttackTarget::Player(1),
+        }])).expect("attack");
+        drain_stack(&mut g);
+        let gain = if with_artifact { 1 } else { 0 };
+        assert_eq!(g.players[0].hand.len(), hand_before + gain, "drew 1, paid with the artifact or a card");
+        assert_eq!(ring.and_then(|r| g.battlefield_find(r)).map(|c| c.id), None, "the artifact was sacrificed");
+        assert_eq!(g.computed_permanent(det).unwrap().power, 2, "+2/+0 this turn");
+    }
 }
 
 /// Idol of the Deep King's ETB deals 2 to any target.
@@ -1983,16 +1989,12 @@ fn digsite_conservator_exiles_graveyard() {
     let mut ids = vec![];
     for _ in 0..3 { ids.push(g.add_card_to_graveyard(1, catalog::grizzly_bears())); }
     let dig = g.add_card_to_battlefield(0, catalog::digsite_conservator());
-    // CR 603.3 — the sacrificed source's own dies trigger (pay {4}: discover)
-    // resolves before the ability it paid for; with no mana it isn't asked
-    // (CR 118.3), so the first answer is the exile pick.
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(ids)]));
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     let gy_before = g.players[1].graveyard.len();
     g.perform_action(GameAction::ActivateAbility {
-        card_id: dig, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        card_id: dig, ability_index: 0, target: Some(Target::Permanent(ids[0])), additional_targets: vec![Target::Permanent(ids[1]), Target::Permanent(ids[2])], x_value: None, mode: None,
     }).expect("sac to exile");
     drain_stack(&mut g);
     assert!(g.battlefield_find(dig).is_none(), "sacrificed");
@@ -3260,8 +3262,9 @@ fn deepfathom_echo_explores_and_copies() {
     g.players[0].library.insert(0, crabomination::card::CardInstance::new(nid, catalog::grizzly_bears(), 0));
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
-    // Accept the optional copy, targeting Serra Angel.
+    // Leave the explored card on top; accept the copy, targeting Serra Angel.
     g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Bool(false),
         DecisionAnswer::Bool(true),
         DecisionAnswer::Target(Target::Permanent(serra)),
     ]));

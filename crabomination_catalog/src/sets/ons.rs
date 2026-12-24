@@ -74,7 +74,7 @@ fn colorless_land(name: &'static str) -> CardDefinition {
 /// The number of `ty` creatures on the battlefield, any controller.
 fn tribe_count(ty: CreatureType) -> Value {
     Value::CountMatching {
-        sel: Box::new(Selector::EachPermanent(R::HasCreatureType(ty))),
+        sel: std::sync::Arc::new(Selector::EachPermanent(R::HasCreatureType(ty))),
         filter: R::Any,
     }
 }
@@ -451,20 +451,8 @@ pub fn aphetto_dredging() -> CardDefinition {
     sorcery(
         "Aphetto Dredging",
         cost(&[generic(3), b()]),
-        Effect::Seq(vec![
-            Effect::NameCreatureType { what: Selector::This },
-            Effect::Move {
-                what: Selector::Take {
-                    inner: Box::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: R::Creature.and(R::IsSourceChosenCreatureType),
-                    }),
-                    count: Box::new(Value::Const(3)),
-                },
-                to: ZoneDest::Hand(PlayerRef::You),
-            },
-        ]),
+        // The type of your choice is the one the targets have in common.
+        crate::effect::shortcut::return_up_to_targets_to_hand(3, R::Creature.and(R::SharesCreatureTypeWithTargetSlot(0))),
     )
 }
 
@@ -828,7 +816,7 @@ pub fn overwhelming_instinct() -> CardDefinition {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
                 Predicate::ValueAtLeast(
                     Value::CountMatching {
-                        sel: Box::new(Selector::ControlledBy {
+                        sel: std::sync::Arc::new(Selector::ControlledBy {
                             who: PlayerRef::You,
                             filter: R::Creature.and(R::IsAttacking),
                         }),
@@ -1009,7 +997,7 @@ pub fn slate_of_ancestry() -> CardDefinition {
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::CountMatching {
-                    sel: Box::new(Selector::ControlledBy {
+                    sel: std::sync::Arc::new(Selector::ControlledBy {
                         who: PlayerRef::You,
                         filter: R::Creature,
                     }),

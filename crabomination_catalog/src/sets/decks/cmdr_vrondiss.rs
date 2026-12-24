@@ -1,13 +1,6 @@
 //! Commander: the cards the **Draconic Rage** precon (AFC, Vrondiss, Rage of
 //! Ancients) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Berserker's Frenzy** — the 1–14 result's "any number of creatures" is
-//!   every creature your opponents control.
-//! - **Klauth** — "spend this mana only to cast spells" isn't enforced.
-//! - **Sword of Hours** — "the damage dealt" is the damage to each recipient,
-//!   one roll per recipient.
 
 use std::sync::Arc;
 
@@ -255,7 +248,7 @@ pub fn klauths_will() -> CardDefinition {
         vec![
             Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::XFromCost,
             },
@@ -288,7 +281,7 @@ pub fn klauth_unrivaled_ancient() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Haste],
         triggered_abilities: vec![on_attack(Effect::AddManaKeptThisTurnAnyColors {
             who: PlayerRef::You,
-            amount: Value::PowerOf(Box::new(Selector::EachPermanent(R::IsAttacking))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::EachPermanent(R::IsAttacking))),
         })],
         ..creature(
             "Klauth, Unrivaled Ancient",
@@ -420,7 +413,7 @@ pub fn skyship_stalker() -> CardDefinition {
 /// combat damage, roll a d12 and double its +1/+1 counters on a 12 or a
 /// result above the damage. Equip {2}.
 pub fn sword_of_hours() -> CardDefinition {
-    let wearer = || Selector::AttachedTo(Box::new(Selector::This));
+    let wearer = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     let double = || Effect::DoubleCountersOnEach { what: wearer(), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },

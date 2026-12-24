@@ -417,7 +417,7 @@ pub fn guardian_project() -> CardDefinition {
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::Not(Box::new(SelectionRequirement::IsToken))),
+                        .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsToken))),
                 },
             ),
             effect: Effect::If {
@@ -539,7 +539,7 @@ pub fn souls_majesty() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Draw {
             who: Selector::You,
-            amount: Value::PowerOf(Box::new(Selector::TargetFiltered {
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::TargetFiltered {
                 slot: 0,
                 filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             })),
@@ -600,7 +600,7 @@ pub fn return_of_the_wildspeaker() -> CardDefinition {
     let non_human = || {
         SelectionRequirement::Creature
             .and(SelectionRequirement::ControlledByYou)
-            .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasCreatureType(CreatureType::Human))))
+            .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasCreatureType(CreatureType::Human))))
     };
     CardDefinition {
         name: "Return of the Wildspeaker",
@@ -609,7 +609,7 @@ pub fn return_of_the_wildspeaker() -> CardDefinition {
         effect: Effect::ChooseMode(vec![
             Effect::Draw {
                 who: Selector::You,
-                amount: Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(non_human()))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(non_human()))),
             },
             Effect::PumpPT {
                 what: Selector::EachPermanent(non_human()),

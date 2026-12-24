@@ -62,7 +62,7 @@ pub fn goldbug_scrappy_scout() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::ValueAtLeast(
-                Value::CountOf(Box::new(Selector::EachPermanent(attacking_human))),
+                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(attacking_human))),
                 Value::ONE,
             )),
             effect: Effect::Seq(vec![
@@ -103,7 +103,7 @@ pub fn keldon_flamesage() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             on_attack(Effect::LookTopExileOneMayPlay {
-                count: Value::PowerOf(Box::new(Selector::This)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 who: PlayerRef::You,
                 grant: LookExileGrant::InstantSorceryMvAtMostCountFree,
             }),
@@ -195,6 +195,7 @@ pub fn ib_halfheart_goblin_tactician() -> CardDefinition {
             },
         }],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Mountain), 2)),
             effect: Effect::CreateToken { who: PlayerRef::You, count: Value::Const(2), definition: Arc::new(goblin) },
             ..Default::default()
@@ -408,7 +409,7 @@ pub fn patrol_signaler() -> CardDefinition {
 }
 
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// "As long as enchanted creature is `color`, `inner`."
@@ -474,7 +475,7 @@ pub fn crush_underfoot() -> CardDefinition {
 /// delayed trigger (CR 603.7), so it outlives the pumped creature.
 pub fn touch_of_moonglove() -> CardDefinition {
     let toll = Effect::LoseLife {
-        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
         amount: Value::Const(2),
     };
     CardDefinition {
@@ -516,7 +517,7 @@ pub fn greatbow_doyen() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::YourControl).with_filter(trigger_is(archer())),
             effect: Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::TriggerEventAmount,
             },
         }],
@@ -809,7 +810,7 @@ pub fn spider_man_noir() -> CardDefinition {
                 Effect::AddCounter { what: Selector::TriggerSource, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 Effect::Surveil {
                     who: PlayerRef::You,
-                    amount: Value::TotalCountersOn { what: Box::new(Selector::TriggerSource) },
+                    amount: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::TriggerSource) },
                 },
             ]),
         }],
@@ -1463,8 +1464,8 @@ pub fn ardenvale_paladin() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastWithColorSpent { color: Color::White, at_least: 3 }),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..creature("Ardenvale Paladin", cost(&[generic(3), w()]), vec![CreatureType::Human, CreatureType::Knight], 2, 5)
@@ -1828,7 +1829,7 @@ pub fn fang_dragon() -> CardDefinition {
             cost: cost(&[generic(1), r()]),
             card_types: vec![CardType::Sorcery],
             effect: Effect::DealDamage {
-                to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                 amount: Value::ONE,
             },
         })),
@@ -1880,7 +1881,7 @@ pub fn doorman() -> CardDefinition {
             tap_cost: true,
             effect: Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
-                keyword: Keyword::CantBeBlockedBy(Box::new(R::PowerAtMost(2).or(R::HasCreatureType(CreatureType::Wall)))),
+                keyword: Keyword::CantBeBlockedBy(std::sync::Arc::new(R::PowerAtMost(2).or(R::HasCreatureType(CreatureType::Wall)))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -2131,7 +2132,7 @@ pub fn assembled_alphas() -> CardDefinition {
         body: Box::new(Effect::Seq(vec![
             Effect::DealDamage { to: Selector::TriggerSource, amount: Value::Const(3) },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::Const(3),
             },
         ])),
@@ -2154,7 +2155,7 @@ pub fn assembled_alphas() -> CardDefinition {
 pub fn engulfing_slagwurm() -> CardDefinition {
     let engulf = |them: Selector| {
         Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Box::new(them.clone())) },
+            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(std::sync::Arc::new(them.clone())) },
             Effect::Destroy { what: them },
         ])
     };
@@ -2753,7 +2754,7 @@ pub fn pegasus_courser() -> CardDefinition {
 pub fn shield_mare() -> CardDefinition {
     let gain = || Effect::GainLife { who: Selector::You, amount: Value::Const(3) };
     CardDefinition {
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::HasColor(Color::Red)))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::HasColor(Color::Red)))],
         triggered_abilities: vec![
             etb(gain()),
             TriggeredAbility {
@@ -2820,8 +2821,8 @@ pub fn rigging_runner() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::PlayerAttackedThisTurn { who: PlayerRef::You }),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..creature("Rigging Runner", cost(&[r()]), vec![CreatureType::Goblin, CreatureType::Pirate], 1, 1)
@@ -2883,7 +2884,7 @@ pub fn zar_ojanen_scion_of_efrava() -> CardDefinition {
                 body: Box::new(Effect::If {
                     cond: Predicate::ValueAtLeast(
                         Value::DomainCount(PlayerRef::You),
-                        Value::Sum(vec![Value::ToughnessOf(Box::new(Selector::TriggerSource)), Value::ONE]),
+                        Value::Sum(vec![Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)), Value::ONE]),
                     ),
                     then: Box::new(Effect::AddCounter {
                         what: Selector::TriggerSource,
@@ -3163,7 +3164,7 @@ pub fn barrage_of_boulders() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::DealDamage { to: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))), amount: Value::ONE },
+            Effect::DealDamage { to: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))), amount: Value::ONE },
             Effect::If {
                 cond: Predicate::FerociousActive { who: PlayerRef::You },
                 then: Box::new(no_blocks_for(R::Creature)),
@@ -3281,7 +3282,7 @@ pub fn guy_in_the_chair() -> CardDefinition {
 pub fn prowler_misguided_mentor() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::PowerAtMost(2)))],
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(R::PowerAtMost(2)))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::AddCounter {

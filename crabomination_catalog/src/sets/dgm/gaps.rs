@@ -288,7 +288,7 @@ pub fn smelt_ward_gatekeepers() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Human, CreatureType::Warrior]),
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: super::creatures::two_gates(),
             then: Box::new(Effect::Seq(vec![
                 Effect::GainControl {
@@ -307,7 +307,7 @@ pub fn smelt_ward_gatekeepers() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -332,7 +332,7 @@ pub fn scion_of_vitu_ghazi() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Elemental]),
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SourceCastFromOwnersHand,
             then: Box::new(Effect::Seq(vec![
                 Effect::CreateToken {
@@ -345,7 +345,7 @@ pub fn scion_of_vitu_ghazi() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -409,7 +409,7 @@ pub fn debt_to_the_deathless() -> CardDefinition {
         effect: Effect::DrainLifeLost {
             from: Selector::Player(PlayerRef::EachOpponent),
             to: Selector::You,
-            amount: Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),
+            amount: Value::Times(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::Const(2))),
         },
         ..Default::default()
     }
@@ -451,8 +451,8 @@ pub fn drown_in_filth() -> CardDefinition {
             },
             Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(lands_in_gy())),
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(lands_in_gy())),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(lands_in_gy())),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(lands_in_gy())),
                 duration: Duration::EndOfTurn,
             },
         ]),

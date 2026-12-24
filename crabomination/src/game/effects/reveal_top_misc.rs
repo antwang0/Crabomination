@@ -24,7 +24,7 @@ impl GameState {
             return Ok(());
         };
         let (id, is_land, mv) = top;
-        let spell_mv = self.evaluate_value(&Value::ManaValueOf(Box::new(Selector::TriggerSource)), ctx).max(0) as u32;
+        let spell_mv = self.evaluate_value(&Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), ctx).max(0) as u32;
         if !is_land && mv < spell_mv {
             let c = EffectContext { targets: vec![Target::Permanent(id)], ..ctx.clone() };
             let _ = self.run_effect(
@@ -39,6 +39,9 @@ impl GameState {
                 &c,
                 events,
             );
+        }
+        if self.settle_after_park(vec![id], p, crate::card::Zone::Library, crate::effect::UncastDest::Hand) {
+            return Ok(());
         }
         if self.players[p].library.iter().any(|c| c.id == id) {
             self.move_card_to(id, &ZoneDest::Hand(PlayerRef::You), ctx, events);

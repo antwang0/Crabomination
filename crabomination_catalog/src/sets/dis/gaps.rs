@@ -46,7 +46,7 @@ pub fn nettling_curse() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
             effect: Effect::GrantKeyword {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::MustAttack,
                 duration: Duration::EndOfTurn,
             },
@@ -109,9 +109,8 @@ pub fn riot_spikes() -> CardDefinition {
     }
 }
 
-/// Street Savvy — {G} Aura. Enchant creature. Enchanted creature gets +0/+2.
-/// (The "can block landwalkers as though they lacked landwalk" rider is a niche
-/// combat-evasion bypass tracked in TODO.md.)
+/// Street Savvy — {G} Aura. Enchanted creature gets +0/+2 and can block creatures with
+/// landwalk abilities as though they didn't have them.
 pub fn street_savvy() -> CardDefinition {
     CardDefinition {
         name: "Street Savvy",
@@ -127,6 +126,7 @@ pub fn street_savvy() -> CardDefinition {
         },
         equipped_bonus: Some(EquipBonus {
             toughness: 2,
+            keywords: vec![Keyword::CanBlockLandwalkers],
             ..Default::default()
         }),
         ..Default::default()
@@ -144,7 +144,7 @@ pub fn proper_burial() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
@@ -334,7 +334,7 @@ pub fn ocular_halo() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
             effect: Effect::GrantKeyword {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 keyword: Keyword::Vigilance,
                 duration: Duration::EndOfTurn,
             },
@@ -516,7 +516,7 @@ pub fn weight_of_spires() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature),
-            amount: Value::NonbasicLandCountControlledBy(PlayerRef::ControllerOf(Box::new(
+            amount: Value::NonbasicLandCountControlledBy(PlayerRef::ControllerOf(std::sync::Arc::new(
                 Selector::Target(0),
             ))),
         },
@@ -542,7 +542,7 @@ pub fn tidespout_tyrant() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
             effect: Effect::Move {
                 what: target_filtered(R::Permanent),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         }],
         ..Default::default()
@@ -627,7 +627,7 @@ pub fn windreaver() -> CardDefinition {
                 mana_cost: cost(&[u()]),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
                 ..Default::default()
             },
@@ -660,7 +660,7 @@ pub fn walking_archive() -> CardDefinition {
             effect: Effect::Draw {
                 who: Selector::Player(PlayerRef::ActivePlayer),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },
@@ -1012,7 +1012,7 @@ pub fn plumes_of_peace() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![forecast(
@@ -1124,23 +1124,23 @@ pub fn unliving_psychopath() -> CardDefinition {
     }
 }
 
-/// Cytoshape — {1}{G}{U} Instant. Target creature becomes a copy of another
-/// creature until end of turn. (The "nonlegendary" restriction on the copied
-/// creature is approximated as any creature.)
+/// Cytoshape — {1}{G}{U} Instant. Target creature becomes a copy, until end of turn, of a
+/// nonlegendary creature chosen (not targeted) as it resolves.
 pub fn cytoshape() -> CardDefinition {
     CardDefinition {
         name: "Cytoshape",
         cost: cost(&[generic(1), g(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::BecomeCopyOfFor {
-            what: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Creature),
-            source: Selector::TargetFiltered {
-                slot: 1,
-                filter: R::Creature.and(R::HasSupertype(crate::card::Supertype::Legendary).negate()),
+        effect: crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(R::Creature.and(R::HasSupertype(crate::card::Supertype::Legendary).negate())),
+            PlayerRef::You,
+            Effect::BecomeCopyOfFor {
+                what: crate::effect::shortcut::target_filtered(R::Creature),
+                source: crate::effect::shortcut::chosen_one(),
+                duration: Duration::EndOfTurn,
+                non_legendary: false,
             },
-            duration: Duration::EndOfTurn,
-            non_legendary: false,
-        },
+        ),
         ..Default::default()
     }
 }

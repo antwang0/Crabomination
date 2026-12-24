@@ -97,7 +97,7 @@ pub fn witherscale_wurm() -> CardDefinition {
                     what: Selector::This,
                     kind: CounterType::MinusOneMinusOne,
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::MinusOneMinusOne,
                     },
                 },

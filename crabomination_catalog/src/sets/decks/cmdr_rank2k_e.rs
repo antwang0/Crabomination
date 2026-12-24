@@ -153,7 +153,7 @@ pub fn mirror_mockery() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Create a token copy of the enchanted creature?".into(),
                     body: Box::new(Effect::Seq(vec![
-                        copy_of(Selector::AttachedTo(Box::new(Selector::This))),
+                        copy_of(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
                         Effect::StampTokenCopyExceptions {
                             artifact_subtypes: vec![],
                             activated: vec![],
@@ -192,7 +192,7 @@ pub fn namor_the_sub_mariner() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Namor's power is equal to the number of Merfolk you control.",
             effect: StaticEffect::SelfBasePtFromValue {
-                power: Value::CountOf(Box::new(Selector::EachPermanent(merfolk().and(R::ControlledByYou)))),
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(merfolk().and(R::ControlledByYou)))),
                 toughness: Value::Const(4),
             },
         }],

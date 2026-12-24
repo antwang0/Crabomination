@@ -17,7 +17,7 @@ pub fn reanimate() -> CardDefinition {
         cost: cost(&[b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::WithX {
-            x: Value::ManaValueOf(Box::new(Selector::Target(0))),
+            x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             body: Box::new(Effect::Seq(vec![
                 Effect::Move {
                     // "from **a** graveyard" — either one, but never the

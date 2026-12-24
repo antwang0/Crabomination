@@ -285,14 +285,14 @@ pub fn withdraw() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
             Effect::UnlessPlayerPays {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(1))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(1))),
                 cost: WardCost::Mana(cost(&[generic(1)])),
                 then: Box::new(Effect::Move {
                     what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0))},
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(1)))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                 }),
                 if_paid: None,
             },
@@ -323,7 +323,7 @@ pub fn stormwatch_eagle() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![sac_land_ability(Effect::Move {
             what: Selector::This,
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
         })],
         ..creature("Stormwatch Eagle", cost(&[generic(3), u()]), vec![CreatureType::Bird], 2, 1)
     }
@@ -406,6 +406,7 @@ pub fn sword_dancer() -> CardDefinition {
 pub fn squirrel_wrangler() -> CardDefinition {
     let squirrels = ActivatedAbility {
         mana_cost: cost(&[generic(1), g()]),
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::Land, 1)),
         effect: Effect::CreateToken {
             who: PlayerRef::You,
@@ -427,6 +428,7 @@ pub fn squirrel_wrangler() -> CardDefinition {
     };
     let lord = ActivatedAbility {
         mana_cost: cost(&[generic(1), g()]),
+        sac_other_may_be_source: true,
         sac_other_filter: Some((R::Land, 1)),
         effect: Effect::PumpPT {
             what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Squirrel)),
@@ -498,7 +500,7 @@ pub fn alexi_zephyr_mage() -> CardDefinition {
                     filter: R::Creature,
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                 }),
             },
@@ -568,10 +570,10 @@ pub fn windscouter() -> CardDefinition {
         body: Box::new(Effect::Move {
             // CR 400.7 — one that died in the combat is a new object: it stays.
             what: Selector::MatchingAmong {
-                inner: Box::new(Selector::This),
+                inner: std::sync::Arc::new(Selector::This),
                 filter: crate::card::SelectionRequirement::OnBattlefield,
             },
-            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+            to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
         }),
     };
     CardDefinition {
@@ -723,7 +725,7 @@ pub fn brutal_suppression() -> CardDefinition {
             description: "Activated abilities of nontoken Rebels cost an additional \"Sacrifice a land\" to activate.",
             effect: StaticEffect::ActivationAdditionalSacrifice {
                 filter: R::HasCreatureType(CreatureType::Rebel)
-                    .and(R::Not(Box::new(R::IsToken))),
+                    .and(R::Not(std::sync::Arc::new(R::IsToken))),
                 sacrifice: R::Land,
             },
         }],
@@ -746,7 +748,7 @@ pub fn celestial_convergence() -> CardDefinition {
                 Effect::If {
                     cond: Predicate::ValueAtMost(
                         Value::CountersOn {
-                            what: Box::new(Selector::This),
+                            what: std::sync::Arc::new(Selector::This),
                             kind: CounterType::Omen,
                         },
                         Value::ZERO,
@@ -782,7 +784,7 @@ pub fn coffin_puppets() -> CardDefinition {
 
 /// Dual Nature — {4}{G}{G}. Every creature arrives with a twin.
 pub fn dual_nature() -> CardDefinition {
-    let nontoken_creature = R::Creature.and(R::Not(Box::new(R::IsToken)));
+    let nontoken_creature = R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken)));
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
@@ -792,7 +794,7 @@ pub fn dual_nature() -> CardDefinition {
                         filter: nontoken_creature.clone(),
                     }),
                 effect: Effect::CreateTokenCopyOf {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     count: Value::ONE,
                     source: Selector::TriggerSource,
                     extra_creature_types: vec![],
@@ -835,7 +837,7 @@ pub fn dual_nature() -> CardDefinition {
 pub fn hollow_warrior() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
-        keywords: vec![Keyword::AttackBlockCostTapAnother(Box::new(
+        keywords: vec![Keyword::AttackBlockCostTapAnother(std::sync::Arc::new(
             R::Creature.and(R::ControlledByYou),
         ))],
         ..creature(
@@ -860,7 +862,7 @@ pub fn infernal_genesis() -> CardDefinition {
                 },
                 Effect::CreateToken {
                     who: PlayerRef::ActivePlayer,
-                    count: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                    count: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
                     definition: std::sync::Arc::new(TokenDefinition {
                         name: "Minion".to_string(),
                         power: 1,
@@ -890,8 +892,8 @@ pub fn psychic_theft() -> CardDefinition {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
                 filter: R::Or(
-                    Box::new(R::HasCardType(CardType::Instant)),
-                    Box::new(R::HasCardType(CardType::Sorcery)),
+                    std::sync::Arc::new(R::HasCardType(CardType::Instant)),
+                    std::sync::Arc::new(R::HasCardType(CardType::Sorcery)),
                 ),
                 link_to_source: false,
                 face_down: false,
@@ -914,7 +916,7 @@ pub fn psychic_theft() -> CardDefinition {
                     },
                     then: Box::new(Effect::Move {
                         what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     }),
                     else_: Box::new(Effect::Noop),
                 }),

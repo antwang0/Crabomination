@@ -674,6 +674,8 @@ pub(crate) struct MenuFields {
     pub(crate) format: MatchFormat,
     /// Play a two-player game against a bot as a match ([`Series`]).
     pub(crate) best_of_three: bool,
+    /// How strong the bots of a game here play.
+    pub(crate) bots: BotStrength,
     /// The pool of cards for Constructed, while another format is picked.
     pub(crate) pool: CardPool,
     /// Commander only: seats in the local pod, human included, where the
@@ -722,6 +724,7 @@ impl Default for MenuFields {
             deck_path,
             format: MatchFormat::default(),
             best_of_three: saved.best_of_three,
+            bots: saved.bot_strength,
             pool: CardPool::default(),
             pod_size: 4,
             pod_decks: Decks::for_a_pod(),
@@ -985,7 +988,8 @@ fn spawn_bot_match(world: &mut World, format: MatchFormat, state: GameState) {
     let sink_for_match = Arc::clone(&sink);
     honest_for(format, &state);
     crate::scryfall::want_match_art(&state);
-    let occupants = local_occupants(server_seat, &state, format.is_limited());
+    let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
+    let occupants = local_occupants(server_seat, &state, format.is_limited(), strength);
     spawn_match_thread(move || {
         run_match_full(state, occupants, vec![], Some(sink_for_match));
     });
@@ -1017,11 +1021,12 @@ pub(crate) fn local_occupants(
     human: crabomination::server::SeatChannel,
     state: &GameState,
     limited: bool,
+    strength: BotStrength,
 ) -> Vec<SeatOccupant> {
     let n_seats = state.players.len();
     let fra = crabomination::fra_mode::is_fra_game(state);
     std::iter::once(SeatOccupant::Human(human))
-        .chain((1..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, limited))))
+        .chain((1..n_seats).map(|_| SeatOccupant::Bot(local_bot(n_seats, fra, limited, strength))))
         .collect()
 }
 

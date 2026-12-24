@@ -236,16 +236,12 @@ pub fn exorcist() -> CardDefinition {
 pub fn goblins_of_the_flarg() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Mountain)],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours),
-            effect: Effect::If {
-                cond: crate::card::Predicate::SelectorExists(Selector::EachPermanent(
-                    R::HasCreatureType(CreatureType::Dwarf).and(R::ControlledByYou),
-                )),
-                then: Box::new(Effect::SacrificeSource),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: crate::card::Predicate::SelectorExists(Selector::EachPermanent(
+                R::HasCreatureType(CreatureType::Dwarf).and(R::ControlledByYou),
+            )),
+            effect: Effect::SacrificeSource,
+        }),
         ..creature(
             "Goblins of the Flarg",
             cost(&[r()]),
@@ -335,7 +331,7 @@ pub fn people_of_the_woods() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsControlledMatchingToughness {
             base_p: 1,
             base_t: 0,
-            filter: Box::new(R::HasLandType(LandType::Forest)),
+            filter: std::sync::Arc::new(R::HasLandType(LandType::Forest)),
         }),
         ..creature("People of the Woods", cost(&[g(), g()]), vec![CreatureType::Human], 1, 0)
     }
@@ -426,7 +422,7 @@ pub fn squire() -> CardDefinition {
 /// Uncle Istvan — creatures simply can't hurt him.
 pub fn uncle_istvan() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::PreventDamageFromMatching(Box::new(R::Creature))],
+        keywords: vec![Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Creature))],
         ..creature("Uncle Istvan", cost(&[generic(1), b(), b(), b()]), vec![CreatureType::Human], 1, 3)
     }
 }
@@ -456,7 +452,7 @@ pub fn witch_hunter() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::Target(0)),
+                    to: target_filtered(R::Player.or(R::Planeswalker)),
                     amount: Value::ONE,
                 },
                 ..Default::default()
@@ -519,7 +515,7 @@ pub fn amnesia() -> CardDefinition {
         cost(&[generic(3), u(), u(), u()]),
         Effect::RevealHandDiscardAllMatching {
             who: PlayerRef::Target(0),
-            filter: R::Not(Box::new(R::Land)),
+            filter: R::Not(std::sync::Arc::new(R::Land)),
         },
     )
 }
@@ -532,13 +528,13 @@ pub fn ashes_to_ashes() -> CardDefinition {
             cost(&[generic(1), b(), b()]),
             Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(R::Creature.and(R::Not(Box::new(R::Artifact)))),
+                    what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact)))),
                     to: ZoneDest::Exile,
                 },
                 Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::Not(Box::new(R::Artifact))),
+                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
                     },
                     to: ZoneDest::Exile,
                 },
@@ -622,6 +618,7 @@ pub fn tivadars_crusade() -> CardDefinition {
 pub fn dark_heart_of_the_wood() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 R::HasLandType(LandType::Forest).and(R::ControlledByYou),
                 1,

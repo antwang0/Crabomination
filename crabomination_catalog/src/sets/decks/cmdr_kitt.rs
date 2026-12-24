@@ -1,12 +1,6 @@
 //! Commander: the cards the **Cabaretti Cacophony** precon (NCC, Kitt Kanto,
 //! Mayhem Diva) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
-//!
-//! Residuals (each also on its card):
-//! - **Excess** — counts creatures you control now that dealt damage to a
-//!   player this turn (combat or not).
-//! - **Zurzoth** — the Devils' draw-and-discard reaches the defending player
-//!   of the attack, one player per batch.
 
 use std::sync::Arc;
 
@@ -97,7 +91,7 @@ fn alliance(effect: Effect) -> TriggeredAbility {
 /// your other base-1/1s get +X/+X for its +1/+1 counters.
 pub fn bess_soul_nourisher() -> CardDefinition {
     let one_one = || R::Creature.and(R::BasePowerToughnessIs(1, 1));
-    let x = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let x = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![
@@ -138,7 +132,7 @@ pub fn cabaretti_charm() -> CardDefinition {
         Effect::ChooseMode(vec![
             Effect::DealDamage {
                 to: target_filtered(R::Creature.or(R::Planeswalker)),
-                amount: Value::CountOf(Box::new(yours(R::Creature))),
+                amount: Value::CountOf(std::sync::Arc::new(yours(R::Creature))),
             },
             Effect::Seq(vec![
                 Effect::PumpPT {
@@ -181,7 +175,7 @@ pub fn cabaretti_confluence() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::PumpPT {
                         what: Selector::ControlledBy {
-                            who: PlayerRef::ControllerOf(Box::new(target_filtered(R::Player))),
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Player))),
                             filter: R::Creature,
                         },
                         power: Value::ONE,
@@ -190,7 +184,7 @@ pub fn cabaretti_confluence() -> CardDefinition {
                     },
                     Effect::GrantKeyword {
                         what: Selector::ControlledBy {
-                            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                             filter: R::Creature,
                         },
                         keyword: Keyword::FirstStrike,
@@ -211,7 +205,7 @@ pub fn crash_the_party() -> CardDefinition {
         CardType::Instant,
         make(
             PlayerRef::You,
-            Value::CountOf(Box::new(yours(R::Creature.and(R::Tapped)))),
+            Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(R::Tapped)))),
             Arc::new(TokenDefinition { tapped: true, ..rhino() }),
         ),
     )
@@ -296,7 +290,7 @@ pub fn killer_service() -> CardDefinition {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
                 effect: Effect::If {
                     cond: Predicate::ValueAtLeast(
-                        Value::CountOf(Box::new(yours(R::IsToken))),
+                        Value::CountOf(std::sync::Arc::new(yours(R::IsToken))),
                         Value::ONE,
                     ),
                     then: Box::new(Effect::MayPay {
@@ -327,7 +321,7 @@ pub fn life_of_the_party() -> CardDefinition {
         triggered_abilities: vec![
             on_attack(Effect::PumpPT {
                 what: Selector::This,
-                power: Value::CountOf(Box::new(yours(R::Creature))),
+                power: Value::CountOf(std::sync::Arc::new(yours(R::Creature))),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             }),

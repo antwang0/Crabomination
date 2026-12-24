@@ -173,8 +173,8 @@ pub fn flesh_carver() -> CardDefinition {
         colors: vec![Color::Black],
         subtypes: Subtypes { creature_types: vec![CreatureType::Horror], ..Default::default() },
         dynamic_pt: Some((
-            Value::PowerOf(Box::new(Selector::TriggerSource)),
-            Value::PowerOf(Box::new(Selector::TriggerSource)),
+            Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+            Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
         )),
         ..Default::default()
     });
@@ -330,8 +330,8 @@ pub fn profane_command() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: target_filtered(R::Creature),
-                    power: Value::Negate(Box::new(Value::XFromCost)),
-                    toughness: Value::Negate(Box::new(Value::XFromCost)),
+                    power: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
+                    toughness: Value::Negate(std::sync::Arc::new(Value::XFromCost)),
                     duration: Duration::EndOfTurn,
                 },
                 Effect::CapTargetsAtX {

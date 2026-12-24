@@ -343,6 +343,28 @@ impl DeckPolicy {
         rng: &mut StdRng,
         opts: &ValuedOpts,
     ) -> Vec<CardFactory> {
+        let mut cands = self.valued_candidates(pool, value, samples, rng, opts);
+        // The race's own pick: the highest value, the first on a tie.
+        let mut best = 0;
+        for (i, c) in cands.iter().enumerate() {
+            if c.1 > cands[best].1 {
+                best = i;
+            }
+        }
+        let (deck, v) = cands.swap_remove(best);
+        if opts.polish == 0 { deck } else { polish(pool, deck, v, value, opts.polish) }
+    }
+
+    /// The builds [`build_valued_with`](Self::build_valued_with) chooses
+    /// from, each with its value, as made (no value-guided swaps yet).
+    pub fn valued_candidates(
+        &self,
+        pool: &[CardFactory],
+        value: &crate::deck_value::DeckValue,
+        samples: usize,
+        rng: &mut StdRng,
+        opts: &ValuedOpts,
+    ) -> Vec<(Vec<CardFactory>, f64)> {
         let mut cands: Vec<(Vec<CardFactory>, f64)> = Vec::new();
         let mut push = |d: Vec<CardFactory>| {
             let v = value.value(&d);
@@ -393,15 +415,7 @@ impl DeckPolicy {
                 }
             }
         }
-        // The race's own pick: the highest value, the first on a tie.
-        let mut best = 0;
-        for (i, c) in cands.iter().enumerate() {
-            if c.1 > cands[best].1 {
-                best = i;
-            }
-        }
-        let (deck, v) = cands.swap_remove(best);
-        if opts.polish == 0 { deck } else { polish(pool, deck, v, value, opts.polish) }
+        cands
     }
 
     /// The deck `value` likes best of those that finish `start`: spells
@@ -470,7 +484,7 @@ pub struct ValuedOpts {
     pub hot_samples: usize,
 }
 
-fn nonland(deck: &[CardFactory]) -> Vec<CardFactory> {
+pub(crate) fn nonland(deck: &[CardFactory]) -> Vec<CardFactory> {
     deck.iter().copied().filter(|f| !crate::cube::card_def(*f).is_land()).collect()
 }
 
@@ -497,7 +511,7 @@ pub fn reland(pool: &[CardFactory], spells: &[CardFactory]) -> Vec<CardFactory> 
 }
 
 /// The two colours with the most pips in `spells`, as a list and a set.
-fn main_colors(spells: &[CardFactory]) -> (Vec<Color>, ColorSet) {
+pub(crate) fn main_colors(spells: &[CardFactory]) -> (Vec<Color>, ColorSet) {
     let mut weight: Vec<(Color, u32)> =
         Color::ALL.into_iter().map(|c| (c, spells.iter().map(|f| crate::cube::card_brief(*f).pips.get(c)).sum())).filter(|w| w.1 > 0).collect();
     weight.sort_by_key(|w| std::cmp::Reverse(w.1));
@@ -513,7 +527,7 @@ fn main_colors(spells: &[CardFactory]) -> (Vec<Color>, ColorSet) {
 /// (spell out, pool card in) with lands held, the card inside the two main
 /// colours (the value can't see sources), then lands re-derived; kept only
 /// if the re-landed deck still beats the one before.
-fn polish(pool: &[CardFactory], deck: Vec<CardFactory>, v: f64, value: &crate::deck_value::DeckValue, swaps: usize) -> Vec<CardFactory> {
+pub(crate) fn polish(pool: &[CardFactory], deck: Vec<CardFactory>, v: f64, value: &crate::deck_value::DeckValue, swaps: usize) -> Vec<CardFactory> {
     polish_but(pool, deck, v, value, swaps, &[])
 }
 

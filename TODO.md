@@ -27,14 +27,14 @@ index table at the top (triaged at the sixty-seventh pass — don't re-take that
 2. **Gates at the closing tip `cf9a3ad1`:** suite 20,327 / 0 / 6 (`CRAB_ANSWER_LOG=strict`); clippy 0; `--bench` 195,806 / 27.49 / 611.9 / 0 stalls, byte-identical, `determinism ok`, `thread_determinism ok (3 vs 1)`; `audit_panics` 0 bare; every mirror ratchet at its floor (`seat_walks` 0, `retarget` 0, `each_player` 1-allowlisted, `target_opponent` 1 known, invented-* 0, `loop_splice` 13/13/0/0); both 614 gates clean; CR_COVERAGE 146/146. Pod smoke seeds 9103-9108 × 2..8 seats × 2,000 games: all decided, 0 panics; mean turns/game is linear in seats at ~12.2 turns a seat above two — a run that bends that curve is changing the format, not a card. **FRONTIER 9109.** ⚠ `--bench` plays `--decks fixed` only, so a byte-identical `--bench` says nothing about cards in other pools — when a change touches cards, run the pools that hold them (cube / sos / sealed). ⚠ The suite count moves ~200 with the box (the client's tests build only when its apt deps are present). Later session `011z4qQX` gates (suite 22,875 / 0 / 7, `--bench` 200,190 byte-identical, pods decided): ENGINE_BACKLOG under that id.
 3. 🔎 **The method: rank a clone by whether its owner needs to own it**, not by the line the allocation census names — walk up from the census row to the field type that asked for the copy (`(-364)`). PERF candidate (R) is this census; start there.
 4. 📐 **The three shapes, in the order they paid:** ① a clone in a loop whose trip count is "1 + something nobody has" → `std::iter::repeat_n` (`(-361)`); ② a table materialized before anyone asked → ask first, and an empty table is the cleared table (`(-362)`); ③ a `Box<T>` in a cloned type with immutable T → `Arc<T>` (`(-364)`; `cargo check --workspace --all-targets` catches the misses).
-5. 💡 **Top lead: PERF candidate (S).** Cheap half taken as `(-370)`. Expensive half censused, no build spent: `CowBox<Vec<T>>::push`'s unshare path costs two allocations (`cow.rs:107` buffer, `cow.rs:110` `Arc` box); `fx_pool::alloc_with` (`mod.rs:1029`) is the existing device. An empty `impl Drop for CowBox<T>` is free (and corrects `(-369)`'s rule: drop flags on a value moved through returns cost, a field's drop glue does not); the open unknown is the pool's hit rate. ⚠ Park only at a release site where the handle is already unique — parking the handle `push` replaces manufactures unshares. ⚠ `Drop` can't be specialized to `CowBox<Vec<T>>`, and a `thread_local!` in a generic body is one static for every instantiation — use a `CowPooled` trait with a macro-generated static per impl (`CardInstance`, `StackItem`, `ContinuousEffect`). The `Drop` forces `into_inner` to `ManuallyDrop` + `ptr::read`. Numbers in (S).
-6. 💡 **Shape ③ has stock left:** `Box<Effect>`, `Box<SelectionRequirement>`, `Box<Selector>` / `Box<Value>`. ⚠ `Box<Effect>` is not `(-364)`'s safety case — nested effects are rewritten (X substitution, modes), so it needs `Arc::make_mut` and the write sites found before the read win is priced.
+5. ✅ **PERF candidate (S) is TAKEN as `(-377)`** (-0.468 / -0.316 / -0.411 %): a census put the free list's hit rate at ~100 % and found the `DerefMut` unshare is the same two allocations at 2.3x `push`'s count. `CowBox<T: CowRelease>` parks a handle only when its `Drop` finds it unique; `cow_pool!(T, cap)` gives `CardInstance` / `StackItem` / `ContinuousEffect` a per-type thread-local list. ⚠ A new `CowBox` payload needs `impl CowRelease for X {}` (or `cow_pool!` for a `Vec` element).
+6. 💡 **Shape ③'s stock:** `Box<SelectionRequirement>` / `Box<Selector>` / `Box<Value>` TAKEN as `(-378)` (one write site; the rest was a `cargo check --message-format=json` rewrite). Left: `Box<Effect>` (3,354 `Box::clone`s on `cube` at `(-364)`). ⚠ It is not `(-364)`'s safety case — nested effects are rewritten (X substitution, modes), so it needs `Arc::make_mut` and the write sites found before the read win is priced.
 7. ⚠ **`(-363)`: an exact allocation prediction is not a prediction of the row.** `players` as `SmallVec<[Player; 2]>` removed exactly the promised allocations and lost, because a `SmallVec` read is a branch where a `Vec` read is a load. `Box`→`Arc` is one pointer hop and fine; inlining a table the engine indexes is not.
 8. 📐 **The pool trilogy (`(-367)` won, `(-368)` / `(-369)` lost):** what matters is allocations recovered per call and frames the guard crosses — a `Drop` guard costs drop-flag bookkeeping at every frame it is returned through. An allocation's price is a range (PERF has it); size a lead by the bytes it copies, not only the count. A fresh container is a fresh box: re-take the base and read what it says.
 9. ⚠ **An `Arc` swap needs the atomic check, and it passed** (`bench_ab.py`, noise): `simulate_match_pairs_piloted` takes `&[CardFactory]`, so each thread builds its own `CardDefinition`s and no `Arc<TokenDefinition>` is shared across threads. Check the sharing before worrying about the refcount.
-10. **Perf queue:** taken `(-362)`, `(-364)`..`(-367)`, `(-370)`; refuted `(-363)`, `(-369)`. Declined, no build spent: the auto-tap `events` buffer (15 of 21 consumers move it into their own accumulator) and `PrintedList::push` as (T). Open on the shortlist: `affected_from_requirement` `types`, `computed_permanent_hinted`; also (H) (price the clone side first), (N), (P).
+10. **Perf queue:** taken `(-362)`, `(-364)`..`(-367)`, `(-370)`, `(-377)`..`(-379)`; refuted `(-363)`, `(-369)`, `(-380)` (`affected_from_requirement`'s `types` inline: exact allocation count, `fixed` +0.055 % on the read branch). Declined, no build spent: the auto-tap `events` buffer (15 of 21 consumers move it into their own accumulator) and `PrintedList::push` as (T). Taken 2026-12-23: `(-392)` (`affected_from_requirement` in one walk, `cube` -0.49 %) and `(-393)` (`cp_pool::alloc_parked` in place). Open: `Box<Effect>`; also (H) (price the clone side first), (N), (P).
 11. ⚠ **`fixed` is the control for a three-pool split** (`(-361)`): a row whose pools split (trigger-heavy pools move, `fixed` doesn't) is a workload row; one that moves all three together is a codegen row.
-12. **The Ir profile is flat — do not re-derive it** (largest line 0.97 %). ⚠ The allocation and clone tables are not flat. ⚠ `Battlefield`'s lane word has one two-bit field left (shift 62), with a `const` assertion in `zone.rs`.
+12. **The Ir profile is flat — do not re-derive it** (largest line 0.97 %). ⚠ The allocation and clone tables are not flat. ⚠ `Battlefield`'s lane word is full (the strip lane took shift 62, `(-375)`); a new lane needs a second word — `const` assertion in `zone.rs`.
 13. ⚠ **Traps, all live.** `cargo build --profile profiling-fast -p crabomination --bin bot_ladder --no-default-features` — both flags load-bearing; `nm <bin> | grep -cE " (T|t) (_)?mi_"` = 0 before filing a number. Don't edit the tree while a measurement binary builds. Never overlap two sweep blocks on four cores. Disk fills mid-run and fails a build as a compile error — clear `target/debug/incremental` before the release build. Rebuild an A/B's base after every rebase. Box timings: PERF.
 14. **Build times are closed as a lever** (PERF's three build-time sections). While iterating: `cargo check -p crabomination --no-default-features`, the affected test binary only, full suite at the end.
 15. **Cards & rules, leftover only:** `audit_dropped_may` 199; `audit_keyword_drift`'s last rows (bestow / flashback / kicker) each need a primitive; card skips `nocolors` 950 / `noback` 60 / `nosubtypes` 43 / `nokeywords` 29; `audit_incomplete` 858 documented approximations; `audit_panics` 0 bare. ⚠ 605 `definition.is_*()` reads remain and that is not a grep to run to the end.
@@ -42,14 +42,17 @@ index table at the top (triaged at the sixty-seventh pass — don't re-take that
 ## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
 
 1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; merge/rebase, never force; `cargo check -p crabomination_catalog` after each. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py`, run `cr_903_5a_target_decks_are_legal_commander_decks`. `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand; never `cargo fmt -p crabomination_catalog`. **Claim a band / residual / seed range in ENGINE_BACKLOG (and push the claim) before writing it.**
-2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit `.rs` while a build compiles** (editing while nextest *runs* is fine). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `--no-fail-fast -E 'not test(/cr_903_5a_.*precon_seats_play_pod_games/)'` (the test is now `cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games`; ~25 min run + ~8 min build, 30,495 tests). Card changes: `--bench --decks fixed|cube|sos|sealed --games 200 --seed 30710`. Fresh container: nextest + mold (CLAUDE.md); cold `crabomination_tests --all-targets` clippy 80 min, release `bot_ladder` 14 min. ⚠ **Prove a new test fails on the old encoding** — three of the sixtieth's "fixes" were already right (Trap Runner, Undercity Scavenger, Fresh Meat's first test passed both ways).
-3. **Hundred-twenty-fifth (`01WRuXc3sF`, concurrent with the hundred-twenty-fourth): audit sweeps 31750-31759** — fixed an equip cost's sacrificed token surviving the action (CR 704.5d) and the bot crewing at printed power (`crew_power_of`); 19,188 audit pod + 5,800 audit ladder + 14,000 release pod games, 0 panics after the fixes (ENGINE_BACKLOG); gates: suite 30,987 / 0 / 15 strict, clippy 0 (84 min cold), release-fast typecheck clean, `--bench` identical, cube 751,316 -> 751,002 (crew fix; PERF). **State (2026-12-16, `modern_decks` hundred-twenty-sixth `01WRuXc58F`): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar one 🟡 — **CR 117.3c landed for Commander / Brawl**: the caster / activator (cast, activation, keyword / loyalty / ninjutsu activations) keeps priority (`give_priority_after_action`), and a special action (CR 116.2, `GameAction::is_special_action`) restarts the round of passes; gated by `GameState::priority_to_actor` (set in `apply_format`), so duels, `--bench`, the four pools and the nets are untouched. 💡 **At the next net retrain flip `priority_to_actor` for every format** (moves every pool and trace; re-pin them in that commit). The hundred-twenty-fifth (`01WRuXc3sF`) claimed the debug-assertions audit sweep — check its LANDED block before re-running it. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twenty-sixth.
-4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); driver: a scratch `sweep.sh` looping seats 2..8 (`--threads 2`, `ulimit -v 8000000`; `/usr/bin/time` is absent — use `$SECONDS`). `CRAB_POD_CONCEDE=20` fuzzes CR 800.4 leaves. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` on that replay prints every seat's board. Every-deck debug-assertions sweep: `scripts/pod_sweep.py target-audit/overflow/bot_ladder SEED 4,6 1 --jobs 3 --classify`.
-5. **Gates (hundred-twenty-sixth, `01WRuXc58F`):** full suite 30,986 / 0 / 15 strict at `e8d61b9` (539 s run; precon long pole excluded); `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,316 / 463,388 / 1,066,286 all identical; release pods 31760 × 300, 31761 × 2,000, 31762 × 1,500 (CONCEDE) at 2..8 seats (26,600 games): 0 panics, 16 undecided (11 CR 104.4a draws, 4 board caps, 1 action cap = two Herald of Eternal Dawn seats that can't lose) (PERF). **Next seed: claim past 31769** (31763-31769 released). Cold builds on this box: release `bot_ladder` 19 min, suite build ~8 min. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`.** ⚠ **A sweep driver that `tail`s each block loses its undecided list** — keep the whole output. Standing ⚠ list unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-twenty-sixth found them" (the keyword-activation `drain_stack` rule, two sessions landing one claim); ⚠ **a Commander test that casts or activates as a non-active seat now keeps that seat's priority** — pass from the caster, not the active player.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit `.rs` while a build compiles** (editing while nextest *runs* is fine). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `--no-fail-fast -E 'not test(/cr_903_5a_.*precon_seats_play_pod_games/)'` (the test is now `cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games`; ~25 min run + ~8 min build, 30,495 tests). Card changes: `--bench --decks fixed|cube|sos|sealed --games 200 --seed 30710`. Fresh container: nextest + mold (CLAUDE.md); cold `crabomination_tests --all-targets` clippy 80 min, release `bot_ladder` 14 min. 💡 `scripts/fast.sh clippy --workspace --lib --bins`, then `--tests` (its own `CARGO_TARGET_DIR`) is ~5 min each cold: nightly lints a little more, so read it for your own files. ⚠ **Prove a new test fails on the old encoding** — three of the sixtieth's "fixes" were already right (Trap Runner, Undercity Scavenger, Fresh Meat's first test passed both ways).
+3π′. **Two-hundred-fifteenth (`01WRuXc4aj`): what triggers an additional time does, and what one event removes leaves together** — `GameState::trigger_fires` / `attack_caused_fires` / `repeat_fires` are the one count (Roaming Throne, Delney, Harmonic Prodigy and Isshin did nothing for most damage and attack triggers). **⚠ A new site that pushes a permanent's trigger beside the dispatcher asks one of them. ⚠ An effect that removes several permanents brackets its loop: `death_governors_last` .. `close_death_group`, or `open_leave_group` .. `close_leave_group`; consecutive damage steps are one event (`effects/damage_run.rs`). ⚠ A payment's ceiling asked mid-resolution is `most_payable`, never a count of sources.** 💡 `scripts/inert_census.rs` has nine relations; `ORDER=1` (a permanent that came first against last) and `TWICE=1` paid. **Best next moves:** `ORDER=1` over instants and activated abilities (a sweep's loop in battlefield order), a relation for *entering* together (`ORDER` with a mass reanimation of three), then a `--card-census`.
+3ο′. **Two-hundred-fourteenth (`01WRuXc4hV`): a Commander payment counts mana** — `game/live_mana.rs` is the one answer to what a source makes (amount and colours, off the board), for the payer and the bot's estimate: a Sol Ring pays two, Bloom Tender and Mox Amber pay colours, a {C} pip is paid at all, Signets / Coffers / Nykthos / storage lands net what they net. Duels keep the old order (`weighs_mana_sources`) until the nets retrain. **⚠ A new `ManaPayload` read off the board gets its arm in `live_palette` / `live_amount` and in `palette_is_live`; a new X-sized mana cost its arm in `x_sized_mana_capacity`.** **⚠ `Effect::DamageToStands` damage is neither prevented nor moved: a new redirect asks `damage_to_stands`.** 💡 `scripts/payer_census.rs` (5 s) and `scripts/cost_census.rs` (1 min): what a hand can pay against what tapping finds, over the whole catalog; both read clean. 💡 **Hold a filled pool against a board of lands:** the same question works for any cost path (alternative costs, ward, "unless you pay"). 💡 **`scripts/unplayed_census.py BIN SEED GROUPS GAMES`** (a minute) lists the cards pod bots never play: it found Force of Will, Fierce Guardianship and the free Commander answers (`server/alt_answer.rs`), transmute and spree answers, and lists nothing now; `--dead` does the abilities, unread below its first dozen rows. **Best next moves:** the filled pool for ward / "unless you pay" (the two-hundred-fifteenth has it), then `--dead`.
+3ξ′. **Two-hundred-twelfth (`01WRuXc2M3`): a killing blow's "deals combat damage to a player" trigger resolves (CR 608.2b), and an attacker outlasts the player it attacked (CR 506.4 / 508.1k).** **⚠ A target the event named is `target_bound`, not chosen: set it when you push such a trigger. ⚠ A batch event that hits several players is a trigger each (CR 603.2c): `EventSpec::once_per_batch_per_player`, or `event_kind_fans_out`. ⚠ `cmdr_kit::enters` in an `edh` game holds the arrival's trigger: cast the card.** 💡 `scripts/inert_census.rs` has five relations over the whole catalog, a minute each (ENGINE_BACKLOG two-hundred-twelfth). **Best next moves:** a sixth relation for the census (a trigger under a doubler against two copies; the same over statics), INCOMPLETE_CARDS' last list, Guardian Angel (an ability hosted by a player), Lightning Storm (an ability of a stack item).
+3θ′. **Two-hundred-seventh (`01WRuXc4Pb`): a Commander deck plays the printed text of the frozen cards** — `catalog::commander_text` (`decks/commander_texts.rs`, ~80 rows) corrects a card whose duel definition is held for the nets as `seat_commanders` seats a deck; duels stay byte-identical. **⚠ A wrong card in `cube` / `sos` / the `fixed` decks gets a row there; any other card is fixed where it is defined. A test that adds such a card to a board by hand gets the duel text: wrap it in `commander_text`.** 💡 **The method: cards with one encoding must print one text** (`scripts/audit_same_encoding.py`, seconds a run; about 1 row in 10 is a bug): some 30 found (Lich's Tomb, Empyrial Archangel, Planar Void, Pristine Angel, Null Rod ..). Read to row ~400 of effects, all of the trigger heads and unit statics; activation costs, activation conditions and static conditions read too ("sacrifice a …" may take its own source: some 280 abilities refused it); so are spells' later target slots. and every mode against its bullet. Dry by now: go to the relations of `meta_sweep`, not back to this. **Fixed too:** "instead of any other type" keeps the amount of mana (CR 614); the payer tapped rocks Karn had locked. **OPEN:** ENGINE_BACKLOG two-hundred-seventh.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); driver: a scratch `sweep.sh` looping seats 2..8 (`--threads 2`, `ulimit -v 8000000`; `/usr/bin/time` is absent — use `$SECONDS`). `CRAB_POD_CONCEDE=20` fuzzes CR 800.4 leaves; `CRAB_POD_SALT=45` deals in the unseated catalog. A failure prints `--pod-decks .. --first I --games 1` — ⚠ add `--seed S --seats N` to replay it (the line omits both; without them it plays seed 0); `CRAB_CAP_DIAG=1` on that replay prints every seat's board. Every-deck debug-assertions sweep: `scripts/pod_sweep.py target-audit/overflow/bot_ladder SEED 4,6 1 --jobs 3 --classify`.
+5ο′. **Gates (two-hundred-fourteenth, `01WRuXc4hV`):** suite, client aside, 32,825 run, 32,824 / 1 / 16 strict without the precon long pole (the one a two-hundred-fifteenth test whose hand could not tell the lands apart, fixed and re-run); goldens hold; clippy (client included) the two stack-size estimates; `--bench` 194,086, 0 stalls, `determinism ok`; pools 499,324 / 752,298 / 463,150 / 1,066,146 as before; callgrind against the run's start +0.18 % `fixed`, +0.06 % `cube` (PERF). Pods 33760-33778, `CRAB_POD_SALT=45`, 2-8 seats, plain / concede / persons with fuzz: the closing 13,600 games **0 panics, 0 stalls**, 3 real draws, no `REJECT`. ⚠ One game in ~8,000 hung on the run's own payer before that (ENGINE_BACKLOG two-hundred-fourteenth): sweep a payment change with 1,000 games a seat count, not 60. Next seed: claim past 33839 (33779-33799 released).
 6. 💡 **The audit gates run in the suite** (`structural_audit::every_audit_gate_holds`): a red gate is a red test — fix the card or the reviewed row. New: `audit_search_hijack.py` (seventy-eighth: every own-library search asks Opposition Agent's hijack); `audit_any_number_slots.py` (seventy-second: "any number" / X slots < 20); `audit_singular_opponent.py` (sixty-ninth: `OpponentOf` in a one-player slot, `HostileOpponent` as a chooser / picker / as-enters pick); `audit_x_nonzero.py`, `audit_combat_damage_pair.py` (sixty-eighth); `audit_search_picker.py`, `audit_attack_that_many.py`, `structural_audit::a_trigger_batch_binder_is_the_root_of_its_trigger` (sixty-seventh).
 7. 💡 **The census method keeps paying (fifty-ninth: ~17 real bugs, most from the INCOMPLETE OPEN rows + one census each):** grep one encoding shape, join each site's oracle from `scripts/.scryfall_cache.json` (or a `dump_cards --grep ""` TSV), read only the mismatches. Families that paid: *who-vs-picker* (an effect whose `who` is both the zone owner and the chooser), *batch-vs-first*, *trigger-time-vs-resolution* counts, *choose-vs-target*. Closed clean (fifty-eighth): hand / graveyard / permanent picks by "target opponent / each player / its controller", sacrifices, "an opponent chooses", "one or more … one of them", left/right direction. Sixtieth families: *post-batch counts* (a `CardDrawn` filter on `CardsDrawnThisTurn == N` reads the count after the whole draw — use the per-card `NthCardDrawnThisTurn` / `FirstCardDrawnThisTurn` events), *owner-vs-controller tallies* ("put into YOUR graveyard"), *no-"target"-in-oracle but targeted* (125-row census; drawbacks that fizzle). Closed clean: "your choice of" grants, "Activate only during/before/if", drains (`DrainLifeLost`), "first time each turn", spell-ordinal triggers. Fifty-ninth families: *counted-before-the-wipe* ("for each … destroyed this way" read off the board), *may-to-must* (`RevealTopAndDrawIf`), `HasKeyword(<payload keyword>)` (exact cost compare), `FactOrFiction` roles. 💡 The INCOMPLETE_CARDS OPEN rows still hold ~1 cheap fix per 3 rows — read them before inventing a census. Sixty-first censuses ran near-dry: modal "choose" vs target (1 hit / 517+ rows), "target" with no declared target (0 real / 158 — ⚠ `dump_cards --effects` skips `gift`, `state_trigger`, station tiers, granted abilities), combat vs any damage (1 + 1 token), "nontoken" trigger heads (0).
 8. 💡 **Copy census closed (eighty-sixth):** every `mint_token*` caller that copies a permanent reads `copiable_definition()`; left by design: graveyard-card mints (encore / embalm read the card). Player-counter census closed (eighty-seventh: effect arms that skip players under a player-admitting filter, `.life =` writes — dry). Open small: `plain_tap_can_matter`'s instance Haste (bot-side; moves `--bench`). The eighty-fifth closed the `definition.subtypes.*` and `has_keyword` censuses. **Older lead: the INCOMPLETE OPEN rows (seated, non-frozen) left with a named gap** (eighty-third took the ≥4-seat rows, eighty-fourth the 3-seat rows; left by seat count, non-frozen: Treachery / Reverse the Sands / Whiskervale Forerunner (4, UI-only choices), Nightmares and Daydreams (3); Cruelclaw's "discard instead" lived only in a code comment; a census of every `*_COMMANDERS` definition's `approximat|omitted|dropped|simplif|engine picks` comments then ran dry (5 hits: tracked, or SOS-frozen Ennis) and over non-frozen cards on ≥ 3 seats (7 hits: historical "was omitted" notes, Honest Work's rename, Mogg Assassin's opponent pick at resolution) — this lead is spent) — the sixty-eighth's list is closed (sixty-ninth) bar Jailbreak (seventieth). Left, each needing a primitive or a UI-only ask: Historian's Boon (the Angel on the chapter's *trigger* — `EventKind` is full; read and released at the seventy-sixth: ordering only), Chaos Wand (random bottom order, unobservable), Reason // Believe and Hoofprints (a UI-only "may": ⚠ a plain `MayDo` makes AutoDecider decline and the bot probe a zero-value counter — don't wrap an always-upside body in one); Kodama and Mark for Death closed (seventy-ninth). Scratch method: strip `~~…~~`, join each bold name against `pod/decks.rs` seat counts and the four frozen-pool files (`cube.rs`, `sos_mode.rs`, `fra_mode.rs`, `draft.rs`). The seventy-first's "engine picks a printed choice" census (`max_by_key` / `min_by_key` / `TakeGreatest*` for "X chooses") ran near-dry; left: Juxtapose and Loxodon Peacekeeper ties (unseated); Galactus closed (seventy-fourth, picked at beginning of combat). 💡 Families that paid: **a guard in one funnel, bypassed by sibling paths** (seventy-sixth: CR 800.4d; seventy-seventh: seven more — cast locks read only at the priority gate, zone locks absent from the command-zone path, search / sacrifice / discard / can't-lose / graveyard-routing shields in a fraction of their resolvers. Closed clean: draws, counterspells, wins, Torpor Orb, commander tax, commander damage, activation locks. **Method:** grep the guard's callers, list the sibling resolvers (`Effect::<family>*` arms + `fn <family>_*` helpers), read the ones that don't call it; prefer moving the guard into the lowest funnel and add an `audit_*.py` gate. Opposition Agent's hijack and opponent-library searches: closed by the seventy-eighth), **CR 611.2c rules-vs-characteristic** (closed at the seventy-ninth: a regex census of seated oracle for group rules effects ran dry bar three cards; Joraga Invocation's "must be blocked" rider left as ambiguous), **parallel walkers** (`legal_attackers` / `legal_blockers` — seventy-fifth, seventy-ninth: **a printed read where the gate reads computed** — `CardInstance::can_block()` / `has_keyword` / `definition.is_creature()` in a legality path; the bot's heuristics still score printed Defender, scoring only), and (seventy-fourth) **a sibling sharing a stronger arm** — `LookAtTop` rode the scry arm and inherited its decision and event; census other shared arms (`Effect::A | Effect::B =>`) for a weaker variant that takes the stronger one's choice, chooser or event. Eightieth families that paid: **a dedupe guard that drops the later effect** (`!list.iter().any(|t| t.card == id)` before a push — the control stack; census other `temporary_*` / timed lists for the same guard) and **a seat-index pick for a player's choice** (`(0..players.len()).find(..)` standing in for "an opponent of your choice"; `audit_seat_walks.py` doesn't see a `find`). Eighty-first: both closed — the dedupe census paid once more (damage shields per source; the other `retain`-then-push lists are keyed by their own source), the `.controller =` census found only Aura Graft, and the seat-pick family's `min_by_key`/`max_by_key` over `players[..].life` spelling held four unasked picks. **New family: a funnel with no departed-seat guard** — `adjust_life` / `add_poison` / `deal_damage_to_from_inner` took a stored departed payee (fixed); mill / discard / draw are no-ops (`objects_leave_with_player` empties the seat's zones), energy / experience / rad reach only alive seats. The eighty-second closed the rest clean (token mints, battlefield entries, control changes, `chosen_player` readers, Plagiarize's departed thief, CR 800.4m durations). **Eighty-second family: a printed type line read where computed characteristics decide** — exits, entries, landfall, land counts, colours, spell creature types: closed (ENGINE_BACKLOG eighty-second); left by design `dynamic_pt` inside the layer gather; left small: the Void / land-died flags (Meld's exit event fixed). 💡 Same shape still uncensused: `definition.subtypes.*` reads on permanents in rules paths (creature types outside `dynamic_pt`; Food is printed in `tally_permanent_entry`). Stale approximation docs are common (Clique, Garth, Precognition, two exert rows) — read the arm before trusting a doc. ⚠ A forced pick of every candidate still prompts in `choose_some_among` — skipping it broke seven sacred one-candidate scripted tests (reverted). ⚠ `MoveChosen`'s headless default is the first N in zone order — a pick test needs a `ScriptedDecider`. ⚠ **`EventKind` is at 128 variants — the `u128` kind mask is full.**
-9. 💡 **The frozen-pool pile is ~106 cards with exact fixes** (ENGINE_BACKLOG thirty-ninth..sixtieth OPEN; +Sundering Eruption's `live: true`; fifty-ninth: Dauthi Voidwalker, Embrace the Paradox, Fork; sixtieth: Faerie Vandal, Mad Ratter, Lorehold the Historian — `NthCardDrawnThisTurn` / `FirstCardDrawnThisTurn`). + Promise of Power's `dynamic_pt` (sixty-third); + Triumph of Gerrard's targets, Elite Spellbinder's may, Blood Seeker's may, Gatekeeper of Malakir's intervening if, Balefire Dragon's "that much" (seventy-first). + Phelia's "up to one" (`OptionalTargets { min: 0 }` around the attack body; 88 seats) and the five frozen "any number" caps in `audit_any_number_slots.py` (seventy-second). + Hero of Oxid Ridge (live `MatchingCantBlockThisTurn`), Conflagrate and Fireball (20 slots) (seventy-fifth). + Corpse Dance (cube) and Goryo's Vengeance (`fixed` bench pool!): the delayed "exile it" must skip a creature that died first — `MatchingAmong { Target(0), OnBattlefield }` (eighty-ninth `01WRuXc5Bt`, CR 400.7). + Kaldra Compleat (cube): "exile that creature" only while it's on the battlefield — `MatchingAmong { Target(0), OnBattlefield }` as Sword of Kaldra (ninety-first, CR 400.7). Land them in one commit at the next net retrain.
+9. 💡 **The frozen-pool pile is live in Commander** (`decks/commander_texts.rs`, two-hundred-seventh): ~90 rows, each to move into its definition at the next net retrain, in one commit. Not in the table yet, each needing more than a swap: Elite Spellbinder's, Blood Seeker's and Revealing Eye's "may", Karn Liberated, Doomsday Excruciator (`Effect::ExileFaceDown`), Fork, Conflagrate and Fireball (20 slots), the SOS "up to" slots. **Engine branches behind `commander_game()` to drop at the same retrain:** rebound (`schedule_rebound`), the legend keep's card-over-token tie (`legend_keep_default`), the off-board trigger target's `PickValue::Cost`, persist / undying through `move_card_to` (`persist_undying_return_now`), learn's draw as "discard, then draw", explore-to-graveyard, `best_graveyard_card`, a NameCard dig, `release_blockers_of`, `GrantScan::locked`'s type locks (hundred-sixty-second .. two-hundred-seventh; the list as it was: ENGINE_BACKLOG's last block).
 10. 📐 **Shapes to reuse:** a batch binder (`WithTriggerBatch` / `OverTriggerBatch`) must be the trigger effect's ROOT — wrap a `may_once_each_turn` result's `.effect` after building it; "one of them" = `choose_one_then(MatchingAmong { BoundTriggerBatch, filter }, You, body-reading-chosen_one())`; attack "that many" = `YouAttack` + `AttackedWithCreatureMatching` filter + `TriggerEventAmount`; "search target player's library for up to N" = `shortcut::search_their_library_up_to`; "you may [X]. If you do" with a condition = `MayDo { body: If { cond, else: Noop } }`; "choose up to one —" = a trailing `Effect::Noop` mode. "your Nth card each turn" = `EventKind::NthCardDrawnThisTurn(n)` (n ∈ 2, 3, 5) / `FirstCardDrawnThisTurn`; "return a … you control" (untargeted) = `choose_one_then(EachPermanent(..), You, Move chosen_one())`; "creatures put into YOUR graveyard this turn" = `CreatureDeathsThisTurnMatching { OwnedByYou }`.
 
 ## Standing index (every number lives in PERF, ENGINE_BACKLOG or INCOMPLETE_CARDS; a line here that restates one is a line to delete)
@@ -243,23 +246,8 @@ across thread counts); stall rate tracked on `--bench` (`stalls_by cap / stuck
 
 ## ML — defects (index)
 
-### FIXED 2026-12-03 — `table::tests::the_belief_head_learns_an_opponents_hand_from_what_it_shows` was flaky (unseeded init)
-
-Not load: the one table-trainer test without `reseed_params`, so candle's per-process CPU init entropy decided it
-(0.313 once vs the 0.40 floor). Reseeded under `TRAIN_SERIAL`: 0.457 every run (`a167d99c3`).
-
-### Every committed deck net fails to load — FIXED for the future, not for those nets
-
-`VOCAB_SNAPSHOT` froze the embedding index at the fifty-fourth pass;
-`pad_vocab` zero-extends a shorter table. The seven committed
-`*/deck-latest.safetensors` predate the freeze, and `vocab_fit` refuses them by
-name; `nets/champion.safetensors` is unaffected. Resolved 2026-08-24 for the
-artifact: no retrain was needed — run directories already held vocab-164 deck
-nets, and the re-gated r45 one (a statistical tie on the historical band) is
-committed as `nets/deck-champion.safetensors`, so `--use-deck-best`,
-`--gate-builder-hc` and `--distill-gen` are live again and future card
-additions only pad it. Full write-up (and the out-of-range clamp found
-alongside): `ML_NOTES.md`.
+Both closed (git is the record): the flaky belief-head test (reseeded, `a167d99c3`) and the pre-freeze deck nets
+(`nets/deck-champion.safetensors`; write-up in `ML_NOTES.md`).
 
 ## Engine — Missing Mechanics
 
@@ -311,24 +299,8 @@ already clone per candidate; inverse ops for the effect resolver would be
 unmaintainable and inherit every funnel-bypass bug.
 
 ### Phases 0 and 1 — ✅ shipped
-Seeded serialized `GameState.rng` behind every "at random" (undo cannot
-re-roll a shuffle; replay is bit-exact); persisted-history serde fidelity is
-still gated on the `CardInstanceWire` dropped-fields fix and the round-trip
-property test (Infrastructure → Snapshot Round-Trip Test), which in-memory undo
-does not need. A checkpoint at the top of `perform_action`, restored on `Err`,
-for every action (`cow::tests::rejected_action_restores_state_exactly`).
-Semantics, each a bug first:
-- Suspension is not failure: `GameError::ManualTapRequired` is exempted — it
-  leaves forced pips tapped and mana floating for the client's pending-cast
-  driver (`sos::mana_shapes` tests).
-- The restore keeps the live decider; the checkpoint clone holds a blank one,
-  and swapping that in wipes a `ScriptedDecider` mid-script.
-- A failed resume restores to the suspended state, not to before the original
-  action. Multi-step atomicity across a suspend/resume chain is future work.
-
-**Perf:** the checkpoint is the engine's largest single structural cost and is
-never read on the bench workload (PERF's forty-third pass, candidate (-13)).
-Any narrowing is a rules-correctness argument first and a perf change second.
+Seeded `GameState.rng`; a checkpoint at the top of `perform_action`, restored on `Err`. Semantics and
+the perf note: ENGINE_BACKLOG's "Rollback / Undo — Phases 0 and 1 (moved verbatim from TODO)".
 
 ### Phases 2–5 — player take-back (plan, 2026-10-01)
 
@@ -338,6 +310,34 @@ The plan (snapshot ring, `SubmitAuto`, consent, view rewind) is in
 ---
 
 ## Bot / AI
+
+**What to do next is ranked in `docs/AI_IMPROVEMENTS.md` (2026-12-23)**: bugs, decisions, search, nets, decks, measuring, and what not to
+try again. Each session takes from the top and strikes what it lands.
+
+### DONE 2026-12-23 (ML session): the 25-item batch, approved by the user
+From `corpora/fra-sealed-2026-12-22/findings`. No training run in it. Order: 13-15, 1-11 + one gate (x63), 12 + its own gate (x64), 16, 17;
+client and upkeep items while the gates run. Tick a line here when it lands.
+- Bot, duels (1-10 are `EvalWeights::play_fixes`, ladder suffix `-pf`; ON for the client and the lobby, ML_NOTES "x63 gate": FRA 54.4 / 52.6, SOS 54.4): [x] 1 loyalty X copies · [x] 2 targeting rules for the rollout bot · [x] 3 pumps held until blocks, none that can't matter · [x] 4 best
+  graveyard card · [x] 5 own buffs on opposing creatures · [x] 6 big attackers into small deathtouch · [x] 7 trample in the lethal-over-walkers
+  read · [x] 8 all-out / walker attacks and every blocker offered · [x] 9 first strike, haste, token sacrifices, surveilled lands · [x] 10 flash
+  timing, unplayed lands, auto-tap · [x] 11 `-wl`, FRA only · [x] 12 anchor margin 0.05 with exceptions (ON, ML_NOTES x64: FRA 52.5 / 51.6, SOS 52.4)
+- Rules: [x] 13 declarations first in duels, and one attack a step (CR 508.1 / 509.1; duel records from before it stop at the first action it refuses)
+- Measuring: [x] 14 the corpus's 92 worst positions (`bot_puzzles --positions corpora/fra-sealed-2026-12-22/positions PROFILE`) · [x] 15 a mistake counter over any corpus (`scripts/corpus.py mistakes`) · [x] 16 same 200 decks, fixed bot (ML_NOTES x65: 8 of 13 counted mistakes gone or nearly; leads below) · [x] 17
+  re-rate the FRA cards (proposal only: mixed reading, not switched on, the user's call; ML_NOTES x66)
+- Client: [x] 18 wrong / blocked actions · [x] 19 wrong state shown · [x] 20 keyboard and text · [x] 21 opponent strength (Easy / Medium / Hard;
+  the gaps are not measured) · [x] 22 win chance on the game-over screen
+- Upkeep: [x] 23 four learners in one batched step (built: the same nets, not faster, taken out; ML_NOTES "x63: four members stacked") · [x] 24 two open PERF candidates (PERF `(-392)`, `(-393)`: cube -0.56 %) · [x] 25 suite on a full /tmp or a busy box
+
+Leads from item 16 (ML_NOTES x65), closed by x67: [x] a boost with a drawback waits for blocks · [x] a trick isn't spent after combat for its
+rider (both ON; FRA 50.75, SOS 50.0, no loss) · [x] mana and a castable creature unused at the end of a turn is not a mistake (188 played out: +0.6 +- 1.5).
+
+Leads from x67's play-outs, not started:
+- **The search's worst moves:** 35 of 2,110 recorded decisions read about 21 points worse than the rule bot's choice, a quarter of them spells
+  before combat; more iterations repeat them.
+- **Seats without the play fixes:** the client's Medium (+1.9 +- 0.9 SOS, +0.5 +- 0.8 FRA with them), every Commander pod (one seat 28.5 % where 25 is even, four
+  decks only: needs a wider check), and the seats on plain `HeuristicBot::new()`: restored games, Watch, the server's `run_bot_match`.
+- **Going first** is worth 45-48 % to the search and 51 % to the rule bot on the same pairings. Not explained.
+- **An untargeted team pump** isn't cast after blocks.
 
 ### The hidden-information model: the ladder gate is owed (2026-12-09)
 
@@ -350,6 +350,18 @@ heuristic + rated), and a scored pre-read where cube's posterior LOSES
 about 1 point (unexplained; ML_NOTES). Owed: (1) run
 `.ladder/run_hidden_gate.sh` (pre-registered; too big for the container);
 (2) on a PROPOSE verdict, a client toggle.
+
+### The search misjudged a cast that leaves an optional target slot open: fixed, ON (2026-12-23, `-xs`)
+
+A rollout answered the leftover slot with `AutoDecider`'s first legal target, so "one or two target creatures" naming one of
+ours was priced with the second counter on whatever came first in play: with one creature of our own, always theirs. `-xs`
+(`MctsConfig::rollout_extra_slots`) answers as the bot does at the table. Gate x62 (ML_NOTES): 49.5 / 49.8, no loss; the
+client and the lobby play it (`with_extra_slots`). Owed: re-read those positions once flashback refuses a doubled target
+(`corpora/fra-sealed-2026-12-22/findings/10-rules.md`).
+⚠ The first note here (2026-12-22) was wrong: training actors and rollout casts do **not** lose targets. The scored bot names
+every slot it wants; over 96 client-built FRA decks (11,520 games) the dry run declined 1,172 slots, all with only opposing
+creatures left. The scored bot *without* `target_eval` does aim such a slot at them when it is asked (a server seat): unread
+who still plays that.
 
 ### Playing stack — next steps after the combat fix (2026-11-11)
 **Status (ML_NOTES "Five search flags, gated").** Items 2a, 2b, 4 (`-wd2`, a
@@ -384,7 +396,8 @@ search", "The blunder set"):
 4. **An ability arm in the menu search's main window** — adopted as `-wd2`
    (the miss was a sooner-win preference, not a missing arm).
 5. **Held removal** — adopted as `-hr`.
-6. **Harder blunder items** — the set is at 65; the crack-back item (an attack
+6. **Harder blunder items** — the set is at 124 (version 9: 26 FRA items from the recorded games, ML_NOTES x63b); the client
+   fails four of the new ones every time. One, the untapped land, was also a bug in the scored bot, fixed there (x64b). The crack-back item (an attack
    that loses to the crack-back two turns out) is not built — no position
    isolates it.
 7. **The FRA and lobby pilots on the set** — read (ML_NOTES).
@@ -702,25 +715,6 @@ tr6 -> tr7).** Fixed, all uncommitted:
   gaining life over destroying a noncreature permanent at 12+ life (21 of
   140) is a watch item; Fblthp X above the deck's basic names.
 
-### Client bot speed + live hint (2026-12-01)
-Client pilot, FRA sealed, release-fast, 1 game thread, `CRAB_MCTS_TIMING=1`:
-base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
-6.7 % (so forward batching can't pay: dropped). What landed:
-- `MctsConfig::menu_threads` (menu rollouts in parallel, seeded so the
-  answer is unchanged): mt4 p50 0.069 / p90 0.106, mt8 0.043 / 0.068. The
-  client uses cores-2 clamped 1..12 (`CRAB_BOT_MENU_THREADS`).
-- `stop_margin` / `stop_min_visits` (stop when the leader can't be caught):
-  sm10 p50 0.205, sm20 0.182, i.e. no gain, so it's off (`CRAB_BOT_STOP_MARGIN`).
-- Client cap of 2 s per decision (`CRAB_BOT_DEADLINE_MS`).
-- Hint: `server::hint` runs on a thread with a `mcts::with_progress` observer
-  and streams `ServerMsg::HintProgress` (leader, win %, runner-up,
-  done/budget). It is prefetched when the human gets priority
-  (`CRAB_HINT_PREFETCH`), and stale jobs are cancelled on a state change.
-- Horizon 2 vs 3 turns: p50 0.103 / p90 0.255, but strength is 49.2 / 48.0
-  (FRA, 48 decks × 20, s43 / s97). That fails, so it stays at 3 (`CRAB_BOT_HORIZON`).
-- Not applicable: subtree reuse. The root search is flat, so there is no
-  tree to keep, and an identical re-ask is the hint prefetch.
-
 ### x20 results to act on (2026-12-02, ML_NOTES "x20")
 
 - **Ensemble value leaf is a CANDIDATE** (51.5 / 50.7 vs fra-champion, FRA
@@ -730,6 +724,45 @@ base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
   search 49.5).
 - `--bucket 8` is ~20 % faster on fixed data at equal AUC. It is unproven in a
   self-play round.
+
+### Owed gates from the 2026-12-20 idea sweep (PERF "Outcomes, 2026-12-20")
+- **V8 — CLOSED 2026-12-21 (`.ladder/x53`):** `-ca1` pooled 48.15, `-ca2` 49.1 (FRA 48.5), both fail the pre-registered no-loss rule; the blunder set did not see it. Flag `-ca<N>` stays off. PERF (V8).
+- **V9 — one ensemble member per rollout.** Census (`CRAB_ENSEMBLE_CENSUS`, FRA 48 games): the alt pick differs on 2.97 % of decisions (134 / 4,510). Leaf is 5.8 % of search CPU (PERF), so the prize is ≤ ~4.2 %: gate V8 first.
+- Gate tooling now in `bot_ladder`: `--pin-search` (per-game SEARCH seed — V12 showed the remaining nondeterminism was the search RNG), `--stop-chunk N`, curtailment stop, `--ledger FILE` (per-pair JSON lines + binary/env header) and `scripts/ledger_replay.py` to replay a stopping rule offline.
+
+### Training-speed ideas that need a training run (2026-12-21) — each waits for the user's go-ahead
+**Since x57 a FRA leaf run is learner-bound** (PGO actors idle 73 % of the time at four drivers, GPU at 100 %; ML_NOTES
+x57), so the learner items lead and the actor items are parked. Recipe H's actors play `EvalWeights::default()`, so the game
+stream does not depend on the student (teachers only weight rows, `--teacher-alpha 0`). The no-training half of this
+list (actor census, an exact cheaper attack picker, hot/cold ordering, PGO gate binaries, an offline gate proxy) is
+being worked in PERF / ML_NOTES.
+- **One actor stream for all four members: BUILT, FAILED x58** (`--member-seeds`; four nets in 490 s, was ~965 s; pooled
+  48.75 +- 1.30 vs `.ladder/x57/nets_Q_s*`, bar 49.5). Not adopted; the flag stays opt-in.
+- **Shared stream on 125k games at half the steps a game: ADOPTED 2026-12-22** for sets of FRA nets (x59b, pooled 50.45
+  +- 1.26 vs `.ladder/x57/nets_Q_s*`; ~600 s for four on a free GPU, projected, was ~965 s): `scripts/train_fra_leaf.sh
+  OUT 43,97,151,199`. **For experiments, not for client nets:** x60 put them at 49.35 +- 1.37 vs EV9, the client leaf
+  (bar 49.5, one cell 48.2; ML_NOTES x60).
+- **A budget for nets that ship.** x60 leaves this open. The cheapest candidate is the same shared stream at 250k games
+  (EV9's games a member; ~20 min for four at x59b's rate), gated vs EV9 at the no-loss bar.
+- **Stack the four members into one batched forward / backward: BUILT, NOT FASTER, reverted** (ML_NOTES x63; code in
+  65deed652). Same nets up to rounding, 20.5 ms a step of four against 19.3 as threads. The step's cost is rows through
+  kernels, not launches, so batching members has nothing to save. TF32 matmuls are closed (x20 prelude: no gain).
+- **The card embedding's one-hot matmul, ~13 % of the learner's GPU time by a trace (x63), untried.** Its forward can be a
+  lookup, and candle computes a gradient for the one-hot itself that nothing reads (`Op::Matmul` in
+  `vendor/candle-core/src/backprop.rs` never checks whether an operand is tracked). Should be bit-identical: check with
+  a fixed-shard run, time with `--bench-learner`. No training run needed.
+- DONE x57: gates on `scripts/pgo_gate_build.sh` binaries (~1.5x on a real gate); the PGO + order cuda trainer
+  (`.ladder/x57/build.sh`: `PGO_CARGO_ARGS` / `LAYOUT_CARGO_ARGS="--features cuda"`), shards byte-identical.
+- **Actor thread layout: parked** (actors are idle 73 % of the time). Fewer actors per driver may free cores at no cost.
+- **Snapshot / branch-off ensembles.** The four members from one run: snapshots across cosine restarts, or one trunk
+  to ~50 % then four seeds. 2-4x on the ensemble. Risk: member diversity is the ensemble's gain. Gate vs EV9 at x41's bar.
+- **Warm start as a cost cut.** x20's fine-tune from the champion scored +0.13 against a +1.0 *improvement* bar; as a
+  speed change it only has to not lose: FT at 1/4 and 1/2 budget vs a fresh full-budget net, no-loss bar.
+- **The budget curve: 62.5k PASSED x57, barely** (pooled 49.55 +- 1.34, bar 49.5). Settled by x59b: 125k shared games at half the steps, faster and no weaker.
+- **A full-size saved row corpus per encoder version**, so recipe screens run learner-only (x20: small fixed shards
+  overfit and mislead, so full size only; a 1M-row shard was ~19 GB in memory; size the on-disk format first).
+- **Factorial gate cells (V13)** for screening several recipe changes in one cell (gate infrastructure; check on the
+  rf4 bits against their archived one-flag cells first).
 
 ### Gate early stopping: `bot_ladder --stop-bar P` (2026-12-01)
 Haybittle-Peto stopping for pass/fail gates. Chunks run round-robin across
@@ -806,10 +839,9 @@ tapping a Sol Ring with nothing to cast.
 
 ### Encoder / net follow-ups — moved to `ML_NOTES.md`
 In `ML_NOTES.md` → "Encoder and net follow-ups (moved from TODO, 2026-08-23)":
-the belief-head recall diagnostic, the encoder-v7 gap list, the static-anthem
-P/T hole, the feature-occupancy precondition and the next-round candidates.
-Load-bearing for this branch: **static-anthem P/T is invisible to the
-encoder**, and a modern-decks pool makes it the top encoder item.
+the belief-head recall diagnostic, the encoder-v7 gap list, the feature-occupancy
+precondition and the next-round candidates. The static-anthem P/T hole named there
+is closed: the encoder reads computed power and toughness (`computed_permanent_on`).
 
 ### Multiple Difficulty Levels
 - Easy: current random bot
@@ -832,11 +864,6 @@ Open is the pure-data sweep (`scripts/find_data_tests.sh`; see Standing index
 justify it on build time — the suite's rebuild is dominated by relinking the
 integration binaries (PERF "Build time"); it is maintenance shape only.
 
-### Snapshot Round-Trip Test
-`GameSnapshot` and `GameState` serialisation exist. Add a property-based test
-that plays N random actions, serialises/deserialises the state, and asserts
-game continuity — catching any `Serialize`/`Deserialize` drift.
-
 ### Card Correctness CI
 `scripts/verify_cards.py` (with its Scryfall cache) verifies CMC, P/T, types,
 and keywords. Wire it as a CI step against `scripts/.scryfall_cache.json` (no
@@ -848,6 +875,10 @@ script — catches degenerate card interactions and unbalanced pools without
 manual play.
 
 ### Replay / Game Log Export
+**A corpus to analyse: `corpora/fra-sealed-2026-12-22/`** (`ANALYSIS.md` is the brief, `scripts/corpus.py` the reader): 200 FRA sealed pools and decks, 600 games
+between them by the client's bot, as text logs and replayable records. Records are tied to the engine that wrote them, so
+check them first on a new checkout: `bot_ladder --replay DIR`. `bot_ladder --corpus DIR` makes another.
+
 A replay file format (sequence of `(action, resulting_state_hash)`) would
 enable post-game review and deterministic bug reproduction. Partly there:
 `CRAB_REPLAY_DIR` (`server/replay.rs`) logs the event stream per match (v2
@@ -879,24 +910,16 @@ game playable in a browser without installation.
 ### Commander + Two-Headed Giant — what the phased rollout left open
 
 Phases A–N shipped (FEATURE_ROADMAP's "Commander status" is the map). Open:
-- **2HG, CR 810.5 shared-turn priority** ("active team's primary player first,
-  may yield to a teammate") — rotation is per-seat; both teammates already get
-  priority inside the passes-to-advance loop, so this is cosmetic.
+- **CR 805 residue** (the option itself shipped, `game/shared_turn.rs`): an effect controlling a player controls their
+  team (805.8); the client reads `active_player == your_seat` (focus, input, auto-advance, phase), so a human teammate
+  would see the shared turn as an opponent's. No lobby offers 2HG; `CRAB_POD_VARIANT=2hg|archenemy` plays it.
 
-### Draft
-- ✅ 8-player pods, against bots and online with 2 to 4 players (`draft.rs`,
-  `server/draft_table.rs`)
-- Bot drafters with a basic pick-order heuristic
-- ✅ Deck construction phase before play begins
-
-### Sealed
-- ✅ Six packs per player and a deck built from them, against bots and online
-  with 2 to 4 players (`server/draft_table.rs`)
-- Best-of-3 match support ✅ (2026-12-23)
-
-### Brawl / Historic Brawl
-- Lighter-weight commander variant (60-card, Standard-legal)
-- Good stepping stone before full Commander
+### Draft / Sealed / Brawl
+- Draft: 8-player pods, against bots and online with 2 to 4 players
+  (`draft.rs`, `server/draft_table.rs`).
+- Sealed: six packs per player and a deck built from them, the same two ways
+  (`--decks sealed` in the tools). Best of three since 2026-12-23.
+- Brawl is gated beside Commander by `apply_format`.
 
 ---
 

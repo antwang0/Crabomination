@@ -254,8 +254,12 @@ pub fn sync_game_over_modal(
                     }
                 }
 
-                // Post-game review: where the win chance fell furthest
-                // (`win_swings`; a duel with the value net loaded).
+                // Post-game review: the win chance over the game, and where it
+                // fell furthest (`win_swings`; a duel with the value net
+                // loaded).
+                if !lesson.is_on() {
+                    crate::systems::win_swings::spawn_win_graph(p, &ui_fonts, &swings);
+                }
                 let review = swings.review_lines();
                 if !review.is_empty() && !lesson.is_on() {
                     p.spawn((
@@ -461,6 +465,9 @@ fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (
         (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD)
     } else if seat == cv.your_seat {
         (format!("Victory! {name} wins."), theme::text_good(), theme::accent_green())
+    } else if cv.same_team(seat, cv.your_seat) {
+        // CR 810.8a — a teammate's win is yours.
+        ("Victory! Your team wins.".to_string(), theme::text_good(), theme::accent_green())
     } else {
         (format!("Defeat. {name} wins."), theme::text_danger(), theme::BUTTON_DANGER_BG)
     }
@@ -761,6 +768,15 @@ mod tests {
         cv.your_seat = crabomination::net::SPECTATOR_SEAT;
         assert_eq!(outcome_line(&cv, Some(1)), (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD));
         assert_eq!(outcome_line(&cv, None).0, "Draw.");
+
+        // A teammate's win is the viewer's too (CR 810.8a).
+        let pod = crabomination::demo::build_commander_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&pod, 0);
+        for p in &mut cv.players {
+            p.team = p.seat / 2;
+        }
+        assert_eq!(outcome_line(&cv, Some(1)).0, "Victory! Your team wins.");
+        assert!(outcome_line(&cv, Some(2)).0.starts_with("Defeat."));
     }
 
     /// Leaving a match left its decks, hidden hands and graveyards on the

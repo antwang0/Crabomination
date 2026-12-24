@@ -580,7 +580,7 @@ mod recent239 {
         assert_eq!((c.power, c.toughness), (4, 4), "anthem online at 7+ above starting");
     }
 
-    /// Creeping Peeper taps for {U} that only casts enchantment spells.
+    /// Creeping Peeper taps for {U} that casts enchantment spells, unlocks doors and turns permanents up.
     #[test]
     fn creeping_peeper_enchantment_only_mana() {
         use crabomination::effect::{Effect, ManaPayload};
@@ -589,13 +589,15 @@ mod recent239 {
         // The ability adds enchantment-restricted blue mana.
         match &def.activated_abilities[0].effect {
             Effect::AddMana { pool: ManaPayload::Restricted(_, r), .. } => {
-                assert_eq!(*r, SpendRestriction::EnchantmentSpell);
+                assert!(r.allows(&catalog::pacifism().spell_kind()));
+                assert!(!r.allows(&catalog::grizzly_bears().spell_kind()));
+                let door = crabomination::mana::SpellKind { room_or_door: true, ..Default::default() };
+                let turn_up = crabomination::mana::SpellKind { turning_face_up: true, ..Default::default() };
+                assert!(r.allows(&door) && r.allows(&turn_up));
+                assert_ne!(*r, SpendRestriction::EnchantmentSpell);
             }
             _ => panic!("not enchantment-restricted mana"),
         }
-        // The restriction admits an enchantment spell but not a creature spell.
-        assert!(SpendRestriction::EnchantmentSpell.allows(&catalog::pacifism().spell_kind()));
-        assert!(!SpendRestriction::EnchantmentSpell.allows(&catalog::grizzly_bears().spell_kind()));
     }
 
     /// Fear of Burning Alive burns each opponent for 4 on ETB, and with delirium a
@@ -2888,8 +2890,7 @@ mod recent250 {
         let victim = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4 flyer
         let aura = g.add_card_to_battlefield(0, catalog::coerced_to_kill());
         g.battlefield_find_mut(aura).unwrap().attached_to = Some(victim);
-        g.fire_self_etb_triggers(aura, 0);
-        drain_stack(&mut g);
+        g.check_state_based_actions(); // CR 613.1b — a static ability
         assert_eq!(g.battlefield_find(victim).unwrap().controller, 0, "stole control");
         let cp = g.computed_permanent(victim).unwrap();
         assert_eq!((cp.power, cp.toughness), (1, 1), "base P/T 1/1");

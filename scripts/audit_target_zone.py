@@ -37,6 +37,8 @@ import os
 import re
 import sys
 
+import printed_name
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "crabomination_catalog", "src")
 CACHE = os.path.join(ROOT, "scripts", ".scryfall_cache.json")
@@ -70,7 +72,6 @@ ZONES = {
 ENGINE_EFFECTS = os.path.join(ROOT, "crabomination", "src", "game", "effects", "mod.rs")
 RESOLVER_ZONE = {
     # Effect variant: the token its arm must still carry
-    "CommandTheDreadhorde": "graveyard",
 }
 
 # A definition with no targeted selector at all has not got the clause WRONG,
@@ -151,7 +152,7 @@ def main():
                 if card is None:
                     uncached += 1
                     continue
-                oracle = re.sub(r"\([^)]*\)", " ", card.get("oracle_text") or "").lower()
+                oracle = re.sub(r"\([^)]*\)", " ", printed_name.oracle(card)).lower()
                 # A clause can name two ("from your graveyard **or** exiled
                 # card with flashback you own" — Sorceress's Schemes), and a
                 # body that says one of them is not a body that says both.

@@ -342,7 +342,7 @@ pub fn red_hulk() -> CardDefinition {
             Effect::Reflexive {
                 body: Box::new(Effect::DealDamage {
                     to: target_filtered(R::any_target().and(R::OtherThanSource)),
-                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 }),
             },
         ]))],

@@ -207,7 +207,7 @@ pub(super) fn spawn_deckbuilding_screen(
                     // Confirm button.
                     let confirm_enabled = session.main_total() >= 40;
                     let confirm_label = if confirm_enabled {
-                        format!("Confirm Deck ({} cards) →", session.main_total())
+                        format!("Confirm Deck ({}) →", crate::ui_kit::count(session.main_total() as usize, "card"))
                     } else {
                         format!(
                             "Need at least 40 cards (currently {})",
@@ -450,11 +450,9 @@ pub(super) fn spawn_opponent_select_screen(
                     if seat == session.user_seat {
                         continue;
                     }
-                    let colors = session.opponents[seat].1;
                     let label = format!(
-                        "Bot {seat}\n{}{}\n{}",
-                        color_short(colors[0]),
-                        color_short(colors[1]),
+                        "Bot {seat}\n{}\n{}",
+                        session.opponent_colors(seat),
                         crate::ui_kit::count(session.pod.picks[seat].len(), "pick")
                     );
                     grid.spawn((
@@ -484,7 +482,6 @@ pub(super) fn spawn_opponent_select_screen(
 
             // Selected-opponent confirmation row + Play button.
             if let Some(seat) = session.chosen_opponent {
-                let colors = session.opponents[seat].1;
                 root.spawn((
                     Node {
                         flex_direction: FlexDirection::Column,
@@ -497,11 +494,7 @@ pub(super) fn spawn_opponent_select_screen(
                 ))
                 .with_children(|row| {
                     row.spawn((
-                        Text::new(format!(
-                            "Selected: Bot {seat} ({}{})",
-                            color_short(colors[0]),
-                            color_short(colors[1]),
-                        )),
+                        Text::new(format!("Selected: Bot {seat} ({})", session.opponent_colors(seat))),
                         ui_fonts.tf(18.0),
                         TextColor(theme::ACCENT_GOLD),
                         Pickable::IGNORE,

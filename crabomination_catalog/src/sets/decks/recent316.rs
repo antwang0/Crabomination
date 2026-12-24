@@ -767,7 +767,7 @@ pub fn viridian_joiner() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -858,7 +858,7 @@ pub fn vulshok_gauntlets() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Equipped creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..equipment(
@@ -1070,18 +1070,18 @@ pub fn irradiate() -> CardDefinition {
         Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: Value::Times(
-                Box::new(Value::CountOf(Box::new(Selector::ControlledBy {
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: R::Artifact,
                 }))),
-                Box::new(Value::Const(-1)),
+                std::sync::Arc::new(Value::Const(-1)),
             ),
             toughness: Value::Times(
-                Box::new(Value::CountOf(Box::new(Selector::ControlledBy {
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: R::Artifact,
                 }))),
-                Box::new(Value::Const(-1)),
+                std::sync::Arc::new(Value::Const(-1)),
             ),
             duration: Duration::EndOfTurn,
         },

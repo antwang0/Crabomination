@@ -262,7 +262,7 @@ pub fn raise_the_palisade() -> CardDefinition {
         Effect::ChooseCreatureTypeThen {
             who: PlayerRef::You,
             then: Box::new(Effect::Move {
-                what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::IsSourceChosenCreatureType)))),
+                what: Selector::EachPermanent(R::Creature.and(R::Not(std::sync::Arc::new(R::IsSourceChosenCreatureType)))),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             }),
         },
@@ -395,6 +395,7 @@ pub fn sophia_dogged_detective() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.and(R::IsToken), 1)),
             effect: Effect::AddCounter {
                 what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Dog).and(R::ControlledByYou)),

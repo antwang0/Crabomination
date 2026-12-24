@@ -660,6 +660,14 @@ pub fn poll_net(
             ServerMsg::YourSeat(s) => {
                 seat.0 = s;
                 got_game_msg = true;
+                // A fresh seating, a reconnect included: a take-back request
+                // open when the link dropped was declined while we were away
+                // (the server sends one still open again right behind this),
+                // and a hint asked for was answered to the old link. Kept,
+                // the first stopped auto-pass and the second the Hint button
+                // for the rest of the game.
+                takeback.asked = None;
+                *hint = Default::default();
             }
             // The match is starting — the lobby browser uses this to leave the
             // browser and enter the game.
@@ -672,14 +680,12 @@ pub fn poll_net(
                 link.away = Default::default();
             }
             ServerMsg::View(v) => {
+                rope.seen_view(&v);
                 if film {
                     seen.see(&v);
                 }
                 view.0 = Some(*v);
                 got_game_msg = true;
-                // Any accepted action resets the server's rope; a fresh
-                // `Rope` follows if a clock is still running for us.
-                rope.deadline = None;
             }
             // Appended, not assigned: the server sends one `Update` per
             // action and bots act back-to-back, so a frame can drain several
@@ -701,9 +707,9 @@ pub fn poll_net(
                     seen.see(&v);
                 }
                 events.0.extend(evs);
+                rope.seen_view(&v);
                 view.0 = Some(*v);
                 got_game_msg = true;
-                rope.deadline = None;
             }
             // The per-action rope armed for this seat — start the local
             // countdown (rendered by `update_rope_banner`).
@@ -1421,6 +1427,23 @@ pub struct RopeClock {
     pub fired_until: Option<f64>,
 }
 
+impl RopeClock {
+    /// The rope runs only while the match waits on this seat. When it still
+    /// does the deadline stands: an accepted action starts the server's rope
+    /// over and a fresh `Rope` follows this view, while a cast suspended to
+    /// tap mana by hand moves neither (clearing it hid the countdown for the
+    /// rest of a rope that was still running).
+    fn seen_view(&mut self, cv: &ClientView) {
+        let ours = match &cv.pending_decision {
+            Some(d) => d.acting_player == cv.your_seat,
+            None => cv.priority == cv.your_seat,
+        };
+        if !ours || cv.game_over.is_some() {
+            self.deadline = None;
+        }
+    }
+}
+
 /// Marker for the rope-countdown banner.
 #[derive(Component)]
 struct RopeBanner;
@@ -1587,15 +1610,7 @@ fn update_chess_clock_chip(
                     0.0
                 };
                 let rem = (left - elapsed).max(0.0);
-                let name = if seat == cv.your_seat {
-                    "You".to_string()
-                } else {
-                    cv.players
-                        .iter()
-                        .find(|p| p.seat == seat)
-                        .map(|p| p.name.clone())
-                        .unwrap_or_else(|| format!("P{seat}"))
-                };
+                let name = crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, seat);
                 let running = if chess.running == Some(seat) { "♟ " } else { "" };
                 lines.push((seat, format!("{running}{name} {}", fmt(rem)), rem <= 30.0));
             }
@@ -1964,6 +1979,64 @@ mod tests {
             let why = until(&mut world, sent_to_menu);
             assert!(why.contains("full, or running an older version"), "{why}");
         }
+    }
+
+    /// A take-back request and a hint still open when the link dropped are
+    /// gone once the server seats this client again; a request the table is
+    /// still deciding comes right behind, and stands.
+    #[test]
+    fn a_reconnect_drops_the_request_and_hint_it_missed_the_answer_to() {
+        use bevy::ecs::system::RunSystemOnce;
+        use crate::systems::hint_button::SuggestedMove;
+        use crate::systems::takeback::{Asked, Takeback};
+        let open = Asked { by: 1, label: "cast Opt".into(), saw: vec![], waiting: vec![0], deadline: 60.0, answered: false };
+        let asked_again = ServerMsg::UndoRequested {
+            by: 1,
+            label: "cast Opt".into(),
+            saw: vec![],
+            seconds: 20,
+            waiting: vec![0],
+        };
+        for (resent, want) in [(None, false), (Some(asked_again), true)] {
+            let (tx, rx) = mpsc::channel();
+            tx.send(ServerMsg::YourSeat(0)).unwrap();
+            if let Some(msg) = resent {
+                tx.send(msg).unwrap();
+            }
+            let mut world = poll_world(rx);
+            world.resource_mut::<Takeback>().asked = Some(open.clone());
+            world.resource_mut::<SuggestedMove>().waiting = true;
+            world.run_system_once(poll_net).unwrap();
+            assert_eq!(world.resource::<Takeback>().asked.is_some(), want);
+            assert!(!world.resource::<SuggestedMove>().waiting);
+        }
+    }
+
+    /// A cast suspended to tap mana by hand sends a view and no new rope
+    /// (the server's still runs): the countdown stands while the match waits
+    /// on this seat, and goes when it moves on.
+    #[test]
+    fn a_view_that_still_waits_on_us_keeps_the_rope() {
+        use bevy::ecs::system::RunSystemOnce;
+        let state = crabomination::demo::build_demo_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&state, 0);
+        for (priority, kept) in [(0, true), (1, false)] {
+            cv.priority = priority;
+            let (tx, rx) = mpsc::channel();
+            tx.send(ServerMsg::Rope { seconds: 30 }).unwrap();
+            tx.send(ServerMsg::View(Box::new(cv.clone()))).unwrap();
+            let mut world = poll_world(rx);
+            world.run_system_once(poll_net).unwrap();
+            assert_eq!(world.resource::<RopeClock>().deadline.is_some(), kept, "priority {priority}");
+        }
+    }
+
+    /// Every clock stands once the game is over.
+    #[test]
+    fn the_chess_clock_stops_with_the_game() {
+        let mut chess = ChessClock { deadline: Some(70.0), seats: vec![Some(60.0), Some(45.0)], running: Some(0), armed_at: 10.0 };
+        chess.stop(15.0);
+        assert_eq!((chess.seats, chess.running, chess.deadline), (vec![Some(55.0), Some(45.0)], None, None));
     }
 
     /// The turns of the `TurnStarted` events this frame polled.

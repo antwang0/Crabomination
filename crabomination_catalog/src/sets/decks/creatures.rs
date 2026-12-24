@@ -147,7 +147,7 @@ pub fn devourer_of_destiny() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),
             effect: Effect::Move {
                 what: target_filtered(SelectionRequirement::Permanent.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::Colorless)),
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::Colorless)),
                 )),
                 to: ZoneDest::Exile,
             },
@@ -340,10 +340,6 @@ pub fn quantum_riddler() -> CardDefinition {
 /// Solitude — {3}{W}{W}, 3/2 Elemental Incarnation. Flash, lifelink. ETB:
 /// exile up to one other target creature; its controller gains life equal to
 /// its power. Evoke: exile a white card from your hand.
-///
-/// 🟡 "Up to one other target creature" is narrowed to one an opponent
-/// controls (Atzocan Archer's reason); its controller gains life equal to
-/// its power.
 pub fn solitude() -> CardDefinition {
     CardDefinition {
         name: "Solitude",
@@ -369,8 +365,8 @@ pub fn solitude() -> CardDefinition {
                     ),
                 },
                 Effect::GainLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])) },
         }],
@@ -601,6 +597,7 @@ pub fn ophidian() -> CardDefinition {
                 },
                 Effect::PreventAllCombatDamageInvolving {
                     target: Selector::This,
+                    this_combat: false,
                 },
             ])),
         })],
@@ -632,7 +629,7 @@ pub fn legion_loyalist() -> CardDefinition {
         triggered_abilities: vec![battalion(Effect::Seq(vec![
             pump(Keyword::FirstStrike),
             pump(Keyword::Trample),
-            pump(Keyword::CantBeBlockedBy(Box::new(
+            pump(Keyword::CantBeBlockedBy(std::sync::Arc::new(
                 SelectionRequirement::Creature.and(SelectionRequirement::IsToken),
             ))),
         ]))],
@@ -673,10 +670,9 @@ pub fn torch_courier() -> CardDefinition {
 
 /// Chancellor of the Annex — {4}{W}{W}{W} 5/6 Phyrexian Angel, flying; whenever
 /// an opponent casts a spell, counter it unless that player pays {1}. Revealed
-/// from the opening hand, each opponent's first spell of the game is taxed:
-/// a "costs {1} more" charge stamped at the first upkeep stands in for "counter
-/// it unless they pay {1}" (a seat that can't pay can't cast it, rather than
-/// losing it to the counter).
+/// from the opening hand: when each opponent casts their first spell of the
+/// game, counter that spell unless that player pays {1} (one watcher per
+/// opponent, registered before turn one).
 pub fn chancellor_of_the_annex() -> CardDefinition {
     use crate::effect::OpeningHandEffect;
     CardDefinition {
@@ -708,12 +704,13 @@ pub fn chancellor_of_the_annex() -> CardDefinition {
             },
         }],
         opening_hand: Some(OpeningHandEffect::RevealForDelayedTrigger {
-            // Stamped at the game's first upkeep, before anyone can cast:
-            // each opponent's next spell is then their first of the game.
-            kind: crate::effect::DelayedTriggerKind::NextUpkeep,
-            body: Effect::AddFirstSpellTax {
-                who: PlayerRef::EachOpponent,
-                count: Value::Const(1),
+            kind: crate::effect::DelayedTriggerKind::EachOpponentsFirstSpell,
+            body: Effect::CounterUnlessPaid {
+                what: Selector::TriggerSource,
+                mana_cost: cost(&[generic(1)]),
+                exile: false,
+                extra_generic: None,
+                if_paid: None,
             },
         }),
         ..Default::default()
@@ -816,7 +813,7 @@ pub fn teferi_time_raveler() -> CardDefinition {
                                 .or(SelectionRequirement::Enchantment)
                                 .and(SelectionRequirement::ControlledByOpponent),
                         ),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                     },
                     Effect::Draw {
                         who: Selector::You,

@@ -19,8 +19,8 @@ pub fn swords_to_plowshares() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::Exile { what: target_filtered(SelectionRequirement::Creature) },
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

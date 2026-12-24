@@ -107,6 +107,11 @@ fn walk(v: &Value, out: &mut ColorSet) {
                 if token && tag == "cost" {
                     continue;
                 }
+                // Emblazoned Golem prints "Kicker {X}. Spend only colored mana
+                // on X": its five one-pip options are no symbol on the card.
+                if tag == "kicker_options" && p.as_array().is_some_and(|o| o.len() == 5) {
+                    continue;
+                }
                 if tag == "activated_abilities" && !intrinsic.is_empty() {
                     for ab in p.as_array().into_iter().flatten() {
                         if !is_intrinsic_land_mana(ab, &intrinsic) {
@@ -160,6 +165,15 @@ fn walk(v: &Value, out: &mut ColorSet) {
                     // "For each {G}{G} spent to cast it" (Clay Champion) — the
                     // spent-mana count names a printed symbol.
                     "SourceCastManaOfColor" => color_of(p, out),
+                    // "Plains produce {R}, Swamps produce {G}" (Reality Twist): each
+                    // row's second half is a printed symbol.
+                    "LandsProduceTypeInstead" => {
+                        for row in p.as_array().into_iter().flatten() {
+                            if let Some(c) = row.get(1) {
+                                color_of(c, out);
+                            }
+                        }
+                    }
                     // CR 903.4 — the color indicator, and a characteristic-
                     // defining color (the Kobolds' red, Transguild Courier).
                     "color_indicator" | "color_override" => each_color(p, out),

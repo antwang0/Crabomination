@@ -309,7 +309,7 @@ pub fn sardian_avenger() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::OpponentControl).with_filter(trigger_is(R::Artifact)),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::ONE,
                 },
             },
@@ -366,7 +366,7 @@ pub fn verdant_rebirth() -> CardDefinition {
                 what: target_filtered(R::Creature),
                 trigger: Box::new(on_dies(Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 })),
                 duration: Duration::EndOfTurn,
             },
@@ -400,7 +400,7 @@ pub fn viridescent_wisps() -> CardDefinition {
 /// Mindshrieker — {1}{U} 1/1 flying Spirit Bird. {2}: target player mills a
 /// card; it gets +X/+X until end of turn, X the milled card's mana value.
 pub fn mindshrieker() -> CardDefinition {
-    let x = || Value::ManaValueOf(Box::new(Selector::LastMoved));
+    let x = || Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved));
     CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
@@ -472,7 +472,7 @@ pub fn white_dragon() -> CardDefinition {
 /// graveyard to your hand; target creature gets -X/-X until end of turn, X
 /// the returned card's toughness.
 pub fn foul_renewal() -> CardDefinition {
-    let x = || Value::Negate(Box::new(Value::ToughnessOf(Box::new(Selector::Target(0)))));
+    let x = || Value::Negate(std::sync::Arc::new(Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0)))));
     spell(
         "Foul Renewal",
         cost(&[generic(3), b()]),
@@ -609,7 +609,7 @@ pub fn gimli_counter_of_kills() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -803,7 +803,7 @@ pub fn tenderize() -> CardDefinition {
         Effect::DealDamageFrom {
             source: target_filtered(R::Creature.and(R::ControlledByYou)),
             to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
-            amount: Value::PowerOf(Box::new(Selector::Target(0))),
+            amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
         },
     )
 }
@@ -842,6 +842,7 @@ pub fn tempting_witch() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::LoseLife { who: target_filtered(R::Player), amount: Value::Const(3) },
             ..Default::default()

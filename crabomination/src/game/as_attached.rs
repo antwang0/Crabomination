@@ -18,10 +18,21 @@ impl GameState {
                 matches!(
                     sa.effect,
                     StaticEffect::AttachedIsCopyOfChosen
+                        | StaticEffect::AttachedIsCopyOfCraftCard
                         | StaticEffect::AttachedTakesChosenNameAndType
+                        | StaticEffect::AttachedIsNamed { .. }
                         | StaticEffect::ChooseColorAsAttached
                 )
             })
+        })
+    }
+
+    /// The name a `StaticEffect::AttachedIsNamed` on `attachment` prints.
+    fn attached_fixed_name(&self, attachment: CardId) -> Option<&'static str> {
+        let c = self.battlefield_find(attachment)?;
+        self.live_statics(c).iter().find_map(|sa| match sa.effect {
+            StaticEffect::AttachedIsNamed { name } => Some(name),
+            _ => None,
         })
     }
 
@@ -30,6 +41,9 @@ impl GameState {
             // A cast Aura reports `AuraAttached` instead (the resolution's own
             // attach, `stack.rs`); only the copy reads it.
             if let GameEvent::AuraAttached { aura, attached_to } = *ev {
+                if let Some(name) = self.attached_fixed_name(aura) {
+                    self.rename_attached_host_to(aura, attached_to, Some(name));
+                }
                 if self.battlefield_find(aura).is_some_and(|c| {
                     self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen))
                 }) {
@@ -43,8 +57,16 @@ impl GameState {
                 self.rename_attached_host(attachment, host);
                 continue;
             }
+            if let Some(name) = self.attached_fixed_name(attachment) {
+                self.rename_attached_host_to(attachment, host, Some(name));
+                continue;
+            }
             if self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen)) {
                 self.copy_chosen_onto_host(attachment, host);
+                continue;
+            }
+            if self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfCraftCard)) {
+                self.copy_craft_card_onto_host(attachment, c.controller, host);
                 continue;
             }
             let chooses = self.live_statics(c)
@@ -55,6 +77,41 @@ impl GameState {
             }
             let ctx = EffectContext::for_ability(attachment, c.controller, None);
             let _ = self.resolve_as_enters_driven(&Effect::ChooseColorForSelf, &ctx);
+        }
+    }
+
+    /// `StaticEffect::AttachedIsCopyOfCraftCard`: a fresh choice at each attachment (Dinosaur
+    /// Headdress's rulings), the card as printed (CR 707.2). With none left in exile the host
+    /// stays itself.
+    fn copy_craft_card_onto_host(&mut self, equipment: CardId, controller: usize, host: CardId) {
+        use crate::decision::{Decision, DecisionAnswer, PickValue};
+        let mut cards: Vec<&crate::card::CardInstance> = self
+            .exile
+            .iter()
+            .filter(|c| c.exiled_with == Some(equipment) && !c.is_token && c.definition.is_creature())
+            .collect();
+        cards.sort_by_key(|c| (std::cmp::Reverse(c.definition.cost.cmc()), c.id));
+        let candidates: Vec<(CardId, String)> =
+            cards.iter().map(|c| (c.id, c.definition.name.to_string())).collect();
+        retain_cold!(self.attached_copy_models, |(a, _)| *a != equipment);
+        let Some(&(best, _)) = candidates.first() else { return };
+        let decision = Decision::ChooseCards {
+            source: equipment,
+            prompt: "Choose the card the equipped creature copies".into(),
+            candidates: candidates.clone(),
+            min: 1,
+            max: 1,
+            eligible: None,
+            value: PickValue::Gain,
+        };
+        let pick = match self.as_enters_answer(controller, &decision) {
+            DecisionAnswer::Cards(v) => v.into_iter().find(|id| candidates.iter().any(|(c, _)| c == id)),
+            _ => None,
+        }
+        .unwrap_or(best);
+        if let Some(model) = self.exile.iter().find(|c| c.id == pick).map(|c| c.definition.arc()) {
+            self.attached_copy_models.push((equipment, model));
+            self.copy_chosen_onto_host(equipment, host);
         }
     }
 
@@ -77,12 +134,12 @@ impl GameState {
         {
             self.temporary_copies.remove(pos);
             if let Some(h) = self.battlefield.find_by_id_mut(host) {
-                h.set_copiable_definition(def);
+                h.set_definition(def);
             }
         }
         let Some(h) = self.battlefield.find_by_id_mut(host) else { return };
         let original = h.copiable_definition();
-        h.set_copiable_definition(model);
+        h.set_definition(model);
         self.temporary_copies.push(TempCopy {
             card: host,
             original_name: original.name.to_string(),

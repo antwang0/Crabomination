@@ -163,7 +163,7 @@ pub fn armageddon_clock() -> CardDefinition {
                 effect: Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachPlayer),
                     amount: Value::CountersOn {
-                        what: Box::new(Selector::This),
+                        what: std::sync::Arc::new(Selector::This),
                         kind: CounterType::Doom,
                     },
                 },
@@ -358,7 +358,7 @@ pub fn dragon_engine() -> CardDefinition {
         ..artifact_creature(
             "Dragon Engine",
             cost(&[generic(3)]),
-            vec![CreatureType::Construct],
+            vec![CreatureType::Dragon, CreatureType::Construct],
             1,
             3,
         )
@@ -656,7 +656,7 @@ pub fn the_rack() -> CardDefinition {
                     to: Selector::Player(PlayerRef::ChosenPlayerOfSource),
                     amount: Value::Sum(vec![
                         Value::Const(3),
-                        Value::Negate(Box::new(Value::CardsInHandMatching {
+                        Value::Negate(std::sync::Arc::new(Value::CardsInHandMatching {
                             who: PlayerRef::ChosenPlayerOfSource,
                             filter: R::Any,
                         })),
@@ -757,8 +757,8 @@ pub fn argivian_blacksmith() -> CardDefinition {
 pub fn argothian_pixies() -> CardDefinition {
     CardDefinition {
         keywords: vec![
-            Keyword::CantBeBlockedBy(Box::new(R::Artifact.and(R::Creature))),
-            Keyword::PreventDamageFromMatching(Box::new(R::Artifact.and(R::Creature))),
+            Keyword::CantBeBlockedBy(std::sync::Arc::new(R::Artifact.and(R::Creature))),
+            Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Artifact.and(R::Creature))),
         ],
         ..creature("Argothian Pixies", cost(&[generic(1), g()]), vec![CreatureType::Faerie], 2, 1)
     }
@@ -767,7 +767,7 @@ pub fn argothian_pixies() -> CardDefinition {
 /// Argothian Treefolk — shrugs off anything made of metal.
 pub fn argothian_treefolk() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::PreventDamageFromMatching(Box::new(R::Artifact))],
+        keywords: vec![Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Artifact))],
         ..creature(
             "Argothian Treefolk",
             cost(&[generic(3), g(), g()]),
@@ -806,6 +806,7 @@ pub fn dwarven_weaponsmith() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             condition: Some(upkeep_only()),
             effect: Effect::AddCounter {
@@ -831,7 +832,7 @@ pub fn gaeas_avenger() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::BasePlusOpponentsMatching {
             base_p: 1,
             base_t: 1,
-            filter: Box::new(R::Artifact),
+            filter: std::sync::Arc::new(R::Artifact),
         }),
         ..creature(
             "Gaea's Avenger",
@@ -866,6 +867,7 @@ pub fn orcish_mechanics() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
             ..Default::default()
@@ -900,6 +902,7 @@ pub fn priest_of_yawgmoth() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
@@ -922,6 +925,7 @@ pub fn sage_of_lat_nam() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Draw { who: Selector::You, amount: Value::Const(1) },
             ..Default::default()
@@ -971,8 +975,8 @@ pub fn artifact_possession() -> CardDefinition {
         triggered_abilities: tapped_or_activated(
             R::IsHostOfSource,
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(
-                    Box::new(Selector::This),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(
+                    std::sync::Arc::new(Selector::This),
                 )))),
                 amount: Value::Const(2),
             },
@@ -986,9 +990,9 @@ pub fn artifact_ward() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(crate::card::EquipBonus {
             keywords: vec![
-                Keyword::CantBeBlockedBy(Box::new(R::Artifact.and(R::Creature))),
-                Keyword::PreventDamageFromMatching(Box::new(R::Artifact)),
-                Keyword::CantBeTargetedByAbilitiesFromMatching(Box::new(R::Artifact)),
+                Keyword::CantBeBlockedBy(std::sync::Arc::new(R::Artifact.and(R::Creature))),
+                Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Artifact)),
+                Keyword::CantBeTargetedByAbilitiesFromMatching(std::sync::Arc::new(R::Artifact)),
             ],
             ..Default::default()
         }),
@@ -1029,7 +1033,7 @@ pub fn power_artifact() -> CardDefinition {
 }
 
 /// Titania's Song — every noncreature artifact wakes up as a blank body.
-/// (The "keeps working until end of turn if this leaves" rider is dropped.)
+/// It goes on until end of turn once this has left (`game/lingering_song.rs`).
 pub fn titanias_song() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![
@@ -1062,6 +1066,7 @@ pub fn damping_field() -> CardDefinition {
 pub fn gate_to_phyrexia() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             once_per_turn: true,
             condition: Some(upkeep_only()),
@@ -1078,7 +1083,7 @@ pub fn haunting_wind() -> CardDefinition {
         triggered_abilities: tapped_or_activated(
             R::Artifact,
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::Const(1),
             },
         ),
@@ -1116,8 +1121,8 @@ pub fn crumble() -> CardDefinition {
         Effect::Seq(vec![
             Effect::DestroyNoRegen { what: target_filtered(R::Artifact) },
             Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
     )
@@ -1133,7 +1138,7 @@ pub fn detonate() -> CardDefinition {
                 what: target_filtered(R::Artifact.and(R::ManaValueExactlyXFromCost)),
             },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::XFromCost,
             },
         ]),
@@ -1175,8 +1180,8 @@ pub fn reverse_polarity() -> CardDefinition {
         Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::ArtifactDamageToPlayerThisTurn { who: PlayerRef::You }),
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::ArtifactDamageToPlayerThisTurn { who: PlayerRef::You }),
             ),
         },
     )
@@ -1257,7 +1262,7 @@ pub fn golgothian_sylex() -> CardDefinition {
             tap_cost: true,
             effect: Effect::SacrificeAllMatching {
                 who: Selector::Player(PlayerRef::EachPlayer),
-                filter: R::Not(Box::new(R::IsToken))
+                filter: R::Not(std::sync::Arc::new(R::IsToken))
                     .and(R::OriginallyPrintedIn(crate::card::OriginalSet::Antiquities)),
             },
             ..Default::default()
@@ -1324,6 +1329,7 @@ pub fn tetravus() -> CardDefinition {
         toughness: 1,
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Flying, Keyword::CantBeTargetedByAuras],
+        subtypes: crate::card::Subtypes { creature_types: vec![crate::card::CreatureType::Tetravite], ..Default::default() },
         ..Default::default()
     };
     CardDefinition {
@@ -1408,9 +1414,9 @@ pub fn xenic_poltergeist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::BecomeCreature {
-                what: target_filtered(R::Artifact.and(R::Not(Box::new(R::Creature)))),
-                power: Value::ManaValueOf(Box::new(Selector::Target(0))),
-                toughness: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                what: target_filtered(R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature)))),
+                power: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+                toughness: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 creature_types: vec![],
                 keywords: vec![],
                 duration: Duration::UntilYourNextUpkeep,

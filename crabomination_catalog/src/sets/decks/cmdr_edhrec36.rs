@@ -70,7 +70,7 @@ pub fn gravitic_punch() -> CardDefinition {
             Effect::DealDamageFrom {
                 source: target_filtered(R::Creature.and(R::ControlledByYou)),
                 to: Selector::TargetFiltered { slot: 1, filter: R::Player },
-                amount: Value::PowerOf(Box::new(Selector::Target(0))),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         )
     }
@@ -86,7 +86,7 @@ pub fn immolating_gyre() -> CardDefinition {
         CardType::Sorcery,
         Effect::DealDamage {
             to: Selector::EachPermanent(
-                R::Creature.or(R::Planeswalker).and(R::Not(Box::new(R::ControlledByYou))),
+                R::Creature.or(R::Planeswalker).and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
             ),
             amount: Value::count(Selector::CardsInZone {
                 who: PlayerRef::You,
@@ -335,6 +335,7 @@ pub fn pyre_of_heroes() -> CardDefinition {
             tap_cost: true,
             mana_cost: cost(&[generic(2)]),
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
             effect: Effect::Search {
                 who: PlayerRef::You,
@@ -389,7 +390,7 @@ pub fn cleric_of_lifes_bond() -> CardDefinition {
 /// untapped nontoken artifact you control: add {G}. Tap two: exile the top
 /// card of your library; you may play it this turn.
 pub fn meria_scholar_of_antiquity() -> CardDefinition {
-    let nontoken_artifact = || R::Artifact.and(R::Not(Box::new(R::IsToken)));
+    let nontoken_artifact = || R::Artifact.and(R::Not(std::sync::Arc::new(R::IsToken)));
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {

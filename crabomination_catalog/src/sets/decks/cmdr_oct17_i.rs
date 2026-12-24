@@ -171,7 +171,7 @@ pub fn creakwood_safewright() -> CardDefinition {
                     },
                     n: Value::ONE,
                 },
-                Predicate::ValueAtLeast(Value::CountersOn { what: Box::new(Selector::This), kind: minus }, Value::ONE),
+                Predicate::ValueAtLeast(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: minus }, Value::ONE),
             ])),
             effect: Effect::RemoveCounter { what: Selector::This, kind: minus, amount: Value::ONE },
         }],
@@ -207,6 +207,7 @@ pub fn wicked_wolf() -> CardDefinition {
             effect: Box::new(Effect::Fight { attacker: Selector::This, defender: Selector::Target(0) }),
         })],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Food), 1)),
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
@@ -303,7 +304,7 @@ pub fn henge_walker() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::IfPred { pred: Box::new(adamant), then: Box::new(Value::ONE), else_: Box::new(Value::ZERO) },
+            Value::IfPred { pred: Box::new(adamant), then: std::sync::Arc::new(Value::ONE), else_: std::sync::Arc::new(Value::ZERO) },
         )),
         ..artifact_creature("Henge Walker", cost(&[generic(3)]), vec![CreatureType::Golem], 2, 2)
     }
@@ -397,7 +398,7 @@ pub fn crater_elemental() -> CardDefinition {
                 effect: Effect::SetBasePT {
                     what: Selector::This,
                     power: Value::Const(8),
-                    toughness: Value::ToughnessOf(Box::new(Selector::This)),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
                     duration: Duration::EndOfTurn,
                 },
                 ..Default::default()
@@ -444,7 +445,7 @@ pub fn golden_urn() -> CardDefinition {
             // sacrifice cost is paid.
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
             },
             ..Default::default()
         }],
@@ -586,7 +587,7 @@ pub fn join_shields() -> CardDefinition {
 /// Gift of Growth — {1}{G} Instant, kicker {2}. Untap target creature; +2/+2
 /// (+4/+4 if kicked) until end of turn.
 pub fn gift_of_growth() -> CardDefinition {
-    let amount = || Value::IfPred { pred: Box::new(Predicate::SpellWasKicked), then: Box::new(Value::Const(4)), else_: Box::new(Value::Const(2)) };
+    let amount = || Value::IfPred { pred: Box::new(Predicate::SpellWasKicked), then: std::sync::Arc::new(Value::Const(4)), else_: std::sync::Arc::new(Value::Const(2)) };
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2)]))],
         ..spell(

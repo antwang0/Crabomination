@@ -31,7 +31,7 @@ pub fn gruul_charm() -> CardDefinition {
         effect: Effect::ChooseMode(vec![
             // CR 611.2c — a rule for the turn, read against computed flying.
             Effect::GrantKeywordToMatchingThisTurn {
-                filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(std::sync::Arc::new(
                     SelectionRequirement::HasKeyword(Keyword::Flying),
                 ))),
                 keyword: Keyword::CantBlock,
@@ -98,12 +98,22 @@ pub fn orzhov_charm() -> CardDefinition {
         cost: cost(&[w(), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
-            Effect::Move {
-                what: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
+            Effect::Seq(vec![
+                Effect::Move {
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                        filter: SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura)
+                            .and(SelectionRequirement::ControlledByYou),
+                    },
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
+                Effect::Move {
+                    what: target_filtered(
+                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                    ),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
+            ]),
             Effect::Seq(vec![
                 Effect::DestroyAndRemember {
                     what: any_creature_target(),
@@ -239,7 +249,7 @@ pub fn silumgars_command() -> CardDefinition {
             modes: vec![
                 Effect::CounterSpell {
                     what: target_filtered(SelectionRequirement::IsSpellOnStack.and(
-                        SelectionRequirement::Not(Box::new(SelectionRequirement::HasCardType(
+                        SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasCardType(
                             CardType::Creature,
                         ))),
                     )),
@@ -722,7 +732,7 @@ pub fn the_first_sliver() -> CardDefinition {
                     },
                 ),
                 effect: Effect::Cascade {
-                    max_mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: None,
                 },
             },

@@ -66,7 +66,7 @@ fn right_click_plays(cv: &ClientView, targeting: &TargetingState, blocking: &Blo
     let seat = cv.your_seat;
     let picking_blocks =
         cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(seat) && cv.priority == seat && !blocking.declared;
-    let picking_attacks = cv.step == TurnStep::DeclareAttackers && cv.declares_attacks(seat) && cv.priority == seat;
+    let picking_attacks = crate::systems::game_ui::table_awareness::planning_attack(cv);
     cv.game_over.is_none()
         && !cv.read_only
         && cv.priority == seat

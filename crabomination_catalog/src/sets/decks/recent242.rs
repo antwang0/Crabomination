@@ -44,7 +44,7 @@ pub fn case_of_the_shattered_pact() -> CardDefinition {
         })],
         case: Some(Box::new(CaseData {
             to_solve: Predicate::ValueAtLeast(
-                Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(R::ControlledByYou))),
+                Value::DistinctColorsAmong(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
                 Value::Const(5),
             ),
             solved_triggered: vec![TriggeredAbility {

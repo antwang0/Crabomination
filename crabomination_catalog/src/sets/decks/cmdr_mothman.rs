@@ -1,12 +1,6 @@
 //! Commander: the cards the **Mutant Menace** precon (PIP, The Wise Mothman)
 //! needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_mothman.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Rampaging Yao Guai** — the artifacts and enchantments are chosen on
-//!   resolution rather than targeted.
-//! - **Struggle for Project Purity** — Brotherhood draws you one card per
-//!   opponent, not per card they actually drew.
 
 use std::sync::Arc;
 
@@ -260,7 +254,7 @@ pub fn cathedral_acolyte() -> CardDefinition {
 /// Advisor 2/1. Each other Zombie or Mutant you control gets +X/+X, where X
 /// is the number of counters on Hancock. Undying.
 pub fn hancock_ghoulish_mayor() -> CardDefinition {
-    let x = || Value::TotalCountersOn { what: Box::new(Selector::This) };
+    let x = || Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) };
     CardDefinition {
         keywords: vec![Keyword::Undying],
         static_abilities: vec![StaticAbility {
@@ -299,7 +293,7 @@ pub fn harold_and_bob_first_numens() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted Forest has '{T}: Add three mana of any one color. You get two rad counters.'",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::Seq(vec![
@@ -349,7 +343,7 @@ pub fn infesting_radroach() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Milled, EventScope::FromYourGraveyard)
-                    .with_filter(trigger_is(R::Nonland.and(R::Not(Box::new(R::OwnedByYou)))))
+                    .with_filter(trigger_is(R::Nonland.and(R::Not(std::sync::Arc::new(R::OwnedByYou)))))
                     .once_per_batch(),
                 effect: may("Return Infesting Radroach to your hand?", Effect::Move {
                     what: Selector::This,
@@ -402,20 +396,20 @@ pub fn jason_bright_glowing_prophet() -> CardDefinition {
 /// upkeep, double the +1/+1 counters on it if its power is 16 or less.
 /// Otherwise, remove all but one, then gain 1 life for each removed.
 pub fn lily_bowen_raging_grandma() -> CardDefinition {
-    let counters = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    let counters = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(2))),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::If {
-                cond: Predicate::ValueAtLeast(Value::Const(16), Value::PowerOf(Box::new(Selector::This))),
+                cond: Predicate::ValueAtLeast(Value::Const(16), Value::PowerOf(std::sync::Arc::new(Selector::This))),
                 then: Box::new(Effect::DoubleCountersOnEach {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                 }),
                 else_: Box::new(Effect::WithX {
-                    x: Value::Diff(Box::new(counters()), Box::new(Value::ONE)),
+                    x: Value::Diff(std::sync::Arc::new(counters()), std::sync::Arc::new(Value::ONE)),
                     body: Box::new(Effect::Seq(vec![
                         Effect::RemoveCounter {
                             what: Selector::This,
@@ -445,7 +439,7 @@ pub fn lumbering_megasloth() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         self_cost_reduction_per: Some((
             Value::Sum(vec![
-                Value::TotalCountersOn { what: Box::new(Selector::EachPermanent(R::Any)) },
+                Value::TotalCountersOn { what: std::sync::Arc::new(Selector::EachPermanent(R::Any)) },
                 Value::CountersAmongPlayers,
             ]),
             1,
@@ -851,7 +845,7 @@ pub fn strength_bobblehead() -> CardDefinition {
                 sorcery_speed: true,
                 effect: plus(
                     target_filtered(R::Creature),
-                    Value::CountOf(Box::new(Selector::EachPermanent(
+                    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                         R::HasArtifactSubtype(ArtifactSubtype::Bobblehead).and(R::ControlledByYou),
                     ))),
                 ),
@@ -892,7 +886,7 @@ pub fn struggle_for_project_purity() -> CardDefinition {
                     // Fires once per attacking creature: two rad counters each.
                     event: EventSpec::new(EventKind::Attacks, EventScope::ControllerAttackedDirectlyByOpponent),
                     effect: Effect::AddRadCounters {
-                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         amount: Value::Const(2),
                     },
                 }],
@@ -931,7 +925,7 @@ pub fn vault_87_forced_evolution() -> CardDefinition {
         (
             1,
             Effect::GainControlWhileYouControlSource {
-                what: target_filtered(R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Mutant))))),
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Mutant))))),
             },
         ),
         (
@@ -947,7 +941,7 @@ pub fn vault_87_forced_evolution() -> CardDefinition {
         ),
         (
             3,
-            draw(Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::HasCreatureType(
+            draw(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::HasCreatureType(
                 CreatureType::Mutant,
             ))))),
         ),
@@ -1008,7 +1002,7 @@ pub fn mutational_advantage() -> CardDefinition {
         Effect::Seq(vec![
             give(Keyword::Hexproof),
             give(Keyword::Indestructible),
-            give(Keyword::PreventDamageFromMatching(Box::new(R::Any))),
+            give(Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Any))),
             Effect::Proliferate,
         ]),
     )

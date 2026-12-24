@@ -2,7 +2,7 @@
 //! disguise bodies, and a Goblin engine. Tests in `tests/recent_b/recent252.rs`.
 
 use crate::card::{
-    ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus,
+    ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus,
     Keyword, LandType, SelectionRequirement as R, Subtypes, TokenDefinition,
 };
 use crate::effect::shortcut::{etb, target_filtered};
@@ -117,9 +117,9 @@ pub fn concealed_weapon() -> CardDefinition {
     }
 }
 
-/// Lumbering Laundry — {5} Artifact Creature — Golem 4/5. Disguise {5}. (Its
-/// "{2}: look at face-down creatures you don't control" is an info-only ability
-/// with no rules-visible effect in this engine and is omitted.)
+/// Lumbering Laundry — {5} Artifact Creature — Golem 4/5. "{2}: Until end of
+/// turn, you may look at face-down creatures you don't control any time."
+/// Disguise {5}.
 pub fn lumbering_laundry() -> CardDefinition {
     CardDefinition {
         name: "Lumbering Laundry",
@@ -132,6 +132,13 @@ pub fn lumbering_laundry() -> CardDefinition {
         power: 4,
         toughness: 5,
         keywords: vec![Keyword::Disguise(cost(&[generic(5)]))],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[generic(2)]),
+            effect: Effect::LookAtFaceDown {
+                what: Selector::EachPermanent(R::Creature.and(R::FaceDown).and(R::ControlledByYou.negate())),
+            },
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }
@@ -179,6 +186,7 @@ pub fn krenko_baron_of_tin_street() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.and(R::ControlledByYou), 1)),
             effect: Effect::AddCounter {
                 what: Selector::EachPermanent(
@@ -386,20 +394,20 @@ pub fn dramatic_accusation() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         triggered_abilities: vec![crate::effect::shortcut::etb(Effect::Tap {
-            what: Selector::AttachedTo(Box::new(Selector::This)),
+            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         })],
         static_abilities: vec![crate::card::StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: crate::card::StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u(), u()]),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOf(Box::new(Selector::AttachedTo(Box::new(
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
                         Selector::This,
                     )))),
                     pos: LibraryPosition::Shuffled,

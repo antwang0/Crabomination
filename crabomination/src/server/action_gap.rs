@@ -67,13 +67,13 @@ impl Context {
     }
 
     fn of(g: &GameState, seat: usize) -> Context {
-        if g.step == TurnStep::DeclareAttackers && g.active_player_idx == seat && g.attacking().is_empty() {
+        if g.step == TurnStep::DeclareAttackers && g.on_active_team(seat) && g.attacking().is_empty() {
             return Context::Attack;
         }
-        if g.step == TurnStep::DeclareBlockers && g.active_player_idx != seat && !g.blockers_declared() {
+        if g.step == TurnStep::DeclareBlockers && !g.on_active_team(seat) && !g.blockers_declared() {
             return Context::Block;
         }
-        if g.active_player_idx != seat {
+        if !g.on_active_team(seat) {
             return Context::TheirTurn;
         }
         if g.stack.is_empty() && matches!(g.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) {
@@ -191,11 +191,11 @@ pub fn start_game(template: &GameState, w: &super::bot::EvalWeights, seed: u64) 
         p.tap_timing = w.tap_timing;
         p.color_fixing = w.color_fixing;
         p.gy_value_picks = w.rating_fixes & super::bot::RF_GRAVEYARD != 0;
-        p.rating_fixes = w.rating_fixes;
+        p.rating_fixes = super::bot::seat_fixes(w.rating_fixes);
     }
     let mut rng = StdRng::seed_from_u64(seed);
-    for seat in 0..2 {
-        g.players[seat].library.shuffle(&mut rng);
+    for player in g.players.iter_mut().take(2) {
+        player.library.shuffle(&mut rng);
     }
     g.rng.reseed(seed ^ 0x5EED_600D_C0DE_1234);
     g.start_mulligan_phase();
@@ -432,6 +432,42 @@ fn crn_point(
         pairs,
         top_match_ind: argmax(&ind) == top,
         top_match_crn: argmax(&crn) == top,
+    })
+}
+
+/// `state` with `arm` played by `seat` (`None`: the pilots just play on, which
+/// is the control for a move that wasn't the turn's last: a pass ends the
+/// phase and everything else in it), then to the end of the game by a pilot
+/// from `build` on each seat: 1 a win for `seat`, 0 a loss, ½ neither within
+/// `max_turns`. Both libraries are reshuffled from `seed`, so nobody profits
+/// from the recorded order; the hands stay. `None` when `arm` is refused.
+///
+/// What a search's own numbers can't say: they stop at its horizon and play
+/// its rollout bot, not an opponent (`bot_ladder --replay .. --playout`).
+pub fn playout(state: &GameState, seat: usize, arm: Option<&GameAction>, build: &dyn Fn() -> Box<dyn Bot>, seed: u64, max_turns: u32) -> Option<f64> {
+    let mut g = state.clone();
+    let mut rng = StdRng::seed_from_u64(seed);
+    for p in g.players.iter_mut() {
+        p.library.shuffle(&mut rng);
+    }
+    g.rng.reseed(seed ^ 0x5EED_600D_C0DE_1234);
+    if let Some(arm) = arm {
+        g.perform_action(arm.clone()).ok()?;
+    }
+    let mut bots: Vec<Box<dyn Bot>> = g.players.iter().map(|_| build()).collect();
+    let last = g.turn_number + max_turns;
+    let mut fuel = 20_000u32;
+    while fuel > 0 && !g.is_game_over() && g.turn_number <= last {
+        fuel -= 1;
+        let acted = bots.iter_mut().enumerate().any(|(s, b)| b.next_action(&g, s).is_some_and(|a| g.perform_action(a).is_ok()));
+        if !acted && g.perform_action(GameAction::PassPriority).is_err() {
+            break;
+        }
+    }
+    Some(match g.game_over.flatten() {
+        Some(w) if w == seat => 1.0,
+        Some(_) => 0.0,
+        None => 0.5,
     })
 }
 

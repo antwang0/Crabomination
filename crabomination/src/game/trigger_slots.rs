@@ -17,7 +17,7 @@ use crate::effect::Effect;
 use crate::game::types::{PendingTriggerPush, Target};
 
 /// Is `eff` a same-filter "up to N target" fan-out under its transparent
-/// wrappers? Per-opponent / per-player fan-outs keep the engine's fill.
+/// wrappers (a per-opponent / per-player one included, [`per_seat_fan_out`])?
 fn same_filter_fan_out(eff: &Effect) -> bool {
     match eff {
         Effect::ApplyToTargets { .. } | Effect::SupportCounters { .. } => true,
@@ -26,6 +26,8 @@ fn same_filter_fan_out(eff: &Effect) -> bool {
         | Effect::TargetsExactlyX { body }
         | Effect::OneSearch { body }
         | Effect::CapTargetsAt { body, .. }
+        | Effect::ForEachOpponentTarget { body }
+        | Effect::ForEachPlayerTarget { body }
         // A reflexive trigger's body arrives wrapped in its carried scratch
         // (`carry_into_reflexive`); unpeeled, Seasoned Cryomancer named one
         // target (2026-11-23 FRA audit). `auto_extra_targets_for` peels too.
@@ -41,6 +43,24 @@ fn same_filter_fan_out(eff: &Effect) -> bool {
     }
 }
 
+/// CR 601.2c — "for each opponent [player], … target X that player controls":
+/// one slot a seat. `Some(true)` when each seat's is mandatory (Vaevictis
+/// Asmadi: the fan-out's `min_targets` isn't 0), `None` for any other effect.
+fn per_seat_fan_out(eff: &Effect) -> Option<bool> {
+    match eff {
+        Effect::ForEachOpponentTarget { body } | Effect::ForEachPlayerTarget { body } => {
+            Some(body.min_targets_in_mode(None).is_some_and(|m| m > 0))
+        }
+        Effect::MayDo { body, .. }
+        | Effect::OptionalTargets { body, .. }
+        | Effect::OneSearch { body }
+        | Effect::CapTargetsAt { body, .. }
+        | Effect::BindScratch { body, .. } => per_seat_fan_out(body),
+        Effect::Seq(parts) => parts.iter().find(|e| e.requires_target()).and_then(per_seat_fan_out),
+        _ => None,
+    }
+}
+
 /// Is slot `n` of `eff` an optional slot past an `OptionalTargets` minimum,
 /// each slot carrying its own filter?
 fn optional_distinct_slot(eff: &Effect, n: usize) -> bool {
@@ -51,6 +71,17 @@ fn optional_distinct_slot(eff: &Effect, n: usize) -> bool {
 }
 
 impl GameState {
+    /// What naming a graveyard or exile card for `eff`'s first slot buys: a
+    /// return is the picker's gain, an exile the card's loss. The duel pools
+    /// keep `Cost` for both, as their nets were trained.
+    pub(crate) fn offboard_pick_value(&self, eff: &Effect, mode: Option<usize>) -> crate::decision::PickValue {
+        if self.commander_game() && !eff.graveyard_slot_is_hostile(0, mode) {
+            crate::decision::PickValue::Gain
+        } else {
+            crate::decision::PickValue::Cost
+        }
+    }
+
     /// The ask for the next target of `pending` after `picked` (slot 0 first),
     /// or `None` when the fill is done: no prompting seat, not a same-filter
     /// fan-out, or as many named as the engine's fill would name.
@@ -80,14 +111,23 @@ impl GameState {
             return None;
         }
         let fill = self.auto_extra_targets_for(&effect, pending.source, pending.controller, Some(first.clone()));
-        if picked.len() > fill.len() {
+        let per_seat = per_seat_fan_out(&effect);
+        // A person may name a seat the engine's fill leaves out.
+        let beyond_fill = per_seat.is_some() && self.poses_to_person(seat);
+        if picked.len() > fill.len() && !beyond_fill {
             return None;
         }
+        let claimed: Vec<usize> = match per_seat {
+            Some(_) => picked.iter().filter_map(|t| self.target_controller_key(t)).collect(),
+            None => Vec::new(),
+        };
         let slot = if same { 1 } else { picked.len() };
         let filter = effect.target_filter_for_slot_in_mode(u8::try_from(slot).ok()?, pending.mode)?.clone();
         // A same-filter fill is a pool; a per-slot one is positional.
         let lead = if same {
-            fill.iter().find(|t| !picked.contains(t)).cloned()
+            fill.iter()
+                .find(|t| !picked.contains(t) && self.target_controller_key(t).is_none_or(|k| !claimed.contains(&k)))
+                .cloned()
         } else {
             fill.get(slot - 1).filter(|t| !picked.contains(t)).cloned()
         };
@@ -99,6 +139,7 @@ impl GameState {
                 .filter(|t| {
                     // CR 601.2c — one "target" word names distinct objects.
                     !picked.contains(t)
+                        && (claimed.is_empty() || s.target_controller_key(t).is_none_or(|k| !claimed.contains(&k)))
                         && s.evaluate_requirement_static(&filter, t, pending.controller, Some(pending.source))
                         && s.check_target_legality(t, pending.controller).is_ok()
                         // CR 702.16b — protection from the trigger's source, as slot 0.
@@ -106,7 +147,7 @@ impl GameState {
                 })
                 .collect()
         });
-        let lead = lead?;
+        let lead = lead.or_else(|| beyond_fill.then(|| legal.first().cloned()).flatten())?;
         legal.retain(|t| *t != lead);
         legal.insert(0, lead);
         let source_name = self.find_card_anywhere(pending.source).map(|c| c.definition.name.to_string()).unwrap_or_default();
@@ -114,8 +155,11 @@ impl GameState {
             source: pending.source,
             legal,
             source_name,
-            description: format!("Choose another target ({} chosen)", picked.len()),
-            optional: true,
+            description: match per_seat {
+                Some(_) => format!("Choose a target another player controls ({} chosen)", picked.len()),
+                None => format!("Choose another target ({} chosen)", picked.len()),
+            },
+            optional: per_seat != Some(true),
             extra_cast_slot: false,
         })
     }

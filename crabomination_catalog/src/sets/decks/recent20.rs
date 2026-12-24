@@ -215,6 +215,7 @@ pub fn magda_the_hoardmaster() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Treasure),
                 3,
@@ -448,7 +449,7 @@ pub fn rictus_robber() -> CardDefinition {
         power: 4,
         toughness: 3,
         plot_cost: Some(cost(&[generic(2), b()])),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::CreaturesDiedThisTurnTotalAtLeast {
                 at_least: Value::Const(1),
             },
@@ -458,7 +459,7 @@ pub fn rictus_robber() -> CardDefinition {
                 definition: std::sync::Arc::new(zombie_rogue_token(false)),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -554,7 +555,7 @@ pub fn sterling_keykeeper() -> CardDefinition {
             mana_cost: cost(&[generic(2)]),
             effect: Effect::Tap {
                 what: target_filtered(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::HasCreatureType(
+                    SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasCreatureType(
                         CreatureType::Mount,
                     ))),
                 )),
@@ -845,7 +846,7 @@ pub fn bovine_intervention() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Ox".into(),

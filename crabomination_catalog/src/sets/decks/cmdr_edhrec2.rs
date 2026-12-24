@@ -222,7 +222,7 @@ pub fn birthing_ritual() -> CardDefinition {
                     // seven still go to the bottom.
                     else_: Some(Box::new(Effect::LookPickToHand(Box::new(LookPick {
                         count: seven(),
-                        pick_filter: Some(R::Not(Box::new(R::Any))),
+                        pick_filter: Some(R::Not(std::sync::Arc::new(R::Any))),
                         optional: true,
                         rest_bottom_random: true,
                         ..Default::default()
@@ -603,23 +603,7 @@ pub fn wolf_skull_shaman() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Elf, CreatureType::Shaman]),
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                    filter: R::SharesCreatureTypeWithSource,
-                },
-                then: Box::new(Effect::MayDo {
-                    description: "Reveal the top card to create a 2/2 Wolf?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::RevealTopOfLibrary { who: PlayerRef::You },
-                        wolves(Value::ONE),
-                    ])),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(wolves(Value::ONE))],
         ..Default::default()
     }
 }
@@ -791,7 +775,7 @@ pub fn the_lord_of_the_eagles() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This spell costs {X} less to cast, where X is the total power of creatures you control with flying.",
             effect: StaticEffect::SelfCostReducedByValue {
-                amount: Value::PowerOf(Box::new(Selector::EachPermanent(
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByYou).and(R::HasKeyword(Keyword::Flying)),
                 ))),
             },
@@ -937,7 +921,7 @@ pub fn benevolent_blessing() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has protection from the chosen color.",
             effect: StaticEffect::GrantProtectionFromChosenColor {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura_on(
@@ -987,7 +971,7 @@ pub fn rebuff_the_wicked() -> CardDefinition {
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterSpell {
-            what: crate::effect::shortcut::target_filtered(R::SpellTargetsMatching(Box::new(
+            what: crate::effect::shortcut::target_filtered(R::SpellTargetsMatching(std::sync::Arc::new(
                 R::Permanent.and(R::ControlledByYou),
             ))),
         },
@@ -1079,8 +1063,8 @@ pub fn belbe_corrupted_observer() -> CardDefinition {
             effect: Effect::AddMana {
                 who: PlayerRef::ActivePlayer,
                 pool: ManaPayload::Colorless(Value::Times(
-                    Box::new(Value::OpponentsWhoLostLifeThisTurn),
-                    Box::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::OpponentsWhoLostLifeThisTurn),
+                    std::sync::Arc::new(Value::Const(2)),
                 )),
             },
         }],
@@ -1473,7 +1457,7 @@ pub fn aclazotz_deepest_betrayal() -> CardDefinition {
                 each_opponent_discards(1),
                 Effect::Draw {
                     who: Selector::You,
-                    amount: Value::Diff(Box::new(Value::OpponentCount), Box::new(Value::CardsDiscardedThisEffect)),
+                    amount: Value::Diff(std::sync::Arc::new(Value::OpponentCount), std::sync::Arc::new(Value::CardsDiscardedThisEffect)),
                 },
             ])),
             TriggeredAbility {
@@ -1714,7 +1698,7 @@ pub fn indominus_rex_alpha() -> CardDefinition {
         as_enters_effect: Some(Effect::Seq(as_enters)),
         triggered_abilities: vec![etb(Effect::Draw {
             who: Selector::You,
-            amount: Value::TotalCountersOn { what: Box::new(Selector::This) },
+            amount: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
         })],
         ..legend(
             "Indominus Rex, Alpha",
@@ -1916,8 +1900,8 @@ pub fn liliana_waker_of_the_dead() -> CardDefinition {
                 loyalty_cost: -3,
                 effect: Effect::PumpPT {
                     what: crate::effect::shortcut::target_filtered(R::Creature),
-                    power: Value::Negate(Box::new(graveyard.clone())),
-                    toughness: Value::Negate(Box::new(graveyard)),
+                    power: Value::Negate(std::sync::Arc::new(graveyard.clone())),
+                    toughness: Value::Negate(std::sync::Arc::new(graveyard)),
                     duration: crate::effect::Duration::EndOfTurn,
                 },
                 ..Default::default()
@@ -1952,7 +1936,7 @@ pub fn liliana_waker_of_the_dead() -> CardDefinition {
 
 /// "A third, rounded up" of `v` (Pox): `(v + 2) / 3`.
 fn third_up(v: Value) -> Value {
-    Value::DivDown(Box::new(Value::Sum(vec![v, Value::Const(2)])), 3)
+    Value::DivDown(std::sync::Arc::new(Value::Sum(vec![v, Value::Const(2)])), 3)
 }
 
 /// Pox — {B}{B}{B} Sorcery. Each player loses a third of their life, then
@@ -2034,7 +2018,7 @@ pub fn taborax_hopes_demise() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours)
-                .with_filter(trigger_is(R::Not(Box::new(R::IsToken)))),
+                .with_filter(trigger_is(R::Not(std::sync::Arc::new(R::IsToken)))),
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 Effect::If {

@@ -67,9 +67,9 @@ fn cr_407_2_opening_ante_takes_one_card_from_each_deck() {
     }
     g.begin_ante_game();
     assert!(g.playing_for_ante);
-    for seat in 0..2 {
-        assert_eq!(g.players[seat].ante.len(), 1);
-        assert_eq!(g.players[seat].library.len(), 4);
+    for player in g.players.iter().take(2) {
+        assert_eq!(player.ante.len(), 1);
+        assert_eq!(player.library.len(), 4);
     }
 }
 

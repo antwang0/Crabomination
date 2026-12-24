@@ -128,7 +128,7 @@ fn apostles_blessing_offers_protection_from_artifacts() {
     let mut g = game(true, 1);
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     resolve(&mut g, &catalog::apostles_blessing().effect, &EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0));
-    let kw = Keyword::ProtectionFromMatching(Box::new(SelectionRequirement::Artifact));
+    let kw = Keyword::ProtectionFromMatching(std::sync::Arc::new(SelectionRequirement::Artifact));
     assert!(g.computed_permanent(bear).unwrap().keywords().contains(&kw));
 }
 
@@ -231,6 +231,7 @@ fn bucolic_ranch_bottoming_is_a_may() {
 fn traumatic_revelation_can_decline_the_pick_for_an_incubator() {
     let mut g = game(false, 0);
     g.add_card_to_hand(1, catalog::grizzly_bears());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Discard(vec![])]));
     resolve(&mut g, &catalog::traumatic_revelation().effect, &EffectContext::for_spell(0, Some(Target::Player(1)), 0, 0));
     assert_eq!(g.players[1].hand.len(), 1, "nothing discarded");
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Incubator"));

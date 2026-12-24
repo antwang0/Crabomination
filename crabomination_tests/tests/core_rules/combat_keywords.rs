@@ -358,7 +358,33 @@ fn combat_preview_flags_a_losing_trade() {
     drain_stack(&mut g);
     let prev = crabomination::server::view::project(&g, 0).combat_preview.expect("preview");
     assert_eq!(prev.dying_creatures, vec![blk], "the 2/2 blocker is projected to die");
+    assert!(prev.damage_to_creatures.contains(&(atk, 2)));
+    assert!(prev.damage_to_creatures.contains(&(blk, 3)));
     assert!(prev.damage_to_players.is_empty(), "no trample, no player damage");
+}
+
+#[test]
+fn combat_preview_first_strike_blocker_stops_the_return_hit() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let atk = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let mut guard = body("Guard", 2, 2, vec![]);
+    guard.keywords = vec![Keyword::FirstStrike];
+    let blk = g.add_card_to_battlefield(1, guard);
+    g.clear_sickness(atk);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: atk, target: AttackTarget::Player(1),
+    }])).unwrap();
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::DeclareBlockers);
+    g.perform_action(GameAction::DeclareBlockers(vec![(blk, atk)])).unwrap();
+    drain_stack(&mut g);
+    let prev = crabomination::server::view::project(&g, 0).combat_preview.unwrap();
+    assert_eq!(prev.dying_creatures, vec![atk]);
+    assert_eq!(prev.damage_to_creatures, vec![(atk, 2)]);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    assert!(crabomination::server::view::project(&g, 0).combat_preview.is_none());
 }
 
 #[test]
@@ -413,6 +439,50 @@ fn combat_preview_double_strike_unblocked_counts_twice() {
     advance_to(&mut g, TurnStep::CombatDamage);
     assert_eq!(g.players[1].life, life - 4);
     assert!(preview(&g).is_none_or(|p| p.damage_to_players.is_empty()), "nothing left to deal");
+}
+
+/// Regression (2026-11-23 client audit): the preview projects damage still
+/// to come. Once combat damage is dealt (CR 510.2) it re-projected the same
+/// hit through the damage and end-of-combat windows, so a player at 3 who
+/// had just taken 3 from a 3/3 still read "☠ LETHAL". After the first-strike
+/// step (CR 510.4) a double striker has one hit left and a first-only
+/// striker none.
+#[test]
+fn combat_preview_drops_damage_already_dealt() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let brute = g.add_card_to_battlefield(0, body("Brute", 3, 3, vec![]));
+    g.clear_sickness(brute);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: brute, target: AttackTarget::Player(1),
+    }])).expect("attack");
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    assert_eq!(g.players[1].life, 17, "the hit landed");
+    assert!(crabomination::server::view::project(&g, 1).combat_preview.is_none(), "nothing left to project");
+    advance_to(&mut g, TurnStep::EndCombat);
+    assert!(crabomination::server::view::project(&g, 1).combat_preview.is_none(), "end of combat");
+
+    // First-strike step: the double striker hits once more, the first
+    // striker is done.
+    let mut g = two_player_game();
+    let ds = g.add_card_to_battlefield(0, body_kw("Duelist", 2, 2, vec![Keyword::DoubleStrike]));
+    let fs = g.add_card_to_battlefield(0, body_kw("Fencer", 5, 1, vec![Keyword::FirstStrike]));
+    g.clear_sickness(ds);
+    g.clear_sickness(fs);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: ds, target: AttackTarget::Player(1) },
+        Attack { attacker: fs, target: AttackTarget::Player(1) },
+    ])).expect("attack");
+    drain_stack(&mut g);
+    let before = crabomination::server::view::project(&g, 1).combat_preview.expect("preview");
+    assert_eq!(before.damage_to_players, vec![(1, 9)], "2 x 2 + 5 before any damage");
+    advance_to(&mut g, TurnStep::FirstStrikeDamage);
+    assert_eq!(g.players[1].life, 13, "first strike dealt 2 + 5");
+    let after = crabomination::server::view::project(&g, 1).combat_preview.expect("preview");
+    assert_eq!(after.damage_to_players, vec![(1, 2)], "only the double striker's second hit is left");
 }
 
 #[test]
@@ -1731,7 +1801,7 @@ fn cr_511_3_attackers_stay_in_combat_through_end_of_combat() {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::EndCombat), EventScope::YourControl),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::CountOf(Box::new(Selector::EachPermanent(R::IsAttacking))),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::IsAttacking))),
             },
         }],
     );
@@ -1760,4 +1830,146 @@ fn cr_511_3_attackers_stay_in_combat_through_end_of_combat() {
     advance_to(&mut g, TurnStep::PostCombatMain);
     assert!(!attacking(&g, a) && !attacking(&g, b), "removed from combat as the step ended");
     assert_eq!(g.players[1].life, 16);
+}
+
+/// CR 509.1c — a declaration obeys as many requirements as it can: the one
+/// creature able to block "must be blocked if able" can't block another
+/// attacker instead. It may when moving would strand a menace block, or when
+/// a requirement put it there. The bot's plan moves its blocker over.
+#[test]
+fn cr_509_1c_a_block_that_answers_nothing_gives_way() {
+    let with = |k: Keyword| crabomination::card::CardDefinition { keywords: vec![k], ..catalog::hill_giant() };
+    let table = |other: crabomination::card::CardDefinition, blockers: usize| {
+        let mut g = multi_player_game(3);
+        let cmd = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+        g.players[2].commanders.push(cmd);
+        g.active_player_idx = 0;
+        let lure = g.add_card_to_battlefield(0, with(Keyword::MustBeBlocked));
+        let other = g.add_card_to_battlefield(0, other);
+        let bs: Vec<_> = (0..blockers).map(|_| g.add_card_to_battlefield(1, catalog::craw_wurm())).collect();
+        for id in [lure, other] {
+            g.clear_sickness(id);
+        }
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let at = |attacker| Attack { attacker, target: AttackTarget::Player(1) };
+        g.perform_action(GameAction::DeclareAttackers(vec![at(lure), at(other)])).unwrap();
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        (g, lure, other, bs)
+    };
+    let ok = |g: &GameState, pairs: Vec<(CardId, CardId)>| {
+        g.clone().perform_action(GameAction::DeclareBlockers(pairs)).is_ok()
+    };
+    let (g, lure, other, b) = table(catalog::hill_giant(), 1);
+    assert!(!ok(&g, vec![(b[0], other)]) && ok(&g, vec![(b[0], lure)]));
+    let plan = crabomination::server::bot::pick_blocks_for_test(&g, 1);
+    assert!(ok(&g, plan.clone()) && plan.contains(&(b[0], lure)), "{plan:?}");
+    // Two on a menace attacker: neither can leave without stranding the other.
+    let (g, lure, other, b) = table(with(Keyword::Menace), 2);
+    assert!(ok(&g, vec![(b[0], other), (b[1], other)]) && ok(&g, vec![(b[0], lure)]));
+    // Two that must be blocked and one body: either will do.
+    let (g, lure, other, b) = table(with(Keyword::MustBeBlocked), 1);
+    assert!(ok(&g, vec![(b[0], other)]) && ok(&g, vec![(b[0], lure)]) && !ok(&g, vec![]));
+}
+
+/// CR 508.1 / 509.1 — a duel's declarations come before anyone acts too: the
+/// attacker can't cast into an undeclared attack, nor the defender into
+/// undeclared blocks (60 of 6,603 block declarations in the FRA corpus had a
+/// spell on the stack). A mana ability still pays for the declaration, a pass
+/// declares nothing, and the window after each declaration is open.
+#[test]
+fn cr_508_1_509_1_a_duel_declares_before_anyone_acts() {
+    use crabomination::game::GameError;
+    let mut g = two_player_game();
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.clear_sickness(attacker);
+    let growths = [0, 1].map(|s| g.add_card_to_hand(s, catalog::giant_growth()));
+    let forest = g.add_card_to_battlefield(1, catalog::forest());
+    let grow = |i: usize, on| GameAction::CastSpell {
+        card_id: growths[i],
+        target: Some(Target::Permanent(on)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.active_player_idx = 0;
+    g.step = TurnStep::BeginCombat;
+    g.priority.player_with_priority = 0;
+    while g.step != TurnStep::DeclareAttackers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.players[0].mana_pool.add(Color::Green, 1);
+    assert!(matches!(g.perform_action(grow(0, attacker)), Err(GameError::DeclareFirst)));
+    let attack = Attack { attacker, target: AttackTarget::Player(1) };
+    g.perform_action(GameAction::DeclareAttackers(vec![attack])).expect("attack");
+    g.perform_action(grow(0, attacker)).expect("after the attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(g.player_with_priority(), 1, "the defender declares");
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: forest,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("a mana ability is no exception to wait for (CR 509.1e)");
+    assert!(matches!(g.perform_action(grow(1, blocker)), Err(GameError::DeclareFirst)));
+    g.perform_action(GameAction::DeclareBlockers(vec![(blocker, attacker)])).expect("block");
+    assert_eq!(g.player_with_priority(), 0, "the active player acts first (CR 509.2)");
+    g.perform_action(GameAction::PassPriority).expect("pass");
+    g.players[1].mana_pool.add(Color::Green, 1);
+    g.perform_action(grow(1, blocker)).expect("after the blocks");
+}
+
+/// CR 508.1a / 509.1a — passing instead of declaring is an attack, or a block,
+/// with nothing, and the turn goes on.
+#[test]
+fn cr_508_1a_a_duel_pass_declares_nothing() {
+    let mut g = two_player_game();
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.clear_sickness(attacker);
+    g.active_player_idx = 0;
+    g.step = TurnStep::BeginCombat;
+    g.priority.player_with_priority = 0;
+    while g.step != TurnStep::DeclareAttackers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    let mut idle = g.clone();
+    for _ in 0..2 {
+        idle.perform_action(GameAction::PassPriority).expect("no attack");
+    }
+    assert_eq!(idle.step, TurnStep::EndCombat, "no blocks without an attack (CR 508.8)");
+    let attack = Attack { attacker, target: AttackTarget::Player(1) };
+    // The attack is over for the step, whatever the opponent does next.
+    let mut late = g.clone();
+    let growth = late.add_card_to_hand(1, catalog::giant_growth());
+    let bear = late.battlefield.iter().find(|c| c.controller == 1).expect("theirs").id;
+    late.players[1].mana_pool.add(Color::Green, 1);
+    late.perform_action(GameAction::PassPriority).expect("no attack");
+    late.perform_action(GameAction::CastSpell {
+        card_id: growth,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("the opponent acts");
+    while late.player_with_priority() != 0 {
+        late.perform_action(GameAction::PassPriority).expect("and passes");
+    }
+    assert_eq!(late.step, TurnStep::DeclareAttackers);
+    let again = late.perform_action(GameAction::DeclareAttackers(vec![attack]));
+    assert!(matches!(again, Err(crabomination::game::GameError::AttackersAlreadyDeclared)));
+    g.perform_action(GameAction::DeclareAttackers(vec![attack])).expect("attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.perform_action(GameAction::PassPriority).expect("no blocks");
+    assert!(g.blockers_declared() && g.player_with_priority() == 0);
 }

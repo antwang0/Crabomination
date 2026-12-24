@@ -300,7 +300,8 @@ fn a_clear_any_grant_bit_is_authoritative_for_every_predicate() {
 /// licensing the next one.
 #[test]
 fn every_ability_that_could_add_mana_is_a_mana_ability() {
-    use crabomination::game::actions::{effect_could_add_mana, is_mana_ability_public};
+    use crabomination::effect::Effect;
+    use crabomination::game::actions::is_mana_ability_public;
     /// Mana-adding abilities that legitimately are NOT mana abilities,
     /// because they target (CR 605.1a). Deathrite Shaman exiles target land
     /// card from a graveyard; Priest of Forgotten Gods makes target players
@@ -316,6 +317,9 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Radiant Lotus",
         // Alluring Eyes goads a target creature, then adds {R} (CR 605.1a).
         "Red Death, Shipwrecker",
+        // The third resolution's mana, behind a targeted trample grant.
+        "Soulbright Flamekin",
+        "Soulbright Seeker",
         "Witch Engine",
     ];
 
@@ -330,12 +334,22 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Millikin",
         "Mossfire Egg",
         "Prismari Painter",
+        // Its parley ends in "then each player draws a card".
+        "Selvala, Explorer Returned",
         "Shadowblood Egg",
         "Skycloud Egg",
         "Sungrass Egg",
         "The Warring Triad",
     ];
 
+    /// "Unless any player pays {1}": a payment under way can't stop to ask the
+    /// table, so it keeps the stack (INCOMPLETE_CARDS).
+    const REVIEWED_ASKS_THE_TABLE: &[&str] = &["Rhystic Cave"];
+
+    // Mana anywhere in the tree, not `effect_could_add_mana`: asked itself, a
+    // wrapper it can't see (a `ChooseMode` around two snow taplands' colours,
+    // Metalworker's reveal) read as "adds no mana" and passed (2026-12-24).
+    let adds = |e: &Effect| e.any_nested(&|e| matches!(e, Effect::AddMana { .. }));
     let mut seen: HashSet<&'static str> = HashSet::new();
     let mut bad: Vec<String> = Vec::new();
     let mut hit: HashSet<&'static str> = HashSet::new();
@@ -345,11 +359,12 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
             continue;
         }
         for (i, a) in def.activated_abilities.iter().enumerate() {
-            if !effect_could_add_mana(&a.effect) || is_mana_ability_public(&a.effect) {
+            if !adds(&a.effect) || is_mana_ability_public(&a.effect) {
                 continue;
             }
             if REVIEWED_TARGETING_MANA.contains(&def.name)
                 || REVIEWED_LIBRARY_MANA.contains(&def.name)
+                || REVIEWED_ASKS_THE_TABLE.contains(&def.name)
             {
                 hit.insert(def.name);
                 continue;
@@ -370,6 +385,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     let stale: Vec<&str> = REVIEWED_TARGETING_MANA
         .iter()
         .chain(REVIEWED_LIBRARY_MANA)
+        .chain(REVIEWED_ASKS_THE_TABLE)
         .copied()
         .filter(|n| !hit.contains(n))
         .collect();
@@ -598,6 +614,8 @@ fn no_cost_sacrifice_is_spelled_as_the_first_step_of_the_effect() {
         "Contract from Below",
         "Dangerous Wager",
         "Cycle of Renewal",
+        // "Discard your hand. Search your library …" — the discard is the effect.
+        "Behold the Beyond",
         // "Discard your hand, then draw two cards" — the discard is the effect.
         "Dangerous Wager",
         // "Sacrifice X Zombies, then reveal …" — the sacrifice is the effect.
@@ -620,6 +638,7 @@ fn no_cost_sacrifice_is_spelled_as_the_first_step_of_the_effect() {
         "Prismari Iteration",
         "Pyretic Charge",
         "Recall",
+        "Drastic Revelation",
         "Roiling Regrowth",
         "Romantic Rendezvous",
         "Tolarian Winds",
@@ -827,6 +846,8 @@ fn no_shipped_card_nests_two_answer_log_arms() {
         // "Unless they pay {B} or {3}": the outer tax clears the log on every
         // path before its `then`, and the inner tax is that `then`'s last act.
         "Lim-Dûl's Hex: UnlessPlayerPays > UnlessPlayerPays",
+        // Vision of Love's shape (the whole attack trigger is the offer).
+        "Reckless Detective: MaySacrifice > MayDiscard",
         "Rottenmouth Viper: MaySacrifice > MayDiscard",
         "Sail into the West: Vote > MayDoBy",
         "Skirk Drill Sergeant: MayPay > RevealTopMayPutOntoBattlefield",
@@ -993,7 +1014,7 @@ fn a_card_with_no_mana_cost_cannot_be_cast_from_hand() {
 #[test]
 fn every_listed_arm_pins_the_seat_its_ask_was_routed_to() {
     use crabomination::card::{SelectionRequirement as R, WardCost};
-    use crabomination::effect::{Effect, PlayerRef, Value, ZoneDest};
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
     use crabomination::mana::ManaCost;
 
     let any = PlayerRef::EachOpponent;
@@ -1016,13 +1037,30 @@ fn every_listed_arm_pins_the_seat_its_ask_was_routed_to() {
         ("TradeSecrets", Effect::TradeSecrets { who: any.clone() }),
         ("ExileUntilDuplicateName", Effect::ExileUntilDuplicateName { who: any.clone() }),
         ("Populate", Effect::Populate { who: any.clone() }),
+        ("RingTempts", Effect::RingTempts { who: any.clone() }),
         ("SacrificeAndRemember", Effect::SacrificeAndRemember { who: any.clone(), filter: R::Any }),
+        ("DiscardUnlessKind", Effect::DiscardUnlessKind { who: any.clone(), count: Value::ONE, instead: R::Any }),
+        ("DiscardUnlessPutCardOnTop", Effect::DiscardUnlessPutCardOnTop { who: any.clone(), then: body() }),
+        ("ReturnDistinctManaValuesFromGraveyard", Effect::ReturnDistinctManaValuesFromGraveyard { who: any.clone(), max: None }),
+        ("PlayerMayCastFromHandFree", Effect::PlayerMayCastFromHandFree { who: any.clone(), if_cast: body(), else_: body() }),
+        ("RevealTopTakeOnePerCastType", Effect::RevealTopTakeOnePerCastType { who: any.clone(), count: Value::ONE }),
+        ("PlayerChoosesToDestroy", Effect::PlayerChoosesToDestroy { who: any.clone(), filter: R::Any, no_regen: false }),
+        ("ExileFromHandWithTimeCountersThenTick", Effect::ExileFromHandWithTimeCountersThenTick { who: any.clone() }),
+        ("MayExileFromHandSuspended", Effect::MayExileFromHandSuspended { who: any.clone(), filter: R::Any }),
+        ("ChooseOneAmong", Effect::ChooseOneAmong { what: Selector::This, chooser: any.clone(), chosen: body(), other: body() }),
+        (
+            "ChooseSomeAmong",
+            Effect::ChooseSomeAmong {
+                what: Selector::This, chooser: any.clone(), count: Value::ONE, up_to: false, chosen: body(), other: body(),
+            },
+        ),
+        ("MustBlockSource", Effect::MustBlockSource { what: Selector::This, chooser: Some(any.clone()) }),
     ];
 
     for (name, eff) in &table {
         let pinned = serde_json::to_string(&eff.with_asked_seat(3)).expect("serialize");
         assert!(
-            pinned.contains(r#""who":{"Seat":3}"#),
+            pinned.contains(r#""who":{"Seat":3}"#) || pinned.contains(r#""chooser":{"Seat":3}"#),
             "{name} is listed by `with_asked_seat` and did not pin its seat: {pinned}",
         );
     }
@@ -1737,10 +1775,10 @@ fn every_static_the_spell_cost_walks_read_is_admitted_by_the_cost_filter() {
     ] {
         read.extend(names(&body(&actions, head), "StaticEffect::"));
     }
-    // The walks' tails read the *cast* card's own `SelfCost*` statics, which
+    // The walks' tails read the *cast* card's own `SelfCost*` / `CastSelf*` statics, which
     // the source filter is not about.
     let mut missing: Vec<String> =
-        read.into_iter().filter(|n| !n.starts_with("SelfCost") && !filter.contains(n)).collect();
+        read.into_iter().filter(|n| !n.starts_with("SelfCost") && !n.starts_with("CastSelf") && !filter.contains(n)).collect();
     missing.sort();
     assert!(missing.is_empty(), "spell-cost statics the cost filter drops: {missing:?}");
 }
@@ -2745,3 +2783,146 @@ fn every_stack_target_filter_is_walked() {
     assert!(bad.is_empty(), "stack target filters no walker walks:\n{}", bad.join("\n"));
 }
 
+
+/// CR 115.1 / 701.6a — "counter target spell" targets a spell on the stack, but
+/// the engine reads a counter's slot filter as written: Swan Song's "enchantment
+/// spell" filter took March of the World Ooze on the battlefield (8 seats 32090
+/// game 884, a Bird into eight Adrix and Nevs) and Negate's "noncreature" any land.
+/// Every counter arm's target filter carries `IsSpellOnStack` (or a `Spell*` /
+/// `*AbilityOnStack` read).
+#[test]
+fn every_counter_target_filter_reads_the_stack() {
+    use serde_json::Value;
+    const ARMS: &[&str] = &[
+        "CounterSpell",
+        "CounterSpellExileSameNamed",
+        "CounterSpellDrawIfUnderpaid",
+        "CounterSpellToZone",
+        "MoveSpellToZone",
+        "CounterUnlessPaid",
+        "CounterUnless",
+    ];
+    fn stack_read(v: &Value) -> bool {
+        match v {
+            Value::String(s) => s.ends_with("OnStack") || s.starts_with("Spell"),
+            Value::Object(m) => m.iter().any(|(k, x)| k.ends_with("OnStack") || k.starts_with("Spell") || stack_read(x)),
+            Value::Array(a) => a.iter().any(stack_read),
+            _ => false,
+        }
+    }
+    fn walk(v: &Value, hits: &mut usize) {
+        match v {
+            Value::Object(m) => {
+                for (k, x) in m {
+                    if ARMS.contains(&k.as_str())
+                        && let Some(f) = x.get("what").and_then(|w| w.get("TargetFiltered")).and_then(|t| t.get("filter"))
+                        && !stack_read(f)
+                    {
+                        *hits += 1;
+                    }
+                    walk(x, hits);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, hits)),
+            _ => {}
+        }
+    }
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut flagged: Vec<&'static str> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut hits = 0;
+        walk(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut hits);
+        if hits > 0 {
+            flagged.push(def.name);
+        }
+    }
+    flagged.sort();
+    assert!(flagged.is_empty(), "{} counter target filter(s) admit a permanent: {flagged:#?}", flagged.len());
+}
+
+/// CR 701.6a — Swan Song names an enchantment *spell*: a battlefield
+/// enchantment is no target (32090 game 884), an enchantment on the stack is.
+#[test]
+fn cr_701_6a_a_counter_cant_target_a_permanent() {
+    use crabomination::catalog;
+    use crabomination::mana::Color;
+    let mut g = multi_player_game(4);
+    let season = g.add_card_to_battlefield(1, catalog::doubling_season());
+    let swan = g.add_card_to_hand(0, catalog::swan_song());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    let cast = |g: &mut GameState, t: CardId| {
+        g.perform_action(GameAction::CastSpell {
+            card_id: swan,
+            target: Some(Target::Permanent(t)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+    };
+    assert_eq!(cast(&mut g, season).unwrap_err(), GameError::SelectionRequirementViolated);
+    let spell = g.add_card_to_hand(0, catalog::doubling_season());
+    g.players[0].mana_pool.add(Color::Green, 5);
+    g.perform_action(GameAction::CastSpell { card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Doubling Season");
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    cast(&mut g, spell).expect("an enchantment spell is a target");
+}
+
+/// Every binary or example that simulates games sets mimalloc as its global
+/// allocator. The swap is worth +21.9 % on the bench (PERF), and on
+/// 2026-12-20 `fra_card_eval`, `bot_puzzles`, the deck trainers and the
+/// `fra_*` / decision examples were found running glibc malloc because each
+/// new tool copied a `main` without the three lines. A tool that never plays
+/// a game goes in `EXEMPT` with its reason.
+#[test]
+fn every_simulating_binary_sets_mimalloc() {
+    use std::path::PathBuf;
+    // (file stem, why it doesn't need the allocator)
+    const EXEMPT: &[(&str, &str)] = &[
+        ("dump_cards", "prints card definitions, plays no game"),
+        ("audit_incomplete", "walks definitions, plays no game"),
+    ];
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let dirs = [
+        "crabomination/src/bin",
+        "crabomination/examples",
+        "crabomination_ml/src/bin",
+        "crabomination_ml/examples",
+        "crabomination_server/src",
+    ];
+    let mut missing = Vec::new();
+    let mut seen = 0;
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(root.join(dir)) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            // In `crabomination_server/src` only the binary root counts.
+            if dir.ends_with("server/src") && stem != "main" {
+                continue;
+            }
+            seen += 1;
+            if EXEMPT.iter().any(|(s, _)| *s == stem) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            if !text.contains("#[global_allocator]") || !text.contains("mimalloc::MiMalloc") {
+                missing.push(format!("{dir}/{stem}.rs"));
+            }
+        }
+    }
+    assert!(seen >= 10, "found only {seen} binaries — did a directory move?");
+    assert!(
+        missing.is_empty(),
+        "these binaries simulate games on glibc malloc; add the `#[cfg(feature = \"mimalloc\")] \
+         #[global_allocator]` block from bot_ladder.rs (or exempt them with a reason): {missing:?}"
+    );
+}

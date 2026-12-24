@@ -132,7 +132,7 @@ pub fn tajuru_paragon() -> CardDefinition {
             },
         })
         .collect(),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::LookPickToHand(Box::new(LookPick {
                 rest_bottom_random: true,
@@ -143,7 +143,7 @@ pub fn tajuru_paragon() -> CardDefinition {
                 ..Default::default()
             }))),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

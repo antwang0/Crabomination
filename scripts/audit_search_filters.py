@@ -32,10 +32,10 @@ SEARCH = re.compile(r"\bSearch(?:UpToN|AnyNumber|Zones|PickedBy)? \{")
 # match misreads, or a documented approximation (Tallowisp: any Aura, not
 # "with enchant creature" — INCOMPLETE_CARDS).
 ALLOW = {
-    "Boseiju, Who Endures", "Perilous Forays", "Sprouting Goblin", "Celebrate the Harvest",
+    "Boseiju, Who Endures", "Slimefoot's Survey", "Perilous Forays", "Sprouting Goblin", "Celebrate the Harvest",
     "Harvest Season", "Rampant Rejuvenator", "Traverse the Outlands", "Kyoshi Island Plaza",
     "Enigmatic Incarnation", "Kasmina, Enigma Sage", "Pack Hunt", "Sisay, Weatherlight Captain",
-    "Smuggler Captain", "Yisan, the Wanderer Bard", "Brightglass Gearhulk", "Tallowisp",
+    "Smuggler Captain", "Hibernation's End", "Yisan, the Wanderer Bard", "Brightglass Gearhulk", "Tallowisp",
     # Reviewed 2026-10-24: the count lives in `WithX` / `count` / a counter-keyed leaf, or
     # (Maximus) ManaValueAtLeast + AtMost; Sovereigns' "an Aura that could enchant it" is any Aura.
     "Beseech the Queen", "Instrument of the Bards", "Jaheira's Respite", "Mausoleum Secrets",

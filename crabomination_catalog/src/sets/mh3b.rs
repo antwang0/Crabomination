@@ -97,7 +97,7 @@ pub fn breaker_of_creation() -> CardDefinition {
         triggered_abilities: vec![on_cast(Effect::GainLife {
             who: Selector::You,
             amount: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(
+                sel: std::sync::Arc::new(Selector::EachPermanent(
                     R::ControlledByYou.and(R::Colorless),
                 )),
                 filter: R::ControlledByYou.and(R::Colorless),
@@ -267,9 +267,8 @@ pub fn riddle_gate_gargoyle() -> CardDefinition {
     }
 }
 
-/// Thraben Charm — {1}{W} Instant. Choose one — deal damage equal to twice the
-/// creatures you control to target creature; destroy target enchantment; or
-/// exile graveyards. (The graveyard mode wipes all graveyards.)
+/// Thraben Charm — {1}{W} Instant. Choose one — deal damage equal to twice the creatures
+/// you control to target creature; destroy target enchantment; or exile graveyards.
 pub fn thraben_charm() -> CardDefinition {
     CardDefinition {
         name: "Thraben Charm",
@@ -279,8 +278,8 @@ pub fn thraben_charm() -> CardDefinition {
             Effect::DealDamage {
                 to: target_filtered(R::Creature),
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::CreatureCountControlledBy(PlayerRef::You)),
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CreatureCountControlledBy(PlayerRef::You)),
                 ),
             },
             Effect::Destroy {
@@ -535,7 +534,7 @@ pub fn strix_serenade() -> CardDefinition {
             // Mint the Bird for the countered spell's controller before the
             // spell leaves the stack, so `ControllerOf(Target(0))` resolves.
             Effect::CreateToken {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(bird),
             },
@@ -726,7 +725,7 @@ pub fn utter_insignificance() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), colorless(1)]),
             effect: Effect::Move {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 to: ZoneDest::Exile,
             },
             ..Default::default()
@@ -891,6 +890,7 @@ pub fn skoa_embermage() -> CardDefinition {
         triggered_abilities: vec![etb(bolt())],
         activated_abilities: vec![ActivatedAbility {
             discard_cost: Some((R::HasName("Skoa, Embermage".to_string()), 1)),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Mountain), 2)),
             effect: bolt(),
             ..Default::default()
@@ -969,7 +969,7 @@ pub fn aether_spike() -> CardDefinition {
 /// enchanted creature and it has infect.
 pub fn corrupted_conscience() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, StaticAbility};
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Corrupted Conscience",
         cost: cost(&[generic(3), u(), u()]),
@@ -982,10 +982,7 @@ pub fn corrupted_conscience() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        triggered_abilities: vec![crate::effect::shortcut::etb(
-            Effect::GainControlWhileSourceRemains { what: enchanted() },
-        )],
-        static_abilities: vec![StaticAbility {
+        static_abilities: vec![crate::effect::shortcut::control_enchanted(), StaticAbility {
             description: "Enchanted creature has infect.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: enchanted(),
@@ -1065,7 +1062,7 @@ pub fn hope_ender_coatl() -> CardDefinition {
         triggered_abilities: vec![on_cast(Effect::CounterUnlessPaid {
             what: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::ControlledByOpponent,
+                filter: crate::card::SelectionRequirement::IsSpellOnStack.and(R::ControlledByOpponent),
             },
             mana_cost: cost(&[generic(1)]),
             exile: false,
@@ -1806,7 +1803,7 @@ pub fn essence_reliquary() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(0)))),
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                         filter: R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::ControlledByYou),
                     },
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

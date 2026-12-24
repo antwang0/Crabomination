@@ -224,7 +224,7 @@ pub fn deathcult_rogue() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Human, CreatureType::Rogue]),
         power: 2,
         toughness: 2,
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
             R::HasCreatureType(CreatureType::Rogue),
         ))],
         ..Default::default()
@@ -240,7 +240,7 @@ pub fn spire_tracer() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Elf, CreatureType::Scout]),
         power: 1,
         toughness: 1,
-        keywords: vec![Keyword::CantBeBlockedExceptBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
             R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach)),
         ))],
         ..Default::default()
@@ -338,7 +338,7 @@ pub fn forced_adaptation() -> CardDefinition {
                 EventScope::ActivePlayer,
             ),
             effect: Effect::AddCounter {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             },
@@ -478,7 +478,7 @@ pub fn massive_raid() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::DealDamage {
             to: target_any(),
-            amount: Value::CountOf(Box::new(Selector::ControlledBy {
+            amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                 who: PlayerRef::You,
                 filter: R::Creature,
             })),
@@ -496,7 +496,7 @@ pub fn ground_assault() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature),
-            amount: Value::CountOf(Box::new(Selector::ControlledBy {
+            amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                 who: PlayerRef::You,
                 filter: R::Land,
             })),

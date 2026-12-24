@@ -19,7 +19,7 @@
 //! large card-art image — a card-adjacent tooltip would overlap it.
 
 use bevy::prelude::*;
-use crabomination::card::{CardId, CardType, CounterType};
+use crabomination::card::{CardType, CounterType};
 
 use crate::card::{BattlefieldCard, CardHovered, GameCardId};
 use crate::net_plugin::CurrentView;
@@ -39,96 +39,77 @@ pub fn update_alt_tooltip(
     keys: Res<ButtonInput<KeyCode>>,
     view: Res<CurrentView>,
     hovered: Query<&GameCardId, (With<BattlefieldCard>, With<CardHovered>)>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    medals: Query<(&super::keyword_label::MedalHint, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
     mut tooltip_q: Query<Entity, With<AltTooltip>>,
     mut text_q: Query<&mut crate::mana_text::ManaText, With<AltTooltipText>>,
 ) {
     let alt_held = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
 
-    // No alt or no hovered card → tear down any tooltip.
-    let hovered_card_id: Option<CardId> = if alt_held {
-        hovered.iter().next().map(|gid| gid.0)
+    // Keep medals click-through so selecting the creature still works.
+    let hint = windows.single().ok().and_then(Window::physical_cursor_position).and_then(|pos| {
+        medals.iter().find(|(_, node, at, visible)| {
+            visible.get() && node.size().x > 0.0 && (pos - at.translation).length() <= node.size().x * 0.5
+        }).map(|(hint, ..)| hint.0.as_str())
+    });
+    let hovered_card_id = hovered.iter().next().map(|gid| gid.0);
+    let body = if !alt_held {
+        hint.map(str::to_owned)
     } else {
-        None
-    };
+        (|| {
+            let card_id = hovered_card_id?;
+            let cv = view.0.as_ref()?;
+            let p = cv.battlefield.iter().find(|p| p.id == card_id)?;
+            let mut body = build_tooltip_body(p).unwrap_or_default();
+            for line in [enchanted_player_line(p, cv), blocking_line(p, cv)].into_iter().flatten() {
+                body.push('\n');
+                body.push_str(&line);
+            }
+            // The peek art can't show the *board* context that makes the legend rule
+            // (CR 704.5j) bite. When this legendary permanent has a same-named,
+            // same-controller twin already in play, warn that one is about to die.
+            // CR 701.38b — name the goaders: the creature must attack each combat
+            // and must pick a player other than them if it can.
+            if !p.goaded_by.is_empty() {
+                let names: Vec<String> = p
+                    .goaded_by
+                    .iter()
+                    .map(|&s| crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, s))
+                    .collect();
+                body.push('\n');
+                body.push_str(&goad_tooltip_line(&names));
+            }
+            // CR 508.1b — in a pod, say which player this attacker is attacking.
+            if cv.players.len() > 2
+                && let Some(line) = attack_target_line(p, cv)
+            {
+                body.push('\n');
+                body.push_str(&line);
+            }
+            if legend_rule_at_risk(&cv.battlefield, p) {
+                body.push_str("\n⚠ legend rule: another copy is in play");
+            }
+            // CR 702.22h — blocking one member of a band blocks the whole band, so
+            // name the bandmates a single block would drag in.
+            if let Some(band) = cv.attack_bands.iter().find(|b| b.contains(&p.id)) {
+                let mates: Vec<&str> = band
+                    .iter()
+                    .filter(|id| **id != p.id)
+                    .filter_map(|id| cv.battlefield.iter().find(|c| c.id == *id))
+                    .map(|c| c.name.as_str())
+                    .collect();
+                if !mates.is_empty() {
+                    body.push_str(&format!("\n⚔ banded with {}", mates.join(", ")));
+                }
+            }
 
-    let Some(card_id) = hovered_card_id else {
-        for e in tooltip_q.iter() {
-            commands.entity(e).despawn();
-        }
+            Some(body.trim_start().to_string()).filter(|b| !b.is_empty())
+        })()
+    };
+    let Some(body) = body else {
+        for e in &tooltip_q { commands.entity(e).despawn(); }
         return;
     };
-
-    let Some(cv) = &view.0 else { return };
-    let Some(p) = cv.battlefield.iter().find(|p| p.id == card_id) else {
-        // Card left the battlefield — drop the tooltip.
-        for e in tooltip_q.iter() {
-            commands.entity(e).despawn();
-        }
-        return;
-    };
-
-    // Build the body without the card name (the peek popup already
-    // shows the card art with its name). If there's nothing
-    // interesting (no P/T mod, no loyalty, no counters, not tapped),
-    // skip the tooltip entirely so we don't render an empty panel.
-    let Some(mut body) = build_tooltip_body(p) else {
-        for e in tooltip_q.iter() {
-            commands.entity(e).despawn();
-        }
-        return;
-    };
-    // The peek art can't show the *board* context that makes the legend rule
-    // (CR 704.5j) bite. When this legendary permanent has a same-named,
-    // same-controller twin already in play, warn that one is about to die.
-    // CR 701.38b — name the goaders: the creature must attack each combat
-    // and must pick a player other than them if it can.
-    if !p.goaded_by.is_empty() {
-        let names: Vec<String> = p
-            .goaded_by
-            .iter()
-            .map(|&s| crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, s))
-            .collect();
-        body.push('\n');
-        body.push_str(&goad_tooltip_line(&names));
-    }
-    // What only the table can name: the player an "enchant player" Aura is on
-    // (CR 303.4a), the attackers a blocker blocks.
-    if let Some(seat) = p.attached_to_player.filter(|_| p.attached_to_name.is_none()) {
-        let who = crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, seat);
-        body.push_str(&format!("\nEnchanting: {}", if who == "You" { "you" } else { &who }));
-    }
-    if !p.blocking_attackers.is_empty() {
-        let names: Vec<&str> = cv
-            .battlefield
-            .iter()
-            .filter(|c| p.blocking_attackers.contains(&c.id))
-            .map(|c| c.name.as_str())
-            .collect();
-        body = body.replacen("(blocking)", &format!("(blocking {})", names.join(", ")), 1);
-    }
-    // CR 508.1b — in a pod, say which player this attacker is attacking.
-    if cv.players.len() > 2
-        && let Some(line) = attack_target_line(p, cv)
-    {
-        body.push('\n');
-        body.push_str(&line);
-    }
-    if legend_rule_at_risk(&cv.battlefield, p) {
-        body.push_str("\n⚠ legend rule: another copy is in play");
-    }
-    // CR 702.22h — blocking one member of a band blocks the whole band, so
-    // name the bandmates a single block would drag in.
-    if let Some(band) = cv.attack_bands.iter().find(|b| b.contains(&p.id)) {
-        let mates: Vec<&str> = band
-            .iter()
-            .filter(|id| **id != p.id)
-            .filter_map(|id| cv.battlefield.iter().find(|c| c.id == *id))
-            .map(|c| c.name.as_str())
-            .collect();
-        if !mates.is_empty() {
-            body.push_str(&format!("\n⚔ banded with {}", mates.join(", ")));
-        }
-    }
 
     if tooltip_q.single_mut().is_ok() {
         // Existing tooltip — just refresh its text.
@@ -176,6 +157,23 @@ fn goad_tooltip_line(goaders: &[String]) -> String {
     format!("Goaded by {who} — must attack, and a player other than {} if able", {
         if goaders.len() == 1 { "them" } else { "any of them" }
     })
+}
+
+/// "Enchanting: Bob" — CR 303.4a, an "enchant player" Aura has no host
+/// permanent for [`build_tooltip_body`] to name.
+fn enchanted_player_line(p: &crabomination::net::PermanentView, cv: &crabomination::net::ClientView) -> Option<String> {
+    let seat = p.attached_to_player.filter(|_| p.attached_to_name.is_none())?;
+    let who = crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, seat);
+    Some(format!("Enchanting: {}", if who == "You" { "you" } else { &who }))
+}
+
+/// "(blocking Grizzly Bears)" for a declared blocker.
+fn blocking_line(p: &crabomination::net::PermanentView, cv: &crabomination::net::ClientView) -> Option<String> {
+    let name = |id: &crabomination::card::CardId| {
+        cv.battlefield.iter().find(|c| c.id == *id).map_or("an attacker", |c| c.name.as_str())
+    };
+    let names: Vec<&str> = p.blocking_attackers.iter().map(name).collect();
+    (!names.is_empty()).then(|| format!("(blocking {})", names.join(", ")))
 }
 
 /// "⚔ attacking Bob" / "⚔ attacking Jace (Bob)" for a declared attacker.
@@ -246,6 +244,11 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
             "{}/{}  (printed {}/{})",
             p.power, p.toughness, p.base_power, p.base_toughness
         ));
+        let why = super::inspector::pt_breakdown(p);
+        // Simple +1/+1 and -1/-1 piles already get a numeric summary below.
+        if why.len() > 1 || !(p.has_plus_one_counters || p.has_minus_one_counters) || !p.pt_shares.is_empty() {
+            lines.extend(why);
+        }
     }
 
     // Creature type-line: surface tribal context ("Inkling Wizard",
@@ -683,14 +686,10 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
         lines.push(String::from("(tapped)"));
     }
 
-    // Combat status: surface "(attacking)" / "(blocking attacker N)"
-    // so the player can tell at a glance which creatures are committed
-    // to combat. Push (claude/modern_decks batch 202).
+    // Combat status, so the player can tell at a glance which creatures are
+    // committed to combat (`blocking_line` names what a blocker blocks).
     if p.attacking {
         lines.push(String::from("(attacking)"));
-    }
-    if !p.blocking_attackers.is_empty() {
-        lines.push(String::from("(blocking)"));
     }
 
     // Designation badges surfaced over the wire (CR 701.60 Suspect,
@@ -873,6 +872,8 @@ pub(crate) fn keyword_reminder(kw: &crabomination::card::Keyword) -> Option<&'st
         K::Skulk => "Can't be blocked by creatures with greater power.",
         K::Shadow => "Can only block or be blocked by creatures with shadow.",
         K::CanBlockShadow => "Can block creatures with shadow as though it had shadow.",
+        K::CantBlockAuraControllers => "Can't block creatures controlled by the attached Aura's controller.",
+        K::CanBlockLandwalkers => "Can block creatures with landwalk as though they didn't have it.",
         K::Horsemanship => "Can only be blocked by creatures with horsemanship.",
         K::Landwalk(_) | K::LandwalkFiltered(_) => "Can't be blocked if the defending player controls a land of the named type.",
         K::Unblockable => "Can't be blocked.",
@@ -1167,6 +1168,9 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
             crabomination::card::WardCost::GenericXFromCost => "Ward—{X}".to_string(),
             crabomination::card::WardCost::GenericCountersOnSource(k) => {
                 format!("Ward—{{X}} ({} counters)", k.label())
+            }
+            crabomination::card::WardCost::GenericPerCounterOnSource(k, n) => {
+                format!("{{{n}}} for each {} counter", k.label())
             }
             crabomination::card::WardCost::GenericControllerExperience => {
                 "Ward—{X} (your experience counters)".to_string()
@@ -1563,6 +1567,7 @@ fn counter_reminder(kind: CounterType) -> Option<&'static str> {
         CounterType::Soot => "Each player sacrifices a permanent per soot counter at their upkeep.",
         CounterType::Tide => "Ominous Seas: at four or more, remove them to make an 8/8 Kraken.",
         CounterType::Flood => "Quicksilver Fountain: a land with a flood counter on it is an Island.",
+        CounterType::Mire => "Cyclopean Tomb: a land with a mire counter on it is a Swamp.",
         CounterType::Bounty => "When this bountied creature dies, its bounty's owner draws a card and gains 1 life.",
         CounterType::Possession => "DSK Eerie tally — counted by the creature's death-replacement payoff.",
         CounterType::Nest => "DSK Twitching Doll tally — one Spider token per counter when sacrificed.",
@@ -1621,6 +1626,7 @@ fn counter_reminder(kind: CounterType) -> Option<&'static str> {
         CounterType::Descent => "Descent into Avernus gains two a turn; the tally is the Treasure each player makes and the damage each player takes.",
         CounterType::Corpse => "From the Catacombs marks what it reanimated.",
         CounterType::Rally => "Aligned Heart's flurry tally — one more Monk for each counter.",
+        CounterType::Exalted => "An instance of exalted: a creature of its controller's attacking alone gets +1/+1 for each.",
         CounterType::Enlightened => "The Book of Exalted Deeds' memory aid; the Angel keeps its ability without it.",
         CounterType::Hoofprint => "Hoofprints of the Stag's draw tally — four make a 4/4 flying Elemental on your turn.",
         CounterType::Bribery => "Gwafa Hazid's mark — a creature carrying one can't attack or block while Gwafa is out.",
@@ -1654,7 +1660,7 @@ fn counter_reminder(kind: CounterType) -> Option<&'static str> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{attack_target_line, build_tooltip_body, companion_restriction_text, goad_tooltip_line, humanize_keyword_debug, keyword_label, keyword_reminder, legend_rule_at_risk, prevention_summary};
+    use super::{attack_target_line, blocking_line, build_tooltip_body, enchanted_player_line, companion_restriction_text, goad_tooltip_line, humanize_keyword_debug, keyword_label, keyword_reminder, legend_rule_at_risk, prevention_summary};
     use crabomination::card::{CardId, CardType, CounterType, Keyword};
     use crabomination::net::PermanentView;
 
@@ -1698,6 +1704,8 @@ pub(crate) mod tests {
             base_power: 2,
             base_toughness: 2,
             pt_shares: Vec::new(),
+            stickers: Vec::new(),
+            unstickered_name: None,
             keywords: vec![],
             counters: vec![],
             attached_to: None,
@@ -2058,11 +2066,51 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn blocking_status_surfaces_in_tooltip() {
+    fn blocks_and_enchanted_players_are_named() {
+        let mut cv = crabomination::server::view::project(&crabomination::demo::build_demo_state_seeded(7), 0);
+        let mut attacker = make_permanent_view(2, 2);
+        (attacker.id, attacker.name) = (CardId(7), "Grizzly Bears".into());
+        cv.battlefield.push(attacker);
         let mut p = make_permanent_view(0, 2);
+        assert_eq!((blocking_line(&p, &cv), enchanted_player_line(&p, &cv)), (None, None));
         p.blocking_attackers = vec![CardId(7)];
-        let body = build_tooltip_body(&p).expect("tooltip should render");
-        assert!(body.contains("(blocking)"), "got: {body}");
+        assert_eq!(blocking_line(&p, &cv).as_deref(), Some("(blocking Grizzly Bears)"));
+        p.attached_to_player = Some(1);
+        assert_eq!(enchanted_player_line(&p, &cv), Some(format!("Enchanting: {}", cv.players[1].name)));
+        p.attached_to_player = Some(0);
+        assert_eq!(enchanted_player_line(&p, &cv).as_deref(), Some("Enchanting: you"));
+    }
+
+    /// An ability, a ward and the token equip cost each read once, at their
+    /// real cost.
+    #[test]
+    fn nothing_is_listed_twice() {
+        use crabomination::card::{Keyword, WardCost};
+        use crabomination::mana::{cost, generic, u};
+        let mut p = make_permanent_view(2, 2);
+        p.keywords = vec![Keyword::Ward(WardCost::Mana(cost(&[generic(1), u()])))];
+        p.ward_cost = 2;
+        p.equip_token_cost = Some(cost(&[generic(1)]));
+        p.activated_ability_labels = vec!["{T}: Draw a card".into()];
+        p.abilities = vec![crabomination::net::AbilityView {
+            index: 0,
+            cost_label: "{T}".into(),
+            effect_label: "Draw a card".into(),
+            needs_target: false,
+            is_mana: false,
+            once_per_turn_used: false,
+            spent: false,
+            gate_label: String::new(),
+            gate_blocked: false,
+            opponents_only: false,
+            any_player: false,
+            modes: Vec::new(),
+        }];
+        let body = build_tooltip_body(&p).unwrap();
+        for once in ["Ward {", "Equip creature token", "{T}: Draw a card"] {
+            assert_eq!(body.matches(once).count(), 1, "{once}: {body}");
+        }
+        assert!(body.contains("Ward {1}{U}"), "got: {body}");
     }
 
     #[test]
@@ -2124,6 +2172,20 @@ pub(crate) mod tests {
             assert!(!s.contains("(attacking)"), "no attack flag: {s}");
             assert!(!s.contains("(blocking"), "no block flag: {s}");
         }
+    }
+
+    #[test]
+    fn tooltip_attributes_asymmetric_counters_and_named_effects() {
+        let mut p = make_permanent_view(0, 6);
+        p.power = 4;
+        p.counters = vec![(CounterType::PlusOnePlusTwo, 1)];
+        p.pt_shares.push(crabomination::game::PtShare {
+            label: "Glorious Anthem".into(), power: 1, toughness: 1,
+        });
+        let body = build_tooltip_body(&p).unwrap();
+        assert!(body.contains("+1/+2 from counters"));
+        assert!(body.contains("+1/+1 from Glorious Anthem"));
+        assert!(body.contains("+0/+1 from other effects"));
     }
 
     #[test]

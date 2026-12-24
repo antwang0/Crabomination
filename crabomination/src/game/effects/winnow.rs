@@ -71,9 +71,7 @@ impl GameState {
             );
         }
         self.clear_answer_log();
-        for (id, seat) in doomed {
-            self.sacrifice_by(ctx, id, seat, events);
-        }
+        self.sacrifice_together(doomed, ctx, events);
         Ok(())
     }
 }

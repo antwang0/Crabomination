@@ -1,10 +1,6 @@
 //! Commander: the cards the **Tinker Time** precon (MOC, Gimbal, Gremlin
 //! Prodigy) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_gimbal.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Gimbal** — its trample grant, like every static type filter, reads
-//!   printed types (an animated artifact misses it; ENGINE_BACKLOG).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
@@ -198,6 +194,7 @@ pub fn hedron_detonator() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 2)),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
@@ -228,7 +225,7 @@ pub fn inspiring_statuary() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         static_abilities: vec![StaticAbility {
             description: "Nonartifact spells you cast have improvise.",
-            effect: StaticEffect::GrantImproviseToSpells { filter: R::Not(Box::new(R::Artifact)) },
+            effect: StaticEffect::GrantImproviseToSpells { filter: R::Not(std::sync::Arc::new(R::Artifact)) },
         }],
         ..Default::default()
     }
@@ -287,7 +284,7 @@ pub fn pain_distributor() -> CardDefinition {
                 ),
                 effect: Effect::DealDamage {
                     // "That player" is the artifact's controller as it died (CR 608.2h).
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::ONE,
                 },
             },
@@ -327,7 +324,7 @@ pub fn path_of_the_animist() -> CardDefinition {
 /// card and make a Treasure; cast it free if its mana value is less than your
 /// artifact count, else you may cast it this turn.
 pub fn rashmi_and_ragavan() -> CardDefinition {
-    let artifacts = Value::CountOf(Box::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))));
+    let artifacts = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
@@ -344,7 +341,7 @@ pub fn rashmi_and_ragavan() -> CardDefinition {
                 },
                 mint_treasures(1),
                 Effect::WithX {
-                    x: Value::Diff(Box::new(artifacts), Box::new(Value::ONE)),
+                    x: Value::Diff(std::sync::Arc::new(artifacts), std::sync::Arc::new(Value::ONE)),
                     body: Box::new(Effect::CastWithoutPayingImmediate {
                         what: Selector::ExiledThisResolution {
                             filter: R::Nonland.and(R::ManaValueAtMostXFromCost),
@@ -437,7 +434,7 @@ pub fn skyclave_relic() -> CardDefinition {
         cost: cost(&[generic(3)]),
         card_types: vec![CardType::Artifact],
         keywords: vec![Keyword::Kicker(cost(&[generic(3)])), Keyword::Indestructible],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::CreateTokenCopyOf {
                 who: PlayerRef::You,
@@ -456,7 +453,7 @@ pub fn skyclave_relic() -> CardDefinition {
                 remove_keywords: vec![],
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![any_color_rock()],
         ..Default::default()
     }
@@ -494,7 +491,7 @@ pub fn weirding_wood() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land has \"{T}: Add two mana of any one color.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
                     effect: Effect::AddMana {

@@ -166,9 +166,8 @@ pub fn salvage_drone() -> CardDefinition {
     }
 }
 
-/// Skitterskin — {3}{B} 4/3 Eldrazi Drone. Devoid, can't block, {1}{B}:
-/// Regenerate this creature. (The "only if you control another colorless
-/// creature" gate is dropped — colorless-matters filter gap.)
+/// Skitterskin — {3}{B} 4/3 Eldrazi Drone. Devoid, can't block, {1}{B}: Regenerate this
+/// creature.
 pub fn skitterskin() -> CardDefinition {
     use crate::card::{ActivatedAbility, SelectionRequirement as R};
     use crate::effect::Selector;
@@ -822,7 +821,7 @@ pub fn eldrazi_displacer() -> CardDefinition {
                 Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                         tapped: true,
                     },
                 },
@@ -1023,8 +1022,8 @@ pub fn eldrazi_mimic() -> CardDefinition {
                 description: "Set base P/T to the entering creature's?".into(),
                 body: Box::new(Effect::SetBasePT {
                     what: Selector::This,
-                    power: Value::PowerOf(Box::new(Selector::TriggerSource)),
-                    toughness: Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                     duration: Duration::EndOfTurn,
                 }),
             },
@@ -1099,7 +1098,7 @@ pub fn cinder_hellion() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(Effect::DealDamage {
             to: target_filtered(
-                SelectionRequirement::Player.or(SelectionRequirement::Planeswalker),
+                SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker),
             ),
             amount: Value::Const(2),
         })],
@@ -1341,7 +1340,7 @@ pub fn ulamog_the_infinite_gyre() -> CardDefinition {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::SelfSource),
                 // "its owner shuffles their graveyard" — not a thief's.
                 effect: Effect::ShuffleGraveyardIntoLibrary {
-                    who: PlayerRef::OwnerOf(Box::new(crate::effect::Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(crate::effect::Selector::This)),
                 },
             },
         ],
@@ -1366,7 +1365,7 @@ pub fn kozilek_butcher_of_truth() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::SelfSource),
                 effect: Effect::ShuffleGraveyardIntoLibrary {
-                    who: PlayerRef::OwnerOf(Box::new(crate::effect::Selector::This)),
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(crate::effect::Selector::This)),
                 },
             },
         ],
@@ -1476,6 +1475,7 @@ pub fn drowner_of_hope() -> CardDefinition {
         keywords: vec![Keyword::Devoid],
         triggered_abilities: vec![etb_mint_token(eldrazi_scion_token(), 2)],
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasCreatureType(CreatureType::Scion),
                 1,
@@ -2055,7 +2055,7 @@ pub fn containment_membrane() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         alternative_cost: Some(surge(cost(&[u()]), false)),
@@ -2204,7 +2204,7 @@ pub fn kor_castigator() -> CardDefinition {
         },
         power: 3,
         toughness: 1,
-        keywords: vec![Keyword::CantBeBlockedBy(Box::new(
+        keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(
             SelectionRequirement::HasCreatureType(CreatureType::Scion),
         ))],
         ..Default::default()
@@ -2612,7 +2612,7 @@ pub fn reckless_bushwhacker() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -2631,7 +2631,7 @@ pub fn reckless_bushwhacker() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         alternative_cost: Some(surge(cost(&[generic(1), r()]), true)),
         ..Default::default()
     }
@@ -2676,7 +2676,7 @@ pub fn tyrant_of_valakut() -> CardDefinition {
         power: 5,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SpellWasKicked,
@@ -2686,7 +2686,7 @@ pub fn tyrant_of_valakut() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         alternative_cost: Some(surge(cost(&[generic(3), r(), r()]), true)),
         ..Default::default()
     }
@@ -3005,9 +3005,8 @@ pub fn mundas_vanguard() -> CardDefinition {
     }
 }
 
-/// Drana's Chosen — {3}{B} 2/2 Vampire Shaman Ally. Cohort — {T}, Tap an
-/// untapped Ally you control: create a 2/2 black Zombie creature token.
-/// (The printed token enters tapped; we mint it untapped — a slight upside.)
+/// Drana's Chosen — {3}{B} 2/2 Vampire Shaman Ally. Cohort — {T}, Tap an untapped Ally you
+/// control: create a 2/2 black Zombie creature token.
 pub fn dranas_chosen() -> CardDefinition {
     use crate::card::{ActivatedAbility, SelectionRequirement, TokenDefinition};
     use crate::effect::{PlayerRef, Value};

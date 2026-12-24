@@ -333,43 +333,20 @@ impl<K: PartialEq, V> FromIterator<(K, V)> for IdMap<K, V> {
     }
 }
 
-/// Serialized as a **map**, so swapping a `HashMap` field for an `IdMap` one
-/// leaves the wire shape alone (`IdSet` does the same for a sequence).
+/// Serialized as `[[key, value], …]`: a JSON object's keys are strings, and a
+/// `#[serde(flatten)]` group (every CoW group) can't read one back as an id.
+/// An older snapshot's map still loads.
 impl<K: serde::Serialize, V: serde::Serialize> serde::Serialize for IdMap<K, V> {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut m = ser.serialize_map(Some(self.0.len()))?;
-        for (k, v) in &self.0 {
-            m.serialize_entry(k, v)?;
-        }
-        m.end()
+        self.0.serialize(ser)
     }
 }
 
-impl<'de, K: serde::Deserialize<'de>, V: serde::Deserialize<'de>> serde::Deserialize<'de>
+impl<'de, K: serde::Deserialize<'de> + PartialEq, V: serde::Deserialize<'de>> serde::Deserialize<'de>
     for IdMap<K, V>
 {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        struct Vis<K, V>(std::marker::PhantomData<(K, V)>);
-        impl<'de, K: serde::Deserialize<'de>, V: serde::Deserialize<'de>> serde::de::Visitor<'de>
-            for Vis<K, V>
-        {
-            type Value = IdMap<K, V>;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a map")
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(
-                self,
-                mut a: A,
-            ) -> Result<Self::Value, A::Error> {
-                let mut out = Vec::with_capacity(a.size_hint().unwrap_or(0));
-                while let Some((k, v)) = a.next_entry()? {
-                    out.push((k, v));
-                }
-                Ok(IdMap(out))
-            }
-        }
-        de.deserialize_map(Vis(std::marker::PhantomData))
+        super::serde_pairs::read(de)
     }
 }
 
@@ -449,19 +426,29 @@ mod id_set_tests {
         assert!(!m.contains_key(&9) && m.len() == 1);
     }
 
-    /// `IdMap` keeps the `HashMap` wire shape — a map — so a field swapped
-    /// from one to the other round-trips existing snapshots. `block_map` is
-    /// the swap that needed it (PERF `(-146)`).
+    /// `IdMap` writes pairs and still loads the map an older snapshot holds
+    /// (`block_map` was a `HashMap`, PERF `(-146)`), also inside a flattened
+    /// group, where an integer map key can't be read back.
     #[test]
-    fn id_map_serializes_as_a_map() {
-        let mut m: super::IdMap<u32, Vec<u32>> = super::IdMap::default();
-        m.insert(9, vec![1]);
-        m.insert(2, vec![]);
-        let json = serde_json::to_string(&m).unwrap();
-        assert_eq!(json, r#"{"9":[1],"2":[]}"#);
-        let back: super::IdMap<u32, Vec<u32>> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.keys().copied().collect::<Vec<_>>(), vec![9, 2], "order survives");
-        assert_eq!(back.get(&9), Some(&vec![1]));
+    fn id_map_serializes_as_pairs_and_loads_an_old_map() {
+        #[derive(Default, serde::Serialize, serde::Deserialize)]
+        struct Group {
+            map: super::IdMap<u32, Vec<u32>>,
+        }
+        #[derive(Default, serde::Serialize, serde::Deserialize)]
+        struct State {
+            #[serde(flatten)]
+            group: Group,
+        }
+        let mut s = State::default();
+        s.group.map.insert(9, vec![1]);
+        s.group.map.insert(2, vec![]);
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(json, r#"{"map":[[9,[1]],[2,[]]]}"#);
+        let back: State = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.group.map.keys().copied().collect::<Vec<_>>(), vec![9, 2], "order survives");
+        let old: super::IdMap<u32, Vec<u32>> = serde_json::from_str(r#"{"9":[1],"2":[]}"#).unwrap();
+        assert_eq!((old.len(), old.get(&9)), (2, Some(&vec![1])));
     }
 
     /// `entry_or_default` and `retain`, the two `HashMap` methods the
@@ -1362,9 +1349,16 @@ pub enum DelayedKind {
     /// first `ControlChanged` moving `card` away from `player`; dropped
     /// unfired when `card` leaves the battlefield.
     WhenPlayerLosesControlOf { card: crate::card::CardId, player: usize },
+    /// "When you lose control of [card]" where leaving the battlefield counts
+    /// (Seraph, Krovikan Vampire).
+    WhenPlayerLosesSource { card: crate::card::CardId, player: usize },
     /// "When you cast [card] this turn" (Havengul Lich): fires on `card`'s
     /// `SpellCast` by `player`; dropped when the card leaves its zone uncast.
     WhenPlayerCastsCard { card: crate::card::CardId, player: usize },
+    /// "When [player] casts their next spell" (Chancellor of the Annex's
+    /// reveal, registered before turn one so "next" is "first of the game"):
+    /// fires on `player`'s next `SpellCast`, the spell as the trigger source.
+    PlayersNextSpell { player: usize },
     /// "When [that permanent] leaves the battlefield **this turn**, …"
     /// (Runesword). Same firing site as `WhenCardLeavesBattlefield` but
     /// expires at cleanup.
@@ -1472,6 +1466,7 @@ impl PendingDecision {
             ResumeContext::TriggerTargetPick { pending, .. } | ResumeContext::TriggerModePick { pending, .. } => {
                 pending.source
             }
+            ResumeContext::Rehearsed { .. } => return self.rehearsed_source_name(state),
             _ => return None,
         };
         let card = state.find_card_anywhere(source)?;
@@ -1513,6 +1508,8 @@ impl PendingDecision {
                 run.first().map(|c| c.controller).unwrap_or(0)
             }
             ResumeContext::LandEntry { player, .. } => *player,
+            ResumeContext::Rehearsed { player, .. } => *player,
+            ResumeContext::StackTriggerOrder { player, .. } => *player,
             ResumeContext::CleanupDiscard { player } => *player,
             ResumeContext::CommanderReturn { owner, .. } => *owner,
             ResumeContext::LegendRule { player, .. } => *player,
@@ -1530,6 +1527,20 @@ impl PendingDecision {
 }
 
 impl PendingEffectState {
+    /// The caster-picks-from-a-hand resumes, which take the picked ids.
+    pub(crate) fn picks_from_a_hand(&self) -> bool {
+        matches!(
+            self,
+            Self::DiscardChosenPending { .. }
+                | Self::BottomChosenFromHandAndDrawPending { .. }
+                | Self::TopChosenFromHandPending { .. }
+                | Self::ExileChosenUntilSourceLeavesPending { .. }
+                | Self::ExileChosenFromHandPending { .. }
+                | Self::ExileFromHandTaxedPending { .. }
+                | Self::HoneFromHandPending { .. }
+        )
+    }
+
     /// `inner`, answered by `player` (see [`Self::Seated`]).
     pub(crate) fn seated(player: usize, inner: Self) -> Self {
         Self::Seated { player, inner: Box::new(inner) }
@@ -1553,6 +1564,7 @@ impl PendingEffectState {
             PendingEffectState::CardsAnswerPending { player } => Some(*player),
             PendingEffectState::SeatCardsAnswerPending { player } => Some(*player),
             PendingEffectState::SeatTargetAnswerPending { player } => Some(*player),
+            PendingEffectState::SeatColorAnswerPending { player } => Some(*player),
             PendingEffectState::MayCastExiledPending { player, .. } => Some(*player),
             PendingEffectState::StashNamePending { player } => Some(*player),
             _ => None,
@@ -1745,7 +1757,7 @@ impl ResumeContext {
                 | ResumeContext::CastXPick { .. }
                 | ResumeContext::CastSlot0TargetPick { .. }
                 | ResumeContext::LoyaltyExtraTargetPick { .. }
-        )
+        ) || matches!(self, ResumeContext::Rehearsed { action, under: None, .. } if **action != GameAction::PassPriority)
     }
 }
 
@@ -1763,6 +1775,12 @@ pub enum ResumeContext {
         ordered: Vec<TriggerCandidate>,
         run: Vec<TriggerCandidate>,
         rest: Vec<TriggerCandidate>,
+    },
+    /// CR 603.3b — `player` orders its triggers already on the stack at or
+    /// above `base` (an attack declaration's; `declare_trigger_order.rs`).
+    StackTriggerOrder {
+        player: usize,
+        base: usize,
     },
     Spell {
         card: Box<CardInstance>,
@@ -1817,9 +1835,9 @@ pub enum ResumeContext {
         /// preserved across a mid-resolution suspend.
         #[serde(default)]
         additional_targets: Vec<Target>,
-        /// `StackItem::Trigger::ts_in_gy`, kept across the suspend (CR 400.7).
+        /// `StackItem::Trigger::gone`, kept across the suspend (CR 400.7).
         #[serde(default)]
-        ts_in_gy: bool,
+        gone: u8,
     },
     Ability {
         source: CardId,
@@ -1906,6 +1924,15 @@ pub enum ResumeContext {
         in_progress: PendingEffectState,
         remaining: Effect,
     },
+    /// A question of `player`'s that came up where nothing can park: `action` was
+    /// undone and runs again on `answers` and this one (`game/rehearsal.rs`).
+    /// `under` is the decision `action` itself answers.
+    Rehearsed {
+        player: usize,
+        action: Box<GameAction>,
+        answers: Vec<crate::decision::DecisionAnswer>,
+        under: Option<Box<PendingDecision>>,
+    },
     /// CR 602.5 — a `wants_ui` activator picks for one of an activated
     /// ability's cost choices; `kind` names which transient field gets the
     /// pick. The activation suspended before any cost was paid and
@@ -1918,6 +1945,9 @@ pub enum ResumeContext {
         #[serde(default)]
         additional_targets: Vec<Target>,
         x_value: Option<u32>,
+        /// The mode the activation named, which its replay must name again.
+        #[serde(default)]
+        mode: Option<usize>,
         kind: AbilityCostChoice,
     },
     /// CR 514.1 — a `wants_ui` active player discards down to hand size at
@@ -2191,6 +2221,61 @@ impl GameAction {
             | A::CastFromZoneWithoutPaying { card_id, .. }
             | A::CastFromCommandZone { card_id, .. } => Some(*card_id),
             _ => None,
+        }
+    }
+
+    /// The targets a cast or an activation names: slot 0, then slots 1+.
+    /// Every variant that carries them, so a target-reading gate sees a
+    /// kicked, convoked or flashback cast as it sees `CastSpell`.
+    pub fn targets(&self) -> (Option<&Target>, &[Target]) {
+        use GameAction as A;
+        match self {
+            A::CastSpell { target, additional_targets, .. }
+            | A::CastSpellKickers { target, additional_targets, .. }
+            | A::CastSpellKicked { target, additional_targets, .. }
+            | A::CastSpellMultikicked { target, additional_targets, .. }
+            | A::CastBestow { target, additional_targets, .. }
+            | A::CastSpellBuyback { target, additional_targets, .. }
+            | A::CastSpellEntwine { target, additional_targets, .. }
+            | A::CastForetold { target, additional_targets, .. }
+            | A::CastAdventure { target, additional_targets, .. }
+            | A::CastOmen { target, additional_targets, .. }
+            | A::CastGift { target, additional_targets, .. }
+            | A::CastAdventureCreature { target, additional_targets, .. }
+            | A::CastPrototype { target, additional_targets, .. }
+            | A::CastSplitRight { target, additional_targets, .. }
+            | A::CastSplitFused { target, additional_targets, .. }
+            | A::CastAftermath { target, additional_targets, .. }
+            | A::CastSpellCasualty { target, additional_targets, .. }
+            | A::CastSpellBargain { target, additional_targets, .. }
+            | A::CastSpellSpree { target, additional_targets, .. }
+            | A::CastSpellSpliced { target, additional_targets, .. }
+            | A::CastSpellSacrificeReduce { target, additional_targets, .. }
+            | A::CastSpellSquad { target, additional_targets, .. }
+            | A::CastSpellReplicate { target, additional_targets, .. }
+            | A::CastSpellConspire { target, additional_targets, .. }
+            | A::CastPlotted { target, additional_targets, .. }
+            | A::CastSpellBack { target, additional_targets, .. }
+            | A::CastPrepareSpell { target, additional_targets, .. }
+            | A::CastSpellConvoke { target, additional_targets, .. }
+            | A::CastSpellWaterbend { target, additional_targets, .. }
+            | A::CastSpellDelve { target, additional_targets, .. }
+            | A::CastSpellConvokeDelve { target, additional_targets, .. }
+            | A::CastSpellAlternative { target, additional_targets, .. }
+            | A::CastSpellGrantedAlternative { target, additional_targets, .. }
+            | A::CastFlashback { target, additional_targets, .. }
+            | A::CastMayhem { target, additional_targets, .. }
+            | A::CastHarmonize { target, additional_targets, .. }
+            | A::CastDisturb { target, additional_targets, .. }
+            | A::CastRetrace { target, additional_targets, .. }
+            | A::CastEscape { target, additional_targets, .. }
+            | A::CastFlashbackTap { target, additional_targets, .. }
+            | A::CastFromZoneWithoutPaying { target, additional_targets, .. }
+            | A::CastFromCommandZone { target, additional_targets, .. }
+            | A::ActivateAbility { target, additional_targets, .. }
+            | A::ActivateAbilityWaterbend { target, additional_targets, .. } => (target.as_ref(), additional_targets),
+            A::ActivateLoyaltyAbility { target, .. } => (target.as_ref(), &[]),
+            _ => (None, &[]),
         }
     }
 }
@@ -2478,7 +2563,7 @@ pub enum PendingEffectState {
     /// Suspended on a `NameCard` decision for `Effect::NameOpponentCastLock`
     /// (Academic Probation). The chooser names a card and the engine records
     /// it in `players[caster].opponents_cant_cast_named`.
-    OpponentNameLockPending { caster: usize },
+    OpponentNameLockPending { caster: usize, everyone: bool },
     /// Suspended on the `NameCard` decision of
     /// `Effect::NameCardThenNamedCreatureCombatDamageThisTurn`; the answer arms
     /// a `NamedCreatureDealsCombatDamageToPlayerThisTurn` watcher running `body`.
@@ -2536,6 +2621,9 @@ pub enum PendingEffectState {
     /// one per seat (`ask_seat_target_logged` — the council ballots, Cuombajj
     /// Witches' opponent aiming the damage).
     SeatTargetAnswerPending { player: usize },
+    /// A `ChooseColor` answer, appended to the resolution log for the re-run
+    /// (`game/effects/choices.rs`).
+    SeatColorAnswerPending { player: usize },
     /// "Cast the exiled card without paying?" after a dig already mutated
     /// state (Cascade, Discover, Ripple). No re-run: yes casts `card`, no
     /// applies `decline`.
@@ -2676,6 +2764,12 @@ pub struct PreventionShield {
     /// `reflect`'s "deal to the source's controller").
     #[serde(default)]
     pub redirect_to: Option<crate::card::CardId>,
+    /// The shield only soaks damage dealt by creatures (Chameleon Blur).
+    #[serde(default)]
+    pub from_creatures: bool,
+    /// The shield only soaks damage dealt by instant and sorcery spells (Aegis of Honor).
+    #[serde(default)]
+    pub from_spells: bool,
     /// CR 615.7 — shield only soaks damage from sources of this color
     /// (Avacyn, Guardian Angel's chosen color). `None` = any source color.
     #[serde(default)]
@@ -2713,6 +2807,16 @@ pub struct PreventionShield {
     /// unbudgeted shield that lets this much through. 0 = prevent it all.
     #[serde(default)]
     pub all_but: u32,
+    /// Soaks only damage dealt by creatures with flying (Scarecrow).
+    #[serde(default)]
+    pub from_flying: bool,
+    /// Judgment of Alexander — for each creature whose damage this shield soaks, the seat's commander creatures each
+    /// deal damage equal to their power to it: a trigger of this card.
+    #[serde(default)]
+    pub commanders_answer: Option<crate::card::CardId>,
+    /// `reflect_by`'s damage goes to this player instead (Divine Deflection aimed at one).
+    #[serde(default)]
+    pub reflect_to_player: Option<usize>,
     /// "The next time it would deal combat damage" (Forcefield): soaks only
     /// combat damage (CR 510.2).
     #[serde(default)]
@@ -2765,7 +2869,7 @@ impl PreventedSource {
 }
 
 /// CR 614 — "until end of turn, if a player taps a land for mana, it produces
-/// `output` instead of any other type and amount" (Pale Moon, Harvest Mage).
+/// `output` instead" (Pale Moon, Harvest Mage).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LandManaReplacement {
     /// Only this seat's land taps are replaced ("if **you** tap a land");
@@ -2788,10 +2892,21 @@ pub struct LandManaReplacement {
     pub land_type: Option<crate::card::LandType>,
 }
 
+impl LandManaReplacement {
+    /// Does it replace `player`'s tap of `land`, the land type aside?
+    pub(crate) fn applies_to(&self, land: &crate::card::CardInstance, player: usize) -> bool {
+        self.who.is_none_or(|w| w == player)
+            && !(self.nonbasic_only && land.definition.is_basic())
+            && self.land.is_none_or(|id| id == land.id)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LandManaOutput {
-    /// One colorless mana (Pale Moon).
+    /// Colorless mana "instead of any other type": the amount is kept (Pale Moon).
     Colorless,
+    /// Colorless mana instead of mana of this color only (Quarum Trench Gnomes).
+    ColorlessForColor(crate::mana::Color),
     /// One mana of a color the tapping player picks (Harvest Mage).
     ColorOfChoice,
 }
@@ -2820,7 +2935,7 @@ pub enum GameEvent {
     CardDiscarded { player: usize, card_id: CardId },
     /// A spell or ability an opponent of `player` controls caused that
     /// discard (`GameState.resolution_causer`). Spiritual Focus.
-    OpponentCausedYouToDiscard { player: usize, card_id: CardId },
+    OpponentCausedYouToDiscard { player: usize, by: usize, card_id: CardId },
     /// CR 701.9 — one or more discards in a single resolution, fired once
     /// beside the per-card `CardDiscarded`s with the count as event amount
     /// (Magmakin Artillerist).
@@ -2886,6 +3001,8 @@ pub enum GameEvent {
     PrizeClaimed { card_id: CardId, player: usize },
     /// `KeywordAct::DidAtRandom` — `player` did something at random (Chira).
     DidAtRandom { player: usize },
+    /// `KeywordAct::Clashed` — `player` took part in a clash (CR 701.30).
+    Clashed { player: usize, won: bool },
     /// `KeywordAct::FacedDilemma` — `player` chose one or more modes for a
     /// spell or ability (Elim Garak).
     FacedDilemma { player: usize },
@@ -2922,8 +3039,10 @@ pub enum GameEvent {
     SpellCausedLifeGain { player: usize, spell: CardId, amount: u32 },
     /// CR 702.30a — `controller` paid `card_id`'s echo cost.
     EchoPaid { card_id: CardId, controller: usize },
-    /// CR 123.3 — `player` put a sticker on `card_id`.
-    StickerPlaced { card_id: CardId, player: usize },
+    /// CR 702.24a — `controller` paid `card_id`'s cumulative upkeep.
+    CumulativeUpkeepPaid { card_id: CardId, controller: usize },
+    /// CR 123.3 — `player` put a sticker of `kind` on `card_id`.
+    StickerPlaced { card_id: CardId, player: usize, kind: crate::sticker::StickerKinds },
     /// `count` cards were put into libraries from other zones since the last
     /// dispatch; `player` owns the first library. Synthesized at dispatch from
     /// the library piles' arrival tallies.
@@ -3374,13 +3493,13 @@ pub enum StackItem {
         ability_id: u32,
         /// CR 608.2b — bit `i` set when slot `i` was a battlefield permanent
         /// at push (`GameState::push_stack`), so resolution can tell "left its
-        /// zone" from a graveyard target. Slots past 7 are unchecked.
+        /// zone" from a graveyard target. Slots past 31 are unchecked.
         #[serde(default)]
-        bf_slots: u8,
-        /// CR 400.7 — `trigger_source` was in a graveyard at push. If it left
-        /// by resolution it is a new object and "it" finds nothing (Tinybones).
+        bf_slots: u32,
+        /// CR 400.7 — which objects this names are no longer the card with their
+        /// id (`new_object::{SUBJECT_IN_GY, SOURCE_GONE, SUBJECT_GONE}`).
         #[serde(default)]
-        ts_in_gy: bool,
+        gone: u8,
         /// Slot 0 holds a referent bound as the ability went on the stack —
         /// the spell or ability a Ward trigger counters (CR 702.21a), the
         /// attacking player, a delayed trigger's captured object — not a
@@ -3392,6 +3511,9 @@ pub enum StackItem {
         target_bound: bool,
     },
 }
+
+// PERF `(-377)`: the stack's `Arc<Vec<_>>` box is recycled across unshares.
+crabomination_base::cow_pool!(StackItem, 8);
 
 /// First id of the stack-ability id space: above every card id the game
 /// mints (`next_id` counts up from 1), below the emblem sources that count
@@ -3536,7 +3658,7 @@ impl TriggerPush {
             source_transformed_since_push: false,
             ability_id: 0,
             bf_slots: 0,
-            ts_in_gy: false,
+            gone: 0,
             target_bound: self.target_bound,
         }
     }
@@ -3548,6 +3670,12 @@ impl TriggerPush {
 pub enum GameError {
     #[error("You don't have priority")]
     NotYourPriority,
+    /// CR 508.1 / 509.1 — nobody acts in a declaration step before it is made.
+    #[error("Declare attackers or blockers first")]
+    DeclareFirst,
+    /// CR 508.1 — attackers are declared once, as the step begins.
+    #[error("Attackers are already declared this step")]
+    AttackersAlreadyDeclared,
     /// CR 300.2a — a land card (even one that's also an artifact) is played,
     /// not cast.
     #[error("A land can only be played, not cast")]

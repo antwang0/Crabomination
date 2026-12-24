@@ -19,7 +19,7 @@ impl GameState {
     /// True while `p`'s first own-creature-targeting activation of the turn
     /// is still unspent (only `p`'s own turn counts).
     pub(crate) fn own_creature_ability_unspent(&self, p: usize) -> bool {
-        self.active_player_idx == p && !self.players.get(p).is_none_or(|pl| pl.own_creature_ability_this_turn)
+        self.on_active_team(p) && !self.players.get(p).is_none_or(|pl| pl.own_creature_ability_this_turn)
     }
 
     /// The summed `FirstOwnCreatureTargetingAbilityCostsLess` discount for an

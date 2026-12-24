@@ -61,7 +61,7 @@ pub fn delta_bloodflies() -> CardDefinition {
         power: 1,
         toughness: 2,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     SelectionRequirement::Creature
@@ -75,7 +75,7 @@ pub fn delta_bloodflies() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -252,7 +252,7 @@ pub fn fleeting_effigy() -> CardDefinition {
             ),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -466,7 +466,7 @@ pub fn rainveil_rejuvenator() -> CardDefinition {
             tap_cost: true,
             effect: Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(Box::new(Selector::This))),
+                pool: ManaPayload::OfColor(Color::Green, Value::PowerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -474,21 +474,32 @@ pub fn rainveil_rejuvenator() -> CardDefinition {
     }
 }
 
-/// Synchronized Charge — {1}{G} Sorcery. Distribute two +1/+1 counters among
-/// one or two target creatures you control. (The until-EOT vigilance/trample
-/// rider on counter-bearing creatures is dropped.) Harmonize {4}{G}.
+/// Synchronized Charge — {1}{G} Sorcery. Distribute two +1/+1 counters among one or two target
+/// creatures you control; then those with counters gain vigilance and trample until end of turn.
+/// Harmonize {4}{G}.
 pub fn synchronized_charge() -> CardDefinition {
+    let countered = || {
+        Selector::EachPermanent(
+            SelectionRequirement::Creature
+                .and(SelectionRequirement::ControlledByYou)
+                .and(SelectionRequirement::WithAnyCounter),
+        )
+    };
     CardDefinition {
         name: "Synchronized Charge",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Harmonize(cost(&[generic(4), g()]))],
-        effect: Effect::DistributeCounters {
-            total: Value::Const(2),
-            counter: CounterType::PlusOnePlusOne,
-            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            max_targets: 2,
-        },
+        effect: Effect::Seq(vec![
+            Effect::DistributeCounters {
+                total: Value::Const(2),
+                counter: CounterType::PlusOnePlusOne,
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                max_targets: 2,
+            },
+            Effect::GrantKeyword { what: countered(), keyword: Keyword::Vigilance, duration: Duration::EndOfTurn },
+            Effect::GrantKeyword { what: countered(), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
+        ]),
         ..Default::default()
     }
 }
@@ -526,12 +537,12 @@ pub fn tersa_lightshatter() -> CardDefinition {
                 then: Box::new(Effect::Seq(vec![
                     Effect::Move {
                         what: Selector::TakeRandom {
-                            inner: Box::new(Selector::CardsInZone {
+                            inner: std::sync::Arc::new(Selector::CardsInZone {
                                 who: PlayerRef::You,
                                 zone: crate::card::Zone::Graveyard,
                                 filter: SelectionRequirement::Any,
                             }),
-                            count: Box::new(Value::ONE),
+                            count: std::sync::Arc::new(Value::ONE),
                         },
                         to: ZoneDest::Exile,
                     },
@@ -632,7 +643,7 @@ pub fn teeming_dragonstorm() -> CardDefinition {
                     }),
                 effect: Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
                 },
             },
         ],

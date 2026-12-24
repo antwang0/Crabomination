@@ -312,7 +312,7 @@ pub fn so_shiny() -> CardDefinition {
             },
             then: Box::new(Effect::Seq(vec![
                 Effect::Tap {
-                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 },
                 Effect::Scry {
                     who: PlayerRef::You,
@@ -324,7 +324,7 @@ pub fn so_shiny() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -345,7 +345,7 @@ pub fn tide_shaper() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Kicker(cost(&[generic(1)]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::BecomeBasicLand {
                 what: target_filtered(R::Land),
@@ -354,7 +354,7 @@ pub fn tide_shaper() -> CardDefinition {
                 duration: Duration::WhileSourceOnBattlefield,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         static_abilities: vec![StaticAbility {
             description: "This creature gets +1/+1 as long as an opponent controls an Island.",
             effect: StaticEffect::PumpSelfIf {

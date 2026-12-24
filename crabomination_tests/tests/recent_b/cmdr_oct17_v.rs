@@ -133,9 +133,9 @@ fn jungle_wayfinder_each_player_fetches_a_basic() {
     let jw = g.add_card_to_hand(0, catalog::jungle_wayfinder());
     flood(&mut g, 0);
     cast(&mut g, jw, None).expect("wayfinder");
-    for seat in 0..2 {
+    for (seat, player) in g.players.iter().enumerate().take(2) {
         assert!(
-            g.players[seat]
+            player
                 .hand
                 .iter()
                 .any(|c| c.definition.name == "Forest"),

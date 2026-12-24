@@ -15,7 +15,7 @@ use crate::mana::{cost, generic, r};
 /// card and put a point counter on it, then at five or more it's sacrificed
 /// for a Treasure.
 pub fn contested_game_ball() -> CardDefinition {
-    let points = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Point };
+    let points = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Point };
     CardDefinition {
         name: "Contested Game Ball",
         cost: cost(&[generic(2)]),
@@ -140,7 +140,7 @@ pub fn lightning_storm() -> CardDefinition {
             to: target_any(),
             amount: Value::Sum(vec![
                 Value::Const(3),
-                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
             ]),
         },
         ..Default::default()
@@ -158,7 +158,7 @@ pub fn radiating_lightning() -> CardDefinition {
             Effect::DealDamage { to: target_filtered(R::Player), amount: Value::Const(3) },
             Effect::DealDamage {
                 to: Selector::ControlledBy {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     filter: R::Creature,
                 },
                 amount: Value::ONE,
@@ -181,7 +181,7 @@ pub fn riddle_of_lightning() -> CardDefinition {
             Effect::RevealTopCard { who: PlayerRef::You },
             Effect::DealDamage {
                 to: target_any(),
-                amount: Value::ManaValueOf(Box::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE })),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE })),
             },
         ]),
         ..Default::default()

@@ -177,7 +177,7 @@ pub fn rotisserie_elemental() -> CardDefinition {
                     // skewer counters.
                     then: Box::new(Effect::ExileTopAndGrantMayPlay {
                         who: PlayerRef::You,
-                        count: Value::CountersOn { what: Box::new(Selector::This), kind: crate::card::CounterType::Skewer },
+                        count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: crate::card::CounterType::Skewer },
                         duration: MayPlayDuration::EndOfThisTurn,
                         pay_any_color: false,
                         max_mana_value: None,

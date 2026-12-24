@@ -50,7 +50,7 @@ pub(super) fn pick_lethal_pump(state: &GameState, seat: usize, w: &super::bot::E
     let duel = w.duel_pumps && state.players.len() == 2;
     if (state.players[seat].commanders.is_empty() && !duel)
         || state.step != TurnStep::DeclareBlockers
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !state.stack.is_empty()
     {
         return None;
@@ -99,10 +99,13 @@ pub(super) fn pick_lethal_pump(state: &GameState, seat: usize, w: &super::bot::E
             let at_q: i64 = unblocked.iter().filter(|(_, t)| *t == q).map(|(a, _)| i64::from(power(*a))).sum::<i64>();
             let life = i64::from(state.effective_life(q));
             let by_life = at_q < life && at_q + reach >= life;
+            // CR 903.10a / 702.4b — a double striker's pump counts twice; the
+            // X a scaling pump needs starts from what it has already dealt.
+            let dealt = i64::from(state.commander_damage.get(&(q, attacker)).copied().unwrap_or(0));
+            let strikes = i64::from(super::heuristic_pt::commander_hit(state, card, 1).max(1));
             let by_commander = state.is_commander(attacker) && {
-                let dealt = i64::from(state.commander_damage.get(&(q, attacker)).copied().unwrap_or(0));
-                let now = dealt + i64::from(power(attacker));
-                now < 21 && now + reach >= 21
+                let now = dealt + i64::from(power(attacker)) * strikes;
+                now < 21 && now + reach * strikes >= 21
             };
             // Duels: mana nothing in hand can use is spent on damage anyway.
             let spare = duel && !scales && !hand_could_use(state, seat, budget);
@@ -110,7 +113,11 @@ pub(super) fn pick_lethal_pump(state: &GameState, seat: usize, w: &super::bot::E
                 continue;
             }
             let x = scales.then(|| {
-                let need = if by_life { life - at_q } else { 21 - i64::from(power(attacker)) };
+                let need = if by_life {
+                    life - at_q
+                } else {
+                    (21 - dealt + strikes - 1) / strikes - i64::from(power(attacker))
+                };
                 need.clamp(1, (budget - cmc).max(1)) as u32
             });
             let action = GameAction::ActivateAbility {
@@ -162,6 +169,13 @@ mod tests {
         g.players[1].life = 40;
         g.players[0].commanders.push(dragon);
         g.commander_damage.insert((1, dragon), 15);
+        assert!(matches!(pick_lethal_pump(&g, 0, &crate::server::bot::EvalWeights::default()), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == dragon));
+        // CR 702.4b — with double strike, 6 dealt: 6 + 2 × (5 + 1) = 18 is short,
+        // 9 dealt: 9 + 12 reaches 21 (read as 9 + 6 before).
+        g.battlefield_find_mut(dragon).unwrap().granted_keywords_eot.push(crate::card::Keyword::DoubleStrike);
+        g.commander_damage.insert((1, dragon), 6);
+        assert!(pick_lethal_pump(&g, 0, &crate::server::bot::EvalWeights::default()).is_none(), "6 + 12 is 18");
+        g.commander_damage.insert((1, dragon), 9);
         assert!(matches!(pick_lethal_pump(&g, 0, &crate::server::bot::EvalWeights::default()), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == dragon));
     }
 

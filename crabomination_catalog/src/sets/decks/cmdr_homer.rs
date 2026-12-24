@@ -19,37 +19,6 @@
 //!     bands too — Exploration Broodship's {8+}.
 //!   - `StaticEffect::LegendRuleDoesntApplyToYourPermanents` — Sakashima's
 //!     exemption is its controller's only.
-//!
-//! Residuals (approximated or omitted clauses — each also noted on its card):
-//!   - Homer, the Hermit: "any number of target players" is capped at four
-//!     targets (a four-seat pod).
-//!   - Cruel Calculations: X counts every card put into the target player's
-//!     graveyard this turn, not only those that came from their library (the
-//!     engine keeps no per-player "milled this turn" tally).
-//!   - Exploration Broodship: the {3+} extra land drop is granted at the start
-//!     of each of your turns (and the moment the threshold is first crossed)
-//!     rather than as a static; the {8+} graveyard cast sacrifices its land
-//!     once the cast has gone through rather than mid-cast.
-//!   - Rites of Flourishing / Druid Class level 2: "may play an additional
-//!     land" is granted per turn (upkeep trigger, plus once on entering /
-//!     levelling) rather than as a static the engine re-reads.
-//!   - Druid Class level 3: the animated land's P/T is set to the land count
-//!     when the ability resolves, not continuously re-evaluated.
-//!   - Afterlife from the Loam: the per-player picks are chosen on resolution
-//!     rather than targeted, and the Zombie rider covers every creature you
-//!     control that entered from a graveyard this turn.
-//!   - Maskwood Nexus: creatures you control gain changeling (layer 6), which
-//!     computed-keyword readers see but on-battlefield creature-type filters
-//!     (e.g. Homer's count) do not; the clause for creature spells and cards
-//!     you own off the battlefield is omitted.
-//!   - Masked Vandal: the graveyard exile is "one or more" rather than exactly
-//!     one creature card.
-//!   - Spiny Starfish: each regeneration schedules one Starfish at the next end
-//!     step (the same count as the printed end-step tally).
-//!   - Open the Way: "X can't be greater than the number of players" caps the
-//!     lands revealed for rather than the X that may be paid.
-//!   - Ancient Greenwarden: a land's *own* ETB trigger (fired from the land
-//!     itself) is not doubled; landfall and other permanents' reactions are.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType,
@@ -204,8 +173,8 @@ pub fn homer_the_hermit() -> CardDefinition {
             effect: Box::new(Effect::Mill {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::count(Selector::EachPermanent(
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::count(Selector::EachPermanent(
                         sea_life.and(R::ControlledByYou),
                     ))),
                 ),
@@ -227,7 +196,7 @@ pub fn homer_the_hermit() -> CardDefinition {
 /// tap an Island for mana with three or more tide counters on Rikala, add an
 /// additional {U} (`ExtraManaKind::FixedWhileSourceCounters`).
 pub fn rikala_homarid_king() -> CardDefinition {
-    let tides = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Tide };
+    let tides = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Tide };
     CardDefinition {
         triggered_abilities: vec![your_upkeep(Effect::Seq(vec![
             Effect::AddCounter { what: Selector::This, kind: CounterType::Tide, amount: Value::ONE },
@@ -294,7 +263,7 @@ pub fn gandalf_shadows_foe() -> CardDefinition {
                     Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                            controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: true,
                         },
                     },
@@ -415,7 +384,7 @@ pub fn charix_the_raging_isle() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: islands(),
-                toughness: Value::Negate(Box::new(islands())),
+                toughness: Value::Negate(std::sync::Arc::new(islands())),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -1108,15 +1077,15 @@ pub fn will_of_the_sultai() -> CardDefinition {
 }
 
 /// "For each player, choose a [filter] card in that player's graveyard. Put
-/// those cards onto the battlefield under your control." (`up_to`: "up to one")
-fn reanimate_one_from_each_graveyard(filter: R, up_to: bool) -> Effect {
+/// those cards onto the battlefield under your control."
+fn reanimate_one_from_each_graveyard(filter: R) -> Effect {
     Effect::ForEach {
         selector: Selector::Player(PlayerRef::EachPlayer),
         body: Box::new(Effect::MoveChosen {
             from: Selector::CardsInZone { who: PlayerRef::Triggerer, zone: Zone::Graveyard, filter },
             filter: None,
             count: Value::ONE,
-            up_to,
+            up_to: false,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         }),
     }
@@ -1133,7 +1102,7 @@ pub fn breach_the_multiverse() -> CardDefinition {
         true,
         Effect::Seq(vec![
             mill(Selector::Player(PlayerRef::EachPlayer), 10),
-            reanimate_one_from_each_graveyard(R::Creature.or(R::Planeswalker), false),
+            reanimate_one_from_each_graveyard(R::Creature.or(R::Planeswalker)),
             Effect::AddCreatureTypes {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                 creature_types: vec![CreatureType::Phyrexian],
@@ -1195,17 +1164,16 @@ pub fn open_the_way() -> CardDefinition {
         cost(&[x(), g(), g()]),
         true,
         Effect::RevealUntilLandsToBattlefield {
-            count: Value::Min(Box::new(Value::XFromCost), Box::new(Value::PlayerCount)),
+            count: Value::Min(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::PlayerCount)),
             tapped: true,
         },
     )
 }
 
 /// Afterlife from the Loam — {5}{B}{B}{B} Sorcery. Delve. For each player,
-/// choose up to one creature card in that player's graveyard; put those onto
-/// the battlefield under your control. They're Zombies in addition to their
-/// other types. (The picks are made on resolution, not targeted; "those" is
-/// read as the creatures you control that entered from a graveyard this turn.)
+/// choose up to one target creature card in that player's graveyard; put those
+/// onto the battlefield under your control. They're Zombies in addition to
+/// their other types.
 pub fn afterlife_from_the_loam() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Delve],
@@ -1213,16 +1181,24 @@ pub fn afterlife_from_the_loam() -> CardDefinition {
             "Afterlife from the Loam",
             cost(&[generic(5), b(), b(), b()]),
             true,
-            Effect::Seq(vec![
-                reanimate_one_from_each_graveyard(R::Creature, true),
-                Effect::AddCreatureTypes {
-                    what: Selector::EachPermanent(
-                        R::Creature.and(R::ControlledByYou).and(R::EnteredFromGraveyardThisTurn),
-                    ),
-                    creature_types: vec![CreatureType::Zombie],
-                    duration: Duration::Permanent,
-                },
-            ]),
+            Effect::ForEachPlayerTarget {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 8,
+                    min_targets: 0,
+                    filter: R::Creature.and(R::InGraveyard),
+                    effect: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: Selector::Target(0),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        },
+                        Effect::AddCreatureTypes {
+                            what: Selector::Target(0),
+                            creature_types: vec![CreatureType::Zombie],
+                            duration: Duration::Permanent,
+                        },
+                    ])),
+                }),
+            },
         )
     }
 }
@@ -1310,6 +1286,7 @@ pub fn exploration_broodship() -> CardDefinition {
             statics: vec![StaticEffect::GraveyardCastBySacrificingOncePerTurn {
                 filter: R::Permanent,
                 sacrifice: R::Land,
+                exile_after: false,
             }],
             ..Default::default()
         }],

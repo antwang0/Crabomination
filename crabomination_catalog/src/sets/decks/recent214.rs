@@ -96,7 +96,6 @@ pub fn arcanis_the_omnipotent() -> CardDefinition {
 /// Confiscate — {4}{U}{U} Aura. Enchant permanent. You control enchanted
 /// permanent.
 pub fn confiscate() -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
     CardDefinition {
         name: "Confiscate",
         cost: cost(&[generic(4), u(), u()]),
@@ -109,9 +108,7 @@ pub fn confiscate() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Permanent),
         },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: enchanted(),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         ..Default::default()
     }
 }
@@ -552,7 +549,7 @@ pub fn wildborn_preserver() -> CardDefinition {
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature
-                        .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human)))),
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Human)))),
                 }),
             effect: Effect::MayPayGenericUpTo {
                 max: Value::Const(20),
@@ -583,7 +580,7 @@ pub fn prayer_of_binding() -> CardDefinition {
                     what: target_filtered(
                         R::Permanent
                             .and(R::ControlledByOpponent)
-                            .and(R::Not(Box::new(R::Land))),
+                            .and(R::Not(std::sync::Arc::new(R::Land))),
                     ),
                     return_to: crate::card::ExileReturnZone::Battlefield,
                 }),

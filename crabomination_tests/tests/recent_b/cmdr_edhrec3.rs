@@ -139,15 +139,23 @@ fn flickering_hound_blinks_on_creature_casts() {
 fn unlicensed_hearse_grows_with_its_exiles() {
     let mut g = pod(2);
     let hearse = ready(&mut g, 0, catalog::unlicensed_hearse());
-    for _ in 0..3 {
-        g.add_card_to_graveyard(1, catalog::grizzly_bears());
-    }
+    let dead: Vec<_> = (0..3).map(|_| g.add_card_to_graveyard(1, catalog::grizzly_bears())).collect();
     let pt = |g: &GameState| {
         let c = g.computed_permanent(hearse).unwrap();
         (c.power, c.toughness)
     };
     assert_eq!(pt(&g), (0, 0));
-    activate(&mut g, hearse, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: hearse,
+        ability_index: 0,
+        target: Some(Target::Permanent(dead[0])),
+        additional_targets: vec![Target::Permanent(dead[1])],
+        x_value: None,
+        mode: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
     assert_eq!(g.players[1].graveyard.len(), 1);
     assert_eq!(g.exile.iter().filter(|c| c.exiled_with == Some(hearse)).count(), 2);
     assert_eq!(pt(&g), (2, 2));
@@ -301,14 +309,14 @@ fn emperor_of_bones_borrows_what_it_exiled() {
 fn kaya_orzhov_usurper_gains_for_an_exiled_creature() {
     let mut g = pod(2);
     let kaya = ready(&mut g, 0, catalog::kaya_orzhov_usurper());
-    g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let life = g.players[0].life;
-    loyalty(&mut g, kaya, 0, None);
+    loyalty(&mut g, kaya, 0, Some(Target::Permanent(bear)));
     assert_eq!(g.players[1].graveyard.len(), 0);
     assert_eq!(g.players[0].life, life + 2);
-    g.add_card_to_graveyard(1, catalog::island());
+    let island = g.add_card_to_graveyard(1, catalog::island());
     g.battlefield_find_mut(kaya).unwrap().loyalty_uses_this_turn = 0;
-    loyalty(&mut g, kaya, 0, None);
+    loyalty(&mut g, kaya, 0, Some(Target::Permanent(island)));
     assert_eq!(g.players[0].life, life + 2, "a land gains nothing");
 }
 

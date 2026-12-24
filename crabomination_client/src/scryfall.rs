@@ -193,7 +193,8 @@ pub struct CardArtDir(pub std::path::PathBuf);
 impl CardArtDir {
     /// Whether real art for `name` has been downloaded.
     pub fn has_art(&self, name: &str) -> bool {
-        self.0.join("cards").join(card_filename(name)).is_file()
+        let file = if is_back_face(name) { card_back_face_filename(name) } else { card_filename(name) };
+        self.0.join("cards").join(file).is_file()
     }
 
     /// Whether `name`'s downloaded token art shows a token of these colours
@@ -289,7 +290,10 @@ mod tests {
         assert_eq!(card_asset_path("Lightning Bolt"), "cards/lightning_bolt.jpg");
         assert_eq!(card_asset_path("Reduce // Rubble"), "cards/reduce____rubble.jpg");
         assert_eq!(card_back_face_asset_path("Timbercrown Pathway"), "cards/timbercrown_pathway_back.jpg");
-        // A back face asked for by name is the back's image.
+        // A back face asked for by name (a permanent showing it) is the back's
+        // image: asked for as "timbercrown_pathway.jpg", it never had any art.
+        assert_eq!(card_asset_path("Timbercrown Pathway"), "cards/timbercrown_pathway_back.jpg");
+        assert_eq!(card_asset_path("Cragcrown Pathway"), "cards/cragcrown_pathway.jpg");
         assert_eq!(card_asset_path("Insectile Aberration"), "cards/insectile_aberration_back.jpg");
         assert_eq!(card_asset_path("Delver of Secrets"), "cards/delver_of_secrets.jpg");
     }

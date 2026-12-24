@@ -1,12 +1,14 @@
 //! The 2-D stack panel: the newest items on the stack, top first, with what
-//! they target and a "Let resolve" button while the viewer holds priority.
+//! they target. The action column handles priority for the whole table.
 
 use super::*;
 use crate::card::framing::STACK_PANEL_ROWS;
 
 // ── Stack panel ───────────────────────────────────────────────────────────────
 
-/// Resolve a `Target` to a display string given the current view.
+/// Resolve a `Target` to a display string given the current view. A card is
+/// looked for wherever a target can be: the table, the stack (a counterspell
+/// said only "target"), a graveyard, exile, a hand the viewer sees.
 pub(super) fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) -> String {
     match tgt {
         Target::Player(s) => {
@@ -15,24 +17,6 @@ pub(super) fn target_display(cv: &crabomination::net::ClientView, tgt: &Target) 
         // A permanent, a spell on the stack (Counterspell), or a card in a
         // graveyard (Goryo's Vengeance) or exile.
         Target::Permanent(id) => cv.name_of(*id).unwrap_or_else(|| "a card you can't see".into()),
-    }
-}
-
-/// "Let resolve ▶" button in the stack panel's footer — an in-context way
-/// to pass priority while reading the stack (same action as Space / the
-/// Pass button).
-#[derive(Component)]
-pub struct StackResolveButton;
-
-/// Submit a priority pass when the stack panel's resolve button is clicked.
-pub fn handle_stack_resolve_button(
-    outbox: Option<Res<NetOutbox>>,
-    q: Query<&Interaction, (Changed<Interaction>, With<StackResolveButton>)>,
-) {
-    if q.iter().any(|i| *i == Interaction::Pressed)
-        && let Some(outbox) = &outbox
-    {
-        outbox.submit(GameAction::PassPriority);
     }
 }
 
@@ -75,15 +59,13 @@ pub fn place_stack_panel(
 /// first, as a card-art tile pile: the top item gets a large gold-framed
 /// tile ("resolves next"), the rest smaller rows beneath, each with a
 /// controller-colored edge strip (green = yours, orange = an opponent's).
-/// Past [`STACK_PANEL_ROWS`] items a line counts the older ones. A footer
-/// offers "Let resolve ▶" when the viewer holds priority.
+/// Past [`STACK_PANEL_ROWS`] items a line counts the older ones.
 #[allow(clippy::too_many_arguments)]
 pub fn update_stack_panel(
     view: Res<CurrentView>,
     mut commands: Commands,
     mut panel_q: Query<(Entity, &mut Node), With<StackPanel>>,
     ui_fonts: Res<UiFonts>,
-    binds: Res<crate::keybinds::Keybinds>,
 ) {
     if !view.is_changed() {
         return;
@@ -270,7 +252,7 @@ pub fn update_stack_panel(
                             ))
                             .with_children(|badge| {
                                 badge.spawn((
-                                    Text::new(kind_str),
+                                    Text::new(format!("{}  {kind_str}", offset + 1)),
                                     tf(if is_top { 12.0 } else { 11.0 }),
                                     TextColor(kind_color),
                                 ));
@@ -303,38 +285,6 @@ pub fn update_stack_panel(
         if older > 0 {
             p.spawn((
                 Text::new(format!("+ {older} older (in the pile beside)")),
-                tf(12.0),
-                TextColor(theme::text_muted()),
-            ));
-        }
-
-        // Footer: in-context priority affordance.
-        if your_priority {
-            p.spawn((
-                Button,
-                Node {
-                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                    justify_content: JustifyContent::Center,
-                    align_self: AlignSelf::Center,
-                    margin: UiRect::top(Val::Px(4.0)),
-                    border_radius: BorderRadius::all(Val::Px(4.0)),
-                    ..default()
-                },
-                BackgroundColor(theme::BUTTON_PRIMARY_BG),
-                crate::theme::HoverTint::new(theme::BUTTON_PRIMARY_BG),
-                StackResolveButton,
-            ))
-            .with_children(|b| {
-                b.spawn((
-                    Text::new(format!("Let resolve ▶   ({})", binds.label(crate::keybinds::Action::Pass))),
-                    tf(12.0),
-                    TextColor(theme::TEXT_PRIMARY),
-                    Pickable::IGNORE,
-                ));
-            });
-        } else if !cv.read_only {
-            p.spawn((
-                Text::new(format!("Waiting for {}…", player_name(cv, cv.priority))),
                 tf(12.0),
                 TextColor(theme::text_muted()),
             ));

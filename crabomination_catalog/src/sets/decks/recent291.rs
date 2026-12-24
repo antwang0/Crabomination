@@ -192,6 +192,7 @@ pub fn gruul_guildmage() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[generic(3), r()]),
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Land, 1)),
                 effect: Effect::DealDamage {
                     to: target_filtered(R::Player.or(R::Planeswalker)),
@@ -570,7 +571,7 @@ pub fn aura_mutation() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                count: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(saproling_token()),
             },
             Effect::Destroy {
@@ -625,8 +626,7 @@ pub fn golgari_guildmage() -> CardDefinition {
 
 /// Simic Guildmage — {G/U}{G/U} 2/2 Elf Wizard. {1}{G}: move a +1/+1 counter
 /// between two target creatures; {1}{U}: reattach a target Aura to another
-/// permanent (`Effect::Attach` re-anchors). The "same controller" targeting
-/// clause is approximated (both slots are open).
+/// permanent its host's controller controls, chosen as it resolves.
 pub fn simic_guildmage() -> CardDefinition {
     CardDefinition {
         name: "Simic Guildmage",
@@ -662,17 +662,8 @@ pub fn simic_guildmage() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(1), u()]),
-                effect: Effect::Attach {
-                    what: Selector::TargetFiltered {
-                        slot: 0,
-                        filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
-                    },
-                    to: Selector::TargetFiltered {
-                        slot: 1,
-                        filter: R::Permanent
-                            .and(R::OtherThanTargetSlot(0))
-                            .and(R::SameControllerAsTargetSlot(0)),
-                    },
+                effect: Effect::ReattachAuraSameController {
+                    what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToSource)),
                 },
                 ..Default::default()
             },

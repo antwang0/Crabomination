@@ -32,8 +32,6 @@ fn creature(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32
 /// removes them all, the largest legal choice). {T}, remove a dream counter:
 /// a 2/2 white Knight with protection from red.
 pub fn rasputin_the_oneiromancer() -> CardDefinition {
-    let dreams = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Dream };
-    let has_dream = || Predicate::ValueAtLeast(dreams(), Value::ONE);
     let goblin = TokenDefinition {
         name: "Goblin".into(),
         power: 1,
@@ -62,23 +60,15 @@ pub fn rasputin_the_oneiromancer() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
-                condition: Some(has_dream()),
-                effect: Effect::WithX {
-                    x: dreams(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::RemoveCounter { what: Selector::This, kind: CounterType::Dream, amount: Value::XFromCost },
-                        Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colorless(Value::XFromCost) },
-                    ])),
-                },
+                remove_counter_x: Some(CounterType::Dream),
+                x_nonzero: true,
+                effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colorless(Value::XFromCost) },
                 ..Default::default()
             },
             ActivatedAbility {
                 tap_cost: true,
-                condition: Some(has_dream()),
-                effect: Effect::Seq(vec![
-                    Effect::RemoveCounter { what: Selector::This, kind: CounterType::Dream, amount: Value::ONE },
-                    Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(knight) },
-                ]),
+                remove_counter_cost: Some((CounterType::Dream, 1)),
+                effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(knight) },
                 ..Default::default()
             },
         ],
@@ -119,7 +109,7 @@ pub fn skeletal_grimace() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has \"{B}: Regenerate this creature.\"",
             effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     mana_cost: cost(&[b()]),
                     effect: Effect::Regenerate { what: Selector::This },
@@ -152,7 +142,7 @@ pub fn deepchannel_mentor() -> CardDefinition {
 /// Nightmare's Thirst — {B} instant. You gain 1 life. Target creature gets
 /// -X/-X until end of turn, X the life you gained this turn.
 pub fn nightmares_thirst() -> CardDefinition {
-    let x = || Value::Negate(Box::new(Value::LifeGainedThisTurn(PlayerRef::You)));
+    let x = || Value::Negate(std::sync::Arc::new(Value::LifeGainedThisTurn(PlayerRef::You)));
     CardDefinition {
         name: "Nightmare's Thirst",
         cost: cost(&[b()]),
@@ -298,7 +288,7 @@ pub fn cosmic_cube() -> CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::Mana(cost(&[generic(2)])))],
         triggered_abilities: vec![on_you_attack(Effect::RevealTopMayCastOneFree {
             count: Value::Const(6),
-            max_mv: Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::IsAttacking)))),
+            max_mv: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::IsAttacking)))),
             filter: None,
         })],
         ..Default::default()

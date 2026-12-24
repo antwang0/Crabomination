@@ -75,7 +75,7 @@ fn first_strike_while_attacking() -> StaticAbility {
         description: "Has first strike as long as it's attacking.",
         effect: StaticEffect::GrantKeyword {
             applies_to: Selector::MatchingAmong {
-                inner: Box::new(Selector::This),
+                inner: std::sync::Arc::new(Selector::This),
                 filter: R::IsAttacking,
             },
             keyword: Keyword::FirstStrike,
@@ -696,7 +696,7 @@ pub fn sea_scryer() -> CardDefinition {
 /// Gibbering Hyenas — {2}{G} 3/2 that can't block black creatures.
 pub fn gibbering_hyenas() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::CantBlockMatching(Box::new(R::HasColor(Color::Black)))],
+        keywords: vec![Keyword::CantBlockMatching(std::sync::Arc::new(R::HasColor(Color::Black)))],
         ..creature("Gibbering Hyenas", cost(&[generic(2), g()]), vec![CreatureType::Hyena], 3, 2)
     }
 }
@@ -883,6 +883,7 @@ pub fn village_elder() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             tap_cost: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate { what: target_filtered(R::Creature) },
             ..Default::default()
@@ -903,6 +904,7 @@ pub fn mire_shade() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Swamp), 1)),
             effect: Effect::AddCounter {
                 what: Selector::This,
@@ -924,7 +926,7 @@ pub fn flame_elemental() -> CardDefinition {
             sac_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -1022,7 +1024,7 @@ pub fn blinding_light() -> CardDefinition {
         cost(&[generic(2), w()]),
         Effect::Tap {
             what: Selector::EachPermanent(
-                R::Creature.and(R::Not(Box::new(R::HasColor(Color::White)))),
+                R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::White)))),
             ),
         },
     )
@@ -1146,7 +1148,7 @@ pub fn tranquil_domain() -> CardDefinition {
         cost(&[generic(1), g()]),
         Effect::Destroy {
             what: Selector::EachPermanent(
-                R::Enchantment.and(R::Not(Box::new(R::HasEnchantmentSubtype(
+                R::Enchantment.and(R::Not(std::sync::Arc::new(R::HasEnchantmentSubtype(
                     EnchantmentSubtype::Aura,
                 )))),
             ),
@@ -1162,7 +1164,7 @@ pub fn fallow_earth() -> CardDefinition {
         Effect::Move {
             what: target_filtered(R::Land),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Top,
             },
         },
@@ -1177,7 +1179,7 @@ pub fn disempower() -> CardDefinition {
         Effect::Move {
             what: target_filtered(R::Artifact.or(R::Enchantment)),
             to: ZoneDest::Library {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                 pos: LibraryPosition::Top,
             },
         },
@@ -1217,11 +1219,11 @@ pub fn superior_numbers() -> CardDefinition {
         cost(&[g(), g()]),
         Effect::DealDamage {
             to: target_filtered(R::Creature),
-            amount: Value::NonNeg(Box::new(Value::Diff(
-                Box::new(Value::CountOf(Box::new(Selector::EachPermanent(
+            amount: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByYou),
                 )))),
-                Box::new(Value::CountOf(Box::new(Selector::EachPermanent(
+                std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                     R::Creature.and(R::ControlledByOpponent),
                 )))),
             ))),
@@ -1340,7 +1342,7 @@ pub fn cloak_of_invisibility() -> CardDefinition {
         EquipBonus {
             keywords: vec![
                 Keyword::Phasing,
-                Keyword::CantBeBlockedBy(Box::new(R::Not(Box::new(R::HasCreatureType(
+                Keyword::CantBeBlockedBy(std::sync::Arc::new(R::Not(std::sync::Arc::new(R::HasCreatureType(
                     CreatureType::Wall,
                 ))))),
             ],

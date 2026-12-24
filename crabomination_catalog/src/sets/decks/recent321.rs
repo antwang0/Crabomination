@@ -38,7 +38,7 @@ pub fn extraplanar_lens() -> CardDefinition {
                     },
                 ),
                 effect: Effect::AddMana {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     pool: ManaPayload::AnyTypeTriggerSourceProduces,
                 },
             },
@@ -64,7 +64,7 @@ pub fn quicksilver_fountain() -> CardDefinition {
                             slot: 0,
                             // "target non-Island land they control" — the upkeep player's.
                             filter: R::Land
-                                .and(R::Not(Box::new(R::HasLandType(LandType::Island))))
+                                .and(R::Not(std::sync::Arc::new(R::HasLandType(LandType::Island))))
                                 .and(R::ControlledByActivePlayer),
                         },
                         kind: CounterType::Flood,
@@ -81,7 +81,7 @@ pub fn quicksilver_fountain() -> CardDefinition {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
                     .with_filter(Predicate::Not(Box::new(Predicate::SelectorExists(
                         Selector::EachPermanent(
-                            R::Land.and(R::Not(Box::new(R::HasLandType(LandType::Island)))),
+                            R::Land.and(R::Not(std::sync::Arc::new(R::HasLandType(LandType::Island)))),
                         ),
                     )))),
                 // Only the flood counters go.
@@ -91,7 +91,7 @@ pub fn quicksilver_fountain() -> CardDefinition {
                         what: Selector::TriggerSource,
                         kind: CounterType::Flood,
                         amount: Value::CountersOn {
-                            what: Box::new(Selector::TriggerSource),
+                            what: std::sync::Arc::new(Selector::TriggerSource),
                             kind: CounterType::Flood,
                         },
                     }),

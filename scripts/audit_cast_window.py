@@ -16,6 +16,8 @@ import os
 import re
 import sys
 
+import printed_name
+
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".scryfall_cache.json")
 GATES = re.compile(
     r"cast_only_(after_blockers|before_blockers|during_combat|before_attackers|before_blockers_step): true"
@@ -32,8 +34,9 @@ def main():
         card = oracle.get(name)
         if not isinstance(card, dict):
             continue
-        m = WINDOW.search(card.get("oracle_text") or "")
-        if m and not GATES.search(dbg):
+        m = WINDOW.search(printed_name.oracle(card) or "")
+        # Aftermath's reminder half is the keyword, not a window.
+        if m and "from your graveyard" not in m.group(1) and not GATES.search(dbg):
             rows.append(f"{name} | {m.group(1)}")
     for r in sorted(rows):
         print(r)

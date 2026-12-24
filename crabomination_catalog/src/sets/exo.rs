@@ -158,7 +158,7 @@ pub fn dauthi_warlord() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::PermanentsOnBattlefieldMatching {
             base_p: 0,
             base_t: 1,
-            filter: Box::new(R::Creature.and(R::HasKeyword(Keyword::Shadow))),
+            filter: std::sync::Arc::new(R::Creature.and(R::HasKeyword(Keyword::Shadow))),
         }),
         ..creature(
             "Dauthi Warlord",
@@ -425,7 +425,7 @@ pub fn ephemeron() -> CardDefinition {
             discard_cost: Some((R::Any, 1)),
             effect: Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
             },
             ..Default::default()
         }],
@@ -517,7 +517,7 @@ pub fn sabertooth_wyvern() -> CardDefinition {
 /// Exalted Dragon — {4}{W}{W} 5/5 flier that eats a land to attack.
 pub fn exalted_dragon() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Flying, Keyword::AttackCostSacrifice(Box::new(R::Land), 1)],
+        keywords: vec![Keyword::Flying, Keyword::AttackCostSacrifice(std::sync::Arc::new(R::Land), 1)],
         ..creature(
             "Exalted Dragon",
             cost(&[generic(4), w(), w()]),
@@ -549,15 +549,15 @@ pub fn plated_rootwalla() -> CardDefinition {
 /// "Whenever this creature becomes blocked by a creature, it gets +1/+1 until
 /// end of turn."
 fn grows_when_blocked() -> TriggeredAbility {
-    TriggeredAbility {
-        event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-        effect: Effect::PumpPT {
+    crate::effect::shortcut::blocked_by_each(
+        R::Any,
+        Effect::PumpPT {
             what: Selector::This,
             power: Value::ONE,
             toughness: Value::ONE,
             duration: Duration::EndOfTurn,
         },
-    }
+    )
 }
 
 /// Rabid Wolverines — {3}{G}{G} 4/4 that grows when blocked.
@@ -591,6 +591,7 @@ pub fn pygmy_troll() -> CardDefinition {
 pub fn rootwater_alligator() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
@@ -798,7 +799,7 @@ pub fn mana_breach() -> CardDefinition {
             effect: Effect::OpponentChoosesPermanentThen {
                 filter: R::Land,
                 body: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
-                chooser: Some(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                chooser: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 theirs: true,
                 untargeted: true,
             },

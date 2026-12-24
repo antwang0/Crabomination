@@ -80,7 +80,7 @@ pub fn roles(cv: &ClientView, blocking: &BlockingState, plan: &AttackingState) -
     }
     // The viewer's attack plan shows the moment a creature is picked, not
     // only once the attack is in.
-    if cv.step == TurnStep::DeclareAttackers && cv.active_player == cv.your_seat {
+    if cv.step == TurnStep::DeclareAttackers && cv.has_turn(cv.your_seat) {
         for (attacker, _) in &plan.plan {
             roles.insert(*attacker, Role::Attacking);
         }
@@ -320,9 +320,20 @@ mod tests {
         assert_eq!(picked[&CardId(3)], Role::PlannedBlocker);
         assert_eq!(picked[&CardId(4)], Role::SelectedBlocker);
 
-        // Blocks in: no attacker is called unblocked for want of a plan.
+        // Blocks in: no attacker is called unblocked for want of a plan, and
+        // the declared blocks speak for themselves.
         let after = roles(&cv, &BlockingState { declared: true, ..Default::default() }, &AttackingState::default());
         assert_eq!((after[&CardId(1)], after[&CardId(2)]), (Role::Attacking, Role::Attacking));
+        let mut declared_blocker = permanent(3);
+        declared_blocker.blocking_attackers = vec![CardId(1)];
+        let after = ClientView {
+            battlefield: vec![cv.battlefield[0].clone(), cv.battlefield[1].clone(), declared_blocker],
+            ..cv.clone()
+        };
+        let after = roles(&after, &BlockingState { declared: true, ..Default::default() }, &AttackingState::default());
+        assert_eq!(after[&CardId(1)], Role::Attacking);
+        assert_eq!(after[&CardId(2)], Role::Attacking);
+        assert_eq!(after[&CardId(3)], Role::Blocking);
 
         // The attacker's side sees the declared blocks, not the defender's
         // picker.

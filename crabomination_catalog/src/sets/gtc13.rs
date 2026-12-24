@@ -56,7 +56,7 @@ pub fn thrull_parasite() -> CardDefinition {
             tap_cost: true,
             life_cost: 2,
             effect: Effect::RemoveAnyCounter {
-                what: target_filtered(R::Permanent.and(R::Not(Box::new(R::Land)))),
+                what: target_filtered(R::Permanent.and(R::Not(std::sync::Arc::new(R::Land)))),
             },
             ..Default::default()
         }],
@@ -75,7 +75,7 @@ pub fn gridlock() -> CardDefinition {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,
-                filter: R::Permanent.and(R::Not(Box::new(R::Land))),
+                filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))),
                 effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
             }),
         },

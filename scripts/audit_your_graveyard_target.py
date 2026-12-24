@@ -26,10 +26,11 @@ PRINTED = re.compile(
 # The effects named here act on their controller's own graveyard by definition.
 PINNED = re.compile(
     r"InYourGraveyard|OwnedByYou|FromYourGraveyard|ReturnGraveyardCardsToHand|ShuffleGraveyardCardsIntoLibrary"
-    r"|PutAnyNumberFromGraveyardOnTop|ExileRandomFromGraveyardWithSource|FinaleOfPromise|who: You, zone: Graveyard"
+    r"|ExileRandomFromGraveyardWithSource|FinaleOfPromise|who: You, zone: Graveyard"
 )
 # Cards whose "your graveyard" target is pinned some other way, checked by hand.
-ALLOW = set()
+# The Lores' target is the opponent who chooses among your cards.
+ALLOW = {"Forgotten Lore", "Shrouded Lore"}
 
 
 def main():

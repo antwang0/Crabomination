@@ -42,9 +42,9 @@ pub fn roiling_canopy() -> CardDefinition {
     let enough = || {
         Predicate::ValueAtLeast(
             Value::Diff(
-                Box::new(Value::count(Selector::ControlledBy { who: PlayerRef::You, filter: forest() })),
-                Box::new(Value::count(Selector::MatchingAmong {
-                    inner: Box::new(Selector::TriggerSource),
+                std::sync::Arc::new(Value::count(Selector::ControlledBy { who: PlayerRef::You, filter: forest() })),
+                std::sync::Arc::new(Value::count(Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::TriggerSource),
                     filter: forest().and(R::OnBattlefield).and(R::ControlledByYou),
                 })),
             ),
@@ -96,7 +96,7 @@ pub fn old_growth_troll() -> CardDefinition {
         description: "Enchanted Forest has '{T}: Add {G}{G}' and '{1}, {T}, Sacrifice this land: Create a tapped \
                       4/4 green Troll Warrior creature token with trample.'",
         effect: StaticEffect::GrantActivatedAbility {
-            applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+            applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             ability,
             condition: None,
         },
@@ -176,9 +176,8 @@ pub fn sandman_shifting_scoundrel() -> CardDefinition {
 
 /// The Muckslinger Gang — {1}{B}{R}{G} legendary 3/3 Goblin Lizard Beast.
 /// Each other creature you control gets +3/+3 while it's not attacking or
-/// blocking. 🟡 "Creature spells you control and creature cards you own in
-/// any zone other than the battlefield or the stack get +3/+3" is not
-/// modelled (INCOMPLETE_CARDS).
+/// blocking; creature spells you control and creature cards you own in any
+/// zone but the battlefield and the stack get +3/+3.
 pub fn the_muckslinger_gang() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
@@ -194,6 +193,9 @@ pub fn the_muckslinger_gang() -> CardDefinition {
                 power: 3,
                 toughness: 3,
             },
+        }, StaticAbility {
+            description: "Creature spells you control and creature cards you own in any zone other than the battlefield or the stack get +3/+3.",
+            effect: StaticEffect::OffBoardCreaturesGet { amount: 3 },
         }],
         ..legend(
             "The Muckslinger Gang",

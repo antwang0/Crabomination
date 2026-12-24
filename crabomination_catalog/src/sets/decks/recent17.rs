@@ -329,8 +329,8 @@ pub fn archway_angel() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::count(Selector::EachPermanent(
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::count(Selector::EachPermanent(
                     SelectionRequirement::HasLandType(LandType::Gate)
                         .and(SelectionRequirement::ControlledByYou),
                 ))),
@@ -505,8 +505,8 @@ fn amplify(n: i32, ct: CreatureType) -> Option<(CounterType, Value)> {
     Some((
         CounterType::PlusOnePlusOne,
         Value::Times(
-            Box::new(Value::Const(n)),
-            Box::new(Value::CardsInHandMatching {
+            std::sync::Arc::new(Value::Const(n)),
+            std::sync::Arc::new(Value::CardsInHandMatching {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasCreatureType(ct),
             }),
@@ -534,11 +534,11 @@ pub fn canopy_crawler() -> CardDefinition {
             effect: Effect::PumpPT {
                 what: target_filtered(SelectionRequirement::Creature),
                 power: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
                 toughness: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
                 duration: Duration::EndOfTurn,
@@ -589,7 +589,7 @@ pub fn kilnmouth_dragon() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
+                    what: std::sync::Arc::new(Selector::This),
                     kind: CounterType::PlusOnePlusOne,
                 },
             },

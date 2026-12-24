@@ -507,11 +507,8 @@ mod recent258 {
         g.add_card_to_library(0, catalog::mountain());
         let life = g.players[0].life;
         let hand = g.players[0].hand.len();
-        // Choose both graveyard cards to exile.
-        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-            crabomination::decision::DecisionAnswer::Cards(vec![gy1, gy2]),
-        ]));
-        let ctx = EffectContext::for_spell(0, Some(Target::Player(0)), 0, 0);
+        let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+        ctx.targets = vec![Target::Permanent(gy1), Target::Permanent(gy2), Target::Player(0)];
         g.resolve_effect(&catalog::cease_desist().effect, &ctx).unwrap();
         drain_stack(&mut g);
         assert_eq!(g.players[1].graveyard.len(), 0, "up to two graveyard cards exiled");
@@ -1458,7 +1455,8 @@ mod recent267 {
         use crabomination::decision::{DecisionAnswer, ScriptedDecider};
         let mut g = two_player_game();
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // 2/2
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Black)]));
+        // A color rather than colorless, then which.
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(0), DecisionAnswer::Color(Color::Black)]));
         let effect = catalog::angelic_intervention().effect;
         let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
         g.resolve_effect(&effect, &ctx).unwrap();

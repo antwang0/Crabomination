@@ -49,6 +49,7 @@ pub fn choice_of_damnations() -> CardDefinition {
         Effect::PlayerChoosesNumber {
             who: Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer },
             prompt: "Choose a number".into(),
+            uncapped: false,
             max: Value::PermanentCountControlledBy(PlayerRef::Target(0)),
             then: Box::new(Effect::MayDoElse {
                 description: "Have that player lose that much life?".into(),
@@ -58,9 +59,9 @@ pub fn choice_of_damnations() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Sacrifice {
                     who: Selector::Target(0),
-                    count: Value::NonNeg(Box::new(Value::Diff(
-                        Box::new(Value::PermanentCountControlledBy(PlayerRef::Target(0))),
-                        Box::new(Value::ChosenNumber),
+                    count: Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                        std::sync::Arc::new(Value::PermanentCountControlledBy(PlayerRef::Target(0))),
+                        std::sync::Arc::new(Value::ChosenNumber),
                     ))),
                     filter: R::Permanent,
                 }),
@@ -116,6 +117,7 @@ pub fn pains_reward() -> CardDefinition {
         cost(&[generic(2), b()]),
         Effect::LifeBidding {
             then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(4) }),
+            opens_at_zero: false,
         },
     )
 }
@@ -140,7 +142,7 @@ pub fn pure_intentions() -> CardDefinition {
                 body: Box::new(Effect::Move {
                     // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
                     what: Selector::MatchingAmong {
-                        inner: Box::new(Selector::This),
+                        inner: std::sync::Arc::new(Selector::This),
                         filter: crate::card::SelectionRequirement::InGraveyard,
                     },
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

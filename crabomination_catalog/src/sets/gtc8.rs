@@ -105,10 +105,10 @@ pub fn spell_rupture() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterUnlessPaid {
-            what: target_filtered(R::Any),
+            what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Any)),
             mana_cost: cost(&[]),
             exile: false,
-            extra_generic: Some(Value::PowerOf(Box::new(Selector::GreatestPowerYouControl))),
+            extra_generic: Some(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl))),
             if_paid: None,
         },
         ..Default::default()
@@ -152,20 +152,17 @@ pub fn angelic_skirmisher() -> CardDefinition {
 // ── Golgari / Rakdos utility ──────────────────────────────────────────────────
 
 /// Serene Remembrance — {G} Sorcery. Shuffle up to three target cards from a
-/// single graveyard into their owners' libraries. Modeled as a targeted
-/// player's graveyard (up to three cards picked at resolution).
+/// single graveyard into their owners' libraries.
 pub fn serene_remembrance() -> CardDefinition {
     CardDefinition {
         name: "Serene Remembrance",
         cost: cost(&[g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::Target(0),
-                filter: R::Any,
-                max: Value::Const(3),
-                to_top: false,
-            },
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(
+                3,
+                R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
+            ),
             // "Shuffle Serene Remembrance … into their owners' libraries."
             Effect::ShuffleSelfIntoLibrary,
         ]),

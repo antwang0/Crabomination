@@ -61,14 +61,13 @@ fn aura(name: &'static str, mana: ManaCost) -> CardDefinition {
 }
 
 fn host() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
-/// "Whenever a source you control deals damage to you" — a damaged-you event
-/// whose dealer (the trigger source) is yours.
+/// "Whenever a source you control deals damage to you" — a spell included,
+/// which has left the stack by the time the trigger looks.
 fn your_source_damages_you() -> EventSpec {
-    EventSpec::new(EventKind::PlayerDamaged, EventScope::YourControl)
-        .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::ControlledByYou })
+    EventSpec::new(EventKind::PlayerDamaged, EventScope::YourSourceDamagedYou)
 }
 
 fn doombot() -> TokenDefinition {
@@ -186,7 +185,7 @@ pub fn guerrilla_gorilla() -> CardDefinition {
             sac_cost: true,
             sorcery_speed: true,
             effect: Effect::Destroy {
-                what: target_filtered(R::Artifact.or(R::Enchantment).and(R::Not(Box::new(R::Creature)))),
+                what: target_filtered(R::Artifact.or(R::Enchantment).and(R::Not(std::sync::Arc::new(R::Creature)))),
             },
             ..Default::default()
         }],
@@ -231,7 +230,7 @@ pub fn prophesied_end() -> CardDefinition {
                     filter: R::IsAttacking,
                 })),
                 then: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),
@@ -276,7 +275,7 @@ pub fn settle_beyond_reality() -> CardDefinition {
         effect: Effect::ChooseModesCast {
             modes: vec![
                 Effect::Move {
-                    what: target_filtered(R::Creature.and(R::Not(Box::new(R::ControlledByYou)))),
+                    what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou)))),
                     to: ZoneDest::Exile,
                 },
                 Effect::ExileAndReturnToOwner { what: target_filtered(yours(R::Creature)) },
@@ -528,7 +527,7 @@ pub fn necrosynthesis() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::TriggerSource)),
+                count: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 rest_bottom_random: true,
                 ..Default::default()
             })),
@@ -586,7 +585,7 @@ pub fn daredevil_fearless_fighter() -> CardDefinition {
                     pay_own_cost: true,
                     uncast_penalty: None,
                 },
-                Effect::DealDamage { to: Selector::You, amount: Value::ManaValueOf(Box::new(Selector::LastMoved)) },
+                Effect::DealDamage { to: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)) },
             ])),
         ],
         ..legend("Daredevil, Fearless Fighter", cost(&[generic(2), r()]), vec![CreatureType::Human, CreatureType::Hero], 3, 3)
@@ -652,6 +651,7 @@ pub fn castle_doom() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
                 tap_cost: true,
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::Artifact, 1)),
                 sorcery_speed: true,
                 effect: make(doombot()),
@@ -763,7 +763,7 @@ pub fn bonds_of_faith() -> CardDefinition {
             conditional: vec![
                 ConditionalEquipBonus { host_filter: human(), power: 2, toughness: 2, ..Default::default() },
                 ConditionalEquipBonus {
-                    host_filter: R::Not(Box::new(human())),
+                    host_filter: R::Not(std::sync::Arc::new(human())),
                     keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
                     ..Default::default()
                 },
@@ -806,8 +806,8 @@ pub fn symmetry_matrix() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::All(vec![
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
                 Predicate::ValueEquals(
-                    Value::PowerOf(Box::new(Selector::TriggerSource)),
-                    Value::ToughnessOf(Box::new(Selector::TriggerSource)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                 ),
             ])),
             effect: Effect::MayPay {
@@ -825,7 +825,7 @@ pub fn symmetry_matrix() -> CardDefinition {
 /// creatures you control; vigilance and "{W}, {T}: Bolster 1".
 pub fn gleam_of_authority() -> CardDefinition {
     let counters = || Value::CountersOn {
-        what: Box::new(Selector::EachPermanent(yours(R::Creature).and(R::Not(Box::new(R::IsHostOfSource))))),
+        what: std::sync::Arc::new(Selector::EachPermanent(yours(R::Creature).and(R::Not(std::sync::Arc::new(R::IsHostOfSource))))),
         kind: CounterType::PlusOnePlusOne,
     };
     CardDefinition {

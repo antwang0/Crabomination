@@ -10,7 +10,7 @@ use crate::card::{
     StaticAbility, StaticEffect, Subtypes, TriggeredAbility, Value, WardCost,
 };
 use crate::effect::shortcut::{drain_target_opponent, etb, target_filtered};
-use crate::effect::{LookPick, Duration, Effect, PlayerRef, ZoneDest};
+use crate::effect::{Duration, Effect, LookPick, PlayerRef, VoteOption, ZoneDest};
 use crate::game::effects::treasure_token;
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
@@ -232,7 +232,7 @@ pub fn cactusfolk_sureshot() -> CardDefinition {
 /// Saddle 3. Whenever it attacks while saddled, +X/+X where X = Mounts you
 /// control.
 pub fn congregation_gryff() -> CardDefinition {
-    let mounts = Value::CountOf(Box::new(Selector::ControlledBy {
+    let mounts = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::You,
         filter: R::HasCreatureType(CreatureType::Mount),
     }));
@@ -470,7 +470,7 @@ pub fn badlands_revival() -> CardDefinition {
 /// Betrayal at the Vault — {4}{G}{G} Instant. Target creature you control deals
 /// damage equal to its power to each of two other target creatures.
 pub fn betrayal_at_the_vault() -> CardDefinition {
-    let power_of_0 = Value::PowerOf(Box::new(Selector::Target(0)));
+    let power_of_0 = Value::PowerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Betrayal at the Vault",
         cost: cost(&[generic(4), g(), g()]),
@@ -485,7 +485,7 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
                 source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature,
+                    filter: R::Creature.and(R::OtherThanTargetSlot(0)),
                 },
                 amount: power_of_0.clone(),
             },
@@ -493,7 +493,7 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
                 source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 2,
-                    filter: R::Creature,
+                    filter: R::Creature.and(R::OtherThanTargetSlot(0)).and(R::OtherThanTargetSlot(1)),
                 },
                 amount: power_of_0,
             },
@@ -596,24 +596,52 @@ pub fn claim_jumper() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Vigilance],
         // "Then if an opponent controls more lands than you, repeat this
-        // process once."
-        triggered_abilities: vec![etb(Effect::Seq(vec![fetch(), fetch()]))],
+        // process once." — two entry passes (CR 603.2).
+        triggered_abilities: vec![etb(Effect::RepeatWhile {
+            body: Box::new(fetch()),
+            again: Predicate::OpponentControlsMoreLandsThanYou,
+            max: 2,
+        })],
         ..Default::default()
     }
 }
 
 /// Binding Negotiation — {1}{B} Sorcery. Target opponent reveals their hand; you
-/// choose a nonland card from it and they discard it. (The face-up-exile
-/// fallback is dropped.)
+/// may choose a nonland card from it for them to discard. If you don't, you may
+/// put a face-up card they own in exile into their graveyard.
 pub fn binding_negotiation() -> CardDefinition {
     CardDefinition {
         name: "Binding Negotiation",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::DiscardChosen {
-            from: target_filtered(crate::card::SelectionRequirement::OpponentPlayer),
-            count: Value::ONE,
-            filter: R::Nonland,
+        effect: {
+            let them = || PlayerRef::Target(0);
+            let hand = || Selector::CardsInZone { who: them(), zone: crate::card::Zone::Hand, filter: R::Nonland };
+            let discard = Effect::DiscardChosen { from: Selector::Player(them()), count: Value::ONE, filter: R::Nonland };
+            let unexile = crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone { who: them(), zone: crate::card::Zone::Exile, filter: R::FaceDown.negate() },
+                PlayerRef::You,
+                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Graveyard },
+            );
+            // Not a `MayDo`: a seat that isn't asked declines those, and this one wants the card.
+            let pick = |first: Vec<VoteOption>| Effect::PlayerChoosesOne {
+                who: PlayerRef::You,
+                options: first
+                    .into_iter()
+                    .chain([
+                        VoteOption::new("Put a face-up exiled card they own into their graveyard", unexile.clone()),
+                        VoteOption::new("Neither", Effect::Noop),
+                    ])
+                    .collect(),
+            };
+            crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+                Effect::RevealHand { who: them() },
+                Effect::If {
+                    cond: Predicate::SelectorExists(hand()),
+                    then: Box::new(pick(vec![VoteOption::new("They discard a nonland card you choose", discard)])),
+                    else_: Box::new(pick(vec![])),
+                },
+            ]))
         },
         ..Default::default()
     }

@@ -72,7 +72,7 @@ pub fn feral_animist() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::This)),
+                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -191,7 +191,7 @@ pub fn poisonbelly_ogre() -> CardDefinition {
                 },
             ),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],

@@ -11,7 +11,7 @@ use crate::mana::{b, cost, g, generic, u};
 
 /// The creature this Aura is attached to.
 fn enchanted() -> Selector {
-    Selector::AttachedTo(Box::new(Selector::This))
+    Selector::AttachedTo(std::sync::Arc::new(Selector::This))
 }
 
 /// Coerced to Kill — {3}{U}{B} Aura. Enchant creature. You control enchanted
@@ -30,9 +30,7 @@ pub fn coerced_to_kill() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
-            what: enchanted(),
-        })],
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         equipped_bonus: Some(EquipBonus {
             set_base_pt: Some((1, 1)),
             keywords: vec![Keyword::Deathtouch],

@@ -179,13 +179,15 @@ RIDERS = [
 # **rules** supply it. Each row is `(fn, needle): reason`; a row whose site is
 # gone fails, the way `audit_invented_trigger.py`'s ALLOW does.
 ALLOW = {
-    ("arcanum_wings", "sorcery_speed: true"):
-        "CR 702.64a — aura swap is 'Activate only as a sorcery' by rule",
+    ("sigil_of_distinction", "sorcery_speed: true"):
+        "CR 702.6a — its 'Equip—Remove a charge counter' is an equip ability",
     ("gavel_of_the_righteous", "sorcery_speed: true"):
         "CR 702.6a — its 'Equip—remove a counter' is an equip ability, sorcery-speed by rule",
     ("hand_of_vecna", "sorcery_speed: true"):
         "CR 702.6a — its 'Equip—Pay 1 life for each card in your hand' is an equip ability",
     ("pact_weapon", "sorcery_speed: true"):
+        "CR 702.6a — its 'Equip—Discard a card' is an equip ability",
+    ("murderers_axe", "sorcery_speed: true"):
         "CR 702.6a — its 'Equip—Discard a card' is an equip ability",
     ("roadkill_rodney", "sorcery_speed: true"):
         "the Mutagen TOKEN's printed ability ('Activate only as a sorcery'), not Rodney's",
@@ -291,7 +293,7 @@ def main():
         f"({len(stale)} stale), {uncached} skipped as uncached; per rider: "
         + ", ".join(f"{k.split('::')[-1]} {v}" for k, v in per_row.most_common())
     )
-    return 1 if ("--check" in sys.argv and (hits or stale)) else 0
+    return 1 if ({"--check", "--gate"} & set(sys.argv) and (hits or stale)) else 0
 
 
 if __name__ == "__main__":

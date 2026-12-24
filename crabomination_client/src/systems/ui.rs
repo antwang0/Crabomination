@@ -26,10 +26,12 @@ pub struct RevealPopupState {
 use crate::scryfall;
 use crate::systems::game_ui::InGameRoot;
 
-/// Alt-held centered card peek. Stores the front-texture path currently
-/// shown so the popup rebuilds when the hovered card changes under a held
-/// Alt (instead of showing the first card until Alt is released).
+/// Alt-held centered card peek. Stores the front-texture path and the notes
+/// currently shown so the popup rebuilds when the hovered card, or what the
+/// permanent is now, changes under a held Alt (instead of showing the first
+/// card until Alt is released).
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct PeekPopup {
     path: String,
     info: Vec<(String, bool)>,
@@ -37,6 +39,7 @@ pub struct PeekPopup {
 }
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct GraveyardBrowser {
     /// The scrolling part.
     panel: Entity,
@@ -46,6 +49,7 @@ pub struct GraveyardBrowser {
 
 /// Root marker for the exile-zone browser popup (toggled with V).
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct ExileBrowser {
     panel: Entity,
     shown: String,
@@ -67,7 +71,7 @@ pub struct GraveyardCardItem {
 }
 
 /// Which graveyard-cast action a browser tile submits on click.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GraveyardRecast {
     Flashback,
     Mayhem,
@@ -99,12 +103,15 @@ pub enum GraveyardRecast {
 /// Marker for the live name tooltip rendered above the graveyard
 /// browser whenever the user hovers a card tile.
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct GraveyardCardNameTooltip;
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct RevealPopup;
 
 #[derive(Component)]
+#[require(crate::systems::game_ui::InGameRoot)]
 pub struct PileTooltip {
     /// The message currently rendered. Tracked so `pile_tooltip` can
     /// detect when the hovered pile changes and refresh the text instead
@@ -1576,7 +1583,7 @@ pub fn reveal_popup(
                 ))
                 .with_children(|p| {
                     p.spawn((
-                        Text::new("Goblin Guide reveals: (click to dismiss)"),
+                        Text::new("Revealed from the top of a library (click to dismiss)"),
                         ui_fonts.tf(14.0),
                         TextColor(theme::ACCENT_ORANGE),
                         Pickable::IGNORE,
@@ -1594,6 +1601,63 @@ pub fn reveal_popup(
         }
     } else {
         for e in &existing { commands.entity(e).despawn(); }
+    }
+}
+
+// ── Low-life vignette ─────────────────────────────────────────────────────────
+
+/// Marker for the screen-edge danger frame shown when the viewer's life
+/// is critically low.
+#[derive(Component)]
+pub struct LowLifeVignette;
+
+/// Life total at or below which the danger frame shows. Flat threshold —
+/// "one burn spell from dead" reads the same in every format.
+const LOW_LIFE_THRESHOLD: i32 = 5;
+
+/// Pulse a red frame around the screen edge while the viewer's life is
+/// critically low — a peripheral-vision "you are dying" signal that
+/// doesn't depend on reading the life total.
+pub fn low_life_vignette(
+    mut commands: Commands,
+    view: Res<CurrentView>,
+    time: Res<Time>,
+    mut existing: Query<(Entity, &mut BorderColor), With<LowLifeVignette>>,
+) {
+    let low = view
+        .0
+        .as_ref()
+        .filter(|cv| cv.game_over.is_none())
+        .and_then(|cv| cv.players.iter().find(|p| p.seat == cv.your_seat))
+        .is_some_and(|p| p.life <= LOW_LIFE_THRESHOLD);
+
+    match (low, existing.iter_mut().next()) {
+        (true, Some((_, mut border))) => {
+            let pulse = 0.25 + 0.20 * (time.elapsed_secs() * std::f32::consts::TAU / 1.6).sin().abs();
+            *border = BorderColor::all(Color::srgba(0.85, 0.10, 0.10, pulse));
+        }
+        (true, None) => {
+            commands.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    border: UiRect::all(Val::Px(7.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(0.85, 0.10, 0.10, 0.3)),
+                LowLifeVignette,
+                Pickable::IGNORE,
+                crate::systems::game_ui::InGameRoot,
+                GlobalZIndex(theme::layer::SCREEN_TINT),
+            ));
+        }
+        (false, Some((e, _))) => {
+            commands.entity(e).despawn();
+        }
+        (false, None) => {}
     }
 }
 
@@ -1713,62 +1777,5 @@ mod tests {
         let at = bevy::math::Rect::from_center_size(Vec2::new(200.0, 500.0), Vec2::ZERO);
         let (x, _) = preview_beside(at, WIN, PW, PH, M);
         assert_eq!(x, 200.0 + M);
-    }
-}
-
-// ── Low-life vignette ─────────────────────────────────────────────────────────
-
-/// Marker for the screen-edge danger frame shown when the viewer's life
-/// is critically low.
-#[derive(Component)]
-pub struct LowLifeVignette;
-
-/// Life total at or below which the danger frame shows. Flat threshold —
-/// "one burn spell from dead" reads the same in every format.
-const LOW_LIFE_THRESHOLD: i32 = 5;
-
-/// Pulse a red frame around the screen edge while the viewer's life is
-/// critically low — a peripheral-vision "you are dying" signal that
-/// doesn't depend on reading the life total.
-pub fn low_life_vignette(
-    mut commands: Commands,
-    view: Res<CurrentView>,
-    time: Res<Time>,
-    mut existing: Query<(Entity, &mut BorderColor), With<LowLifeVignette>>,
-) {
-    let low = view
-        .0
-        .as_ref()
-        .filter(|cv| cv.game_over.is_none())
-        .and_then(|cv| cv.players.iter().find(|p| p.seat == cv.your_seat))
-        .is_some_and(|p| p.life <= LOW_LIFE_THRESHOLD);
-
-    match (low, existing.iter_mut().next()) {
-        (true, Some((_, mut border))) => {
-            let pulse = 0.25 + 0.20 * (time.elapsed_secs() * std::f32::consts::TAU / 1.6).sin().abs();
-            *border = BorderColor::all(Color::srgba(0.85, 0.10, 0.10, pulse));
-        }
-        (true, None) => {
-            commands.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    border: UiRect::all(Val::Px(7.0)),
-                    ..default()
-                },
-                BorderColor::all(Color::srgba(0.85, 0.10, 0.10, 0.3)),
-                LowLifeVignette,
-                Pickable::IGNORE,
-                crate::systems::game_ui::InGameRoot,
-                GlobalZIndex(theme::layer::SCREEN_TINT),
-            ));
-        }
-        (false, Some((e, _))) => {
-            commands.entity(e).despawn();
-        }
-        (false, None) => {}
     }
 }

@@ -203,9 +203,8 @@ pub fn lead_pipe() -> CardDefinition {
     }
 }
 
-/// Karlov Watchdog — {3}{W} 3/2 Dog. Vigilance; whenever you attack with three
-/// or more creatures, creatures you control get +1/+1. (The "opponents can't
-/// turn face up on your turn" clause is omitted.)
+/// Karlov Watchdog — {3}{W} Dog. Vigilance; opponents' permanents can't be turned face up on your
+/// turn; attacking with three or more creatures pumps your team +1/+1.
 pub fn karlov_watchdog() -> CardDefinition {
     CardDefinition {
         name: "Karlov Watchdog",
@@ -218,6 +217,10 @@ pub fn karlov_watchdog() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Vigilance],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Permanents your opponents control can't be turned face up during your turn.",
+            effect: crate::effect::StaticEffect::OpponentsCantTurnFaceUpOnYourTurn,
+        }],
         triggered_abilities: vec![you_attack_with_three_or_more(Effect::PumpPT {
             what: Selector::EachMatching {
                 zone: ZoneRef::Battlefield,
@@ -240,7 +243,7 @@ pub fn no_witnesses() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             crate::effect::shortcut::investigate_by(
-                PlayerRef::EachWithMostControlled(Box::new(R::Creature)),
+                PlayerRef::EachWithMostControlled(std::sync::Arc::new(R::Creature)),
                 Value::ONE,
             ),
             Effect::Destroy {

@@ -91,6 +91,45 @@ fn cr_508_1g_sacrifice_attack_costs_share_one_pool() {
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.is_land()).count(), 3);
 }
 
+/// CR 508.1d — "a player isn't required to pay that cost, even if attacking
+/// with that creature would increase the number of requirements being obeyed":
+/// Leviathan's Islands, like a mana tax. It may still attack by paying.
+#[test]
+fn cr_508_1d_no_requirement_binds_an_attack_that_costs_a_sacrifice() {
+    let mut g = main_phase();
+    let lev = g.add_card_to_battlefield(0, catalog::leviathan());
+    g.clear_sickness(lev);
+    let c = g.battlefield_find_mut(lev).expect("leviathan");
+    c.tapped = false;
+    c.granted_keywords_eot.push(crabomination::card::Keyword::MustAttack);
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::island());
+    }
+    g.step = TurnStep::DeclareAttackers;
+    g.clone().declare_attackers(vec![]).expect("no one has to pay");
+    g.declare_attackers(vec![Attack { attacker: lev, target: AttackTarget::Player(1) }]).expect("but may");
+}
+
+/// CR 508.1d — a creature that can't attack isn't required to: Juggernaut
+/// under Peace Talks stays home. Every declaration, the empty one included,
+/// used to be refused (3-seat pod, seed 33321).
+#[test]
+fn cr_508_1d_a_truce_releases_a_creature_that_must_attack() {
+    let mut g = main_phase();
+    let jug = g.add_card_to_battlefield(0, catalog::juggernaut());
+    g.clear_sickness(jug);
+    let mut truce = g.clone();
+    g.step = TurnStep::DeclareAttackers;
+    assert!(g.declare_attackers(vec![]).is_err(), "it attacks each combat if able");
+    let talks = truce.add_card_to_hand(0, catalog::peace_talks());
+    mana(&mut truce, 0);
+    let cast = GameAction::CastSpell { card_id: talks, target: None, additional_targets: vec![], mode: None, x_value: None };
+    truce.perform_action(cast).expect("cast");
+    drain_stack(&mut truce);
+    truce.step = TurnStep::DeclareAttackers;
+    truce.declare_attackers(vec![]).expect("nobody can attack");
+}
+
 /// CR 614.9 / 614.5 — a redirect applies once per damage event; the
 /// redirected damage isn't redirected again.
 #[test]
@@ -112,10 +151,12 @@ fn cr_614_9_creature_damage_redirect_applies_once() {
     g.deal_damage_to_from(EntityRef::Permanent(bear), 2, None, &mut vec![]);
     assert_eq!(g.battlefield_find(bear).expect("bear").damage, 0);
     assert_eq!(g.players[0].life, 18);
-    // "The next time damage would be dealt to it this turn": once per creature.
+    // "Until end of turn, if damage would be dealt to any creature": the next
+    // event too, until the headless martyr would die of it.
     g.deal_damage_to_from(EntityRef::Permanent(bear), 1, None, &mut vec![]);
-    assert_eq!(g.battlefield_find(bear).expect("bear").damage, 1, "the second hit stays");
-    assert_eq!(g.players[0].life, 18);
+    assert_eq!((g.battlefield_find(bear).expect("bear").damage, g.players[0].life), (0, 17));
+    g.deal_damage_to_from(EntityRef::Permanent(bear), 17, None, &mut vec![]);
+    assert_eq!((g.battlefield_find(bear).expect("bear").damage, g.players[0].life), (17, 17));
 }
 
 /// CR 615.1 — a "prevent half, rounded down" shield only soaks its share;
@@ -595,8 +636,8 @@ fn cr_104_4_a_drained_saturated_life_is_still_no_progress() {
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
     // Neither seat can be killed, and neither can be decked.
-    for seat in 0..2 {
-        g.players[seat].life = i32::MAX;
+    for player in g.players.iter_mut().take(2) {
+        player.life = i32::MAX;
     }
     let mut def = catalog::grizzly_bears();
     def.static_abilities = vec![StaticAbility {

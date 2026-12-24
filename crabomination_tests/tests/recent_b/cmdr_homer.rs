@@ -1,6 +1,6 @@
 //! Commander batch — Homer, the Hermit and friends (`decks::cmdr_homer`).
 
-use crabomination::card::{CardType, CounterType, CreatureType, Keyword, Supertype};
+use crabomination::card::{CardId, CardType, CounterType, CreatureType, Keyword, Supertype};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
 use crabomination::game::types::{GameAction, Target, TurnStep};
@@ -785,12 +785,23 @@ fn open_the_way_puts_x_lands_onto_the_battlefield() {
 #[test]
 fn afterlife_from_the_loam_reanimates_zombies() {
     let mut g = main_phase(2);
-    g.add_card_to_graveyard(0, catalog::shorecomber_crab());
-    g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let crab = g.add_card_to_graveyard(0, catalog::shorecomber_crab());
+    let theirs = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let second = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let al = g.add_card_to_hand(0, catalog::afterlife_from_the_loam());
     g.players[0].mana_pool.add(Color::Black, 3);
     g.players[0].mana_pool.add_colorless(5);
-    cast(&mut g, al);
+    let act = |more: Vec<CardId>| GameAction::CastSpell {
+        card_id: al,
+        target: Some(Target::Permanent(theirs)),
+        additional_targets: more.into_iter().map(Target::Permanent).collect(),
+        mode: None,
+        x_value: None,
+    };
+    g.priority.player_with_priority = 0;
+    assert!(g.clone().perform_action(act(vec![second])).is_err(), "one from each graveyard");
+    g.perform_action(act(vec![crab])).expect("cast");
+    drain_stack(&mut g);
     let bear = g.battlefield.iter().find(|c| c.definition.name == "Grizzly Bears").expect("stolen");
     assert_eq!(bear.controller, 0);
     let cp = g.computed_permanent(bear.id).unwrap();
@@ -1052,4 +1063,34 @@ fn riveteers_overlook_cracks_for_a_basic() {
     assert_eq!(on_bf(&g, "Riveteers Overlook"), 0);
     assert_eq!(on_bf(&g, "Forest"), 1);
     assert_eq!(g.players[0].life, 21);
+}
+
+/// CR 614.13 — Quantum Misalignment's rebound copy skips an Adrix and Nev
+/// token past the doubling ceiling (3 Adrixes: 3 + 8 doublings) for the
+/// legendary Jaheira: with every non-doubler legendary, the pick's joint
+/// "no legend, no runaway doubler" filter emptied and took an Adrix (972
+/// Human Soldiers, audit 32000 7 seats; 31987 8 seats game 364). Bug fix.
+#[test]
+fn quantum_misalignment_rebound_skips_a_runaway_doubler_for_a_legend() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = main_phase(3);
+    g.players[0].wants_ui = true;
+    let adrix = g.add_card_to_battlefield(0, catalog::adrix_and_nev_twincasters());
+    let jaheira = g.add_card_to_battlefield(0, catalog::jaheira_friend_of_the_forest());
+    let qm = g.add_card_to_hand(0, catalog::quantum_misalignment());
+    g.players[0].mana_pool.add(Color::Blue, 5);
+    cast_at(&mut g, qm, Target::Permanent(adrix));
+    assert_eq!(on_bf(&g, "Adrix and Nev, Twincasters"), 3, "one Adrix: two copies");
+    g.step = TurnStep::Untap;
+    for _ in 0..40 {
+        if let Some(pd) = g.pending_decision.as_ref() {
+            let crabomination::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+            assert!(legal.contains(&Target::Permanent(jaheira)), "{legal:?}");
+            let pick = HeuristicBot::new().next_action(&g, 0);
+            assert_eq!(pick, Some(GameAction::SubmitDecision(DecisionAnswer::Target(Target::Permanent(jaheira)))));
+            return;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    panic!("the rebound never asked");
 }

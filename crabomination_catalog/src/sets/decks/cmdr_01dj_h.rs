@@ -374,7 +374,7 @@ pub fn sifs_spearmaster() -> CardDefinition {
             tap_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::OpponentPlayer),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -445,7 +445,7 @@ pub fn accelerated_evolution() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![etb(grant(
-            Selector::AttachedTo(Box::new(Selector::This)),
+            Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             Keyword::Hexproof,
         ))],
         ..aura(

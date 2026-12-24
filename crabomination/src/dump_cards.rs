@@ -116,6 +116,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Intimidate => "Intimidate",
         Keyword::Skulk => "Skulk",
         Keyword::CanBlockShadow => "Can block shadow",
+        Keyword::CanBlockLandwalkers => "Can block landwalkers",
         Keyword::CanBlockCreatureTypeAsThoughReach(_) => "Can block a creature type as though it had reach",
         Keyword::SpaceSculptor => "Space sculptor",
         Keyword::Fear => "Fear",
@@ -151,7 +152,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Kicker(_) => "Kicker",
         Keyword::Multikicker(_) => "Multikicker",
         Keyword::Buyback(_) => "Buyback",
-        Keyword::Echo(_) | Keyword::EchoDiscard | Keyword::EchoLifeTotal => "Echo",
+        Keyword::Echo(_) | Keyword::EchoDiscard | Keyword::EchoLifeTotal | Keyword::EchoSacrifice { .. } => "Echo",
         Keyword::ProtectionFromCardType(_) => "Protection",
         Keyword::DoesntUntapWhileCounter(_)
         | Keyword::MayChooseNotToUntap
@@ -212,10 +213,11 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::SurvivesSplitLethalDamage
         | Keyword::DamageBecomesMinusCounters
         | Keyword::Regenerate(_) | Keyword::Unblockable | Keyword::CantBeCountered
-        | Keyword::Recursion | Keyword::Inspired | Keyword::CantBlock | Keyword::CantBeSacrificed | Keyword::CantBeSuspected
+        | Keyword::Recursion | Keyword::Inspired | Keyword::CantBlock | Keyword::CantBeSacrificed | Keyword::CantBeSuspected | Keyword::CantCrew
         | Keyword::CantBlockPowerAtLeast(_)
         | Keyword::CantBlockPowerAtMost(_)
         | Keyword::CantBlockMatching(_)
+        | Keyword::CantBlockAuraControllers
         | Keyword::CantBlockPowerAtLeastOwnToughness
         | Keyword::CantActivateTapAbilities
         | Keyword::CantBlockGreaterPowerThanSelf
@@ -253,7 +255,8 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttackOrBlockUnlessCreatureDiedThisTurn
         | Keyword::CantAttackOrBlockUnlessDescend(_)
         | Keyword::CantAttackOrBlockUnlessCityBlessing
-        | Keyword::AttacksAlone | Keyword::CantAttackAlone | Keyword::CantAttackOrBlockAlone | Keyword::CantAttackUnlessCastCreatureThisTurn
+        | Keyword::AttacksAlone | Keyword::CantAttackAlone | Keyword::CantAttackOrBlockAlone
+        | Keyword::CantAttackUnlessOthersAttack(_) | Keyword::CantBlockUnlessOthersBlock(_) | Keyword::CantAttackUnlessCastCreatureThisTurn
         | Keyword::CantAttackUnlessLandTypeOnBattlefield(_)
         | Keyword::CantAttackUnlessDefenderControlsLandType(_)
         | Keyword::CantAttackUnlessLandCount(_, _)
@@ -263,6 +266,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttackUnlessGreaterPowerAttacks
         | Keyword::CantBlockUnlessGreaterPowerBlocks
         | Keyword::CantAttackIfDefenderHasUntappedLand
+        | Keyword::CantAttackIfDefenderControls(_)
         | Keyword::CantAttackAuraController
         | Keyword::CantAttackPlayerAttackedThisTurn
         | Keyword::AttackTriggerQuestCopy
@@ -276,8 +280,10 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttackUnlessMoreCreaturesThanDefender
         | Keyword::CantBlockUnlessMoreCreaturesThanAttacker
         | Keyword::DealsNoCombatDamage | Keyword::CombatDamageItDealsPrevented | Keyword::DealsNoDamage | Keyword::AssignsCombatDamageByToughness
+        | Keyword::AssignsCombatDamageByGreaterToughness
         | Keyword::AssignsCombatDamageAsThoughPowerPositive
         | Keyword::DividesCombatDamageAmongDefenders
+        | Keyword::AssignsUnblockedDamageToOneDefender
         | Keyword::PreventDamageFromMatching(_)
         | Keyword::CantBeTargetedByAbilitiesFromMatching(_)
         | Keyword::CantBeTargetedBySpellsMatching(_)
@@ -294,6 +300,8 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantBeBlockedIfDefenderControls(_)
         | Keyword::CantBeBlockedIfDefenderHasMostCreatures
         | Keyword::SplitSecondIfKicked
+        | Keyword::PaidNotKicked
+        | Keyword::UntapsByRemoving(_)
         | Keyword::CantBeBlockedUnlessDefenderSharedType(_)
         | Keyword::CantBeBlockedUnlessAttackingOwner
         | Keyword::CantBeEquipped

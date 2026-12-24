@@ -1,11 +1,6 @@
 //! Commander: the cards the **Deadly Disguise** precon (MKC, Kaust, Eyes of
 //! the Glade) needed beyond what the catalog had. Tests in
 //! `tests/recent_b/cmdr_kaust.rs`.
-//!
-//! Residuals (each also on its card):
-//! - **Boltbender** — turning it up re-aims one target spell, not any number
-//!   of spells and abilities.
-//! - **Tesak, Judith's Hellhound** — other Dogs don't gain unleash.
 
 use std::sync::Arc;
 
@@ -94,7 +89,7 @@ pub fn ashcloud_phoenix() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-                effect: Effect::PutFaceDownOntoBattlefield { what: Selector::This },
+                effect: Effect::PutFaceDownOntoBattlefield { what: Selector::This, owners: false },
             },
             turned_up(Effect::DealDamage { to: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(2) }),
         ],
@@ -187,7 +182,7 @@ pub fn hooded_hydra() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                count: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 definition: snake,
             },
         }],
@@ -443,10 +438,10 @@ pub fn unexplained_absence() -> CardDefinition {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 8,
                 min_targets: 0,
-                filter: R::Permanent.and(R::Not(Box::new(R::Land))),
+                filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))),
                 effect: Box::new(Effect::Seq(vec![
                     Effect::Cloak {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         amount: Value::ONE,
                         from_hand: false,
                         under_you: false,

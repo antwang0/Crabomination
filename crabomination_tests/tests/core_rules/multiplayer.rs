@@ -1262,8 +1262,8 @@ fn cr_800_4a_a_departed_voters_ask_does_not_take_the_paused_spell_with_it() {
     use crabomination::game::types::{GameAction, TurnStep};
     use crabomination::server::bot::{Bot, HeuristicBot};
     let mut g = multi_player_game(3);
-    for s in 0..3 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
@@ -1906,8 +1906,9 @@ fn damage_witness() -> crabomination::card::CardDefinition {
 /// The reachable shape is first strike (CR 702.7b): the first-strike sub-step
 /// kills the defending seat, state-based actions take them out of the game
 /// between the sub-steps, and the ordinary attacker is left pointing at a seat
-/// that is gone. 800.4a's combat sweep is what makes 800.4e true here — the
-/// witness never draws, so nothing was assigned.
+/// that is gone: the witness never draws, so nothing was assigned. It is an
+/// attacking creature still (CR 506.4 lists what removes one, CR 508.1k); until
+/// 2026-12-24 the engine took it out of combat, and this test said so.
 #[test]
 fn cr_800_4e_no_combat_damage_is_assigned_to_a_seat_that_left_mid_combat() {
     let mut g = multi_player_game(3);
@@ -1946,10 +1947,7 @@ fn cr_800_4e_no_combat_damage_is_assigned_to_a_seat_that_left_mid_combat() {
         hand_before,
         "the ordinary attacker assigned nothing to a seat that has left (CR 800.4e)",
     );
-    assert!(
-        !g.attacking.iter().any(|a| a.attacker == slow),
-        "and it is no longer in combat at all",
-    );
+    assert!(g.attacking.iter().any(|a| a.attacker == slow), "and it is an attacking creature still");
 }
 
 /// CR 800.4k — "If a player who has left the game would begin a turn, that
@@ -3490,8 +3488,8 @@ fn cr_207_2c_join_forces_sums_every_seat_and_draws_that_many() {
     // Every pledge actually left a pool: seat 0 spent one on the spell and
     // pledged its last two; the others pledged two of three.
     assert_eq!(g.players[0].mana_pool.total(), 0);
-    for seat in 1..3 {
-        assert_eq!(g.players[seat].mana_pool.total(), 1, "two of the three were paid");
+    for player in g.players.iter().take(3).skip(1) {
+        assert_eq!(player.mana_pool.total(), 1, "two of the three were paid");
     }
 }
 
@@ -4699,6 +4697,54 @@ fn cr_702_115_myriad_copies_attack_each_other_opponent_then_exile() {
     // exist as a state-based action (CR 111.7), so it's gone entirely.
     assert!(!g.battlefield.iter().any(|c| c.id == copy_id), "copy left the battlefield");
     assert!(!g.exile.iter().any(|c| c.id == copy_id), "exiled token ceased to exist");
+}
+
+/// CR 702.116a — myriad's copy is a "you may" per other opponent: a prompting
+/// controller is asked once for each, before any copy is made.
+#[test]
+fn cr_702_116a_myriad_asks_a_prompting_controller_per_opponent() {
+    use crabomination::card::{CardDefinition, CardType};
+    use crabomination::decision::Decision;
+    let mut g = multi_player_game(4);
+    g.players[0].wants_ui = true;
+    let m = g.add_card_to_battlefield(0, CardDefinition {
+        name: "Myriad Marauder",
+        card_types: vec![CardType::Creature],
+        power: 3,
+        toughness: 3,
+        triggered_abilities: vec![crabomination::effect::shortcut::myriad()],
+        ..Default::default()
+    });
+    g.clear_sickness(m);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: m, target: AttackTarget::Player(1) }]))
+        .expect("attack seat 1");
+    let mut asked = 0;
+    for _ in 0..40 {
+        if let Some(pd) = g.pending_decision.as_ref() {
+            assert!(matches!(pd.decision, Decision::OptionalTrigger { .. }), "{:?}", pd.decision);
+            assert!(!g.battlefield.iter().any(|c| c.is_token), "no copy before the last ask");
+            asked += 1;
+            if asked == 1 {
+                use crabomination::server::bot::Bot;
+                let bot = crabomination::server::bot::HeuristicBot::new().next_action(&g, 0);
+                assert_eq!(bot, Some(GameAction::SubmitDecision(DecisionAnswer::Bool(true))), "a pod bot still makes the copy");
+            }
+            // Yes for seat 2, no for seat 3.
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Bool(asked == 1))).expect("answer");
+            continue;
+        }
+        if g.stack.is_empty() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(asked, 2, "one ask per other opponent");
+    let copies: Vec<_> = g.battlefield.iter().filter(|c| c.is_token).map(|c| c.id).collect();
+    assert_eq!(copies.len(), 1);
+    assert!(g.attacking().iter().any(|a| a.attacker == copies[0] && a.target == AttackTarget::Player(2)));
 }
 
 /// CR 702.116a + 800.4a — a seat that has left the game is no longer an
@@ -6061,8 +6107,8 @@ fn cr_101_4_strongarm_tactics_reaches_every_seat_and_reads_what_they_pitched() {
         TriggerPush::new(src, 0, Effect::EachPlayerDiscardsElseLosesLife { life: 4 }).build(),
     );
     resolve_answering(&mut g);
-    for seat in 0..4 {
-        assert_eq!(g.players[seat].hand.len(), 1, "seat {seat} discarded");
+    for (seat, player) in g.players.iter().enumerate().take(4) {
+        assert_eq!(player.hand.len(), 1, "seat {seat} discarded");
     }
     assert_eq!(g.players[0].life, 20, "pitched a creature");
     assert_eq!(g.players[1].life, 20, "pitched a creature");
@@ -7212,7 +7258,7 @@ fn cr_603_2_spell_cast_trigger_excludes_the_caster_as_another_player() {
     watcher.triggered_abilities = vec![TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
         effect: Effect::DealDamage {
-            to: target_filtered(R::Player.and(R::Not(Box::new(R::ControlledByTriggerPlayer)))),
+            to: target_filtered(R::Player.and(R::Not(std::sync::Arc::new(R::ControlledByTriggerPlayer)))),
             amount: Value::Const(2),
         },
     }];
@@ -8101,7 +8147,7 @@ fn cr_800_4a_apnap_fan_outs_skip_a_departed_seat() {
     );
 
     g.stack.push(
-        TriggerPush::new(src, 0, Effect::EachPlayerDrawsUpToElseGainsLife { max: 2, life_per_card: 2 })
+        TriggerPush::new(src, 0, Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachPlayer, max: 2, life_per_card: 2 })
             .build(),
     );
     resolve_answering(&mut g);
@@ -9033,8 +9079,8 @@ fn cr_800_4a_replay_skips_a_departed_seats_answer() {
     use crabomination::decision::{Decision, DecisionAnswer};
     use crabomination::effect::{Effect, PlayerRef, Selector, Value};
     let mut g = multi_player_game(4);
-    for p in 0..4 {
-        g.players[p].wants_ui = true;
+    for player in g.players.iter_mut().take(4) {
+        player.wants_ui = true;
     }
     let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let offer = Effect::PlayersMayAccept {
@@ -9953,8 +9999,8 @@ fn cr_800_4a_a_departed_askers_answer_is_nobody_elses() {
 fn cr_800_4a_a_shell_game_whose_candidates_left_spends_its_picks() {
     use crabomination::game::types::{GameAction, Target, TurnStep};
     let mut g = multi_player_game(3);
-    for s in 0..3 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     let bear = g.add_card_to_battlefield(2, catalog::grizzly_bears());
     g.active_player_idx = 0;
@@ -9997,8 +10043,8 @@ fn cr_608_2d_the_sacrificing_player_chooses_how_many() {
     use crabomination::effect::Effect;
     use crabomination::game::types::{GameAction, TurnStep};
     let mut g = multi_player_game(3);
-    for s in 0..3 {
-        g.players[s].wants_ui = true;
+    for player in g.players.iter_mut().take(3) {
+        player.wants_ui = true;
     }
     g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.active_player_idx = 0;
@@ -10070,6 +10116,18 @@ fn cr_104_3d_the_default_opponent_skips_a_seat_that_cant_lose() {
     g.add_card_to_battlefield(2, catalog::abyssal_persecutor());
     g.players[1].life = -50;
     assert!(g.player_cant_lose_game(1));
+    assert_eq!(g.default_hostile_opponent(0), Some(2));
+}
+
+/// CR 704.5a — nor one whose zero-life loss is waived: Soul Echo's seat at
+/// -191 took HYDRA Assault Robot's ping for each Treasure Malcolm minted, an
+/// 8-seat CR 104.4b draw (32244 game 1837).
+#[test]
+fn cr_704_5a_the_default_opponent_skips_a_seat_whose_zero_life_is_waived() {
+    let mut g = multi_player_game(3);
+    g.add_card_to_battlefield(1, catalog::phyrexian_unlife());
+    g.players[1].life = -50;
+    assert!(g.player_zero_life_waived(1));
     assert_eq!(g.default_hostile_opponent(0), Some(2));
 }
 
@@ -10224,4 +10282,130 @@ fn cr_733_2_a_headless_optional_loop_stops_at_its_bound() {
     };
     g.resolve_effect(&loop_, &EffectContext::for_ability(src, 0, None)).unwrap();
     assert_eq!(g.players[0].life, life + 31, "the first pass and 30 repeats");
+}
+
+// ── CR 508.1 / 509.1 — declarations come before priority ─────────────────────
+
+/// Four seats at the declare blockers step: seat 0's frenzied creatures, which
+/// gain 1 life when unblocked, attack seats 1 and 3. Returns the attackers and
+/// a bear of each defender.
+fn two_seats_attacked() -> (GameState, [crabomination::card::CardId; 2], [crabomination::card::CardId; 2]) {
+    use crabomination::card::{CardDefinition, CardType, EventKind, EventScope, EventSpec, Keyword, TriggeredAbility};
+    use crabomination::effect::{Effect, Selector, Value};
+    let slicer = || CardDefinition {
+        name: "Slicer",
+        card_types: vec![CardType::Creature],
+        power: 1,
+        toughness: 1,
+        keywords: vec![Keyword::Frenzy(1)],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::AttacksAndIsntBlocked, EventScope::SelfSource),
+            effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
+        }],
+        ..Default::default()
+    };
+    let mut g = multi_player_game(4);
+    let attackers = [(); 2].map(|()| g.add_card_to_battlefield(0, slicer()));
+    let bears = [1, 3].map(|s| g.add_card_to_battlefield(s, catalog::grizzly_bears()));
+    for id in attackers {
+        g.clear_sickness(id);
+    }
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    let at = |i: usize, seat| Attack { attacker: attackers[i], target: AttackTarget::Player(seat) };
+    g.perform_action(GameAction::DeclareAttackers(vec![at(0, 1), at(1, 3)])).expect("attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    (g, attackers, bears)
+}
+
+/// CR 509.1 / 802.4a — each attacked player declares blocks in turn order, and
+/// nobody casts anything before the last has. CR 509.3g / 702.68a — what wasn't
+/// blocked is known only then, once.
+#[test]
+fn cr_509_1_every_attacked_player_declares_before_anyone_acts() {
+    let (mut g, attackers, bears) = two_seats_attacked();
+    let growths = [0, 1, 3].map(|s| g.add_card_to_hand(s, catalog::giant_growth()));
+    let forest = g.add_card_to_battlefield(1, catalog::forest());
+    for s in [0, 1, 3] {
+        g.players[s].mana_pool.add(crabomination::mana::Color::Green, 1);
+    }
+    let grow = |card_id| GameAction::CastSpell {
+        card_id,
+        target: Some(Target::Permanent(attackers[1])),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert_eq!(g.player_with_priority(), 1, "the first attacked player, not the active one");
+    assert!(matches!(g.perform_action(grow(growths[1])), Err(GameError::DeclareFirst)));
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: forest,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("a mana ability pays for blocks (CR 509.1e)");
+    g.perform_action(GameAction::DeclareBlockers(vec![(bears[0], attackers[0])])).expect("seat 1 blocks");
+    assert_eq!(g.player_with_priority(), 3, "seat 2 isn't attacked");
+    assert!(!g.blockers_declared() && g.stack.is_empty());
+    assert!(matches!(g.perform_action(grow(growths[2])), Err(GameError::DeclareFirst)));
+    assert!(g.perform_action(GameAction::DeclareBlockers(vec![(bears[0], attackers[0])])).is_err(), "seat 1 is done");
+    g.perform_action(GameAction::PassPriority).expect("a pass is no blocks");
+    assert!(g.blockers_declared());
+    assert_eq!(g.player_with_priority(), 0);
+    assert_eq!(g.stack.len(), 1, "one attacker went unblocked, once");
+    assert_eq!(g.battlefield_find(attackers[1]).unwrap().power(), 2, "frenzy once");
+    assert_eq!(g.battlefield_find(attackers[0]).unwrap().power(), 1, "blocked");
+    g.perform_action(grow(growths[0])).expect("now anyone may act");
+}
+
+/// CR 800.4a — a player who leaves while blocks are being declared is passed
+/// over; the last one leaving completes the declaration.
+#[test]
+fn cr_800_4a_a_departed_defender_owes_no_blocks() {
+    let (mut g, attackers, _) = two_seats_attacked();
+    g.concede(1);
+    assert_eq!(g.player_with_priority(), 3);
+    assert!(!g.blockers_declared());
+    g.concede(3);
+    assert!(g.battlefield_find(attackers[0]).is_some());
+    for _ in 0..12 {
+        if g.step == TurnStep::PostCombatMain {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("the table goes on");
+    }
+    assert_eq!(g.step, TurnStep::PostCombatMain);
+    assert_eq!(g.players[2].life, 20);
+}
+
+/// CR 508.1 — the active player declares the attack before casting anything in
+/// the declare attackers step, an attack with nothing included.
+#[test]
+fn cr_508_1_the_attack_is_declared_before_anyone_acts() {
+    let mut g = multi_player_game(3);
+    let shock = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    let bolt = GameAction::CastSpell {
+        card_id: shock,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.active_player_idx = 0;
+    g.step = TurnStep::BeginCombat;
+    g.priority.player_with_priority = 0;
+    while g.step != TurnStep::DeclareAttackers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    assert!(matches!(g.perform_action(bolt.clone()), Err(GameError::DeclareFirst)));
+    g.perform_action(GameAction::DeclareAttackers(vec![])).expect("no attack");
+    g.perform_action(bolt).expect("after the declaration");
 }

@@ -68,7 +68,7 @@ pub fn untimely_malfunction() -> CardDefinition {
             Effect::Destroy {
                 what: target_filtered(R::Artifact),
             },
-            Effect::ChooseNewTargetsForSpell {
+            Effect::ChangeSpellTarget {
                 what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellWithSingleTarget)),
             },
             Effect::ApplyToTargets {
@@ -214,10 +214,10 @@ pub fn outlaw_stitcher() -> CardDefinition {
                         },
                         ..Default::default()
                     }.entering_with(CounterType::PlusOnePlusOne, Value::Times(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::NonNeg(Box::new(Value::Diff(
-                            Box::new(Value::SpellsCastThisTurn(PlayerRef::You)),
-                            Box::new(Value::ONE),
+                        std::sync::Arc::new(Value::Const(2)),
+                        std::sync::Arc::new(Value::NonNeg(std::sync::Arc::new(Value::Diff(
+                            std::sync::Arc::new(Value::SpellsCastThisTurn(PlayerRef::You)),
+                            std::sync::Arc::new(Value::ONE),
                         )))),
                     ))),
                 },
@@ -377,8 +377,8 @@ pub fn tumbleweed_rising() -> CardDefinition {
                     ..Default::default()
                 },
                 dynamic_pt: Some((
-                    Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
-                    Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
+                    Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
                 )),
                 ..Default::default()
             }),
@@ -836,8 +836,8 @@ pub fn freestrider_commando() -> CardDefinition {
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::OneIf(Box::new(Predicate::Not(Box::new(Predicate::CastSpellManaSpentAtLeast(1)))))),
+                std::sync::Arc::new(Value::Const(2)),
+                std::sync::Arc::new(Value::OneIf(Box::new(Predicate::Not(Box::new(Predicate::CastSpellManaSpentAtLeast(1)))))),
             ),
         )),
         ..Default::default()
@@ -943,9 +943,8 @@ pub fn fear_of_burning_alive() -> CardDefinition {
     }
 }
 
-/// Creeping Peeper — {1}{U} Eye 2/1. {T}: Add {U}. Spend only to cast an
-/// enchantment spell, unlock a door, or turn a permanent face up. (Only the
-/// enchantment-spell half of the restriction is enforced.)
+/// Creeping Peeper — {1}{U} 2/1 Eye. {T}: add {U}, spendable only on an enchantment spell, a door,
+/// or turning a permanent face up.
 pub fn creeping_peeper() -> CardDefinition {
     CardDefinition {
         name: "Creeping Peeper",
@@ -963,7 +962,7 @@ pub fn creeping_peeper() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::Colors(vec![Color::Blue])),
-                    SpendRestriction::EnchantmentSpell,
+                    SpendRestriction::EnchantmentDoorOrFaceUp,
                 ),
             },
             ..Default::default()
@@ -1134,15 +1133,15 @@ pub fn trial_of_agony() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseOneAmong {
             what: Selector::Both(
-                Box::new(Selector::TargetFiltered { slot: 0, filter: opp_creature() }),
+                std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: opp_creature() }),
                 // CR 601.2c — "two target creatures controlled by the same
                 // opponent".
-                Box::new(Selector::TargetFiltered {
+                std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 1,
                     filter: opp_creature().and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ),
-            chooser: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             chosen: Box::new(Effect::DealDamage { to: pile(true), amount: Value::Const(5) }),
             other: Box::new(Effect::GrantKeyword { what: pile(false), keyword: Keyword::CantBlock, duration: Duration::EndOfTurn }),
         },
@@ -1331,11 +1330,9 @@ pub fn valgavoths_onslaught() -> CardDefinition {
     }
 }
 
-/// Altanak, the Thrice-Called — {5}{G}{G} Insect Beast 9/9. Trample. Whenever
-/// it becomes the target of a spell/ability an opponent controls, draw a card.
-/// {1}{G}, Discard this card: return target land card from your graveyard to
-/// the battlefield tapped. (The draw trigger reuses the Battle Mammoth scope,
-/// which fires for any permanent you control.)
+/// Altanak, the Thrice-Called — {5}{G}{G} Insect Beast 9/9. Trample. Whenever it becomes
+/// the target of a spell/ability an opponent controls, draw a card. {1}{G}, Discard this
+/// card: return target land card from your graveyard to the battlefield tapped.
 pub fn altanak_the_thrice_called() -> CardDefinition {
     CardDefinition {
         name: "Altanak, the Thrice-Called",

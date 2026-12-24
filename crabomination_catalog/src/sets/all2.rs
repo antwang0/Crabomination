@@ -76,7 +76,7 @@ pub fn agent_of_stromgald() -> CardDefinition {
 /// "may draw up to two cards" (each draw a yes/no of theirs, so 0, 1 or 2).
 pub fn arcane_denial() -> CardDefinition {
     let may_draw = || Effect::MayDoBy {
-        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
         description: "Draw a card (Arcane Denial)?".into(),
         body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
     };
@@ -217,8 +217,8 @@ pub fn feast_or_famine() -> CardDefinition {
             Effect::DestroyNoRegen {
                 what: target_filtered(
                     R::Creature
-                        .and(R::Not(Box::new(R::Artifact)))
-                        .and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                        .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                        .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 ),
             },
         ]),
@@ -282,7 +282,7 @@ pub fn fyndhorn_druid() -> CardDefinition {
 /// actual combat role so a blocked attacker doesn't fire both.
 fn host_matches(filter: R) -> Predicate {
     Predicate::EntityMatches {
-        what: Selector::AttachedTo(Box::new(Selector::This)),
+        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
         filter,
     }
 }
@@ -292,7 +292,7 @@ pub fn gift_of_the_woods() -> CardDefinition {
     let payoff = || {
         Effect::Seq(vec![
             Effect::PumpPT {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 power: Value::ZERO,
                 toughness: Value::Const(3),
                 duration: Duration::EndOfTurn,

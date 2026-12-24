@@ -27,9 +27,7 @@ pub fn init_shared_assets(
 ) {
     let card_mesh_handle = card_mesh(meshes, segments);
 
-    // Lives at the asset-dir root rather than under `cards/` because
-    // `cards/` is gitignored (downloaded card art).
-    let back_texture: Handle<Image> = asset_server.load("cardback.png");
+    let back_texture: Handle<Image> = asset_server.load(super::CARD_BACK_PATH);
     // Unlit so the card back shows its art at full fidelity, matching the
     // unlit faces (see `card_front_material`). A lit PBR face is dimmed by
     // the angled key light and has its blacks lifted by ambient, which reads

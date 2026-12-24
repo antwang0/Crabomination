@@ -218,9 +218,7 @@ pub fn sync_graveyard_cast_strip(
                             ))
                             .with_children(|b| {
                                 b.spawn((
-                                    Text::new(badge),
-                                    ui_fonts.tf(12.0),
-                                    TextColor(theme::TEXT_PRIMARY),
+                                    crate::mana_text::mana_text(badge, 12.0, theme::TEXT_PRIMARY),
                                     Pickable::IGNORE,
                                 ));
                             });

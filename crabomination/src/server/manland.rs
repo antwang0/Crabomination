@@ -28,7 +28,7 @@ fn animates_self(e: &Effect) -> bool {
 pub(super) fn pick_manland(state: &GameState, seat: usize) -> Option<GameAction> {
     if state.players[seat].commanders.is_empty()
         || state.step != TurnStep::PreCombatMain
-        || state.active_player_idx != seat
+        || !state.on_active_team(seat)
         || !state.stack.is_empty()
     {
         return None;

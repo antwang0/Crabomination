@@ -166,32 +166,24 @@ def slug(name):
 ALLOW = {
     # CR 603.8 state triggers. "When you control no Islands, sacrifice this"
     # has no timing at all; the engine checks it at upkeep.
-    ("dandan", "StepBegins(Upkeep)"): "CR 603.8 state trigger checked at upkeep",
-    ("sea_serpent", "StepBegins(Upkeep)"): "CR 603.8 state trigger checked at upkeep",
-    ("kukemssa_serpent", "StepBegins(Upkeep)"): "CR 603.8 state trigger checked at upkeep",
-    ("merchant_ship", "StepBegins(Upkeep)"): "CR 603.8 state trigger checked at upkeep",
-    ("city_in_a_bottle", "StepBegins(Upkeep)"): "CR 603.8 state trigger checked at upkeep",
-    ("jihad", "StepBegins(Upkeep)"): "CR 603.8 state trigger checked at upkeep",
-    ("goblins_of_the_flarg", "EntersBattlefield"): "CR 603.8 state trigger, rechecked as permanents enter",
     # Documented approximations, each with its note in the factory.
-    ("watery_grasp", "StepBegins(Upkeep)"): "'doesn't untap' modelled as a re-tap, as Narcolepsy",
     ("zaffai_and_the_tempests", "StepBegins(PreCombatMain)"): "'once each of your turns' as a main-phase grant",
     ("skizzik", "EntersBattlefield"): "the un-kicked end-step sacrifice registered as a delayed trigger on entry",
-    ("soul_ransom", "EntersBattlefield"): "'you control enchanted creature' taken at the attach",
-    ("threads_of_disloyalty", "EntersBattlefield"): "'you control enchanted creature' taken at the attach",
     # "You may play an additional land on each of your turns" as a per-turn
     # grant at upkeep (plus once on entry / level-up) — `decks::cmdr_homer`.
-    ("rites_of_flourishing", "StepBegins(Upkeep)"): "the extra land drop granted each upkeep",
     ("druid_class", "StepBegins(Upkeep)"): "level 2's extra land drop granted each upkeep",
-    ("exploration_broodship", "StepBegins(Upkeep)"): "the 3+ station extra land drop granted each upkeep",
     # Devices for printed behaviour the engine has no event for:
     ("intet_the_dreamer", "PermanentLeavesBattlefield"): "ends 'for as long as you control Intet' on its departure",
     ("the_day_of_the_doctor", "PermanentLeavesBattlefield"): "ends 'for as long as this Saga remains on the battlefield'",
     ("share_the_spoils", "StepBegins(Upkeep)"): "grants each player's per-turn play from among the exiled cards",
     ("ian_malcolm_chaotician", "StepBegins(Upkeep)"): "grants 'during each player's turn' plays from the exiled cards",
     ("tinybones_bauble_burglar", "StepBegins(Upkeep)"): "grants 'during your turn' plays of the stashed cards",
+    ("power_depot", "PermanentDied"): "modular (CR 702.43a) on a land, which doesn't 'die'",
     ("battle_angels_of_tyr", "Attacks"): "myriad is an attack trigger (CR 702.116a)",
     ("elrond_moon_reader", "TappedForMana"): "a mana ability is an activated ability of the creature",
+    ("avalanche_of_sector_7", "TappedForMana"): "a mana ability is an activated ability of the artifact",
+    ("reyhan_last_of_the_abzan", "CreatureLeavesBattlefieldNotDying"): "'put into the command zone' (CR 903.9b route)",
+    ("syr_vondam_sunstar_exemplar", "CreatureLeavesBattlefieldNotDying"): "'or is put into exile'",
     ("the_book_of_vile_darkness", "StepBegins(BeginCombat)"): "Vecna has the exiled Hand of Vecna's triggered abilities",
 }
 
@@ -317,7 +309,7 @@ def main():
         f"kinds (--unmodelled), {uncached} bodies skipped as uncached, "
         f"{notext} with no printed text"
     )
-    if "--check" in sys.argv and (hits or stale):
+    if {"--check", "--gate"} & set(sys.argv) and (hits or stale):
         return 1
     return 0
 

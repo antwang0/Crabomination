@@ -169,7 +169,7 @@ pub fn ajanis_chosen() -> CardDefinition {
                     Predicate::EntityMatches {
                         // Any creature's Aura of yours — a removal Aura on an
                         // opponent's creature may move to the Cat too.
-                        what: Selector::AttachedTo(Box::new(Selector::TriggerSource)),
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::TriggerSource)),
                         filter: SelectionRequirement::Creature,
                     },
                 ]),
@@ -461,7 +461,7 @@ pub fn calix_guided_by_fate() -> CardDefinition {
                     source: target_filtered(
                         SelectionRequirement::Enchantment
                             .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasSupertype(
+                            .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::HasSupertype(
                                 Supertype::Legendary,
                             )))),
                     ),
@@ -527,6 +527,7 @@ pub fn aura_fracture() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ManaCost::default(),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
             effect: Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Enchantment),
@@ -810,7 +811,7 @@ pub fn angelic_destiny() -> CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "Enchanted creature is an Angel in addition to its other types.",
             effect: crate::card::StaticEffect::AddCreatureTypeToMatching {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 creature_type: crate::card::CreatureType::Angel,
             },
         }],
@@ -861,7 +862,7 @@ pub fn cho_mannos_blessing() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has protection from the chosen color.",
             effect: StaticEffect::GrantProtectionFromChosenColor {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -887,7 +888,7 @@ pub fn flickering_ward() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has protection from the chosen color.",
             effect: StaticEffect::GrantProtectionFromChosenColor {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -1049,7 +1050,7 @@ pub fn nyleas_presence() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted land is every basic land type.",
             effect: StaticEffect::GrantAllBasicLandTypes {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..Default::default()
@@ -1104,7 +1105,7 @@ pub fn winds_of_rath() -> CardDefinition {
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::DestroyNoRegen { what: Selector::EachPermanent(SelectionRequirement::Creature.and(
-                SelectionRequirement::Not(Box::new(SelectionRequirement::IsEnchanted)),
+                SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::IsEnchanted)),
             )) },
         ..Default::default()
     }

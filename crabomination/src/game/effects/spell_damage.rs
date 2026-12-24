@@ -55,7 +55,6 @@ impl GameState {
     /// batch, as a permanent's non-combat damage is.
     pub(crate) fn fire_spell_damage_listeners(&mut self, src: CardId, to: crate::game::types::Target, amount: u32) {
         use crate::effect::{EventKind, EventScope};
-        use crate::game::effects::EntityRef;
         use crate::game::types::Target;
         if amount == 0 || self.battlefield_find(src).is_some() {
             return;
@@ -83,7 +82,7 @@ impl GameState {
                     continue;
                 }
                 let mut ctx = EffectContext::for_trigger(c.id, caster, Some(to.clone()), 0);
-                ctx.trigger_source = Some(EntityRef::Card(src));
+                ctx.trigger_source = Some(crate::game::effects::EntityRef::Card(src));
                 ctx.event_amount = amount;
                 if ta.event.filter.as_ref().is_none_or(|f| self.evaluate_predicate(f, &ctx)) {
                     fires.push((c.id, ta.effect.clone(), ta.event.once_per_batch));
@@ -120,47 +119,55 @@ impl GameState {
             f.as_ref().is_none_or(|f| spell.as_ref().is_some_and(|sp| self.evaluate_requirement_on_card(f, sp, caster)))
         });
         for (listener, ctrl, effect, _) in any {
-            let fired = self.stack.iter_mut().rev().find(|si| {
-                matches!(si, crate::game::types::StackItem::Trigger { source, trigger_source, .. }
-                    if *source == listener && *trigger_source == Some(EntityRef::Card(src)))
-            });
-            if let Some(crate::game::types::StackItem::Trigger { event_amount, .. }) = fired {
-                *event_amount += amount;
+            if self.add_to_spell_fires(listener, src, amount) {
                 continue;
             }
-            self.push_stack(
-                crate::game::TriggerPush::new(listener, ctrl, effect)
-                    .trigger_source(Some(EntityRef::Card(src)))
-                    .event_amount(amount)
-                    .build(),
-            );
+            for effect in std::iter::repeat_n(effect, self.trigger_fires(ctrl, listener)) {
+                self.push_stack(
+                    crate::game::TriggerPush::new(listener, ctrl, effect)
+                        .trigger_source(Some(crate::game::effects::EntityRef::Card(src)))
+                        .event_amount(amount)
+                        .build(),
+                );
+            }
         }
         for (listener, effect, once_per_batch) in fires {
             // CR 603.2c — one spell's simultaneous damage is one event: a
             // "whenever a source you control deals damage" listener (The Red
             // Terror, Matoc) fires once per spell; later recipients add.
-            if once_per_batch
-                && let Some(crate::game::types::StackItem::Trigger { event_amount, .. }) =
-                    self.stack.iter_mut().rev().find(|si| {
-                        matches!(si, crate::game::types::StackItem::Trigger { source, trigger_source, .. }
-                            if *source == listener && *trigger_source == Some(EntityRef::Card(src)))
-                    })
-            {
-                *event_amount += amount;
+            if once_per_batch && self.add_to_spell_fires(listener, src, amount) {
                 continue;
             }
-            self.push_stack(
-                crate::game::TriggerPush::new(listener, caster, effect)
-                    .target(Some(to.clone()))
-                    .target_bound(true)
-                    .trigger_source(Some(EntityRef::Card(src)))
-                    .trigger_player(match to {
-                        Target::Player(p) => Some(p),
-                        Target::Permanent(_) => None,
-                    })
-                    .event_amount(amount)
-                    .build(),
-            );
+            for effect in std::iter::repeat_n(effect, self.trigger_fires(caster, listener)) {
+                self.push_stack(
+                    crate::game::TriggerPush::new(listener, caster, effect)
+                        .target(Some(to.clone()))
+                        .target_bound(true)
+                        .trigger_source(Some(crate::game::effects::EntityRef::Card(src)))
+                        .trigger_player(match to {
+                            Target::Player(p) => Some(p),
+                            Target::Permanent(_) => None,
+                        })
+                        .event_amount(amount)
+                        .build(),
+                );
+            }
         }
+    }
+
+    /// A later recipient of spell `src`'s damage joins `listener`'s fires already
+    /// on the stack for it; false when there are none.
+    fn add_to_spell_fires(&mut self, listener: CardId, src: CardId, amount: u32) -> bool {
+        let mut any = false;
+        for si in self.stack.iter_mut() {
+            if let crate::game::types::StackItem::Trigger { source, trigger_source, event_amount, .. } = si
+                && *source == listener
+                && *trigger_source == Some(crate::game::effects::EntityRef::Card(src))
+            {
+                *event_amount += amount;
+                any = true;
+            }
+        }
+        any
     }
 }

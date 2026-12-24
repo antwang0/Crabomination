@@ -215,7 +215,7 @@ pub fn shocker_unshakable() -> CardDefinition {
                 amount: Value::Const(2),
             },
             Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
         ]))],
@@ -436,7 +436,7 @@ pub fn sally_pride_lioness_leader() -> CardDefinition {
             etb(make(
                 Value::PermanentCountControlledByMatching(
                     PlayerRef::You,
-                    R::Creature.and(R::Not(Box::new(R::IsToken))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))),
                 ),
                 token("Mutant", 2, 2, Color::Red, vec![CreatureType::Mutant]),
             )),
@@ -668,7 +668,7 @@ pub fn repulsor_bots() -> CardDefinition {
             filter: (R::Artifact.or(R::Creature)).and(R::OtherThanSource),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             }),
         })],
         ..creature(
@@ -804,7 +804,7 @@ pub fn living_brain_mechanical_marvel() -> CardDefinition {
                     what: target_filtered(
                         R::Artifact
                             .and(R::ControlledByYou)
-                            .and(R::Not(Box::new(R::HasArtifactSubtype(
+                            .and(R::Not(std::sync::Arc::new(R::HasArtifactSubtype(
                                 crate::card::ArtifactSubtype::Equipment,
                             )))),
                     ),

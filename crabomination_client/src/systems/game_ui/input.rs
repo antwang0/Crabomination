@@ -19,6 +19,7 @@ pub struct GameInputResources<'w> {
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
     pub fields: Res<'w, crate::ui_kit::FieldFocus>,
     pub legal_targets: ResMut<'w, crate::game::LegalTargets>,
+    pub auto_rematch: Res<'w, crate::systems::game_over::AutoRematchState>,
     /// Arbitrated Escape ownership, read at the three Esc sites below
     /// (blocker plan, attacker plan, targeting) so one press cancels one
     /// thing. Right-click keeps its own unarbitrated path.
@@ -31,19 +32,21 @@ pub struct GameInputResources<'w> {
 }
 
 /// Default seat for a freshly added attacker (and for "Attack All"): the
-/// first *surviving* opponent in seat order. Eliminated players are no
-/// longer in the game (CR 800.4a) and can't be attacked - without the
-/// filter, a 4-player game whose first opponent has died defaults every
-/// attack at the dead seat and the declaration bounces.
+/// first in seat order that the server lets the viewer attack, which leaves
+/// out teammates, an emperor out of reach and who is out of the game (CR
+/// 800.4a). One of those had the whole declaration refused.
 pub(crate) fn default_attack_target_seat(cv: &crabomination::net::ClientView) -> usize {
-    cv.players
-        .iter()
-        .filter(|p| !p.eliminated)
-        .map(|p| p.seat)
-        // The attackers are the active player's, so the defender is anyone
-        // else — which is the viewer when a `combat_chooser` declares for them.
-        .find(|s| *s != cv.active_player)
-        .unwrap_or(cv.your_seat)
+    // A `combat_chooser` declaring for someone else isn't sent that list. The
+    // defender is anyone but the attackers' side, the viewer too.
+    let others = || cv.players.iter().filter(|p| !p.eliminated).map(|p| p.seat).find(|s| !cv.has_turn(*s));
+    cv.attackable_players.first().copied().or_else(others).unwrap_or(cv.your_seat)
+}
+
+/// The batch "Attack All" submits: everyone [`attack_all`] names, at
+/// [`default_attack_target_seat`].
+pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabomination::game::Attack> {
+    let target = crabomination::game::AttackTarget::Player(default_attack_target_seat(cv));
+    attack_all(cv).map(|attacker| crabomination::game::Attack { attacker, target }).collect()
 }
 
 /// Scan wire events for `TopCardRevealed` and arm the reveal popup if found.
@@ -130,9 +133,10 @@ pub fn handle_game_input(
         return;
     }
 
-    // And while the chat input bar is open, or the log's search has the
-    // keyboard (a click on the table leaves that).
-    if r.chat.open || r.fields.has_keys() && mouse.get_just_pressed().next().is_none() {
+    // And while the chat input bar is open, the auto-rematch count is being
+    // typed, or the log's search has the keyboard (a click on the table leaves
+    // that).
+    if r.chat.open || r.auto_rematch.focused || r.fields.has_keys() && mouse.get_just_pressed().next().is_none() {
         return;
     }
 
@@ -173,8 +177,7 @@ pub fn handle_game_input(
         // keyboard cursor (see `systems::kb_cursor`) drives the same
         // gameplay paths as the mouse.
         let activate = mouse.just_pressed(MouseButton::Left)
-            || keyboard.just_pressed(KeyCode::Enter)
-            || keyboard.just_pressed(KeyCode::NumpadEnter)
+            || keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
             || r.drag.release_click;
 
         // ── Blocking (defending against any opponent's attack) ──────────────
@@ -254,10 +257,7 @@ pub fn handle_game_input(
         //   • Esc / right-click → clear plan.
         //   • `A` / Attack button (handled below) submits the plan, falling
         //     back to "attack all eligible at next opp" when empty.
-        if cv.step == TurnStep::DeclareAttackers
-            && cv.declares_attacks(your_seat)
-            && cv.priority == your_seat
-        {
+        if super::table_awareness::planning_attack(cv) {
             if mouse.just_pressed(MouseButton::Right)
                 || esc.owns(crate::systems::esc::EscSurface::AttackPlan)
             {
@@ -308,7 +308,7 @@ pub fn handle_game_input(
                 }
                 if !consumed
                     && let Some(zone) = hovered_target_zone.iter().next()
-                    && zone.0 != cv.active_player
+                    && !cv.has_turn(zone.0)
                     && attacking.set_target_for_last_added(AttackTarget::Player(zone.0))
                 {
                     consumed = true;
@@ -321,7 +321,7 @@ pub fn handle_game_input(
             // last-added attacker's defender. Mirrors the 3-D disc path
             // but always visible and easy to hit.
             if let Some(seat) = btns.player_chip
-                && seat != cv.active_player
+                && !cv.has_turn(seat)
                 && attacking.set_target_for_last_added(
                     crabomination::game::AttackTarget::Player(seat),
                 )
@@ -1180,8 +1180,8 @@ pub fn handle_game_input(
         // otherwise fall back to "attack all eligible at the next opponent"
         // so the one-key shortcut still works for single-opponent games.
         let attack = binds.just_pressed(keyboard, crate::keybinds::Action::Attack) || btns.attack;
-        if attack && cv.step == TurnStep::DeclareAttackers {
-            use crabomination::game::{Attack, AttackTarget};
+        if attack && super::table_awareness::planning_attack(cv) {
+            use crabomination::game::Attack;
             let mut attacks: Vec<Attack> = if !attacking.plan.is_empty() {
                 attacking
                     .plan
@@ -1189,8 +1189,7 @@ pub fn handle_game_input(
                     .map(|(attacker, target)| Attack { attacker: *attacker, target: *target })
                     .collect()
             } else {
-                let target = AttackTarget::Player(default_attack_target_seat(cv));
-                attack_all(cv).map(|attacker| Attack { attacker, target }).collect()
+                attack_all_batch(cv)
             };
             // CR 506.2 — Silent Arbiter caps the combat; an over-sized batch
             // is rejected outright, so keep the biggest attackers.
@@ -1303,7 +1302,7 @@ fn build_pending_cast(
 /// [`combat_chooser`]: crabomination::net::ClientView::combat_chooser
 pub(crate) fn attack_all(cv: &crabomination::net::ClientView) -> impl Iterator<Item = CardId> + '_ {
     use crabomination::card::Keyword;
-    let own = cv.active_player == cv.your_seat;
+    let own = cv.has_turn(cv.your_seat);
     // Attacks are declared once a combat (CR 508.1): with them in, the rest
     // of the step is an ordinary window.
     let declared = cv.battlefield.iter().any(|c| c.attacking);
@@ -1457,7 +1456,7 @@ fn ability_target_action(
     }
 }
 
-fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate::game::LegalTargets) {
+pub(super) fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate::game::LegalTargets) {
     targeting.active = false;
     targeting.pending_card_id = None;
     targeting.pending_ability_source = None;
@@ -1577,6 +1576,75 @@ mod mana_tap_pick_tests {
 #[cfg(test)]
 mod attack_all_tests {
     use super::*;
+    use crabomination::catalog;
+
+    /// Attack All sends exactly the server's `legal_attackers`: a creature
+    /// under Pacifism stays home instead of getting the whole batch
+    /// rejected, a summoning-sick one stays home, and a stolen creature
+    /// that can attack goes in (the old board guess keyed on `owner`).
+    #[test]
+    fn attack_all_sends_the_servers_legal_attackers() {
+        let mut g = crabomination::game::two_player_game();
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let ready = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(ready);
+        let pacified = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(pacified);
+        let aura = g.add_card_to_battlefield(1, catalog::pacifism());
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(pacified);
+        g.add_card_to_battlefield(0, catalog::grizzly_bears()); // summoning sick
+        let stolen = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(stolen).unwrap().controller = 0;
+        g.clear_sickness(stolen);
+
+        let cv = crabomination::server::view::project(&g, 0);
+        let mut sent: Vec<CardId> = attack_all_batch(&cv).iter().map(|a| a.attacker).collect();
+        sent.sort();
+        let mut want = vec![ready, stolen];
+        want.sort();
+        assert_eq!(sent, want);
+        assert!(
+            attack_all_batch(&cv)
+                .iter()
+                .all(|a| a.target == crabomination::game::AttackTarget::Player(1)),
+            "at the next opponent"
+        );
+        assert!(
+            g.clone().perform_action(GameAction::DeclareAttackers(attack_all_batch(&cv))).is_ok(),
+            "the engine takes the batch"
+        );
+    }
+
+    /// CR 509.1a — in a pod only an attacked seat (or its team) declares
+    /// blocks; the client's `declares_blocks` used the duel rule and stopped
+    /// every non-active seat. It now agrees with the engine for every seat.
+    #[test]
+    fn only_an_attacked_pod_seat_declares_blocks() {
+        let mut g = crabomination::game::multi_player_game(4);
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::Attack {
+            attacker: bear,
+            target: crabomination::game::AttackTarget::Player(2),
+        }]))
+        .expect("the attack is legal");
+        for seat in 0..4 {
+            let cv = crabomination::server::view::project(&g, seat);
+            assert_eq!(cv.declares_blocks(seat), seat == 2, "seat {seat}");
+            assert_eq!(cv.declares_blocks(seat), g.may_declare_blocks(seat), "seat {seat} agrees with the engine");
+        }
+        // A duel keeps "anyone but the active player".
+        let mut duel = crabomination::game::two_player_game();
+        duel.step = TurnStep::DeclareAttackers;
+        duel.priority.player_with_priority = 0;
+        let bear = duel.add_card_to_battlefield(0, catalog::grizzly_bears());
+        duel.clear_sickness(bear);
+        let cv = crabomination::server::view::project(&duel, 1);
+        assert!(cv.declares_blocks(1) && !cv.declares_blocks(0));
+    }
 
     /// Attack All goes by the server's list: a creature that "can't attack"
     /// had the whole batch refused, and a stolen one was left at home.

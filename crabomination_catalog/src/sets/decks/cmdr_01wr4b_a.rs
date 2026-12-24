@@ -75,23 +75,20 @@ pub fn scroll_of_griselbrand() -> CardDefinition {
 
 /// Channel Harm — {5}{W} instant. Prevent all damage sources you don't
 /// control would deal to you and your permanents this turn; Channel Harm
-/// deals what it prevents to target creature. (The "you may" is always
-/// taken.)
+/// you may have it deal
+/// what it prevents to target creature.
 pub fn channel_harm() -> CardDefinition {
     spell(
         "Channel Harm",
         cost(&[generic(5), w()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::PreventOpposingDamageThisTurnReflecting {
-                target: Selector::You,
-                reflect_to: Some(target_filtered(R::Creature)),
-            },
-            Effect::PreventOpposingDamageThisTurnReflecting {
-                target: Selector::EachPermanent(R::ControlledByYou),
-                reflect_to: Some(Selector::Target(0)),
-            },
-        ]),
+        Effect::PreventOpposingDamageThisTurnReflecting {
+            target: Selector::Both(
+                std::sync::Arc::new(Selector::You),
+                std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
+            ),
+            reflect_to: Some(target_filtered(R::Creature)),
+        },
     )
 }
 
@@ -126,8 +123,8 @@ pub fn vantress_paladin() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::IfPred {
                 pred: Box::new(Predicate::SourceCastWithColorSpent { color: Color::Blue, at_least: 3 }),
-                then: Box::new(Value::ONE),
-                else_: Box::new(Value::Const(0)),
+                then: std::sync::Arc::new(Value::ONE),
+                else_: std::sync::Arc::new(Value::Const(0)),
             },
         )),
         ..creature("Vantress Paladin", cost(&[generic(3), u()]), vec![CreatureType::Human, CreatureType::Knight], 2, 2)
@@ -237,7 +234,7 @@ pub fn sparring_mummy() -> CardDefinition {
 /// or creature; ETB you may pay {3} to tap it; it doesn't untap in its
 /// controller's untap step.
 fn pay_to_tap_lock_aura(name: &'static str) -> CardDefinition {
-    let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
+    let enchanted = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name,
         cost: cost(&[u()]),

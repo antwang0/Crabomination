@@ -212,6 +212,35 @@ fn chefs_kiss_steal_and_copy() {
     let _ = my_bear;
 }
 
+/// CR 115.7 — Chef's Kiss reselects at random among *legal* targets: a
+/// hexproof creature of the original caster's is never one for the stolen
+/// spell or its copy (the walk read only the spell's filter).
+#[test]
+fn chefs_kiss_never_reselects_a_hexproof_creature() {
+    let mut g = two_player_game();
+    let my_bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for _ in 0..6 {
+        g.add_card_to_battlefield(1, catalog::slippery_bogle());
+    }
+    let bolt = g.add_card_to_hand(1, catalog::slaying_fire());
+    g.players[1].mana_pool.add(Color::Red, 3);
+    g.step = crabomination::game::TurnStep::PreCombatMain;
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Permanent(my_bear)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("bolt");
+    let mut ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    ctx.targets = vec![Target::Permanent(bolt)];
+    g.resolve_effect(&Effect::ChefsKiss, &ctx).unwrap();
+    for si in &g.stack {
+        if let crabomination::game::types::StackItem::Spell { target, .. } = si {
+            assert_eq!(*target, Some(Target::Player(1)), "the only legal target that isn't me or mine");
+        }
+    }
+}
+
 /// CR 604.3 — Grist is a creature everywhere but the battlefield.
 #[test]
 fn cr_604_3_grist_off_battlefield_creature() {

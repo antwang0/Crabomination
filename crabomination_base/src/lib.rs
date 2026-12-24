@@ -14,10 +14,12 @@
 #![allow(clippy::large_enum_variant)]
 
 pub mod card;
+mod card_rest;
 /// Debug-build memo audits that nest: see the module.
 pub mod memo_audit;
 pub mod copyvec;
 pub mod cow;
+pub mod def_wire;
 pub mod dungeons;
 pub mod effect;
 pub mod mana;
@@ -25,6 +27,7 @@ pub mod oftenempty;
 pub mod registry;
 pub mod static_str_serde;
 pub mod sticker;
+pub mod sticker_abilities;
 pub mod textrewrite;
 pub mod tokens;
 pub mod turn_step;

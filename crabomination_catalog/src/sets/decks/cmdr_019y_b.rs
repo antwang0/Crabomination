@@ -63,6 +63,7 @@ pub fn ravenous_demon() -> CardDefinition {
     };
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((human(), 1)),
             sorcery_speed: true,
             effect: Effect::Transform { what: Selector::This },
@@ -180,7 +181,7 @@ pub fn inventive_iteration() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
             effect: Effect::LockOpponentsManaValueUntilYourNextTurn {
-                mv: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()

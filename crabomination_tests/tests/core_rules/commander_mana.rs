@@ -687,9 +687,9 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | CreatureOfType(_) | CreatureSpellOfType(_) | CreatureOfTypeOrItsAbility(_)
                 | CreatureOfAnyTypes(_) | InstantSorceryOrTypes(_)
                 | LandAbilitiesOnly | CreatureOnly | CreatureOnlyFromCreature | MarksCast(_)
-                | CreatureSpellsOrAbilities | CreatureAbilitiesOnly | NoNonartifactSpells | AbilitiesOnly
+                | CreatureOrEnchantment | CreatureSpellsOrAbilities | CreatureAbilitiesOnly | NoNonartifactSpells | AbilitiesOnly
                 | LessonSpellsOnly | LessonOrShrineSpellsOnly | CommanderSpellsOnly | DevoidSpellsOnly | ForetellOnly | ForetellActionOrInstantSorcery | InstantSorceryUncounterable
-                | EquipmentOnly | ColorlessSpellsOrAbilities | ColorlessSpellsOnly | HighMvOrX | SpellManaValueAtLeast4 | DragonOrOmenSpell
+                | EquipmentOnly | ColorlessSpellsOrAbilities | ColorlessSpellsOnly | HighMvOrX | ThreeColorSpells | CumulativeUpkeepOnly | SpellManaValueAtLeast4 | DragonOrOmenSpell
                 | EnchantmentSpell | NotGeneric | MulticoloredSpell | ColoredSpellWithoutX
                 | PlaneswalkerSpellsOnly
                 | LegendarySpell | LegendarySpellUncounterable | NoncreatureSpellsOnly
@@ -702,12 +702,16 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | AuraOrEquipmentSpells | KnightOrEquipmentSpells | DwarfEquipmentOrSagaSpells | CreatureSpellWithNoAbilities | MountOrVehicleSpells | PilotOrVehicleSpells | CreatureCastCounter | NonHumanCreatureCastCounter | MulticoloredCreatureCastCounter | CreatureGainsRiot
                 | CreatureOfEitherTypeOrItsAbility(..) | CreatureOfTypeOrLegendaryCreature(_)
                 | SpellsOnly | TypeSpellOrItsAbility(_) | ColorlessTypeSpellOrItsAbility(_) | KickedSpellsOnly | PowerUpOnly | NotSpellsFromHand
-                | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX | ElementalOrChandraPlaneswalker => {}
+                | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX | ElementalOrChandraPlaneswalker
+                | EnchantmentDoorOrFaceUp | InstantSorceryOrDisturb
+                | FlashbackSpellFromGraveyard | OnlyCard(_) => {}
             }
         }
         use SpendRestriction::*;
         vec![
             InstantSorceryOnly,
+            InstantSorceryOrDisturb,
+            EnchantmentDoorOrFaceUp,
             InstantSorceryOrClassLevel,
             InstantSorceryOrKicked,
             KickedSpellsOnly,
@@ -717,6 +721,8 @@ fn cr_106_6_every_rider_allows_every_payment() {
             ArtifactOrCreatureSpells,
             CreatureSpellMv4OrX,
             ElementalOrChandraPlaneswalker,
+            FlashbackSpellFromGraveyard,
+            OnlyCard(1),
             ArtifactOnly,
             ArtifactSpellsOnly,
             ArtifactAbilitiesOnly,
@@ -742,6 +748,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
             CreatureOnlyFromCreature,
             MarksCast(0),
             CreatureSpellsOrAbilities,
+            CreatureOrEnchantment,
             CreatureAbilitiesOnly,
             NoNonartifactSpells,
             AbilitiesOnly,
@@ -766,6 +773,8 @@ fn cr_106_6_every_rider_allows_every_payment() {
             ColorlessSpellsOrAbilities,
             ColorlessSpellsOnly,
             HighMvOrX,
+            ThreeColorSpells,
+            CumulativeUpkeepOnly,
             SpellManaValueAtLeast4,
             DragonOrOmenSpell,
             EnchantmentSpell,

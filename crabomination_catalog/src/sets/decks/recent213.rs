@@ -31,7 +31,7 @@ pub fn heroes_bane() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
             },
             ..Default::default()
         }],
@@ -61,7 +61,7 @@ pub fn wildwood_scourge() -> CardDefinition {
             )
             .with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Creature.and(R::Not(Box::new(R::HasCreatureType(CreatureType::Hydra)))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Hydra)))),
             }),
             effect: Effect::AddCounter {
                 what: Selector::This,
@@ -91,10 +91,7 @@ pub fn sanguine_indulgence() -> CardDefinition {
                 amount: 3,
             },
         }],
-        effect: Effect::ReturnGraveyardCardsToHand {
-            filter: R::Creature,
-            max: Value::Const(2),
-        },
+        effect: crate::effect::shortcut::return_up_to_targets_to_hand(2, R::Creature),
         ..Default::default()
     }
 }
@@ -117,10 +114,10 @@ pub fn demolition_field() -> CardDefinition {
                         what: target_filtered(R::IsNonbasicLand.and(R::ControlledByOpponent)),
                     },
                     Effect::Search {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         filter: R::IsBasicLand,
                         to: ZoneDest::Battlefield {
-                            controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                            controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: false,
                         },
                     },

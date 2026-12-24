@@ -556,6 +556,7 @@ pub fn luminous_angel() -> CardDefinition {
 pub fn megatog() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
@@ -587,6 +588,7 @@ pub fn megatog() -> CardDefinition {
 pub fn krark_clan_grunt() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
@@ -618,10 +620,11 @@ pub fn krark_clan_grunt() -> CardDefinition {
 pub fn krark_clan_shaman() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::DealDamage {
                 to: Selector::EachPermanent(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
                 amount: Value::ONE,
             },
@@ -760,7 +763,7 @@ pub fn contaminated_bond() -> CardDefinition {
     let drain = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::LoseLife {
-            who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::This))),
+            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
             amount: Value::Const(3),
         },
     };
@@ -779,7 +782,7 @@ pub fn inertia_bubble() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Enchanted artifact doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
+                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },
         }],
         ..aura("Inertia Bubble", cost(&[generic(1), u()]), R::Artifact)
@@ -798,7 +801,7 @@ pub fn override_card() -> CardDefinition {
             what: target_filtered(R::IsSpellOnStack),
             mana_cost: ManaCost::default(),
             exile: false,
-            extra_generic: Some(Value::CountOf(Box::new(Selector::ControlledBy {
+            extra_generic: Some(Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
                 who: PlayerRef::You,
                 filter: R::Artifact,
             }))),
@@ -815,7 +818,7 @@ pub fn soul_nova() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::Exile {
-                what: Selector::AttachedToMe(Box::new(Selector::Target(0))),
+                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
             },
             Effect::Exile {
                 what: target_filtered(R::Creature.and(R::IsAttacking)),

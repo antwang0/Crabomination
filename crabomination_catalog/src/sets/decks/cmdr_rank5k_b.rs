@@ -51,7 +51,7 @@ fn token(name: &str, p: i32, t: i32, colors: Vec<Color>, types: Vec<CreatureType
 fn noncreature_cast(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-            .with_filter(Predicate::CastSpellMatches(R::Not(Box::new(R::Creature)))),
+            .with_filter(Predicate::CastSpellMatches(R::Not(std::sync::Arc::new(R::Creature)))),
         effect,
     }
 }
@@ -134,7 +134,7 @@ pub fn turn_aside() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::CounterSpell {
             what: target_filtered(
-                R::IsSpellOnStack.and(R::SpellTargetsMatching(Box::new(R::Permanent.and(R::ControlledByYou)))),
+                R::IsSpellOnStack.and(R::SpellTargetsMatching(std::sync::Arc::new(R::Permanent.and(R::ControlledByYou)))),
             ),
         },
         ..Default::default()
@@ -179,6 +179,7 @@ pub fn makeshift_munitions() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.or(R::Creature), 1)),
             effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::ONE },
             ..Default::default()
@@ -317,7 +318,7 @@ pub fn thor_god_of_thunder() -> CardDefinition {
             ])),
             noncreature_cast(Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
-                amount: Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             }),
         ],
         ..legend(
@@ -372,11 +373,11 @@ pub fn extract_the_truth() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::DiscardChosen {
+            Effect::MayPickFromHand { body: Box::new(Effect::DiscardChosen {
                 from: target_filtered(R::OpponentPlayer),
                 count: Value::ONE,
                 filter: R::Creature.or(R::Enchantment).or(R::Planeswalker),
-            },
+            }) },
             Effect::Sacrifice { who: target_filtered(R::OpponentPlayer), count: Value::ONE, filter: R::Enchantment },
         ]),
         ..Default::default()
@@ -402,7 +403,7 @@ pub fn runed_stalactite() -> CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "Equipped creature is every creature type.",
             effect: crate::effect::StaticEffect::EveryCreatureType {
-                applies_to: crate::effect::Selector::AttachedTo(Box::new(crate::effect::Selector::This)),
+                applies_to: crate::effect::Selector::AttachedTo(std::sync::Arc::new(crate::effect::Selector::This)),
             },
         }],
         ..Default::default()
@@ -631,7 +632,7 @@ pub fn crookclaw_transmuter() -> CardDefinition {
 pub fn profaner_of_the_dead() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::exploit(Effect::WithX {
-            x: Value::Diff(Box::new(Value::SacrificedToughness), Box::new(Value::ONE)),
+            x: Value::Diff(std::sync::Arc::new(Value::SacrificedToughness), std::sync::Arc::new(Value::ONE)),
             body: Box::new(Effect::Move {
                 what: Selector::EachPermanent(
                     R::Creature.and(R::ControlledByOpponent).and(R::ToughnessAtMostXFromCost),

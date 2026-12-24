@@ -296,7 +296,7 @@ pub fn cephalid_retainer() -> CardDefinition {
             mana_cost: cost(&[u(), u()]),
             effect: Effect::Tap {
                 what: target_filtered(
-                    R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 ),
             },
             ..Default::default()
@@ -328,7 +328,7 @@ pub fn aboshan_cephalid_emperor() -> CardDefinition {
                 mana_cost: cost(&[u(), u(), u()]),
                 effect: Effect::Tap {
                     what: Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                     ),
                 },
                 ..Default::default()
@@ -421,8 +421,8 @@ pub fn face_of_fear() -> CardDefinition {
 pub fn infected_vermin() -> CardDefinition {
     let sweep = |n: i32| Effect::DealDamage {
         to: Selector::Both(
-            Box::new(Selector::EachPermanent(R::Creature)),
-            Box::new(Selector::Player(PlayerRef::EachPlayer)),
+            std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
+            std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)),
         ),
         amount: Value::Const(n),
     };
@@ -453,8 +453,8 @@ pub fn painbringer() -> CardDefinition {
             exile_other_x: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
-                toughness: Value::Diff(Box::new(Value::Const(0)), Box::new(Value::XFromCost)),
+                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
+                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(Value::XFromCost)),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -478,7 +478,7 @@ pub fn zombie_assassin() -> CardDefinition {
             exile_other_filter: Some((R::InYourGraveyard, 2)),
             effect: Effect::DestroyNoRegen {
                 what: target_filtered(
-                    R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+                    R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
                 ),
             },
             ..Default::default()
@@ -550,7 +550,7 @@ pub fn whipkeeper() -> CardDefinition {
             tap_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::MarkedDamageOn(Box::new(Selector::Target(0))),
+                amount: Value::MarkedDamageOn(std::sync::Arc::new(Selector::Target(0))),
             },
             ..Default::default()
         }],

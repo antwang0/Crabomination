@@ -349,7 +349,7 @@ impl GameState {
             {
                 let mut auto = template.clone();
                 auto.players[acting].manual_mana = false;
-                if auto.perform_action_inner(action).is_err() {
+                if auto.perform_action_inner(action).is_err() || auto.settle_target_asks().is_err() {
                     return Probe::Rejected;
                 }
             }
@@ -366,6 +366,38 @@ impl GameState {
             }
             Probe::Accepted(probe)
         })
+    }
+
+    /// On a probe: answer a cast's later target slots, an optional one declined, so its payment is
+    /// reached. An ask on the way reads as payable and is not (Comet Storm offered X = 1,022).
+    pub(crate) fn settle_target_asks(&mut self) -> Result<(), crate::game::GameError> {
+        for _ in 0..32 {
+            if !self.settle_target_ask()? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// One step of [`Self::settle_target_asks`]; false when no later slot is being asked for.
+    pub(crate) fn settle_target_ask(&mut self) -> Result<bool, crate::game::GameError> {
+        use crate::decision::{Decision, DecisionAnswer};
+        let Some(pd) = self.pending_decision.as_ref() else { return Ok(false) };
+        if !matches!(pd.resume, crate::game::types::ResumeContext::CastExtraTargetPick { .. }) {
+            return Ok(false);
+        }
+        let answer = match &pd.decision {
+            Decision::ChooseTarget { optional: false, legal, .. } if !legal.is_empty() => {
+                DecisionAnswer::Target(legal[0].clone())
+            }
+            Decision::ChooseTarget { .. } => DecisionAnswer::DeclineTarget,
+            Decision::ChooseCards { candidates, min, .. } => {
+                DecisionAnswer::Cards(candidates.iter().take(*min as usize).map(|c| c.0).collect())
+            }
+            _ => return Ok(false),
+        };
+        self.perform_action_inner(GameAction::SubmitDecision(answer))?;
+        Ok(true)
     }
 
     /// CardIds in `caster`'s hand they could begin casting (or play, for
@@ -570,7 +602,7 @@ impl GameState {
     /// never activate unearth or Grim Repriser's return from the client.
     ///
     /// [`activatable_abilities_on`]: Self::activatable_abilities_on
-    fn activatable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<(CardId, usize)> {
+    pub(crate) fn activatable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<(CardId, usize)> {
         let probes: Vec<(CardId, usize, Option<crate::effect::Effect>)> = self.players[seat]
             .graveyard
             .iter()
@@ -646,20 +678,30 @@ impl GameState {
     /// holds priority. Drives the client's legal-attacker highlight.
     pub fn legal_attackers(&self, seat: usize) -> Vec<CardId> {
         if self.step != crate::TurnStep::DeclareAttackers
-            || self.attack_declarer() != seat
+            || !self.may_declare_attack(seat)
             || self.player_with_priority() != seat
             // CR 508.1 — attackers are declared once a combat. The creatures
             // held back (or attacking with vigilance) were still offered
             // after, so the client asked for the attack a second time.
             || !self.attacking().is_empty()
+            // Or a teammate has passed on it (CR 805.10b).
+            || self.attack_is_in()
         {
             return Vec::new();
         }
         // The declaration is always over the *active player's* creatures, even
         // when a `combat_chooser` (Master Warcraft) submits it.
-        let owner = self.active_player_idx;
         // Per-candidate computed reads below — share one layer gather.
-        self.with_frozen_layers(|g| g.legal_attackers_inner(owner))
+        self.with_frozen_layers(|g| {
+            let mut ids = g.legal_attackers_inner(g.active_player_idx);
+            if g.shared_team_turns {
+                // CR 805.10b — the team's one attack takes any member's creatures.
+                for q in g.active_team_members().into_iter().filter(|&q| q != g.active_player_idx) {
+                    ids.extend(g.legal_attackers_inner(q));
+                }
+            }
+            ids
+        })
     }
 
     fn legal_attackers_inner(&self, seat: usize) -> Vec<CardId> {
@@ -778,7 +820,10 @@ impl GameState {
                     }
                     // CR 508.1a — Vow of Duty: some defender besides the
                     // Aura's controller must remain.
-                    Keyword::CantAttackAuraController | Keyword::CantAttackPlayer(_) | Keyword::CantAttackOwner => (0..self.players.len()).any(|d| {
+                    Keyword::CantAttackAuraController
+                    | Keyword::CantAttackPlayer(_)
+                    | Keyword::CantAttackOwner
+                    | Keyword::CantAttackIfDefenderControls(_) => (0..self.players.len()).any(|d| {
                         !self.same_team(seat, d)
                             && self.players[d].is_alive()
                             && self.attacker_target_block(seat, c.id, kws, Some(d)).is_none()
@@ -827,7 +872,6 @@ impl GameState {
         }
         // Blockers are the declaring side's own creatures — with a
         // `block_chooser`, any defending player's.
-        let active = self.active_player_idx;
         let chosen_for_all = self.block_chooser().is_some();
         // Share one layer gather across the scan, and compute each
         // attacker's view once instead of per blocker candidate.
@@ -838,7 +882,7 @@ impl GameState {
                 // Not `can_block()`: that reads the printed type line, and a
                 // crewed Vehicle or animated land blocks (CR 509.1a) — the
                 // computed check below decides creature-ness.
-                .filter(|c| c.controller != active && !c.tapped)
+                .filter(|c| !g.on_active_team(c.controller) && !c.tapped)
                 .filter(|c| chosen_for_all || g.same_team(seat, c.controller))
                 .filter(|c| g.can_block_any_computed_attacker(c.id, &attackers))
                 .map(|c| c.id)
@@ -951,6 +995,9 @@ impl GameState {
                 let mut opts: Vec<u8> = (0..c.definition.kicker_options.len() as u8).collect();
                 if self.granted_offspring_beside_own(caster, &c.definition).is_some() {
                     opts.push(crate::card::GRANTED_OFFSPRING_OPTION);
+                }
+                if self.granted_sticker_kicker(caster, &c.definition).is_some() {
+                    opts.push(crate::card::GRANTED_STICKER_KICKER_OPTION);
                 }
                 (!opts.is_empty()).then(|| {
                     (c.id, opts, c.definition.effect.requires_target(), c.definition.effect.clone())
@@ -1971,7 +2018,7 @@ impl GameState {
     /// dry-run.
     ///
     /// [`castable_hand_cards_on`]: Self::castable_hand_cards_on
-    fn castable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+    pub(crate) fn castable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
         use crate::card::Keyword;
         let gy = &self.players[seat].graveyard;
         let mut out = Vec::new();
@@ -2326,7 +2373,7 @@ impl GameState {
     }
 
     /// Extra generic mana the caster owes on top of `card`'s printed
-    /// cost (Damping Sphere, Chancellor of the Annex). Public so the bot's
+    /// cost (Damping Sphere, Thalia). Public so the bot's
     /// affordability check matches the engine; ignoring it made the bot
     /// resubmit a rejected cast forever (a spectate-mode deadlock).
     pub fn extra_cost_for_card_in_hand(&self, caster: usize, card_id: CardId) -> u32 {

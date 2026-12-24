@@ -169,14 +169,21 @@ pub fn tandem_tactics() -> CardDefinition {
 }
 
 /// Lithomancer's Focus — {W} Instant. Target creature gets +2/+2 until end of
-/// turn. (The colorless-source damage prevention needs a filtered prevention
-/// shield the engine doesn't have; tracked in TODO.md.)
+/// turn. Prevent all damage that would be dealt to that creature this turn by
+/// colorless sources.
 pub fn lithomancers_focus() -> CardDefinition {
     spell(
         "Lithomancer's Focus",
         cost(&[w()]),
         CardType::Instant,
-        crate::effect::shortcut::pump_target(2, 2),
+        Effect::Seq(vec![
+            crate::effect::shortcut::pump_target(2, 2),
+            Effect::GrantKeyword {
+                what: Selector::Target(0),
+                keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Colorless)),
+                duration: Duration::EndOfTurn,
+            },
+        ]),
     )
 }
 
@@ -638,7 +645,7 @@ pub fn exert_influence() -> CardDefinition {
         CardType::Sorcery,
         Effect::If {
             cond: Predicate::ValueAtMost(
-                Value::PowerOf(Box::new(Selector::Target(0))),
+                Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 Value::ConvergedValue,
             ),
             then: Box::new(Effect::GainControl {
@@ -839,7 +846,7 @@ pub fn slab_hammer() -> CardDefinition {
                             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                         },
                         Effect::PumpPT {
-                            what: Selector::AttachedTo(Box::new(Selector::This)),
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             power: Value::Const(2),
                             toughness: Value::Const(2),
                             duration: Duration::EndOfTurn,
@@ -867,7 +874,7 @@ pub fn titans_presence() -> CardDefinition {
             CardType::Instant,
             Effect::If {
                 cond: Predicate::ValueAtMost(
-                    Value::PowerOf(Box::new(Selector::Target(0))),
+                    Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     Value::RevealedForCostPower,
                 ),
                 then: Box::new(Effect::Exile { what: target_filtered(R::Creature) }),

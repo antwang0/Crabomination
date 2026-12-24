@@ -47,14 +47,14 @@ pub fn autumn_willow() -> CardDefinition {
 
 /// Broken Visage — kill an attacker and take its body for the turn.
 pub fn broken_visage() -> CardDefinition {
-    let dead = || Box::new(Selector::DestroyedThisResolution { filter: R::Creature });
+    let dead = || std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Creature });
     CardDefinition {
         name: "Broken Visage",
         cost: cost(&[generic(4), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::IsAttacking).and(R::Not(Box::new(R::Artifact)))),
+                what: target_filtered(R::Creature.and(R::IsAttacking).and(R::Not(std::sync::Arc::new(R::Artifact)))),
             },
             Effect::CreateToken {
                 who: PlayerRef::You,
@@ -90,7 +90,7 @@ pub fn chain_stasis() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::TapOrUntap { what: target_filtered(R::Creature) },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: ChainCopyCost::Mana(cost(&[generic(2), u()])),
             },
         ]),
@@ -107,6 +107,7 @@ pub fn coral_reef() -> CardDefinition {
         enters_with_counters: Some((CounterType::Polyp, Value::Const(4))),
         activated_abilities: vec![
             ActivatedAbility {
+                sac_other_may_be_source: true,
                 sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
                 effect: Effect::AddCounter {
                     what: Selector::This,
@@ -161,6 +162,7 @@ fn before_end_of_combat() -> Predicate {
             TurnStep::BeginCombat,
             TurnStep::DeclareAttackers,
             TurnStep::DeclareBlockers,
+            TurnStep::FirstStrikeDamage,
             TurnStep::CombatDamage,
         ]
         .map(Predicate::CurrentStepIs)
@@ -192,7 +194,7 @@ pub fn giant_oyster() -> CardDefinition {
         what: Selector::ChosenPermanentOfSource,
         kind: CounterType::MinusOneMinusOne,
         amount: Value::CountersOn {
-            what: Box::new(Selector::ChosenPermanentOfSource),
+            what: std::sync::Arc::new(Selector::ChosenPermanentOfSource),
             kind: CounterType::MinusOneMinusOne,
         },
     };
@@ -306,7 +308,7 @@ pub fn marjhan() -> CardDefinition {
                         to: target_filtered(
                             R::Creature
                                 .and(R::IsAttacking)
-                                .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                                .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                         ),
                         amount: Value::ONE,
                     },
@@ -355,12 +357,12 @@ pub fn orcish_mine() -> CardDefinition {
             })),
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(
-                        Box::new(Selector::This),
+                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(
+                        std::sync::Arc::new(Selector::This),
                     )))),
                     amount: Value::Const(2),
                 },
-                Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::This)) },
+                Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
             ]),
         }),
         ..Default::default()
@@ -375,18 +377,18 @@ pub fn retribution() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseOneAmong {
             what: Selector::Both(
-                Box::new(Selector::TargetFiltered {
+                std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 0,
                     filter: R::Creature.and(R::ControlledByOpponent),
                 }),
-                Box::new(Selector::TargetFiltered {
+                std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature
                         .and(R::ControlledByOpponent)
                         .and(R::SameControllerAsTargetSlot(0)),
                 }),
             ),
-            chooser: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             chosen: Box::new(Effect::SacrificeSelected {
                 what: Selector::SeparatedPile { chosen: true },
             }),
@@ -424,7 +426,7 @@ pub fn rysorian_badger() -> CardDefinition {
                     then: Box::new(Effect::Seq(vec![
                         Effect::GainLife {
                             who: Selector::You,
-                            amount: Value::CountOf(Box::new(Selector::ExiledThisResolution {
+                            amount: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution {
                                 filter: R::Any,
                             })),
                         },

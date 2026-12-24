@@ -187,7 +187,7 @@ pub fn fire_of_orthanc() -> CardDefinition {
                 what: target_filtered(R::Artifact.or(R::Land)),
             },
             Effect::GrantKeywordToMatchingThisTurn {
-                filter: R::Creature.and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
                 keyword: Keyword::CantBlock,
             },
         ]),
