@@ -42,7 +42,8 @@ def sites():
             yield f"{p.relative_to(ROOT)}:{i + 1}"
 
 
-FLOOR = 116
+# 117: `sideboard.rs` asks what a card in a decklist does, not a permanent.
+FLOOR = 117
 
 
 def main():

@@ -499,6 +499,8 @@ card, or one between browsers.
   scrolls by itself now).
 - ⏳ Behind a provider's shared address nobody can host: that takes a relay.
 - ⏳ Bots don't go by a plane or a scheme, only by the board.
+- ⏳ A token that is there before its picture keeps its drawn face; the next one has
+  the picture (`visual_sync.rs` `battlefield_face_path`).
 
 ## Brackets, win odds, and matches that survive (2026-12-24) — shipped, with residuals
 

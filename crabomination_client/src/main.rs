@@ -202,10 +202,6 @@ fn main() {
             for factory in crabomination::catalog::all_known_factories() {
                 spec_set.visit(&factory());
             }
-            // Not cards a deck can have, so not among those.
-            for card in crabomination::catalog::planes().iter().chain(&crabomination::catalog::schemes()) {
-                spec_set.visit(card);
-            }
             crabomination_art::serve_requested_images(spec_set.into_specs(), &dir, &progress);
         });
     }

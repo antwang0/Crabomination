@@ -10065,14 +10065,9 @@ impl GameState {
     pub fn damage_doublers(&self) -> u32 {
         use crate::effect::StaticEffect;
         self.all_static_sources()
-            .map(|c| {
-                c.definition
-                    .static_abilities
-                    .iter()
-                    .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageDealt))
-                    .count() as u32
-            })
-            .sum()
+            .flat_map(|c| self.live_statics(c))
+            .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageDealt))
+            .count() as u32
     }
 
     /// CR 614.5 — Solphim-style noncombat doublers that apply to this exact
