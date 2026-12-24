@@ -2103,6 +2103,10 @@ the top 650 were no cleaner than the last. A find that looked like a class was t
   `CopySpell {` beside "new targets", `NotToken` beside "or another nontoken".
 - 💡 Unread: ~3,800 seated cards of 170+ characters (seat count 3 and under) and ~9,600 shorter ones. Open rows: INCOMPLETE_CARDS' last list.
 
+### The Commander NEXT's line 3π′ as `01WRuXc57a` (two-hundred-twenty-first) found it (moved verbatim, 2026-12-24)
+
+3π′. **Two-hundred-fifteenth (`01WRuXc4aj`): what triggers an additional time does, and what one event removes leaves together** — `GameState::trigger_fires` / `attack_caused_fires` / `repeat_fires` are the one count (Roaming Throne, Delney, Harmonic Prodigy and Isshin did nothing for most damage and attack triggers). **⚠ A new site that pushes a permanent's trigger beside the dispatcher asks one of them. ⚠ An effect that removes several permanents brackets its loop: `death_governors_last` .. `close_death_group`, or `open_leave_group` .. `close_leave_group`; consecutive damage steps are one event (`effects/damage_run.rs`). ⚠ A payment's ceiling asked mid-resolution is `most_payable`, never a count of sources.** 💡 `scripts/inert_census.rs` has nine relations; `ORDER=1` (a permanent that came first against last) and `TWICE=1` paid. **Best next moves:** `ORDER=1` over instants and activated abilities (a sweep's loop in battlefield order), a relation for *entering* together (`ORDER` with a mass reanimation of three), then a `--card-census`.
+
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-nineteenth, `01WRuXc44v` routine) — shipped cards read against their printed text
 
 Tests `recent_b::cmdr_dec24_e`. Method: `target/debug/dump_cards --grep ""` joined to the oracle cache by `scripts/oracle_beside_def.py`, read card by card (every unseated, unfrozen card with more than 70 characters of text, ~6,900; ~640 seated ones), then each kind of mistake as a census over the whole catalog.
