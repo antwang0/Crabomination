@@ -49216,11 +49216,11 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-24 — a payment and the mana estimate count what each
-        // source makes (CR 601.2g, `game/live_mana.rs`), all three.
+        // Latest: 2026-12-24 — one action fewer in the first two: Yavimaya Elder
+        // asks once for its one search (`commander_texts.rs`).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(2), 74, 3957),
-            (43, Some(0), 52, 2604),
+            (0xC0FFEE, Some(2), 74, 3956),
+            (43, Some(0), 52, 2603),
             (4242, Some(0), 63, 3074),
         ];
         let decks = rofellos_pod(4);

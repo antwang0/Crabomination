@@ -131,10 +131,13 @@ pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -
     // grants its "dealt damage" trigger, so an indestructible Fifth Doctor
     // aimed its equipment's damage at itself forever (release pod 31923, 4
     // seats, game 103: the opponent behind Leyline of Sanctity).
+    // The Equipment's own trigger is its host's damage all the same.
+    let host = state.battlefield_find(pending.source).and_then(|c| c.attached_to);
     let feeds = |id: crate::card::CardId| {
         state.battlefield_find(id).is_some_and(|c| {
             c.controller == seat
                 && (id == pending.source
+                    || host == Some(id)
                     || c.definition
                         .triggered_abilities
                         .iter()
@@ -149,7 +152,12 @@ pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -
 fn target_damage(e: &Effect, x: u32, event_amount: u32) -> Option<i32> {
     use crate::effect::{Selector, Value};
     match e {
-        Effect::DealDamage { to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, amount } => match amount {
+        Effect::DealDamage { to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, amount }
+        | Effect::DealDamageFrom {
+            source: Selector::TriggerSource,
+            to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. },
+            amount,
+        } => match amount {
             Value::Const(n) => Some(*n),
             Value::XFromCost => Some(x as i32),
             Value::TriggerEventAmount => i32::try_from(event_amount).ok(),
