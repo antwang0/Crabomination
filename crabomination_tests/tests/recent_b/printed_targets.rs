@@ -33,9 +33,8 @@ fn spell(id: CardId, targets: &[Target], x: Option<u32>, mode: Option<usize>) ->
 /// stack: a card that leaves its graveyard in response is lost to it, and no other stands in.
 #[test]
 fn cr_601_2c_graveyard_targets_are_named_on_the_stack() {
-    type Case = (fn() -> CardDefinition, usize, Option<usize>);
-    let cases: [Case; 8] = [
-        (catalog::shred_memory, 1, None),
+    for (def, seat, mode) in [
+        (catalog::shred_memory as fn() -> CardDefinition, 1, None),
         (catalog::rapid_decay, 1, None),
         (catalog::ebony_charm, 1, Some(1)),
         (catalog::serene_remembrance, 1, None),
@@ -43,8 +42,7 @@ fn cr_601_2c_graveyard_targets_are_named_on_the_stack() {
         (catalog::dead_revels, 0, None),
         (catalog::rydias_return, 0, Some(1)),
         (catalog::hazels_nocturne, 0, None),
-    ];
-    for (def, seat, mode) in cases {
+    ] {
         let name = def().name;
         let mut g = pod(3);
         let [first, second, spare] = [0; 3].map(|_| bury(&mut g, seat, catalog::grizzly_bears()));
