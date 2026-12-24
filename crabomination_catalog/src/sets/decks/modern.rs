@@ -17976,10 +17976,7 @@ pub fn macabre_waltz() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ReturnGraveyardCardsToHand {
-                filter: SelectionRequirement::Creature,
-                max: Value::Const(2),
-            },
+            crate::effect::shortcut::return_up_to_targets_to_hand(2, SelectionRequirement::Creature),
             Effect::Discard {
                 who: Selector::You,
                 amount: Value::Const(1),
@@ -60012,11 +60009,7 @@ pub fn faerie_macabre() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             from_hand: true,
             discard_self_cost: true,
-            effect: Effect::ExileUpToNFromGraveyards {
-                count: Value::Const(2),
-                of: None,
-                single: false,
-            },
+            effect: crate::effect::shortcut::exile_up_to_target_cards(2),
             ..Default::default()
         }],
         ..Default::default()

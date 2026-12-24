@@ -3258,16 +3258,12 @@ fn pestilent_cauldron_pest_mint_and_lifegain_mill() {
 /// from a single graveyard. Draw a card."
 #[test]
 fn pestilent_cauldron_exiles_four_from_single_graveyard_draws() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     let mut gy_ids = Vec::new();
     for _ in 0..5 { gy_ids.push(g.add_card_to_graveyard(1, catalog::island())); }
     g.add_card_to_library(0, catalog::island());
     let pc = g.add_card_to_battlefield(0, catalog::pestilent_cauldron());
     g.clear_sickness(pc);
-    g.decider = Box::new(ScriptedDecider::new([
-        DecisionAnswer::Cards(gy_ids[..4].to_vec()),
-    ]));
     let hand_before = g.players[0].hand.len();
     let gy1_before = g.players[1].graveyard.len();
     g.players[0].mana_pool.add_colorless(4);
@@ -3275,7 +3271,8 @@ fn pestilent_cauldron_exiles_four_from_single_graveyard_draws() {
     g.perform_action(GameAction::ActivateAbility {
         card_id: pc,
         ability_index: 2,
-        target: None, additional_targets: Vec::new(), x_value: None , mode: None})
+        target: Some(Target::Permanent(gy_ids[0])),
+        additional_targets: gy_ids[1..4].iter().map(|&c| Target::Permanent(c)).collect(), x_value: None , mode: None})
     .expect("Cauldron exile activation");
     drain_stack(&mut g);
 
@@ -5378,8 +5375,8 @@ fn pestilent_cauldron_back_restorative_burst_castable_from_hand() {
     let p1 = g.players[1].life;
     g.perform_action(GameAction::CastSpellBack {
         card_id: id,
-        target: None,
-        additional_targets: vec![],
+        target: Some(Target::Permanent(bear_a)),
+        additional_targets: vec![Target::Permanent(bear_b)],
         mode: None,
         x_value: None,
     })

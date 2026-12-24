@@ -936,11 +936,25 @@ Claimed: pod seeds 33160-33199.
 Pod seeds 33680-33719. Rows claimed: Winter's Chill, Resolute Veggiesaur, Vaevictis Asmadi, Tranquil Frillback, Guardian Angel, Lightning Storm, Simic Guildmage,
 Firestorm Phoenix, Emblazoned Golem, Stolen Uniform, Kor Dirge, Moonlace, Glamerdye / Sleight of Mind / Magical Hack on spells.
 
-## CLAIMED 2026-12-24 (Commander run, `modern_decks` two-hundred-thirteenth, `01WRuXc3PT` routine) — the unclaimed 🟡 rows
+## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-thirteenth, `01WRuXc3PT` routine) — printed "target" cards that chose on resolution; what a look shows
 
-Pod seeds 33720-33759. Rows claimed: Rimewind Cryomancer, Selective Snare, Immortal Coil, Sacellum Godspeaker, Shah of Naar Isle, Channel Harm, Sensation Gorger,
-Jester's Scepter, Soulfire Grand Master, Emissary of Soulfire, Gogo, Draugr Necromancer, The Muckslinger Gang, Talruum Piper, Lava Burst, Monitor Monitor /
-Vedalken Squirrel-Whacker, Massimo, Nog, Chandra Heart of Fire, Graceful Takedown, `ExileUpToNFromGraveyards`' order, the stickers' OPEN row.
+Pod seeds 33720-33759; tests `recent_b::printed_targets`.
+
+- ✅ **CR 115.1 / 601.2c — "up to N target cards" are targets.** 32 cards declared none and picked as they resolved (the "graveyard target modelled as a resolution pick"
+  rows of `audit_ability_targets.py`), so nobody saw the cards in response and a replacement was picked for one that left: Faerie Macabre, Unlicensed Hearse, Soul-Shackled Zombie, Kaya, Sorin, Fight On!, Macabre Waltz,
+  Afterlife from the Loam, Rite of Renewal .. Shortcuts: `exile_up_to_target_cards{,_of_one_graveyard}`, `return_up_to_targets_to_hand`, `shuffle_up_to_targets_into_library`. The audits' reviewed rows went with them.
+  Spellweaver Helix (two target sorceries or no trigger) retired `ImprintFromGraveyard`.
+- ✅ **CR 406.3 — a card exiled face down was shown to its owner, whoever that was.** Necropotence, Bomat Courier, Asmodeus and a dozen more showed their controller a card nobody may look at; Jester's Scepter and Grimoire
+  Thief showed the victim, not the thief. A view names one to its may-play holder, else to an owner who saw it go (`known_to`: from hand, hideaway, a search), else to whom `Effect::LookAtFaceDown` lets look (exiled cards
+  too now). The "play for {N}" cost of a hidden card told the table its mana value.
+- ✅ **CR 701.20e — "look at the top card of target player's library" showed a person nothing** (17 cards): the engine noted who saw it and no view read the note. `known_library_top` names the run off the top its viewer knows,
+  until a shuffle; the client's chip lists it.
+- ✅ **Parallel Thoughts and Mangara's Tome took the top seven / five cards** where they print a search: `SearchUpToN` under `ExileFaceDown`, then `ShuffleExiledPile`.
+- ✅ Kinship is one shortcut (13 cards): you look first, whatever the card is; Kithkin Zephyrnaut never asked and never revealed. One creature type common to *all* the targets (Selective Snare, Aphetto Dredging:
+  `SharesCreatureTypeWithTargetSlot(0)` compared pairs). Channel Harm covers permanents that come later (CR 611.2c) and asks; Soulfire Grand Master replaces, with no trigger (CR 614.1); Gogo's ability can't be copied;
+  Immortal Coil's, Sacellum Godspeaker's and Shah of Naar Isle's choices are a person's.
+- **Stale rows closed:** Rimewind Cryomancer, Chandra the Firebrand, Draugr Necromancer's snow mana.
+- **OPEN:** INCOMPLETE_CARDS' last list.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-eleventh, `01WRuXc4Ls` routine) — the clauses cards admitted dropping, and the spells that did nothing
 

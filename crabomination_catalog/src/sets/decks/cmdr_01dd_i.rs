@@ -123,8 +123,8 @@ pub fn surge_mare() -> CardDefinition {
 }
 
 /// Selective Snare — {X}{U} sorcery. Return X target creatures of the
-/// creature type of your choice to their owners' hands. The choice is read
-/// off the targets: each must share a creature type with the first.
+/// creature type of your choice to their owners' hands. The choice is the
+/// type the targets have in common.
 pub fn selective_snare() -> CardDefinition {
     CardDefinition {
         name: "Selective Snare",

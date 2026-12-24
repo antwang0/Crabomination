@@ -451,20 +451,8 @@ pub fn aphetto_dredging() -> CardDefinition {
     sorcery(
         "Aphetto Dredging",
         cost(&[generic(3), b()]),
-        Effect::Seq(vec![
-            Effect::NameCreatureType { what: Selector::This },
-            Effect::Move {
-                what: Selector::Take {
-                    inner: std::sync::Arc::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: R::Creature.and(R::IsSourceChosenCreatureType),
-                    }),
-                    count: std::sync::Arc::new(Value::Const(3)),
-                },
-                to: ZoneDest::Hand(PlayerRef::You),
-            },
-        ]),
+        // The type of your choice is the one the targets have in common.
+        crate::effect::shortcut::return_up_to_targets_to_hand(3, R::Creature.and(R::SharesCreatureTypeWithTargetSlot(0))),
     )
 }
 

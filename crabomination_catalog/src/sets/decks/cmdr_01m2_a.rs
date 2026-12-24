@@ -1317,25 +1317,15 @@ pub fn kithkin_rabble() -> CardDefinition {
     }
 }
 
-/// Kithkin Zephyrnaut — {2}{W} 2/2 Kithkin Soldier. Kinship: a top card that
-/// shares a creature type with it gives +2/+2, flying and vigilance this turn.
+/// Kithkin Zephyrnaut — {2}{W} 2/2 Kithkin Soldier. Kinship: +2/+2,
+/// flying and vigilance this turn.
 pub fn kithkin_zephyrnaut() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::If {
-                cond: Predicate::SelectorExists(Selector::MatchingAmong {
-                    inner: std::sync::Arc::new(Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE }),
-                    filter: kithkin().or(R::HasCreatureType(CreatureType::Soldier)),
-                }),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::PumpPT { what: Selector::This, power: Value::Const(2), toughness: Value::Const(2), duration: Duration::EndOfTurn },
-                    Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Flying, duration: Duration::EndOfTurn },
-                    Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Vigilance, duration: Duration::EndOfTurn },
-                ])),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(Effect::Seq(vec![
+            Effect::PumpPT { what: Selector::This, power: Value::Const(2), toughness: Value::Const(2), duration: Duration::EndOfTurn },
+            Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Flying, duration: Duration::EndOfTurn },
+            Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Vigilance, duration: Duration::EndOfTurn },
+        ]))],
         ..plain_creature("Kithkin Zephyrnaut", cost(&[generic(2), w()]), vec![CreatureType::Kithkin, CreatureType::Soldier], 2, 2)
     }
 }

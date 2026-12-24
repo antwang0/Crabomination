@@ -94,7 +94,7 @@ pub fn temporary_truce() -> CardDefinition {
         "Temporary Truce",
         cost(&[generic(1), w()]),
         CardType::Sorcery,
-        Effect::EachPlayerDrawsUpToElseGainsLife { max: 2, life_per_card: 2 },
+        Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachPlayer, max: 2, life_per_card: 2 },
     )
 }
 

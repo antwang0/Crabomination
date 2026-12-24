@@ -75,23 +75,20 @@ pub fn scroll_of_griselbrand() -> CardDefinition {
 
 /// Channel Harm — {5}{W} instant. Prevent all damage sources you don't
 /// control would deal to you and your permanents this turn; Channel Harm
-/// deals what it prevents to target creature. (The "you may" is always
-/// taken.)
+/// you may have it deal
+/// what it prevents to target creature.
 pub fn channel_harm() -> CardDefinition {
     spell(
         "Channel Harm",
         cost(&[generic(5), w()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::PreventOpposingDamageThisTurnReflecting {
-                target: Selector::You,
-                reflect_to: Some(target_filtered(R::Creature)),
-            },
-            Effect::PreventOpposingDamageThisTurnReflecting {
-                target: Selector::EachPermanent(R::ControlledByYou),
-                reflect_to: Some(Selector::Target(0)),
-            },
-        ]),
+        Effect::PreventOpposingDamageThisTurnReflecting {
+            target: Selector::Both(
+                std::sync::Arc::new(Selector::You),
+                std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou)),
+            ),
+            reflect_to: Some(target_filtered(R::Creature)),
+        },
     )
 }
 

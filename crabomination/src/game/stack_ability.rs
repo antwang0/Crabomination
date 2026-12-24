@@ -10,6 +10,14 @@ use super::GameState;
 use super::types::{ABILITY_ID_BASE, StackItem, Target, is_stack_ability_id};
 use crate::card::{CardId, SelectionRequirement};
 
+/// "This ability can't be copied" (Gogo, Master of Mimicry — the one card that
+/// prints it, and the one that copies an ability X times).
+pub(super) fn cant_be_copied(item: &StackItem) -> bool {
+    use crate::effect::{Effect, Value};
+    matches!(item, StackItem::Trigger { effect, activated: true, .. }
+        if matches!(**effect, Effect::CopyAbility { times: Value::XFromCost, .. }))
+}
+
 impl GameState {
     /// Push onto the stack, stamping a trigger/ability with a fresh id. A copy
     /// is a new object (CR 707.10), so a cloned item is restamped too.

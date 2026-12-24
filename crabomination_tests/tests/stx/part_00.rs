@@ -3280,7 +3280,6 @@ fn charge_through_grants_trample_and_cantrips() {
 /// shuffle cards from their own graveyard into their library.
 #[test]
 fn devious_cover_up_exiles_the_countered_spell_and_shuffles_your_graveyard() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     let mine = g.add_card_to_graveyard(0, catalog::lightning_bolt());
     let theirs = g.add_card_to_graveyard(1, catalog::lightning_bolt());
@@ -3292,12 +3291,11 @@ fn devious_cover_up_exiles_the_countered_spell_and_shuffles_your_graveyard() {
         card_id: bolt, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
     }).expect("Bolt castable");
     g.priority.player_with_priority = 0;
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![mine])]));
     let cover = g.add_card_to_hand(0, catalog::devious_cover_up());
     g.players[0].mana_pool.add(Color::Blue, 2);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: cover, target: Some(Target::Permanent(bolt)), additional_targets: vec![], mode: None, x_value: None,
+        card_id: cover, target: Some(Target::Permanent(bolt)), additional_targets: vec![Target::Permanent(mine)], mode: None, x_value: None,
     }).expect("Cover-Up castable for {2}{U}{U}");
     drain_stack(&mut g);
     assert_eq!(g.players[0].life, 20, "Bolt countered");

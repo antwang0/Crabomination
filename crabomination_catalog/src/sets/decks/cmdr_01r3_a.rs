@@ -1001,12 +1001,15 @@ pub fn jesters_scepter() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ExileTopOfLibrary {
-                who: target_filtered(R::Player),
-                amount: Value::Const(5),
-                link_to_source: true,
-                face_down: true,
-            },
+            effect: Effect::Seq(vec![
+                Effect::ExileTopOfLibrary {
+                    who: target_filtered(R::Player),
+                    amount: Value::Const(5),
+                    link_to_source: true,
+                    face_down: true,
+                },
+                Effect::LookAtFaceDown { what: Selector::CardExiledWithSource },
+            ]),
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),

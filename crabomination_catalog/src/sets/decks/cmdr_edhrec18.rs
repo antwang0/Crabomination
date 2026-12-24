@@ -1061,7 +1061,7 @@ pub fn hinata_dawn_crowned() -> CardDefinition {
 /// Soulfire Grand Master — {1}{W} 2/2 Human Monk, lifelink. Instant and
 /// sorcery spells you control have lifelink. {2}{U/R}{U/R}: the next instant
 /// or sorcery spell you cast from your hand this turn returns to your hand as
-/// it resolves (stamped by a delayed trigger — INCOMPLETE_CARDS).
+/// it resolves (a replacement, not a trigger).
 pub fn soulfire_grand_master() -> CardDefinition {
     let ur = || hybrid(Color::Blue, Color::Red);
     CardDefinition {

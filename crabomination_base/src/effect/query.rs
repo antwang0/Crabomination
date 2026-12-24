@@ -1979,7 +1979,7 @@ impl Effect {
             | Effect::MatchingCantBlockThisTurn { .. }
             | Effect::DimensionalBreachReturn
             | Effect::ExileYourCreaturesForDragons { .. }
-            | Effect::ExileFaceDownDrawPile { .. }
+            | Effect::ShuffleExiledPile
             | Effect::GrantActivatedAbilityToMatching { .. }
             | Effect::RevokeGrantedActivatedAbility { .. }
             | Effect::NextSpellThisTurnMayCostLife { .. }
@@ -2873,7 +2873,6 @@ impl Effect {
             | Effect::TurnExiledWithSourceFaceUp
             | Effect::EachPlayerSacrificesUnlessDiscards
             | Effect::ReturnVictimAndAttachSelf
-            | Effect::ImprintFromGraveyard { .. }
             | Effect::SpellweaverCopy => false,
             // Liar's Pendulum and Reversal of Fortune target an opponent.
             Effect::LiarsPendulum | Effect::ReversalOfFortune => true,

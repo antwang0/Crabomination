@@ -261,9 +261,24 @@ fn stillness_in_motion_rebuilds_an_empty_library() {
 #[test]
 fn rite_of_renewal_exiles_itself() {
     let mut g = two_player_game();
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let ring = g.add_card_to_graveyard(0, catalog::sol_ring());
+    let theirs = g.add_card_to_graveyard(1, catalog::lightning_bolt());
     let rite = g.add_card_to_hand(0, catalog::rite_of_renewal());
-    cast(&mut g, rite, Some(Target::Player(0)));
+    let act = |last| GameAction::CastSpell {
+        card_id: rite,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![Target::Permanent(ring), Target::Player(1), Target::Permanent(last)],
+        mode: None,
+        x_value: None,
+    };
+    flood(&mut g);
+    g.priority.player_with_priority = 0;
+    let mine = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    assert!(g.clone().perform_action(act(mine)).is_err(), "\"from their graveyard\" is the target player's");
+    g.perform_action(act(theirs)).expect("cast");
+    drain_stack(&mut g);
+    assert!(g.players[1].library.iter().any(|c| c.id == theirs));
     assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Grizzly Bears"));
     assert!(g.exile.iter().any(|c| c.id == rite), "exiled on resolution");
 }

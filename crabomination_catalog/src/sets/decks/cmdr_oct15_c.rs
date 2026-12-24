@@ -373,7 +373,7 @@ pub fn rooftop_percher() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Changeling, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::ExileUpToNFromGraveyards { count: Value::Const(2), of: None, single: false },
+            crate::effect::shortcut::exile_up_to_target_cards(2),
             Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
         ]))],
         ..creature("Rooftop Percher", cost(&[generic(5)]), vec![CreatureType::Shapeshifter], 3, 3)

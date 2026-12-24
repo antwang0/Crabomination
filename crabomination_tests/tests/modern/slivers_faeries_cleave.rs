@@ -1192,15 +1192,13 @@ fn rune_snag_tax_scales_with_graveyard_copies() {
 /// Faerie Macabre discards itself from hand to exile up to two graveyard cards.
 #[test]
 fn faerie_macabre_exiles_two_graveyard_cards() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     let fm = g.add_card_to_hand(0, catalog::faerie_macabre());
     let a = g.add_card_to_graveyard(1, catalog::lightning_bolt());
     let b = g.add_card_to_graveyard(1, catalog::grizzly_bears());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![a, b])]));
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::ActivateAbility {
-        card_id: fm, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
+        card_id: fm, ability_index: 0, target: Some(Target::Permanent(a)), additional_targets: vec![Target::Permanent(b)], x_value: None, mode: None,
     }).expect("discard Faerie Macabre");
     drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == fm), "Macabre discarded");

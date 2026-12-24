@@ -1032,9 +1032,19 @@ pub fn shared_fate() -> CardDefinition {
 pub fn spellweaver_helix() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            crate::effect::shortcut::etb(Effect::ImprintFromGraveyard {
-                filter: R::HasCardType(CardType::Sorcery),
-                count: Value::Const(2),
+            crate::effect::shortcut::etb(Effect::MayDo {
+                description: "Exile the two target sorcery cards?".into(),
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 2,
+                    min_targets: 2,
+                    filter: R::HasCardType(CardType::Sorcery)
+                        .and(R::InGraveyard)
+                        .and(R::SameGraveyardAsTargetSlot(0)),
+                    effect: Box::new(Effect::Move {
+                        what: Selector::Target(0),
+                        to: crate::effect::ZoneDest::ExileWithSourceStamp,
+                    }),
+                }),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),

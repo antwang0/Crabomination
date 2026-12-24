@@ -941,9 +941,10 @@ fn skatewing_spy_counter_flying_anthem() {
 #[test]
 fn dead_revels_returns_creatures() {
     let mut g = two_player_game();
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    g.add_card_to_graveyard(0, catalog::craw_wurm());
-    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let wurm = g.add_card_to_graveyard(0, catalog::craw_wurm());
+    let mut ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    ctx.targets = vec![Target::Permanent(bear), Target::Permanent(wurm)];
     let effect = catalog::dead_revels().effect.clone();
     let hand = g.players[0].hand.len();
     g.resolve_effect(&effect, &ctx).unwrap();

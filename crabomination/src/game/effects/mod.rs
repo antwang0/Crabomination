@@ -5307,23 +5307,19 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileFaceDownDrawPile { count } => {
-                let source = ctx.source.unwrap_or(CardId(0));
-                let seat = ctx.controller;
-                let n = self.evaluate_value(count, ctx).max(0) as usize;
-                for _ in 0..n {
-                    if self.players[seat].library.is_empty() {
-                        break;
-                    }
-                    let mut card = self.players[seat].library.remove(0);
-                    card.face_down = true;
-                    card.exiled_with = Some(source);
-                    let card_id = card.id;
-                    self.exile.push(card);
-                    self.note_exiled_from_library(seat, card_id, events);
-                    events.push(GameEvent::PermanentExiled { card_id });
+            Effect::ShuffleExiledPile => {
+                use rand::seq::SliceRandom;
+                let Some(source) = ctx.source else { return Ok(()) };
+                let pile = |c: &CardInstance| c.exiled_with == Some(source);
+                let at: Vec<usize> = (0..self.exile.len()).filter(|&i| pile(&self.exile[i])).collect();
+                let mut order = at.clone();
+                order.shuffle(&mut self.rng.draw());
+                let cards: Vec<CardInstance> = order.iter().map(|&i| self.exile[i].clone()).collect();
+                for (i, mut card) in at.into_iter().zip(cards) {
+                    // Nobody knows which is which any more.
+                    card.known_to = 0;
+                    self.exile[i] = card;
                 }
-                self.shuffle_library(seat, events);
                 Ok(())
             }
 
@@ -6818,6 +6814,9 @@ impl GameState {
                         None => return Ok(()),
                     },
                 };
+                if super::stack_ability::cant_be_copied(&copy) {
+                    return Ok(());
+                }
                 // CR 707.10 — "you may choose new targets for the copy".
                 if let StackItem::Trigger {
                     controller,
@@ -20569,13 +20568,7 @@ impl GameState {
             Effect::SpellReturnsToHandOnResolve { what } => {
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_card_id() else { continue };
-                    for it in self.stack.iter_mut() {
-                        if let StackItem::Spell { card, .. } = it
-                            && card.id == cid
-                        {
-                            card.bought_back = true;
-                        }
-                    }
+                    self.stamp_returns_to_hand(cid);
                 }
                 Ok(())
             }
@@ -22838,6 +22831,7 @@ impl GameState {
                 for mut card in hand {
                     card.exiled_with = Some(src);
                     card.face_down = true;
+                    card.known_to |= crate::card::seat_bit(p);
                     let cid = card.id;
                     self.exile.push(card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
@@ -24175,6 +24169,7 @@ impl GameState {
                 for mut card in hand {
                     card.exiled_with = Some(src);
                     card.face_down = true;
+                    card.known_to |= crate::card::seat_bit(p);
                     let cid = card.id;
                     self.exile.push(card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
@@ -26930,6 +26925,9 @@ impl GameState {
                     // its topmost one, the copier's first.
                     let Some(pos) = self.stack_ability_pos(cid, Some(ctx.controller)) else { continue };
                     let item = self.stack[pos].clone();
+                    if super::stack_ability::cant_be_copied(&item) {
+                        continue;
+                    }
                     let StackItem::Trigger { source: from, .. } = &item else { continue };
                     let name = self.find_card_anywhere(*from).map_or("ability", |c| c.definition.name);
                     for _ in 0..n {
@@ -30498,6 +30496,7 @@ impl GameState {
                 self.clear_answer_log();
                 if let Some(mut card) = Self::take_card(&mut self.players[p].library, pick) {
                     card.face_down = true;
+                    card.known_to |= crate::card::seat_bit(p);
                     card.exiled_with = Some(src);
                     self.exile.push(card);
                     self.note_exiled_from_library(p, pick, events);
@@ -31167,46 +31166,6 @@ impl GameState {
                     c.attached_to = Some(victim);
                     // CR 613.7e — an Equipment that becomes attached restamps.
                     events.push(GameEvent::AttachmentMoved { attachment: src, attached_to: Some(victim) });
-                }
-                Ok(())
-            }
-
-            Effect::ImprintFromGraveyard { filter, count } => {
-                // Pick the graveyard with the most matches, then exile up to
-                // `count` of them linked to the source.
-                let want = self.evaluate_value(count, ctx).max(0) as usize;
-                if want == 0 {
-                    return Ok(());
-                }
-                // CR 800.4a — a departed seat's graveyard is not a candidate.
-                let best = self.living_seats().max_by_key(|p| {
-                    self.players[*p]
-                        .graveyard
-                        .iter()
-                        .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
-                        .count()
-                });
-                let Some(seat) = best else { return Ok(()) };
-                let matching = |g: &Self, q: usize| -> Vec<CardId> {
-                    let yard = g.players[q].graveyard.iter();
-                    yard.filter(|c| g.evaluate_requirement_on_card(filter, c, ctx.controller)).map(|c| c.id).collect()
-                };
-                let yards: Vec<usize> = self.living_seats().filter(|&q| !matching(self, q).is_empty()).collect();
-                let seat = if yards.len() > 1 { self.person_picks_seat(ctx.controller, &yards).unwrap_or(seat) } else { seat };
-                let found = matching(self, seat);
-                let mut picks = self
-                    .person_picks(ctx.controller, ctx.source, "Exile which cards?", &found, (0, want), PickValue::Gain)
-                    .unwrap_or(found);
-                picks.truncate(want);
-                for id in picks {
-                    let Some(mut card) = Self::take_card(&mut self.players[seat].graveyard, id)
-                    else {
-                        continue;
-                    };
-                    card.exiled_with = ctx.source;
-                    self.exile.push(card);
-                    events.push(GameEvent::PermanentExiled { card_id: id });
-                    self.note_exiled_from_graveyard(seat, id, events);
                 }
                 Ok(())
             }
@@ -34353,8 +34312,9 @@ impl GameState {
             // as long as it stays face down.
             Effect::LookAtFaceDown { what } => {
                 for ent in self.resolve_selector(what, ctx) {
-                    let EntityRef::Permanent(id) = ent else { continue };
-                    if self.battlefield_find(id).is_some_and(|c| c.face_down)
+                    let Some(id) = ent.as_card_id() else { continue };
+                    let exiled = || self.exile.iter().any(|c| c.id == id && c.face_down);
+                    if (self.battlefield_find(id).is_some_and(|c| c.face_down) || exiled())
                         && !self.face_down_revealed_to.contains(&(id, ctx.controller))
                     {
                         self.face_down_revealed_to.push((id, ctx.controller));
@@ -36716,9 +36676,18 @@ impl GameState {
 
             Effect::ExileFaceDown { body } => {
                 let before: Vec<CardId> = self.exile.iter().map(|c| c.id).collect();
+                // CR 406.3 — who knows the card: the hand it came from, or the
+                // player who searched it out. The top of a library is unseen.
+                let held: Vec<CardId> = self.players.iter().flat_map(|p| p.hand.iter()).map(|c| c.id).collect();
+                let searched = matches!(**body, Effect::Search { .. } | Effect::SearchUpToN { .. });
                 let r = self.run_effect(body, ctx, events);
                 for c in self.exile.iter_mut().filter(|c| !before.contains(&c.id)) {
                     c.face_down = true;
+                    if held.contains(&c.id) {
+                        c.known_to |= crate::card::seat_bit(c.owner);
+                    } else if searched {
+                        c.known_to |= crate::card::seat_bit(ctx.controller);
+                    }
                 }
                 // A parked body resumes still wrapped, so its later exiles hide too.
                 rewrap_parked(&mut self.suspend_signal, |carried| Effect::ExileFaceDown {
@@ -43785,11 +43754,11 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::EachPlayerDrawsUpToElseGainsLife { max, life_per_card } => {
+            Effect::EachPlayerDrawsUpToElseGainsLife { who, max, life_per_card } => {
                 let mut cursor = 0usize;
                 let source = ctx.source.unwrap_or(CardId(0));
                 let mut picks: Vec<(usize, u32)> = Vec::new();
-                for seat in self.apnap_sort(self.living_seats().collect()) {
+                for seat in self.apnap_sort(self.resolve_players(who, ctx)) {
                     let Some(n) = self.ask_seat_amount(
                         &mut cursor,
                         seat,
@@ -44239,6 +44208,7 @@ impl GameState {
                         self.move_card_to(cid, &ZoneDest::ExileWithSourceStamp, ctx, events);
                         if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
                             c.face_down = true;
+                            c.known_to |= crate::card::seat_bit(seat);
                         }
                     }
                     self.draw_n(seat, 7, events);
@@ -44715,7 +44685,16 @@ impl GameState {
                 });
                 // Channel Harm with its target gone reflects nothing.
                 let reflect_by = if matches!(aim, Some(None)) { None } else { ctx.source };
-                for s in self.prevention_targets(target, ctx) {
+                // CR 611.2c — "you and permanents you control" is a rule, not a
+                // list: a permanent that comes later is covered too.
+                let whole_side = matches!(target, Selector::Both(a, b)
+                    if **a == Selector::You && **b == Selector::EachPermanent(crate::card::SelectionRequirement::ControlledByYou));
+                let covered = if whole_side {
+                    vec![crate::game::types::PreventionTarget::PlayerAndPermanents(ctx.controller)]
+                } else {
+                    self.prevention_targets(target, ctx)
+                };
+                for s in covered {
                     self.turn.prevention_shields.push(crate::game::types::PreventionShield {
                         target: s,
                         not_from_controller: Some(ctx.controller),

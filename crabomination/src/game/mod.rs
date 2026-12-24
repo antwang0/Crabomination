@@ -31817,6 +31817,7 @@ impl GameState {
                         // `Selector::CardExiledWithSource`.
                         card.exiled_with = link_source;
                         card.face_down = face_down;
+                        card.known_to |= crate::card::seat_bit(target_player);
                         self.exile.push(card);
                         self.scratch.last_moved_cards.push(*cid);
                         self.scratch.exiled_card_ids_this_resolution.push(*cid);

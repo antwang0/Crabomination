@@ -2526,7 +2526,7 @@ pub fn cathartic_parting() -> CardDefinition {
         name: "Cathartic Parting",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: Effect::SlotGroups(vec![
             Effect::Move {
                 what: target_filtered(R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent)),
                 to: ZoneDest::Library {
@@ -2534,12 +2534,7 @@ pub fn cathartic_parting() -> CardDefinition {
                     pos: LibraryPosition::Shuffled,
                 },
             },
-            Effect::ShuffleGraveyardCardsIntoLibrary {
-                who: PlayerRef::You,
-                filter: R::Any,
-                max: Value::Const(4),
-                to_top: false,
-            },
+            crate::effect::shortcut::shuffle_up_to_targets_into_library(4, R::InYourGraveyard),
         ]),
         ..Default::default()
     }

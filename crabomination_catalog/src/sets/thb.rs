@@ -2556,15 +2556,11 @@ pub fn tymaret_chosen_from_death() -> CardDefinition {
         }),
         // "{1}{B}: Exile up to two target cards from graveyards. You gain 1
         // life for each creature card exiled this way." Same shape as The
-        // Binding of the Titans II (the picks are not targets).
+        // Binding of the Titans II.
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b()]),
             effect: Effect::Seq(vec![
-                Effect::ExileUpToNFromGraveyards {
-                    count: Value::Const(2),
-                    of: None,
-                    single: false,
-                },
+                crate::effect::shortcut::exile_up_to_target_cards(2),
                 Effect::GainLife {
                     who: Selector::You,
                     amount: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {
@@ -5636,11 +5632,7 @@ pub fn the_binding_of_the_titans() -> CardDefinition {
                 2,
                 // "For each creature card exiled this way, you gain 1 life."
                 Effect::Seq(vec![
-                    Effect::ExileUpToNFromGraveyards {
-                        count: Value::Const(2),
-                        of: None,
-                        single: false,
-                    },
+                    crate::effect::shortcut::exile_up_to_target_cards(2),
                     Effect::GainLife {
                         who: Selector::You,
                         amount: Value::CountOf(std::sync::Arc::new(Selector::MatchingAmong {

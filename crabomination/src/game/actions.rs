@@ -9352,6 +9352,8 @@ impl GameState {
             .remove_from_hand(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
         card.face_down = true;
+        // CR 702.143e — its owner may look at it.
+        card.known_to |= crate::card::seat_bit(p);
         self.exile.push(card);
         self.foretold_this_turn.insert(card_id);
         // Dream Devourer's foretell cost stays with the card once exiled.
@@ -18620,6 +18622,13 @@ impl GameState {
                 }
                 self.delayed_triggers = kept;
                 for dt in fired {
+                    // CR 614.1 — "the next time you cast .., put that card into your
+                    // hand instead of into your graveyard as it resolves" replaces a
+                    // move: nothing goes on the stack (Soulfire Grand Master).
+                    if matches!(dt.effect, crate::effect::Effect::SpellReturnsToHandOnResolve { .. }) {
+                        self.stamp_returns_to_hand(cast_card);
+                        continue;
+                    }
                     self.push_stack(
                         TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                             .trigger_source(Some(crate::game::effects::EntityRef::Card(cast_card)))

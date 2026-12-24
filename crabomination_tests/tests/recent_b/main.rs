@@ -439,6 +439,7 @@ mod cmdr_dec23_h;
 mod cmdr_dec23_j;
 mod cmdr_dec23_k;
 mod cmdr_dec23_l;
+mod printed_targets;
 mod cmdr_dec24_a;
 mod dropped_clauses;
 mod cmdr_nov26;

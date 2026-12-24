@@ -2193,9 +2193,7 @@ fn cathartic_parting_tucks_and_recurs() {
     let mut g = two_player_game();
     let mine = g.add_card_to_battlefield(1, catalog::howling_mine());
     // Five cards in your graveyard — up to four are reshuffled.
-    for _ in 0..5 {
-        g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    }
+    let dead: Vec<_> = (0..5).map(|_| g.add_card_to_graveyard(0, catalog::grizzly_bears())).collect();
     let spell = g.add_card_to_hand(0, catalog::cathartic_parting());
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add_colorless(1);
@@ -2206,7 +2204,7 @@ fn cathartic_parting_tucks_and_recurs() {
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
         target: Some(Target::Permanent(mine)),
-        additional_targets: vec![],
+        additional_targets: dead[..4].iter().map(|&c| Target::Permanent(c)).collect(),
         mode: None,
         x_value: None,
     })

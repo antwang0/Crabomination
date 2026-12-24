@@ -89,6 +89,8 @@ fn sphinx_of_jwar_isle_shows_its_controller_the_top_card() {
     for def in [catalog::sphinx_of_jwar_isle as fn() -> _, catalog::iron_lad_diverging_destiny] {
         let mut g = two_player_game();
         g.add_card_to_library(0, catalog::island());
+        // Dealt, not put there by its owner, who would know it (CR 701.20e).
+        g.players[0].library.iter_mut().for_each(|c| c.known_to = 0);
         let own = crabomination::server::view::project(&g, 0);
         assert!(own.players[0].library.known_top.is_empty(), "hidden without it");
         g.add_card_to_battlefield(0, def());
@@ -105,6 +107,7 @@ fn sphinx_of_jwar_isle_shows_its_controller_the_top_card() {
 fn glowcap_lantern_shows_the_equipped_creatures_controller_the_top_card() {
     let mut g = two_player_game();
     g.add_card_to_library(0, catalog::island());
+    g.players[0].library.iter_mut().for_each(|c| c.known_to = 0);
     let lantern = g.add_card_to_battlefield(0, catalog::glowcap_lantern());
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let known = |g: &GameState, v| crabomination::server::view::project(g, v).players[0].library.known_top.len();

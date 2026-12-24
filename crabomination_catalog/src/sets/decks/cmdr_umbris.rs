@@ -646,6 +646,7 @@ pub fn arvinox_the_mind_flail() -> CardDefinition {
                         }),
                     }),
                 },
+                Effect::LookAtFaceDown { what: Selector::CardExiledWithSource },
                 may_play_any_color(Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                     filter: R::PermanentCard.and(R::Nonland),

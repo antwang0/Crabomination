@@ -2353,10 +2353,7 @@ pub fn fight_on() -> CardDefinition {
         name: "Fight On!",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ReturnGraveyardCardsToHand {
-            filter: SelectionRequirement::Creature,
-            max: Value::Const(2),
-        },
+        effect: crate::effect::shortcut::return_up_to_targets_to_hand(2, SelectionRequirement::Creature),
         ..Default::default()
     }
 }
@@ -2763,10 +2760,7 @@ pub fn rydias_return() -> CardDefinition {
                 toughness: Value::Const(3),
                 duration: Duration::EndOfTurn,
             },
-            Effect::ReturnGraveyardCardsToHand {
-                filter: SelectionRequirement::Permanent,
-                max: Value::Const(2),
-            },
+            crate::effect::shortcut::return_up_to_targets_to_hand(2, SelectionRequirement::PermanentCard),
         ]),
         ..Default::default()
     }
@@ -9558,8 +9552,8 @@ pub fn summon_leviathan() -> CardDefinition {
 
 /// Gogo, Master of Mimicry — {2}{U} 2/4 Wizard. {X}{X}, {T}: copy target
 /// activated or triggered ability you control X times.
-/// (The copies may re-aim, CR 707.10c; the "can't be copied" rider on this
-/// ability itself is unmodeled.)
+/// The copies may re-aim (CR 707.10c); the ability itself can't be copied
+/// (`stack_ability::cant_be_copied`).
 pub fn gogo_master_of_mimicry() -> CardDefinition {
     CardDefinition {
         name: "Gogo, Master of Mimicry",

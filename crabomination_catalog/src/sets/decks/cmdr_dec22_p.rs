@@ -1763,17 +1763,10 @@ pub fn tempered_veteran() -> CardDefinition {
 pub fn nightshade_schemers() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![step(
-            TurnStep::Upkeep,
-            EventScope::YourControl,
-            when(
-                Predicate::EntityMatches {
-                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                    filter: R::SharesCreatureTypeWithSource,
-                },
-                may("Reveal it: each opponent loses 2 life?", Effect::LoseLife { who: opponents(), amount: Value::Const(2) }),
-            ),
-        )],
+        triggered_abilities: vec![crate::effect::shortcut::kinship(Effect::LoseLife {
+            who: opponents(),
+            amount: Value::Const(2),
+        })],
         ..creature("Nightshade Schemers", cost(&[generic(4), b()]), vec![CreatureType::Faerie, CreatureType::Wizard], 3, 2)
     }
 }

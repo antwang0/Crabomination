@@ -2425,11 +2425,7 @@ pub fn arashin_sunshield() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::ExileUpToNFromGraveyards {
-            count: Value::Const(2),
-            of: None,
-            single: true,
-        })],
+        triggered_abilities: vec![etb(crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(2))],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[w()]),

@@ -258,6 +258,8 @@ fn parallel_thoughts_draws_off_its_exiled_pile() {
     }
     let wanted = g.add_card_to_library(0, catalog::dragon_tyrant());
     let thoughts = g.add_card_to_hand(0, catalog::parallel_thoughts());
+    let all: Vec<_> = g.players[0].library.iter().map(|c| DecisionAnswer::Search(Some(c.id))).collect();
+    g.decider = Box::new(ScriptedDecider::new(all));
     cast(&mut g, 0, thoughts, None);
     assert_eq!(g.exile.len(), 4, "the whole library became the pile");
     // Say yes to the replacement; the pile's first card comes to hand.

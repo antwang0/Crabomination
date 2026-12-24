@@ -8138,7 +8138,7 @@ fn cr_800_4a_apnap_fan_outs_skip_a_departed_seat() {
     );
 
     g.stack.push(
-        TriggerPush::new(src, 0, Effect::EachPlayerDrawsUpToElseGainsLife { max: 2, life_per_card: 2 })
+        TriggerPush::new(src, 0, Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachPlayer, max: 2, life_per_card: 2 })
             .build(),
     );
     resolve_answering(&mut g);

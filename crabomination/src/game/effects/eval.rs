@@ -6909,10 +6909,7 @@ impl GameState {
                     self.target_toughness(o).is_some() && self.target_toughness(o) == self.target_toughness(target)
                 })
             }
-            R::SharesCreatureTypeWithTargetSlot(slot) => slots
-                .get(*slot as usize)
-                .and_then(|t| t.as_ref())
-                .is_none_or(|o| self.targets_share_creature_type(o, target)),
+            R::SharesCreatureTypeWithTargetSlot(slot) => self.targets_have_a_common_type(target, slots, *slot),
             R::SharesNoCreatureTypeWithTargetSlot(slot) => slots
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
@@ -7048,23 +7045,47 @@ impl GameState {
         slots.iter().flatten().filter(|o| *o != target).all(|o| mv(o) != Some(mine))
     }
 
-    /// Two permanent targets share a creature type (a changeling shares all).
-    fn targets_share_creature_type(&self, a: &Target, b: &Target) -> bool {
+    /// A targeted object's creature types, and whether it is every one.
+    fn target_creature_types(&self, t: &Target) -> Option<(Vec<crate::card::CreatureType>, bool)> {
         // A card off the battlefield (Raise the Draugr's two graveyard
         // cards) has no computed state; its printed type line answers.
-        let types = |t: &Target| match t {
-            Target::Permanent(cid) => self
-                .computed_permanent(*cid)
-                .map(|cp| (cp.subtypes().creature_types.clone(), cp.keywords().contains(&crate::card::Keyword::Changeling)))
-                .or_else(|| {
-                    self.find_card_anywhere(*cid).map(|c| {
-                        let d = &c.definition;
-                        (d.subtypes.creature_types.clone(), d.keywords.has_kw(&crate::card::Keyword::Changeling))
-                    })
-                }),
-            Target::Player(_) => None,
-        };
-        match (types(a), types(b)) {
+        let Target::Permanent(cid) = t else { return None };
+        self.computed_permanent(*cid)
+            .map(|cp| (cp.subtypes().creature_types.clone(), cp.keywords().contains(&crate::card::Keyword::Changeling)))
+            .or_else(|| {
+                self.find_card_anywhere(*cid).map(|c| {
+                    let d = &c.definition;
+                    (d.subtypes.creature_types.clone(), d.keywords.has_kw(&crate::card::Keyword::Changeling))
+                })
+            })
+    }
+
+    /// `SharesCreatureTypeWithTargetSlot(n)` — one creature type common to
+    /// `target` and every target from slot `n` on: "X target creatures of the
+    /// creature type of your choice" (Selective Snare) isn't met pair by pair.
+    fn targets_have_a_common_type(&self, target: &Target, slots: &[Option<Target>], n: u8) -> bool {
+        let others = slots.get(n as usize..).unwrap_or_default();
+        if others.first().is_none_or(|t| t.is_none()) {
+            return true;
+        }
+        // `None` is "every type", until the first that isn't.
+        let mut common: Option<Vec<crate::card::CreatureType>> = None;
+        for t in others.iter().flatten().chain([target]) {
+            let Some((types, wild)) = self.target_creature_types(t) else { return false };
+            if wild {
+                continue;
+            }
+            match &mut common {
+                Some(c) => c.retain(|x| types.contains(x)),
+                None => common = Some(types.iter().copied().collect()),
+            }
+        }
+        common.is_none_or(|c| !c.is_empty())
+    }
+
+    /// Two permanent targets share a creature type (a changeling shares all).
+    fn targets_share_creature_type(&self, a: &Target, b: &Target) -> bool {
+        match (self.target_creature_types(a), self.target_creature_types(b)) {
             (Some((ta, ca)), Some((tb, cb))) => {
                 (ca && !tb.is_empty()) || (cb && !ta.is_empty()) || (ca && cb) || ta.iter().any(|t| tb.contains(t))
             }
@@ -7926,11 +7947,9 @@ impl GameState {
                     None => true,
                 }
             }
-            R::SharesCreatureTypeWithTargetSlot(slot) => self
-                .target_slots_scratch
-                .get(*slot as usize)
-                .and_then(|t| t.as_ref())
-                .is_none_or(|other| self.targets_share_creature_type(other, target)),
+            R::SharesCreatureTypeWithTargetSlot(slot) => {
+                self.targets_have_a_common_type(target, &self.target_slots_scratch, *slot)
+            }
             R::SharesNoCreatureTypeWithTargetSlot(slot) => self
                 .target_slots_scratch
                 .get(*slot as usize)

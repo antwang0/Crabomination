@@ -41,6 +41,10 @@ impl GameState {
     pub(crate) fn exile_remove_at(&mut self, pos: usize) -> CardInstance {
         let mut card = self.exile.remove(pos);
         card.exiled_by = None;
+        // CR 406.3 — a look at it lasts as long as it stays exiled.
+        if self.face_down_revealed_to.iter().any(|(c, _)| *c == card.id) {
+            self.face_down_revealed_to.retain(|(c, _)| *c != card.id);
+        }
         // CR 400.7 — an ability the exiled card gained there is the old
         // object's (Q, Stacking the Deck's grant).
         if card.cold_any(|k| !k.granted_activated_abilities.is_empty()) {

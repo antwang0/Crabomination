@@ -1268,16 +1268,16 @@ fn blitzball_shot_pumps_and_tramples() {
 #[test]
 fn fight_on_returns_two_creatures() {
     let mut g = two_player_game();
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let a = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let b = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::fight_on());
     let hand_before = g.players[0].hand.len();
     g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
-        target: None,
-        additional_targets: vec![],
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(b)],
         mode: None,
         x_value: None,
     })

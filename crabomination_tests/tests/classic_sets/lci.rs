@@ -1989,16 +1989,12 @@ fn digsite_conservator_exiles_graveyard() {
     let mut ids = vec![];
     for _ in 0..3 { ids.push(g.add_card_to_graveyard(1, catalog::grizzly_bears())); }
     let dig = g.add_card_to_battlefield(0, catalog::digsite_conservator());
-    // CR 603.3 — the sacrificed source's own dies trigger (pay {4}: discover)
-    // resolves before the ability it paid for; with no mana it isn't asked
-    // (CR 118.3), so the first answer is the exile pick.
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(ids)]));
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     let gy_before = g.players[1].graveyard.len();
     g.perform_action(GameAction::ActivateAbility {
-        card_id: dig, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        card_id: dig, ability_index: 0, target: Some(Target::Permanent(ids[0])), additional_targets: vec![Target::Permanent(ids[1]), Target::Permanent(ids[2])], x_value: None, mode: None,
     }).expect("sac to exile");
     drain_stack(&mut g);
     assert!(g.battlefield_find(dig).is_none(), "sacrificed");

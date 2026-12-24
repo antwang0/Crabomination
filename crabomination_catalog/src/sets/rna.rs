@@ -1915,18 +1915,15 @@ pub fn shimmer_of_possibility() -> CardDefinition {
     }
 }
 
-/// Dead Revels — {3}{B} Sorcery with Spectacle {1}{B}. Return up to two creature
-/// cards from your graveyard to your hand.
+/// Dead Revels — {3}{B} Sorcery with Spectacle {1}{B}. Return up to two target
+/// creature cards from your graveyard to your hand.
 pub fn dead_revels() -> CardDefinition {
     CardDefinition {
         name: "Dead Revels",
         cost: cost(&[generic(3), b()]),
         card_types: vec![CardType::Sorcery],
         alternative_cost: Some(spectacle(cost(&[generic(1), b()]))),
-        effect: Effect::ReturnGraveyardCardsToHand {
-            filter: R::Creature,
-            max: Value::Const(2),
-        },
+        effect: crate::effect::shortcut::return_up_to_targets_to_hand(2, R::Creature),
         ..Default::default()
     }
 }
@@ -4868,7 +4865,7 @@ pub fn kaya_orzhov_usurper() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 1,
                 effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
-                    Effect::ExileUpToNFromGraveyards { count: Value::Const(2), of: None, single: true },
+                    crate::effect::shortcut::exile_up_to_target_cards_of_one_graveyard(2),
                     Effect::If {
                         cond: crate::effect::Predicate::EntityMatchesAny { what: Selector::LastMoved, filter: R::Creature },
                         then: Box::new(Effect::GainLife { who: Selector::You, amount: Value::Const(2) }),

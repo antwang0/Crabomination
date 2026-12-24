@@ -294,6 +294,12 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
     })
 }
 
+/// ", then B, C": the rest of a library top the viewer has looked at.
+fn below_top(known: &[crabomination::net::KnownCard]) -> String {
+    let rest: Vec<&str> = known.iter().skip(1).map(|c| c.name.as_str()).collect();
+    if rest.is_empty() { String::new() } else { format!(", then {}", rest.join(", ")) }
+}
+
 /// "open 4 {U}{R}": the untapped mana sources `seat` controls and the
 /// colours they make — what an opponent holds up for a trick, counted
 /// before by eye off their lands (2026-12-13 screenshot read). A source is
@@ -1077,6 +1083,7 @@ pub fn update_player_stats_chips(
             } else {
                 format!("▲ {} · {}", top.name, top.cost.cmc())
             };
+            let label = label + &below_top(&p.library.known_top);
             spawn_stat_chip(row, &ui_fonts, StatChipKind::TopCard, label);
         }
         spawn_stat_chip(row, &ui_fonts, StatChipKind::Grave, format!("✟ {}", p.graveyard.len()));
@@ -1811,7 +1818,7 @@ pub fn update_opponent_stats_rows(
                 }
                 // CR 401.5 — an opponent's revealed library top is public.
                 if let Some(top) = p.library.known_top.first() {
-                    spawn_stat_chip(row, &ui_fonts, StatChipKind::TopCard, format!("▲ {}", top.name));
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::TopCard, format!("▲ {}{}", top.name, below_top(&p.library.known_top)));
                 }
                 // CR 701.19 — a hand we've looked at comes across as Known
                 // cards; list them so the knowledge is actually usable.

@@ -1077,15 +1077,15 @@ pub fn will_of_the_sultai() -> CardDefinition {
 }
 
 /// "For each player, choose a [filter] card in that player's graveyard. Put
-/// those cards onto the battlefield under your control." (`up_to`: "up to one")
-fn reanimate_one_from_each_graveyard(filter: R, up_to: bool) -> Effect {
+/// those cards onto the battlefield under your control."
+fn reanimate_one_from_each_graveyard(filter: R) -> Effect {
     Effect::ForEach {
         selector: Selector::Player(PlayerRef::EachPlayer),
         body: Box::new(Effect::MoveChosen {
             from: Selector::CardsInZone { who: PlayerRef::Triggerer, zone: Zone::Graveyard, filter },
             filter: None,
             count: Value::ONE,
-            up_to,
+            up_to: false,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         }),
     }
@@ -1102,7 +1102,7 @@ pub fn breach_the_multiverse() -> CardDefinition {
         true,
         Effect::Seq(vec![
             mill(Selector::Player(PlayerRef::EachPlayer), 10),
-            reanimate_one_from_each_graveyard(R::Creature.or(R::Planeswalker), false),
+            reanimate_one_from_each_graveyard(R::Creature.or(R::Planeswalker)),
             Effect::AddCreatureTypes {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                 creature_types: vec![CreatureType::Phyrexian],
@@ -1171,10 +1171,9 @@ pub fn open_the_way() -> CardDefinition {
 }
 
 /// Afterlife from the Loam — {5}{B}{B}{B} Sorcery. Delve. For each player,
-/// choose up to one creature card in that player's graveyard; put those onto
-/// the battlefield under your control. They're Zombies in addition to their
-/// other types. (The picks are made on resolution, not targeted; "those" is
-/// read as the creatures you control that entered from a graveyard this turn.)
+/// choose up to one target creature card in that player's graveyard; put those
+/// onto the battlefield under your control. They're Zombies in addition to
+/// their other types.
 pub fn afterlife_from_the_loam() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Delve],
@@ -1182,16 +1181,24 @@ pub fn afterlife_from_the_loam() -> CardDefinition {
             "Afterlife from the Loam",
             cost(&[generic(5), b(), b(), b()]),
             true,
-            Effect::Seq(vec![
-                reanimate_one_from_each_graveyard(R::Creature, true),
-                Effect::AddCreatureTypes {
-                    what: Selector::EachPermanent(
-                        R::Creature.and(R::ControlledByYou).and(R::EnteredFromGraveyardThisTurn),
-                    ),
-                    creature_types: vec![CreatureType::Zombie],
-                    duration: Duration::Permanent,
-                },
-            ]),
+            Effect::ForEachPlayerTarget {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 8,
+                    min_targets: 0,
+                    filter: R::Creature.and(R::InGraveyard),
+                    effect: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: Selector::Target(0),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        },
+                        Effect::AddCreatureTypes {
+                            what: Selector::Target(0),
+                            creature_types: vec![CreatureType::Zombie],
+                            duration: Duration::Permanent,
+                        },
+                    ])),
+                }),
+            },
         )
     }
 }

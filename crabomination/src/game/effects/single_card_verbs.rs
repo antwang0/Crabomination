@@ -9,6 +9,18 @@ use crate::game::GameState;
 use crate::game::types::{GameError, GameEvent};
 
 impl GameState {
+    /// The spell `cid` goes to its owner's hand as it resolves, as if bought
+    /// back (`Effect::SpellReturnsToHandOnResolve`).
+    pub(crate) fn stamp_returns_to_hand(&mut self, cid: CardId) {
+        for it in self.stack.iter_mut() {
+            if let crate::game::types::StackItem::Spell { card, .. } = it
+                && card.id == cid
+            {
+                card.bought_back = true;
+            }
+        }
+    }
+
     /// `Effect::DrainPower`: `who` activates the first mana ability of each
     /// untapped land that asks for no more than the tap, then the whole pool
     /// is lost and yours, spending restrictions and all.
