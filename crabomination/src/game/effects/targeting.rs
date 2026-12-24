@@ -108,6 +108,10 @@ impl GameState {
                 self.auto_target_for_effect_avoiding_set_xc(eff, controller, &avoid, x, converge)
             })?;
             if !self.ability_target_has_protection(&t, source) {
+                // Another trigger of this seat's is taking that one already.
+                if let Some(other) = self.unspoken_target(eff, controller, &avoid, x, converge, source, &t) {
+                    return Some(other);
+                }
                 // CR 303.4f — another graveyard card when this one loops.
                 if let Target::Permanent(id) = &t
                     && avoid.len() <= 16

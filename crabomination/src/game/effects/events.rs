@@ -697,6 +697,9 @@ pub(crate) fn event_kind_fans_out(kind: &EventKind) -> bool {
             | EventKind::Explored
             | EventKind::Connived
             | EventKind::PlayerDamaged
+            // Its noncombat half: a spell that hits two opponents deals damage
+            // "to an opponent" twice (Niv-Mizzet, Visionary; Virtue of Courage).
+            | EventKind::PlayerDealtNoncombatDamage
             | EventKind::CardExiled
             // CR 603.2 — "whenever a permanent is returned to your hand"
             // (Azorius Aethermage, Warped Devotion, Justice, Stormfront

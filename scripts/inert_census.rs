@@ -12,11 +12,14 @@
 //! `AIM=1`: triggers that treat two like opponents differently: what an event of seat 1's does to
 //! seats 0, 1, 2 against what the same event of seat 2's does to 0, 2, 1. A free choice of target
 //! differs rightly; "that player" and "defending player" may not.
+//! `SUM=1`: triggers that hear one event befall two opponents at once as other than each of them
+//! apart. "One or more" and "once each turn" differ rightly (CR 603.2c / 603.2h).
+//! `PAIR=1`: triggers of which a second copy of the card adds nothing.
 //! 2026-12-23: 8,105 spells -> 198 rows, 8,357 cards with abilities -> 324; six were bugs.
 use crabomination::card::*;
 use crabomination::catalog;
 use crabomination::decision::*;
-use crabomination::effect::Effect;
+use crabomination::effect::{Effect, EventKind, EventScope, PlayerRef, Selector, Value, ZoneDest};
 use crabomination::game::types::*;
 use crabomination::game::*;
 use crabomination::mana::Color;
@@ -194,7 +197,7 @@ fn main() {
     let only = args.get(1).cloned();
     if std::env::var("LOUD").is_err() { std::panic::set_hook(Box::new(|_| {})); }
     let boards: Vec<GameState> = (0..5).map(board).collect();
-    let kill = std::env::var("KILL").is_ok() || std::env::var("AIM").is_ok();
+    let kill = ["KILL", "AIM", "SUM", "PAIR"].iter().any(|k| std::env::var(k).is_ok());
     let trig = kill || std::env::var("TRIG").is_ok();
     let boards = Arc::new(if trig { vec![trigger_board(&boards[0])] } else { boards });
     let mut defs: Vec<CardDefinition> = crabomination_catalog::sets::all_factories::all_catalog_card_factories().map(|f| f()).collect();
@@ -218,7 +221,7 @@ fn main() {
             std::thread::Builder::new().stack_size(256 << 20).spawn(move || loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(d) = defs.get(i) else { return };
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if std::env::var("AIM").is_ok() { probe_aim(d, &boards[0], verbose) } else if kill { probe_kill(d, &boards[0], verbose) } else if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if std::env::var("PAIR").is_ok() { probe_pair(d, &boards[0], verbose) } else if std::env::var("SUM").is_ok() { probe_sum(d, &boards[0], verbose) } else if std::env::var("AIM").is_ok() { probe_aim(d, &boards[0], verbose) } else if kill { probe_kill(d, &boards[0], verbose) } else if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
                 match r {
                     Ok(None) => {}
                     Ok(Some(why)) => println!("{} | {}", d.name, why),
@@ -1291,6 +1294,121 @@ fn probe_aim(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<Stri
             if verbose { println!("trigger {i} {name}: of 1 {me1:?} {a1:?} {b1:?} | of 2 {me2:?} {a2:?} {b2:?}"); }
             if !same {
                 bad.push(format!("{i}:{:?}/{:?} {name} me {me1:?}/{me2:?} them {a1:?}/{a2:?} other {b1:?}/{b2:?}", d.triggered_abilities[i].event.kind, d.triggered_abilities[i].event.scope));
+            }
+        }
+    }
+    (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+// ── Two opponents at once ────────────────────────────────────────────────────
+
+/// A sorcery that does `k` to the players `who` names.
+fn befall(k: &str, who: PlayerRef, filter: SelectionRequirement) -> CardDefinition {
+    let to = Selector::Player(who.clone());
+    let two = || Value::Const(2);
+    let effect = match k {
+        "discard" => Effect::Discard { who: to, amount: Value::ONE, random: false },
+        "lose-life" => Effect::LoseLife { who: to, amount: two() },
+        "gain-life" => Effect::GainLife { who: to, amount: two() },
+        "damage" => Effect::DealDamage { to, amount: two() },
+        "draw" => Effect::Draw { who: to, amount: Value::ONE },
+        "sacrifice" => Effect::Sacrifice { who: to, count: Value::ONE, filter: SelectionRequirement::Creature },
+        "mill" => Effect::Mill { who: to, amount: two() },
+        "die" => Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::HasName("Hill Giant".into()).and(filter)) },
+        "bounce" => Effect::Move { what: Selector::EachPermanent(SelectionRequirement::HasName("Hill Giant".into()).and(filter)), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        "tap" => Effect::Tap { what: Selector::EachPermanent(SelectionRequirement::HasName("Hill Giant".into()).and(filter)) },
+        _ => Effect::DealDamage { to: Selector::EachPermanent(SelectionRequirement::HasName("Craw Wurm".into()).and(filter)), amount: Value::ONE },
+    };
+    CardDefinition { name: "Befall", card_types: vec![CardType::Sorcery], effect, ..Default::default() }
+}
+
+fn probe_sum(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let mut bad = vec![];
+    for i in 0..d.triggered_abilities.len() {
+        let mut twin = d.clone();
+        // The sorcery itself is cast once either way.
+        if d.triggered_abilities[i].event.kind == EventKind::SpellCast { continue; }
+        twin.triggered_abilities[i].effect = mark();
+        for k in ["discard", "lose-life", "gain-life", "damage", "draw", "sacrifice", "mill", "die", "bounce", "tap", "hurt"] {
+            let of = |who: PlayerRef, filter: SelectionRequirement| -> Vec<i64> {
+                let run = |def: &CardDefinition| {
+                    let mut g = base.clone();
+                    for s in [1, 2] { g.add_card_to_battlefield(s, by_name("Craw Wurm")); }
+                    let id = g.add_card_to_battlefield(0, def.clone());
+                    g.clear_sickness(id);
+                    if def.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+                    if !def.is_creature() && (def.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || def.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment)) {
+                        let host = named(&g, 0, "Air Elemental");
+                        g.battlefield_find_mut(id).unwrap().attached_to = host;
+                    }
+                    for s in 0..3 { g.players[s].life = 60; }
+                    g.decider = Box::new(YesMan);
+                    turn_of(&mut g, 0);
+                    let mut f = false;
+                    let sp = g.add_card_to_hand(0, befall(k, who.clone(), filter.clone()));
+                    act(&mut g, 0, GameAction::CastSpell { card_id: sp, target: None, additional_targets: vec![], mode: None, x_value: None });
+                    run_down(&mut g, id, &mut f);
+                    // The two across the table together: a free target may name either.
+                    let mut v = holds(&g, 0).to_vec();
+                    v.extend(holds(&g, 1).iter().zip(holds(&g, 2)).map(|(a, b)| a + b));
+                    v
+                };
+                run(d).iter().zip(run(&twin)).map(|(x, y)| x - y).collect()
+            };
+            use SelectionRequirement as R;
+            let one = of(PlayerRef::Seat(1), R::ControlledBySeat(1));
+            let two = of(PlayerRef::Seat(2), R::ControlledBySeat(2));
+            let both = of(PlayerRef::EachOpponent, R::ControlledByOpponent);
+            let sum: Vec<i64> = one.iter().zip(&two).map(|(a, b)| a + b).collect();
+            if verbose { println!("trigger {i} {k}: 1 {one:?} 2 {two:?} both {both:?}"); }
+            if sum != both {
+                bad.push(format!("{i}:{:?}/{:?} {k} apart {sum:?} at once {both:?}", d.triggered_abilities[i].event.kind, d.triggered_abilities[i].event.scope));
+            }
+        }
+    }
+    (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+// ── Two copies ───────────────────────────────────────────────────────────────
+
+fn probe_pair(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let mut d = d.clone();
+    // Two legends would be one.
+    d.supertypes.clear();
+    let d = &d;
+    let mut bad = vec![];
+    for i in 0..d.triggered_abilities.len() {
+        let mut twin = d.clone();
+        twin.triggered_abilities[i].effect = mark();
+        for (name, step) in EVENTS_OF {
+            let of = |n: usize| -> Vec<i64> {
+                let run = |def: &CardDefinition| {
+                    let mut g = base.clone();
+                    let mut first = None;
+                    for _ in 0..n {
+                        let id = g.add_card_to_battlefield(0, def.clone());
+                        g.clear_sickness(id);
+                        if def.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+                        if !def.is_creature() && (def.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || def.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment)) {
+                            let host = named(&g, 0, "Air Elemental");
+                            g.battlefield_find_mut(id).unwrap().attached_to = host;
+                        }
+                        first.get_or_insert(id);
+                    }
+                    for s in 0..3 { g.players[s].life = 60; }
+                    g.decider = Box::new(YesMan);
+                    let mut f = false;
+                    step(&mut g, 1, first.unwrap(), &mut f);
+                    (0..3).flat_map(|p| holds(&g, p)).collect::<Vec<i64>>()
+                };
+                run(d).iter().zip(run(&twin)).map(|(x, y)| x - y).collect()
+            };
+            // The card's own doings (it attacks, it blocks) are one copy's.
+            if d.triggered_abilities[i].event.scope == EventScope::SelfSource { continue; }
+            let (one, two) = (of(1), of(2));
+            if verbose { println!("trigger {i} {name}: one {one:?} two {two:?}"); }
+            if one == two && one.iter().any(|x| *x != 0) {
+                bad.push(format!("{i}:{:?}/{:?} {name} {one:?}", d.triggered_abilities[i].event.kind, d.triggered_abilities[i].event.scope));
             }
         }
     }
