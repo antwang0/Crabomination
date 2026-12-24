@@ -907,8 +907,10 @@ pub fn start_net_session_from_menu(world: &mut World) {
         NetMode::LayoutFixture { seats } => spawn_layout_fixture(world, seats),
         NetMode::Puzzle { index } => {
             let items = crabomination::server::blunder::items();
-            let Some(item) = items.get(index) else { return spawn_inprocess_bot(world, format) };
-            let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(item);
+            let Some(item) = items.get(index) else {
+                return crate::net_plugin::leave_match(world, "There is no such puzzle.".into());
+            };
+            let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(index, item);
             // The benchmark builds its positions with the engine's "P0" /
             // "P1", which the HUD and log printed as the seats' names.
             name_seats(&mut state, Some(&menu_player_name(world)), "Bot");

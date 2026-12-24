@@ -1075,6 +1075,7 @@ fn main() {
         .init_resource::<systems::puzzles::PuzzleRun>()
         .init_resource::<systems::puzzles::PuzzlesOpen>()
         .init_resource::<systems::puzzles::PickedPuzzle>()
+        .insert_resource(systems::puzzles::Solved::load())
         .add_systems(
             Update,
             (systems::puzzles::handle_puzzles_panel, systems::puzzles::sync_puzzles_panel)
@@ -1083,7 +1084,7 @@ fn main() {
         )
         .add_systems(
             Update,
-            (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner)
+            (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner, systems::puzzles::leave_puzzle)
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         )

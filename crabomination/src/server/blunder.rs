@@ -3056,7 +3056,7 @@ pub fn items() -> Vec<Blunder> {
             since: 1,
             horizon: 1,
             build: attack_into_an_empty_board,
-            prompt: "same two vs an empty board — attack",
+            prompt: "1/4 + 2/2 vs an empty board — attack",
         },
         Blunder {
             id: "kill_the_lord",
