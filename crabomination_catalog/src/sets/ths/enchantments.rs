@@ -593,15 +593,15 @@ pub fn pharika_god_of_affliction() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), g()]),
             effect: Effect::Seq(vec![
-                Effect::CreateToken {
-                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                    count: Value::Const(1),
-                    definition: std::sync::Arc::new(snake),
-                },
                 Effect::Exile {
                     what: target_filtered(
                         SelectionRequirement::Creature.and(SelectionRequirement::InGraveyard),
                     ),
+                },
+                Effect::CreateToken {
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
+                    count: Value::Const(1),
+                    definition: std::sync::Arc::new(snake),
                 },
             ]),
             ..Default::default()

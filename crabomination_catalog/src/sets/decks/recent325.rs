@@ -367,8 +367,7 @@ pub fn festival_of_embers() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
-            sac_cost: true,
-            effect: Effect::Noop,
+            effect: Effect::SacrificeSource,
             ..Default::default()
         }],
         ..Default::default()

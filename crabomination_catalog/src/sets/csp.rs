@@ -279,14 +279,14 @@ pub fn cryoclasm() -> CardDefinition {
         "Cryoclasm",
         cost(&[generic(2), r()]),
         Effect::Seq(vec![
-            Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
-                amount: Value::Const(3),
-            },
             Effect::Destroy {
                 what: target_filtered(
                     R::HasLandType(LandType::Plains).or(R::HasLandType(LandType::Island)),
                 ),
+            },
+            Effect::DealDamage {
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::Const(3),
             },
         ]),
     )

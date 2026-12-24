@@ -670,6 +670,7 @@ pub fn urabrask() -> CardDefinition {
         exile_after: true,
     };
     let saga = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "The Great Work",
         card_types: vec![CardType::Enchantment],
         subtypes: crate::card::Subtypes {

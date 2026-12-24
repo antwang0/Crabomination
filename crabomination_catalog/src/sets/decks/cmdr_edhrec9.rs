@@ -160,12 +160,12 @@ pub fn angelic_ascension() -> CardDefinition {
         cost(&[generic(1), w()]),
         CardType::Instant,
         Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(R::Creature.or(R::Planeswalker)) },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: Arc::new(angel),
             },
-            Effect::Exile { what: target_filtered(R::Creature.or(R::Planeswalker)) },
         ]),
     )
 }

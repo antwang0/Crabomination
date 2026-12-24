@@ -1201,7 +1201,7 @@ pub fn rootwise_survivor() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![survival({
             let land = R::Land.and(R::ControlledByYou);
-            Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
+            crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                 Effect::AddCounter {
                     what: Selector::TargetFiltered { slot: 0, filter: land },
                     kind: CounterType::PlusOnePlusOne,
@@ -1220,7 +1220,7 @@ pub fn rootwise_survivor() -> CardDefinition {
                     keyword: Keyword::Haste,
                     duration: Duration::UntilNextTurn,
                 },
-            ])) }
+            ]))
         })],
         ..Default::default()
     }

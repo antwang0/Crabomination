@@ -87,6 +87,7 @@ pub fn attuma_atlantean_warlord() -> CardDefinition {
 /// spells from your hand for free, then exile it and return it front face up.
 pub fn jin_gitaxias() -> CardDefinition {
     let synthesis = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         static_abilities: vec![StaticAbility {
             description: "You have no maximum hand size for as long as you control this Saga.",
             effect: StaticEffect::NoMaximumHandSize,

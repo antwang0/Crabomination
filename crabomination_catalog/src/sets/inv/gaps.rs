@@ -798,6 +798,11 @@ pub fn agonizing_demise() -> CardDefinition {
             "Agonizing Demise",
             cost(&[generic(3), b()]),
             Effect::Seq(vec![
+                Effect::DestroyNoRegen {
+                    what: target_filtered(
+                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
+                    ),
+                },
                 Effect::If {
                     cond: Predicate::SpellWasKicked,
                     then: Box::new(Effect::DealDamage {
@@ -805,11 +810,6 @@ pub fn agonizing_demise() -> CardDefinition {
                         amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     }),
                     else_: Box::new(Effect::Noop),
-                },
-                Effect::DestroyNoRegen {
-                    what: target_filtered(
-                        R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black)))),
-                    ),
                 },
             ]),
         )

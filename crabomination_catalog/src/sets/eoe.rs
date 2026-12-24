@@ -7881,7 +7881,7 @@ pub fn alpharael_stonechosen() -> CardDefinition {
 /// Roving Actuator — {3}{R} 3/4 Robot. Void — when it enters, if a nonland
 /// permanent left the battlefield this turn or a spell was warped this turn,
 /// exile up to one instant or sorcery card with mana value 2 or less from your
-/// graveyard, copy it, and you may cast the copy free.
+/// graveyard and copy it; you may cast the copy free.
 pub fn roving_actuator() -> CardDefinition {
     CardDefinition {
         name: "Roving Actuator",
@@ -7896,22 +7896,17 @@ pub fn roving_actuator() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::VoidActive { who: PlayerRef::You }),
-            effect: Effect::OptionalTargets {
-                min: 0,
-                body: Box::new(Effect::Seq(vec![
-                    Effect::ExileWithSource {
-                        what: target_filtered(
-                            SelectionRequirement::InYourGraveyard
-                                .and(SelectionRequirement::ManaValueAtMost(2))
-                                .and(
-                                    SelectionRequirement::HasCardType(CardType::Instant)
-                                        .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-                                ),
+            effect: crate::effect::shortcut::up_to_one(Effect::Seq(vec![
+                Effect::Exile {
+                    what: target_filtered(
+                        SelectionRequirement::InYourGraveyard.and(SelectionRequirement::ManaValueAtMost(2)).and(
+                            SelectionRequirement::HasCardType(CardType::Instant)
+                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
                         ),
-                    },
-                    Effect::CopyCardAndCastFree { what: Selector::Target(0) },
-                ])),
-            },
+                    ),
+                },
+                Effect::CopyCardAndCastFree { what: Selector::Target(0) },
+            ])),
         }],
         ..Default::default()
     }

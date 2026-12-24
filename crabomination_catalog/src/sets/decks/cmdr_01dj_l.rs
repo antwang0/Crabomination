@@ -350,7 +350,7 @@ pub fn everbark_shaman() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             exile_other_filter: Some((treefolk().and(R::InYourGraveyard), 1)),
-            effect: Effect::Seq(vec![forest(), forest()]),
+            effect: crate::effect::shortcut::one_search(Effect::Seq(vec![forest(), forest()])),
             ..Default::default()
         }],
         ..creature(

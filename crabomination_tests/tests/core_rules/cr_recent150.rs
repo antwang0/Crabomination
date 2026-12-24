@@ -1740,3 +1740,92 @@ fn cr_614_6_surveil_and_dredge_answer_to_rest_in_peace() {
     assert_eq!((g.exile.len(), g.players[0].graveyard.len()), (5, 0));
     assert_eq!(g.players[0].library.len(), ids.len() - 5);
 }
+
+/// CR 702.108b — each instance of prowess triggers: Bria's grant beside a printed one.
+#[test]
+fn cr_702_108b_granted_prowess_stacks_with_printed() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::bria_riptide_rogue());
+    let [monk, bear, mentor] =
+        [catalog::monastery_swiftspear(), catalog::grizzly_bears(), catalog::jeskai_sage()].map(|d| g.add_card_to_battlefield(0, d));
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    let power = |id| g.computed_permanent(id).unwrap().power;
+    assert_eq!([power(monk), power(bear), power(mentor)], [3, 3, 3]);
+}
+
+/// CR 702.25c, 702.68b, 702.86b, 702.121b — equal grants of flanking, frenzy, annihilator and melee each work.
+#[test]
+fn cr_702_86b_equal_grants_each_trigger() {
+    use crabomination::card::Keyword;
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    for _ in 0..2 {
+        for kw in [Keyword::Flanking, Keyword::Frenzy(1), Keyword::Annihilator(1), Keyword::Melee, Keyword::Firebending(1)] {
+            let grant = crabomination::effect::Effect::GrantKeyword {
+                what: crabomination::effect::Selector::This,
+                keyword: kw,
+                duration: crabomination::effect::Duration::EndOfTurn,
+            };
+            g.resolve_effect(&grant, &effects::EffectContext::for_ability(bear, 0, None)).unwrap();
+        }
+    }
+    let kws = g.computed_permanent(bear).unwrap().keywords().to_vec();
+    assert_eq!(kws.iter().filter(|k| **k == Keyword::Flanking).count(), 2);
+    let lands = [0; 5].map(|_| g.add_card_to_battlefield(1, catalog::island()));
+    main_phase(&mut g, 0);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }])).unwrap();
+    // One opponent attacked, twice.
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 4);
+    drain_stack(&mut g);
+    assert_eq!(lands.iter().filter(|l| g.battlefield_find(**l).is_some()).count(), 3);
+    assert_eq!(g.players[0].mana_pool.amount(crabomination::mana::Color::Red), 2);
+}
+
+/// CR 614.16, 701.34a — experience, rad, tickets and energy are scaled, doubled and proliferated alike, and
+/// All Will Be One hears each.
+#[test]
+fn cr_614_16_every_player_counter_is_scaled_and_announced() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = two_player_game();
+    let snake = g.add_card_to_battlefield(0, catalog::winding_constrictor());
+    let ctx = effects::EffectContext::for_ability(snake, 0, None);
+    let give = [
+        Effect::AddExperience(Value::ONE),
+        Effect::AddEnergy(Value::ONE),
+        Effect::GainTickets { who: PlayerRef::You, amount: 1 },
+        Effect::AddRadCounters { who: Selector::You, amount: Value::ONE },
+    ];
+    let have = |g: &GameState| {
+        let p = &g.players[0];
+        [p.experience, p.energy, p.tickets, p.rad_counters]
+    };
+    for e in &give {
+        g.resolve_effect(e, &ctx).unwrap();
+    }
+    assert_eq!(have(&g), [2; 4]);
+    g.resolve_effect(&Effect::DoublePlayerCounters { who: PlayerRef::You }, &ctx).unwrap();
+    assert_eq!(have(&g), [5; 4], "two more of each, and one");
+    g.remove_to_graveyard_with_triggers(snake);
+    g.resolve_effect(&Effect::Proliferate, &ctx).unwrap();
+    assert_eq!(have(&g), [6; 4]);
+
+    g.add_card_to_battlefield(0, catalog::all_will_be_one());
+    main_phase(&mut g, 0);
+    let life = g.players[1].life;
+    for e in [&give[0], &give[3]] {
+        let events = g.resolve_effect(e, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&events);
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.players[1].life, life - 2);
+}

@@ -673,12 +673,12 @@ pub fn consign_to_the_pit() -> CardDefinition {
         cost: cost(&[generic(5), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::Creature),
+            },
             Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::Creature),
             },
         ]),
         ..Default::default()
@@ -1065,12 +1065,12 @@ pub fn cindervines() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             sac_cost: true,
             effect: Effect::Seq(vec![
+                Effect::Destroy {
+                    what: target_filtered(R::Artifact.or(R::Enchantment)),
+                },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
-                },
-                Effect::Destroy {
-                    what: target_filtered(R::Artifact.or(R::Enchantment)),
                 },
             ]),
             ..Default::default()
@@ -4367,18 +4367,11 @@ pub fn mesmerizing_benthid() -> CardDefinition {
         ..Default::default()
     };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(illusion()),
-            },
-            Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(illusion()),
-            },
-        ]))],
+        triggered_abilities: vec![etb(Effect::CreateToken {
+            who: PlayerRef::You,
+            count: Value::Const(2),
+            definition: std::sync::Arc::new(illusion()),
+        })],
         static_abilities: vec![StaticAbility {
             description: "This creature has hexproof as long as you control an Illusion.",
             effect: StaticEffect::SelfHasKeywordWhilePredicate {

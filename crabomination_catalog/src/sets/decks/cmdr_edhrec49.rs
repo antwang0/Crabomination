@@ -178,7 +178,7 @@ pub fn elspeth_resplendent() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::Seq(vec![
+                effect: crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                     Effect::AddCounter {
                         what: target_filtered(R::Creature),
                         kind: CounterType::PlusOnePlusOne,
@@ -193,7 +193,7 @@ pub fn elspeth_resplendent() -> CardDefinition {
                             kw("Vigilance", Keyword::Vigilance),
                         ],
                     },
-                ]),
+                ])),
                 ..Default::default()
             },
             LoyaltyAbility {

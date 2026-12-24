@@ -2111,6 +2111,18 @@ Pod seeds 33880-33919; tests `recent_b::alchemy_{k,l,m}`. 145 cards (nine more a
 - ✅ **Counters taken off or put on without a word**: shield, stun, a move, an SBA cap, Tidus's shed; lore counters, a doubled poison total, Ormos. A cost or turn-based action queues its event on `scratch.pending_cost_events`.
 - 💡 The census that found these is ten lines: every `.tapped = true` / `.remove_counters(` / `send_to_graveyard(` with no event or funnel within 20 lines.
 
+**Second half: ~450 cards drawn at random and read beside their printed text** (dump against `scripts/.scryfall_cache.json`; tests `recent_b::card_reads`, `cr_recent150`). About one card in fifteen gave a lead, half of them classes:
+
+- ✅ **CR 702.108b, 702.86b, 702.121b, 702.25c, 702.68b, 702.64c, 702.189b: instances of a keyword that each work** collapsed into one when granted twice (Bria beside a Monastery Swiftspear, two Sidewinder Slivers). `Keyword::instances_add` is the list the layers read; annihilator, firebending, melee and prowess trigger once an instance.
+- ✅ **CR 608.2c: "destroy target … Its controller …" paid first and removed second** on 42 cards, so Rapid Hybridization's Frog triggered the Soul Warden it killed. The frozen ones are `commander_texts` rows.
+- ✅ **CR 701.23: one printed search run as several** (28 cards: Yasharn, Conflux, Squadron Hawk, Nissa's Pilgrimage): one Leonin Arbiter tax, one search event. `shortcut::one_search`; an "up to N" inside one joins it. A batch shuffles aloud once, "put them on top" shuffles before the first card and not at all before, and a prompting seat's paused search goes on as the same search and ends when it finds nothing.
+- ✅ **CR 204.2: ~95 transforming back faces had no colour indicator** and were colourless (Delver's Aberration, every Werewolf, the Final Fantasy summons).
+- ✅ **CR 601.2c: "up to one target" written as a required target** (24 cards): with nothing to target, Persistent Constrictor took no life and Elspeth Resplendent couldn't use her +1. `shortcut::up_to_one`.
+- ✅ **CR 122.1 / 614.16: experience, rad and ticket counters skipped Vorinclex, Winding Constrictor (rad, tickets) and All Will Be One**; Aetheric Amplifier left rad and tickets alone, proliferate tickets. `GameState::give_player_counters` is the funnel, `GameEvent::PlayerCountersAdded` the event. ⚠ `EventKind` is at its 128: a new kind needs a wider mask or a `KeywordAct`.
+- ✅ Single cards: Sarkhan, the Dragonspeaker stayed a planeswalker as a Dragon; Liliana, Untouched by Death reached only the Zombies already dead; Roving Actuator ignored Void; Tomb Hex asked for a land still in play; Valkyrie's Call gave a flying counter; Huatli stopped five creatures at most; three "{2}: Sacrifice this" were costs; Charitable Levy; seven "create two" were two creations.
+- 📐 Gates: `structural_audit::{a_removal_pays_last_and_one_search_is_one, a_back_face_without_a_cost_has_its_colour}`.
+- 💡 Bot: an ability with "blight X" is asked about at each mana value it can reach (`generic_sink`).
+
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-seventeenth, `01WRuXc44T` routine) — specialize, heist, prismatic, incorporate; ~275 more of Arena's cards
 
 Pod seeds 33860-33879; tests `recent_b::alchemy_{e,g,h,i,j}`.

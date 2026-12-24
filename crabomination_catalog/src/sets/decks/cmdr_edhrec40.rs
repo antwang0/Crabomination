@@ -312,7 +312,7 @@ pub fn omenpath_journey() -> CardDefinition {
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            etb(Effect::Seq((0..5).map(|_| fetch()).collect())),
+            etb(crate::effect::shortcut::one_search(Effect::Seq((0..5).map(|_| fetch()).collect()))),
             your_step(
                 TurnStep::End,
                 Effect::ChooseOneAtRandomAmong {

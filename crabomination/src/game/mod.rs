@@ -25860,10 +25860,8 @@ impl GameState {
         for e in events {
             if let GameEvent::SpellCast { player, .. } = e
                 && let Some(n) = self.players.get(*player).map(|pl| pl.rad_per_cast).filter(|n| *n > 0)
-                && !self.player_counters_locked(*player)
             {
-                let pl = &mut self.players[*player];
-                pl.rad_counters = pl.rad_counters.saturating_add(n);
+                self.give_player_counters(*player, crate::game::types::PlayerCounter::Rad, n, None, &mut Vec::new());
             }
         }
         for e in events {
@@ -27667,16 +27665,26 @@ impl GameState {
                     // Prowess the layers grant counts too (Wizard's Staff's
                     // "equipped creature has prowess"); the printed check
                     // answers first so a board without one pays no lookup.
+                    // CR 702.108b — one trigger an instance (Bria beside a
+                    // Monastery Swiftspear); a printed one that is written as
+                    // its own trigger is already on its way.
+                    let granter = self.prowess_granter_in_play();
                     let prowess_ids: Vec<_> = self.battlefield.iter()
-                        .filter(|c| {
-                            c.controller == *player
-                                // CR 113.10b — a creature that lost its abilities lost this one.
-                                && ((c.has_keyword(&Keyword::Prowess) && !self.lost_all_abilities(c.id))
-                                    || ((self.prowess_granter_in_play() || self.lost_all_abilities(c.id))
-                                        && self.permanent_has_keyword(c.id, &Keyword::Prowess)))
-                                && !c.definition.triggered_abilities.iter().any(is_prowess_pump)
+                        .filter(|c| c.controller == *player)
+                        .flat_map(|c| {
+                            // CR 113.10b — a creature that lost its abilities lost this one.
+                            let lost = self.lost_all_abilities(c.id);
+                            let printed = !lost && c.has_keyword(&Keyword::Prowess);
+                            let all = if granter || lost {
+                                self.computed_permanent(c.id).map_or(0, |cp| {
+                                    cp.keywords().iter().filter(|k| **k == Keyword::Prowess).count()
+                                })
+                            } else {
+                                printed as usize
+                            };
+                            let written = printed && c.definition.triggered_abilities.iter().any(is_prowess_pump);
+                            std::iter::repeat_n(c.id, all.saturating_sub(written as usize))
                         })
-                        .map(|c| c.id)
                         .collect();
                     for pid in prowess_ids {
                         candidates.push(TriggerCandidate {
@@ -30116,11 +30124,16 @@ impl GameState {
     /// emitting the `LibraryShuffled` event that "whenever a player shuffles"
     /// triggers key on (Psychogenic Probe). Game-setup shuffles bypass this.
     pub(crate) fn shuffle_library(&mut self, seat: usize, events: &mut Vec<GameEvent>) {
+        self.shuffle_library_quietly(seat);
+        events.push(GameEvent::LibraryShuffled { player: seat, cause: self.resolution_causer });
+    }
+
+    /// [`Self::shuffle_library`] inside a search that has announced its shuffle.
+    pub(crate) fn shuffle_library_quietly(&mut self, seat: usize) {
         self.players[seat].library.shuffle(&mut self.rng.draw());
         // A one-shot top reveal (Aven Windreader) only covers the card that was
         // on top; a shuffle moves it.
         retain_cold!(self.library_tops_revealed, |s| *s != seat);
-        events.push(GameEvent::LibraryShuffled { player: seat, cause: self.resolution_causer });
     }
 
     /// `viewer` sees `owner`'s hand (CR 701.20 reveal, or a look): the
@@ -31448,24 +31461,18 @@ impl GameState {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
                 let mut events = vec![];
-                // CR 701.23 — a searched library is shuffled whether or not anything was
-                // found (declines included); safe first, since the pick is extracted by id.
-                // Library destinations with `pos: Top` inside an N-pick batch are
-                // exempt (Goblin Recruiter's "shuffle, then put them on top": a later
-                // pick's shuffle would bury earlier picks). A single search to the top
-                // shuffles first (Mystical / Vampiric Tutor: "then shuffle and put that
-                // card on top", one action — 2016-06-08 ruling).
-                if include_library
-                    && (self.search_batch == crate::game::search_batch::SearchBatch::Idle
-                        || !matches!(
-                            to,
-                            crate::effect::ZoneDest::Library {
-                                pos: crate::effect::LibraryPosition::Top,
-                                ..
-                            }
-                        ))
-                {
-                    self.shuffle_library(player, &mut events);
+                // Safe before the pick, which is extracted by id. A single search to
+                // the top shuffles first (Mystical / Vampiric Tutor: "then shuffle and
+                // put that card on top", one action — 2016-06-08 ruling).
+                if include_library {
+                    let to_top = matches!(
+                        to,
+                        crate::effect::ZoneDest::Library { pos: crate::effect::LibraryPosition::Top, .. }
+                    );
+                    self.shuffle_searched_library(player, to_top, &mut events);
+                }
+                if chosen_id.is_none() {
+                    self.note_search_declined();
                 }
                 if let Some(card_id) = chosen_id
                     && eligible.as_ref().is_none_or(|e| e.contains(card_id))
@@ -34294,6 +34301,12 @@ impl GameState {
                 body: body.clone(),
                 ids: self.batch_subjects(events, spec, source),
             },
+            crate::effect::Effect::OptionalTargets { min, body }
+                if matches!(**body, crate::effect::Effect::AddCounterOfTriggerKind { .. }) =>
+            {
+                let body = Box::new(self.trigger_effect_for(body, spec, source, ev, events));
+                crate::effect::Effect::OptionalTargets { min: *min, body }
+            }
             // CR 603.2c — "whenever you put one or more counters on [it], put
             // one of each of those kinds on …" (Aragorn, Company Leader): one
             // trigger for the batch, one counter per distinct kind it put.
@@ -34720,6 +34733,7 @@ fn event_amount(event: &GameEvent) -> u32 {
         | GameEvent::PaidLife { amount, .. }
         | GameEvent::DamageDealt { amount, .. }
         | GameEvent::PoisonAdded { amount, .. }
+        | GameEvent::PlayerCountersAdded { amount, .. }
         | GameEvent::DamagePrevented { amount, .. }
         | GameEvent::EnergyGained { amount, .. } => *amount,
         GameEvent::DiscardedBatch { count, .. } => *count,

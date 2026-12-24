@@ -1593,6 +1593,7 @@ pub fn phial_of_galadriel() -> CardDefinition {
 /// your creatures with flying, deathtouch and/or lifelink get +1/+0.
 pub fn henrika_domnathi() -> CardDefinition {
     let seer = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Henrika, Infernal Seer",
         keywords: vec![Keyword::Flying, Keyword::Deathtouch, Keyword::Lifelink],
         activated_abilities: vec![ActivatedAbility {
@@ -1636,6 +1637,7 @@ pub fn henrika_domnathi() -> CardDefinition {
 pub fn the_restoration_of_eiganjo() -> CardDefinition {
     let spirit = || make(Value::ONE, token("Spirit", 1, 1, vec![], vec![CreatureType::Spirit]));
     let architect = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![
@@ -2293,6 +2295,7 @@ pub fn owlbear_cub() -> CardDefinition {
 /// control get +1/+1 and have trample and haste.
 pub fn ulvenwald_oddity() -> CardDefinition {
     let behemoth = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         keywords: vec![Keyword::Trample, Keyword::Haste],
         static_abilities: vec![static_ab(
             "Other creatures you control get +1/+1 and have trample and haste.",
@@ -2358,6 +2361,7 @@ pub fn brigid_clachans_heart() -> CardDefinition {
         ..Default::default()
     };
     let minds = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         activated_abilities: vec![x_of(Color::Green), x_of(Color::White)],
         triggered_abilities: vec![main(cost(&[w()]))],
         ..legend("Brigid, Doun's Mind", ManaCost::default(), vec![CreatureType::Kithkin, CreatureType::Soldier], 3, 2)
@@ -3016,6 +3020,7 @@ pub fn sheoldred() -> CardDefinition {
     let threat = || R::Creature.or(R::Planeswalker);
     let opps = || Selector::Player(PlayerRef::EachOpponent);
     let scriptures = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (
@@ -3101,6 +3106,7 @@ pub fn unseal_the_necropolis() -> CardDefinition {
 pub fn boseiju_reaches_skyward() -> CardDefinition {
     let lands = || Value::count(Selector::EachPermanent(yours(R::Land)));
     let branch = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Reach],
         static_abilities: vec![static_ab(
@@ -3935,6 +3941,7 @@ pub fn poppet_stitcher() -> CardDefinition {
     };
     let tokens = || Selector::EachPermanent(yours(R::Creature.and(R::IsToken)));
     let factory = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         static_abilities: vec![
             static_ab(
                 "Creature tokens you control lose all abilities …",
@@ -4117,6 +4124,7 @@ pub fn taskmaster_mercenary_mimic() -> CardDefinition {
 pub fn huatli_poet_of_unity() -> CardDefinition {
     let dinos = || Selector::EachPermanent(yours(R::Creature.and(R::HasCreatureType(CreatureType::Dinosaur))));
     let roar = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Red, crate::mana::Color::Green],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         static_abilities: vec![static_ab(
             "Chapter II: creatures you control have \"{T}: Add {R}, {G}, or {W}.\"",
@@ -4265,6 +4273,7 @@ pub fn elesh_norn() -> CardDefinition {
     };
     let yours_all = || Selector::EachPermanent(yours(R::Creature));
     let etchings = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (
@@ -4507,6 +4516,7 @@ pub fn vorinclex() -> CardDefinition {
         ..Default::default()
     };
     let evolution = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (
@@ -4576,6 +4586,7 @@ pub fn vorinclex() -> CardDefinition {
 pub fn jacob_hauken_inspector() -> CardDefinition {
     let linked = || Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Exile, filter: R::ExiledWithSource };
     let insight = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),

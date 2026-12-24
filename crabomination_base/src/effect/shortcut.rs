@@ -530,6 +530,26 @@ pub fn recheck_filter(mut t: TriggeredAbility) -> TriggeredAbility {
     t
 }
 
+/// "Up to one target …" (CR 601.2c): `body` with every target slot omittable, so its
+/// untargeted half still happens over an empty board.
+pub fn up_to_one(body: Effect) -> Effect {
+    Effect::OptionalTargets { min: 0, body: Box::new(body) }
+}
+
+/// "Search your library for an A card and a B card": the searches in `body` are
+/// one — one tax, one "whenever a player searches", one shuffle (CR 701.23).
+pub fn one_search(body: Effect) -> Effect {
+    Effect::OneSearch { body: Box::new(body) }
+}
+
+/// "Create `n` …": one creation of `n` tokens, not `n` creations of one.
+pub fn create_n(n: i32, make: Effect) -> Effect {
+    match make {
+        Effect::CreateToken { who, definition, .. } => Effect::CreateToken { who, count: Value::Const(n), definition },
+        other => other,
+    }
+}
+
 /// Raid (CR 702.108): "When this enters, if you attacked this turn, `body`."
 /// An ETB trigger gated on `Predicate::PlayerAttackedThisTurn { You }`.
 pub fn raid_etb(body: Effect) -> TriggeredAbility {

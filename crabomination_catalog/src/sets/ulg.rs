@@ -1426,11 +1426,11 @@ pub fn viashino_heretic() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             tap_cost: true,
             effect: Effect::Seq(vec![
+                Effect::Destroy { what: target_filtered(R::Artifact) },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
-                Effect::Destroy { what: target_filtered(R::Artifact) },
             ]),
             ..Default::default()
         }],

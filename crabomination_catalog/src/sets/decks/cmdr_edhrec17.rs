@@ -263,6 +263,7 @@ pub fn altar_of_the_wretched() -> CardDefinition {
         },
     };
     let bonemass = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         static_abilities: copied.into_iter().map(has_while_crafted_with).collect(),
         name: "Wretched Bonemass",
         card_types: vec![CardType::Creature],

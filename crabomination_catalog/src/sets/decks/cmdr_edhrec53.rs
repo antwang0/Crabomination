@@ -102,6 +102,7 @@ pub fn old_growth_troll() -> CardDefinition {
         },
     };
     let aura = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Old-Growth Troll",
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },

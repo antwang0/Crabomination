@@ -450,6 +450,7 @@ mod alchemy_j;
 mod alchemy_k;
 mod alchemy_l;
 mod alchemy_m;
+mod card_reads;
 mod restricted;
 mod playtest_a;
 mod playtest_b;

@@ -163,13 +163,10 @@ pub fn agathas_champion() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::SpellWasBargained),
-            effect: Effect::OptionalTargets {
-                min: 0,
-                body: Box::new(Effect::Fight {
-                    attacker: Selector::This,
-                    defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-                }),
-            },
+            effect: crate::effect::shortcut::up_to_one(Effect::Fight {
+                attacker: Selector::This,
+                defender: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+            }),
         }],
         ..Default::default()
     }

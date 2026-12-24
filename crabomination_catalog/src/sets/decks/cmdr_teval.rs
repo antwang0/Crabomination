@@ -807,6 +807,11 @@ pub fn amphin_mutineer() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 0,
             body: Box::new(Effect::Seq(vec![
+                Effect::Exile {
+                    what: target_filtered(
+                        R::Creature.and(R::HasCreatureType(CreatureType::Salamander).negate()),
+                    ),
+                },
                 Effect::CreateToken {
                     who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
@@ -817,11 +822,6 @@ pub fn amphin_mutineer() -> CardDefinition {
                         4,
                         3,
                     )),
-                },
-                Effect::Exile {
-                    what: target_filtered(
-                        R::Creature.and(R::HasCreatureType(CreatureType::Salamander).negate()),
-                    ),
                 },
             ])),
         })],

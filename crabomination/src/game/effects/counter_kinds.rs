@@ -133,29 +133,7 @@ impl GameState {
                         self.put_counter_kind(id, &kind, 1, ctx, events);
                     }
                 }
-                EntityRef::Player(p) if self.player_counters_locked(p) => {}
-                EntityRef::Player(p) => {
-                    let pl = &mut self.players[p];
-                    if pl.energy > 0 {
-                        pl.energy += 1;
-                        events.push(GameEvent::EnergyGained { player: p, amount: 1 });
-                    }
-                    let pl = &mut self.players[p];
-                    if pl.experience > 0 {
-                        pl.experience += 1;
-                    }
-                    if pl.rad_counters > 0 {
-                        pl.rad_counters += 1;
-                    }
-                    if pl.tickets > 0 {
-                        pl.tickets += 1;
-                    }
-                    // Through the poison funnel: Melira's cap and the
-                    // counter modifiers apply (CR 614.16).
-                    if self.players[p].poison_counters > 0 {
-                        self.add_poison(p, 1, self.resolution_causer, events);
-                    }
-                }
+                EntityRef::Player(p) => self.add_each_player_counter_held(p, self.resolution_causer, events),
                 EntityRef::Card(_) => {}
             }
         }

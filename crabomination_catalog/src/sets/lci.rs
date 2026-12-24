@@ -162,6 +162,7 @@ pub fn goldvein_hydra() -> CardDefinition {
 /// (Artifact; your upkeep: drain 1).
 pub fn tithing_blade() -> CardDefinition {
     let sepulcher = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Consuming Sepulcher",
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
@@ -197,6 +198,7 @@ pub fn tithing_blade() -> CardDefinition {
 /// with two creatures {5}{B} → Dread Osseosaur (5/4 Menace; ETB/attack mill 2).
 pub fn visage_of_dread() -> CardDefinition {
     let osseosaur = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Dread Osseosaur",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -247,6 +249,7 @@ pub fn visage_of_dread() -> CardDefinition {
 /// {3}{W} → Bladewheel Chariot (Artifact Vehicle 5/5, Crew 1).
 pub fn spring_loaded_sawblades() -> CardDefinition {
     let chariot = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Bladewheel Chariot",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {
@@ -288,6 +291,7 @@ pub fn spring_loaded_sawblades() -> CardDefinition {
 pub fn waterlogged_hulk() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     let gondola = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Watertight Gondola",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {
@@ -380,6 +384,7 @@ pub fn the_ancient_one() -> CardDefinition {
 /// explores; sorcery-speed).
 pub fn lodestone_needle() -> CardDefinition {
     let compass = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Guidestone Compass",
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
@@ -430,6 +435,7 @@ pub fn lodestone_needle() -> CardDefinition {
 /// tap or untap target artifact or creature).
 pub fn inverted_iceberg() -> CardDefinition {
     let titan = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Iceberg Titan",
         card_types: vec![CardType::Artifact, CardType::Creature],
         subtypes: Subtypes {
@@ -475,6 +481,7 @@ pub fn inverted_iceberg() -> CardDefinition {
 /// attacking creature without flying gains flying).
 pub fn oteclan_landmark() -> CardDefinition {
     let levitator = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Oteclan Levitator",
         card_types: vec![CardType::Artifact, CardType::Creature],
         subtypes: Subtypes {
@@ -523,6 +530,7 @@ pub fn oteclan_landmark() -> CardDefinition {
 pub fn dire_flail() -> CardDefinition {
     use crate::card::EquipBonus;
     let blunderbuss = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Dire Blunderbuss",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {
@@ -596,6 +604,7 @@ pub fn clay_fired_bricks() -> CardDefinition {
         ..Default::default()
     };
     let kiln = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Cosmium Kiln",
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![etb(Effect::CreateToken {
@@ -4125,6 +4134,7 @@ pub fn reckless_detective() -> CardDefinition {
 pub fn idol_of_the_deep_king() -> CardDefinition {
     use crate::card::EquipBonus;
     let macuahuitl = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Sovereign's Macuahuitl",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {

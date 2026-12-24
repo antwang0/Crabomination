@@ -95,7 +95,7 @@ pub fn bloomvine_regent() -> CardDefinition {
             name: "Claim Territory",
             cost: cost(&[generic(2), g()]),
             card_types: vec![CardType::Sorcery],
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::one_search(Effect::Seq(vec![
                 Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: basic_forest.clone(),
@@ -111,7 +111,7 @@ pub fn bloomvine_regent() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                     count: Value::Const(1),
                 },
-            ]),
+            ])),
         })),
         ..Default::default()
     }

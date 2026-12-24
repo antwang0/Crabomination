@@ -954,6 +954,7 @@ pub fn ashling_rekindled() -> CardDefinition {
         else_: None,
     };
     let rimebound = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Ashling, Rimebound",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],
