@@ -7370,8 +7370,8 @@ pub fn all_will_be_one() -> CardDefinition {
                 effect: ping(),
             },
             TriggeredAbility {
-                // CR 122.6 — poison *you* put, on any player.
-                event: EventSpec::new(EventKind::PoisonAdded, EventScope::YouPutCounters),
+                // CR 122.6 — what *you* put, on any player.
+                event: EventSpec::new(EventKind::PlayerCountersAdded, EventScope::YouPutCounters),
                 effect: ping(),
             },
             // "You get {E}" — energy counters you put on yourself.

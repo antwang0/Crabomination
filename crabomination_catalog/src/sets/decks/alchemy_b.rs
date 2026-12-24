@@ -1586,7 +1586,7 @@ fn outfit() -> Effect {
             filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
         },
         Effect::ReflexiveTrigger {
-            body: Box::new(Effect::Attach { what: Selector::LastMoved, to: tgt(yours(R::Creature)) }),
+            body: Box::new(crate::effect::shortcut::up_to_one(Effect::Attach { what: Selector::LastMoved, to: tgt(yours(R::Creature)) })),
         },
     )
 }

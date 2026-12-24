@@ -310,6 +310,8 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     /// player's* pool, the textbook mana-adding ability that is not a mana
     /// ability (Spectral Searchlight's "choose a player" is no target).
     const REVIEWED_TARGETING_MANA: &[&str] = &[
+        // "Target player adds one mana of any color", beside a targeted exile.
+        "Color Pie",
         "Deathrite Shaman",
         // "Target player adds that much {C}" (Radiant Lotus's shape).
         "Jetfire, Ingenious Scientist",
@@ -348,6 +350,9 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     /// table, so it keeps the stack (INCOMPLETE_CARDS).
     const REVIEWED_ASKS_THE_TABLE: &[&str] = &["Rhystic Cave"];
 
+    /// Mana on a coin or a die: kept on the stack, so no payment counts on it.
+    const REVIEWED_CHANCE: &[&str] = &["Jack-in-the-Mox", "Mana Screw"];
+
     // Mana anywhere in the tree, not `effect_could_add_mana`: asked itself, a
     // wrapper it can't see (a `ChooseMode` around two snow taplands' colours,
     // Metalworker's reveal) read as "adds no mana" and passed (2026-12-24).
@@ -367,6 +372,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
             if REVIEWED_TARGETING_MANA.contains(&def.name)
                 || REVIEWED_LIBRARY_MANA.contains(&def.name)
                 || REVIEWED_ASKS_THE_TABLE.contains(&def.name)
+                || REVIEWED_CHANCE.contains(&def.name)
             {
                 hit.insert(def.name);
                 continue;
@@ -388,6 +394,7 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         .iter()
         .chain(REVIEWED_LIBRARY_MANA)
         .chain(REVIEWED_ASKS_THE_TABLE)
+        .chain(REVIEWED_CHANCE)
         .copied()
         .filter(|n| !hit.contains(n))
         .collect();
@@ -2938,4 +2945,111 @@ fn every_simulating_binary_sets_mimalloc() {
         "these binaries simulate games on glibc malloc; add the `#[cfg(feature = \"mimalloc\")] \
          #[global_allocator]` block from bot_ladder.rs (or exempt them with a reason): {missing:?}"
     );
+}
+
+/// CR 608.2c — "destroy target creature. Its controller creates …" removes
+/// first (Rapid Hybridization on a Soul Warden heard its own Frog); CR 701.23 —
+/// "search for an A card and a B card" is one search (`shortcut::one_search`).
+#[test]
+fn a_removal_pays_last_and_one_search_is_one() {
+    use crabomination::effect::{Effect, Selector};
+    // Frozen duel definitions: the removals play in order at a Commander table (`commander_texts`).
+    const REVIEWED: &[&str] = &[
+        "Beast Within", "Brightglass Gearhulk", "Generous Gift", "Lay Down Arms", "Nature's Claim", "Oust",
+        "Path of Peace", "Planar Engineering", "Pongify", "Ranger of Eos", "Rapid Hybridization", "Reality Shift",
+        "Smash to Smithereens", "Springbloom Druid", "Tooth and Nail", "Vapor Snag",
+        // Not frozen: "if it was …" reads the target while it is there; Unification prints the draw first.
+        "Faller's Faithful", "Hour of Glory", "Icequake", "Liliana's Defeat", "Prophesied End", "Public Execution",
+        "Unification",
+    ];
+    fn removes(e: &Effect) -> bool {
+        matches!(
+            e,
+            Effect::Destroy { what } | Effect::DestroyNoRegen { what } | Effect::Exile { what } | Effect::Move { what, .. }
+                if matches!(what, Selector::TargetFiltered { slot: 0, .. })
+        )
+    }
+    fn pays(e: &Effect) -> bool {
+        let s = format!("{e:?}");
+        s.contains("ControllerOf(Target(0))") || s.contains("OwnerOf(Target(0))")
+    }
+    /// Whose library `e` searches, looking inside a condition.
+    fn searcher(e: &Effect) -> Option<String> {
+        match e {
+            Effect::Search { who, .. } | Effect::SearchUpToN { who, .. } => Some(format!("{who:?}")),
+            Effect::If { then, else_, .. } => searcher(then).or_else(|| searcher(else_)),
+            _ => None,
+        }
+    }
+    fn walk(e: &Effect, one: bool, bad: &mut Vec<&'static str>) {
+        if let Effect::Seq(v) = e {
+            if let Some(j) = v.iter().position(removes)
+                && v[..j].iter().any(pays)
+            {
+                bad.push("pays before it removes");
+            }
+            let mut searchers = v.iter().filter_map(searcher);
+            if !one && searchers.next().is_some_and(|w| searchers.any(|x| x == w)) {
+                bad.push("searches twice");
+            }
+        }
+        if let Effect::Repeat { body, .. } = e
+            && matches!(**body, Effect::Search { .. })
+        {
+            bad.push("searches over and over");
+        }
+        let one = one || matches!(e, Effect::OneSearch { .. });
+        e.for_each_inner(&mut |x| walk(x, one, bad));
+    }
+    let mut rows: std::collections::BTreeMap<&'static str, Vec<&'static str>> = Default::default();
+    for factory in all_known_factories() {
+        let def = factory();
+        let mut bad = Vec::new();
+        for face in [Some(&def), def.back_face.as_deref()].into_iter().flatten() {
+            let roots = [&face.effect]
+                .into_iter()
+                .chain(face.triggered_abilities.iter().map(|t| &t.effect))
+                .chain(face.activated_abilities.iter().map(|a| &a.effect))
+                .chain(face.loyalty_abilities.iter().map(|a| &a.effect))
+                .chain(face.saga_chapters.iter().map(|(_, e)| e));
+            roots.for_each(|e| walk(e, false, &mut bad));
+        }
+        if !bad.is_empty() {
+            rows.insert(def.name, bad);
+        }
+    }
+    let new: Vec<_> = rows.iter().filter(|(n, _)| !REVIEWED.contains(n)).collect();
+    let stale: Vec<_> = REVIEWED.iter().filter(|n| !rows.contains_key(*n)).collect();
+    assert!(new.is_empty() && stale.is_empty(), "new: {new:#?}\nstale: {stale:?}");
+}
+
+/// CR 204.2 / 712.8a — a transforming back face has no mana cost, so its colour
+/// is its indicator; ~95 of them had none and were colourless.
+#[test]
+fn a_back_face_without_a_cost_has_its_colour() {
+    // Colourless as printed, or coloured by an ability; the rest are frozen and
+    // corrected at a Commander table (`commander_texts`).
+    const COLOURLESS: &[&str] = &[
+        "Conduit of Storms", "Curious Homunculus", "Docent of Perfection", "Extricator of Sin", "Grizzled Angler",
+        "Kessig Prowler", "Lone Rider", "Shrill Howler", "Smoldering Werewolf", "The Kami War", "Ulvenwald Captive",
+        "Vildin-Pack Outcast",
+    ];
+    let mut bad: Vec<&str> = Vec::new();
+    for factory in all_known_factories() {
+        let def = crabomination::catalog::commander_text(&factory()).unwrap_or_else(factory);
+        let Some(back) = def.back_face.as_deref() else { continue };
+        let coloured = |d: &crabomination::card::CardDefinition| !d.printed_colors().is_empty();
+        if back.cost.symbols.is_empty()
+            && !back.is_land()
+            && !back.is_artifact()
+            && coloured(&def)
+            && !coloured(back)
+            && !COLOURLESS.contains(&def.name)
+        {
+            bad.push(def.name);
+        }
+    }
+    bad.sort_unstable();
+    bad.dedup();
+    assert!(bad.is_empty(), "{bad:?}");
 }

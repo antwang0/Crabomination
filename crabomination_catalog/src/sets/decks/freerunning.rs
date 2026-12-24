@@ -255,7 +255,7 @@ pub fn viewpoint_synchronization() -> CardDefinition {
         name: "Viewpoint Synchronization",
         cost: cost(&[generic(4), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![basic(tapped()), basic(tapped()), basic(ZoneDest::Hand(PlayerRef::You))]),
+        effect: crate::effect::shortcut::one_search(Effect::Seq(vec![basic(tapped()), basic(tapped()), basic(ZoneDest::Hand(PlayerRef::You))])),
         alternative_cost: Some(freerunning(cost(&[generic(2), g()]))),
         ..Default::default()
     }

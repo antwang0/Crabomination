@@ -41,7 +41,9 @@ fn deck_cards() -> &'static [CardFactory] {
                             | T::Land
                     )
                 });
-                playable && !d.ante_only && !d.specialized && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty())
+                playable
+                    && !crate::catalog::sets::all_factories::is_playtest(d.name)
+                    && !d.ante_only && !d.specialized && d.attraction_lights.is_empty() && (d.is_land() || !d.cost.symbols.is_empty())
             })
             .collect()
     })
@@ -450,7 +452,22 @@ impl GameState {
             if matches!(to, ZoneDest::ExileWithSourceStamp) {
                 card.exiled_with = ctx.source;
             }
+            // "Conjure a card named … onto the battlefield attached to …": with
+            // nothing it can legally sit on, none is conjured (CR 303.4i).
+            let host = if let ZoneDest::BattlefieldAttached { host } = &to {
+                let onto = self.resolve_selector(host, ctx).into_iter().find_map(|e| e.as_permanent_id());
+                self.exile.push(card);
+                let hosts = onto.map_or_else(Vec::new, |h| self.attach_hosts_for(id, Some(h), false, p));
+                card = self.exile.pop().expect("just pushed");
+                let Some(host) = hosts.into_iter().next() else { continue };
+                Some(host)
+            } else {
+                None
+            };
             self.place_card_in_dest(card, p, &to, events);
+            if let Some(host) = host {
+                self.attach_moved_aura(id, host, events);
+            }
             self.scratch.last_moved_cards.push(id);
             match tally.iter_mut().find(|(s, ..)| *s == p) {
                 Some((_, n, _)) => *n += 1,

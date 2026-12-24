@@ -23,6 +23,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 | Set / topic | Status | Lines |
 | --- | --- | --- |
 | [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | closed — 794 in, approximations only | 45 |
+| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 199 in, next candidates listed | 25 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -173,6 +174,22 @@ Nantuko Slicer's kicked half and Karlach's return are triggers of their own; Qui
 rest of the turn he entered, on the battlefield or not. Dragonsoul Prodigy triggers once each turn, not strictly on the
 first Omen; Traverse Valley's forage announces no forage; Territorial Strike names the beheld Dragon as it resolves; Priest of Possibility learns color protections only; Dunbarrow Revivalist's Role goes
 on the first entrant; Covercast is read in the hand, the graveyard and on the stack (its zones are undocumented).
+
+## Playtest and un-set cards (`decks/playtest_*`), and the last paper gaps
+
+Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
+no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
+
+**In:** 199 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
+**Left out on purpose:** anything that reads the player, the room, the artist, the art, the watermark, the collector number, a
+booster, another game, or a sideboard; and what would need a rule nobody else uses. Next candidates that need one small thing
+each: a target bounded by a devotion (Devoted Sultai, Devoted Jeskai), last strike (Extremely Slow Zombie, Three-Headed Goblin,
+Garbage Elemental), fractions (the Unhinged ½s), a card with several faces (Who // What // When // Where // Why).
+
+**The last paper gaps, closed:** the banned and restricted cards that every earlier list skipped (`decks/restricted.rs`: Balance,
+Fastbond, Paradox Engine, Time Vault, Jeweled Lotus, Hullbreacher), ten new Arena cards (`decks/alchemy_p.rs`), and Hall of
+Mirrors, Haunted House, Down for Repairs, Blorbian Buddy, Ticket Turbotubes (`unf.rs`). Still out: Chaos Orb and Falling Star
+(dexterity), Storybook Ride, Drop Tower, Ferris Wheel and Tunnel of Love (Attractions, each with a clause of its own).
 
 ## The COMMANDER top-1000 gap — eight cards, and the two leads that were already shipped
 

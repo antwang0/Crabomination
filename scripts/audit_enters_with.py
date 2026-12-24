@@ -34,6 +34,7 @@ REVIEWED = {
     "Prism Array": "crystal counter rides Charge",
     "Quarantine Field": "isolation counter rides Charge",
     "Serrated Arrows": "arrowhead counter rides Charge",
+    "Sawtooth Avenger": "megasunburst, in its reminder text",
     "Gemstone Mine": "mining counter rides Charge",
     "Garenbrig Paladin": "adamant: the 'a' counter is `OneIf` three green mana was spent",
     "Locthwain Paladin": "adamant: the 'a' counter is `OneIf` three black mana was spent",

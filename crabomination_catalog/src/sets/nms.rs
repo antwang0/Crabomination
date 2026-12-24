@@ -169,11 +169,11 @@ pub fn avenger_en_dal() -> CardDefinition {
         vec![CreatureType::Human, CreatureType::Spellshaper],
         cost(&[generic(2), w()]),
         Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(R::IsAttacking) },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
-            Effect::Exile { what: target_filtered(R::IsAttacking) },
         ]),
     )
 }

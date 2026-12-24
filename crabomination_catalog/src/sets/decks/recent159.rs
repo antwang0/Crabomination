@@ -153,18 +153,15 @@ pub fn absolving_lammasu() -> CardDefinition {
             etb(Effect::ClearSuspected {
                 what: Selector::EachPermanent(R::Creature),
             }),
-            on_dies(Effect::OptionalTargets {
-                min: 0,
-                body: Box::new(Effect::Seq(vec![
-                    Effect::GainLife {
-                        who: Selector::You,
-                        amount: Value::Const(3),
-                    },
-                    Effect::Suspect {
-                        what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
-                    },
-                ])),
-            }),
+            on_dies(crate::effect::shortcut::up_to_one(Effect::Seq(vec![
+                Effect::GainLife {
+                    who: Selector::You,
+                    amount: Value::Const(3),
+                },
+                Effect::Suspect {
+                    what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                },
+            ]))),
         ],
         ..Default::default()
     }

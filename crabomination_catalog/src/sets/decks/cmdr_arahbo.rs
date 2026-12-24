@@ -252,7 +252,7 @@ pub fn nissas_pilgrimage() -> CardDefinition {
         name: "Nissa's Pilgrimage",
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::SearchUpToN {
                 who: PlayerRef::You,
                 filter: forest(),
@@ -264,7 +264,7 @@ pub fn nissas_pilgrimage() -> CardDefinition {
                 then: Box::new(rest(2)),
                 else_: Box::new(rest(1)),
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

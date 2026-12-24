@@ -216,7 +216,7 @@ pub fn chase_stein_runaway() -> CardDefinition {
 pub fn okoye_dora_milaje_leader() -> CardDefinition {
     let soldier = || token("Soldier", 1, 1, vec![Color::White], vec![CreatureType::Soldier], vec![]);
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Seq(vec![soldier(), soldier()]))],
+        triggered_abilities: vec![etb(crate::effect::shortcut::create_n(2, soldier()))],
         static_abilities: vec![crate::card::StaticAbility {
             description: "Attacking creature tokens you control have first strike.",
             effect: crate::card::StaticEffect::GrantKeyword {

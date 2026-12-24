@@ -4466,11 +4466,6 @@ pub fn zukos_exile() -> CardDefinition {
         card_types: vec![CardType::Instant],
         subtypes: lesson(),
         effect: Effect::Seq(vec![
-            Effect::CreateToken {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                count: Value::ONE,
-                definition: std::sync::Arc::new(clue_token()),
-            },
             Effect::Exile {
                 what: Selector::TargetFiltered {
                     slot: 0,
@@ -4478,6 +4473,11 @@ pub fn zukos_exile() -> CardDefinition {
                         .or(SelectionRequirement::Creature)
                         .or(SelectionRequirement::Enchantment),
                 },
+            },
+            Effect::CreateToken {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                count: Value::ONE,
+                definition: std::sync::Arc::new(clue_token()),
             },
         ]),
         ..Default::default()
@@ -5157,8 +5157,13 @@ pub fn price_of_freedom() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         subtypes: lesson(),
         effect: Effect::Seq(vec![
-            // Search the target's controller's library first, while the target
-            // (and thus its controller) is still on the battlefield.
+            Effect::Destroy {
+                what: Selector::TargetFiltered {
+                    slot: 0,
+                    filter: (SelectionRequirement::Artifact.or(SelectionRequirement::Land))
+                        .and(SelectionRequirement::ControlledByOpponent),
+                },
+            },
             Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
@@ -5167,13 +5172,6 @@ pub fn price_of_freedom() -> CardDefinition {
                     tapped: true,
                 },
                 count: Value::ONE,
-            },
-            Effect::Destroy {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: (SelectionRequirement::Artifact.or(SelectionRequirement::Land))
-                        .and(SelectionRequirement::ControlledByOpponent),
-                },
             },
             Effect::Draw {
                 who: Selector::You,

@@ -5334,6 +5334,7 @@ pub fn harvest_pyre() -> CardDefinition {
 /// craft it at random; you may cast it without paying its mana cost.
 pub fn ore_rich_stalactite() -> CardDefinition {
     let catalyst = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Cosmium Catalyst",
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
@@ -5466,6 +5467,7 @@ pub fn invasion_of_new_phyrexia() -> CardDefinition {
         ..token("Knight", 2, 2, vec![Color::White, Color::Blue], vec![CreatureType::Knight])
     };
     let teferi = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Blue],
         name: "Teferi Akosa of Zhalfir",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Planeswalker],

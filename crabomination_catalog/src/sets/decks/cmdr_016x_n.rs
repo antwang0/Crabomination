@@ -271,6 +271,7 @@ pub fn bitterheart_witch() -> CardDefinition {
 /// upkeep, they lose 1 life and you gain 1.
 pub fn accursed_witch() -> CardDefinition {
     let infectious = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Infectious Curse",
         card_types: vec![CardType::Enchantment],
         subtypes: curse_types(),

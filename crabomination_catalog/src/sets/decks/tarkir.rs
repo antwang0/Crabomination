@@ -255,6 +255,10 @@ pub fn inevitable_defeat() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::CantBeCountered],
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(SelectionRequirement::Nonland),
+                to: ZoneDest::Exile,
+            },
             Effect::LoseLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
@@ -262,10 +266,6 @@ pub fn inevitable_defeat() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Const(3),
-            },
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Nonland),
-                to: ZoneDest::Exile,
             },
         ]),
         ..Default::default()

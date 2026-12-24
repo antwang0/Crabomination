@@ -1620,11 +1620,11 @@ pub fn last_breath() -> CardDefinition {
         "Last Breath",
         cost(&[generic(1), w()]),
         Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(R::Creature.and(R::PowerAtMost(2))) },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target()))),
                 amount: Value::Const(4),
             },
-            Effect::Exile { what: target_filtered(R::Creature.and(R::PowerAtMost(2))) },
         ]),
     )
 }

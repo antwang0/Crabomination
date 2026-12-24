@@ -94,6 +94,7 @@ pub fn sygg_wanderwine_wisdom() -> CardDefinition {
         draw_on_hit(EventKind::DealsCombatDamageToPlaneswalker),
     ]);
     let back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Transformed, EventScope::SelfSource),

@@ -283,6 +283,7 @@ pub fn bloodline_recollector() -> CardDefinition {
 pub fn bloodline_keeper() -> CardDefinition {
     let make_flyer = tapper(ManaCost::default(), mint_one(black_flyer()));
     let lord = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         static_abilities: vec![other_vampires_pump(
             2,
             2,
@@ -472,6 +473,7 @@ pub fn charismatic_conqueror() -> CardDefinition {
 /// bloodline counters on it, remove those counters and transform it."
 pub fn edgar_charmed_groom() -> CardDefinition {
     let coffin = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Black],
         name: "Edgar Markov's Coffin",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Artifact],

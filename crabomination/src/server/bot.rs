@@ -7042,12 +7042,16 @@ fn pick_break_win_lock(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         .battlefield
         .iter()
         .filter(|c| {
-            let cant_win = || state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantWinGame));
+            // Through the gate: The Bird Champion locks nothing below twelve Birds.
+            let prints = |want: fn(&StaticEffect) -> bool| {
+                state.live_statics(c).iter().any(|sa| state.active_static_where(&sa.effect, c, want).is_some())
+            };
+            let cant_win = || prints(|e| matches!(e, StaticEffect::ControllerCantWinGame));
             if c.controller == seat {
                 cant_win()
             } else {
                 (losing.contains(&c.controller)
-                    && (state.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose))
+                    && (prints(|e| matches!(e, StaticEffect::ControllerCantLoseGame | StaticEffect::ControllerCantLose))
                         || state.permanent_has_keyword(c.id, &kw)))
                     || (losing.iter().any(|&l| l != c.controller && !state.same_team(l, c.controller)) && cant_win())
             }

@@ -336,10 +336,10 @@ pub fn renegade_bull() -> CardDefinition {
             ),
             // "Up to one": with no instant or sorcery card the trigger simply
             // has no target and is removed (CR 603.3d).
-            on_attack(Effect::Seq(vec![
+            on_attack(crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                 Effect::ExileWithSource { what: target_filtered(instant_or_sorcery().from_your_graveyard()) },
                 Effect::CopyCardAndCastFree { what: Selector::Target(0) },
-            ])),
+            ]))),
         ],
         ..creature("Renegade Bull", cost(&[generic(4), r()]), vec![CreatureType::Ox], 0, 5)
     }

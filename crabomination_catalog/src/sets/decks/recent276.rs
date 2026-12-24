@@ -46,6 +46,9 @@ pub fn carrion_locust() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::Exile {
+                what: target_filtered(R::InOpponentGraveyard),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -56,9 +59,6 @@ pub fn carrion_locust() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Exile {
-                what: target_filtered(R::InOpponentGraveyard),
             },
         ]))],
         ..Default::default()

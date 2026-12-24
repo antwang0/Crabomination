@@ -242,6 +242,7 @@ pub fn quantum_entanglement() -> CardDefinition {
 /// that gets +1/+1 for each card in your hand.
 fn vision_of_the_unspeakable() -> CardDefinition {
     CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Flying, Keyword::Trample],
         dynamic_pt: Some(crate::card::DynamicPt::ControllerHandSize),

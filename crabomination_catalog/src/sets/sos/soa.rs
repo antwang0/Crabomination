@@ -125,30 +125,23 @@ pub fn winds_of_abandon() -> CardDefinition {
         name: "Winds of Abandon",
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Sorcery],
-        // The compensation search resolves BEFORE the exile so
-        // `ControllerOf(Target(0))` still reads the on-battlefield
-        // controller (the engine's ControllerOf LKI only covers destroys);
-        // the board result is order-independent here.
         effect: Effect::Seq(vec![
-            compensate(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
             Effect::Exile {
                 what: target_filtered(not_yours()),
             },
+            compensate(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
         ]),
         alternative_cost: Some(AlternativeCost {
             awaken: false,
             mana_cost: cost(&[generic(4), w(), w()]),
             // Overload: "each creature you don't control".
-            effect_override: Some(Effect::ForEach {
-                selector: Selector::EachPermanent(not_yours()),
-                body: Box::new(Effect::Seq(vec![
-                    compensate(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
-                    Effect::Move {
-                        what: Selector::TriggerSource,
-                        to: ZoneDest::Exile,
-                    },
-                ])),
-            }),
+            effect_override: Some(Effect::Seq(vec![
+                Effect::Exile { what: Selector::EachPermanent(not_yours()) },
+                Effect::ForEach {
+                    selector: Selector::ExiledThisResolution { filter: SelectionRequirement::Any },
+                    body: Box::new(compensate(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)))),
+                },
+            ])),
             ..Default::default()
         }),
         ..Default::default()

@@ -1615,7 +1615,7 @@ pub fn gift_of_estates() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::If {
             cond: Predicate::OpponentControlsMoreLandsThanYou,
-            then: Box::new(Effect::Seq(vec![one_plains(), one_plains(), one_plains()])),
+            then: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![one_plains(), one_plains(), one_plains()]))),
             else_: Box::new(Effect::Noop),
         },
         ..Default::default()

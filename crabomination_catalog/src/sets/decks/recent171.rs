@@ -168,9 +168,7 @@ pub fn spikeshell_harrier() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        // The speed check reads "that opponent" before the bounce moves it.
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::ReduceSpeedIfFastest { who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))) },
             Effect::Move {
                 what: target_filtered(
                     R::Creature
@@ -179,6 +177,7 @@ pub fn spikeshell_harrier() -> CardDefinition {
                 ),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
+            Effect::ReduceSpeedIfFastest { who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))) },
         ]))],
         ..Default::default()
     }

@@ -1704,3 +1704,20 @@ pub use alchemy_m::*;
 #[path = "../../../src/sets/decks/alchemy_o.rs"]
 mod alchemy_o;
 pub use alchemy_o::*;
+#[path = "../../../src/sets/decks/playtest_kit.rs"]
+mod playtest_kit;
+#[path = "../../../src/sets/decks/playtest_a.rs"]
+mod playtest_a;
+pub use playtest_a::*;
+#[path = "../../../src/sets/decks/playtest_b.rs"]
+mod playtest_b;
+pub use playtest_b::*;
+#[path = "../../../src/sets/decks/restricted.rs"]
+mod restricted;
+pub use restricted::*;
+#[path = "../../../src/sets/decks/alchemy_p.rs"]
+mod alchemy_p;
+pub use alchemy_p::*;
+#[path = "../../../src/sets/decks/playtest_c.rs"]
+mod playtest_c;
+pub use playtest_c::*;

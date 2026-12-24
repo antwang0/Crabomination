@@ -519,6 +519,7 @@ pub fn michikos_reign_of_truth() -> CardDefinition {
     let count = || Value::count(Selector::EachPermanent(R::Artifact.or(R::Enchantment).and(R::ControlledByYou)));
     let pump = || Effect::PumpPT { what: target_filtered(R::Creature), power: count(), toughness: count(), duration: Duration::EndOfTurn };
     let portrait = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Portrait of Michiko",
         card_types: vec![CardType::Enchantment, CardType::Creature],
         subtypes: Subtypes { creature_types: vec![CreatureType::Human, CreatureType::Noble], ..Default::default() },

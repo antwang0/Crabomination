@@ -728,7 +728,7 @@ _KIND_CLASS = {
     "CardCycled": "cycle", "TurnedFaceUp": "faceup",
     "CardDiscarded": "discard", "OpponentCausedYouToDiscard": "discard", "DiscardedOneOrMore": "discard",
     "CounterAdded": "counter", "AnyCounterAdded": "counter", "CounterRemoved": "counter_removed",
-    "PoisonAdded": "counter", "Proliferated": "proliferate",
+    "PlayerCountersAdded": "counter", "Proliferated": "proliferate",
     "CommittedCrime": "crime", "Expend": "expend", "DoorUnlocked": "door", "RoomFullyUnlocked": "door",
     "Transformed": "transform", "TokenCreated": "token", "BecameMonarch": "monarch",
     "ScriedOrSurveiled": "scry", "RolledDice": "dice", "WonCoinFlip": "coin", "LostCoinFlip": "coin",

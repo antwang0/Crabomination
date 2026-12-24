@@ -3420,6 +3420,11 @@ impl GameState {
                     .map(|id| self.commander_cast_count.get(id).copied().unwrap_or(0) as i32)
                     .sum()
             }
+            Value::HighestCommanderTax(who) => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let casts = |id| self.commander_cast_count.get(id).copied().unwrap_or(0);
+                2 * self.players[p].commanders.iter().map(casts).max().unwrap_or(0) as i32
+            }
             Value::CommanderCastsOf(what) => self
                 .resolve_selector(what, ctx)
                 .into_iter()

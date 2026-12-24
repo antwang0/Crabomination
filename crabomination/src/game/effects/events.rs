@@ -124,7 +124,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         E::EvidenceCollected { .. } => bits!(K::EvidenceCollected),
         E::GiftGiven { .. } => bits!(K::GiftGiven),
         E::ClassLevelReached { .. } => bits!(K::ClassLevelReached),
-        E::PoisonAdded { .. } => bits!(K::PoisonAdded),
+        E::PoisonAdded { .. } | E::PlayerCountersAdded { .. } => bits!(K::PlayerCountersAdded),
         E::RingTempted { .. } => bits!(K::RingTempted),
         E::LifeLost { .. } | E::LifeLostToOwnEffect { .. } => bits!(K::LifeLost),
         E::StepChanged(_) => bits!(K::StepBegins(crate::TurnStep::Untap)),
@@ -456,7 +456,7 @@ fn reference_event_kind_matches(
         (EventKind::EvidenceCollected, GameEvent::EvidenceCollected { .. }) => true,
         (EventKind::GiftGiven, GameEvent::GiftGiven { .. }) => true,
         (EventKind::ClassLevelReached, GameEvent::ClassLevelReached { .. }) => true,
-        (EventKind::PoisonAdded, GameEvent::PoisonAdded { .. }) => true,
+        (EventKind::PlayerCountersAdded, GameEvent::PoisonAdded { .. } | GameEvent::PlayerCountersAdded { .. }) => true,
         (EventKind::RingTempted, GameEvent::RingTempted { .. }) => true,
         // The synthesized twin reaches only "causes you to lose life" listeners;
         // every other `LifeLost` trigger already saw the loss itself.
@@ -1599,7 +1599,7 @@ pub(crate) fn counter_placer(state: &GameState, event: &GameEvent) -> Option<usi
         GameEvent::CounterAdded { placer: Some(p), .. } | GameEvent::KeywordCounterAdded { placer: Some(p), .. } => {
             Some(*p)
         }
-        GameEvent::PoisonAdded { placer, .. } => *placer,
+        GameEvent::PoisonAdded { placer, .. } | GameEvent::PlayerCountersAdded { placer, .. } => *placer,
         GameEvent::CounterAdded { card_id, placer: None, .. }
         | GameEvent::KeywordCounterAdded { card_id, placer: None, .. } => {
             state.battlefield_find(*card_id).map(|c| c.controller)
@@ -1724,6 +1724,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::GiftGiven { player }
         | GameEvent::ClassLevelReached { player, .. }
         | GameEvent::PoisonAdded { player, .. }
+        | GameEvent::PlayerCountersAdded { player, .. }
         | GameEvent::CardMilled { player, .. }
         | GameEvent::CardSurveiledIntoGraveyard { player, .. }
         | GameEvent::CardRevealedIntoGraveyard { player, .. }
@@ -1938,7 +1939,8 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         | GameEvent::ColorlessManaAdded { player, .. }
         | GameEvent::DungeonCompleted { player }
         | GameEvent::MonarchChanged { player }
-        | GameEvent::PoisonAdded { player, .. } => Some(EntityRef::Player(*player)),
+        | GameEvent::PoisonAdded { player, .. }
+        | GameEvent::PlayerCountersAdded { player, .. } => Some(EntityRef::Player(*player)),
         GameEvent::CardLeftGraveyard { card_id, .. } => Some(EntityRef::Card(*card_id)),
         GameEvent::SagaFinalChapterResolved { saga, .. } => Some(EntityRef::Card(*saga)),
         GameEvent::CardPutIntoGraveyard { card_id, .. } => Some(EntityRef::Card(*card_id)),
@@ -2406,6 +2408,7 @@ mod tests {
             E::CommanderPutIntoCommandZone { card_id: c, owner: 0 },
             E::CaseSolved { case: c, controller: 0 },
             E::PoisonAdded { player: 0, amount: 1, placer: None },
+            E::PlayerCountersAdded { player: 0, kind: crate::game::types::PlayerCounter::Rad, amount: 1, placer: None },
             E::MonarchChanged { player: 0 },
             E::InitiativeTaken { player: 0 },
             E::CityBlessingGained { player: 0 },
@@ -2515,7 +2518,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::ScryBottomed),
             K::EvidenceCollected,
             K::GiftGiven,
-            K::PoisonAdded,
+            K::PlayerCountersAdded,
             K::RingTempted,
             K::Expend,
             K::ClassLevelReached,

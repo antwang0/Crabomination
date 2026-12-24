@@ -235,7 +235,7 @@ pub fn tithe() -> CardDefinition {
     instant(
         "Tithe",
         cost(&[w()]),
-        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasLandType(LandType::Plains),
@@ -265,7 +265,7 @@ pub fn tithe() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        ])),
+        ]))),
     )
 }
 

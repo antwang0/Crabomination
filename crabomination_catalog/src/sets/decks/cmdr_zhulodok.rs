@@ -453,12 +453,12 @@ pub fn transmogrifying_wand() -> CardDefinition {
             remove_counter_cost: Some((CounterType::Charge, 1)),
             sorcery_speed: true,
             effect: Effect::Seq(vec![
+                Effect::Destroy { what: target_filtered(R::Creature) },
                 Effect::CreateToken {
                     who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
                     definition: Arc::new(ox),
                 },
-                Effect::Destroy { what: target_filtered(R::Creature) },
             ]),
             ..Default::default()
         }],

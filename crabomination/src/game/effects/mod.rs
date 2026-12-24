@@ -187,7 +187,6 @@ use crate::effect::{
 };
 use crate::decision::{AmountKind, OptionalKind, PayFor, PickValue};
 use crate::game::layers::EffectDuration;
-use crate::game::search_batch::SearchBatch;
 use crate::mana::Color;
 
 /// What `bind_scratch` displaced, for `restore_scratch` to put back. Not a
@@ -10898,31 +10897,14 @@ impl GameState {
             }
 
             Effect::AddEnergy(amount) => {
-                let base = self.evaluate_value(amount, ctx).max(0) as u32;
-                let p = ctx.controller;
-                if base == 0 || self.player_counters_locked(p) { return Ok(()); }
-                // CR 122 / 614.16 — Winding Constrictor's player half also boosts
-                // {E} a player gets ("that many plus one"); Izzet Generatorium's
-                // energy-only bonus stacks on top (CR 614).
-                let mut amt = base
-                    .saturating_add(self.extra_any_kind_adders_for(p))
-                    .saturating_add(self.energy_gain_bonus_for(p));
-                for _ in 0..self.energy_gain_doublers_for(p) {
-                    amt = amt.saturating_mul(2);
-                }
-                self.players[p].energy = self.players[p].energy.saturating_add(amt);
-                events.push(GameEvent::EnergyGained { player: p, amount: amt });
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                self.give_player_counters(ctx.controller, PlayerCounter::Energy, n, self.resolution_causer, events);
                 Ok(())
             }
 
             Effect::AddExperience(amount) => {
-                let base = self.evaluate_value(amount, ctx).max(0) as u32;
-                let p = ctx.controller;
-                if base == 0 || self.player_counters_locked(p) { return Ok(()); }
-                // CR 122 / 614.16 — Winding Constrictor's player half boosts the
-                // experience counters a player gets, like energy.
-                let amt = base.saturating_add(self.extra_any_kind_adders_for(p));
-                self.players[p].experience = self.players[p].experience.saturating_add(amt);
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                self.give_player_counters(ctx.controller, PlayerCounter::Experience, n, self.resolution_causer, events);
                 Ok(())
             }
 
@@ -11680,10 +11662,13 @@ impl GameState {
                     // `draw_n`: Alms Collector and the per-turn cap see the
                     // whole draw; each card takes the per-draw funnel (dredge,
                     // CR 702.52 — AutoDecider declines it by default).
-                    if let EntityRef::Player(p) = ent
-                        && !self.draw_n(p, n, events)
-                    {
-                        return Ok(());
+                    // One player's empty library is their loss at the next
+                    // check (CR 704.5b), not the end of the others' draws.
+                    if let EntityRef::Player(p) = ent {
+                        self.draw_n(p, n, events);
+                        if self.is_game_over() {
+                            return Ok(());
+                        }
                     }
                 }
                 Ok(())
@@ -17391,9 +17376,8 @@ impl GameState {
                     if *draw_for_hand_exiles
                         && from_hand > 0
                         && let Some(owner) = owner
-                        && !self.draw_n(owner, from_hand, events)
                     {
-                        return Ok(());
+                        self.draw_n(owner, from_hand, events);
                     }
                 }
                 Ok(())
@@ -25960,12 +25944,7 @@ impl GameState {
             Effect::RollDiceSetBasePt { sides } => self.roll_dice_set_base_pt(*sides, ctx, events),
             Effect::GainTickets { who, amount } => {
                 for p in self.resolve_players(who, ctx) {
-                    if self.player_counters_locked(p) {
-                        continue;
-                    }
-                    if let Some(pl) = self.players.get_mut(p) {
-                        pl.tickets = pl.tickets.saturating_add(*amount);
-                    }
+                    self.give_player_counters(p, PlayerCounter::Ticket, *amount, self.resolution_causer, events);
                 }
                 Ok(())
             }
@@ -26127,9 +26106,7 @@ impl GameState {
                         // That player shuffles (searched their library —
                         // CR 701.19), then draws per hand-exile.
                         self.shuffle_library(owner, events);
-                        if !self.draw_n(owner, hand_exiled, events) {
-                            return Ok(());
-                        }
+                        self.draw_n(owner, hand_exiled, events);
                     }
                 }
                 Ok(())
@@ -28014,11 +27991,8 @@ impl GameState {
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 if n == 0 { return Ok(()); }
                 for ent in self.resolve_selector(who, ctx) {
-                    if let EntityRef::Player(p) = ent
-                        && !self.player_counters_locked(p)
-                    {
-                        self.players[p].rad_counters =
-                            self.players[p].rad_counters.saturating_add(n);
+                    if let EntityRef::Player(p) = ent {
+                        self.give_player_counters(p, PlayerCounter::Rad, n, self.resolution_causer, events);
                     }
                 }
                 Ok(())
@@ -29156,11 +29130,11 @@ impl GameState {
                     Effect::Search { who: who.clone(), filter: filter.clone(), to: to.clone() };
                 // CR 701.23 — the N picks are one search (`game/search_batch.rs`):
                 // a nested batch (a pick's own trigger) restores the outer one.
-                let outer = std::mem::replace(&mut self.search_batch, SearchBatch::First);
-                for done in 0..n {
+                let (outer, declined) = self.open_search_batch(false);
+                for done in 0..if declined { 0 } else { n } {
                     let step = self.run_effect(&one, ctx, events);
                     if step.is_err() {
-                        self.search_batch = outer;
+                        self.search_batch = outer.unwrap_or_default();
                     }
                     step?;
                     // A `wants_ui` pick suspends: splice the outstanding picks
@@ -29173,21 +29147,27 @@ impl GameState {
                             count: crate::effect::Value::Const(n - done - 1),
                         };
                         self.suspend_signal = Some(Box::new((d, p, Effect::Seq(vec![tail, rest]))));
-                        self.search_batch = outer;
+                        self.hold_search_batch(true);
                         return Ok(());
                     }
                 }
-                self.search_batch = outer;
+                if let Some(outer) = outer {
+                    self.search_batch = outer;
+                }
                 Ok(())
             }
 
             Effect::OneSearch { body } => {
                 // CR 701.23 — the body's picks share one search gate, as
                 // `SearchUpToN`'s do; a nested batch restores the outer one.
-                let outer = std::mem::replace(&mut self.search_batch, SearchBatch::First);
+                let (outer, _) = self.open_search_batch(true);
                 let step = self.run_effect(body, ctx, events);
-                self.search_batch = outer;
                 // A suspended pick's continuation runs later: keep it one search.
+                if self.suspend_signal.is_some() {
+                    self.hold_search_batch(false);
+                } else {
+                    self.search_batch = outer.unwrap_or_default();
+                }
                 if let Some((d, p, tail)) = self.suspend_signal.take().map(|b| *b) {
                     self.suspend_signal = Some(Box::new((d, p, Effect::OneSearch { body: Box::new(tail) })));
                 }
@@ -29371,7 +29351,7 @@ impl GameState {
                     // Praetor's Grasp) is the searcher: its locks, its tax.
                     let searcher = picker_ref.and_then(|pr| self.resolve_player(pr, ctx)).unwrap_or(p);
                     let ok = self.library_search_allowed_by(searcher, p) && self.pay_search_tax(searcher);
-                    self.search_batch = self.search_batch.settle(ok);
+                    self.search_batch.settle(ok);
                     // "Search your library and/or graveyard" — a library that
                     // can't be searched leaves the other zones searchable.
                     if !ok && !(include_graveyard || include_hand) {
@@ -51039,16 +51019,16 @@ impl GameState {
             }
         }
         // CR 701.34a — a chosen player gets one more of each kind they have
-        // (poison, rad, experience, energy), so the choice is per player, as
-        // for permanents: take one when more of its kinds are wanted than not
-        // — poison and rad on an opponent, experience and energy on your side.
+        // (poison, rad, experience, energy, tickets), so the choice is per
+        // player, as for permanents: take one when more of its kinds are wanted
+        // than not — poison and rad on an opponent, the rest on your side.
         for i in 0..self.players.len() {
             let pl = &self.players[i];
             if pl.eliminated || self.player_counters_locked(i) {
                 continue;
             }
             let bad = u32::from(pl.poison_counters > 0) + u32::from(pl.rad_counters > 0);
-            let good = u32::from(pl.experience > 0) + u32::from(pl.energy > 0);
+            let good = u32::from(pl.experience > 0) + u32::from(pl.energy > 0) + u32::from(pl.tickets > 0);
             // Poison is a win condition (CR 104.3d): it decides on its own.
             let take = if self.same_team(i, proliferating) {
                 pl.poison_counters == 0 && good > bad
@@ -51058,20 +51038,7 @@ impl GameState {
             if !take {
                 continue;
             }
-            let pl = &mut self.players[i];
-            if pl.rad_counters > 0 {
-                pl.rad_counters = pl.rad_counters.saturating_add(1);
-            }
-            if pl.experience > 0 {
-                pl.experience += 1;
-            }
-            if pl.energy > 0 {
-                pl.energy += 1;
-                events.push(GameEvent::EnergyGained { player: i, amount: 1 });
-            }
-            if self.players[i].poison_counters > 0 {
-                self.add_poison(i, 1, Some(proliferating), events);
-            }
+            self.add_each_player_counter_held(i, Some(proliferating), events);
         }
     }
 
@@ -52820,7 +52787,7 @@ pub(crate) fn for_trigger_event(state: &GameState, effect: &Effect, ev: &GameEve
                 };
             }
             Effect::Seq(v) => v.iter_mut().for_each(|x| fix(x, kind.clone(), placer)),
-            Effect::MayDo { body, .. } => fix(body, kind, placer),
+            Effect::MayDo { body, .. } | Effect::OptionalTargets { body, .. } => fix(body, kind, placer),
             Effect::If { then, else_, .. } => {
                 fix(then, kind.clone(), placer);
                 fix(else_, kind, placer);

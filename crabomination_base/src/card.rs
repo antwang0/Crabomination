@@ -423,6 +423,10 @@ pub enum CreatureType {
     Tribble,
     // Star Trek (Dathon, D'Vana Tendi, Hemmer).
     Tamarian,
+    // The un-sets' own.
+    Brainiac,
+    Cow,
+    Chicken,
     Orion,
     Aenar,
     Excalbian,
@@ -3412,6 +3416,35 @@ pub enum Keyword {
 }
 
 impl Keyword {
+    /// Two instances do more than one: each triggers or applies on its own
+    /// (CR 113.2c; 702.180b toxic, 702.21c ward, 702.108b prowess, 702.25c
+    /// flanking, 702.45b bushido, 702.23c rampage, 702.86b annihilator,
+    /// 702.121b melee, 702.68b frenzy, 702.64c absorb, 702.24b cumulative
+    /// upkeep, 702.136b riot, 702.189b firebending).
+    pub fn instances_add(&self) -> bool {
+        use Keyword as K;
+        matches!(
+            self,
+            K::Toxic(_)
+                | K::Poisonous(_)
+                | K::Ward(_)
+                | K::Riot
+                | K::Prowess
+                | K::Flanking
+                | K::Bushido(_)
+                | K::Rampage(_)
+                | K::Annihilator(_)
+                | K::Melee
+                | K::Frenzy(_)
+                | K::Absorb(_)
+                | K::CumulativeUpkeep(_)
+                | K::Firebending(_)
+                | K::FirebendingPower
+                | K::FirebendingCreaturesYouControl
+                | K::FirebendingExperience
+        )
+    }
+
     /// "As long as [a card] has [keyword], this has [keyword]": does `self`
     /// on a donor card answer a listed `wanted`? The same variant, or any
     /// member of the protection (CR 702.16), landwalk (CR 702.14a) or

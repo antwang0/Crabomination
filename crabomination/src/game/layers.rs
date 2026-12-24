@@ -1563,16 +1563,9 @@ fn compute_permanent_pass(
             Modification::LoseAllColors => colors.clear(),
 
             // Layer 6. Duplicate grants of a binary keyword collapse to one,
-            // but Toxic/Poisonous instances are cumulative (CR 702.180b /
-            // 702.70b — "total toxic value" sums every instance; Plague
-            // Nurse's granted toxic 1 stacks with a printed toxic 1).
+            // one whose instances each work (`Keyword::instances_add`) doesn't.
             Modification::AddKeyword(kw) => {
-                // Ward too: each instance is its own trigger (CR 113.2c), so
-                // a granted ward {1} beside a printed one charges twice; and
-                // riot, whose instances each work separately (CR 702.136b).
-                let cumulative =
-                    matches!(kw, Keyword::Toxic(_) | Keyword::Poisonous(_) | Keyword::Ward(_) | Keyword::Riot);
-                if cumulative || !keywords.contains(kw) {
+                if kw.instances_add() || !keywords.contains(kw) {
                     keywords.push(kw.clone());
                 }
             }

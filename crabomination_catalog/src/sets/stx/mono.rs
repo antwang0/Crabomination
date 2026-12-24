@@ -808,15 +808,15 @@ pub fn excavation_technique() -> CardDefinition {
         cost: cost(&[generic(3), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::CreateToken {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                count: Value::Const(2),
-                definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
-            },
             Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
                 ),
+            },
+            Effect::CreateToken {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                count: Value::Const(2),
+                definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
             },
         ]),
         triggered_abilities: vec![crate::effect::shortcut::demonstrate()],
