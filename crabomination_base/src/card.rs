@@ -1079,6 +1079,10 @@ pub enum CounterType {
     Enlightened,
     /// Story counter — Staff of the Storyteller's token tally (ONC).
     Story,
+    /// Exalted counter — an instance of exalted for each (CR 122.1b, 702.83;
+    /// Emissary of Soulfire): `add_counters` / `remove_counters` keep the
+    /// triggers in step.
+    Exalted,
     /// Spite counter — Curse of Vengeance's tally of the cursed player's spells.
     Spite,
     /// Strife counter — Crescendo of War adds one each upkeep and pumps
@@ -12758,6 +12762,10 @@ impl CardInstance {
             return;
         }
         self.counters.add(ct, n);
+        if ct == CounterType::Exalted {
+            let list = &mut self.bake_grant().triggered_abilities;
+            (0..n.min(64)).for_each(|_| list.push(crate::effect::shortcut::exalted()));
+        }
     }
 
     /// Remove up to `n` counters of kind `ct`; returns how many came off.
@@ -12769,6 +12777,15 @@ impl CardInstance {
         *have -= removed;
         if *have == 0 {
             self.counters.remove(&ct);
+        }
+        if ct == CounterType::Exalted && removed > 0 {
+            let exalted = crate::effect::shortcut::exalted();
+            let list = &mut self.bake_grant().triggered_abilities;
+            for _ in 0..removed.min(64) {
+                if let Some(i) = list.iter().rposition(|t| *t == exalted) {
+                    list.remove(i);
+                }
+            }
         }
         removed
     }

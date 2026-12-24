@@ -5948,6 +5948,7 @@ fn forced_blocks(state: &GameState) -> Vec<(CardId, CardId)> {
                 state.defender_for(atk.target).is_some_and(|d| state.same_team(c.controller, d))
                     && !used.contains(&c.id)
                     && state.blocker_can_block_attacker(c.id, atk.attacker)
+                    && (!all || state.lure_binds(c, atk.attacker))
             })
             .map(|c| c.id)
             .collect();
@@ -21260,7 +21261,7 @@ fn enforce_block_requirements(
         for b in state.battlefield.iter() {
             if b.controller != seat
                 || state.blocks(b.id, a_id)
-                || !state.block_requirement_able(b, a_id)
+                || !state.lure_binds(b, a_id)
             {
                 continue;
             }
@@ -23828,6 +23829,8 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             out.total += pool.rider_amount(c);
         }
     }
+    let floating = out.total;
+    let mut amplifiers: Vec<(u32, u32)> = Vec::new();
     // One board-level grant scan for the whole sweep instead of one per
     // untapped permanent (see `GameState::grant_scan`).
     let scan = state.grant_scan();
@@ -23999,8 +24002,20 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             }
             continue;
         }
-        let (best, mine, colorless, opaque) = permanent_mana_budget(p, &granted, no_tap);
+        let (mut best, mine, colorless, opaque) = permanent_mana_budget(p, &granted, no_tap);
         opaque_source |= opaque;
+        if state.commander_game()
+            && let Some(n) = state.live_source_amount(p, &granted, no_tap)
+        {
+            best = n;
+        }
+        if state.commander_game()
+            && !no_tap
+            && let Some(amp) = state.mana_amplifier(p, best)
+        {
+            opaque_source = true;
+            amplifiers.push(amp);
+        }
         out.colors = out.colors.union(mine);
         out.colorless |= colorless;
         out.total += best;
@@ -24038,6 +24053,17 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
     // colours. `false` from the gate is authoritative.
     let land_type = state.land_type_change_in_scope();
     crate::game::pay_census::record_budget(fused_relax, opaque_source, land_type);
+    // Cheapest first: what one nets may open the next.
+    amplifiers.sort_unstable();
+    for (own, net) in amplifiers {
+        if out.total >= own {
+            out.total += net;
+        }
+    }
+    if relax_reachable && state.commander_game() {
+        out.total = floating + (out.total - floating) * state.mana_production_multiplier_for(seat)
+            + state.extra_land_mana(seat);
+    }
     if fused_relax || opaque_source || land_type || extra_land_mana {
         // `u32::MAX`, not `total`: widening to `total` is only as good as
         // `total`, and `total` deliberately under-counts the same sources

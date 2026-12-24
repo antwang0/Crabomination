@@ -2626,6 +2626,9 @@ fn ability_cost_label(ability: &crate::effect::ActivatedAbility) -> String {
     if let Some(n) = ability.collect_evidence_cost {
         parts.push(format!("Collect evidence {n}"));
     }
+    if ability.forage_cost {
+        parts.push("Forage".into());
+    }
     // The remaining cost riders. Without these the tooltip reads as though the
     // ability were free for its tap+mana alone.
     if ability.untap_self_cost {
@@ -3057,7 +3060,6 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::Proliferate => "Proliferate",
         Effect::LookAtTop { .. } => "Look at top",
         Effect::LookTopMayRevealMatchToHandElseBottom { .. } => "Look at top (draw or bottom)",
-        Effect::CommandTheDreadhorde => "Reanimate from graveyards",
         Effect::RearrangeTop { .. } => "Rearrange top",
         Effect::LookTopArrangeTopOrBottom { .. } => "Arrange top or bottom",
         Effect::ShuffleGraveyardIntoLibrary { .. } => "Shuffle into library",
@@ -4807,10 +4809,6 @@ mod tests {
     #[test]
     fn effect_labels_cover_new_war_effects() {
         use crate::effect::Effect;
-        assert_eq!(
-            ability_effect_label(&Effect::CommandTheDreadhorde),
-            "Reanimate from graveyards",
-        );
         assert_eq!(
             ability_effect_label(&Effect::LookTopMayRevealMatchToHandElseBottom {
                 filter: crate::card::SelectionRequirement::Creature,

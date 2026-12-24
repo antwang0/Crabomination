@@ -1271,6 +1271,9 @@ impl GameState {
             let first = picks.remove(0);
             return (Some(first), picks);
         }
+        if let Some(pick) = self.reanimate_for_life_pick(eff, controller, source) {
+            return pick;
+        }
         let slot0_filter = eff.target_filter_for_slot_in_mode_kicked(0, mode, kicked);
         let mut slot_0 = if slot0_filter.is_some() {
             None
@@ -1298,7 +1301,10 @@ impl GameState {
         // the targets; 0 is "not known yet" (a trigger's amount) and caps nothing.
         let divided_cap = eff
             .divided_total()
-            .map(|v| self.evaluate_value(v, &crate::game::EffectContext::for_ability(source.unwrap_or(CardId(0)), controller, None)))
+            .map(|v| {
+                let ctx = crate::game::EffectContext::for_ability(source.unwrap_or(CardId(0)), controller, None);
+                self.evaluate_value(v, &crate::game::EffectContext { kicked, ..ctx })
+            })
             .filter(|&n| n > 0)
             .map(|n| n as u32);
         // Cap at 16 slots — no real card uses more than 4, but cap defensively.

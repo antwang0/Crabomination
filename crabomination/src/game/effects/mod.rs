@@ -114,6 +114,7 @@ mod opponent_choice;
 mod choose_player;
 mod player_scope;
 mod reselect;
+mod reanimate_for_life;
 mod reveal_cast;
 mod blight;
 mod player_auras;
@@ -15474,26 +15475,8 @@ impl GameState {
                         }
                     }
                     ManaPayload::AnyColorAmongLegendaries => {
-                        // Mox Amber — union of colors among legendary
-                        // creatures/planeswalkers you control; no mana if none.
-                        // Colors and supertypes are the layer-computed ones.
-                        use crate::card::{CardType, Supertype};
-                        let mut legal: Vec<Color> = Vec::new();
-                        let ids: Vec<_> = self.battlefield.iter().filter(|c| c.controller == p).map(|c| c.id).collect();
-                        for id in ids {
-                            let Some(cp) = self.computed_permanent(id) else { continue };
-                            if !cp.supertypes().contains(&Supertype::Legendary)
-                                || !(cp.card_types().contains(&CardType::Creature)
-                                    || cp.card_types().contains(&CardType::Planeswalker))
-                            {
-                                continue;
-                            }
-                            for col in cp.colors.iter() {
-                                if !legal.contains(&col) {
-                                    legal.push(col);
-                                }
-                            }
-                        }
+                        // Mox Amber — no mana with no legend.
+                        let legal: Vec<Color> = self.legendary_mana_colors(p);
                         if !legal.is_empty() {
                             // The one "add one mana of a colour of your choice"
                             // chooser. This branch was the last `AddMana` site
@@ -15510,21 +15493,8 @@ impl GameState {
                     }
                     ManaPayload::AnyColorAmongLegendaryCreatureCardsInYourGraveyard
                     | ManaPayload::AnyColorAmongCardsInYourGraveyard => {
-                        // The Grey Havens — printed colors of the legendary
-                        // creature cards in the controller's graveyard;
-                        // Corrupted Grafstone — of any card there.
                         let any = matches!(pool, ManaPayload::AnyColorAmongCardsInYourGraveyard);
-                        let mut legal: Vec<Color> = Vec::new();
-                        for c in self.players[p].graveyard.iter().filter(|c| {
-                            any || (c.definition.supertypes.contains(&crate::card::Supertype::Legendary)
-                                && self.computed_is_creature(c))
-                        }) {
-                            for col in c.definition.printed_colors() {
-                                if !legal.contains(&col) {
-                                    legal.push(col);
-                                }
-                            }
-                        }
+                        let legal: Vec<Color> = self.graveyard_mana_colors(p, any);
                         if !legal.is_empty() {
                             let color = if legal.len() == 1 {
                                 legal[0]
@@ -18475,83 +18445,6 @@ impl GameState {
                     }
                     total += mv;
                     self.move_card_to(cid, &ZoneDest::Hand(PlayerRef::You), ctx, events);
-                }
-                Ok(())
-            }
-
-            Effect::CommandTheDreadhorde => {
-                
-                use crate::effect::ZoneDest;
-                let p = ctx.controller;
-                // Creature / planeswalker cards across every graveyard.
-                let candidates: Vec<(CardId, String)> = self
-                    .players
-                    .iter()
-                    .flat_map(|pl| pl.graveyard.iter())
-                    .filter(|c| self.computed_is_creature(c) || self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
-                    .map(|c| (c.id, c.definition.name.to_string()))
-                    .collect();
-                if candidates.is_empty() { return Ok(()); }
-                // Auto default: reanimate greedily, biggest first, while the
-                // self-damage stays survivable (life buffer of 5).
-                let mut by_mv: Vec<(CardId, i32)> = candidates
-                    .iter()
-                    .filter_map(|(cid, _)| {
-                        self.players
-                            .iter()
-                            .flat_map(|pl| pl.graveyard.iter())
-                            .find(|c| c.id == *cid)
-                            .map(|c| (*cid, c.definition.cost.cmc() as i32))
-                    })
-                    .collect();
-                by_mv.sort_by_key(|(_, mv)| std::cmp::Reverse(*mv));
-                let mut budget = (self.players[p].life - 5).max(0);
-                let auto_default: Vec<CardId> = by_mv
-                    .into_iter()
-                    .filter(|(_, mv)| {
-                        if *mv <= budget {
-                            budget -= mv;
-                            true
-                        } else {
-                            false
-                        }
-                    })
-                    .map(|(cid, _)| cid)
-                    .collect();
-                let n_cands = candidates.len() as u32;
-                let Some(chosen) = self.choose_up_to_cards(
-                    p,
-                    "Choose any number of creature/planeswalker cards in graveyards".to_string(),
-                    ctx.source.unwrap_or(CardId(0)),
-                    candidates,
-                    n_cands,
-                    PickValue::Gain,
-                    effect,
-                    auto_default,
-                ) else {
-                    return Ok(());
-                };
-                // CR 608 order: total mana value → self-damage → reanimate.
-                let total: i32 = chosen
-                    .iter()
-                    .filter_map(|cid| {
-                        self.players
-                            .iter()
-                            .flat_map(|pl| pl.graveyard.iter())
-                            .find(|c| c.id == *cid)
-                            .map(|c| c.definition.cost.cmc() as i32)
-                    })
-                    .sum();
-                if total > 0 {
-                    self.deal_damage_to_from(EntityRef::Player(p), total as u32, ctx.source, events);
-                }
-                for cid in chosen {
-                    self.move_card_to(
-                        cid,
-                        &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                        ctx,
-                        events,
-                    );
                 }
                 Ok(())
             }
@@ -22124,6 +22017,7 @@ impl GameState {
                             .collect();
                         // Prepared is a designation, not a counter (CR 723);
                         // Fear of Sleep Paralysis keeps stun counters.
+                        c.remove_counters(CounterType::Exalted, u32::MAX);
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
                         c.counters.clear();
@@ -30531,8 +30425,8 @@ impl GameState {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let keep_stun = self.stun_locked_on(cid);
                     if let Some(c) = self.battlefield_find_mut(cid) {
-                        removed += c.counter_sum();
-                        removed += c.keyword_counters.len() as u32;
+                        removed = removed.saturating_add(c.total_counters());
+                        c.remove_counters(CounterType::Exalted, u32::MAX);
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
                         removed -= stun.unwrap_or(0);
@@ -33011,6 +32905,11 @@ impl GameState {
                 {
                     self.run_effect(then, ctx, events)?;
                 }
+                Ok(())
+            }
+
+            Effect::ReanimateTargetsForLife { .. } => {
+                self.reanimate_targets_for_life(ctx, events);
                 Ok(())
             }
 
@@ -38143,6 +38042,21 @@ impl GameState {
                 r
             }
 
+            Effect::DamageToStands { what, body } => {
+                let ids: Vec<CardId> =
+                    self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_permanent_id()).collect();
+                let before = self.turn.standing_damage.len();
+                if !ids.is_empty() {
+                    self.turn.standing_damage.extend(ids);
+                }
+                let Some(body) = body else { return Ok(()) };
+                let r = self.run_effect(body, ctx, events);
+                if self.turn.standing_damage.len() > before {
+                    self.turn.standing_damage.truncate(before);
+                }
+                r
+            }
+
             Effect::WhenTargetAttacksOpponentThisTurn { body, slot } => {
                 if let Some(crate::game::Target::Permanent(cid)) = ctx.targets.get(*slot).cloned() {
                     self.delayed_triggers.push(DelayedTrigger {
@@ -43019,6 +42933,12 @@ impl GameState {
                     // everything"; only a live seat is offered the choice.
                     let max = candidates.len() as u32;
                     let min = if self.seat_prompts(p) { 0 } else { max };
+                    // CR 605.3b — for mana, only a person tapping it by hand is
+                    // asked: a payment under way can't stop for the answer.
+                    if crate::game::actions::effect_could_add_mana(then) && !self.poses_to_person(p) {
+                        self.cards_revealed_this_resolution = max;
+                        return self.run_effect(then, ctx, events);
+                    }
                     let Some(v) = self.ask_seat_cards(
                         p,
                         "Reveal any number of cards".to_string(),

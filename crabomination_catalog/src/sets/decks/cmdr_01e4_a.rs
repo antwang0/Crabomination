@@ -6745,22 +6745,17 @@ pub fn memorial_to_unity() -> CardDefinition {
 }
 
 /// Sacellum Godspeaker — {2}{G} 2/2 Elf Druid. {T}: reveal any number of
-/// creature cards with power 5 or greater from your hand; add {G} for each
-/// (it always reveals them all: the payer reads the amount off the mana)
+/// creature cards with power 5 or greater from your hand; add {G} for each.
 pub fn sacellum_godspeaker() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::AddMana {
-                who: PlayerRef::You,
-                pool: ManaPayload::OfColor(
-                    Color::Green,
-                    Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: Zone::Hand,
-                        filter: R::Creature.and(R::PowerAtLeast(5)),
-                    })),
-                ),
+            effect: Effect::RevealAnyNumberFromHand {
+                filter: R::Creature.and(R::PowerAtLeast(5)),
+                then: Box::new(Effect::AddMana {
+                    who: PlayerRef::You,
+                    pool: ManaPayload::OfColor(Color::Green, Value::CardsRevealedThisEffect),
+                }),
             },
             ..Default::default()
         }],

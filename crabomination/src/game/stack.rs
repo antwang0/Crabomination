@@ -6290,6 +6290,7 @@ impl GameState {
         clear_turn!(self.next_damage_redirect);
         clear_turn!(self.turn_damage_redirect);
         clear_turn!(self.next_combat_damage_to_controller);
+        clear_turn!(self.standing_damage);
         clear_turn!(self.next_combat_damage_redirect);
         clear_turn!(self.spell_damage_to_controller);
         clear_turn!(self.sorcery_damage_this_turn);

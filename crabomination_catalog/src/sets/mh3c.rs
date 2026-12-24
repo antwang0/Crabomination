@@ -8,7 +8,7 @@ use crate::card::{
     StaticAbility, Subtypes, TokenDefinition, Zone,
 };
 use crate::effect::shortcut::{
-    adapt, battle_cry, etb, evolve, exalted, on_cast, on_exert, on_dies, target_any,
+    adapt, battle_cry, etb, evolve, on_cast, on_exert, on_dies, target_any,
     target_filtered,
 };
 use crate::effect::{LookPick, 
@@ -778,8 +778,7 @@ pub fn drowner_of_truth() -> CardDefinition {
 }
 
 /// Emissary of Soulfire — {1}{W}{U} 1/4 Djinn Monk. ETB: get {E}{E}{E}. {E}{E}:
-/// put an exalted counter on target creature you control (sorcery speed). Each
-/// exalted counter is modeled as a permanently-granted `exalted()` instance.
+/// put an exalted counter on target creature you control (sorcery speed).
 pub fn emissary_of_soulfire() -> CardDefinition {
     CardDefinition {
         name: "Emissary of Soulfire",
@@ -797,13 +796,13 @@ pub fn emissary_of_soulfire() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             energy_cost: 2,
             sorcery_speed: true,
-            effect: Effect::GrantTriggeredAbility {
+            effect: Effect::AddCounter {
                 what: Selector::TargetFiltered {
                     slot: 0,
                     filter: R::Creature.and(R::ControlledByYou),
                 },
-                trigger: Box::new(exalted()),
-                duration: Duration::Permanent,
+                kind: crate::card::CounterType::Exalted,
+                amount: Value::ONE,
             },
             ..Default::default()
         }],

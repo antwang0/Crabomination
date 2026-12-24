@@ -302,9 +302,11 @@ mod attached_rename;
 mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
 mod library_top_alt;
+mod live_mana;
 mod live_pt;
 mod pt_sources;
 pub use pt_sources::PtShare;
+mod off_board_pt;
 mod odd_costs;
 mod offspring;
 mod stickers;
@@ -1735,6 +1737,10 @@ pub struct TurnRegistries {
     /// their own controller instead (Goblin Psychopath). Cleared at cleanup.
     #[serde(default)]
     pub next_combat_damage_to_controller: Vec<CardId>,
+    /// Creatures whose damage can't be prevented or redirected
+    /// (`Effect::DamageToStands`).
+    #[serde(default)]
+    pub standing_damage: Vec<CardId>,
     /// CR 614 — "the next time this would deal combat damage to an opponent
     /// this turn, it deals that damage to [creature] instead" (Soltari
     /// Guerrillas). Consumed on the first unblocked hit; cleared at cleanup.
@@ -33875,6 +33881,7 @@ impl GameState {
             && !card.definition.static_abilities.iter().any(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::SelfBasePtFromValue { .. })
             })
+            && self.off_board_pt_bonus(card) == 0
         {
             return None;
         }
@@ -36116,6 +36123,8 @@ fn static_effect_to_effects(
             | StaticEffect::GrantConvokeToSpells { .. }
             | StaticEffect::GrantAssistToSpells { .. }
             | StaticEffect::EquippedMustBeBlockedByIfAble { .. }
+            | StaticEffect::LuresOnly { .. }
+            | StaticEffect::OffBoardCreaturesGet { .. }
             | StaticEffect::GrantStaticAbility { .. }
             | StaticEffect::ControlEnchanted
             | StaticEffect::CreatureSpellsGainOffspring { .. }

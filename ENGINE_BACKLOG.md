@@ -936,10 +936,28 @@ Claimed: pod seeds 33160-33199.
 Pod seeds 33680-33719. Rows claimed: Winter's Chill, Resolute Veggiesaur, Vaevictis Asmadi, Tranquil Frillback, Guardian Angel, Lightning Storm, Simic Guildmage,
 Firestorm Phoenix, Emblazoned Golem, Stolen Uniform, Kor Dirge, Moonlace, Glamerdye / Sleight of Mind / Magical Hack on spells.
 
-## CLAIMED 2026-12-24 (Commander run, `modern_decks` two-hundred-fourteenth, `01WRuXc4hV` routine) — Metalworker, the unclaimed admitted approximations, the payment and sticker OPEN rows
+## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-fourteenth, `01WRuXc4hV` routine) — the auto-payer counts mana; mana abilities behind another effect; the admitted approximations
 
-Pod seeds 33760-33799. Rows claimed: Metalworker (CR 605.1a), Sacellum Godspeaker, Emissary of Soulfire, The Muckslinger Gang, Lava Burst, Pollen Remedy, Command the Dreadhorde, Uldaros Theorix,
-Talruum Piper, Nog, Massimo, which creature a person's forced payment gives up (Thermopod), an ability sticker under a strip (CR 613.7k).
+Pod seeds 33760-33799; tests `recent_b::cmdr_dec24_c`, `game/live_mana.rs`. Not done of the claim: Nog, Massimo, Thermopod's forced payment, an ability sticker under a strip.
+
+- ✅ **CR 601.2g / 106 — the auto-payer took every source for one mana** (`game/live_mana.rs`; Commander games and hand-paying seats, a duel's bots keep their order). {2} off a Sol Ring tapped a land too; a Gaea's Cradle
+  with no creatures was tapped for {G} beside a Forest and the cast failed; a coloured pip never found Bloom Tender (146 seats), Faeburrow Elder (83), Mox Amber (241), Chrome Mox (230) or Meteor Crater;
+  **a {C} pip was never paid at all** (CR 107.4c), so no bot had cast an Eldrazi with one. The payer asks what a tap makes (`tap_yield`), stops when the pool covers the cost, picks the source that fits what is owed
+  (`generic_tap`: Nykthos's {2} for devotion over its {C}), and drops one whose own cost can't be paid instead of giving up.
+- ✅ **The bot's mana estimate follows** (`available_mana`): a Cradle was one mana whatever the board, a Signet, Cabal Coffers, Nykthos, a storage land's bank, Wild Growth, Mirari's Wake and Mana Reflection none, and a candidate
+  past the total is never probed.
+- ✅ **CR 605.1a — mana behind another effect is a mana ability**: Metalworker's, Sacellum Godspeaker's and Rosheen's reveal (a person picks the cards), Yurlok's "each player adds", Rasputin, Thornvault Forager. The four Coldsnap
+  taplands (Frost Marsh, Boreal Shelf, Arctic Flats, Highland Weald) hid their colours in a `ChooseMode`: no payment ever tapped one. `every_ability_that_could_add_mana_is_a_mana_ability` looks for the mana anywhere now; it asked
+  the predicate it audits.
+- ✅ **CR 107.3 — a storage land's X** was activated at 0 by the payer, its {1} wasted; it is sized to the shortfall (`remove_counter_x`).
+- ✅ **CR 701.61 / 602.2b — forage is a cost** (`ActivatedAbility::forage_cost`: Camellia, Thornvault Forager), not a question on resolution. Rasputin's dream counters are one too.
+- ✅ **CR 614.9 / 615.12 — `Effect::DamageToStands`**: damage to a creature neither prevented nor dealt to something else, in combat too: Lava Burst, and Whippoorwill, whose second sentence was missing.
+- ✅ **CR 601.2c — Command the Dreadhorde and Uldaros Theorix target** (`Effect::ReanimateTargetsForLife`: a headless caster stops at five life). CR 601.2d: a person dividing N names N targets at the most (any amount known at the cast).
+- ✅ **CR 122.1 — an exalted counter is a counter** (`CounterType::Exalted`; `add_counters` / `remove_counters` keep the triggers in step). "For each counter removed this way" counted a kind of keyword counter once.
+- ✅ The Muckslinger Gang's +3/+3 off the battlefield (`game/off_board_pt.rs`); Talruum Piper lures fliers only (`StaticEffect::LuresOnly`).
+- 💡 **Two censuses, seconds each, kept in `scripts/`:** `payer_census.rs` puts every card with a mana ability on a board and holds what a hand can make of it against what a payment finds; `nested_mana.rs` lists mana a mana ability
+  hides. **⚠ A test or a census that asks a predicate about itself passes: ask the board.**
+- **⚠ At the next net retrain** drop `weighs_mana_sources`' gate: a duel's bots still can't pay {C} or tap a Mox Amber for a colour.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-thirteenth, `01WRuXc3PT` routine) — printed "target" cards that chose on resolution; what a look shows
 

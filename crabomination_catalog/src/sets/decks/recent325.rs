@@ -264,11 +264,10 @@ pub fn thornvault_forager() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::Forage {
-                    then: Box::new(Effect::AddMana {
-                        who: PlayerRef::You,
-                        pool: ManaPayload::AnyColors(Value::Const(2)),
-                    }),
+                forage_cost: true,
+                effect: Effect::AddMana {
+                    who: PlayerRef::You,
+                    pool: ManaPayload::AnyColors(Value::Const(2)),
                 },
                 ..Default::default()
             },
@@ -404,12 +403,11 @@ pub fn camellia_the_seedmiser() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            effect: Effect::Forage {
-                then: Box::new(Effect::AddCounter {
-                    what: Selector::EachPermanent(other_squirrels()),
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
-                }),
+            forage_cost: true,
+            effect: Effect::AddCounter {
+                what: Selector::EachPermanent(other_squirrels()),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
             },
             ..Default::default()
         }],

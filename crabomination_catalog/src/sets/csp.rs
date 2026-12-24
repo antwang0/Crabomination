@@ -93,14 +93,7 @@ fn snow_dual(name: &'static str, a: Color, second: Color) -> CardDefinition {
             description: "This land enters tapped.",
             effect: StaticEffect::EntersTapped { applies_to: Selector::This },
         }],
-        activated_abilities: vec![ActivatedAbility {
-            tap_cost: true,
-            effect: Effect::ChooseMode(vec![
-                crate::effect::shortcut::add_mana(vec![a]),
-                crate::effect::shortcut::add_mana(vec![second]),
-            ]),
-            ..Default::default()
-        }],
+        activated_abilities: vec![crate::sets::tap_add(a), crate::sets::tap_add(second)],
         ..Default::default()
     }
 }

@@ -4651,6 +4651,13 @@ pub enum StaticEffect {
     /// Bat: a Dalek). One matching blocker satisfies it; read by
     /// `GameState::must_be_blocked_by` at the block declaration.
     EquippedMustBeBlockedByIfAble { filter: SelectionRequirement },
+    /// "Creature spells you control and creature cards you own in any zone other
+    /// than the battlefield or the stack get +N/+N" (The Muckslinger Gang).
+    OffBoardCreaturesGet { amount: i32 },
+    /// Narrows this creature's own `Keyword::AllMustBlock` to the creatures
+    /// matching `filter` ("all creatures with flying able to block this
+    /// creature do so" — Talruum Piper).
+    LuresOnly { filter: SelectionRequirement },
     /// "[filter] spells you cast have convoke" (CR 702.51 — Chief Engineer).
     /// Consulted by the convoke cast path alongside the printed keyword.
     GrantConvokeToSpells { filter: SelectionRequirement },
@@ -5494,6 +5501,10 @@ pub struct ActivatedAbility {
     /// Researcher's tap-untap sibling. Defaults to None.
     #[serde(default)]
     pub collect_evidence_cost: Option<u32>,
+    /// CR 701.61 — "Forage" as part of this ability's cost (Camellia): exile
+    /// three cards from your graveyard or sacrifice a Food.
+    #[serde(default)]
+    pub forage_cost: bool,
     /// Exile a spell you control matching the filter from the stack (CR 602.5b;
     /// Nivmagus Elemental); it won't resolve. The auto-picker takes the most
     /// recently cast match; rejected with

@@ -1000,6 +1000,7 @@ impl Effect {
             | Effect::WhenTargetAttacksOpponentThisTurn { body, .. }
             | Effect::WhenTargetAttacksUnblockedThisTurn { body, .. }
             | Effect::DamageCantBePrevented { body }
+            | Effect::DamageToStands { body: Some(body), .. }
             | Effect::CreaturesYouControlEnteringThisTurn { body, .. }
             | Effect::WhenTargetDealsCombatDamageToPlayerThisTurn { body, .. }
             | Effect::CreaturesYouControlDyingThisTurn { body, .. }
@@ -1909,7 +1910,6 @@ impl Effect {
             Effect::ReturnGraveyardCreaturesUpToTotalPower { .. } => false,
             Effect::ReturnGraveyardCreaturesUpToTotalManaValue { .. } => false,
             Effect::ReturnGraveyardCardsToHandUpToTotalManaValue { .. } => false,
-            Effect::CommandTheDreadhorde => false,
             Effect::LookTopMayRevealMatchToHandElseBottom { .. } => false,
             Effect::RevealHandDiscardAllMatching { who, .. }
             | Effect::RevealHand { who }
@@ -2365,7 +2365,7 @@ impl Effect {
             Effect::SupportCounters { .. } => true,
             Effect::DistributeCounters { .. } => true,
             Effect::ApplyToTargets { .. } => true,
-            Effect::DeliverUntoEvil { .. } => true,
+            Effect::DeliverUntoEvil { .. } | Effect::ReanimateTargetsForLife { .. } => true,
             Effect::FinaleOfPromise => true,
             Effect::Fight { attacker, defender } => {
                 sel_has_target(attacker) || sel_has_target(defender)
@@ -2635,6 +2635,7 @@ impl Effect {
             | Effect::AdaptAsThoughNoCounters { what }
             | Effect::RegenerateThenGainControl { what }
             | Effect::CantBeRegeneratedThisTurn { what }
+            | Effect::DamageToStands { what, .. }
             | Effect::ExileIfWouldDieThisTurn { what }
             | Effect::ExileIfLeavesBattlefield { what }
             | Effect::ExileLinkedTo { what, .. }
@@ -3459,6 +3460,7 @@ impl Effect {
             | Effect::DestroyTargetsPolymorph { filter }
             | Effect::ApplyToTargets { filter, .. }
             | Effect::DeliverUntoEvil { filter, .. }
+            | Effect::ReanimateTargetsForLife { filter, .. }
             | Effect::DestroyTargets { filter } => Some(filter),
             // CR 115.4 — the same implicit "any target" as `DealDamage`:
             // these deal or prevent damage, and a land is not a legal
@@ -3562,6 +3564,7 @@ impl Effect {
             | Effect::AdaptAsThoughNoCounters { what }
             | Effect::RegenerateThenGainControl { what }
             | Effect::CantBeRegeneratedThisTurn { what }
+            | Effect::DamageToStands { what, .. }
             | Effect::ExileIfWouldDieThisTurn { what }
             | Effect::ExileIfLeavesBattlefield { what }
             | Effect::ExileLinkedTo { what, .. }
@@ -5528,7 +5531,9 @@ impl Effect {
             Effect::PreventNextFromChosenSourceToTeam { to, .. } | Effect::ShieldTeamDealing { to, .. } => {
                 matches!(to, Selector::TargetFiltered { filter, .. } if filter.can_match_player())
             }
-            Effect::DeliverUntoEvil { filter, .. } => filter.can_match_player(),
+            Effect::DeliverUntoEvil { filter, .. } | Effect::ReanimateTargetsForLife { filter, .. } => {
+                filter.can_match_player()
+            }
             // "Deals damage equal to its power to any target" (Stalking
             // Vengeance, Pyrogoyf): with no arm here the picker skipped
             // players and aimed at a creature — often the dealer itself.
@@ -6235,6 +6240,7 @@ impl Effect {
                     max_targets,
                     ..
                 }
+                | Effect::ReanimateTargetsForLife { filter, max_targets }
                 | Effect::DeliverUntoEvil {
                     filter,
                     max_targets,
@@ -6754,6 +6760,7 @@ impl Effect {
                 | Effect::AdaptAsThoughNoCounters { what }
                 | Effect::RegenerateThenGainControl { what }
                 | Effect::CantBeRegeneratedThisTurn { what }
+                | Effect::DamageToStands { what, .. }
                 | Effect::ExileWithSource { what }
                 | Effect::ExileSameNameAsTarget { what, .. }
                 | Effect::ExileTaggedWithSource { what }
@@ -7098,7 +7105,7 @@ impl Effect {
         match self {
             Effect::ApplyToTargets { min_targets, .. } => Some(*min_targets),
             // "up to four target cards" — every slot optional.
-            Effect::DeliverUntoEvil { .. } => Some(0),
+            Effect::DeliverUntoEvil { .. } | Effect::ReanimateTargetsForLife { .. } => Some(0),
             // "up to one instant and/or up to one sorcery" — both optional.
             Effect::FinaleOfPromise => Some(0),
             Effect::OptionalTargets { min, .. } => Some(*min),
@@ -7192,7 +7199,9 @@ impl Effect {
     /// 1 (CR 601.2d), so a known amount caps the target count.
     pub fn divided_total(&self) -> Option<&crate::effect::Value> {
         match self {
-            Effect::DealDamageDivided { total, .. } | Effect::DistributeCounters { total, .. } => Some(total),
+            Effect::DealDamageDivided { total, .. }
+            | Effect::PreventNextDamageDivided { total, .. }
+            | Effect::DistributeCounters { total, .. } => Some(total),
             Effect::Seq(steps) => steps.iter().find_map(Effect::divided_total),
             _ => None,
         }
@@ -7447,6 +7456,7 @@ impl Effect {
             | Effect::SupportCounters { max_targets, .. }
             | Effect::ApplyToTargets { max_targets, .. }
             | Effect::DeliverUntoEvil { max_targets, .. }
+            | Effect::ReanimateTargetsForLife { max_targets, .. }
             | Effect::DistributeCounters { max_targets, .. } => Some(*max_targets),
             Effect::FinaleOfPromise => Some(2),
             // "Destroy X target …" is one instance of "target" (CR 115.3).

@@ -955,6 +955,8 @@ fn card_has_etb_counter_static(c: &CardInstance) -> bool {
                 | S::OtherCreaturesEnterWithCountersEqualToSourceCounters { .. }
                 | S::OtherCreaturesEnterWithCountersPerTreasureMana { .. }
                 | S::ExtraEtbCountersForCreatureCasts { .. }
+                // Not a counter: it rides this lane (`game/off_board_pt.rs`).
+                | S::OffBoardCreaturesGet { .. }
         )
     })
 }

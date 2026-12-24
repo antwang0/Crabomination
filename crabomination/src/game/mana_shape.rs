@@ -15,6 +15,16 @@ use crate::effect::{ActivatedAbility, Effect, ManaPayload};
 // (moving the file without it cost +0.10..0.18 %). `accumulate_mana_colors_seq`
 // keeps `#[inline(never)]` — PERF `(-136)`'s deliberate out-of-line recursion.
 
+/// The mana of an ability that reveals cards from a hand first (Metalworker);
+/// any other effect is itself.
+#[inline]
+pub(crate) fn mana_body(eff: &Effect) -> &Effect {
+    match eff {
+        Effect::RevealAnyNumberFromHand { then, .. } => then,
+        _ => eff,
+    }
+}
+
 #[inline]
 pub(crate) fn accumulate_mana_colors(eff: &Effect, set: &mut crate::mana::ColorSet) {
     match eff {
@@ -22,6 +32,7 @@ pub(crate) fn accumulate_mana_colors(eff: &Effect, set: &mut crate::mana::ColorS
         // The recursion is the only `call` site and it fires on 1 % of asks;
         // out of line the rest pay no frame. See `(-136)`.
         Effect::Seq(v) => accumulate_mana_colors_seq(v, set),
+        Effect::RevealAnyNumberFromHand { then, .. } => accumulate_mana_colors_seq(std::slice::from_ref(then), set),
         _ => {}
     }
 }
@@ -104,19 +115,22 @@ pub(crate) fn is_countable_mana_ability(a: &ActivatedAbility) -> bool {
         && !a.exile_self_cost
         && a.energy_cost == 0
         && a.collect_evidence_cost.is_none()
+        && !a.forage_cost
         && a.condition.is_none()
         && !a.from_graveyard
         && !a.from_hand
-        && matches!(a.effect, Effect::AddMana { .. })
+        && matches!(mana_body(&a.effect), Effect::AddMana { .. })
 }
 
 /// A mana ability whose X is a non-mana cost the activator sizes — "{T},
 /// Sacrifice X Goats: Add X mana" (Springjack Pasture), "{T}, Tap X untapped
 /// tokens you control: Add X mana" (Hazel). Activated with no X it makes
-/// nothing, so the auto-tapper sizes it to the shortfall instead.
+/// nothing, so the auto-tapper sizes it to the shortfall instead. "Remove X
+/// storage counters" (the storage lands) is one more.
+/// ⚠ An `x`-sized cost added here wants its arm in `x_sized_mana_capacity`.
 #[inline]
 pub(crate) fn is_x_sized_mana_ability(a: &ActivatedAbility) -> bool {
-    (a.sac_other_x || a.tap_n_x) && !a.mana_cost.has_x()
+    (a.sac_other_x || a.tap_n_x || a.remove_counter_x.is_some()) && !a.mana_cost.has_x()
 }
 
 /// Whether a mana ability makes mana only *some* payments may spend —
@@ -129,7 +143,7 @@ pub(crate) fn is_x_sized_mana_ability(a: &ActivatedAbility) -> bool {
 /// payment); listed, one was tapped for a pip it could not pay (Gideon's
 /// Memorial, 2026-11-22).
 pub(crate) fn mana_is_spend_restricted(eff: &Effect) -> bool {
-    let Effect::AddMana { pool, .. } = eff else { return false };
+    let Effect::AddMana { pool, .. } = mana_body(eff) else { return false };
     match pool {
         ManaPayload::Restricted(_, r) => !r.is_rider(),
         ManaPayload::RestrictedToChosenType(_)
@@ -142,13 +156,34 @@ pub(crate) fn mana_is_spend_restricted(eff: &Effect) -> bool {
     }
 }
 
+/// Are the colours a mana ability makes read off the instance or the board
+/// (`GameState::live_palette`)?
+pub(crate) fn palette_is_live(eff: &Effect) -> bool {
+    let Effect::AddMana { pool, .. } = mana_body(eff) else { return false };
+    matches!(
+        pool,
+        ManaPayload::ChosenColorOfSource
+            | ManaPayload::AnyColorOfSource
+            | ManaPayload::DevotionOfChosenColor
+            | ManaPayload::ImprintedCardColor
+            | ManaPayload::AnyColorAmongLegendaries
+            | ManaPayload::AnyColorAmongLegendaryCreatureCardsInYourGraveyard
+            | ManaPayload::AnyColorAmongCardsInYourGraveyard
+            | ManaPayload::AnyColorAmongYourPermanents
+            | ManaPayload::OneOfEachColorAmongYourPermanents
+            | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
+            | ManaPayload::AnyColorAmongExiledWithSource
+            | ManaPayload::OneOfEachColorAmongExiledWithSource
+    )
+}
+
 /// Whether a mana ability's amount is a runtime `Value` rather than a
 /// constant — [`mana_ability_output`] reports one for those, which is a
 /// *lower* bound and so cannot be spent as a per-colour budget.
 #[inline]
 pub(crate) fn mana_amount_is_dynamic(eff: &Effect) -> bool {
     use crate::effect::Value;
-    let Effect::AddMana { pool, .. } = eff else { return false };
+    let Effect::AddMana { pool, .. } = mana_body(eff) else { return false };
     let dynamic = |v: &Value| !matches!(v, Value::Const(_));
     match pool {
         ManaPayload::Colorless(v)
@@ -178,7 +213,7 @@ pub(crate) fn mana_ability_output(eff: &Effect) -> (u32, crate::mana::ColorSet, 
         Value::Const(n) => (*n).max(0) as u32,
         _ => 1,
     };
-    let Effect::AddMana { pool, .. } = eff else { return (0, colors, false) };
+    let Effect::AddMana { pool, .. } = mana_body(eff) else { return (0, colors, false) };
     let (amount, colorless) = match pool {
         ManaPayload::Colors(cs) => (cs.len() as u32, false),
         ManaPayload::Colorless(v) => (amount_of(v), true),

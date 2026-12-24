@@ -72,7 +72,6 @@ ZONES = {
 ENGINE_EFFECTS = os.path.join(ROOT, "crabomination", "src", "game", "effects", "mod.rs")
 RESOLVER_ZONE = {
     # Effect variant: the token its arm must still carry
-    "CommandTheDreadhorde": "graveyard",
 }
 
 # A definition with no targeted selector at all has not got the clause WRONG,

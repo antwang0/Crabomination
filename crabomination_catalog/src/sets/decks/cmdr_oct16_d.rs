@@ -2763,13 +2763,18 @@ pub fn rosheen_meanderer() -> CardDefinition {
 /// card revealed, spendable only on costs that contain {X} (every one is
 /// revealed — more mana is never worse).
 pub fn rosheen_roaring_prophet() -> CardDefinition {
-    let x_cards_in_hand = Value::CountOf(std::sync::Arc::new(Selector::EachMatching { zone: crate::effect::ZoneRef::Hand(PlayerRef::You), filter: R::HasXInCost }));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![etb(Effect::MillThenToHandN { amount: Value::Const(6), filter: R::HasXInCost, take: Value::ONE, otherwise: None })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: x_only(Value::Times(std::sync::Arc::new(Value::Const(2)), std::sync::Arc::new(x_cards_in_hand))),
+            effect: Effect::RevealAnyNumberFromHand {
+                filter: R::HasXInCost,
+                then: Box::new(x_only(Value::Times(
+                    std::sync::Arc::new(Value::Const(2)),
+                    std::sync::Arc::new(Value::CardsRevealedThisEffect),
+                ))),
+            },
             ..Default::default()
         }],
         ..creature("Rosheen, Roaring Prophet", cost(&[generic(2), r(), g()]), vec![CreatureType::Giant, CreatureType::Shaman], 4, 4)

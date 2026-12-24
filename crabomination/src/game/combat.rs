@@ -3562,7 +3562,7 @@ impl GameState {
             let unmet = self.battlefield.iter().any(|b| {
                 self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
-                    && self.block_requirement_able(b, atk.attacker)
+                    && self.lure_binds(b, atk.attacker)
                     // Able to block it but not assigned to it (here or earlier).
                     && !self.blocks(b.id, atk.attacker)
                     && !assignments.iter().any(|(bid, aid)| *bid == b.id && *aid == atk.attacker)
@@ -5158,6 +5158,7 @@ impl GameState {
         if combat_unpreventable {
             self.scratch.damage_unpreventable_in_effect = true;
         }
+        let prevention_base = self.scratch.damage_unpreventable_in_effect;
 
         for atk in &attacker_infos {
             // Fog (per-dealer) or "prevent all combat damage it would deal"
@@ -5307,6 +5308,7 @@ impl GameState {
                     if assign == 0 {
                         continue;
                     }
+                    self.scope_standing_damage(Some(blocker_id), prevention_base);
                     // One freeze scope over this pair's read-only prefix: every
                     // check is `&self` until `apply_prevention_shields`, so no
                     // layer input moves. It merges the scopes
@@ -5454,6 +5456,8 @@ impl GameState {
                     }
                 }
 
+                self.scope_standing_damage(None, prevention_base);
+
                 let trample_leftover = total_power.saturating_sub(assigned_to_blockers);
                 if leftover_to_player && trample_leftover > 0 {
                     // Trample-over damage to the defending player/PW is also
@@ -5533,6 +5537,7 @@ impl GameState {
                         (ids, takes)
                     });
 
+                self.scope_standing_damage(Some(atk.id), prevention_base);
                 // CR 615.12 — the attacker's own shields (Maze of Ith, Iroas,
                 // Emmara) are prevention, which an unpreventable blocker ignores.
                 let unpreventable_blocker = |g: &Self, b: CardId| !attacker_takes_strike_back && g.damage_is_unpreventable_now(Some(b));
@@ -5678,6 +5683,7 @@ impl GameState {
                         }
                     }
                 }
+                self.scope_standing_damage(None, prevention_base);
             }
         }
 
@@ -5883,6 +5889,7 @@ impl GameState {
     /// one-shot, Blood of the Martyr)? The combat resolver then routes it there.
     fn combat_damage_meets_funnel_redirect(&self, recipient: CardId, source: CardId) -> bool {
         !self.in_damage_redirect
+            && !self.damage_to_stands(recipient)
             && (self
                 .turn
                 .next_damage_redirect
@@ -6087,7 +6094,7 @@ impl GameState {
             );
             return None;
         }
-        self.computed_permanent(id)?.keywords().has_kw(&KW).then_some(c.controller)
+        (self.computed_permanent(id)?.keywords().has_kw(&KW) && !self.damage_to_stands(id)).then_some(c.controller)
     }
 
     /// CR 508.1d — does an opponent of `p` control a "each opponent must
@@ -7286,6 +7293,19 @@ impl GameState {
                 .is_none()
     }
 
+    /// CR 509.1c — does the Lure on `attacker` (`Keyword::AllMustBlock`) ask
+    /// `b`, and can `b` answer? Its own `LuresOnly` narrows whom it asks.
+    pub(crate) fn lure_binds(&self, b: &crate::card::CardInstance, attacker: CardId) -> bool {
+        self.battlefield_find(attacker).is_some_and(|a| {
+            self.live_statics(a).iter().all(|sa| match &sa.effect {
+                crate::effect::StaticEffect::LuresOnly { filter } => {
+                    self.evaluate_requirement_static(filter, &Target::Permanent(b.id), a.controller, Some(attacker))
+                }
+                _ => true,
+            })
+        }) && self.block_requirement_able(b, attacker)
+    }
+
     /// CR 509.1c — a full blocker cap (Silent Arbiter) whose every blocker a
     /// requirement binds: no declaration obeys more, so an unmet requirement
     /// is excused (a Lure attacker and two able blockers under a cap of one).
@@ -7330,9 +7350,8 @@ impl GameState {
                 return true;
             }
             let Some(acp) = self.computed_permanent(other) else { return false };
-            (acp.keywords().has_kw(&Keyword::AllMustBlock)
-                || acp.keywords().has_kw(&Keyword::MustBeBlocked))
-                && self.block_requirement_able(b, other)
+            (acp.keywords().has_kw(&Keyword::MustBeBlocked) && self.block_requirement_able(b, other))
+                || (acp.keywords().has_kw(&Keyword::AllMustBlock) && self.lure_binds(b, other))
         };
         assignments.iter().any(|(bid, aid)| *bid == b.id && claims(*aid))
             || self.block_map.get(&b.id).is_some_and(|v| v.iter().copied().any(claims))

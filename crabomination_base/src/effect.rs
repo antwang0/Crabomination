@@ -6890,6 +6890,10 @@ pub enum Effect {
     /// `0..max_targets`). With a Bolas planeswalker all return to hand;
     /// otherwise an opponent leaves two behind.
     DeliverUntoEvil { max_targets: u8, filter: SelectionRequirement },
+    /// Command the Dreadhorde: any number of target `filter` cards in graveyards.
+    /// You're dealt damage equal to their total mana value, then put them onto
+    /// the battlefield under your control.
+    ReanimateTargetsForLife { max_targets: u8, filter: SelectionRequirement },
     /// Nicol Bolas, Dragon-God's +1 rider — "Each opponent exiles a card from
     /// their hand or a permanent they control." Each opponent chooses one
     /// object among their hand cards and permanents to exile.
@@ -9081,10 +9085,6 @@ pub enum Effect {
     /// [`ReturnGraveyardCreaturesUpToTotalManaValue`] — search for creatures with
     /// total mana value ≤ `max_total`, put them onto the battlefield, shuffle.
     SearchLibraryCreaturesUpToTotalManaValue { max_total: Value },
-    /// Command the Dreadhorde: choose creature / planeswalker cards in any
-    /// graveyard (`Decision::ChooseCards`), take damage equal to their total mana
-    /// value, put them onto the battlefield under your control.
-    CommandTheDreadhorde,
     /// Swift Silence — counter every other spell on the stack, then draw a
     /// card for each spell countered this way (CR 701.5).
     CounterAllOtherSpellsDrawPer,
@@ -12249,6 +12249,10 @@ pub enum Effect {
     /// CR 615.12 — "The damage can't be prevented" scoped to the damage
     /// `body` deals (Volcano Hellion's entry), not the rest of the turn.
     DamageCantBePrevented { body: Box<Effect> },
+    /// CR 614.9 / 615.12 — damage that would be dealt to `what` "can't be
+    /// prevented or dealt instead to another permanent or player": this turn
+    /// (Whippoorwill), or while `body` runs (Lava Burst).
+    DamageToStands { what: Selector, #[serde(default)] body: Option<Box<Effect>> },
 
     /// "Players can't search libraries this turn." (Shadow of Doubt.) Sets a
     /// global flag; library searches that turn find nothing.

@@ -68,7 +68,10 @@ fn rasputin_dreams_per_opponent() {
     assert_eq!(g.battlefield_find(ras).unwrap().counter_count(CounterType::Dream), 2);
     g.battlefield_find_mut(ras).unwrap().tapped = false;
     g.players[0].mana_pool = Default::default();
-    activate(&mut g, ras, 0);
+    let both = GameAction::ActivateAbility {
+        card_id: ras, ability_index: 0, target: None, additional_targets: vec![], mode: None, x_value: Some(2),
+    };
+    g.perform_action(both).expect("two dream counters");
     assert_eq!(g.players[0].mana_pool.total(), 2, "two {{C}} from the last two counters");
 }
 
