@@ -68,7 +68,7 @@ pub const RIDER_WAITS: u32 = 1 << 17;
 /// `docs/AI_IMPROVEMENTS.md` row 52: the search's menu doesn't landcycle a
 /// card the lands pay for, now or with the land in hand, unless a colour is
 /// missing. In 600 games it did 32 times, and the alternatives won +10 +- 6
-/// points more. Off until its gate.
+/// points more.
 pub const KEEP_CYCLER: u32 = 1 << 18;
 
 pub const NAMES: &[(&str, u32)] = &[
@@ -94,8 +94,9 @@ pub const NAMES: &[(&str, u32)] = &[
 ];
 pub const ALL: u32 = (1 << 19) - 1;
 /// What the client and the lobby play (ladder `-pf`): the first sixteen by
-/// ML_NOTES "x63 gate", the two boost leaks by "x67".
-pub const ADOPTED: u32 = (1 << 18) - 1;
+/// ML_NOTES "x63 gate", the two boost leaks by "x67", the landcycler by
+/// "x73b".
+pub const ADOPTED: u32 = (1 << 19) - 1;
 
 /// `"pump,gift"` (or `"all"`, `"none"`) -> the mask.
 pub fn mask(names: &str) -> Option<u32> {
@@ -575,13 +576,20 @@ mod tests {
             m.moves.iter().any(|a| matches!(a, GameAction::Landcycle { .. }))
         };
         let forests = |n: usize| vec![catalog::forest as fn() -> _; n];
-        assert!(offers(ADOPTED, &forests(6), &[]), "off until its gate");
+        assert!(offers(ADOPTED & !KEEP_CYCLER, &forests(6), &[]) && !offers(ADOPTED, &forests(6), &[]), "adopted (ML_NOTES x73b)");
         let on = |lands: &[fn() -> crate::card::CardDefinition], hand: &[fn() -> crate::card::CardDefinition]| offers(KEEP_CYCLER, lands, hand);
         assert!(!on(&forests(6), &[]) && !on(&forests(5), &[catalog::forest]), "castable now, or next turn");
         assert!(on(&forests(5), &[]) && on(&forests(4), &[catalog::forest]), "short of lands");
         assert!(on(&vec![catalog::plains as fn() -> _; 6], &[]), "no green for the Adept itself");
         assert!(on(&forests(6), &[catalog::divination]), "an Island casts the Divination");
         assert!(!on(&forests(6), &[catalog::grizzly_bears]), "no colour missing");
+        // The two puzzles a landcycle solves still offer it.
+        let solved_by_it: Vec<_> = crate::server::blunder::items().into_iter().filter(|b| b.id.starts_with("landcycle_")).collect();
+        assert_eq!(solved_by_it.len(), 2);
+        for b in solved_by_it {
+            let m = super::super::super::decision_menu::menu(&(b.build)().state, 0, &with(ADOPTED)).unwrap();
+            assert!(m.moves.iter().any(|a| matches!(a, GameAction::Landcycle { .. })), "{}", b.id);
+        }
     }
 
     #[test]

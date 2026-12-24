@@ -8,6 +8,7 @@
 #   points a game or less, which no match of this size can show. The gain's evidence is the recorded spots (ML_NOTES x73b).
 #   No extra seeds. Plays after x63b, never beside it.
 # run.sh SEED...   prints one line a cell; a finished cell is not played again.
+# `-pf` here is the binary of 2026-12-24 05:23 (.ladder/x73b/bot_ladder), eighteen fixes; a later build's `-pf` has the landcycler too.
 cd "$(dirname "$0")/../.."
 export RUST_MIN_STACK=33554432 CRAB_SEALED_SET=fra CRAB_SEALED_DECKS=12 CRAB_POLICY_NET=nets/policy-champion.safetensors
 export CRAB_NET=nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors

@@ -12503,7 +12503,7 @@ from 0.2 to 0.8, where games are decided, cutting it would change it by a fifth 
 Not worth a rule: over the 600 recorded games a seat was dead to the unblocked attackers after blocks 561 times (`corpus_regret --dying`),
 434 of them with no move but to pass, and in the other 127 no move raised the 64 playouts by more than 0.03.
 
-## x73b: no landcycling away a card the lands pay for, `play_fixes::KEEP_CYCLER`; gate PASSED as no loss, off until the user says (2026-12-24)
+## x73b: no landcycling away a card the lands pay for, `play_fixes::KEEP_CYCLER`; gate PASSED as no loss, ON for the client and the lobby (2026-12-24)
 
 No training. `docs/AI_IMPROVEMENTS.md` row 52: in 600 recorded games the client landcycled a card it could cast that turn, or the next with
 the land already in its hand, 32 times (Vinelasher Adept 16 of them), and what it could have done instead won +10 +- 6 points more. The rule
@@ -12530,7 +12530,11 @@ That is a changed answer about once in six games for a seat, some +0.2 +- 0.4 po
 
 **The match: 50.42 +- 1.61 % over 719 games** (six cells: 50.0 52.5 50.0 53.3 47.5 49.2; 19 pairs won both ways, 16 lost both ways, 324
 split). Over the 49.5 it needed, no cell under 47: PROPOSE. It says "no loss" and no more; 9 pairs in 10 split, as the switch rarely
-does anything. On in the app = the bit in `play_fixes::ADOPTED`.
+does anything.
+
+**On since 2026-12-24, the user's call**: the bit is in `play_fixes::ADOPTED`, so `-pf` means nineteen fixes from here on (`-pf262143` is the
+eighteen of before, and what `-pf` means in x73b's and x74b's binary). It also reaches SOS, where no card landcycles, and cube and Modern
+duels, which were not gated. The two puzzles a landcycle solves still offer it (a colour is missing; pinned in the switch's test).
 ## The deck value in the deck builder: good for order, too sure of itself (2026-12-23)
 
 The client's deck builder uses the sealed decks' value net
