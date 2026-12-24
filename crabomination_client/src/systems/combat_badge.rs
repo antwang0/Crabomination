@@ -20,6 +20,7 @@ use crabomination::game::TurnStep;
 use crabomination::net::ClientView;
 
 use crate::MainCamera;
+use crate::colors::Tone;
 use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, GameCardId};
 use crate::game::{AttackingState, BlockingState};
 use crate::net_plugin::CurrentView;
@@ -56,15 +57,16 @@ impl Role {
 
     /// The same colours as the arrows: orange attacks, cyan declared blocks,
     /// green the viewer's planned blocks, gold the pick in hand, red an
-    /// attacker still getting through.
+    /// attacker still getting through (as standard: `colors::Tone`).
     fn colour(self) -> Color {
         match self {
-            Role::Attacking => Color::srgb(1.0, 0.5, 0.2),
-            Role::Unblocked => Color::srgb(1.0, 0.32, 0.3),
-            Role::Blocked | Role::PlannedBlocker => Color::srgb(0.3, 0.92, 0.45),
-            Role::Blocking => Color::srgb(0.3, 0.85, 1.0),
-            Role::SelectedBlocker => Color::srgb(1.0, 0.85, 0.2),
+            Role::Attacking => Tone::Attacking,
+            Role::Unblocked => Tone::Unblocked,
+            Role::Blocked | Role::PlannedBlocker => Tone::BlockPlan,
+            Role::Blocking => Tone::Blocking,
+            Role::SelectedBlocker => Tone::BlockPick,
         }
+        .color()
     }
 }
 
@@ -93,9 +95,8 @@ pub fn roles(cv: &ClientView, blocking: &BlockingState, plan: &AttackingState) -
     for c in cv.battlefield.iter().filter(|c| !c.blocking_attackers.is_empty()) {
         roles.insert(c.id, Role::Blocking);
     }
-    // Only while the picker is open: once the blocks are in, the plan is
-    // spent (`assignments` taken) and every attacker read "unblocked"; the
-    // declared blocks (`blocking_attackers`, above) speak for themselves.
+    // Once they are in, the blocks are the server's to show: the plan they
+    // were made from is gone, and every attacker read as unblocked.
     let picking =
         cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(cv.your_seat) && !blocking.declared;
     if !picking {
@@ -319,16 +320,17 @@ mod tests {
         assert_eq!(picked[&CardId(3)], Role::PlannedBlocker);
         assert_eq!(picked[&CardId(4)], Role::SelectedBlocker);
 
-        // Once the defender's blocks are in (the plan spent), the chips read
-        // the declared blocks instead of every attacker turning "unblocked".
+        // Blocks in: no attacker is called unblocked for want of a plan, and
+        // the declared blocks speak for themselves.
+        let after = roles(&cv, &BlockingState { declared: true, ..Default::default() }, &AttackingState::default());
+        assert_eq!((after[&CardId(1)], after[&CardId(2)]), (Role::Attacking, Role::Attacking));
         let mut declared_blocker = permanent(3);
         declared_blocker.blocking_attackers = vec![CardId(1)];
         let after = ClientView {
             battlefield: vec![cv.battlefield[0].clone(), cv.battlefield[1].clone(), declared_blocker],
             ..cv.clone()
         };
-        let spent = BlockingState { declared: true, ..Default::default() };
-        let after = roles(&after, &spent, &AttackingState::default());
+        let after = roles(&after, &BlockingState { declared: true, ..Default::default() }, &AttackingState::default());
         assert_eq!(after[&CardId(1)], Role::Attacking);
         assert_eq!(after[&CardId(2)], Role::Attacking);
         assert_eq!(after[&CardId(3)], Role::Blocking);

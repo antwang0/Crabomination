@@ -19,6 +19,7 @@ use crate::card::{CardId, CardType, CounterType, CreatureType, Keyword};
 use crate::decision::Decision;
 use crate::game::{GameAction, GameEvent, Target, TurnStep};
 use crate::mana::{Color, ManaCost, ManaPool};
+use crate::series::Standing;
 
 /// Sentinel `your_seat` for a read-only spectator. Real seats are
 /// `0..players.len()`, so it never collides; the client keys "am I
@@ -26,10 +27,101 @@ use crate::mana::{Color, ManaCost, ManaPool};
 /// every hand since no owner seat can equal it.
 pub const SPECTATOR_SEAT: usize = usize::MAX;
 
+// ── Versions ─────────────────────────────────────────────────────────────────
+
+/// The protocol this build speaks, announced by both sides as a connection
+/// opens ([`ClientMsg::Hello`] / [`ServerMsg::Welcome`]). `0` is a build from
+/// before the handshake, which announces nothing.
+///
+/// Bump it for a change an older peer must be told about. A new message sent
+/// to an older peer is dropped by the transport ([`ServerMsg::since`]), and a
+/// new field with a serde default needs no bump.
+///
+/// 2: [`ClientMsg::RemoveFromLobby`] and [`ClientMsg::PlayAgain`], your own
+/// deck in a Modern lobby, and the seats and the timer of [`TableSettings`].
+/// Older peers play on without them.
+///
+/// 3: matches of best of three ([`TableSettings::best_of_three`]), with
+/// [`ClientMsg::NextGame`] and [`ClientMsg::Sideboard`]. An older client plays
+/// the first game of one, but can't say it is ready for the next unless it
+/// hosts the table.
+///
+/// 4: a bot in the seat of a player who dropped ([`ServerMsg::Absent`],
+/// [`ClientMsg::VoteForBot`]). An older client hears of it in the log, and has
+/// no say.
+///
+/// 5: tables that draft their decks ([`TableSettings::draft`]), with
+/// [`ServerMsg::Draft`], [`ServerMsg::SeatToken`], [`ClientMsg::DraftPick`]
+/// and [`ClientMsg::NewDraft`]. An older client can't sit in on a draft.
+///
+/// 6: Sealed tables ([`LobbyFormat::Sealed`]). An older client isn't shown
+/// them ([`ServerMsg::cut_for`]), and can't join one.
+///
+/// 7: a time limit for building the decks ([`TableSettings::build_minutes`]),
+/// with [`ClientMsg::DeckSoFar`]. An older client is told in words, and when
+/// time is up its player gets a bot's deck unless the table has one from them.
+/// The first servers of it forgot such a deck once its player was gone.
+///
+/// 8: tables without Universes Beyond ([`TableSettings::no_universes_beyond`]).
+/// An older client isn't told that this is why its player's deck won't do.
+///
+/// 9: the brackets of Commander decks ([`LobbyInfo::brackets`]), tables for up
+/// to one ([`TableSettings::max_bracket`]), and each deck's chance to win
+/// ([`ClientMsg::WinOdds`]). An older client shows none of it, and isn't told
+/// that this is why its player's deck won't do.
+pub const PROTOCOL: u32 = 9;
+
+/// The oldest protocol this build can still play with. Raise it to
+/// [`PROTOCOL`] when a change makes older peers misread the game.
+pub const OLDEST_PROTOCOL: u32 = 0;
+
+/// One side's version announcement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub protocol: u32,
+    /// The oldest protocol the sender can play with.
+    pub oldest: u32,
+}
+
+impl Version {
+    /// This build's.
+    pub const OURS: Version = Version { protocol: PROTOCOL, oldest: OLDEST_PROTOCOL };
+
+    /// Whether `self` and `peer` can play together, or which side has to
+    /// update.
+    pub fn check(self, peer: Version) -> Result<(), VersionMismatch> {
+        if peer.protocol < self.oldest {
+            Err(VersionMismatch::PeerTooOld)
+        } else if self.protocol < peer.oldest {
+            Err(VersionMismatch::WeAreTooOld)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Why two builds can't play together ([`Version::check`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VersionMismatch {
+    PeerTooOld,
+    WeAreTooOld,
+}
+
 // ── Client → server ──────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ClientMsg {
+    /// The first message on a connection: the client's version, and whether
+    /// it can read a compressed stream. Answered by the transport itself
+    /// with [`ServerMsg::Welcome`] (`server::wire`); it never reaches a lobby
+    /// or a match. A build from before the handshake doesn't send it.
+    Hello {
+        version: Version,
+        #[serde(default)]
+        compression: bool,
+    },
+    /// The answer to [`ServerMsg::Ping`] `id`. Consumed by the transport.
+    Pong { id: u64 },
     /// Sent once on connect to announce a display name. On a lobby server the
     /// server replies with a `LobbyList`; on the legacy auto-pairing path it
     /// is the cue to seat the connection.
@@ -39,10 +131,21 @@ pub enum ClientMsg {
     ListLobbies,
     /// Lobby: create a new lobby with this display name + gamemode and join it
     /// as host. The server replies with [`ServerMsg::LobbyJoined`].
-    CreateLobby { name: String, format: LobbyFormat },
+    CreateLobby {
+        name: String,
+        format: LobbyFormat,
+        #[serde(default)]
+        settings: TableSettings,
+    },
+    /// Lobby: change the lobby's [`TableSettings`]. Host-only; everyone in
+    /// the lobby gets the updated `LobbyJoined`.
+    ConfigureLobby { settings: TableSettings },
     /// Lobby: join the open lobby with this id. Fills a seat; when the lobby
     /// reaches capacity the server starts the match for everyone in it.
     JoinLobby { lobby_id: u64 },
+    /// Lobby: join the open lobby whose [`LobbyInfo::code`] this is. The only
+    /// way into a private lobby.
+    JoinByCode { code: String },
     /// Lobby: add a bot seat ([`BotKind::Standard`]) to the lobby you're in.
     /// The server runs it, or the host's client when the server runs no bots
     /// (`CRAB_SERVER_BOTS=0`). Never starts the match. Host-only.
@@ -50,8 +153,15 @@ pub enum ClientMsg {
     /// Lobby: remove the most recently added bot seat from the lobby you're
     /// in. Host-only; no-op if there are no bot seats.
     RemoveBotFromLobby,
-    /// Lobby: host requests to start now, filling every empty seat with a bot.
-    /// Host-only.
+    /// Lobby: free seat `slot`: take the player, the bot or the hold
+    /// ([`LobbyInfo::held_seats`]) in it off the table. Host-only, and not
+    /// their own seat. `name` is the player the host means, since seats move
+    /// up when someone leaves; `None` for a bot. A removed player is told by
+    /// a `LobbyError` and is back among the open lobbies.
+    RemoveFromLobby { slot: usize, name: Option<String> },
+    /// Lobby: host requests to start now, filling every empty seat with a bot:
+    /// the match, or first the draft at a table with one, or the packs in
+    /// Sealed. Host-only.
     StartLobby,
     /// Lobby: leave the lobby you're currently in and return to browsing.
     LeaveLobby,
@@ -67,6 +177,12 @@ pub enum ClientMsg {
     /// server routes this connection back into that match (replaying the
     /// current view) if the token is valid and the match still alive.
     Resume { token: String },
+    /// Lobby: back to the table of a match that is over, with the resume
+    /// token that match gave out ([`ServerMsg::Table`] says whether the
+    /// server keeps it). The first player back sets it again as it was —
+    /// code, rules, seats, decks, bots — with the other players' seats held
+    /// for them ([`LobbyInfo::held_seats`]). Answered like `JoinLobby`.
+    PlayAgain { token: String },
     /// A game action (including decision answers wrapped in `GameAction::SubmitDecision`).
     /// A human seat's deliberate action: the server keeps an undo point
     /// before it (`server::undo`).
@@ -85,6 +201,9 @@ pub enum ClientMsg {
     /// Answer the pending take-back request: allow it or decline it. From
     /// the seat that asked, a decline withdraws it.
     RespondUndo { accept: bool },
+    /// The sender wants a bot to play for `seat`, whose player dropped, or no
+    /// longer does ([`ServerMsg::Absent`]).
+    VoteForBot { seat: usize, yes: bool },
     /// "What would the bot do?" — answered with [`ServerMsg::Hint`] while
     /// the sender is the one to act (`server::hint`).
     RequestHint,
@@ -96,15 +215,48 @@ pub enum ClientMsg {
     /// Debug-console cheat: bypasses turn order / priority and mutates the
     /// authoritative state directly. Applied as the *sender's* seat — the
     /// server routes it to whichever seat owns the originating channel.
-    /// Intended for local single-player debugging only.
+    /// Refused unless the table allows cheats: a local game does, a lobby
+    /// match only when its host turned [`TableSettings::allow_cheats`] on.
     Debug(DebugAction),
-    /// Lobby, Commander only: play this decklist (any export shape
-    /// [`crate::decklist::parse_decklist`] reads, with a commander section)
-    /// in your seat instead of a stock pod deck. The server validates it as
-    /// a Commander deck and answers with a `LobbyError` naming the problems,
-    /// or an updated `LobbyJoined` whose `member_decks` shows it. An empty
-    /// list goes back to a stock deck.
-    SetLobbyDeck { decklist: String },
+    /// Lobby, Commander and Modern: play this decklist (any export shape
+    /// [`crate::decklist::parse_decklist`] reads, in Commander with a
+    /// commander section) in your seat instead of a stock deck. The server
+    /// checks it against the format's rules and answers with a `LobbyError`
+    /// naming the problems, or an updated `LobbyJoined` whose `member_decks`
+    /// shows it. An empty list goes back to a stock deck. `name`: what the
+    /// player calls it, which a Modern lobby shows them.
+    SetLobbyDeck {
+        decklist: String,
+        #[serde(default)]
+        name: String,
+    },
+    /// Lobby: show the sender how likely each deck is to win
+    /// ([`LobbyInfo::odds`]) from now on, or no longer.
+    WinOdds { show: bool },
+    /// Lobby, between two games of a match ([`LobbyInfo::series`]) or after a
+    /// draft ([`DraftStage::Built`]): the sender is ready for the next one, or
+    /// not yet. It starts once every player at the table is. `go_first`: if it
+    /// is the sender's to say, whether they go first in it. In Sealed they have
+    /// to have built a deck.
+    NextGame { ready: bool, go_first: bool },
+    /// Lobby, between two games of a match or after a draft: play from now on
+    /// with this division of the sender's deck and its sideboard, which are
+    /// the same cards as before. What was drafted or opened goes with any
+    /// number of basic lands.
+    Sideboard { decklist: String },
+    /// Lobby, after a draft: how far the sender has come with their deck, the
+    /// rest of the pool for a sideboard. The server keeps it for them
+    /// ([`DraftStage::Built::begun`]), and makes a deck of it if there is a time
+    /// limit and it runs out ([`DraftStage::Built::seconds`]). An empty list
+    /// takes that back, for the deck the table has.
+    DeckSoFar { decklist: String },
+    /// Lobby, in a draft: take the `card`th of the pack in front of the sender
+    /// for pick [`DraftView::pick`]. Until the packs move on they can take
+    /// another instead.
+    DraftPick { pick: u32, card: usize },
+    /// Lobby, after a draft: put its decks away, so that the table can draft
+    /// again, or open new packs in Sealed. Host-only.
+    NewDraft,
     /// Lobby: which bot plays bot seat `slot`, and where it runs:
     /// `run_here` puts it on the sender's machine (the server then asks this
     /// client for the seat's moves, [`ServerMsg::BotTurn`]); otherwise the
@@ -166,7 +318,7 @@ pub struct LobbyBotInfo {
 
 /// Gamemode a lobby is built around. Mirrors the deck-pool choices the client
 /// exposes; the server maps each to a `GameState` builder when the lobby fills
-/// (`crate::server::lobby::build_state`).
+/// (`crate::server::lobby`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LobbyFormat {
     /// BRG / Goryo's demo decklists (`demo::build_demo_state`).
@@ -177,9 +329,21 @@ pub enum LobbyFormat {
     Sos,
     /// Multiplayer Commander (`demo::build_commander_state`).
     Commander,
+    /// Each player opens six packs of [`TableSettings::set`] and builds a deck
+    /// of them ([`LobbyInfo::draft`]).
+    Sealed,
 }
 
 impl LobbyFormat {
+    /// The protocol it first appeared in: an older peer can't read a message
+    /// that has it.
+    pub fn since(self) -> u32 {
+        match self {
+            LobbyFormat::Sealed => 6,
+            LobbyFormat::Modern | LobbyFormat::Cube | LobbyFormat::Sos | LobbyFormat::Commander => 0,
+        }
+    }
+
     /// Short human label for lobby listings.
     pub fn label(self) -> &'static str {
         match self {
@@ -187,8 +351,58 @@ impl LobbyFormat {
             LobbyFormat::Cube => "Cube",
             LobbyFormat::Sos => "SoS",
             LobbyFormat::Commander => "Commander",
+            LobbyFormat::Sealed => "Sealed",
         }
     }
+}
+
+/// What a lobby's host chose for the table. Shown to everyone in the lobby and
+/// sent to every seat as the match starts ([`ServerMsg::Table`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct TableSettings {
+    /// The debug console ([`ClientMsg::Debug`]) works at this table, for
+    /// every player. Off unless the host turns it on.
+    #[serde(default)]
+    pub allow_cheats: bool,
+    /// Left out of the lobby list: joined by code only.
+    #[serde(default)]
+    pub private: bool,
+    /// Seats at a Commander or Sealed table or one that drafts, 2 to 4; the
+    /// others have no choice. `0` leaves it as it is; a new lobby has 4 in
+    /// Commander and otherwise 2. The server reports the number, or `0` where
+    /// there is none to choose.
+    #[serde(default)]
+    pub seats: u8,
+    /// How many seconds a player has for each thing they must do; after them
+    /// the server passes or answers for them ([`ServerMsg::Rope`]). `0`: as
+    /// long as they like, unless the server sets a limit for all its tables.
+    #[serde(default)]
+    pub move_seconds: u16,
+    /// Play a match rather than a game, until someone has won two. For two:
+    /// not at a Commander table, nor in a draft or Sealed with more.
+    #[serde(default)]
+    pub best_of_three: bool,
+    /// Cube and Secrets of Strixhaven: draft the decks first, everyone from
+    /// the same packs, rather than be dealt them ([`LobbyInfo::draft`]).
+    #[serde(default)]
+    pub draft: bool,
+    /// Sealed: the set whose packs everyone opens.
+    #[serde(default)]
+    pub set: crate::fra_mode::SealedSet,
+    /// How many minutes there are to build the decks after a draft or from
+    /// Sealed packs. Then the server finishes what isn't done, and the game
+    /// starts. `0`: as long as it takes.
+    #[serde(default)]
+    pub build_minutes: u8,
+    /// No Universes Beyond cards ([`crate::is_universes_beyond`]) in the decks
+    /// that players bring, the stock ones, or a Cube draft. The packs of the
+    /// other formats have none.
+    #[serde(default)]
+    pub no_universes_beyond: bool,
+    /// Commander: the highest bracket ([`crate::bracket`]) a deck may be in,
+    /// one that a player brings or a stock one, from 2 to 4. `0`: any.
+    #[serde(default)]
+    pub max_bracket: u8,
 }
 
 /// A lobby as advertised to clients: enough to render a browser row and to
@@ -214,11 +428,16 @@ pub struct LobbyInfo {
     pub bots: usize,
     /// Seats required to start the match.
     pub capacity: usize,
-    /// Per human member (parallel to `member_names`): the commander(s) of the
-    /// deck they submitted with [`ClientMsg::SetLobbyDeck`], or `None` for a
-    /// stock deck.
+    /// Per human member (parallel to `member_names`): the deck they submitted
+    /// with [`ClientMsg::SetLobbyDeck`], or `None` for a stock deck. By its
+    /// commander(s), or in Modern by its name, which only its player is told.
     #[serde(default)]
     pub member_decks: Vec<Option<String>>,
+    /// Seats kept for players of this table's last match who aren't back yet
+    /// ([`ClientMsg::PlayAgain`]), in seat order. Not among `players`; a
+    /// start gives them to bots.
+    #[serde(default)]
+    pub held_seats: Vec<HeldSeat>,
     /// Every bot seat, in seat order: its kind and who runs it.
     #[serde(default)]
     pub bot_seats: Vec<LobbyBotInfo>,
@@ -229,6 +448,133 @@ pub struct LobbyInfo {
     /// Whether players may run bot seats on their own machines.
     #[serde(default)]
     pub volunteer_bots: bool,
+    #[serde(default)]
+    pub settings: TableSettings,
+    /// The code others join with ([`ClientMsg::JoinByCode`]). Empty from a
+    /// server that has none.
+    #[serde(default)]
+    pub code: String,
+    /// The match its players are between two games of. It is over if one of
+    /// them leaves.
+    #[serde(default)]
+    pub series: Option<SeriesInfo>,
+    /// How far the draft has come, at a table that has begun one, or has
+    /// opened the packs of a Sealed game.
+    #[serde(default)]
+    pub draft: Option<DraftStage>,
+    /// Commander: the bracket of the deck in each seat, `None` in one that is
+    /// open or held. Empty in the other formats.
+    #[serde(default)]
+    pub brackets: Vec<Option<SeatBracket>>,
+    /// How likely each deck is to win.
+    #[serde(default)]
+    pub odds: Odds,
+}
+
+/// How likely each deck at a table is to win ([`crate::deck_odds`]), as far as
+/// the recipient knows.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Odds {
+    /// Nobody can tell: someone has no deck yet.
+    #[default]
+    None,
+    /// They can ask ([`ClientMsg::WinOdds`]).
+    Ask,
+    /// By seat, in thousandths. In an open one it is the deck that a bot would
+    /// be dealt.
+    Shown(Vec<u16>),
+}
+
+/// The bracket of a deck ([`crate::bracket::Verdict`]), as the players at the
+/// table see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeatBracket {
+    pub bracket: u8,
+    /// Why it isn't a lower one: "4 Game Changers". Of their own deck the
+    /// recipient is told which.
+    pub why: Vec<String>,
+}
+
+/// A table's draft or its Sealed pools, from the start until the host starts
+/// another ([`LobbyInfo::draft`]). A bot takes the seat of a player who leaves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DraftStage {
+    /// The players are picking cards ([`ServerMsg::Draft`]).
+    Picking,
+    /// Sealed: the packs are being opened. It takes a moment.
+    Opening,
+    /// The players have a deck each, to change ([`ClientMsg::Sideboard`]) and
+    /// to play as often as they like: the next game starts once everyone is
+    /// ready ([`ClientMsg::NextGame`]).
+    Built {
+        /// By seat. A bot always is.
+        ready: Vec<bool>,
+        /// The recipient's deck, and what else they drafted or opened for a
+        /// sideboard, as a decklist. In Sealed there is no deck, only a
+        /// sideboard, until they have built one.
+        #[serde(default)]
+        your_deck: String,
+        /// How far the recipient has come with another
+        /// ([`ClientMsg::DeckSoFar`]): empty if they haven't begun one.
+        #[serde(default)]
+        begun: String,
+        /// How long there still is to build the decks, where there is a limit
+        /// ([`TableSettings::build_minutes`]). At 0 the server is finishing
+        /// those that aren't done.
+        #[serde(default)]
+        seconds: Option<u32>,
+    },
+}
+
+/// A draft from one of its seats ([`ServerMsg::Draft`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftView {
+    /// Which pick of the draft it is, from 1 and through all its packs.
+    pub pick: u32,
+    /// The pack in front of this player, by name.
+    pub pack: Vec<String>,
+    /// Which of its cards they take, so far.
+    pub taking: Option<usize>,
+    /// What they took before.
+    pub picks: Vec<String>,
+    /// The seats whose players have yet to say what they take.
+    pub waiting: Vec<usize>,
+    /// How long there is for this pick, where there is a timer
+    /// ([`TableSettings::move_seconds`]). After that the server picks.
+    pub seconds: Option<u32>,
+}
+
+impl DraftView {
+    /// The round of packs this pick is in, and which pick of that it is: each
+    /// from 1.
+    pub fn round_and_pick(&self) -> (u32, u32) {
+        let (before, size) = (self.pick.saturating_sub(1), crate::draft::PACK_SIZE as u32);
+        (before / size + 1, before % size + 1)
+    }
+}
+
+/// A best-of-three match between two of its games ([`LobbyInfo::series`]). Its
+/// seats are the lobby's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeriesInfo {
+    /// As it goes into the next game.
+    pub standing: Standing,
+    /// Who goes first in that, unless whoever chooses changes their mind.
+    pub first: usize,
+    pub ready: [bool; 2],
+    /// The recipient's deck and sideboard, as a decklist. Empty if there is no
+    /// sideboard to trade with.
+    #[serde(default)]
+    pub your_deck: String,
+}
+
+/// A seat of a lobby kept for a player who may come back
+/// ([`LobbyInfo::held_seats`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldSeat {
+    /// The seat, as in `LobbyJoined::your_slot`.
+    pub slot: usize,
+    pub name: String,
 }
 
 /// A running match as advertised to spectators: enough to render a "watch a
@@ -245,6 +591,42 @@ pub struct SpectatableInfo {
     /// Current turn number, for a "turn N" hint in the listing.
     #[serde(default)]
     pub turn: u32,
+}
+
+/// A seat whose player dropped ([`ServerMsg::Absent`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbsentSeat {
+    pub seat: usize,
+    pub absence: Absence,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Absence {
+    /// Nobody has the seat. The player concedes in `seconds` unless they are
+    /// back.
+    Gone {
+        seconds: u32,
+        /// Who wants a bot to play for them ([`ClientMsg::VoteForBot`]).
+        votes: Vec<usize>,
+        /// How many have to. `0`: there is nobody to ask.
+        needed: usize,
+        /// That many do, and it sits down in so many seconds.
+        bot_in: Option<u32>,
+    },
+    /// A bot plays for them until they are back.
+    Bot,
+}
+
+impl AbsentSeat {
+    /// This, whatever the time.
+    pub fn without_the_time(&self) -> Self {
+        let mut same = self.clone();
+        if let Absence::Gone { seconds, bot_in, .. } = &mut same.absence {
+            *seconds = 0;
+            *bot_in = bot_in.map(|_| 0);
+        }
+        same
+    }
 }
 
 /// Direct-mutation cheats issued by the debug console. Each variant
@@ -267,6 +649,38 @@ pub enum DebugAction {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ServerMsg {
+    /// The answer to [`ClientMsg::Hello`]: the server's version, and whether
+    /// everything after this message is compressed (`server::wire`). A
+    /// server that can't play with the client says so by its `version` and
+    /// closes the connection.
+    Welcome {
+        version: Version,
+        #[serde(default)]
+        compression: bool,
+    },
+    /// "Are you there?", every few seconds to a peer that said hello. The
+    /// client's transport answers with [`ClientMsg::Pong`]; the round trip is
+    /// that player's [`Self::Links`] figure, and silence closes the
+    /// connection. The client takes the server's own silence the same way.
+    Ping { id: u64 },
+    /// Each seat's round trip in milliseconds; `None` for a bot, a seat that
+    /// is away, or one whose client doesn't answer pings. Sent every few
+    /// seconds while a figure changes.
+    Links { rtt_ms: Vec<Option<u32>> },
+    /// The rules this match is played under, as a seat or spectator joins it.
+    /// `play_again`: the server keeps the table when the match is over, and
+    /// this player can go back to it with [`ClientMsg::PlayAgain`].
+    /// `series`: the match this is a game of, as it stood before it.
+    Table {
+        settings: TableSettings,
+        #[serde(default)]
+        play_again: bool,
+        #[serde(default)]
+        series: Option<Standing>,
+    },
+    /// The server couldn't read the client's last message, which this
+    /// server's build doesn't know.
+    NotUnderstood,
     /// First message after a successful join. Identifies which seat this
     /// connection controls (needed so the client can filter for its own
     /// hand, decisions, etc.).
@@ -302,6 +716,11 @@ pub enum ServerMsg {
     LobbyUpdated { lobby: LobbyInfo },
     /// Lobby: an operation failed (lobby full, gone, or an illegal request).
     LobbyError { message: String },
+    /// Lobby: the draft as this player sees it, whenever that changes.
+    Draft(Box<DraftView>),
+    /// Lobby: what this player gets their seat back with if the connection
+    /// drops during a draft ([`ClientMsg::PlayAgain`]).
+    SeatToken { token: String },
     /// In a match: bot seat `seat`, which this client runs, must act. Answer
     /// with [`ClientMsg::BotAnswer`] carrying `request`. `state` is a JSON
     /// [`GameState`](crate::game::GameState) as the seat may know it: the
@@ -324,7 +743,7 @@ pub enum ServerMsg {
     /// client stores it and, if its connection drops mid-match, opens a fresh
     /// connection and sends `ClientMsg::Resume { token }` to re-claim the seat.
     ResumeToken { token: String },
-    /// The per-action rope (`CRAB_ACTION_TIMEOUT_SECS`) armed for *your*
+    /// The per-action rope ([`TableSettings::move_seconds`]) armed for *your*
     /// seat: act within `seconds` or the server auto-acts for you. Sent
     /// once per arming; every accepted action re-arms (and re-sends).
     Rope { seconds: u32 },
@@ -350,6 +769,9 @@ pub enum ServerMsg {
     /// how long it has to come back before it concedes), came back, or
     /// didn't.
     Notice { text: String },
+    /// Every seat without its player, whenever that changes: empty once all
+    /// are back.
+    Absent { seats: Vec<AbsentSeat> },
     /// Seat `by` took back `label`: the match was rewound to just before
     /// that action, undo point `to`. A full `View` follows; the client lays
     /// the table out afresh rather than animating time backwards, drops
@@ -403,6 +825,39 @@ pub enum ServerMsg {
     },
 }
 
+impl ServerMsg {
+    /// The protocol this message first appeared in. A peer that announced an
+    /// older one can't decode it, so the transport leaves it out of that
+    /// peer's stream (`server::wire`).
+    pub fn since(&self) -> u32 {
+        match self {
+            ServerMsg::Welcome { .. }
+            | ServerMsg::Ping { .. }
+            | ServerMsg::Links { .. }
+            | ServerMsg::Table { .. }
+            | ServerMsg::NotUnderstood => 1,
+            ServerMsg::Absent { .. } => 4,
+            ServerMsg::Draft(_) | ServerMsg::SeatToken { .. } => 5,
+            _ => 0,
+        }
+    }
+
+    /// This message for a peer at `protocol`, if that isn't the message as it
+    /// is: a list without the games such a peer can't read.
+    pub fn cut_for(&self, protocol: u32) -> Option<ServerMsg> {
+        let known = |format: LobbyFormat| format.since() <= protocol;
+        match self {
+            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(|l| known(l.format)) => {
+                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(|l| known(l.format)).cloned().collect() })
+            }
+            ServerMsg::SpectatableList { matches } if !matches.iter().all(|m| known(m.format)) => {
+                Some(ServerMsg::SpectatableList { matches: matches.iter().filter(|m| known(m.format)).cloned().collect() })
+            }
+            _ => None,
+        }
+    }
+}
+
 /// One place a seat can take back to: just before its action `label`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UndoPointView {
@@ -431,6 +886,10 @@ pub struct PlanarView {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ClientView {
     pub your_seat: usize,
+    /// The game is only being looked back at: nobody at this client plays in
+    /// it, whoever's side it is seen from ([`Self::to_look_back_at`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
     pub active_player: usize,
     /// CR 103.5 — the seat that took the first turn ("on the play"). Fixed
     /// for the game, so the HUD can say who won the die roll at any point.
@@ -823,63 +1282,55 @@ pub struct ClientView {
     pub castable_graveyard: Vec<CardId>,
 }
 
-/// A turn step as a player reads it ("Declare attackers", "End of combat"),
-/// for log lines and rejection messages; the enum's `Debug` name
-/// ("PreCombatMain") used to reach the screen.
-pub fn step_label(step: TurnStep) -> &'static str {
-    match step {
-        TurnStep::Untap => "Untap",
-        TurnStep::Upkeep => "Upkeep",
-        TurnStep::Draw => "Draw",
-        TurnStep::PreCombatMain => "Precombat main",
-        TurnStep::BeginCombat => "Beginning of combat",
-        TurnStep::DeclareAttackers => "Declare attackers",
-        TurnStep::DeclareBlockers => "Declare blockers",
-        TurnStep::FirstStrikeDamage => "First-strike damage",
-        TurnStep::CombatDamage => "Combat damage",
-        TurnStep::EndCombat => "End of combat",
-        TurnStep::PostCombatMain => "Postcombat main",
-        TurnStep::End => "End",
-        TurnStep::Cleanup => "Cleanup",
-    }
-}
-
-/// A counter kind as printed on cards: "+1/+1", "-0/-1", "charge",
-/// "time lord" — from its `Debug` name ("PlusOnePlusOne", "Charge").
-pub fn counter_label(kind: crate::card::CounterType) -> String {
-    let name = format!("{kind:?}");
-    let name = name.split(['(', '{', ' ']).next().unwrap_or_default();
-    let mut words: Vec<String> = Vec::new();
-    for (i, ch) in name.char_indices() {
-        if ch.is_uppercase() || i == 0 {
-            words.push(String::new());
-        }
-        if let Some(w) = words.last_mut() {
-            w.push(ch);
-        }
-    }
-    // P/T counters: Plus/Minus followed by a number word, twice.
-    let num = |w: &str| ["Zero", "One", "Two", "Three", "Four", "Five"].iter().position(|n| *n == w);
-    let sign = |w: &str| match w {
-        "Plus" => Some('+'),
-        "Minus" => Some('-'),
-        _ => None,
-    };
-    if let [s1, n1, s2, n2] = words.as_slice()
-        && let (Some(s1), Some(n1), Some(s2), Some(n2)) = (sign(s1), num(n1), sign(s2), num(n2))
-    {
-        return format!("{s1}{n1}/{s2}{n2}");
-    }
-    words.iter().map(|w| w.to_lowercase()).collect::<Vec<_>>().join(" ")
-}
-
-/// "+1/+1 counter", "2 charge counters" minus the count: the counter noun
-/// for `count` of `kind`.
-fn counter_noun(kind: crate::card::CounterType, count: u64) -> String {
-    format!("{} counter{}", counter_label(kind), if count == 1 { "" } else { "s" })
-}
-
 impl ClientView {
+    /// The same position with nothing in it for the viewer to do: no prompt,
+    /// and nothing to cast, activate, attack or block with.
+    pub fn to_look_back_at(mut self) -> Self {
+        macro_rules! clear {
+            ($($field:ident),* $(,)?) => { $(self.$field = Default::default();)* };
+        }
+        clear!(
+            pending_decision, attackable_players, castable_hand, auto_tap_preview, back_castable_hand,
+            prepare_castable, spliceable_hand, pitchable_hand, kickable_hand, kicker_option_sets, buyback_hand,
+            bestowable_hand, miracle_hand, free_castable_hand, may_play_castable, may_play_lands, bargainable_hand,
+            squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand, multikickable_hand,
+            convokable_hand, dashable_hand, blitzable_hand, warpable_hand, suspendable_hand, foretellable_hand,
+            plottable_hand, castable_plotted, adventurable_hand, adventure_exile, omenable_hand,
+            prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
+            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, morphable_hand,
+            turn_up_able, reinforceable_hand, discard_activatable_hand, legal_attackers, legal_blockers,
+            legal_block_targets, castable_command, castable_graveyard,
+        );
+        self.read_only = true;
+        self
+    }
+
+    /// The name of card `id`, wherever this viewer can see it.
+    pub fn name_of(&self, id: CardId) -> Option<String> {
+        let known = |cards: &[HandCardView]| {
+            cards.iter().find_map(|c| match c {
+                HandCardView::Known(k) if k.id == id => Some(k.name.clone()),
+                _ => None,
+            })
+        };
+        let on_stack = |item: &StackItemView| match item {
+            StackItemView::Known(k) if k.source == id => Some(k.name.clone()),
+            _ => None,
+        };
+        // A permanent first: an ability on the stack goes by its source's id.
+        self.battlefield
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
+            .or_else(|| self.stack.iter().find_map(on_stack))
+            .or_else(|| self.players.iter().find_map(|p| known(&p.hand).or_else(|| known(&p.command))))
+            .or_else(|| {
+                let mut graves = self.players.iter().flat_map(|p| &p.graveyard);
+                graves.find(|c| c.id == id).map(|c| c.name.clone())
+            })
+            .or_else(|| self.exile.iter().find(|c| c.id == id).map(|c| c.name.clone()))
+    }
+
     /// Does `seat` submit this turn's attack declaration? The active player,
     /// unless a `combat_chooser` (Master Warcraft) took the job.
     pub fn declares_attacks(&self, seat: usize) -> bool {
@@ -889,24 +1340,20 @@ impl ClientView {
     /// Does `seat` submit this turn's block declaration? Any defending player,
     /// unless a `block_chooser` (Master Warcraft, Invasion Plans) took the job.
     ///
-    /// CR 509.1a — mirrors the engine's `GameState::may_declare_blocks`: in a
-    /// duel "not the active player"; at three or more seats only the players
-    /// an attacker is aimed at, or their teammates. A pod seat nobody
-    /// attacked was stopped to declare blocks it has no part in. An attacker
-    /// with no `defending_player` (an older server) counts for everyone.
+    /// The engine's `may_declare_blocks`, off the view: CR 509.1a, blocks are
+    /// declared by the players being attacked and their teammates. A pod's
+    /// other seats have nothing to declare, and were stopped to say so on
+    /// every attack at someone else.
     pub fn declares_blocks(&self, seat: usize) -> bool {
-        match self.block_chooser.or(self.combat_chooser) {
-            Some(chooser) => chooser == seat,
-            None => {
-                let team = |s: usize| self.players.iter().find(|p| p.seat == s).map(|p| p.team);
-                let mut attackers = self.battlefield.iter().filter(|c| c.attacking).peekable();
-                self.active_player != seat
-                    && (attackers.peek().is_none()
-                        || attackers.any(|a| {
-                            a.defending_player.is_none_or(|d| d == seat || (team(d).is_some() && team(d) == team(seat)))
-                        }))
-            }
+        if let Some(chooser) = self.block_chooser.or(self.combat_chooser) {
+            return chooser == seat;
         }
+        let mut attacks = self.battlefield.iter().filter(|c| c.attacking).peekable();
+        self.active_player != seat
+            && (attacks.peek().is_none()
+                // An attacker whose defender isn't on the wire (an older
+                // server) could be coming at anyone.
+                || attacks.any(|a| a.defending_player.is_none_or(|d| self.same_team(seat, d))))
     }
 
     /// May `blocker` legally be assigned to `attacker` right now? Reads the
@@ -920,20 +1367,25 @@ impl ClientView {
         }
     }
 
-    /// May `seat` put a creature `controller` controls into this turn's
-    /// attack declaration? Attackers always come from the **active player**,
-    /// which with a `combat_chooser` (Master Warcraft) isn't the declarer's
-    /// own board. Pass the permanent's controller, not its owner: a stolen
-    /// creature attacks for the seat that controls it.
+    /// May `seat` put `controller`'s creature into this turn's attack declaration?
+    /// Attackers always come from the **active player**, which with a
+    /// `combat_chooser` (Master Warcraft) isn't the declarer's own board.
     pub fn may_declare_attacker(&self, seat: usize, controller: usize) -> bool {
         self.declares_attacks(seat) && controller == self.active_player
     }
 
-    /// May `seat` put a creature `controller` controls into this turn's
-    /// block declaration? Blockers come from the defending players (everyone
-    /// but the active one).
+    /// May `seat` put `controller`'s creature into this turn's block declaration?
+    /// Its own side's creatures; with a chooser, any defending player's.
     pub fn may_declare_blocker(&self, seat: usize, controller: usize) -> bool {
-        self.declares_blocks(seat) && controller != self.active_player
+        self.declares_blocks(seat)
+            && controller != self.active_player
+            && (self.block_chooser.or(self.combat_chooser).is_some() || self.same_team(seat, controller))
+    }
+
+    /// Whether two seats are on one side (a seat is on its own).
+    pub fn same_team(&self, a: usize, b: usize) -> bool {
+        let team = |s: usize| self.players.iter().find(|p| p.seat == s).map(|p| p.team);
+        a == b || team(a).is_some_and(|t| team(b) == Some(t))
     }
 }
 
@@ -2620,6 +3072,13 @@ pub enum DecisionWire {
         /// names" searches).
         #[serde(default)]
         eligible: Option<Vec<CardId>>,
+        /// Whose library the cards are in, when they are in one; a card put
+        /// from a hand or a graveyard is asked for the same way.
+        #[serde(default)]
+        library_of: Option<usize>,
+        /// They are the cards on top of it, looked at, not found in a search.
+        #[serde(default)]
+        from_top: bool,
     },
     OptionalTrigger {
         source: CardId,
@@ -2629,6 +3088,10 @@ pub enum DecisionWire {
         player: usize,
         count: usize,
         hand: Vec<(CardId, String)>,
+        /// On the bottom of it: the cards a mulligan owes. Everything else
+        /// (Brainstorm) puts them on top.
+        #[serde(default)]
+        bottom: bool,
     },
     Mulligan {
         player: usize,
@@ -2821,6 +3284,8 @@ impl From<&Decision> for DecisionWire {
                         .map(|(id, n)| (*id, (*n).to_string()))
                         .collect(),
                     eligible: eligible.clone(),
+                    library_of: Some(*player),
+                    from_top: false,
                 }
             }
             Decision::OptionalTrigger { source, description, .. } => DecisionWire::OptionalTrigger {
@@ -2831,6 +3296,7 @@ impl From<&Decision> for DecisionWire {
                 player: *player,
                 count: *count,
                 hand: hand.iter().map(|(id, n)| (*id, (*n).to_string())).collect(),
+                bottom: false,
             },
             Decision::Mulligan { player, hand, mulligans_taken, serum_powders } => {
                 DecisionWire::Mulligan {
@@ -3197,7 +3663,7 @@ pub enum GameEventWire {
 
 /// The wire form of an action's events, minus the engine-internal markers.
 pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
-    events
+    let mut wire: Vec<GameEventWire> = events
         .iter()
         .filter(|e| {
             !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::Clashed { .. } | GameEvent::FacedDilemma { .. })
@@ -3205,7 +3671,26 @@ pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
                 && !matches!(e, GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. })
         })
         .map(Into::into)
-        .collect()
+        .collect();
+    // One exile is up to three engine events (that it was, where from, whose
+    // doing), and one here: the log said "was exiled ×2". A card that came
+    // back in between is exiled again.
+    let mut exiled: Vec<CardId> = Vec::new();
+    wire.retain(|e| match e {
+        GameEventWire::PermanentExiled { card_id } => {
+            let first = !exiled.contains(card_id);
+            if first {
+                exiled.push(*card_id);
+            }
+            first
+        }
+        GameEventWire::PermanentEntered { card_id } => {
+            exiled.retain(|id| id != card_id);
+            true
+        }
+        _ => true,
+    });
+    wire
 }
 
 impl From<&GameEvent> for GameEventWire {
@@ -3274,9 +3759,8 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::PermanentEntered { card_id } => {
                 GameEventWire::PermanentEntered { card_id: *card_id }
             }
-            // The origin-scoped twin rides the same wire event — the client
-            // only needs "this card was exiled", which `PermanentExiled`
-            // already carries in the same batch.
+            // The origin-scoped twin is the same event to the client, which
+            // only needs "this card was exiled"; `wire_events` sends one.
             GameEvent::PermanentExiled { card_id }
             | GameEvent::CardExiledFrom { card_id, .. } => {
                 GameEventWire::PermanentExiled { card_id: *card_id }
@@ -3703,8 +4187,9 @@ impl GameEventWire {
         pn: &dyn Fn(usize) -> String,
     ) -> String {
         use GameEventWire as E;
+        let cards = |n: u32| if n == 1 { "1 card".to_string() } else { format!("{n} cards") };
         match self {
-            E::StepChanged(s) => format!("Step → {}", step_label(*s)),
+            E::StepChanged(s) => format!("Step → {}", s.label()),
             E::RolledToVisitAttractions { player, result } => {
                 format!("{} rolled a {result} to visit their Attractions", pn(*player))
             }
@@ -3729,8 +4214,8 @@ impl GameEventWire {
                 name(*source),
                 if *exhaust { "exhaust ability" } else if *adapt { "adapt ability" } else { "ability" }
             ),
-            E::ManaAdded { player, color, .. } => format!("{} adds {color:?}", pn(*player)),
-            E::ColorlessManaAdded { player, .. } => format!("{} adds colorless", pn(*player)),
+            E::ManaAdded { player, color, .. } => format!("{} adds {} mana", pn(*player), color.word()),
+            E::ColorlessManaAdded { player, .. } => format!("{} adds colorless mana", pn(*player)),
             E::PermanentEntered { card_id } => {
                 format!("{} entered the battlefield", name(*card_id))
             }
@@ -3756,12 +4241,12 @@ impl GameEventWire {
             E::LifeLost { player, amount } => format!("{} loses {amount} life", pn(*player)),
             E::LifeGained { player, amount } => format!("{} gains {amount} life", pn(*player)),
             E::CardsExiledFromHandOrBy { player, count } => {
-                format!("{count} card(s) exiled from {}'s hand or by them", pn(*player))
+                format!("{} exiled from {}'s hand or by them", cards(*count), pn(*player))
             }
             E::EchoPaid { controller, .. } => format!("{} paid echo", pn(*controller)),
             E::CumulativeUpkeepPaid { controller, .. } => format!("{} paid cumulative upkeep", pn(*controller)),
             E::StickerPlaced { player, .. } => format!("{} placed a sticker", pn(*player)),
-            E::CardsPutIntoLibrary { count, .. } => format!("{count} card(s) put into a library"),
+            E::CardsPutIntoLibrary { count, .. } => format!("{} put into a library", cards(*count)),
             E::TappedForTeamwork { controller, .. } => format!("{} tapped a creature for teamwork", pn(*controller)),
             E::SpellCausedLifeGain { player, amount, .. } => {
                 format!("a spell gained {} {amount} life", pn(*player))
@@ -3825,10 +4310,10 @@ impl GameEventWire {
             // death/sacrifice line already logs it, so this renders blank.
             E::PermanentDied { .. } => String::new(),
             E::CreatureSacrificed { card_id, who } => {
-                format!("{} sacrificed creature {}", pn(*who), name(*card_id))
+                format!("{} sacrificed {}", pn(*who), name(*card_id))
             }
             E::PermanentSacrificed { card_id, who } => {
-                format!("{} sacrificed permanent {}", pn(*who), name(*card_id))
+                format!("{} sacrificed {}", pn(*who), name(*card_id))
             }
             E::CreatureLeftWithoutDying { card_id, .. } => {
                 format!("{} left the battlefield without dying", name(*card_id))
@@ -3840,22 +4325,35 @@ impl GameEventWire {
                 card_id,
                 power,
                 toughness,
-            } => format!("{} +{power}/+{toughness}", name(*card_id)),
+            } => format!("{} gets {power:+}/{toughness:+}", name(*card_id)),
             E::CounterAdded {
                 card_id,
                 counter_type,
                 count,
-            } => format!("+{count} {} on {}", counter_noun(*counter_type, *count as u64), name(*card_id)),
+            } if counter_type.is_designation() => {
+                format!("{} became {}", name(*card_id), counter_type.label().to_lowercase())
+            }
+            E::CounterAdded { card_id, counter_type, count } => {
+                format!("{} got {}", name(*card_id), counter_type.counted(*count))
+            }
             E::KeywordCounterAdded {
                 card_id,
                 keyword,
                 count, ..
-            } => format!("+{count} {keyword} counter on {}", name(*card_id)),
+            } => match count {
+                1 => format!("{} got a {keyword} counter", name(*card_id)),
+                n => format!("{} got {n} {keyword} counters", name(*card_id)),
+            },
             E::CounterRemoved {
                 card_id,
                 counter_type,
                 count,
-            } => format!("−{count} {} on {}", counter_noun(*counter_type, *count as u64), name(*card_id)),
+            } if counter_type.is_designation() => {
+                format!("{} is no longer {}", name(*card_id), counter_type.label().to_lowercase())
+            }
+            E::CounterRemoved { card_id, counter_type, count } => {
+                format!("{} lost {}", name(*card_id), counter_type.counted(*count))
+            }
             E::PermanentTapped { card_id, .. } => format!("{} tapped", name(*card_id)),
             E::PermanentUntapped { card_id } => format!("{} untapped", name(*card_id)),
             E::Regenerated { card_id } => format!("{} regenerated", name(*card_id)),
@@ -3878,9 +4376,9 @@ impl GameEventWire {
             E::Mutated { card_id } => format!("{} mutated", name(*card_id)),
             E::Flipped { card_id } => format!("{} flipped", name(*card_id)),
             E::TurnedFaceUp { card_id } => format!("{} was turned face up", name(*card_id)),
-            E::TokenCreated { card_id } => format!("token {} created", name(*card_id)),
+            E::TokenCreated { card_id } => format!("{} token created", name(*card_id)),
             E::PermanentReturnedToHand { card_id, player } => {
-                format!("{} returned to P{player}'s hand", name(*card_id))
+                format!("{} returned to {}'s hand", name(*card_id), pn(*player))
             }
             E::SpellCountered { card_id, player } => {
                 format!("{} countered {}", pn(*player), name(*card_id))
@@ -3895,7 +4393,7 @@ impl GameEventWire {
                 player,
                 looked_at,
                 bottomed,
-            } => format!("{} scry {looked_at} ({bottomed} to bottom)", pn(*player)),
+            } => format!("{} scries {looked_at} ({bottomed} to the bottom)", pn(*player)),
             E::AttackerDeclared(cid) => format!("{} attacks", name(*cid)),
             E::BlockerDeclared { blocker, attacker } => {
                 format!("{} blocks {}", name(*blocker), name(*attacker))
@@ -3933,13 +4431,13 @@ impl GameEventWire {
             E::LoyaltyAbilityActivated {
                 planeswalker,
                 loyalty_change,
-            } => format!("{} loyalty {loyalty_change:+}", name(*planeswalker)),
+            } => format!("{} used its {loyalty_change:+} ability", name(*planeswalker)),
             E::LoyaltyChanged {
                 card_id,
                 new_loyalty,
-            } => format!("{} loyalty = {new_loyalty}", name(*card_id)),
+            } => format!("{} is at {new_loyalty} loyalty", name(*card_id)),
             E::PlaneswalkerDied { card_id } => {
-                format!("{} died (planeswalker)", name(*card_id))
+                format!("{} died", name(*card_id))
             }
             E::SpellsCopied { original, count } => {
                 format!("{} copied ×{count}", name(*original))
@@ -3948,12 +4446,12 @@ impl GameEventWire {
                 player,
                 looked_at,
                 graveyarded,
-            } => format!("{} surveil {looked_at} ({graveyarded} to graveyard)", pn(*player)),
+            } => format!("{} surveils {looked_at} ({graveyarded} to the graveyard)", pn(*player)),
             E::CardLeftGraveyard { player, card_id } => {
-                format!("{} {} left graveyard", pn(*player), name(*card_id))
+                format!("{} left {}'s graveyard", name(*card_id), pn(*player))
             }
             E::CardPutIntoGraveyard { player, card_id } => {
-                format!("{} put {} into graveyard", pn(*player), name(*card_id))
+                format!("{} went to {}'s graveyard", name(*card_id), pn(*player))
             }
             E::BecameTarget { target, caster } => {
                 format!("{} targeted by {}", name(*target), pn(*caster))
@@ -3987,6 +4485,28 @@ impl GameEventWire {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An exile is told once, whatever the engine needs to say about it.
+    #[test]
+    fn one_exile_is_one_event_on_the_wire() {
+        let [card, other] = [CardId(1), CardId(2)];
+        let from = |card_id| GameEvent::CardExiledFrom { card_id, player: 0, from: crate::effect::exile_from::BATTLEFIELD };
+        let batch = [
+            GameEvent::PermanentExiled { card_id: card },
+            from(card),
+            from(other),
+            GameEvent::PermanentEntered { card_id: card },
+            from(card),
+        ];
+        let exiled: Vec<CardId> = wire_events(&batch)
+            .into_iter()
+            .filter_map(|e| match e {
+                GameEventWire::PermanentExiled { card_id } => Some(card_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(exiled, [card, other, card], "a flickered card is exiled again");
+    }
 
     #[test]
     fn client_msg_roundtrips() {

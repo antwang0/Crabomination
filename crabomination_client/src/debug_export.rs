@@ -157,6 +157,7 @@ mod tests {
 
     fn empty_view() -> ClientView {
         ClientView {
+            read_only: false,
             your_seat: 0,
             active_player: 0,
             starting_player: 0,

@@ -159,30 +159,31 @@ const OPP_X_SPREAD: f32 = 14.0;
 
 // ── Seat helpers ─────────────────────────────────────────────────────────────
 
-/// The seat on the camera's edge: the viewer's own, or the first for a
-/// spectator, who has none (with nobody near, a watched duel stacked both
-/// boards on the far edge).
+/// True if `seat` is the viewer (camera-side player).
+pub fn is_viewer(seat: usize, viewer: usize) -> bool {
+    seat == viewer
+}
+
+/// The seat on the camera's edge of the table: the viewer's own, or seat 0
+/// for someone watching, whose number (`SPECTATOR_SEAT`) is nobody's. Only
+/// where that seat's cards *lie* follows from it: they are still not the
+/// watcher's ([`is_viewer`]), so the hand stays face down.
 fn near_seat(viewer: usize) -> usize {
     if viewer == crabomination::net::SPECTATOR_SEAT { 0 } else { viewer }
 }
 
-/// True if `seat` is the viewer (camera-side player).
-pub fn is_viewer(seat: usize, viewer: usize) -> bool {
-    seat == near_seat(viewer)
-}
-
-/// Sign that flips the Z axis between viewer (+1) and opponent (-1) seats.
+/// Sign that flips the Z axis between the near seat (+1) and the others (-1).
 fn z_sign(seat: usize, viewer: usize) -> f32 {
-    if is_viewer(seat, viewer) { 1.0 } else { -1.0 }
+    if seat == near_seat(viewer) { 1.0 } else { -1.0 }
 }
 
-/// Position of `seat` among the non-viewer seats and the total opponent count.
-/// Returns `(0, 1)` for the viewer's own seat (treat as a single column).
+/// Position of `seat` among the seats across from the near one, and how many
+/// those are. Returns `(0, 1)` for the near seat (treat as a single column).
 fn opponent_index(seat: usize, viewer: usize, n_seats: usize) -> (usize, usize) {
-    if is_viewer(seat, viewer) {
+    if seat == near_seat(viewer) {
         return (0, 1);
     }
-    let opps: Vec<usize> = (0..n_seats).filter(|s| !is_viewer(*s, viewer)).collect();
+    let opps: Vec<usize> = (0..n_seats).filter(|s| *s != near_seat(viewer)).collect();
     let total = opps.len().max(1);
     let idx = opps.iter().position(|&s| s == seat).unwrap_or(0);
     (idx, total)
@@ -190,7 +191,7 @@ fn opponent_index(seat: usize, viewer: usize, n_seats: usize) -> (usize, usize) 
 
 /// X offset spreading multiple opponents across the back row.
 fn opp_x_offset(seat: usize, viewer: usize, n_seats: usize) -> f32 {
-    if is_viewer(seat, viewer) {
+    if seat == near_seat(viewer) {
         return 0.0;
     }
     let (idx, total) = opponent_index(seat, viewer, n_seats);
@@ -277,13 +278,20 @@ const POD_EDGE_GAP: f32 = CARD_HEIGHT * 0.75;
 /// Step between the cards of an opponent's face-down hand, toward its owner.
 const POD_HAND_STEP: f32 = 0.2;
 
+/// How many of `n` seats clockwise from the viewer `seat` is; from the
+/// [`near_seat`] for someone watching, whose own number is as high as they go
+/// (adding to it crashed a debug build on the first card of a match).
+fn clockwise_from(viewer: usize, seat: usize, n: usize) -> usize {
+    (seat % n + n - near_seat(viewer) % n) % n
+}
+
 /// The frame of `seat` in a 3-4 player pod; `None` for other table sizes.
 pub fn pod_frame(seat: usize, viewer: usize, n_seats: usize) -> Option<SeatFrame> {
     if !(3..=4).contains(&n_seats) {
         return None;
     }
     // Clockwise from the viewer: `(yaw, column)`, column −1 left, +1 right.
-    let k = (seat + n_seats - near_seat(viewer) % n_seats) % n_seats;
+    let k = clockwise_from(viewer, seat, n_seats);
     let (yaw, column) = match (n_seats, k) {
         (4, 0) => (0.0, -1.0),
         (4, 1) => (PI, -1.0),
@@ -401,7 +409,7 @@ fn front_count(n: usize) -> usize {
 /// clockwise distance from the viewer (0 = viewer, front-left).
 fn seat_slot(seat: usize, viewer: usize, n_seats: usize) -> (bool, usize, usize) {
     let n = n_seats.max(1);
-    let k = (seat + n - (near_seat(viewer) % n)) % n;
+    let k = clockwise_from(viewer, seat, n);
     let fc = front_count(n);
     let bc = n - fc;
     if k == 0 {
@@ -476,7 +484,7 @@ pub fn seat_spot(seat: usize, viewer: usize, n_seats: usize) -> SeatSpot {
 fn outward_sign(spot: &SeatSpot, seat: usize, viewer: usize) -> f32 {
     if spot.col_center.abs() > 0.1 {
         spot.col_center.signum()
-    } else if is_viewer(seat, viewer) {
+    } else if seat == near_seat(viewer) {
         // Centre column (1-/2-player): keep the legacy viewer-left /
         // opponent-right diagonal.
         -1.0
@@ -771,8 +779,9 @@ pub fn hand_card_transform(
         // spread costs a few units of width the window has spare.
         // Across from their piles (the viewer-left / opponent-right
         // diagonal), where the viewer's own deck sits on the near edge: the
-        // corner beyond the piles is under the HUD's game log.
-        let x = -(DECK_X + OPP_HAND_INSET + slot as f32 * OPP_HAND_STEP);
+        // corner beyond the piles is under the HUD's game log. Someone
+        // watching sees the near seat's hand this way too, mirrored.
+        let x = spot.z_sign * (DECK_X + OPP_HAND_INSET + slot as f32 * OPP_HAND_STEP);
         let z = spot.z_sign * DECK_Z;
         Transform::from_xyz(x, slot as f32 * CARD_THICKNESS * 2.0, z)
             .with_rotation(face_rotation(spot.z_sign))
@@ -1077,12 +1086,12 @@ pub fn in_back_row(c: &crabomination::net::PermanentView) -> bool {
 /// correctly), nontokens each get their own group. Seat-agnostic.
 pub fn back_row_group_info_from_view(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     card_id: CardId,
 ) -> Option<(usize, usize, usize)> {
     let backs: Vec<_> = battlefield
         .iter()
-        .filter(|c| c.controller == owner && in_back_row(c))
+        .filter(|c| c.controller == controller && in_back_row(c))
         .collect();
     backs.iter().find(|c| c.id == card_id)?;
 
@@ -1147,12 +1156,12 @@ pub fn back_row_group_info_from_view(
 /// row (see [`in_back_row`]).
 pub fn creature_group_info_from_view(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     card_id: CardId,
 ) -> Option<(usize, usize, usize)> {
     let mut groups: Vec<(PileKey<'_>, usize)> = Vec::new();
     let mut found: Option<(usize, usize)> = None;
-    for c in battlefield.iter().filter(|c| c.controller == owner && !in_back_row(c)) {
+    for c in battlefield.iter().filter(|c| c.controller == controller && !in_back_row(c)) {
         let k = PileKey::of(c);
         let gi = match groups.iter().position(|(gk, _)| *gk == k) {
             Some(i) => {
@@ -1189,10 +1198,10 @@ impl<'a> PileKey<'a> {
     }
 }
 
-/// How many groups `owner`'s creature row holds.
-fn creature_group_count(battlefield: &[crabomination::net::PermanentView], owner: usize) -> usize {
+/// How many groups `controller`'s creature row holds.
+fn creature_group_count(battlefield: &[crabomination::net::PermanentView], controller: usize) -> usize {
     let mut keys: Vec<PileKey<'_>> = Vec::new();
-    for c in battlefield.iter().filter(|c| c.controller == owner && !in_back_row(c)) {
+    for c in battlefield.iter().filter(|c| c.controller == controller && !in_back_row(c)) {
         let k = PileKey::of(c);
         if !keys.contains(&k) {
             keys.push(k);
@@ -1206,18 +1215,18 @@ fn creature_group_count(battlefield: &[crabomination::net::PermanentView], owner
 /// consistently), nontokens get their own slot exactly as before.
 pub fn creature_card_transform(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     viewer: usize,
     n_seats: usize,
     card_id: CardId,
     tapped: bool,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
-        creature_group_info_from_view(battlefield, owner, card_id)?;
+        creature_group_info_from_view(battlefield, controller, card_id)?;
     let base =
-        bf_card_transform(owner, viewer, n_seats, group_slot, total_groups, false, tapped);
+        bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, false, tapped);
     // Only tokens share a front-row group.
-    let stagger = seat_rotation(owner, viewer, n_seats) * stack_stagger(index, true);
+    let stagger = seat_rotation(controller, viewer, n_seats) * stack_stagger(index, true);
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1290,7 +1299,7 @@ pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
         let (x0, x1) = lateral(side);
         (x0, x1, f.yaw.abs() < 1.0)
     } else if n_seats <= 2 {
-        (-r, r, is_viewer(seat, viewer))
+        (-r, r, seat == near_seat(viewer))
     } else {
         // Columns along each edge; the outermost reach the table's side.
         let spot = seat_spot(seat, viewer, n_seats);
@@ -1311,20 +1320,20 @@ pub fn seat_region(seat: usize, viewer: usize, n_seats: usize) -> Rect {
 /// `tapped`.
 pub fn back_row_card_transform(
     battlefield: &[crabomination::net::PermanentView],
-    owner: usize,
+    controller: usize,
     viewer: usize,
     n_seats: usize,
     card_id: CardId,
     tapped: bool,
 ) -> Option<Transform> {
     let (group_slot, index, total_groups) =
-        back_row_group_info_from_view(battlefield, owner, card_id)?;
-    let base = bf_card_transform(owner, viewer, n_seats, group_slot, total_groups, true, tapped);
+        back_row_group_info_from_view(battlefield, controller, card_id)?;
+    let base = bf_card_transform(controller, viewer, n_seats, group_slot, total_groups, true, tapped);
     // Stagger pulls subsequent cards toward the back of the row (toward the
-    // owner's edge of the table) so each land's name strip stays visible; a
+    // controller's edge of the table) so each land's name strip stays visible; a
     // token pile (Treasures, Clues) fans a few steps and piles up.
     let token = battlefield.iter().any(|c| c.id == card_id && c.is_token && !c.is_land());
-    let stagger = seat_rotation(owner, viewer, n_seats) * stack_stagger(index, token);
+    let stagger = seat_rotation(controller, viewer, n_seats) * stack_stagger(index, token);
     Some(Transform {
         translation: base.translation + stagger,
         rotation: base.rotation,
@@ -1485,6 +1494,61 @@ mod tests {
             assert_eq!(at(3), (false, 1.0), "then beside the viewer on the right");
         }
     }
+
+    /// Watching a match, the "viewer" is a seat nobody has.
+    #[test]
+    fn a_spectator_sees_every_seat_in_its_own_place() {
+        let watching = crabomination::net::SPECTATOR_SEAT;
+        for n in 2..=6 {
+            let mut places: Vec<_> = (0..n).map(|seat| clockwise_from(watching, seat, n)).collect();
+            places.sort_unstable();
+            assert_eq!(places, (0..n).collect::<Vec<_>>());
+            let _ = (seat_spot(watching, watching, n), player_hand_anchor(watching, watching, n), pod_frame(watching, watching, n));
+        }
+    }
+
+    /// A stolen creature stayed in its owner's row, among the ones it was now
+    /// fighting.
+    #[test]
+    fn a_stolen_creature_joins_its_controllers_row() {
+        let mut board = vec![creature(1, 0), creature(2, 1), creature(3, 1)];
+        let row = |board: &[_], seat, id| creature_group_info_from_view(board, seat, CardId(id));
+        assert_eq!(row(&board, 1, 2), Some((0, 0, 2)));
+        board[1].controller = 0;
+        assert_eq!(board[1].owner, 1);
+        assert_eq!(row(&board, 0, 2), Some((1, 0, 2)));
+        assert_eq!(row(&board, 1, 2), None);
+        assert_eq!(row(&board, 1, 3), Some((0, 0, 1)));
+    }
+
+    /// Watching a duel, both boards were on the far edge, one on top of the
+    /// other. The table is laid out as seat 0 sees it, but for the hand,
+    /// which is face down beside its owner's cards like the other one.
+    #[test]
+    fn a_spectator_sees_the_table_from_the_first_seat() {
+        let watching = crabomination::net::SPECTATOR_SEAT;
+        let spread = Spread::default();
+        for n in 2..=6 {
+            for seat in 0..n {
+                let at = |viewer| {
+                    (
+                        bf_card_transform(seat, viewer, n, 1, 3, false, false),
+                        deck_position(seat, viewer, n),
+                        graveyard_position(seat, viewer, n, &spread),
+                        command_zone_card_transform(seat, viewer, n, 0, 1, &spread),
+                        seat_region(seat, viewer, n),
+                    )
+                };
+                assert_eq!(at(watching), at(0), "{n} players, seat {seat}");
+            }
+        }
+        let hand = |seat| hand_card_transform(seat, watching, 2, 1, 5, 1.3);
+        let (near, far) = (hand(0), hand(1));
+        assert_eq!(near.scale, Vec3::ONE, "not fanned up to the camera");
+        assert_eq!((near.translation.x, near.translation.z), (-far.translation.x, -far.translation.z));
+        assert_eq!(near.rotation, back_face_rotation(0, watching, 2));
+    }
+
     #[test]
     fn six_player_falls_back_to_two_per_side() {
         let fronts = (0..6).filter(|&s| seat_spot(s, 0, 6).z_sign > 0.0).count();

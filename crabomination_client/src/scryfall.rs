@@ -58,11 +58,11 @@ pub fn load_placeholder_font(assets_dir: &Path) -> Option<FontVec> {
     let bytes = std::fs::read(assets_dir.join(crate::theme::FONT_PATH)).ok()?;
     // The browser has no filesystem to read it from (the `fs::read` failed
     // and every placeholder was a blank frame), and the asset server's copy
-    // is fetched asynchronously, after the reader is built. 65 KB embedded.
+    // is fetched asynchronously, after the reader is built. 150 KB embedded.
     #[cfg(target_arch = "wasm32")]
     let bytes = {
         let _ = assets_dir;
-        include_bytes!("../assets/fonts/MiranoExtendedFreebie-Light.ttf").to_vec()
+        include_bytes!("../assets/fonts/Inter-Medium.subset.ttf").to_vec()
     };
     FontVec::try_from_vec(bytes).ok()
 }
@@ -226,28 +226,34 @@ impl CardArtDir {
     }
 }
 
-/// Whether `name` is a double-faced card's back face, whose art the prefetch
-/// saves under its own filename (`card_back_face_filename`). Remembered per
-/// name: the catalog lookup builds the whole card.
+/// Asset path relative to the assets/ root, for use with Bevy's AssetServer.
+/// The name of a double-faced card's back face gets that face's own image,
+/// which is kept under another file name: a transformed permanent or an MDFC
+/// played as its back asked for the front's.
+pub fn card_asset_path(name: &str) -> String {
+    if is_back_face(name) { card_back_face_asset_path(name) } else { card_front_asset_path(name) }
+}
+
+/// Whether `name` is printed on the back of a double-faced card. Kept per
+/// name: the catalog builds the card anew each time it is asked.
 fn is_back_face(name: &str) -> bool {
-    static KNOWN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> =
-        std::sync::LazyLock::new(Default::default);
-    let mut known = KNOWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(&back) = known.get(name) {
-        return back;
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    static KNOWN: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(Default::default);
+    let Ok(mut known) = KNOWN.lock() else { return false };
+    if let Some(back) = known.get(name) {
+        return *back;
     }
     let back = crabomination::catalog::lookup_by_name(name)
-        .is_some_and(|d| d.name != name && d.back_face.is_some_and(|b| b.name == name));
+        .is_some_and(|def| def.back_face.is_some_and(|back| back.name == name));
     known.insert(name.to_string(), back);
     back
 }
 
-/// Asset path relative to the assets/ root, for use with Bevy's AssetServer:
-/// the art of the face called `name`, back faces included.
-pub fn card_asset_path(name: &str) -> String {
-    if is_back_face(name) {
-        return card_back_face_asset_path(name);
-    }
+/// [`card_asset_path`] for a name known to be a card's front, which needs no
+/// look in the catalog (the first one indexes every card, too long a wait
+/// for the menu's opening frame).
+pub fn card_front_asset_path(name: &str) -> String {
     let file = card_filename(name);
     note_image_requested(file.clone());
     format!("cards/{file}")
@@ -284,10 +290,12 @@ mod tests {
         assert_eq!(card_asset_path("Lightning Bolt"), "cards/lightning_bolt.jpg");
         assert_eq!(card_asset_path("Reduce // Rubble"), "cards/reduce____rubble.jpg");
         assert_eq!(card_back_face_asset_path("Timbercrown Pathway"), "cards/timbercrown_pathway_back.jpg");
-        // A back face by its own name (a permanent showing it) too: asked
-        // for as "timbercrown_pathway.jpg", it never had any art.
+        // A back face asked for by name (a permanent showing it) is the back's
+        // image: asked for as "timbercrown_pathway.jpg", it never had any art.
         assert_eq!(card_asset_path("Timbercrown Pathway"), "cards/timbercrown_pathway_back.jpg");
         assert_eq!(card_asset_path("Cragcrown Pathway"), "cards/cragcrown_pathway.jpg");
+        assert_eq!(card_asset_path("Insectile Aberration"), "cards/insectile_aberration_back.jpg");
+        assert_eq!(card_asset_path("Delver of Secrets"), "cards/delver_of_secrets.jpg");
     }
 
     #[test]

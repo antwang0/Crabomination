@@ -20,23 +20,30 @@
 //!    and transitions to `AppState::InGame`. `start_net_session_from_menu`
 //!    reads `DraftedDecks` instead of rerolling a fresh state.
 //!
-//! The whole flow is client-side — no server / wire protocol. The
+//! That flow is client-side — no server / wire protocol. The
 //! draft picks happen in-process and the resulting decks are fed
 //! directly into the existing in-process bot match infrastructure.
+//!
+//! At a table online ([`AtTable`]) only the first phase is here, and the
+//! server has the packs: a click says what we take, and it says what is left
+//! and whom we wait for. `lobby_ui` comes here for it and goes on from it, to
+//! the deck builder.
 
 mod screens;
 use screens::*;
 
 use std::collections::HashMap;
 
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crabomination::cube::CardFactory;
 use crabomination::draft::{
     DraftPod, DraftPool, PACKS_PER_SEAT, PACK_SIZE, POD_SIZE, PickAction, basic_land_factory,
-    enforce_copy_cap,
+    enforce_copy_cap, suggest_basic_split,
 };
+use crabomination::net::{ClientMsg, DraftView};
 use crabomination::selfplay::draft_deck_build;
 // Bevy's `Color` lives in the prelude (`use bevy::prelude::*` above).
 // Import the engine's mana color under an alias to keep the two
@@ -44,6 +51,7 @@ use crabomination::selfplay::draft_deck_build;
 use crabomination::mana::Color as ManaColor;
 
 use crate::menu::{AppState, DraftedDecks, MatchFormat, PendingDraftFormat};
+use crate::net_plugin::{LobbyState, NetOutbox};
 use crate::scryfall;
 use crate::theme::{self, UiFonts};
 
@@ -56,7 +64,7 @@ const CARD_ASPECT_H_OVER_W: f32 = 88.0 / 63.0;
 /// shrink below this (gets unreadable) or grow past this (a single
 /// remaining card shouldn't fill the whole screen). The dynamic sizing
 /// in `compute_pack_card_width` snaps within this range.
-const PACK_CARD_W_MIN: f32 = 130.0;
+const PACK_CARD_W_MIN: f32 = 104.0;
 const PACK_CARD_W_MAX: f32 = 320.0;
 
 const PICKS_TAB_CARD_W: f32 = 120.0;
@@ -180,17 +188,20 @@ pub struct DraftSession {
     pub main: Vec<CardFactory>,
     pub sideboard: Vec<CardFactory>,
     pub basics: crabomination::fxhash::HashMap<ManaColor, u32>,
+    pub player_colors: [ManaColor; 2],
+    /// A +/- button has set the basics: no suggestion replaces them.
+    basics_by_hand: bool,
 
     // Opponent select
     /// Every bot seat's built deck and its colours, indexed by seat (the
     /// user's own is empty). Built once, on the way to the opponent picker:
     /// the picker guessed the colours from the picks, and the match then
     /// named others.
-    pub opponents: Vec<(Vec<CardFactory>, [ManaColor; 2])>,
+    opponents: Vec<(Vec<CardFactory>, [ManaColor; 2])>,
     pub chosen_opponent: Option<usize>,
 
-    /// The leave button was pressed once; the next press leaves the draft.
-    pub leaving: bool,
+    /// "Leave draft" was clicked once: the next click leaves.
+    leaving: bool,
 
     /// Outcome line of the last "Save Deck" click ("Saved to …" / error),
     /// shown under the deckbuilding buttons. `None` until a save is tried.
@@ -209,8 +220,22 @@ pub struct DraftSession {
     /// Lore Seekers drafted whose "add a booster pack" offer is still open.
     pub boosters_offered: u32,
     /// Line under the pack grid reporting the last draft-matters action
-    /// (a Whispergear Sneak peek, an added booster, …).
+    /// (a Whispergear Sneak peek, an added booster, …). Online it is what the
+    /// server had to say, until the player's next pick.
     pub draft_status: Option<String>,
+
+    /// Set in a draft online.
+    table: Option<AtTable>,
+}
+
+/// The draft goes on at a table online: `DraftSession::pod` is what we see of
+/// it, with us in the first seat.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct AtTable {
+    /// The pick it is at.
+    pick: u32,
+    /// The card of the pack we take, as far as the server knows.
+    taking: Option<usize>,
 }
 
 impl DraftSession {
@@ -218,8 +243,31 @@ impl DraftSession {
     /// and Sos are draftable — other formats fall back to the Cube pool
     /// since they don't have a curated draft set yet.
     pub fn new(format: MatchFormat) -> Self {
+        Self::with(DraftPod::new(pool_for_format(format)), format)
+    }
+
+    /// The draft at our table online.
+    fn at_table(format: MatchFormat, view: &DraftView) -> Self {
+        let table = AtTable { pick: view.pick, taking: view.taking };
+        Self { table: Some(table), ..Self::with(DraftPod::seen(pool_for_format(format), view), format) }
+    }
+
+    /// Show it as it is now.
+    fn see(&mut self, view: &DraftView) {
+        let Some(table) = &mut self.table else { return };
+        if view.pick != table.pick {
+            // The packs have moved on.
+            self.pod = DraftPod::seen(pool_for_format(self.format), view);
+        }
+        if view.pick != table.pick || view.taking == self.pending_pick {
+            self.pending_pick = None;
+        }
+        *table = AtTable { pick: view.pick, taking: view.taking };
+    }
+
+    fn with(pod: DraftPod, format: MatchFormat) -> Self {
         Self {
-            pod: DraftPod::new(pool_for_format(format)),
+            pod,
             format,
             phase: DraftPhase::Drafting,
             user_seat: 0,
@@ -229,8 +277,10 @@ impl DraftSession {
             main: Vec::new(),
             sideboard: Vec::new(),
             basics: Default::default(),
-            opponents: Vec::new(),
+            player_colors: [ManaColor::White, ManaColor::Blue],
+            basics_by_hand: false,
             chosen_opponent: None,
+            opponents: Vec::new(),
             leaving: false,
             save_status: None,
             pending_pick: None,
@@ -238,6 +288,7 @@ impl DraftSession {
             librarian_first: None,
             boosters_offered: 0,
             draft_status: None,
+            table: None,
         }
     }
 
@@ -316,6 +367,7 @@ impl DraftSession {
         let still_drafting = self.pod.advance(self.user_seat, action);
         self.librarian_first = None;
         self.pick_mode = PickMode::Pick;
+        self.leaving = false;
         self.draft_status = None;
         // CR 905.2b — Lore Seeker's booster offer stays open until used.
         self.boosters_offered += self.pod.picks[self.user_seat][before..]
@@ -357,17 +409,17 @@ impl DraftSession {
         let built = draft_deck_build(user_picks, pile_seed(user_picks));
         self.main = built.main;
         self.sideboard = built.sideboard;
+        self.player_colors = built.colors;
         self.basics = built.basics.into_iter().collect();
         self.phase = DraftPhase::Deckbuilding;
     }
 
-    /// Move card at `index` from main deck to sideboard. The basics stay as
-    /// they are: every move re-split them over two colours, which dropped the
-    /// builder's splash land and the player's own +/- edits.
+    /// Move card at `index` from main deck to sideboard.
     pub fn move_to_sideboard(&mut self, index: usize) {
         if index < self.main.len() {
             let card = self.main.remove(index);
             self.sideboard.push(card);
+            self.refresh_basics_suggestion();
         }
     }
 
@@ -376,6 +428,7 @@ impl DraftSession {
         if index < self.sideboard.len() {
             let card = self.sideboard.remove(index);
             self.main.push(card);
+            self.refresh_basics_suggestion();
         }
     }
 
@@ -383,11 +436,8 @@ impl DraftSession {
     /// longer than a pack, and it counted "Pick 17/15".
     fn pick_label(&self) -> String {
         let pick = self.pod.pick_in_round;
-        if pick as usize <= PACK_SIZE {
-            format!("Pick {pick}/{PACK_SIZE}")
-        } else {
-            format!("Pick {pick}, added booster")
-        }
+        let left = (pick as usize + self.user_pack().len()).saturating_sub(1);
+        format!("Pick {pick}/{}", PACK_SIZE.max(left))
     }
 
     /// Lock the deck in: build the bots' decks and offer them as opponents.
@@ -413,6 +463,27 @@ impl DraftSession {
         let current = self.basics.get(&color).copied().unwrap_or(0) as i32;
         let next = (current + delta).max(0) as u32;
         self.basics.insert(color, next);
+        self.basics_by_hand = true;
+    }
+
+    /// Re-weigh the two main colors' basics after a card moved in or out of
+    /// the main deck. The rest is the player's: a splash's lands stay (they
+    /// were turned into main colors by any move), and so does the whole split
+    /// once a +/- button has touched it.
+    fn refresh_basics_suggestion(&mut self) {
+        if self.basics_by_hand {
+            return;
+        }
+        let splash: Vec<(ManaColor, u32)> = self
+            .basics
+            .iter()
+            .filter(|(c, _)| !self.player_colors.contains(c))
+            .map(|(&c, &n)| (c, n))
+            .collect();
+        let target: u32 =
+            self.player_colors.iter().map(|c| self.basics.get(c).copied().unwrap_or(0)).sum();
+        self.basics = suggest_basic_split(&self.main, self.player_colors, target);
+        self.basics.extend(splash);
     }
 
     /// Total cards in main deck once basics are added.
@@ -507,7 +578,7 @@ struct OpponentChoiceButton {
 struct ConfirmDeckButton;
 
 /// "Save Deck" on the deckbuilding screen — writes the staged main +
-/// sideboard as decklist text a later decklist "From File" can re-import.
+/// sideboard as decklist text the menu's "Open File" can re-import.
 #[derive(Component)]
 struct SaveDeckButton;
 
@@ -539,12 +610,12 @@ pub struct DraftPlugin;
 impl Plugin for DraftPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LastDraftWindowSize>()
-            .add_systems(OnEnter(AppState::Drafting), enter_drafting)
+            .add_systems(OnEnter(AppState::Drafting), (begin, spawn_tooltip))
             .add_systems(OnExit(AppState::Drafting), exit_drafting)
             .add_systems(
                 Update,
                 (
-                    refresh_phase_ui,
+                    (follow_table, refresh_phase_ui, show_line).chain(),
                     handle_pack_clicks,
                     handle_tab_clicks,
                     handle_sort_clicks,
@@ -615,12 +686,20 @@ fn pool_for_format(format: MatchFormat) -> DraftPool {
     }
 }
 
-fn enter_drafting(
-    mut commands: Commands,
-    pending: Res<PendingDraftFormat>,
-    ui_fonts: Res<UiFonts>,
-) {
-    commands.insert_resource(DraftSession::new(pending.0));
+/// Sit down at the table's draft, or open the packs of one against bots.
+pub(super) fn begin(mut commands: Commands, pending: Res<PendingDraftFormat>, lobby: Res<LobbyState>) {
+    commands.insert_resource(match (&lobby.joined, &lobby.draft) {
+        (Some((info, _)), Some((view, _))) => DraftSession::at_table(info.format.into(), view),
+        _ => DraftSession::new(pending.0),
+    });
+}
+
+/// Whether the draft on the screen is one at a table online.
+pub(crate) fn draft_is_online(session: Option<Res<DraftSession>>) -> bool {
+    session.is_some_and(|session| session.table.is_some())
+}
+
+fn spawn_tooltip(mut commands: Commands, ui_fonts: Res<UiFonts>) {
     // Spawn the alt-hover tooltip once. Lives as a top-layer absolute
     // node — `update_draft_alt_tooltip` updates its position and text
     // each frame and toggles its `Display` based on hover + Alt state.
@@ -658,6 +737,45 @@ fn exit_drafting(
     }
     for e in &tooltip {
         commands.entity(e).despawn();
+    }
+}
+
+// ── Online ───────────────────────────────────────────────────────────────────
+
+/// Keep up with the draft at our table.
+fn follow_table(
+    session: Option<ResMut<DraftSession>>,
+    mut lobby: ResMut<LobbyState>,
+    outbox: Option<Res<NetOutbox>>,
+    mut hurried: Local<u32>,
+) {
+    let Some(mut session) = session else { return };
+    let Some(table) = session.table else { return };
+    let Some((view, heard)) = &lobby.draft else { return };
+    if table != (AtTable { pick: view.pick, taking: view.taking }) {
+        session.see(view);
+    }
+    // Rather the card that was clicked once than the one a bot would take.
+    let late = view.seconds.is_some_and(|s| heard.elapsed().as_secs_f32() + 1.0 >= s as f32);
+    if let (true, Some(card), Some(outbox)) = (late && *hurried != view.pick, session.pending_pick, &outbox) {
+        outbox.submit_msg(ClientMsg::DraftPick { pick: view.pick, card });
+        *hurried = view.pick;
+    }
+    if lobby.last_error.is_some() {
+        session.draft_status = lobby.last_error.take();
+    }
+}
+
+/// Whom we wait for, and how long there is.
+#[derive(Component)]
+struct TableLine;
+
+/// The line is written over and over, and the rest of the screen left alone.
+fn show_line(lobby: Res<LobbyState>, mut lines: Query<(&mut Text, &mut TextColor), With<TableLine>>) {
+    for (mut text, mut color) in &mut lines {
+        let (line, hurry) = crate::systems::lobby_ui::draft_line(&lobby, Instant::now());
+        crate::ui_kit::set_text(&mut text, line);
+        color.set_if_neq(TextColor(if hurry { theme::ACCENT_ORANGE } else { theme::TEXT_PRIMARY }));
     }
 }
 
@@ -755,24 +873,37 @@ fn spawn_drafting_screen(
                     Pickable::IGNORE,
                 ))
                 .with_children(|col| {
-                    col.spawn((
-                        Text::new(format!(
-                            "{} Draft — Pack {}/{}, {}",
-                            format_label(session.format),
+                    let format = format_label(session.format);
+                    let title = if session.user_pack().is_empty() {
+                        format!("{format} Draft")
+                    } else {
+                        format!(
+                            "{format} Draft — Pack {}/{}, {}",
                             session.pod.pack_round,
                             PACKS_PER_SEAT,
                             session.pick_label(),
-                        )),
-                        ui_fonts.tf(22.0),
-                        TextColor(theme::ACCENT_GOLD),
-                        Pickable::IGNORE,
-                    ));
-                    col.spawn((
-                        Text::new(format!("Picked {}", crate::text::count(user_picks.len(), "card"))),
-                        ui_fonts.tf(14.0),
-                        TextColor(theme::TEXT_BODY),
-                        Pickable::IGNORE,
-                    ));
+                        )
+                    };
+                    col.spawn((Text::new(title), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
+                    // As high without a line as with one.
+                    let row = Node { height: Val::Px(20.0), align_items: AlignItems::Center, column_gap: Val::Px(16.0), ..default() };
+                    col.spawn((row, Pickable::IGNORE)).with_children(|row| {
+                        row.spawn((
+                            Text::new(format!("Picked {}", crate::ui_kit::count(user_picks.len(), "card"))),
+                            ui_fonts.tf(14.0),
+                            TextColor(theme::text_body()),
+                            Pickable::IGNORE,
+                        ));
+                        if session.table.is_some() {
+                            row.spawn((
+                                Text::default(),
+                                ui_fonts.tf(14.0),
+                                TextColor(theme::TEXT_PRIMARY),
+                                TableLine,
+                                Pickable::IGNORE,
+                            ));
+                        }
+                    });
                 });
 
                 // Right-hand controls: pack sort toggles + tab toggle.
@@ -801,7 +932,7 @@ fn spawn_drafting_screen(
                         sorts.spawn((
                             Text::new("Sort:"),
                             ui_fonts.tf(12.0),
-                            TextColor(theme::TEXT_BODY),
+                            TextColor(theme::text_body()),
                             Node {
                                 margin: UiRect::right(Val::Px(4.0)),
                                 ..default()
@@ -834,7 +965,7 @@ fn spawn_drafting_screen(
                         Pickable::IGNORE,
                     ))
                     .with_children(|tabs| {
-                        spawn_leave_button(tabs, ui_fonts, session.leaving);
+                        spawn_leave_button(tabs, ui_fonts, session);
                         spawn_tab_button(tabs, ui_fonts, "Pack", DraftTab::Pack, session.current_tab);
                         spawn_tab_button(
                             tabs,
@@ -888,8 +1019,14 @@ fn spawn_pack_grid(
     window_size: Vec2,
 ) {
     let pack = session.user_pack();
+    let taking = session.table.and_then(|table| table.taking);
     // Armed pick banner — the second half of the two-step confirm.
-    if session.pending_pick.is_some() {
+    let banner = match taking {
+        _ if session.pending_pick.is_some() => Some("Click the highlighted card again to confirm the pick"),
+        Some(_) => Some("Until everyone has picked, you can still take another card"),
+        None => None,
+    };
+    if let Some(banner) = banner {
         body.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -902,7 +1039,7 @@ fn spawn_pack_grid(
         ))
         .with_children(|row| {
             row.spawn((
-                Text::new("Click the highlighted card again to confirm the pick"),
+                Text::new(banner),
                 ui_fonts.tf(13.0),
                 TextColor(theme::ACCENT_GOLD),
                 Pickable::IGNORE,
@@ -922,11 +1059,15 @@ fn spawn_pack_grid(
             flex_wrap: FlexWrap::Wrap,
             column_gap: Val::Px(PACK_GRID_GAP_PX),
             row_gap: Val::Px(PACK_GRID_GAP_PX),
-            padding: UiRect::all(Val::Px(20.0)),
+            // Room for the banner above the first row.
+            padding: UiRect::all(Val::Px(20.0)).with_top(Val::Px(28.0)),
             justify_content: JustifyContent::Center,
             align_content: AlignContent::Center,
             width: Val::Percent(100.0),
             min_height: Val::Px(window_size.y - PACK_GRID_CHROME_PX),
+            // As tall as its cards, so that what doesn't fit scrolls: a grid
+            // stretched to the window ran over the top of it.
+            align_self: AlignSelf::FlexStart,
             ..default()
         },
         Pickable::IGNORE,
@@ -936,7 +1077,14 @@ fn spawn_pack_grid(
             let factory = pack[i];
             let name = factory().name.to_string();
             let rank = ranks.get(i).copied();
-            spawn_pack_card_tile(grid, asset_server, ui_fonts, &name, i, card_w, session.pending_pick == Some(i), rank);
+            let chip = match rank {
+                _ if taking == Some(i) => Some(("Your pick".to_string(), theme::chip_resource())),
+                Some(0) => Some(("Bot pick".to_string(), theme::chip_status())),
+                Some(rank) => Some((format!("#{}", rank + 1), theme::hud_bg())),
+                None => None,
+            };
+            let selected = session.pending_pick.or(taking) == Some(i);
+            spawn_pack_card_tile(grid, asset_server, ui_fonts, &name, i, card_w, selected, chip);
         }
     });
 }
@@ -1059,7 +1207,7 @@ fn spawn_picks_grid(
             p.spawn((
                 Text::new("No picks yet — pick a card from the Pack tab to start."),
                 ui_fonts.tf(16.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -1144,7 +1292,7 @@ fn spawn_tab_button(
                 TextColor(if on {
                     theme::TEXT_PRIMARY
                 } else {
-                    theme::TEXT_BODY
+                    theme::text_body()
                 }),
                 Pickable::IGNORE,
             ));
@@ -1175,7 +1323,7 @@ fn spawn_sort_button(
                 TextColor(if on {
                     theme::TEXT_PRIMARY
                 } else {
-                    theme::TEXT_BODY
+                    theme::text_body()
                 }),
                 Pickable::IGNORE,
             ));
@@ -1242,7 +1390,7 @@ fn spawn_draft_matters_bar(
             column_gap: Val::Px(8.0),
             ..default()
         },
-        BackgroundColor(theme::PANEL_BG),
+        BackgroundColor(theme::panel_bg()),
         Pickable::IGNORE,
     ))
     .with_children(|bar| {
@@ -1260,7 +1408,7 @@ fn spawn_draft_matters_bar(
                 b.spawn((
                     Text::new(label),
                     ui_fonts.tf(12.0),
-                    TextColor(if on { theme::TEXT_PRIMARY } else { theme::TEXT_BODY }),
+                    TextColor(if on { theme::TEXT_PRIMARY } else { theme::text_body() }),
                     Pickable::IGNORE,
                 ));
             });
@@ -1285,7 +1433,7 @@ fn spawn_pack_card_tile(
     pack_index: usize,
     card_w: f32,
     selected: bool,
-    rank: Option<usize>,
+    chip: Option<(String, Color)>,
 ) {
     let path = scryfall::card_asset_path(card_name);
     let texture: Handle<Image> = asset_server.load(&path);
@@ -1321,13 +1469,9 @@ fn spawn_pack_card_tile(
                 },
                 Pickable::IGNORE,
             ));
-            // Pick help: the draft bots' order over this pack.
-            if let Some(rank) = rank {
-                let (label, bg) = if rank == 0 {
-                    ("Bot pick".to_string(), theme::CHIP_STATUS)
-                } else {
-                    (format!("#{}", rank + 1), theme::HUD_BG)
-                };
+            // Pick help: the draft bots' order over this pack. Or that it is
+            // the card we take.
+            if let Some((label, bg)) = chip {
                 // Bottom centre, over the collector line: the corners hold
                 // the mana cost and the P/T.
                 tile.spawn((
@@ -1411,6 +1555,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
         Pickable::IGNORE,
     ))
     .with_children(|footer| {
+        crate::systems::lobby_ui::chat_button(footer, ui_fonts);
         // Colors block.
         footer
             .spawn((
@@ -1426,7 +1571,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
                 col.spawn((
                     Text::new("Colors"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                     Pickable::IGNORE,
                 ));
                 col.spawn((
@@ -1470,7 +1615,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
                 col.spawn((
                     Text::new("Curve"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                     Pickable::IGNORE,
                 ));
                 col.spawn((
@@ -1516,7 +1661,7 @@ fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks
                 col.spawn((
                     Text::new("Types"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                     Pickable::IGNORE,
                 ));
                 col.spawn((
@@ -1623,6 +1768,7 @@ fn compute_pick_stats(picks: &[CardFactory]) -> PickStats {
 
 fn handle_pack_clicks(
     mut session: Option<ResMut<DraftSession>>,
+    outbox: Option<Res<NetOutbox>>,
     buttons: Query<(&Interaction, &PackCardButton), Changed<Interaction>>,
 ) {
     let Some(session) = session.as_mut() else { return };
@@ -1639,7 +1785,18 @@ fn handle_pack_clicks(
             // clicking the same card again commits the pick. A click on a
             // different card just moves the selection.
             if session.pending_pick == Some(btn.pack_index) {
-                session.process_user_pick(btn.pack_index);
+                match (session.table, &outbox) {
+                    // It stays highlighted until the server has it.
+                    (Some(table), Some(outbox)) => {
+                        session.draft_status = None;
+                        outbox.submit_msg(ClientMsg::DraftPick { pick: table.pick, card: btn.pack_index });
+                    }
+                    (Some(_), None) => {}
+                    (None, _) => session.process_user_pick(btn.pack_index),
+                }
+            } else if session.table.is_some_and(|table| table.taking == Some(btn.pack_index)) {
+                // It is that one already.
+                session.pending_pick = None;
             } else {
                 session.pending_pick = Some(btn.pack_index);
             }
@@ -1659,7 +1816,10 @@ fn handle_tab_clicks(
     }
     for (interaction, btn) in &buttons {
         if *interaction == Interaction::Pressed && session.current_tab != btn.0 {
-            session.pending_pick = None;
+            // Online it is what we get if the time runs out.
+            if session.table.is_none() {
+                session.pending_pick = None;
+            }
             session.current_tab = btn.0;
             return;
         }
@@ -1764,8 +1924,8 @@ fn handle_basic_buttons(
     }
 }
 
-/// Write the staged deck to `<config_dir>/crabomination/decks/` (native) or
-/// localStorage (wasm) and surface the result on the deckbuilding screen.
+/// Keep the staged deck with the player's others (`crate::saved_decks`) and
+/// say so on the deckbuilding screen.
 fn handle_save_deck(
     mut session: Option<ResMut<DraftSession>>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<SaveDeckButton>)>,
@@ -1774,46 +1934,12 @@ fn handle_save_deck(
     if !matches!(session.phase, DraftPhase::Deckbuilding) {
         return;
     }
-    for interaction in &buttons {
-        if *interaction != Interaction::Pressed {
-            continue;
-        }
-        let text = session.decklist_text();
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let format = format!("{:?}", session.format).to_lowercase();
-        session.save_status = Some(save_decklist(&format, stamp, &text));
-        return;
-    }
-}
-
-/// Native: a real .txt file the menu's deck-path field can point at.
-#[cfg(not(target_arch = "wasm32"))]
-fn save_decklist(format: &str, stamp: u64, text: &str) -> String {
-    let dir = dirs::config_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("crabomination")
-        .join("decks");
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        return format!("Save failed: {e}");
-    }
-    let path = dir.join(format!("draft-{format}-{stamp}.txt"));
-    match std::fs::write(&path, text) {
-        Ok(()) => format!("Saved to {}", path.display()),
-        Err(e) => format!("Save failed: {e}"),
-    }
-}
-
-/// Browser: localStorage via the shared key-value backend.
-#[cfg(target_arch = "wasm32")]
-fn save_decklist(format: &str, stamp: u64, text: &str) -> String {
-    let key = format!("decks/draft-{format}-{stamp}");
-    if crate::storage::save(&key, text) {
-        format!("Saved to browser storage ({key})")
-    } else {
-        "Save failed: browser storage unavailable".to_string()
+    if buttons.iter().any(|i| *i == Interaction::Pressed) {
+        let name = format!("{} Draft", session.format.label());
+        session.save_status = Some(match crate::saved_decks::save_new(&name, &session.decklist_text()) {
+            Ok(name) => format!("Saved as \"{name}\", with your decks."),
+            Err(e) => format!("Can't save it: {e}."),
+        });
     }
 }
 
@@ -1869,6 +1995,7 @@ fn handle_play_match(
             let opponent_label = format!("Bot {opp_seat} ({})", session.opponent_colors(opp_seat));
             commands.insert_resource(DraftedDecks {
                 player_deck,
+                player_side: session.sideboard.clone(),
                 opponent_deck,
                 opponent_label,
                 notes: [
@@ -1883,37 +2010,52 @@ fn handle_play_match(
 }
 
 fn handle_back_to_menu(
-    mut session: Option<ResMut<DraftSession>>,
+    mut commands: Commands,
     mut next_state: ResMut<NextState<AppState>>,
+    session: Option<ResMut<DraftSession>>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<DraftBackToMenuButton>)>,
 ) {
     if !buttons.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
-    // Leaving throws the picks away, so the first press only asks.
-    match session.as_mut() {
-        Some(session) if !session.leaving => session.leaving = true,
-        _ => next_state.set(AppState::Menu),
+    let Some(mut session) = session else {
+        next_state.set(AppState::Menu);
+        return;
+    };
+    // The draft goes with it, so ask.
+    if session.leaving && session.table.is_some() {
+        commands.queue(crate::systems::lobby_ui::leave_draft);
+    } else if session.leaving {
+        next_state.set(AppState::Menu);
+    } else {
+        session.leaving = true;
     }
 }
 
-/// The way out of a draft, on every screen of it. There was none before the
-/// deck was built.
-fn spawn_leave_button(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, leaving: bool) {
-    let (label, bg) = match leaving {
-        true => ("Leave? The picks are lost", theme::BUTTON_DANGER_BG),
-        false => ("Back to Menu", theme::BUTTON_NEUTRAL_BG),
+/// The way out, on every screen of the draft: there was none before the deck
+/// was built.
+fn spawn_leave_button(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, session: &DraftSession) {
+    let (label, bg) = if session.leaving && session.table.is_some() {
+        ("A bot takes your place? Click again", theme::BUTTON_WARN_BG)
+    } else if session.leaving {
+        ("Lose this draft? Click again", theme::BUTTON_WARN_BG)
+    } else {
+        ("Leave draft", theme::BUTTON_NEUTRAL_BG)
     };
     parent
         .spawn((
             Button,
-            Node { padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)), justify_content: JustifyContent::Center, ..default() },
+            Node {
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
+                align_items: AlignItems::Center,
+                ..default()
+            },
             BackgroundColor(bg),
             theme::HoverTint::new(bg),
             DraftBackToMenuButton,
         ))
         .with_children(|b| {
-            b.spawn((Text::new(label), ui_fonts.tf(14.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+            b.spawn((Text::new(label), ui_fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
         });
 }
 
@@ -1931,7 +2073,7 @@ fn spawn_root(commands: &mut Commands) -> Entity {
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             DraftRoot,
         ))
         .id()
@@ -2070,13 +2212,17 @@ mod tests {
         assert!(deck.iter().filter(|f| f().is_land()).count() >= 14);
         let built = draft_deck_build(session.user_picks(), pile_seed(session.user_picks()));
         assert_eq!(session.main, built.main);
-        // Moving a card leaves the basics alone, splash land and all.
-        session.adjust_basics(ManaColor::Red, 1);
-        session.adjust_basics(ManaColor::White, 1);
-        let basics = session.basics.clone();
+        // Moving a card re-weighs the two main colors only: a splash's lands
+        // stay, and a split set by hand is left alone.
+        let splash = ManaColor::ALL.into_iter().find(|c| !session.player_colors.contains(c)).unwrap();
+        session.basics.insert(splash, 2);
+        let total = session.main_total();
         session.move_to_sideboard(0);
+        assert_eq!((session.basics[&splash], session.main_total()), (2, total - 1));
+        session.adjust_basics(splash, 1);
+        let by_hand = session.basics.clone();
         session.move_to_main(0);
-        assert_eq!(session.basics, basics);
+        assert_eq!(session.basics, by_hand);
 
         // The picker names the colours of the deck the match will deal.
         session.confirm_deck();
@@ -2113,7 +2259,38 @@ mod tests {
         let mut session = DraftSession::new(MatchFormat::Cube);
         assert_eq!(session.pick_label(), format!("Pick 1/{PACK_SIZE}"));
         session.pod.pick_in_round = PACK_SIZE as u32 + 2;
-        assert_eq!(session.pick_label(), format!("Pick {}, added booster", PACK_SIZE as u32 + 2));
+        let total = PACK_SIZE + 1 + session.user_pack().len();
+        assert_eq!(session.pick_label(), format!("Pick {}/{total}", PACK_SIZE + 2));
+    }
+
+    /// Online the screen is what the server says: a card clicked once stays so
+    /// while the others pick, and goes when the packs do.
+    #[test]
+    fn a_draft_at_a_table_shows_the_servers_packs() {
+        let mut view = DraftView {
+            pick: 17,
+            pack: ["Shock", "Not A Card Yet", "Duress"].map(String::from).to_vec(),
+            taking: None,
+            picks: vec!["Grizzly Bears".into()],
+            waiting: vec![0, 1],
+            seconds: None,
+        };
+        let mut session = DraftSession::at_table(MatchFormat::Cube, &view);
+        let names = |cards: &[CardFactory]| cards.iter().map(|f| f().name).collect::<Vec<_>>();
+        assert_eq!((session.pod.pack_round, session.pod.pick_in_round), (2, 2));
+        assert_eq!(names(session.user_pack()), ["Shock", "Plains", "Duress"], "in their places");
+        assert_eq!(names(session.user_picks()), ["Grizzly Bears"]);
+        session.pending_pick = Some(2);
+        view.waiting = vec![0];
+        session.see(&view);
+        assert_eq!(session.pending_pick, Some(2));
+        view.taking = Some(2);
+        session.see(&view);
+        assert_eq!((session.pending_pick, session.table.unwrap().taking), (None, Some(2)));
+        session.pending_pick = Some(0);
+        (view.pick, view.taking, view.pack) = (18, None, vec!["Duress".into()]);
+        session.see(&view);
+        assert_eq!((session.pending_pick, names(session.user_pack())), (None, vec!["Duress"]));
     }
 
     /// Pick help ranks every card once, and its first is the bots' pick.

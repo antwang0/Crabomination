@@ -1,10 +1,10 @@
 //! Centered "Game Over" modal with three follow-up actions:
 //!
-//! 1. **Rematch** — restart the same match in-place, re-using the running
-//!    Bevy app (no menu transition): your imported or drafted deck again,
-//!    fresh random decks for Cube, the same puzzle ("Try Again"). Left out
-//!    where this client can't deal the match (a lobby's, a LAN game's, a
-//!    loaded state's).
+//! 1. **Rematch** — restart the same match mode + format in-place,
+//!    re-using the running Bevy app (no menu transition). For Cube
+//!    that re-rolls the random decks; for Modern that re-shuffles the
+//!    fixed decklists. After a match on a server, **Play Again** instead,
+//!    which goes back to its lobby table.
 //! 2. **New Game** — return to the main menu so the user can pick a
 //!    different mode / format.
 //! 3. **Auto-rematch** (Spectate Bot vs Bot only) — a numeric input
@@ -17,17 +17,19 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
-use crate::card::Card;
-use crate::game::GameLog;
+use crate::card::{Card, DeckPile, ExilePile, GraveyardPile, OpponentHandCard, PlayerTargetZone};
 use crate::menu::{AppState, MatchFormat, PendingNetMode};
-use crate::net_plugin::{CurrentView, MatchEnded};
-use crate::systems::match_reset::MatchState;
+use crate::net_plugin::CurrentView;
 
 #[derive(Component)]
 pub struct GameOverModalRoot;
 
 #[derive(Component)]
 pub struct RematchButton;
+
+/// "Play Again", back at the table of a match on a server.
+#[derive(Component)]
+pub struct PlayAgainButton;
 
 #[derive(Component)]
 pub struct NewGameButton;
@@ -36,6 +38,13 @@ pub struct NewGameButton;
 /// prompt as the mid-game X key.
 #[derive(Component)]
 pub struct ExportStateButton;
+
+/// "Watch Replay" on the game-over modal: the game just played, again.
+#[derive(Component)]
+pub struct WatchReplayButton;
+
+#[derive(Component)]
+pub struct WatchReplayLabel;
 
 #[derive(Component)]
 pub struct AutoRematchSetButton;
@@ -46,40 +55,19 @@ pub struct AutoRematchInput;
 #[derive(Component)]
 pub struct AutoRematchInputText;
 
-/// Resource: which format the active match was launched with. Used by
-/// the rematch flow to start an equivalent fresh match without
-/// asking the user to revisit the menu.
+/// Resource: which format the active match was launched with.
 #[derive(Resource, Default, Clone, Copy)]
 pub struct ActiveMatchFormat(pub MatchFormat);
 
-/// What kind of match we're running: whether and how the game-over modal
-/// deals a rematch, and whether the match history keeps the result. The
-/// auto-rematch counter shows for Spectate Bot vs Bot only — auto-replaying
-/// a Human-vs-Bot match would yank the player back into a fresh game without
-/// their consent.
+/// What kind of match we're running. Drives whether the game-over
+/// modal shows the auto-rematch counter (Spectate Bot vs Bot only —
+/// auto-replaying a Human-vs-Bot match would yank the player back
+/// into a fresh game without their consent).
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ActiveMatchKind {
     #[default]
     HumanVsBot,
     SpectateBotVsBot,
-    /// A lobby's match, or a LAN game hosted here: it takes the other
-    /// players to start another.
-    Remote,
-    /// Puzzle `.0` of `server::blunder::items()`.
-    Puzzle(usize),
-    /// A loaded debug state or the layout harness's fixture.
-    Restored,
-}
-
-impl ActiveMatchKind {
-    /// The Rematch button's label; `None` where there is no rematch to deal.
-    pub fn rematch_label(self) -> Option<&'static str> {
-        match self {
-            ActiveMatchKind::HumanVsBot | ActiveMatchKind::SpectateBotVsBot => Some("Rematch"),
-            ActiveMatchKind::Puzzle(_) => Some("Try Again"),
-            ActiveMatchKind::Remote | ActiveMatchKind::Restored => None,
-        }
-    }
 }
 
 /// Pending auto-rematch counter. Each time a game ends, if this is >0,
@@ -102,50 +90,25 @@ use crate::theme::{
     FIELD_BG_FOCUSED, RADIUS_BUTTON, RADIUS_PANEL,
 };
 
-/// What a match lays on the table: its cards, an opponent's face-down hand
-/// and the decks (neither is a [`Card`], and both stayed on the table for the
-/// next match), and each seat's pile and target marker.
-type OnTable = Or<(
-    With<Card>,
-    With<crate::card::OpponentHandCard>,
-    With<crate::card::DeckPile>,
-    With<crate::card::GraveyardPile>,
-    With<crate::card::PlayerTargetZone>,
-)>;
-
-/// The result line and its text and border colours, tinted so the player
-/// feels the result before they read it. A teammate's win is yours too
-/// (CR 810.8a); a spectator won and lost nothing.
-fn verdict(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (String, Color, Color) {
-    let Some(seat) = winner else {
-        return ("Draw.".to_string(), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
-    };
-    let winner = cv.players.iter().find(|p| p.seat == seat);
-    let name = winner.map_or_else(|| format!("Seat {seat}"), |p| p.name.clone());
-    if !cv.players.iter().any(|p| p.seat == cv.your_seat) {
-        return (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
-    }
-    if seat == cv.your_seat {
-        (format!("Victory! {name} wins."), theme::TEXT_GOOD, theme::ACCENT_GREEN)
-    } else if winner.is_some_and(|w| !crate::systems::legal_target_filter::is_opponent(cv, w)) {
-        ("Victory! Your team wins.".to_string(), theme::TEXT_GOOD, theme::ACCENT_GREEN)
-    } else {
-        (format!("Defeat. {name} wins."), theme::TEXT_DANGER, theme::BUTTON_DANGER_BG)
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn sync_game_over_modal(
     view: Res<CurrentView>,
     ui_fonts: Res<UiFonts>,
     existing: Query<Entity, With<GameOverModalRoot>>,
+    mut play_again: Query<&mut Node, With<PlayAgainButton>>,
     auto: Res<AutoRematchState>,
     kind: Res<ActiveMatchKind>,
     stats: Res<crate::systems::match_stats::MatchStats>,
     swings: Res<crate::systems::win_swings::WinSwings>,
+    link: Res<crate::net_plugin::ServerLink>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    series: Option<Res<crate::series::Series>>,
+    lesson: Res<crate::lesson::Lesson>,
+    binds: Res<crate::keybinds::Keybinds>,
     mut commands: Commands,
 ) {
-    let game_over = view.0.as_ref().and_then(|cv| cv.game_over);
+    // A replay that comes to the end is at one more moment to look at.
+    let game_over = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| cv.game_over);
     let Some(winner) = game_over else {
         for e in &existing {
             commands.entity(e).despawn();
@@ -153,10 +116,17 @@ pub fn sync_game_over_modal(
         return;
     };
     if !existing.is_empty() {
+        // The server says the match is over just after the view that shows it.
+        if resume.is_changed() && resume.again.is_some() {
+            for mut node in &mut play_again {
+                node.display = Display::Flex;
+            }
+        }
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
-    let (title, subtitle_color, border_color) = verdict(cv, winner);
+    let standing = crate::series::before_this_game(series.as_deref(), &link).map(|before| before.after(winner));
+    let (title, subtitle_color, border_color) = outcome_line(cv, winner);
     // Build a one-line summary of every seat's final life total —
     // surfaced as a sub-subtitle so the player sees "how close" the
     // result was. Format: "You: 1 life — Opp: -3 life" (your seat
@@ -200,7 +170,7 @@ pub fn sync_game_over_modal(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             GameOverModalRoot,
             GlobalZIndex(theme::layer::MODAL)
         ))
@@ -216,22 +186,28 @@ pub fn sync_game_over_modal(
                     border_radius: BorderRadius::all(RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
                 BorderColor::all(border_color),
             ))
             .with_children(|p| {
-                p.spawn((
-                    Text::new("Game Over"),
-                    tf(36.0),
-                    TextColor(theme::ACCENT_GOLD),
-                ));
+                let heading = match &standing {
+                    None => "Game Over".to_string(),
+                    Some(standing) if standing.winner().is_some() => "Match Over".to_string(),
+                    Some(standing) => format!("Game {} Over", standing.played),
+                };
+                p.spawn((Text::new(heading), ui_fonts.title(36.0), TextColor(theme::ACCENT_GOLD)));
                 p.spawn((
                     Text::new(title),
                     tf(22.0),
                     TextColor(subtitle_color),
                 ));
+                if let Some(standing) = &standing {
+                    let names: Vec<_> = cv.players.iter().map(|p| p.name.as_str()).collect();
+                    let score = crate::series::score(standing, cv.your_seat, &names);
+                    p.spawn((Text::new(format!("{score}.")), tf(18.0), TextColor(theme::TEXT_PRIMARY)));
+                }
                 if let Some(line) = placing {
-                    p.spawn((Text::new(line), tf(16.0), TextColor(theme::TEXT_BODY)));
+                    p.spawn((Text::new(line), tf(16.0), TextColor(theme::text_body())));
                 }
                 // Life summary line under the title — softer color so
                 // it doesn't compete with the result. A pod gets the
@@ -241,7 +217,7 @@ pub fn sync_game_over_modal(
                         p.spawn((
                             Text::new(life_summary),
                             tf(14.0),
-                            TextColor(theme::TEXT_BODY),
+                            TextColor(theme::text_body()),
                         ));
                     }
                     Some(lines) => {
@@ -253,81 +229,95 @@ pub fn sync_game_over_modal(
                         })
                         .with_children(|col| {
                             for (line, you) in lines {
-                                let color = if *you { theme::ACCENT_GOLD } else { theme::TEXT_BODY };
+                                let color = if *you { theme::ACCENT_GOLD } else { theme::text_body() };
                                 col.spawn((Text::new(line.clone()), tf(14.0), TextColor(color)));
                             }
                         });
                     }
                 }
-                // Match stats block: turn count + one line per seat.
-                p.spawn((
-                    Text::new(format!("Turn {}", stats.turns.max(1))),
-                    tf(13.0),
-                    TextColor(theme::TEXT_MUTED),
-                ));
-                for pl in &cv.players {
-                    let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
+                if lesson.is_on() {
+                    crate::lesson::panel::afterword(p, &ui_fonts, &binds, winner == Some(cv.your_seat));
+                } else {
+                    // Match stats block: turn count + one line per seat.
                     p.spawn((
-                        Text::new(stats.seat_line(pl.seat, label)),
+                        Text::new(format!("Turn {}", stats.turns.max(1))),
                         tf(13.0),
-                        TextColor(theme::TEXT_MUTED),
+                        TextColor(theme::text_muted()),
                     ));
+                    for pl in &cv.players {
+                        let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
+                        p.spawn((
+                            Text::new(stats.seat_line(pl.seat, label)),
+                            tf(13.0),
+                            TextColor(theme::text_muted()),
+                        ));
+                    }
                 }
 
                 // Post-game review: the win chance over the game, and where it
                 // fell furthest (`win_swings`; a duel with the value net
                 // loaded).
-                if !swings.0.is_empty() {
-                    p.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(8.0),
-                        ..default()
-                    })
-                    .with_children(|p| {
-                        crate::systems::win_swings::spawn_win_graph(p, &ui_fonts, &swings);
-                        let review = swings.review_lines();
-                        if !review.is_empty() {
-                            p.spawn((
-                                Text::new("Turning points"),
-                                tf(14.0),
-                                TextColor(theme::ACCENT_BLUE),
-                                Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
-                            ));
-                        }
-                        for line in review {
-                            p.spawn((Text::new(line), tf(13.0), TextColor(theme::TEXT_BODY)));
-                        }
-                    });
+                if !lesson.is_on() {
+                    crate::systems::win_swings::spawn_win_graph(p, &ui_fonts, &swings);
+                }
+                let review = swings.review_lines();
+                if !review.is_empty() && !lesson.is_on() {
+                    p.spawn((
+                        Text::new("Turning points"),
+                        tf(14.0),
+                        TextColor(theme::ACCENT_BLUE),
+                        Node { margin: UiRect::top(Val::Px(6.0)), ..default() },
+                    ));
+                    for line in review {
+                        p.spawn((Text::new(line), tf(13.0), TextColor(theme::text_body())));
+                    }
                 }
 
-                // Action buttons row: Rematch + New Game.
+                let watching = cv.your_seat == crabomination::net::SPECTATOR_SEAT;
+                let goes_on = !watching && standing.is_some_and(|standing| standing.winner().is_none());
+                if goes_on && let Some(series) = &series {
+                    crate::series::go_on(p, &ui_fonts, series);
+                }
+                if goes_on && link.remote {
+                    p.spawn(crate::ui_kit::note(&ui_fonts, "Your seat is kept for a few minutes."));
+                }
+                // Action buttons row: Rematch + New Game. A match on a
+                // server can't be dealt again from here, but the table may
+                // be there to go back to.
                 p.spawn(Node {
                     flex_direction: FlexDirection::Row,
                     column_gap: Val::Px(14.0),
                     ..default()
                 })
                 .with_children(|row| {
-                    if let Some(label) = kind.rematch_label() {
-                        row.spawn((
-                            Button,
-                            Node {
-                                padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
-                                border_radius: BorderRadius::all(RADIUS_BUTTON),
-                                ..default()
-                            },
-                            BackgroundColor(BUTTON_PRIMARY_BG),
-                            HoverTint::new(BUTTON_PRIMARY_BG),
-                            RematchButton,
-                        ))
-                        .with_children(|b| {
-                            b.spawn((
-                                Text::new(label),
-                                tf(18.0),
-                                TextColor(theme::TEXT_PRIMARY),
-                                Pickable::IGNORE,
-                            ));
-                        });
+                    let shown = if link.remote { resume.again.is_some() } else { !goes_on };
+                    let mut again = row.spawn((
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
+                            border_radius: BorderRadius::all(RADIUS_BUTTON),
+                            display: if shown { Display::Flex } else { Display::None },
+                            ..default()
+                        },
+                        BackgroundColor(BUTTON_PRIMARY_BG),
+                        HoverTint::new(BUTTON_PRIMARY_BG),
+                    ));
+                    again.with_children(|b| {
+                        b.spawn((
+                            Text::new(match (link.remote, goes_on) {
+                                (true, true) => "Next Game",
+                                (true, false) => "Play Again",
+                                (false, _) => "Rematch",
+                            }),
+                            tf(18.0),
+                            TextColor(theme::TEXT_PRIMARY),
+                            Pickable::IGNORE,
+                        ));
+                    });
+                    if link.remote {
+                        again.insert(PlayAgainButton);
+                    } else {
+                        again.insert(RematchButton);
                     }
                     row.spawn((
                         Button,
@@ -340,14 +330,41 @@ pub fn sync_game_over_modal(
                         HoverTint::new(BUTTON_INFO_BG),
                         NewGameButton,
                     ))
+                    .insert_if(crate::systems::modal_keys::StartHere, || lesson.is_on())
                     .with_children(|b| {
                         b.spawn((
-                            Text::new("New Game"),
+                            Text::new(match goes_on {
+                                true => "Leave Match",
+                                false if link.remote || lesson.is_on() => "Back to Menu",
+                                false => "New Game",
+                            }),
                             tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
                         ));
                     });
+                    // Between the games of a match it would lose the seat at
+                    // the next one: History has the game by then.
+                    if !goes_on {
+                        row.spawn((
+                            Button,
+                            Node {
+                                padding: UiRect::axes(Val::Px(24.0), Val::Px(11.0)),
+                                border_radius: BorderRadius::all(RADIUS_BUTTON),
+                                ..default()
+                            },
+                            BackgroundColor(theme::BUTTON_TERTIARY_BG),
+                            HoverTint::new(theme::BUTTON_TERTIARY_BG),
+                            WatchReplayButton,
+                        ))
+                        .with_child((
+                            Text::new("Watch Replay"),
+                            tf(18.0),
+                            TextColor(theme::TEXT_PRIMARY),
+                            Pickable::IGNORE,
+                            WatchReplayLabel,
+                        ));
+                    }
                     // Export the final state — game over is exactly when a
                     // player wants to file a bug or archive the game, and
                     // the mid-game X-key flow was never offered here.
@@ -377,7 +394,7 @@ pub fn sync_game_over_modal(
                     p.spawn((
                         Text::new("Auto-rematch (bot vs bot only)"),
                         tf(13.0),
-                        TextColor(theme::TEXT_BODY),
+                        TextColor(theme::text_body()),
                     ));
                     p.spawn(Node {
                         flex_direction: FlexDirection::Row,
@@ -430,6 +447,30 @@ pub fn sync_game_over_modal(
                 }
             });
         });
+}
+
+/// The result in words, the colour it is said in, and the modal's frame: the
+/// viewer's own win or loss, or only who won, to someone who was watching.
+fn outcome_line(cv: &crabomination::net::ClientView, winner: Option<usize>) -> (String, Color, Color) {
+    let Some(seat) = winner else {
+        return ("Draw.".to_string(), theme::ACCENT_GOLD, theme::ACCENT_GOLD);
+    };
+    let name = cv
+        .players
+        .iter()
+        .find(|p| p.seat == seat)
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| format!("Seat {seat}"));
+    if crate::systems::watching::is_watching(cv) {
+        (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD)
+    } else if seat == cv.your_seat {
+        (format!("Victory! {name} wins."), theme::text_good(), theme::accent_green())
+    } else if cv.same_team(seat, cv.your_seat) {
+        // CR 810.8a — a teammate's win is yours.
+        ("Victory! Your team wins.".to_string(), theme::text_good(), theme::accent_green())
+    } else {
+        (format!("Defeat. {name} wins."), theme::text_danger(), theme::BUTTON_DANGER_BG)
+    }
 }
 
 /// A pod's final standings, best placing first, one line a seat, flagged
@@ -579,127 +620,182 @@ pub fn handle_new_game_button(
     next_state.set(AppState::Menu);
 }
 
-/// "Rematch" button — deal the same match again in place. Same
-/// rebuild logic also fires when the auto-rematch counter is non-zero.
-#[allow(clippy::too_many_arguments)]
-pub fn handle_rematch_button(
-    button_q: Query<&Interaction, (Changed<Interaction>, With<RematchButton>)>,
-    modal_q: Query<Entity, With<GameOverModalRoot>>,
-    table_q: Query<Entity, OnTable>,
-    view: ResMut<CurrentView>,
-    ended: ResMut<MatchEnded>,
-    log: ResMut<GameLog>,
-    format: Res<ActiveMatchFormat>,
-    kind: Res<ActiveMatchKind>,
-    match_state: MatchState,
-    commands: Commands,
+/// "Play Again" button: back to the lobby table this match was started from,
+/// where the others' seats are held for them.
+pub fn handle_play_again_button(
+    button_q: Query<&Interaction, (Changed<Interaction>, With<PlayAgainButton>)>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    fields: Res<crate::menu::MenuFields>,
+    mut lobby_server: ResMut<crate::menu::PendingLobbyServer>,
+    mut next_state: ResMut<NextState<AppState>>,
 ) {
     if !button_q.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
-    rematch_in_place(commands, modal_q, table_q, view, ended, log, *format, *kind, match_state);
+    if let Some(table) = back_to_table(&resume, &fields) {
+        lobby_server.0 = Some(table);
+        next_state.set(AppState::Lobby);
+    }
+}
+
+/// "Watch Replay" button: show the game just played again. Closing it goes
+/// back to the lobby table, if there is one, and else to the menu.
+pub fn handle_watch_replay_button(
+    button_q: Query<&Interaction, (Changed<Interaction>, With<WatchReplayButton>)>,
+    mut label: Query<&mut Text, With<WatchReplayLabel>>,
+    seen: Res<crate::replay::seen::Seen>,
+    snapshot: Option<Res<crate::menu::LatestSnapshot>>,
+    resume: Res<crate::net_plugin::ResumeInfo>,
+    fields: Res<crate::menu::MenuFields>,
+    state: Res<State<AppState>>,
+    mut opening: ResMut<crate::replay::Opening>,
+) {
+    if opening.is_changed() {
+        let says = match (opening.busy(), opening.failed) {
+            (true, _) => "Opening…",
+            (false, Some(_)) => "No Replay",
+            (false, None) => "Watch Replay",
+        };
+        label.iter_mut().for_each(|mut text| crate::ui_kit::set_text(&mut text, says));
+    }
+    if !button_q.iter().any(|i| *i == Interaction::Pressed) {
+        return;
+    }
+    let back = back_to_table(&resume, &fields).map(crate::replay::Back::Table).unwrap_or_default();
+    if let Some(game) = crate::replay::seen::this_match(&seen, snapshot.as_deref()) {
+        opening.watch(game, back, state.get());
+    }
+}
+
+/// The way back to the table of the match just played, if it is there.
+fn back_to_table(
+    resume: &crate::net_plugin::ResumeInfo,
+    fields: &crate::menu::MenuFields,
+) -> Option<crate::menu::LobbyConnect> {
+    Some(crate::menu::LobbyConnect {
+        addr: resume.server_addr.clone()?,
+        name: crate::menu::sanitize_name(&fields.player_name),
+        then: crate::menu::Arrival::PlayAgain(resume.again.clone()?),
+    })
+}
+
+/// "Rematch" button: start the same match again (`menu::MatchStart`).
+pub fn handle_rematch_button(
+    button_q: Query<&Interaction, (Changed<Interaction>, With<RematchButton>)>,
+    start: Option<Res<crate::menu::MatchStart>>,
+    mut commands: Commands,
+    mut pending: ResMut<PendingNetMode>,
+    mut next_state: ResMut<NextState<AppState>>,
+) {
+    if button_q.iter().any(|i| *i == Interaction::Pressed)
+        && let Some(start) = start
+    {
+        start.again(&mut commands, &mut pending, &mut next_state);
+    }
 }
 
 /// When a game ends and `auto_rematch.remaining > 0`, fire a rematch
 /// automatically and decrement the counter.
-#[allow(clippy::too_many_arguments)]
 pub fn apply_auto_rematch_on_game_over(
-    view: ResMut<CurrentView>,
-    modal_q: Query<Entity, With<GameOverModalRoot>>,
-    table_q: Query<Entity, OnTable>,
-    ended: ResMut<MatchEnded>,
-    log: ResMut<GameLog>,
-    format: Res<ActiveMatchFormat>,
+    view: Res<CurrentView>,
     kind: Res<ActiveMatchKind>,
-    match_state: MatchState,
+    start: Option<Res<crate::menu::MatchStart>>,
     mut auto: ResMut<AutoRematchState>,
-    commands: Commands,
+    mut commands: Commands,
+    mut pending: ResMut<PendingNetMode>,
+    mut next_state: ResMut<NextState<AppState>>,
 ) {
-    // Read game_over off the same `ResMut<CurrentView>` we'll write
-    // through; taking a separate `Res<CurrentView>` here panics Bevy
-    // with B0002 (`Res + ResMut` of the same resource in one system).
     let game_over = view.0.as_ref().and_then(|cv| cv.game_over).is_some();
-    if !game_over { return; }
-    if !matches!(*kind, ActiveMatchKind::SpectateBotVsBot) { return; }
-    if auto.remaining == 0 { return; }
+    if !game_over || *kind != ActiveMatchKind::SpectateBotVsBot || auto.remaining == 0 || pending.0.is_some() {
+        return;
+    }
+    let Some(start) = start else { return };
     auto.remaining -= 1;
-    rematch_in_place(commands, modal_q, table_q, view, ended, log, *format, *kind, match_state);
+    start.again(&mut commands, &mut pending, &mut next_state);
 }
 
-#[allow(clippy::too_many_arguments)]
-fn rematch_in_place(
-    mut commands: Commands,
-    modal_q: Query<Entity, With<GameOverModalRoot>>,
-    table_q: Query<Entity, OnTable>,
-    mut view: ResMut<CurrentView>,
-    mut ended: ResMut<MatchEnded>,
-    mut log: ResMut<GameLog>,
-    format: ActiveMatchFormat,
-    kind: ActiveMatchKind,
-    mut match_state: MatchState,
-) {
-    for e in &modal_q {
-        commands.entity(e).despawn();
-    }
-    for e in &table_q {
-        commands.entity(e).despawn();
-    }
-
-    view.0 = None;
-    ended.0 = None;
-    log.entries.clear();
-    log.push("Rematch — fresh deal");
-
-    match_state.reset();
-    commands.queue(move |world: &mut World| crate::menu::restart_match(world, kind, format.0));
+/// Back at the menu, a queue of rematches is over. (Not on leaving a match:
+/// each rematch leaves one.)
+pub fn forget_auto_rematch(mut auto: ResMut<AutoRematchState>) {
+    *auto = AutoRematchState::default();
 }
 
 /// `OnExit(AppState::InGame)` cleanup so a return-to-menu doesn't
 /// leave the HUD floating on top of the menu UI. Despawns every UI
 /// node tagged `InGameRoot` (covers the corner panels, the action
-/// button row, the quality panel, etc.) plus everything lying [`OnTable`].
+/// button row, the quality panel, etc.) and every card: the `Card`s, the
+/// deck piles and hidden hands, which aren't tagged as such and used to lie
+/// on the table behind the menu. The exile pile outlives a match
+/// (`init_shared_assets`) and is hidden until the next one fills it.
 /// The game-over modal is included via its own marker.
+#[allow(clippy::type_complexity)]
 pub fn cleanup_in_game_entities(
     mut commands: Commands,
     in_game_roots: Query<Entity, With<crate::systems::game_ui::InGameRoot>>,
-    table: Query<Entity, OnTable>,
+    cards: Query<
+        Entity,
+        Or<(With<Card>, With<DeckPile>, With<GraveyardPile>, With<OpponentHandCard>, With<PlayerTargetZone>)>,
+    >,
+    mut exile: Query<&mut Visibility, With<ExilePile>>,
     modals: Query<Entity, With<GameOverModalRoot>>,
-    mut auto: ResMut<AutoRematchState>,
 ) {
     for e in &in_game_roots {
         commands.entity(e).despawn();
     }
-    for e in &table {
+    for e in &cards {
         commands.entity(e).despawn();
+    }
+    for mut pile in &mut exile {
+        *pile = Visibility::Hidden;
     }
     for e in &modals {
         commands.entity(e).despawn();
     }
-    // Reset auto-rematch state; a fresh InGame session shouldn't
-    // inherit a queue from a previous one.
-    *auto = AutoRematchState::default();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A spectator saw "Defeat." whoever won, and so did a winner's teammate.
+    /// A watcher was told "Defeat. Bot 2 wins.", in red: they lost nothing.
     #[test]
-    fn the_verdict_is_the_viewers() {
-        let state = crabomination::demo::build_commander_state_seeded(7);
+    fn the_result_is_only_someones_own_if_they_played() {
+        let state = crabomination::demo::build_demo_state_seeded(7);
         let mut cv = crabomination::server::view::project(&state, 0);
-        let line = |cv: &crabomination::net::ClientView, winner| verdict(cv, winner).0;
         let name = cv.players[1].name.clone();
-        assert!(line(&cv, Some(0)).starts_with("Victory!"));
-        assert_eq!(line(&cv, Some(1)), format!("Defeat. {name} wins."));
-        assert_eq!(line(&cv, None), "Draw.");
+        assert!(outcome_line(&cv, Some(0)).0.starts_with("Victory!"));
+        assert_eq!(outcome_line(&cv, Some(1)).0, format!("Defeat. {name} wins."));
+        cv.your_seat = crabomination::net::SPECTATOR_SEAT;
+        assert_eq!(outcome_line(&cv, Some(1)), (format!("{name} wins."), theme::ACCENT_GOLD, theme::ACCENT_GOLD));
+        assert_eq!(outcome_line(&cv, None).0, "Draw.");
+
+        // A teammate's win is the viewer's too (CR 810.8a).
+        let pod = crabomination::demo::build_commander_state_seeded(7);
+        let mut cv = crabomination::server::view::project(&pod, 0);
         for p in &mut cv.players {
             p.team = p.seat / 2;
         }
-        assert_eq!(line(&cv, Some(1)), "Victory! Your team wins.");
-        assert!(line(&cv, Some(2)).starts_with("Defeat."));
-        cv.your_seat = crabomination::net::SPECTATOR_SEAT;
-        assert_eq!(line(&cv, Some(1)), format!("{name} wins."));
+        assert_eq!(outcome_line(&cv, Some(1)).0, "Victory! Your team wins.");
+        assert!(outcome_line(&cv, Some(2)).0.starts_with("Defeat."));
+    }
+
+    /// Leaving a match left its decks, hidden hands and graveyards on the
+    /// table, behind the menu.
+    #[test]
+    fn leaving_clears_the_table() {
+        let mut app = App::new();
+        app.add_systems(Update, cleanup_in_game_entities);
+        let world = app.world_mut();
+        let gone = [
+            world.spawn(Card).id(),
+            world.spawn(DeckPile { owner: 0, index: 3 }).id(),
+            world.spawn(OpponentHandCard { owner: 1, slot: 0 }).id(),
+            world.spawn(GraveyardPile { owner: 0 }).id(),
+            world.spawn(PlayerTargetZone(3)).id(),
+        ];
+        let exile = world.spawn((ExilePile, Visibility::Visible)).id();
+        app.update();
+        assert!(gone.iter().all(|e| app.world().get_entity(*e).is_err()));
+        assert_eq!(app.world().get::<Visibility>(exile), Some(&Visibility::Hidden));
     }
 }

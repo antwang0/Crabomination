@@ -18,6 +18,8 @@ use crate::theme::{self, UiFonts};
 pub struct ExportPromptState {
     pub active: bool,
     pub message: String,
+    /// Opened since the prompt last read the keyboard.
+    fresh: bool,
 }
 
 /// Root entity of the prompt's UI tree. Despawned in
@@ -35,6 +37,7 @@ pub struct ExportPromptText;
 /// button click / `X` keypress.
 pub fn open_export_prompt(state: &mut ExportPromptState) {
     state.active = true;
+    state.fresh = true;
     state.message.clear();
 }
 
@@ -53,13 +56,14 @@ pub fn handle_export_prompt_input(
     mut log: ResMut<GameLog>,
     keys: Res<ButtonInput<KeyCode>>,
     mut clipboard: ResMut<bevy::clipboard::Clipboard>,
-    mut was_active: Local<bool>,
 ) {
-    // Drain stale events so the next session starts clean — on the frame it
-    // opens, too: the key that opened it is still in the queue, and every
-    // report began with an "x".
-    let was_active = std::mem::replace(&mut *was_active, state.active);
-    if !state.active || !was_active {
+    if !state.active {
+        // Drain otherwise-stale events so the next session starts clean.
+        events.clear();
+        return;
+    }
+    if std::mem::take(&mut state.fresh) {
+        // The key that opened it: the message started with an "x".
         events.clear();
         return;
     }
@@ -179,12 +183,12 @@ pub fn sync_export_prompt_ui(
                         min_width: Val::Px(420.0),
                         ..default()
                     },
-                    BackgroundColor(theme::PANEL_BG),
+                    BackgroundColor(theme::panel_bg()),
                 ))
                 .with_children(|p| {
                     p.spawn((
                         Text::new("Describe the bug"),
-                        ui_fonts.tf(22.0),
+                        ui_fonts.title(22.0),
                         TextColor(theme::ACCENT_GOLD),
                     ));
                     p.spawn((
@@ -202,7 +206,7 @@ pub fn sync_export_prompt_ui(
                     p.spawn((
                         Text::new("Enter to save · Esc to cancel"),
                         ui_fonts.tf(12.0),
-                        TextColor(theme::TEXT_SECONDARY),
+                        TextColor(theme::text_secondary()),
                     ));
                 });
             });

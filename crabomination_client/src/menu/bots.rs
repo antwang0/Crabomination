@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// How strong the bots of a local game play: the menu's Opponent button
+/// How strong the bots of a local game play: the menu's Bots row
 /// (`GameplayConfig::bot_strength`). The names are an order, not a measured
 /// gap.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -30,20 +30,12 @@ impl BotStrength {
         }
     }
 
-    /// The next setting, for a button that cycles them.
-    pub fn next(self) -> Self {
-        match self {
-            BotStrength::Easy => BotStrength::Medium,
-            BotStrength::Medium => BotStrength::Hard,
-            BotStrength::Hard => BotStrength::Easy,
-        }
-    }
+    pub const ALL: [BotStrength; 3] = [BotStrength::Easy, BotStrength::Medium, BotStrength::Hard];
 
-    /// The menu button's text. No bot searches in a pod (see [`local_bot`]),
-    /// so there Medium and Hard are one bot, and the button says so.
-    pub fn button_text(self, seats: usize) -> String {
-        let same = if seats > 2 && self == BotStrength::Medium { " (as Hard in pods)" } else { "" };
-        format!("Opponent: {}{same}", self.label())
+    /// A word beside the menu's choice at a table of `seats`. No bot searches
+    /// in a pod (see [`local_bot`]), so there Medium and Hard are one bot.
+    pub fn note(self, seats: usize) -> &'static str {
+        if seats > 2 && self != BotStrength::Easy { "Medium and Hard play alike in a pod." } else { "" }
     }
 
     /// The evaluation of the rule-based bot this strength plays at a table
@@ -319,20 +311,14 @@ pub(crate) fn load_champion_once() {
     });
 }
 
-/// The FRA leaf's nets (a comma list loads as an ensemble,
-/// `net_eval::load_slot`). The previous leaf, the four hard-row nets
-/// `fra-hard-s*.safetensors` (encoder v8), is in git at ed8bb9a41.
-const FRA_NET: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
-nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
-
 /// Load the FRA value net into its slot, once per process; whether it is
 /// there. Missing or bad: announced, and the FRA game keeps the champion.
 /// `CRAB_FRA_NET` overrides it (one path, or a comma list for an ensemble).
-pub(super) fn load_fra_net_once() -> bool {
+pub(crate) fn load_fra_net_once() -> bool {
     use crabomination::server::net_eval;
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
-        let path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| FRA_NET.to_string());
+        let path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
         match net_eval::load_slot(net_eval::SLOT_FRA, std::path::Path::new(&path)) {
             Ok(()) => {
                 eprintln!("FRA value net loaded from {path}; the local bot searches FRA games on its leaf");
@@ -409,8 +395,8 @@ mod tests {
         assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::default()));
         assert_eq!(BotStrength::Medium.rule_based(4), BotStrength::Hard.rule_based(4));
         assert_ne!(BotStrength::Easy.rule_based(4), BotStrength::Hard.rule_based(4));
-        assert!(BotStrength::Medium.button_text(4).contains("as Hard"));
-        assert_eq!(BotStrength::Medium.button_text(2), "Opponent: Medium");
+        assert!(BotStrength::Medium.note(4).contains("alike"));
+        assert_eq!((BotStrength::Medium.note(2), BotStrength::Easy.note(4)), ("", ""));
     }
 
     /// The setting is saved by name, and a config without it reads Hard.
@@ -424,8 +410,5 @@ mod tests {
         assert_eq!(back.gameplay.bot_strength, BotStrength::Easy);
         let old: crate::config::Config = toml::from_str("[gameplay]\nsort_hand = false\n").unwrap();
         assert_eq!(old.gameplay.bot_strength, BotStrength::Hard);
-        let mut s = BotStrength::Hard;
-        let seen = [0; 3].map(|_| { s = s.next(); s });
-        assert_eq!(seen, [BotStrength::Easy, BotStrength::Medium, BotStrength::Hard]);
     }
 }

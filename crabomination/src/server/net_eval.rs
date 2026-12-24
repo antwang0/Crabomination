@@ -27,6 +27,12 @@ pub const SLOT_CANDIDATE: u8 = 2;
 /// (`fra_mode::is_fra_game`), since the champion is the SOS net and reads
 /// FRA's cards off its vocabulary (round 82: +3.75 as the search leaf).
 pub const SLOT_FRA: u8 = 3;
+/// Its files ([`load_slot`]: a comma list is an ensemble), four nets of one
+/// recipe on encoder v9 (`menu::bots::local_bot`). The leaf before them, the
+/// four hard-row nets `fra-hard-s*.safetensors` (encoder v8), is in git at
+/// ed8bb9a41.
+pub const FRA_NET: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
+nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
 /// A second policy net and a second value net, for a ladder cell that
 /// pits two generations of the phase-5 loop against each other
 /// (`bot_ladder`'s `-pb` / `-vb` suffixes).
@@ -381,6 +387,11 @@ pub fn policy_action_terms(
 /// discovered mid-game.
 pub fn slot_has_policy(slot: u8) -> bool {
     net_for(slot).is_some_and(|n| n.has_policy())
+}
+
+/// Whether there is a net in `slot`.
+pub fn slot_loaded(slot: u8) -> bool {
+    net_for(slot).is_some()
 }
 
 /// Whether the net in `slot` carries the action head.

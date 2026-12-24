@@ -58,12 +58,12 @@ pub fn tips(binds: &Keybinds) -> Vec<(String, String)> {
 pub fn show_intro_once(
     mut commands: Commands,
     view: Res<CurrentView>,
-    kind: Res<crate::systems::game_over::ActiveMatchKind>,
     store: Res<ConfigStore>,
     binds: Res<Keybinds>,
     ui_fonts: Res<UiFonts>,
     existing: Query<(), With<IntroPanel>>,
     harness: Res<crate::layout_harness::HarnessArgs>,
+    lesson: Res<crate::lesson::Lesson>,
     mut shown: Local<bool>,
 ) {
     // A harness screenshot is of the board, not of the welcome.
@@ -71,12 +71,15 @@ pub fn show_intro_once(
     if *shown
         || (store.0.gameplay.seen_intro && !forced)
         || view.0.is_none()
+        // The guided game says all of it as it comes up.
+        || lesson.is_on()
         || !existing.is_empty()
         || (harness.screenshot.is_some() && !forced)
     {
         return;
     }
-    if *kind == crate::systems::game_over::ActiveMatchKind::SpectateBotVsBot {
+    // It explains how to play, and is shown once: not to someone watching.
+    if view.0.as_ref().is_some_and(crate::systems::watching::is_watching) {
         return;
     }
     *shown = true;
@@ -106,14 +109,14 @@ pub fn show_intro_once(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|p| {
-                p.spawn((Text::new("Welcome to Crabomination"), tf(22.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
+                p.spawn((Text::new("Welcome to Crabomination"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
                 for (title, body) in tips(&binds) {
                     p.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(2.0), ..default() }).with_children(|t| {
                         t.spawn((Text::new(title), tf(15.0), TextColor(theme::ACCENT_BLUE)));
-                        t.spawn((Text::new(body), tf(13.0), TextColor(theme::TEXT_BODY)));
+                        t.spawn((Text::new(body), tf(13.0), TextColor(theme::text_body())));
                     });
                 }
                 p.spawn((

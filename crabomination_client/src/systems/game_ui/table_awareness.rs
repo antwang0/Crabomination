@@ -66,8 +66,29 @@ pub(crate) fn seat_label(players: &[PlayerView], viewer: usize, seat: usize) -> 
     players
         .iter()
         .find(|p| p.seat == seat)
-        .map(|p| p.name.clone())
+        .map(|p| short_name(&p.name))
         .unwrap_or_else(|| format!("Seat {seat}"))
+}
+
+/// The longest name the table shows whole.
+const NAME_CHARS: usize = 18;
+
+/// `name` as the table shows it, where it is one of many on a line: a bot
+/// without the deck its name ends in ("Bot 2: Kamahl, Heart of Krosa and
+/// Toggo, Goblin Weaponsmith (RG)" is "Bot 2"), anyone else cut to
+/// [`NAME_CHARS`]. Whole, a pod's bots made its rows twice the width the
+/// camera fit keeps for them, over the table and the turn line.
+pub(crate) fn short_name(name: &str) -> String {
+    if let Some((bot, _deck)) = name.split_once(": ")
+        && bot.strip_prefix("Bot ").is_some_and(|n| n.parse::<usize>().is_ok())
+    {
+        return bot.to_string();
+    }
+    if name.chars().count() <= NAME_CHARS {
+        return name.to_string();
+    }
+    let cut: String = name.chars().take(NAME_CHARS - 1).collect();
+    format!("{}…", cut.trim_end())
 }
 
 /// Large life readout: the total, with the change from the starting total
@@ -116,6 +137,7 @@ pub(super) fn turn_order_entries(
 ) -> Vec<TurnOrderEntry> {
     let mut sorted: Vec<&(usize, String, bool)> = seats.iter().collect();
     sorted.sort_by_key(|(s, ..)| *s);
+    // Aeon Engine: the turn passes the other way round the table.
     if reversed {
         sorted.reverse();
     }
@@ -363,7 +385,7 @@ fn spawn_zone_chip(
             chip.spawn((
                 Text::new(format!("{glyph} {count}")),
                 ui_fonts.tf(12.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -391,10 +413,10 @@ pub(super) fn spawn_opponent_summary(
         spawn_text_chip(
             row,
             ui_fonts,
-            p.name.clone(),
+            short_name(&p.name),
             13.0,
             Color::srgba(0.14, 0.14, 0.16, 1.0),
-            theme::TEXT_MUTED,
+            theme::text_muted(),
         );
         spawn_text_chip(
             row,
@@ -402,7 +424,7 @@ pub(super) fn spawn_opponent_summary(
             eliminated_label(p.loss_reason.as_deref()),
             13.0,
             Color::srgba(0.30, 0.08, 0.08, 1.0),
-            theme::TEXT_DANGER,
+            theme::text_danger(),
         );
         return true;
     }
@@ -413,10 +435,15 @@ pub(super) fn spawn_opponent_summary(
     } else {
         (Color::srgba(0.18, 0.22, 0.34, 1.0), theme::TEXT_INFO)
     };
-    let name = if active { format!("▶ {}", p.name) } else { p.name.clone() };
-    spawn_text_chip(row, ui_fonts, name, 13.0, name_bg, name_fg);
+    let short = short_name(&p.name);
+    let shortened = short != p.name;
+    let name = if active { format!("▶ {short}") } else { short };
+    let chip = spawn_text_chip(row, ui_fonts, name, 13.0, name_bg, name_fg);
+    if shortened {
+        row.commands().entity(chip).insert(crate::systems::hover_tip::HoverTip(p.name.clone()));
+    }
     if let Some(team) = team_label(cv, p.seat) {
-        spawn_text_chip(row, ui_fonts, team, 12.0, theme::CHIP_INFO, theme::TEXT_BODY);
+        spawn_text_chip(row, ui_fonts, team, 12.0, theme::chip_info(), theme::text_body());
     }
     let (life_bg, life_fg) = life_badge_style(p.life);
     let readout = super::life_ticker::LifeReadout {
@@ -473,7 +500,7 @@ pub(super) fn spawn_turn_order_strip(
         return;
     }
     let seats: Vec<(usize, String, bool)> =
-        cv.players.iter().map(|p| (p.seat, p.name.clone(), p.eliminated)).collect();
+        cv.players.iter().map(|p| (p.seat, short_name(&p.name), p.eliminated)).collect();
     let entries = turn_order_entries(&seats, cv.your_seat, cv.active_player, cv.turn_order_reversed);
     col.spawn((
         Node {
@@ -489,8 +516,8 @@ pub(super) fn spawn_turn_order_strip(
     .with_children(|strip| {
         strip.spawn((
             Text::new("Turn order"),
-            ui_fonts.tf(11.0),
-            TextColor(theme::TEXT_MUTED),
+            ui_fonts.tf(12.0),
+            TextColor(theme::text_muted()),
             Pickable::IGNORE,
         ));
         for (i, e) in entries.iter().enumerate() {
@@ -498,14 +525,14 @@ pub(super) fn spawn_turn_order_strip(
                 strip.spawn((
                     Text::new("→"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                 ));
             }
             let (text, fg, bg) = if e.active {
                 (format!("▶ {}", e.label), theme::TEXT_PRIMARY, Color::srgba(0.42, 0.32, 0.10, 1.0))
             } else if e.eliminated {
-                (format!("☠ {}", e.label), theme::TEXT_MUTED, Color::NONE)
+                (format!("☠ {}", e.label), theme::text_muted(), Color::NONE)
             } else {
                 (e.label.clone(), seat_color(e.seat), Color::NONE)
             };
@@ -589,7 +616,7 @@ pub fn setup_attack_summary_panel(mut commands: Commands) {
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 AttackSummaryRows,
                 Pickable::IGNORE,
             ));
@@ -642,7 +669,7 @@ pub fn update_attack_summary_panel(
         col.spawn((
             Text::new("Attacking:"),
             ui_fonts.tf(12.0),
-            TextColor(theme::TEXT_SECONDARY),
+            TextColor(theme::text_secondary()),
             Pickable::IGNORE,
         ));
         for g in &groups {
@@ -806,7 +833,7 @@ pub fn sync_attack_target_labels(
                     border_radius: BorderRadius::all(Val::Px(4.0)),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 BorderColor::all(seat_color(seat)),
                 GlobalZIndex(theme::layer::HUD),
                 AttackTargetLabel(seat),
@@ -890,9 +917,9 @@ mod tests {
         assert!(entries[1].active && !entries[0].active);
         assert!(entries[2].eliminated);
         assert_eq!(turn_order_text(&entries), "You → ▶ Carol → ☠ Dave → Alice");
-        // Aeon Engine turns the order around.
-        let entries = turn_order_entries(&seats, 1, 2, true);
-        assert_eq!(turn_order_text(&entries), "You → Alice → ☠ Dave → ▶ Carol");
+        // Aeon Engine turns the table's order round.
+        let reversed = turn_order_entries(&seats, 1, 2, true);
+        assert_eq!(turn_order_text(&reversed), "You → Alice → ☠ Dave → ▶ Carol");
     }
 
     #[test]
@@ -948,5 +975,16 @@ mod tests {
         battle.protected_by = Some(3);
         let cv = ClientView { battlefield: vec![battle], ..ClientView::default() };
         assert_eq!(plan_defender(&cv, AttackTarget::Battle(CardId(9))), Some(3));
+    }
+
+    #[test]
+    fn names_on_the_table_are_short() {
+        assert_eq!(short_name("Bot 2: Kamahl, Heart of Krosa and Toggo, Goblin Weaponsmith (RG)"), "Bot 2");
+        assert_eq!(short_name("Ann"), "Ann");
+        assert_eq!(short_name("Bot 1"), "Bot 1");
+        assert_eq!(short_name("Bot: the sequel"), "Bot: the sequel", "a person may be called anything");
+        let long = short_name("Maximiliana von Habsburg");
+        assert_eq!(long, "Maximiliana von H…");
+        assert!(long.chars().count() <= NAME_CHARS);
     }
 }

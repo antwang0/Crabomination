@@ -77,13 +77,13 @@ pub fn sync_token_pile_badges(
     // Hidden while another card lies over it (`card::cover`).
     let cover = crate::card::cover::CardCover::new(cam_xform, &cover_cards);
 
-    // Pile membership per owner, keyed the same way the layout groups
+    // Pile membership per controller, keyed the same way the layout groups
     // (`creature_group_info_from_view`): tokens by visual identity. The
     // badge anchors to each pile's LAST member — the cascade's topmost
     // card (largest stagger offset).
     let mut desired: HashMap<CardId, usize> = HashMap::new();
     {
-        // (owner, name, power, toughness, tapped) → (last id, count)
+        // (controller, name, power, toughness, tapped) → (last id, count)
         let mut piles: HashMap<(usize, &str, i32, i32, bool), (CardId, usize)> = HashMap::new();
         for c in &cv.battlefield {
             if !c.is_token || c.is_land() {
@@ -159,7 +159,7 @@ pub fn sync_token_pile_badges(
             TokenPileBadge(id),
             crate::systems::focus::CardOverlay(id),
             Text::new(chip_label(count)),
-            ui_fonts.tf(size),
+            ui_fonts.number(size),
             TextColor(CHIP_INK),
             // Faux bold: the UI face is a Light cut.
             TextShadow { offset: Vec2::new(0.7, 0.0), color: CHIP_INK },

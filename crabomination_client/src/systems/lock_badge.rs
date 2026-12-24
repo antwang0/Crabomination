@@ -90,7 +90,7 @@ pub fn sync_lock_badges(
             crate::systems::focus::CardOverlay(*id),
             Text::new("⊘"),
             ui_fonts.tf(13.0),
-            TextColor(theme::TEXT_DANGER),
+            TextColor(theme::text_danger()),
             BackgroundColor(Color::srgba(0.05, 0.05, 0.10, 0.92)),
             Node {
                 position_type: PositionType::Absolute,

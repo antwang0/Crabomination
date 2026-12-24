@@ -13,6 +13,7 @@
 //! | RB | Attack's key | attack / confirm attackers |
 //! | LB | End Turn's key | end turn |
 //! | Select | Ability menu's key | open the ability menu |
+//! | Right stick, pressed | React's key | the reactions, in an online game |
 //! | Start | F1 / Help's key | the shortcut overlay |
 //!
 //! The press is injected into `ButtonInput<KeyCode>` after Bevy's own input
@@ -40,6 +41,7 @@ pub fn key_for(button: GamepadButton, binds: &Keybinds) -> Option<KeyCode> {
         GamepadButton::RightTrigger => binds.key(Action::Attack),
         GamepadButton::LeftTrigger => binds.key(Action::EndTurn),
         GamepadButton::Select => binds.key(Action::AbilityMenu),
+        GamepadButton::RightThumb => binds.key(Action::React),
         GamepadButton::Start => binds.key(Action::ToggleHelp),
         _ => return None,
     })
@@ -68,7 +70,17 @@ pub struct GamepadKeysPlugin;
 
 impl Plugin for GamepadKeysPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreUpdate, gamepad_as_keys.after(InputSystems).in_set(PadKeys));
+        // Ahead of what reads keys in this schedule. A key is fresh for one
+        // frame: whatever ran first missed it, so B closed nothing and A
+        // pressed no button in a prompt, some launches and not others.
+        app.add_systems(
+            PreUpdate,
+            gamepad_as_keys
+                .after(InputSystems)
+                .before(crate::systems::esc::compute_esc_focus)
+                .before(crate::systems::modal_keys::modal_keyboard_nav)
+                .in_set(PadKeys),
+        );
     }
 }
 

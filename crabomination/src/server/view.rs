@@ -18,7 +18,20 @@ use crate::player::Player;
 
 /// Project the authoritative `state` into the view visible to `seat`.
 pub fn project(state: &GameState, seat: usize) -> ClientView {
-    project_for(state, Some(seat))
+    project_for(state, Some(seat), true)
+}
+
+/// Project `state` as `seat` saw it, or someone watching, for looking back at:
+/// nothing in it to do ([`ClientView::to_look_back_at`]). `hands`: everyone's
+/// lie open.
+pub fn project_look_back(state: &GameState, seat: Option<usize>, hands: bool) -> ClientView {
+    let mut view = project_for(state, seat, false).to_look_back_at();
+    if hands {
+        for (player, seen) in state.players.iter().zip(&mut view.players) {
+            seen.hand = player.hand.iter().map(|c| HandCardView::Known(known_card_in(c, Some(state)))).collect();
+        }
+    }
+    view
 }
 
 /// Project `state` for a read-only spectator (no seat): every hand and
@@ -26,23 +39,24 @@ pub fn project(state: &GameState, seat: usize) -> ClientView {
 /// `your_seat` is [`crate::net::SPECTATOR_SEAT`] so the client renders
 /// read-only.
 pub fn project_spectator(state: &GameState) -> ClientView {
-    project_for(state, None)
+    project_for(state, None, false)
 }
 
 /// Shared projection core. `viewer` is `Some(seat)` for a seated player or
-/// `None` for a spectator (no seat, sees only public information).
-fn project_for(state: &GameState, viewer: Option<usize>) -> ClientView {
+/// `None` for a spectator (no seat, sees only public information). `plays`:
+/// they may act, so work out what they can do.
+fn project_for(state: &GameState, viewer: Option<usize>, plays: bool) -> ClientView {
     // The projection reads the layer system many times (battlefield rows,
     // legal attackers/blockers, combat preview) — share one gather. Dry-run
     // affordance probes mutate *clones*, which start unfrozen.
-    state.with_frozen_layers(|state| project_for_inner(state, viewer))
+    state.with_frozen_layers(|state| project_for_inner(state, viewer, plays))
 }
 
-fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
+fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> ClientView {
     let computed = state.compute_battlefield();
     // A spectator can't act, so skip the affordance dry-runs entirely (they
     // index `state.players[seat]` and would panic on the sentinel anyway).
-    let affordances = match viewer {
+    let affordances = match viewer.filter(|_| plays) {
         Some(seat) => state.compute_hand_affordances(seat),
         None => crate::game::HandAffordances::default(),
     };
@@ -52,6 +66,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
 
     ClientView {
         your_seat: viewer_seat,
+        read_only: false,
         active_player: state.active_player_idx,
         starting_player: state.starting_player,
         priority: state.player_with_priority(),
@@ -134,7 +149,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
                 acting_player: acting,
                 // Only the acting player sees decision specifics; spectators
                 // see that someone is deciding but not the private contents.
-                decision: (viewer == Some(acting)).then(|| (&pd.decision).into()),
+                decision: (viewer == Some(acting)).then(|| decision_wire(state, pd)),
                 cancellable: pd.resume.is_action_replay(),
                 source_name: (viewer == Some(acting)).then(|| pd.source_card_name(state)).flatten(),
             }
@@ -260,20 +275,47 @@ fn afflict_amount(def: &crate::card::CardDefinition) -> i32 {
         .sum()
 }
 
+/// The decision as its player is asked it, with what only the state knows:
+/// where the cards it shows are, or are going.
+fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) -> crate::net::DecisionWire {
+    use crate::game::types::{PendingEffectState, ResumeContext};
+    use crate::net::DecisionWire;
+    let mut wire = DecisionWire::from(&pd.decision);
+    match &mut wire {
+        DecisionWire::PutOnLibrary { bottom, .. } => {
+            *bottom = matches!(pd.resume, ResumeContext::Mulligan { .. });
+        }
+        DecisionWire::SearchLibrary { candidates, library_of, from_top, .. } => {
+            if let Some((first, _)) = candidates.first() {
+                *library_of = state.players.iter().position(|p| p.library.iter().any(|c| c.id == *first));
+            }
+            *from_top = match &pd.resume {
+                ResumeContext::Spell { in_progress, .. }
+                | ResumeContext::Trigger { in_progress, .. }
+                | ResumeContext::Ability { in_progress, .. } => matches!(
+                    in_progress,
+                    PendingEffectState::ImpulsePending { .. } | PendingEffectState::PayLifeLookPending { .. }
+                ),
+                _ => false,
+            };
+        }
+        _ => {}
+    }
+    wire
+}
+
 /// Compute a [`CombatPreview`] from the current attacker/blocker
 /// assignment. Returns `None` when no attackers are declared. See the
 /// struct doc for the modeling caveats.
 fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     use crate::card::Keyword;
     use crate::game::types::AttackTarget;
-    // By the priority windows after damage, the board already reflects
-    // the hit. Do not preview a second copy of it.
     use crate::game::TurnStep;
-    if matches!(state.step, TurnStep::CombatDamage | TurnStep::EndCombat) {
-        return None;
-    }
     let attackers = state.attacking();
-    if attackers.is_empty() {
+    // It is a forecast. Combatants stay in combat until it ends (CR 511.3),
+    // so once their damage is dealt it was forecast a second time: "LETHAL"
+    // over a player who had just taken the hit and lived.
+    if attackers.is_empty() || state.combat_damage_dealt() || state.step == TurnStep::EndCombat {
         return None;
     }
     let block_map = state.block_map_snapshot(); // (blocker, attacker)
@@ -289,10 +331,11 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
     let computed = state.compute_battlefield();
     let cp = |id: CardId| computed.iter().find(|c| c.id == id);
     let kw = |c: &CP, k: &Keyword| c.keywords().contains(k);
-
     let mut incoming = crate::fxhash::HashMap::<CardId, i32>::default();
     let left = |c: &CP| c.toughness.saturating_sub(state.battlefield_find(c.id).map_or(0, |p| p.damage as i32));
-    let after_first = state.step == TurnStep::FirstStrikeDamage;
+    // In the first-strike damage step that damage is done, unless a player is
+    // still dividing it (CR 510.4).
+    let after_first = state.step == TurnStep::FirstStrikeDamage && state.pending_decision.is_none();
     // CR 510.1: assign the two steps separately, then apply each step's
     // hits simultaneously. A first-strike casualty cannot hit back later.
     for first in [true, false] {
@@ -1737,7 +1780,7 @@ fn project_permanent(
             .subtypes
             .creature_types
             .iter()
-            .map(|ct| format!("{ct:?}"))
+            .map(|ct| ct.label())
             .collect(),
         // Generic-mana Ward cost for the client UI; non-mana Ward variants
         // (life / discard / sacrifice) read 0.
@@ -3356,10 +3399,7 @@ fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> Sta
             })
         }
         StackItem::Trigger { source, controller, effect, target, additional_targets, mode, target_bound, .. } => {
-            let name = state
-                .battlefield
-                .iter()
-                .find(|c| c.id == *source)
+            let name = ability_source(state, *source)
                 .map(|c| c.definition.name.to_string())
                 .unwrap_or_else(|| "Triggered ability".to_string());
             let (target, additional_targets) = trigger_view_targets(
@@ -3380,6 +3420,26 @@ fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> Sta
             })
         }
     }
+}
+
+/// The source of an ability on the stack, wherever everyone can see it: a
+/// fetchland is in the graveyard by the time its ability is, as is a creature
+/// whose dying triggered.
+fn ability_source(state: &GameState, id: CardId) -> Option<&CardInstance> {
+    let there = |c: &&CardInstance| c.id == id;
+    let on_stack = || {
+        state.stack.iter().find_map(|item| match item {
+            StackItem::Spell { card, .. } if card.id == id => Some(&**card),
+            _ => None,
+        })
+    };
+    state.battlefield.iter().find(there).or_else(|| {
+        on_stack()
+            .or_else(|| state.players.iter().find_map(|p| p.graveyard.iter().rev().find(there)))
+            .or_else(|| state.players.iter().find_map(|p| p.command.iter().find(there)))
+            .or_else(|| state.exile.iter().rev().find(there))
+            .filter(|c| !c.face_down)
+    })
 }
 
 /// The targets (CR 115.1) a trigger's view surfaces: slot 0 and slots 1+,
@@ -3438,6 +3498,34 @@ mod tests {
             Player::new(0, "P0"),
             Player::new(1, "P1"),
         ])
+    }
+
+    /// An ability is named after its source once that has left the table, but
+    /// not after one only its owner can see.
+    #[test]
+    fn an_ability_keeps_the_name_of_a_source_that_is_gone() {
+        let mut g = two_player_game();
+        g.step = crate::game::TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let wilds = g.add_card_to_battlefield(0, catalog::evolving_wilds());
+        let fetch = crate::game::GameAction::ActivateAbility {
+            card_id: wilds,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        g.perform_action(fetch).unwrap();
+        assert!(g.players[0].graveyard.iter().any(|c| c.id == wilds));
+        let named = |g: &GameState| match &project(g, 1).stack[0] {
+            StackItemView::Known(k) => k.name.clone(),
+            hidden => panic!("{hidden:?}"),
+        };
+        assert_eq!(named(&g), "Evolving Wilds");
+        let card = g.players[0].graveyard.remove(0);
+        g.players[0].hand.push(card);
+        assert_eq!(named(&g), "Triggered ability");
     }
 
     #[test]
@@ -4557,6 +4645,51 @@ mod tests {
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
         assert!(perm.static_ability_labels.is_empty(),
             "vanilla creature has no statics");
+    }
+
+    /// The client words a card prompt by where the cards are or go, which the
+    /// decision alone doesn't say: a mulligan's go to the bottom,
+    /// Brainstorm's on top.
+    #[test]
+    fn a_card_prompt_says_where_the_cards_go() {
+        use crate::game::types::{PendingDecision, PendingEffectState, ResumeContext};
+        let mut g = crate::game::two_player_game();
+        let card = g.add_card_to_hand(0, crate::catalog::grizzly_bears());
+        let put = crate::decision::Decision::PutOnLibrary { player: 0, count: 1, hand: vec![(card, "Grizzly Bears".into())] };
+        let trigger = |in_progress| ResumeContext::Trigger {
+            source: card,
+            controller: 0,
+            target: None,
+            mode: 0,
+            in_progress,
+            remaining: Effect::Noop,
+            x_value: 0,
+            converged_value: 0,
+            mana_spent: 0,
+            trigger_source_ent: None,
+            event_amount: 0,
+            trigger_player: None,
+            additional_targets: vec![],
+            gone: 0,
+        };
+        for (resume, want) in [
+            (ResumeContext::Mulligan { player: 0, mulligans_taken: 1, next_player: None }, true),
+            (trigger(PendingEffectState::PutOnLibraryPending { player: 0, count: 1 }), false),
+        ] {
+            let pd = PendingDecision { decision: put.clone(), resume };
+            let crate::net::DecisionWire::PutOnLibrary { bottom, .. } = decision_wire(&g, &pd) else { panic!() };
+            assert_eq!(bottom, want);
+        }
+        // A look at the top of a library is not a search of it, and a card
+        // from the hand is in no library.
+        let top = g.add_card_to_library(1, crate::catalog::grizzly_bears());
+        for (id, whose, from_top) in [(top, Some(1), true), (card, None, true)] {
+            let decision = crate::decision::Decision::SearchLibrary { player: 0, candidates: vec![(id, String::new())], eligible: None };
+            let resume = trigger(PendingEffectState::PayLifeLookPending { player: 0, revealed: vec![id] });
+            let wire = decision_wire(&g, &PendingDecision { decision, resume });
+            let crate::net::DecisionWire::SearchLibrary { library_of, from_top: top, .. } = wire else { panic!() };
+            assert_eq!((library_of, top), (whose, from_top));
+        }
     }
 
     #[test]

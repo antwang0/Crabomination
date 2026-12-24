@@ -34,6 +34,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 use crabomination::net::{ClientMsg, ClientView, ServerMsg, UndoPointView};
@@ -42,10 +43,9 @@ use serde::{Deserialize, Serialize};
 use crate::card::{Card, DrawCardAnimation, HandSlideAnimation, PlayCardAnimation, TapAnimation};
 use crate::config::ConfigStore;
 use crate::game::{GameLog, LogCut};
-use crate::net_plugin::{CurrentView, NetOutbox};
+use crate::net_plugin::{CurrentView, NetOutbox, PendingManaCast};
 use crate::systems::esc::{EscFocus, EscSurface};
 use crate::systems::game_ui::LifeHistory;
-use crate::systems::match_reset::{InProgress, Pickers};
 use crate::systems::match_stats::MatchStats;
 use crate::theme::{self, HoverTint, UiFonts};
 
@@ -57,6 +57,9 @@ pub enum Heard {
     /// `ServerMsg::Rewound`: `by` took back `label`, to point `to`, having
     /// seen `saw`.
     Rewound { by: usize, label: String, to: u64, saw: Vec<String> },
+    /// The view is of another moment of the game than the table (a replay
+    /// jumped there): only lay it out afresh.
+    Moved,
 }
 
 /// Where the client was at an undo point's mark.
@@ -271,13 +274,13 @@ pub fn update_undo_button(
         }
     };
     for mut color in &mut label {
-        color.0 = if live { theme::TEXT_PRIMARY } else { theme::TEXT_MUTED };
+        color.0 = if live { theme::TEXT_PRIMARY } else { theme::text_muted() };
     }
     for (mut t, mut color) in &mut caption {
         if t.0 != text {
             t.0 = text.clone();
         }
-        color.0 = theme::TEXT_MUTED;
+        color.0 = theme::text_muted();
     }
 }
 
@@ -332,13 +335,13 @@ pub fn sync_undo_history(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             UndoHistoryPanel,
             crate::systems::game_ui::InGameRoot,
             GlobalZIndex(theme::layer::MODAL),
         ))
         .with_children(|panel| {
-            panel.spawn((Text::new("Take back to before…"), fonts.tf(13.0), TextColor(theme::TEXT_SECONDARY)));
+            panel.spawn((Text::new("Take back to before…"), fonts.tf(13.0), TextColor(theme::text_secondary())));
             for point in takeback.points.iter().rev() {
                 panel
                     .spawn((
@@ -361,7 +364,7 @@ pub fn sync_undo_history(
                         ));
                     });
             }
-            panel.spawn((Text::new("Esc to close"), fonts.tf(10.0), TextColor(theme::TEXT_MUTED)));
+            panel.spawn((Text::new("Esc to close"), fonts.tf(12.0), TextColor(theme::text_muted())));
         });
 }
 
@@ -475,7 +478,7 @@ pub fn sync_asked_banner(
                     border_radius: BorderRadius::all(Val::Px(6.0)),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
             ))
             .with_children(|bar| {
                 bar.spawn((Text::new(line), AskedBannerText, fonts.tf(15.0), TextColor(theme::TEXT_INFO), Pickable::IGNORE));
@@ -523,6 +526,40 @@ pub fn answer_take_backs(
     }
 }
 
+/// Everything a rewind leaves stale in the client.
+#[derive(SystemParam)]
+pub struct RewindResets<'w> {
+    targeting: ResMut<'w, crate::game::TargetingState>,
+    legal_targets: ResMut<'w, crate::game::LegalTargets>,
+    pending_cast: ResMut<'w, PendingManaCast>,
+    blocking: ResMut<'w, crate::game::BlockingState>,
+    attacking: ResMut<'w, crate::game::AttackingState>,
+    ff: ResMut<'w, crate::systems::game_ui::FastForward>,
+    decisions: ResMut<'w, crate::systems::decision_ui::DecisionUiState>,
+    life_ticker: ResMut<'w, crate::systems::game_ui::life_ticker::LifeTicker>,
+    banner: ResMut<'w, crate::systems::game_ui::PhaseBannerTracker>,
+}
+
+impl RewindResets<'_> {
+    fn reset(&mut self) {
+        *self.targeting = Default::default();
+        *self.legal_targets = Default::default();
+        self.pending_cast.0 = None;
+        *self.blocking = Default::default();
+        *self.attacking = Default::default();
+        // The hold-priority toggle is the player's setting, not the game's.
+        let manual_priority = self.ff.manual_priority;
+        *self.ff = crate::systems::game_ui::FastForward { manual_priority, ..Default::default() };
+        // A modal for a decision the rewind took away goes; one the rewind
+        // brought back is put up afresh from the view.
+        *self.decisions = Default::default();
+        // Re-primed on the restored view: no "+3" for life the rewind gave
+        // back, no turn banner for the turn it went back to.
+        *self.life_ticker = Default::default();
+        *self.banner = Default::default();
+    }
+}
+
 /// Apply the marks and take-backs `poll_net` heard of, in order. At a mark,
 /// note where the log, stats and life graph are. At a take-back, put them
 /// back to its point's mark, log it, clear the table for a fresh layout,
@@ -535,10 +572,11 @@ pub fn apply_rewinds(
     mut commands: Commands,
     mut takeback: ResMut<Takeback>,
     mut view: ResMut<CurrentView>,
-    cards: Query<Entity, With<Card>>,
+    // And the banner of a turn that is no longer the one.
+    cards: Query<Entity, Or<(With<Card>, With<crate::systems::game_ui::PhaseBanner>)>>,
     outbox: Option<Res<NetOutbox>>,
-    mut in_progress: InProgress,
-    mut pickers: Pickers,
+    mut resets: RewindResets,
+    mut pickers: crate::systems::game_ui::Pickers,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
     (mut stats, mut life): (ResMut<MatchStats>, ResMut<LifeHistory>),
@@ -556,6 +594,7 @@ pub fn apply_rewinds(
                     takeback.marks.pop_front();
                 }
             }
+            Heard::Moved => rewound = true,
             Heard::Rewound { by, label, to, saw } => {
                 rewound = true;
                 // The point's mark, and every later one, go with it. A
@@ -591,7 +630,7 @@ pub fn apply_rewinds(
     for e in &cards {
         commands.entity(e).despawn();
     }
-    in_progress.reset();
+    resets.reset();
     pickers.close();
     if let Some(outbox) = &outbox {
         outbox.forget_last_cast();
@@ -638,10 +677,32 @@ mod tests {
 
     /// An app running `apply_rewinds` over every resource it touches.
     fn rewind_app() -> App {
-        let mut app = crate::systems::match_reset::tests::match_state_app();
-        app.init_resource::<RewindHold>()
+        let mut app = App::new();
+        app.init_resource::<Takeback>()
+            .init_resource::<CurrentView>()
+            .init_resource::<RewindHold>()
             .init_resource::<RewindSnap>()
             .init_resource::<crate::game::GameLog>()
+            .init_resource::<MatchStats>()
+            .init_resource::<LifeHistory>()
+            .init_resource::<crate::game::TargetingState>()
+            .init_resource::<crate::game::LegalTargets>()
+            .init_resource::<PendingManaCast>()
+            .init_resource::<crate::game::BlockingState>()
+            .init_resource::<crate::game::AttackingState>()
+            .init_resource::<crate::systems::game_ui::FastForward>()
+            .init_resource::<crate::systems::decision_ui::DecisionUiState>()
+            .init_resource::<crate::systems::game_ui::life_ticker::LifeTicker>()
+            .init_resource::<crate::systems::game_ui::PhaseBannerTracker>()
+            .init_resource::<crate::game::PendingModalCast>()
+            .init_resource::<crate::game::AltCastState>()
+            .init_resource::<crate::game::HelperTapState>()
+            .init_resource::<crate::game::SpreeCastState>()
+            .init_resource::<crate::game::SplitCastState>()
+            .init_resource::<crate::game::PayTimesState>()
+            .init_resource::<crate::game::AbilityMenuState>()
+            .init_resource::<crate::systems::game_ui::hand_menu::HandMenuState>()
+            .init_resource::<crate::systems::reactions::ReactionMenu>()
             .add_systems(Update, apply_rewinds);
         app
     }
@@ -660,7 +721,7 @@ mod tests {
         world.resource_mut::<crate::game::BlockingState>().declared = true;
         {
             let mut ff = world.resource_mut::<crate::systems::game_ui::FastForward>();
-            ff.end_turn = true;
+            ff.end_turn = Some(3);
             ff.manual_priority = true;
         }
         world.resource_mut::<crate::game::AbilityMenuState>().card_id = Some(crabomination::card::CardId(3));
@@ -672,7 +733,7 @@ mod tests {
         assert!(!world.resource::<crate::game::TargetingState>().active);
         assert!(!world.resource::<crate::game::BlockingState>().declared);
         let ff = world.resource::<crate::systems::game_ui::FastForward>();
-        assert!(!ff.end_turn && ff.manual_priority, "fast-forward off, the setting kept");
+        assert!(!ff.armed() && ff.manual_priority, "fast-forward off, the setting kept");
         assert!(world.resource::<crate::game::AbilityMenuState>().card_id.is_none());
         assert_eq!(world.query::<&Card>().iter(world).count(), 0, "the table is cleared for a fresh layout");
         assert!(world.resource::<Takeback>().heard.is_empty());
@@ -695,7 +756,7 @@ mod tests {
         for ev in &kept {
             world.resource_mut::<MatchStats>().fold(ev);
         }
-        world.resource_mut::<crate::game::GameLog>().push_event("P1 lost 2 life", theme::TEXT_BODY);
+        world.resource_mut::<crate::game::GameLog>().push_event("P1 lost 2 life", theme::text_body());
         world.resource_mut::<LifeHistory>().samples.insert(1, vec![(1, 18)]);
         world.resource_mut::<Takeback>().heard.push(Heard::Mark(5));
         app.update();
@@ -707,9 +768,9 @@ mod tests {
         }
         {
             let mut log = world.resource_mut::<crate::game::GameLog>();
-            log.push_event("P1 lost 2 life", theme::TEXT_BODY);
+            log.push_event("P1 lost 2 life", theme::text_body());
             log.push("Bot: good game");
-            log.push_event("You cast Lightning Bolt", theme::TEXT_BODY);
+            log.push_event("You cast Lightning Bolt", theme::text_body());
         }
         world.resource_mut::<LifeHistory>().samples.insert(1, vec![(1, 18), (2, 15)]);
         world.resource_mut::<Takeback>().heard.push(Heard::Mark(6));

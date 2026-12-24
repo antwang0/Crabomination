@@ -44,8 +44,8 @@ pub struct CameraHome {
     cache: Vec<(FitKey, Fit)>,
 }
 
-/// `(seats, logical window size, UiScale bits, spread)`.
-type FitKey = (usize, UVec2, u32, crate::card::Spread);
+/// `(seating, logical window size, UiScale bits, spread)`.
+type FitKey = (crate::card::framing::Seating, UVec2, u32, crate::card::Spread);
 
 /// A fitted home: pose, the table point it looks at, and the stack lane.
 #[derive(Clone, Copy)]
@@ -57,13 +57,13 @@ struct Fit {
 
 impl Fit {
     fn compute(key: FitKey) -> Self {
-        let (n, size, scale, spread) = key;
+        let (seating, size, scale, spread) = key;
         let (size, scale) = (size.as_vec2(), f32::from_bits(scale));
-        let pose = crate::card::framing::home_pose(n, size, scale, &spread);
+        let pose = crate::card::framing::home_pose(seating, size, scale, &spread);
         // The fit looks down the pose's forward axis at the table plane.
         let forward = pose.forward();
         let target = pose.translation + forward * (-pose.translation.y / forward.y);
-        let stack_lane = crate::card::framing::stack_lane(n, size, scale, &pose, &spread);
+        let stack_lane = crate::card::framing::stack_lane(seating, size, scale, &pose, &spread);
         Fit { pose, target, stack_lane }
     }
 }
@@ -105,9 +105,9 @@ pub fn adjust_camera_home_for_seats(
     if size.x < 1.0 || size.y < 1.0 {
         return;
     }
-    let n = cv.players.len();
-    let spread = crate::card::Spread::of(&cv.battlefield, n);
-    let key: FitKey = (n, size.as_uvec2(), ui_scale.0.to_bits(), spread);
+    let seating = crate::card::framing::Seating::of(cv);
+    let spread = crate::card::Spread::of(&cv.battlefield, seating.seats);
+    let key: FitKey = (seating, size.as_uvec2(), ui_scale.0.to_bits(), spread);
     // A landed refit is kept, and applied if it's still the one wanted.
     if let Some((for_key, task)) = home.pending.as_mut()
         && let Some(fit) = bevy::tasks::block_on(bevy::tasks::futures_lite::future::poll_once(task))
@@ -157,7 +157,9 @@ pub fn camera_focus_hotkeys(
     keyboard: Res<ButtonInput<KeyCode>>,
     view: Res<crate::net_plugin::CurrentView>,
     text_input: crate::systems::input_guard::TextInputGuard,
+    binds: Res<crate::keybinds::Keybinds>,
     esc: Res<crate::systems::esc::EscFocus>,
+    reactions: Res<crate::systems::reactions::ReactionMenu>,
     mut focus: ResMut<CameraFocusSeat>,
 ) {
     let Some(cv) = &view.0 else {
@@ -169,7 +171,8 @@ pub fn camera_focus_hotkeys(
     if focus.0.is_some_and(|s| s >= n) {
         focus.0 = None;
     }
-    if text_input.typing() {
+    // The reactions are on the same digits.
+    if text_input.typing() || reactions.has_keys() {
         return;
     }
     const DIGITS: [KeyCode; 6] = [
@@ -181,7 +184,8 @@ pub fn camera_focus_hotkeys(
         KeyCode::Digit6,
     ];
     for (seat, key) in DIGITS.iter().enumerate() {
-        if seat < n && keyboard.just_pressed(*key) {
+        // A digit a shortcut was moved to is the shortcut's.
+        if seat < n && keyboard.just_pressed(*key) && binds.on_key(*key).next().is_none() {
             focus.0 = if focus.0 == Some(seat) { None } else { Some(seat) };
         }
     }

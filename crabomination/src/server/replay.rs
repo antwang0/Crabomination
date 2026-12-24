@@ -30,7 +30,7 @@ fn replay_dir() -> Option<PathBuf> {
 
 /// RAII guard for one match's replay file. [`begin`] arms the thread-local
 /// sink (each match runs its loop on one thread); dropping the guard writes
-/// the footer and disarms it, so every `run_match_inner` exit path is
+/// the footer and disarms it, so every `run_match_with` exit path is
 /// covered.
 ///
 /// [`begin`]: MatchReplay::begin

@@ -43,7 +43,7 @@ fn log_dir() -> Option<PathBuf> {
 /// RAII guard for one match's decision log, mirroring
 /// [`super::replay::MatchReplay`]: [`begin`] arms the thread-local sink
 /// (each match runs its loop on one thread); dropping the guard writes
-/// the footer and disarms it on every `run_match_inner` exit path.
+/// the footer and disarms it on every `run_match_with` exit path.
 ///
 /// [`begin`]: DecisionShadowLog::begin
 pub(crate) struct DecisionShadowLog {
@@ -106,6 +106,16 @@ impl Drop for DecisionShadowLog {
             }
         });
     }
+}
+
+/// `seat`'s player is back, or a bot plays for them (`stand_in`).
+pub(crate) fn plays_themselves(seat: usize, yes: bool) {
+    SINK.with(|s| {
+        if let Some(sink) = s.borrow_mut().as_mut().filter(|_| seat < 8) {
+            let bit = 1 << seat;
+            sink.human_mask = if yes { sink.human_mask | bit } else { sink.human_mask & !bit };
+        }
+    });
 }
 
 /// A line prepared against the pre-action state, committed only if the

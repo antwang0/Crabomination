@@ -103,7 +103,7 @@ pub fn sync_regen_badges(
             crate::systems::focus::CardOverlay(*id),
             Text::new(chip_text(*shields)),
             ui_fonts.tf(13.0),
-            TextColor(theme::ACCENT_GREEN),
+            TextColor(theme::accent_green()),
             BackgroundColor(Color::srgba(0.05, 0.05, 0.10, 0.92)),
             Node {
                 position_type: PositionType::Absolute,

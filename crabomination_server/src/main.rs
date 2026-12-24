@@ -2,10 +2,20 @@
 //!
 //! Environment variables:
 //! - `CRAB_BIND` — listen address (default `0.0.0.0:7777`).
+//! - `CRAB_WS_BIND` — lobby mode: where browsers connect (default
+//!   `0.0.0.0:7778`). Invites assume the port after `CRAB_BIND`'s. `0` = none.
+//! - `CRAB_LOBBY=0` — pair clients up as they connect, in `CRAB_FORMAT`,
+//!   instead of letting them make and join lobbies.
+//! - `CRAB_SAVE_DIR` — lobby mode: where running matches are kept, and tables
+//!   with a draft or decks being built, so that players can reconnect to them
+//!   after a restart (default `saved_matches`).
+//!   The files hold every hand and library. `0` = matches end with the server.
+//! - `CRAB_DISCOVERY=0` — lobby mode: don't answer clients looking for servers
+//!   on this network (UDP 7779-7782). `CRAB_SERVER_NAME` is what they see.
 //! - `CRAB_BOT=1` — seat each client against a `HeuristicBot` instead of
 //!   pairing two clients.
-//! - `CRAB_FORMAT=cube` — random two-color cube decks
-//!   (`crabomination::cube::build_cube_state`); anything else → the BRG /
+//! - `CRAB_FORMAT` — what is played without lobbies: `cube`, `sos`, `commander`
+//!   or `sealed`, with decks dealt or built for both; anything else → the BRG /
 //!   Goryo's demo decks.
 //! - `CRAB_PAIRING_TIMEOUT_SECS` — pair mode only: how long an unpaired first
 //!   client waits for an opponent before being dropped (default 300).
@@ -46,10 +56,12 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crabomination::net::LobbyFormat;
+use crabomination::net::{LobbyFormat, TableSettings};
+use crabomination::server::lobby::LobbyActivity;
+use crabomination::server::net_eval;
 use crabomination::server::{
-    run_match_full, serve_lobbies, tcp_seat, ws_seat, ConnId, MatchOutcome, HeuristicBot,
-    SeatOccupant, SnapshotSink,
+    discovery, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
+    MatchOptions, MatchOutcome, SeatOccupant, SnapshotSink,
 };
 
 mod config;
@@ -59,7 +71,7 @@ mod slots;
 mod stats;
 mod status;
 
-use config::{deck_overrides, pairing_timeout_from_env, usize_from_env_clamped, Format};
+use config::{deck_overrides, pairing_timeout_from_env, save_dir_from_env, usize_from_env_clamped, Format};
 #[cfg(test)]
 use config::usize_from_env_min;
 use config::{DEFAULT_MAX_CONNS, DEFAULT_MAX_CONNS_PER_IP, MAX_CONNS_CAP};
@@ -82,24 +94,25 @@ fn main() {
     let net_path =
         env::var("CRAB_NET").unwrap_or_else(|_| "nets/champion.safetensors".to_string());
     if std::path::Path::new(&net_path).exists() {
-        crabomination::server::net_eval::load_slot(
-            crabomination::server::net_eval::SLOT_BEST,
-            std::path::Path::new(&net_path),
-        )
-        .unwrap_or_else(|e| panic!("value net {net_path}: {e}"));
+        net_eval::load_slot(net_eval::SLOT_BEST, std::path::Path::new(&net_path))
+            .unwrap_or_else(|e| panic!("value net {net_path}: {e}"));
         println!("value net loaded from {net_path}; lobby bots use MCTS-net");
     }
-    // The policy net, same rule: Cube, Modern and SOS lobby duels search every
+    // The policy net, same rule: lobby duels, but for Commander's, search every
     // legal move on its priors (`lobby::default_bot`).
     let policy_path =
         env::var("CRAB_POLICY_NET").unwrap_or_else(|_| "nets/policy-champion.safetensors".to_string());
     if std::path::Path::new(&policy_path).exists() {
-        crabomination::server::net_eval::load_slot(
-            crabomination::server::net_eval::SLOT_CANDIDATE,
-            std::path::Path::new(&policy_path),
-        )
-        .unwrap_or_else(|e| panic!("policy net {policy_path}: {e}"));
+        net_eval::load_slot(net_eval::SLOT_CANDIDATE, std::path::Path::new(&policy_path))
+            .unwrap_or_else(|e| panic!("policy net {policy_path}: {e}"));
         println!("policy net loaded from {policy_path}; two-seat lobby bots search every legal move");
+    }
+    // The Reality Fracture nets, same rule: a Sealed table can open its packs.
+    let fra_path = env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
+    if fra_path.split(',').all(|p| p.starts_with("kappa=") || std::path::Path::new(p).exists()) {
+        net_eval::load_slot(net_eval::SLOT_FRA, std::path::Path::new(&fra_path))
+            .unwrap_or_else(|e| panic!("Reality Fracture net {fra_path}: {e}"));
+        println!("Reality Fracture net loaded from {fra_path}; bots play that set on it");
     }
     let pairing_timeout = pairing_timeout_from_env();
     // Caps below 1 would refuse every client, so treat them as a misconfig and
@@ -315,7 +328,7 @@ fn accept_with_deadline(
 }
 
 /// Lobby-mode accept loop: each connection takes a slot, becomes a
-/// `SeatChannel`, and goes with its slot guard to [`serve_lobbies`], so the cap
+/// `SeatChannel`, and goes with its slot guard to [`spawn_lobbies`], so the cap
 /// stays held through lobby and match.
 fn run_lobby_server(
     listener: &TcpListener,
@@ -343,7 +356,15 @@ fn run_lobby_server(
                 format_match_stats(&snapshot),
             );
         });
-    thread::spawn(move || serve_lobbies(conn_rx, on_match_end));
+    let save_dir = save_dir_from_env();
+    match &save_dir {
+        Some(dir) => eprintln!("running matches are kept in {}, to go on after a restart", dir.display()),
+        None => eprintln!("running matches end with the server (CRAB_SAVE_DIR=0)"),
+    }
+    let activity: Arc<LobbyActivity> = Arc::default();
+    let _announcer = announce(listener, &activity);
+    let options = LobbyOptions { on_match_end, save_dir, activity, ..LobbyOptions::default() };
+    spawn_lobbies(conn_rx, options).expect("could not start the lobby's thread");
 
     // Connection ids are shared across both transports so the lobby manager
     // never sees a collision.
@@ -377,6 +398,21 @@ fn run_lobby_server(
             std::process::exit(1);
         }
     }
+}
+
+/// Let clients on this network find the server (`discovery`), unless
+/// `CRAB_DISCOVERY=0` or only this machine can connect.
+fn announce(listener: &TcpListener, activity: &Arc<LobbyActivity>) -> Option<discovery::Announcer> {
+    let addr = listener.local_addr().ok().filter(|a| !a.ip().is_loopback())?;
+    if env::var("CRAB_DISCOVERY").ok().as_deref() == Some("0") {
+        return None;
+    }
+    let name = env::var("CRAB_SERVER_NAME").unwrap_or_default();
+    let name = if name.trim().is_empty() { "Crabomination server" } else { name.trim() };
+    discovery::announce(name, addr.port(), Arc::clone(activity))
+        .inspect(|_| eprintln!("clients on this network can find this server as \"{name}\""))
+        .inspect_err(|e| eprintln!("warning: clients on this network can't find this server by themselves: {e}"))
+        .ok()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -465,19 +501,21 @@ fn admit_lobby_conn(
 
 /// Run a match, catching a panic so it logs with context and the thread
 /// unwinds cleanly (dropping seats and the slot). `None` if it panicked.
+/// `table`: the rules between several players; `None` for one against a bot.
 fn run_match_caught(
     state: crabomination::game::GameState,
     seats: Vec<SeatOccupant>,
+    table: Option<TableSettings>,
     ctx: &str,
 ) -> Option<MatchOutcome> {
-    // Only when `CRAB_CRASH_DUMP_DIR` is set. `run_match_full` consumes the
+    // Only when `CRAB_CRASH_DUMP_DIR` is set. The match consumes the
     // state, so the opening snapshot is taken first; the sink then holds a live
     // checkpoint republished after every action, so a turn-15 panic dumps turn 15.
     let pre_state = crash_dump::capture(&state);
     let sink: Option<SnapshotSink> = crash_dump::enabled().then(Default::default);
     let sink_for_match = sink.clone();
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_match_full(state, seats, vec![], sink_for_match)
+        run_match_with(state, seats, vec![], MatchOptions { snapshot_sink: sink_for_match, table, ..MatchOptions::default() })
     })) {
         Ok(outcome) => Some(outcome),
         Err(payload) => {
@@ -520,6 +558,7 @@ fn run_bot_match(stream: TcpStream, peer: std::net::SocketAddr, format: Format) 
             SeatOccupant::Human(seat),
             SeatOccupant::Bot(Box::new(HeuristicBot::new())),
         ],
+        None,
         &format!("bot match {peer}, format={}", format.label()),
     ) else {
         return;
@@ -570,6 +609,8 @@ fn run_pair_match(
     let Some(outcome) = run_match_caught(
         format.build(),
         vec![SeatOccupant::Human(a_seat), SeatOccupant::Human(b_seat)],
+        // No lobby, so no host to allow cheats.
+        Some(TableSettings::default()),
         &format!("pair match {a_peer} ↔ {b_peer}, format={}", format.label()),
     ) else {
         return;
@@ -693,6 +734,7 @@ mod tests {
         // Commander maps to its own stats bucket (index 3).
         assert_eq!(format_index(Format::Commander), 3);
         assert_eq!(format_label_for_bucket(3), Some("commander"));
+        assert_eq!(format_label_for_bucket(format_index(Format::Sealed)), Some("sealed"));
     }
 
     #[test]
@@ -716,6 +758,20 @@ mod tests {
         assert_eq!(Format::Cube.ignored_override_keys(&set), set);
         assert_eq!(Format::Sos.ignored_override_keys(&["CRAB_DECK"]), ["CRAB_DECK"]);
         assert!(Format::Commander.ignored_override_keys(&[]).is_empty());
+    }
+
+    #[test]
+    pub(crate) fn save_dir_is_on_unless_turned_off() {
+        for (set, dir) in [
+            (None, Some("saved_matches")),
+            (Some("/var/lib/crab"), Some("/var/lib/crab")),
+            (Some("0"), None),
+            (Some("off"), None),
+            (Some(" "), None),
+        ] {
+            let got = with_env("CRAB_SAVE_DIR", set, save_dir_from_env);
+            assert_eq!(got.as_deref(), dir.map(std::path::Path::new), "{set:?}");
+        }
     }
 
     #[test]

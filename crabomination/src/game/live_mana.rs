@@ -294,7 +294,7 @@ impl GameState {
             ManaPayload::OneOfEachColorAmongYourPermanents
             | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
             | ManaPayload::OneOfEachColorAmongExiledWithSource => {
-                self.live_palette(c, eff).map(|colors| colors.len() as u32)
+                self.live_palette(c, eff).map(|colors| colors.len())
             }
             // One mana of a colour there may be none of.
             _ => self.live_palette(c, eff).map(|colors| u32::from(!colors.is_empty())),

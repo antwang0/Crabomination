@@ -1,0 +1,330 @@
+//! The games the deck odds model (`crabomination::deck_odds`) is fitted to:
+//! the default bot plays every seat, and a line says which deck won.
+//!
+//! ```text
+//! deck_odds_games --kind pod|duel --games 20000 --seed 1 --out DIR
+//! ```
+//!
+//! writes `DIR/cards.tsv` (name, land or not, descriptor tokens) and appends to
+//! `DIR/<kind>-<seed>.tsv`: what was played, the winning seat, and per seat the
+//! deck: its commanders, the other cards (`row*copies`) and its
+//! [`deck_odds::dense`] numbers. `scripts/deck_odds_fit.py` reads both. Memory
+//! grows with the games, about 2 MB for one of four: play them 1,500 at a time.
+//!
+//! The decks: stock Commander decks, as they are and with some of the cards and
+//! lands changed (what somebody brings is seldom a tuned list); for duels cube
+//! and college decks as they are dealt, Sealed and drafted ones, and sixty
+//! cards of one to three colors with up to four of each.
+
+use std::io::Write;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use crabomination::card::CardType;
+use crabomination::cube::{CardFactory, card_def, cube_deck, random_color_pair};
+use crabomination::deck_odds;
+use crabomination::draft::{DraftPod, DraftPool, PickAction, basic_land_factory, bot_pick};
+use crabomination::fra_mode::SealedSet;
+use crabomination::fxhash::HashMap;
+use crabomination::mana::{Color, ColorSet};
+use crabomination::pod::{SeatDeck, build_pod_template_from, play_one_pod_game, target_decks};
+use crabomination::recommend::{Pilot, simulate_match_games_piloted};
+use crabomination::selfplay::{draft_deck_build, heuristic_sealed_build_v3, rated_sealed_build, sealed_pool_of};
+use crabomination::sos_mode::{random_college, sos_deck};
+use rand::rngs::StdRng;
+use rand::seq::SliceRandom;
+use rand::{RngExt, SeedableRng};
+
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+struct Deck {
+    commanders: Vec<CardFactory>,
+    main: Vec<CardFactory>,
+}
+
+/// Every card, and what may go into a deck of these colors.
+struct Cards {
+    row: HashMap<&'static str, usize>,
+    all: Vec<CardFactory>,
+    /// Spells and lands a deck may have, with their color identity; `staple`:
+    /// some stock decks run it.
+    spells: Vec<(CardFactory, u8, bool)>,
+    lands: Vec<(CardFactory, u8)>,
+}
+
+fn mask(colors: ColorSet) -> u8 {
+    colors.iter().fold(0, |m, c| m | 1 << c as u8)
+}
+
+impl Cards {
+    fn new() -> Self {
+        let mut row = HashMap::default();
+        let mut all = Vec::new();
+        for f in crabomination::catalog::all_known_factories() {
+            row.entry(card_def(f).name).or_insert_with(|| {
+                all.push(f);
+                all.len() - 1
+            });
+        }
+        let mut used: HashMap<&str, u32> = HashMap::default();
+        for d in target_decks() {
+            for f in d.commanders.iter().chain(d.main) {
+                *used.entry(card_def(*f).name).or_default() += 1;
+            }
+        }
+        let (mut spells, mut lands) = (Vec::new(), Vec::new());
+        for &f in &all {
+            let def = card_def(f);
+            let playable = def.card_types.iter().all(|t| {
+                matches!(
+                    t,
+                    CardType::Creature
+                        | CardType::Instant
+                        | CardType::Sorcery
+                        | CardType::Artifact
+                        | CardType::Enchantment
+                        | CardType::Planeswalker
+                        | CardType::Land
+                )
+            });
+            let Some(&times) = used.get(def.name) else { continue };
+            if !playable || def.is_basic() {
+                continue;
+            }
+            let id = mask(crabomination::color_identity::color_identity(def));
+            if def.is_land() { lands.push((f, id)) } else { spells.push((f, id, times >= 20)) }
+        }
+        Self { row, all, spells, lands }
+    }
+
+    fn spell(&self, colors: u8, rng: &mut StdRng) -> CardFactory {
+        let staple = rng.random_range(0..10) < 6;
+        loop {
+            let (f, id, used) = self.spells[rng.random_range(0..self.spells.len())];
+            let mv = card_def(f).cost.cmc();
+            let odds = [100, 100, 100, 90, 70, 45, 30, 15][mv.min(7) as usize];
+            if id & !colors == 0 && used >= staple && rng.random_range(0..100) < odds {
+                return f;
+            }
+        }
+    }
+
+    fn text(&self, deck: &Deck) -> String {
+        let row = |f: &CardFactory| self.row[card_def(*f).name];
+        let list = |cards: &[CardFactory]| {
+            let mut n: std::collections::BTreeMap<usize, u32> = Default::default();
+            for f in cards {
+                *n.entry(row(f)).or_default() += 1;
+            }
+            n.iter().map(|(r, n)| if *n == 1 { r.to_string() } else { format!("{r}*{n}") }).collect::<Vec<_>>().join(",")
+        };
+        let defs = |cards: &[CardFactory]| cards.iter().map(|f| card_def(*f)).collect::<Vec<_>>();
+        let dense = deck_odds::dense(&defs(&deck.commanders), &defs(&deck.main));
+        let dense: Vec<String> = dense.iter().map(|v| format!("{v:.4}")).collect();
+        format!("{}|{}|{}", list(&deck.commanders), list(&deck.main), dense.join(","))
+    }
+}
+
+fn basics(colors: u8, n: usize, rng: &mut StdRng) -> Vec<CardFactory> {
+    let mut of: Vec<Color> = Color::ALL.into_iter().filter(|c| colors >> *c as u8 & 1 == 1).collect();
+    of.shuffle(rng);
+    (0..n)
+        .map(|i| if of.is_empty() { crabomination::catalog::wastes as CardFactory } else { basic_land_factory(of[i % of.len()]) })
+        .collect()
+}
+
+/// A stock deck, or one with some of it changed.
+fn commander_deck(cards: &Cards, stock: &[crabomination::pod::PodDeck], rng: &mut StdRng) -> Deck {
+    let d = stock[rng.random_range(0..stock.len())];
+    let mut deck = Deck { commanders: d.commanders.to_vec(), main: d.main.to_vec() };
+    if rng.random_range(0..100) < 55 {
+        return deck;
+    }
+    let colors = deck.commanders.iter().fold(0, |m, f| m | mask(crabomination::color_identity::color_identity(card_def(*f))));
+    let mut names: std::collections::HashSet<&str> = deck.main.iter().map(|f| card_def(*f).name).collect();
+    let mut at: Vec<usize> = (0..deck.main.len()).collect();
+    at.shuffle(rng);
+    let mut swaps = rng.random_range(4..60usize);
+    // Fewer lands or more of them, now and then far too few or many: next to
+    // none, or next to nothing else.
+    let mut lands: i32 = match rng.random_range(0..100) {
+        0..45 => 0,
+        45..90 => rng.random_range(-14..=12),
+        _ => rng.random_range(-38..=62),
+    };
+    for i in at {
+        let land = card_def(deck.main[i]).is_land();
+        if land && lands < 0 || !land && lands <= 0 && swaps > 0 {
+            let f = cards.spell(colors, rng);
+            if names.insert(card_def(f).name) {
+                deck.main[i] = f;
+                if land { lands += 1 } else { swaps -= 1 }
+            }
+        } else if !land && lands > 0 {
+            deck.main[i] = basics(colors, 1, rng)[0];
+            lands -= 1;
+        }
+    }
+    deck
+}
+
+/// Sixty cards of one to three colors.
+fn constructed(cards: &Cards, rng: &mut StdRng) -> Deck {
+    let mut five = Color::ALL;
+    five.shuffle(rng);
+    let n = [1, 1, 1, 2, 2, 2, 2, 2, 3, 3][rng.random_range(0..10)];
+    let colors = five[..n].iter().fold(0u8, |m, c| m | 1 << *c as u8);
+    let lands = match rng.random_range(0..100) {
+        0..80 => rng.random_range(19..=27),
+        80..93 => rng.random_range(12..34),
+        _ => rng.random_range(0..=60),
+    };
+    let mut main: Vec<CardFactory> = Vec::new();
+    while main.len() < 60 - lands {
+        let f = cards.spell(colors, rng);
+        if main.iter().any(|g| card_def(*g).name == card_def(f).name) {
+            continue;
+        }
+        let copies = [4, 4, 4, 4, 4, 4, 3, 3, 2, 1][rng.random_range(0..10)];
+        main.extend(std::iter::repeat_n(f, copies.min(60 - lands - main.len())));
+    }
+    let mut special = if n == 1 { 0 } else { rng.random_range(0..=16usize) };
+    for _ in 0..4000 {
+        let (f, id) = cards.lands[rng.random_range(0..cards.lands.len())];
+        if special == 0 || main.len() >= 60 {
+            break;
+        }
+        if id & !colors == 0 && (id & colors).count_ones() >= 2 && !main.iter().any(|g| card_def(*g).name == card_def(f).name) {
+            let copies = special.min(4).min(60 - main.len());
+            main.extend(std::iter::repeat_n(f, copies));
+            special -= copies;
+        }
+    }
+    main.extend(basics(colors, 60 - main.len(), rng));
+    Deck { commanders: vec![], main }
+}
+
+/// Every deck of a draft that bots make.
+fn drafted(pool: DraftPool, rng: &mut StdRng) -> Vec<Deck> {
+    let mut pod = DraftPod::new(pool);
+    loop {
+        let Some(i) = bot_pick(pod.pack(0), &pod.picks[0]) else { break };
+        if !pod.advance(0, PickAction::Take(i)) {
+            break;
+        }
+    }
+    pod.picks.iter().map(|picks| Deck { commanders: vec![], main: draft_deck_build(picks, rng.random()).deck() }).collect()
+}
+
+/// The two decks of a duel, and where they are from.
+fn duel(cards: &Cards, rng: &mut StdRng, drafts: &mut Vec<(&'static str, Deck, Deck)>) -> (&'static str, Deck, Deck) {
+    let of = |main| Deck { commanders: vec![], main };
+    let sealed = |set, rng: &mut StdRng| {
+        let pool = sealed_pool_of(set, rng.random(), 6);
+        let seed = rng.random();
+        of(if rng.random_range(0..2) == 0 { heuristic_sealed_build_v3(&pool, seed) } else { rated_sealed_build(&pool, 8, seed) })
+    };
+    match rng.random_range(0..100) {
+        0..45 => ("modern", constructed(cards, rng), constructed(cards, rng)),
+        45..65 => ("cube", of(cube_deck(random_color_pair(rng), rng)), of(cube_deck(random_color_pair(rng), rng))),
+        65..70 => ("college", of(sos_deck(random_college(rng), rng)), of(sos_deck(random_college(rng), rng))),
+        70..80 => ("sealed-sos", sealed(SealedSet::Sos, rng), sealed(SealedSet::Sos, rng)),
+        80..90 => ("sealed-fra", sealed(SealedSet::Fra, rng), sealed(SealedSet::Fra, rng)),
+        _ => {
+            if drafts.is_empty() {
+                let (kind, pool) = if rng.random_range(0..3) == 0 { ("draft-sos", DraftPool::Sos) } else { ("draft-cube", DraftPool::Cube) };
+                let mut decks = drafted(pool, rng);
+                while let (Some(a), Some(b)) = (decks.pop(), decks.pop()) {
+                    drafts.push((kind, a, b));
+                }
+            }
+            drafts.pop().expect("a draft has eight decks")
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
+    let number = |name: &str, or: u32| arg(name).map_or(or, |v| v.parse().unwrap_or_else(|_| panic!("{name} wants a number")));
+    let kind = arg("--kind").expect("--kind pod|duel");
+    let pods = match kind.as_str() {
+        "pod" => true,
+        "duel" => false,
+        _ => panic!("--kind pod|duel"),
+    };
+    let (games, seed) = (number("--games", 1000), u64::from(number("--seed", 1)));
+    let threads = number("--threads", std::thread::available_parallelism().map_or(1, |n| n.get() as u32));
+    let dir = std::path::PathBuf::from(arg("--out").expect("--out DIR"));
+    std::fs::create_dir_all(&dir).expect("--out");
+    let cards = Cards::new();
+    let rows: String = cards
+        .all
+        .iter()
+        .map(|f| {
+            let def = card_def(*f);
+            let tokens: Vec<String> =
+                crabomination::server::card_tokens::definition_tokens(def).iter().map(u16::to_string).collect();
+            format!("{}\t{}\t{}\n", def.name, u8::from(def.is_land()), tokens.join(","))
+        })
+        .collect();
+    std::fs::write(dir.join("cards.tsv"), rows).expect("cards.tsv");
+    let out = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{kind}-{seed}.tsv")));
+    let out = Mutex::new(out.expect("the games' file"));
+    let stock = target_decks();
+    println!("{} cards, {} stock decks, {games} games on {threads} threads", cards.all.len(), stock.len());
+    let (next, undecided) = (AtomicU32::new(0), AtomicU32::new(0));
+    let began = std::time::Instant::now();
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            let work = || {
+                let mut drafts = Vec::new();
+                loop {
+                    let game = next.fetch_add(1, Ordering::Relaxed);
+                    if game >= games {
+                        break;
+                    }
+                    let own = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ u64::from(game).wrapping_mul(0xD1B5_4A32_D192_ED03);
+                    let mut rng = StdRng::seed_from_u64(own);
+                    let (from, winner, decks) = if pods {
+                        let seats = [2, 2, 3, 3, 4, 4, 4, 4, 4, 4][rng.random_range(0..10)];
+                        let decks: Vec<Deck> = (0..seats).map(|_| commander_deck(&cards, &stock, &mut rng)).collect();
+                        let seated: Vec<SeatDeck<'_>> =
+                            decks.iter().map(|d| SeatDeck { commanders: &d.commanders, main: &d.main }).collect();
+                        let game = play_one_pod_game(
+                            &build_pod_template_from(&seated),
+                            &vec![Pilot::default(); seats],
+                            4000,
+                            rng.random(),
+                        );
+                        ("pod", game.winner, decks)
+                    } else {
+                        let (from, a, b) = duel(&cards, &mut rng, &mut drafts);
+                        let tally =
+                            simulate_match_games_piloted(&a.main, &b.main, 1, [Pilot::default(); 2], 5000, Some(rng.random()));
+                        let winner = match (tally.wins_a, tally.wins_b) {
+                            (1, 0) => Some(0),
+                            (0, 1) => Some(1),
+                            _ => None,
+                        };
+                        (from, winner, vec![a, b])
+                    };
+                    let Some(winner) = winner else {
+                        undecided.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    };
+                    let decks: Vec<String> = decks.iter().map(|d| cards.text(d)).collect();
+                    let line = format!("{from}\t{winner}\t{}\n", decks.join("\t"));
+                    out.lock().expect("no worker panics").write_all(line.as_bytes()).expect("the games' file");
+                    if game.is_multiple_of(500) {
+                        println!("{game} games in {:.0} s", began.elapsed().as_secs_f32());
+                    }
+                }
+            };
+            std::thread::Builder::new().stack_size(32 << 20).spawn_scoped(scope, work).expect("a thread");
+        }
+    });
+    println!("{games} games in {:.0} s, {} undecided", began.elapsed().as_secs_f32(), undecided.into_inner());
+}

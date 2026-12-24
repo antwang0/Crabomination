@@ -235,8 +235,21 @@ impl DeckPolicy {
     /// colour, at most three cards with a single pip each, else they go and
     /// the policy keeps choosing among main-colour and colourless cards.
     /// Returns spells, main colours and splash colour.
-    pub fn castable_spells(&self, pool: &[CardFactory], mut sample: Option<(&mut StdRng, f32)>) -> (Vec<CardFactory>, Vec<Color>, Option<Color>) {
-        let mut deck = self.spells(pool, sample.as_mut().map(|(r, t)| (&mut **r, *t)));
+    pub fn castable_spells(&self, pool: &[CardFactory], sample: Option<(&mut StdRng, f32)>) -> (Vec<CardFactory>, Vec<Color>, Option<Color>) {
+        self.castable_from(pool, &[], sample)
+    }
+
+    /// [`castable_spells`](Self::castable_spells) on top of `start`, spells
+    /// somebody has chosen already: the rule can send away what the policy
+    /// added and never one of those.
+    fn castable_from(
+        &self,
+        pool: &[CardFactory],
+        start: &[CardFactory],
+        mut sample: Option<(&mut StdRng, f32)>,
+    ) -> (Vec<CardFactory>, Vec<Color>, Option<Color>) {
+        let mut deck = start.to_vec();
+        self.extend(pool, &mut deck, sample.as_mut().map(|(r, t)| (&mut **r, *t)), None);
         let mut weight: Vec<(Color, u32)> =
             Color::ALL.into_iter().map(|c| (c, deck.iter().map(|f| crate::cube::card_brief(*f).pips.get(c)).sum())).filter(|w| w.1 > 0).collect();
         weight.sort_by_key(|w| std::cmp::Reverse(w.1));
@@ -261,7 +274,11 @@ impl DeckPolicy {
         {
             return (deck, main, Some(c));
         }
-        deck.retain(|f| fits(*f, main_set));
+        let mut at = 0;
+        deck.retain(|f| {
+            at += 1;
+            at <= start.len() || fits(*f, main_set)
+        });
         self.extend(pool, &mut deck, sample, Some(main_set));
         (deck, main, None)
     }
@@ -400,6 +417,53 @@ impl DeckPolicy {
         }
         cands
     }
+
+    /// The deck `value` likes best of those that finish `start`: spells
+    /// somebody has chosen, all of which are in it, and the rest of it from
+    /// `pool` as [`build_valued_with`](Self::build_valued_with) would have it
+    /// — greedy, sampled and held to a colour pair, then polished. `start`
+    /// has no lands: the deck gets the ones its spells want.
+    pub fn finish_valued_with(
+        &self,
+        pool: &[CardFactory],
+        start: &[CardFactory],
+        value: &crate::deck_value::DeckValue,
+        samples: usize,
+        rng: &mut StdRng,
+        opts: &ValuedOpts,
+    ) -> Vec<CardFactory> {
+        if start.is_empty() {
+            return self.build_valued_with(pool, value, samples, rng, opts);
+        }
+        let mut best: Option<(Vec<CardFactory>, f64)> = None;
+        let mut offer = |spells: Vec<CardFactory>| {
+            let deck = reland(pool, &spells);
+            let v = value.value(&deck);
+            if best.as_ref().is_none_or(|b| v > b.1) {
+                best = Some((deck, v));
+            }
+        };
+        offer(self.castable_from(pool, start, None).0);
+        let heat = |k: usize| if k < samples { 1.0 } else if (k - samples).is_multiple_of(2) { 1.5 } else { 2.0 };
+        for k in 0..samples + opts.hot_samples {
+            offer(self.castable_from(pool, start, Some((&mut *rng, heat(k)))).0);
+        }
+        for (a, &c1) in Color::ALL.iter().enumerate() {
+            for &c2 in &Color::ALL[a + 1..] {
+                let pair: ColorSet = [c1, c2].into_iter().collect();
+                if !start.iter().all(|f| fits(*f, pair)) {
+                    continue;
+                }
+                let mut spells = start.to_vec();
+                self.extend(pool, &mut spells, None, Some(pair));
+                if spells.len() >= MIN_SPELLS {
+                    offer(spells);
+                }
+            }
+        }
+        let (deck, v) = best.expect("the greedy one, at least");
+        polish_but(pool, deck, v, value, opts.polish, start)
+    }
 }
 
 /// The opt-in build-time levers of [`DeckPolicy::build_valued_with`].
@@ -463,46 +527,24 @@ pub(crate) fn main_colors(spells: &[CardFactory]) -> (Vec<Color>, ColorSet) {
 /// (spell out, pool card in) with lands held, the card inside the two main
 /// colours (the value can't see sources), then lands re-derived; kept only
 /// if the re-landed deck still beats the one before.
-pub(crate) fn polish(pool: &[CardFactory], mut deck: Vec<CardFactory>, mut v: f64, value: &crate::deck_value::DeckValue, swaps: usize) -> Vec<CardFactory> {
-    let key = |f: &CardFactory| *f as usize;
+pub(crate) fn polish(pool: &[CardFactory], deck: Vec<CardFactory>, v: f64, value: &crate::deck_value::DeckValue, swaps: usize) -> Vec<CardFactory> {
+    polish_but(pool, deck, v, value, swaps, &[])
+}
+
+/// [`polish`] that leaves the cards of `keep` in.
+fn polish_but(
+    pool: &[CardFactory],
+    mut deck: Vec<CardFactory>,
+    mut v: f64,
+    value: &crate::deck_value::DeckValue,
+    swaps: usize,
+    keep: &[CardFactory],
+) -> Vec<CardFactory> {
     for _ in 0..swaps {
-        let spells = nonland(&deck);
-        let lands: Vec<CardFactory> = deck.iter().copied().filter(|f| crate::cube::card_def(*f).is_land()).collect();
-        let (_, main_set) = main_colors(&spells);
-        let mut ins: Vec<CardFactory> = Vec::new();
-        for &f in pool {
-            // `!value.knows`: a card the value has no row for scores 0, which
-            // reads as an upgrade over any below-median card (the guard the
-            // old `deck_value_build` had and `knows` documents; 2026-11-23).
-            let def = crate::cube::card_def(f);
-            if def.is_land() || !fits(f, main_set) || !value.knows(def.name) || ins.iter().any(|g| key(g) == key(&f)) {
-                continue;
-            }
-            let have = pool.iter().filter(|g| key(g) == key(&f)).count();
-            let used = spells.iter().filter(|g| key(g) == key(&f)).count();
-            if used < have {
-                ins.push(f);
-            }
-        }
-        let mut best: Option<(f64, usize, CardFactory)> = None;
-        for (i, out) in spells.iter().enumerate() {
-            for &inn in &ins {
-                if key(out) == key(&inn) {
-                    continue;
-                }
-                let mut d = spells.clone();
-                d[i] = inn;
-                d.extend_from_slice(&lands);
-                let dv = value.value(&d);
-                if dv > v && best.as_ref().is_none_or(|b| dv > b.0) {
-                    best = Some((dv, i, inn));
-                }
-            }
-        }
-        let Some((_, i, inn)) = best else { break };
-        let mut s = spells;
-        s[i] = inn;
-        let relanded = reland(pool, &s);
+        let Some((i, swap)) = best_swap_at(pool, &deck, value, keep) else { break };
+        let mut spells = nonland(&deck);
+        spells[i] = swap.into;
+        let relanded = reland(pool, &spells);
         let rv = value.value(&relanded);
         if rv <= v {
             break;
@@ -511,6 +553,72 @@ pub(crate) fn polish(pool: &[CardFactory], mut deck: Vec<CardFactory>, mut v: f6
         v = rv;
     }
     deck
+}
+
+/// One card of a deck for one of the pool's.
+#[derive(Debug, Clone, Copy)]
+pub struct Swap {
+    pub out: CardFactory,
+    pub into: CardFactory,
+    /// What the deck is worth after it.
+    pub value: f64,
+}
+
+/// The swap that `value` likes best of all those of a spell of `deck` for a
+/// card of `pool` in the deck's two main colours, the lands staying as they
+/// are. `None` if it likes the deck better than any.
+pub fn best_swap(pool: &[CardFactory], deck: &[CardFactory], value: &crate::deck_value::DeckValue) -> Option<Swap> {
+    best_swap_at(pool, deck, value, &[]).map(|(_, swap)| swap)
+}
+
+/// [`best_swap`], and which of the deck's spells goes out; none of the cards
+/// of `keep`.
+fn best_swap_at(
+    pool: &[CardFactory],
+    deck: &[CardFactory],
+    value: &crate::deck_value::DeckValue,
+    keep: &[CardFactory],
+) -> Option<(usize, Swap)> {
+    let key = |f: &CardFactory| *f as usize;
+    let spells = nonland(deck);
+    let lands: Vec<CardFactory> = deck.iter().copied().filter(|f| crate::cube::card_def(*f).is_land()).collect();
+    let (_, main_set) = main_colors(&spells);
+    let mut ins: Vec<CardFactory> = Vec::new();
+    for &f in pool {
+        // `!value.knows`: a card the value has no row for scores 0, which
+        // reads as an upgrade over any below-median card (the guard the
+        // old `deck_value_build` had and `knows` documents; 2026-11-23).
+        let def = crate::cube::card_def(f);
+        if def.is_land() || !fits(f, main_set) || !value.knows(def.name) || ins.iter().any(|g| key(g) == key(&f)) {
+            continue;
+        }
+        let have = pool.iter().filter(|g| key(g) == key(&f)).count();
+        let used = spells.iter().filter(|g| key(g) == key(&f)).count();
+        if used < have {
+            ins.push(f);
+        }
+    }
+    let mut best: Option<(usize, Swap)> = None;
+    let mut v = value.value(deck);
+    for (i, &out) in spells.iter().enumerate() {
+        if keep.iter().any(|k| key(k) == key(&out)) {
+            continue;
+        }
+        for &into in &ins {
+            if key(&out) == key(&into) {
+                continue;
+            }
+            let mut d = spells.clone();
+            d[i] = into;
+            d.extend_from_slice(&lands);
+            let dv = value.value(&d);
+            if dv > v {
+                v = dv;
+                best = Some((i, Swap { out, into, value: dv }));
+            }
+        }
+    }
+    best
 }
 
 #[cfg(test)]
