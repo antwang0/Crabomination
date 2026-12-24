@@ -2823,6 +2823,7 @@ impl GameState {
             })
             .collect();
         if !queue.is_empty() {
+            let queue = self.repeat_fires(queue, |q| (q.controller, q.source));
             self.drain_trigger_queue(queue);
         }
     }
@@ -2862,7 +2863,7 @@ impl GameState {
             return;
         }
         self.spell_damage_trigger_fired = true;
-        for (listener, effect, controller) in listeners {
+        for (listener, effect, controller) in self.repeat_fires(listeners, |l| (l.2, l.0)) {
             // CR 603.3d — a prompting controller names the targets.
             if self.trigger_asks_targets(controller, &effect) {
                 self.queue_trigger_asking(crate::game::types::PendingTriggerPush {

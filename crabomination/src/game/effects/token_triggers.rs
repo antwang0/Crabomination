@@ -28,32 +28,39 @@ impl GameState {
             .collect();
         for id in ids {
             let Some(controller) = self.battlefield_find(id).map(|c| c.controller) else { continue };
-            // CR 603.3d — a prompting controller names the targets.
-            if self.trigger_asks_targets(controller, body) {
-                self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
-                    source: id,
-                    controller,
-                    effect: body.clone(),
-                    subject: Some(EntityRef::Permanent(id)),
-                    event_amount: 0,
-                    mode: None,
-                    intervening_if: None,
-                    actor: None,
-                    from_mana_ability: false,
-                    x_value: 0,
-                    converged_value: 0,
-                    mana_spent: 0,
-                });
-                continue;
+            // An enters trigger: doubled and stopped as any is (CR 603.2d).
+            let fires = match crate::game::actions::etb_trigger_multiplier(self, controller, Some(id)) {
+                0 => 0,
+                n => n + self.trigger_fires(controller, id) - 1,
+            };
+            for _ in 0..fires {
+                // CR 603.3d — a prompting controller names the targets.
+                if self.trigger_asks_targets(controller, body) {
+                    self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
+                        source: id,
+                        controller,
+                        effect: body.clone(),
+                        subject: Some(EntityRef::Permanent(id)),
+                        event_amount: 0,
+                        mode: None,
+                        intervening_if: None,
+                        actor: None,
+                        from_mana_ability: false,
+                        x_value: 0,
+                        converged_value: 0,
+                        mana_spent: 0,
+                    });
+                    continue;
+                }
+                let (slot0, additional) = self.auto_targets_for_effect_all_slots(body, controller, None);
+                self.push_trigger_announced(
+                    crate::game::TriggerPush::new(id, controller, body.clone())
+                        .target(slot0)
+                        .additional_targets(additional)
+                        .trigger_source(Some(EntityRef::Permanent(id)))
+                        .build(),
+                );
             }
-            let (slot0, additional) = self.auto_targets_for_effect_all_slots(body, controller, None);
-            self.push_trigger_announced(
-                crate::game::TriggerPush::new(id, controller, body.clone())
-                    .target(slot0)
-                    .additional_targets(additional)
-                    .trigger_source(Some(EntityRef::Permanent(id)))
-                    .build(),
-            );
         }
         Ok(())
     }
