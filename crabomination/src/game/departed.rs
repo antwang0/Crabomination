@@ -14,7 +14,10 @@
 //! asking seat's own cards, which CR 800.4a already removed, so
 //! `objects_leave_with_player` drops it.
 
+use crate::card::CardId;
+use crate::decision::{Decision, DecisionAnswer};
 use crate::game::GameState;
+use crate::game::types::Target;
 
 /// Who answers an ask nominally routed to a seat, once CR 800.4f/g have had
 /// their say.
@@ -126,6 +129,91 @@ impl GameState {
                     return;
                 }
             }
+        }
+    }
+
+    /// The cards the open question offers that `seat` owns.
+    pub(crate) fn offered_cards_of(&self, seat: usize) -> Vec<CardId> {
+        let Some(pd) = &self.pending_decision else { return Vec::new() };
+        let offered: Vec<CardId> = match &pd.decision {
+            Decision::ChooseCards { candidates, .. } => candidates.iter().map(|(id, _)| *id).collect(),
+            Decision::ChooseTarget { legal, .. } => legal
+                .iter()
+                .filter_map(|t| match t {
+                    Target::Permanent(id) => Some(*id),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let theirs = |id: &CardId| {
+            self.find_card_anywhere(*id).is_some_and(|c| c.owner == seat)
+                || self.players[seat].library.iter().any(|c| c.id == *id)
+        };
+        offered.into_iter().filter(theirs).collect()
+    }
+
+    /// CR 800.4a — a player who leaves while another is being asked takes
+    /// their objects off the list; a sacrifice also loses what its player no
+    /// longer controls. With nothing left to choose the question settles
+    /// itself: no card, or the target that left (CR 608.2b counters what aims
+    /// at it). Every answer to either was refused, so the seat was stuck.
+    pub(crate) fn withdraw_departed_options(
+        &mut self,
+        leaving: &[CardId],
+        events: &mut Vec<crate::game::GameEvent>,
+    ) {
+        use crate::game::types::PendingEffectState;
+        if self.game_over.is_some() {
+            return;
+        }
+        let Some(mut pd) = self.pending_decision.take() else { return };
+        let asked = pd.clone();
+        let sacrificer = match pd.in_progress_mut() {
+            Some(PendingEffectState::SacrificePending { player, .. }) => Some(*player),
+            _ => None,
+        };
+        let gone = |id: &CardId| {
+            leaving.contains(id)
+                || sacrificer.is_some_and(|p| self.battlefield_find(*id).is_none_or(|c| c.controller != p))
+        };
+        // The answer an emptied question takes.
+        let filler = match &mut pd.decision {
+            Decision::ChooseCards { candidates, min, max, eligible, .. } => {
+                let before = candidates.len();
+                candidates.retain(|(id, _)| !gone(id));
+                if candidates.len() < before {
+                    if let Some(may) = eligible {
+                        may.retain(|id| !gone(id));
+                    }
+                    let n = eligible.as_ref().map_or(candidates.len(), Vec::len) as u32;
+                    *min = n.min(*min);
+                    *max = n.min(*max);
+                }
+                (before > 0 && candidates.is_empty()).then(|| DecisionAnswer::Cards(Vec::new()))
+            }
+            Decision::ChooseTarget { legal, .. } => {
+                let first = legal.first().cloned();
+                legal.retain(|t| !matches!(t, Target::Permanent(id) if gone(id)));
+                first.filter(|_| legal.is_empty()).map(|t| match sacrificer {
+                    Some(_) => DecisionAnswer::Cards(Vec::new()),
+                    None => DecisionAnswer::Target(t),
+                })
+            }
+            _ => None,
+        };
+        let Some(filler) = filler else {
+            self.pending_decision = Some(pd);
+            return;
+        };
+        let mut settled = asked;
+        if let Some(PendingEffectState::SacrificePending { none_left, .. }) = settled.in_progress_mut() {
+            *none_left = true;
+        }
+        self.pending_decision = Some(settled);
+        match self.submit_decision(filler) {
+            Ok(mut evs) => events.append(&mut evs),
+            Err(_) => self.pending_decision = Some(pd),
         }
     }
 
