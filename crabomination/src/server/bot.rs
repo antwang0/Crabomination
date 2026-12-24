@@ -21328,9 +21328,57 @@ fn enforce_block_requirements(
             .min_by_key(|a| state.computed_permanent(*a).map_or(0, |cp| cp.power));
         if let Some(a_id) = into {
             pin(blocks, b.id, a_id);
+        } else if let Some((a_id, gang)) = gang_for_obliged(state, seat, b, blocks) {
+            for id in gang {
+                pin(blocks, id, a_id);
+            }
         }
     }
     forced
+}
+
+/// CR 509.1c — an obliged body no attacker takes alone (each has menace) blocks
+/// with the cheapest idle bodies that fill the count: a Berserker's Frenzy that
+/// obliged two of them had both stay home, and the declaration was refused.
+fn gang_for_obliged(
+    state: &GameState,
+    seat: usize,
+    obliged: &crate::card::CardInstance,
+    blocks: &[(CardId, CardId)],
+) -> Option<(CardId, Vec<CardId>)> {
+    let able = |b: &crate::card::CardInstance, a: CardId| {
+        state.block_requirement_able(b, a) && state.blocker_can_block_attacker(b.id, a)
+    };
+    state
+        .attacking()
+        .iter()
+        .filter(|a| state.defender_for(a.target) == Some(seat))
+        .map(|a| a.attacker)
+        .filter(|&a| state.block_requirement_binds(a) && able(obliged, a))
+        .filter_map(|a| {
+            let cp = state.computed_permanent(a)?;
+            let on = blocks.iter().filter(|(_, aid)| *aid == a).count() + state.blocker_count_of(a);
+            let more = min_blockers_required_kws(cp.keywords()).saturating_sub(on + 1);
+            let mut idle: Vec<&crate::card::CardInstance> = state
+                .battlefield
+                .iter()
+                .filter(|b| {
+                    b.controller == seat
+                        && b.id != obliged.id
+                        && !state.is_blocking(b.id)
+                        && !blocks.iter().any(|(bid, _)| *bid == b.id)
+                        && able(b, a)
+                })
+                .collect();
+            if idle.len() < more {
+                return None;
+            }
+            idle.sort_by_key(|b| (super::heuristic_pt::power(state, b), b.id));
+            let gang = std::iter::once(obliged.id).chain(idle.into_iter().take(more).map(|b| b.id)).collect();
+            Some((cp.power, a, gang))
+        })
+        .min_by_key(|(power, a, _)| (*power, *a))
+        .map(|(_, a, gang)| (a, gang))
 }
 
 fn repair_block_candidate(state: &GameState, seat: usize, blocks: &mut Vec<(CardId, CardId)>) {

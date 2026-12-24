@@ -1,7 +1,7 @@
 //! The two-hundred-twelfth Commander run's corrected cards: triggers the
 //! census (`scripts/inert_census.rs`, `TRIG=1`) never saw fire, and OPEN rows.
 
-use crabomination::card::{CardDefinition, CounterType};
+use crabomination::card::{CardDefinition, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::game::drain_stack;
 use crabomination::game::types::{GameAction, Target, TurnStep};
@@ -325,5 +325,31 @@ fn a_pod_bot_discards_its_spare_lands_to_a_rummage() {
         }
         cast(&mut g, catalog::cavalier_of_flame(), &[]);
         assert_eq!((g.players[0].graveyard.len(), cards(&g, 0)), (gone, held + 1), "{out} lands out");
+    }
+}
+
+/// CR 509.1c — two creatures that must block, one attacker with menace: neither
+/// can block it alone, so the only legal declaration is both. The bot kept them home.
+#[test]
+fn a_bot_gangs_its_obliged_blockers_on_a_menace_attacker() {
+    for obliged in [1, 2] {
+        let mut g = pod(3);
+        let mut brute = catalog::grizzly_bears();
+        brute.keywords.push(Keyword::Menace);
+        let brute = ready(&mut g, 0, brute);
+        for n in 0..2 {
+            let mut bear = catalog::grizzly_bears();
+            if n < obliged {
+                bear.keywords.push(Keyword::MustBlock);
+            }
+            ready(&mut g, 1, bear);
+        }
+        assert!(attack(&mut g, brute, 1));
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        let blocks = crabomination::server::bot::pick_blocks_for_test(&g, 1);
+        assert_eq!(blocks.len(), 2, "{obliged} obliged");
+        assert!(g.clone().perform_action(GameAction::DeclareBlockers(vec![])).is_err());
+        g.perform_action(GameAction::DeclareBlockers(blocks)).unwrap();
     }
 }

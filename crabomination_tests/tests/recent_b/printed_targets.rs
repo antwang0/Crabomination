@@ -33,7 +33,8 @@ fn spell(id: CardId, targets: &[Target], x: Option<u32>, mode: Option<usize>) ->
 /// stack: a card that leaves its graveyard in response is lost to it, and no other stands in.
 #[test]
 fn cr_601_2c_graveyard_targets_are_named_on_the_stack() {
-    let cases: [(fn() -> CardDefinition, usize, Option<usize>); 8] = [
+    type Case = (fn() -> CardDefinition, usize, Option<usize>);
+    let cases: [Case; 8] = [
         (catalog::shred_memory, 1, None),
         (catalog::rapid_decay, 1, None),
         (catalog::ebony_charm, 1, Some(1)),
