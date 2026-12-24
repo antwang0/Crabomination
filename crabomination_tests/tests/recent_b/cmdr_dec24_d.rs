@@ -501,3 +501,25 @@ fn cr_800_4a_an_open_sacrifice_stops_offering_what_left() {
         assert_eq!(life(&g, 0), 22, "the rest of the spell resolved");
     }
 }
+
+/// CR 603.3d / 608.2b — the same for a trigger's target: the defending player leaves while the attacker aims at them.
+#[test]
+fn cr_800_4a_a_trigger_aimed_at_who_left_goes_on() {
+    let mut g = pod(3);
+    for _ in 0..2 {
+        ready(&mut g, 1, catalog::grizzly_bears());
+    }
+    let dwarf = ready(&mut g, 0, catalog::moradins_disciples());
+    g.players[0].wants_ui = true;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    let strike = Attack { attacker: dwarf, target: AttackTarget::Player(1) };
+    g.perform_action(GameAction::DeclareAttackers(vec![strike])).unwrap();
+    while !matches!(g.pending_decision.as_ref().map(|d| &d.decision), Some(Decision::ChooseTarget { .. })) {
+        let answer = DecisionAnswer::TriggerOrder(vec![]);
+        g.perform_action(GameAction::SubmitDecision(answer)).unwrap();
+    }
+    g.concede(1);
+    assert!(g.pending_decision.is_none());
+    until(&mut g, 0, TurnStep::PostCombatMain);
+}

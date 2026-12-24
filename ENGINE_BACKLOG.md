@@ -2101,7 +2101,7 @@ Pod seeds 33840-33859; tests `recent_b::alchemy_{a,b,c,d}`, `recent_b::cmdr_dec2
 - ✅ CR 903.5a: a constructed or Commander deck with one is refused (`DeckError::DigitalOnlyCard`); draft, sealed and freeform take them. A random conjure draws from cards legal in decks.
 - ✅ **CR 603.2d — echo, cumulative upkeep and the other upkeep / end-step keywords trigger an additional time** (`keyword_ticks.rs` asked no doubler).
 - ✅ **CR 800.4a — a player who leaves while another is asked takes their objects off the question** (`departed.rs::withdraw_departed_options`): a sacrifice offered a borrowed creature whose owner had conceded, and every answer naming
-  it was refused, so that seat was stuck. A stall in a concede + person pod, not a panic. **OPEN:** the other `PendingEffectState`s drop a stale id silently; none is known to refuse.
+  it was refused, so that seat was stuck; a trigger aimed at the departed player's creatures likewise. Stalls in a concede + person pod, not panics. **OPEN:** the other `PendingEffectState`s drop a stale id silently; none is known to refuse.
 - ✅ CR 614.1a: `StaticEffect::SelfDiesShuffledIntoLibrary` (Saiba Syphoner). The pod's card-conservation check counts conjured cards apart.
 - 💡 `scripts/digital_gaps.py` lists what is missing, by mechanic; `--book "<card>"` prints a spellbook.
 - **Dropped, not faked:** Head of the Class, Tomakul Phoenix, Cloudsculpt Armorer (counters of any kind removed), Kithkin Brinefarer (any card put into your hand from your library).
