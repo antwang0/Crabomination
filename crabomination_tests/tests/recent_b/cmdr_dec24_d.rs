@@ -103,12 +103,7 @@ fn a_pod_seat_pays_leonin_arbiter_off_its_lands() {
 /// permanent that died, so its own dies trigger is doubled too.
 #[test]
 fn cr_603_10a_a_doubler_reads_a_permanent_that_just_died() {
-    use crabomination::card::{CreatureType, StaticAbility, Supertype};
-    use crabomination::effect::StaticEffect;
-    let realm = || crabomination::card::CardDefinition {
-        static_abilities: vec![StaticAbility { description: "", effect: StaticEffect::DoubleControllerPermanentTriggers }],
-        ..catalog::sol_ring()
-    };
+    use crabomination::card::{CreatureType, Supertype};
     for (doubler, twice) in [
         (catalog::harmonic_prodigy(), true),
         (catalog::katara_the_fearless(), true),
@@ -214,4 +209,101 @@ fn cr_603_2d_an_entry_governor_that_enters_with_a_permanent_counts() {
             assert_eq!(cards(&g, 0), draws, "{name}, first: {first}");
         }
     }
+}
+
+/// A permanent whose static doubles every trigger of a permanent its controller
+/// controls (Fractured Realm's unlocked half).
+fn realm() -> crabomination::card::CardDefinition {
+    crabomination::card::CardDefinition {
+        static_abilities: vec![crabomination::card::StaticAbility {
+            description: "",
+            effect: crabomination::effect::StaticEffect::DoubleControllerPermanentTriggers,
+        }],
+        activated_abilities: vec![],
+        ..catalog::sol_ring()
+    }
+}
+
+/// CR 603.2d — a damage trigger triggers an additional time too: it asked only
+/// Felix's static, so Delney, Roaming Throne, Harmonic Prodigy and Katara did
+/// nothing for "deals combat damage to a player".
+#[test]
+fn cr_603_2d_a_damage_trigger_triggers_an_additional_time() {
+    // (listener, its attackers, cards drawn).
+    for (listener, attackers, draws) in [
+        (catalog::scroll_thief(), vec![], 2),
+        (catalog::toski_bearer_of_secrets(), vec![], 2),
+        (catalog::coastal_piracy(), vec![catalog::grizzly_bears(), catalog::grizzly_bears()], 4),
+    ] {
+        let name = listener.name;
+        let mut g = edh(3);
+        ready(&mut g, 0, realm());
+        let me = ready(&mut g, 0, listener);
+        let mut list: Vec<(CardId, usize)> = attackers.into_iter().map(|d| (ready(&mut g, 0, d), 1)).collect();
+        if g.battlefield_find(me).unwrap().definition.is_creature() {
+            list.push((me, 1));
+        }
+        script(&mut g, vec![yes(); 8]);
+        assert!(attack_all(&mut g, &list), "{name}");
+        combat(&mut g);
+        assert_eq!(cards(&g, 0), draws, "{name}");
+    }
+}
+
+/// CR 603.2c / 603.2d — "one or more creatures": the batch is one trigger, and it
+/// triggers an additional time as one.
+#[test]
+fn cr_603_2c_a_doubled_damage_batch_is_two_triggers_whatever_hits() {
+    let mut g = edh(2);
+    ready(&mut g, 0, realm());
+    ready(&mut g, 0, catalog::professional_face_breaker());
+    let bears: Vec<(CardId, usize)> = (0..3).map(|_| (ready(&mut g, 0, catalog::grizzly_bears()), 1)).collect();
+    assert!(attack_all(&mut g, &bears));
+    combat(&mut g);
+    assert_eq!(tokens(&g, 0).len(), 2);
+}
+
+/// Isshin's ruling (2022-02-18) and CR 508: every trigger a creature attacking
+/// caused, the defending player's and "whenever you attack a player" included; each
+/// fire chooses its own target.
+#[test]
+fn cr_603_2d_isshin_doubles_what_any_attack_triggers() {
+    let mut g = edh(2);
+    ready(&mut g, 1, catalog::isshin_two_heavens_as_one());
+    ready(&mut g, 1, catalog::blood_reckoning());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let before = life(&g, 0);
+    assert!(attack_all(&mut g, &[(bear, 1)]));
+    assert_eq!(life(&g, 0), before - 2, "the defending player's Blood Reckoning");
+
+    let mut g = edh(2);
+    ready(&mut g, 0, catalog::isshin_two_heavens_as_one());
+    let karazikar = ready(&mut g, 0, catalog::karazikar_the_eye_tyrant());
+    let foes: Vec<CardId> = (0..2).map(|_| ready(&mut g, 1, catalog::grizzly_bears())).collect();
+    assert!(attack_all(&mut g, &[(karazikar, 1)]));
+    assert!(foes.iter().all(|&f| tapped(&g, f)), "one each");
+
+    let mut g = edh(2);
+    ready(&mut g, 0, catalog::isshin_two_heavens_as_one());
+    let bishop = ready(&mut g, 0, catalog::bishop_of_rebirth());
+    let dead: Vec<CardId> = (0..2).map(|_| bury(&mut g, 0, catalog::grizzly_bears())).collect();
+    script(&mut g, vec![yes(); 4]);
+    assert!(attack_all(&mut g, &[(bishop, 1)]));
+    assert!(dead.iter().all(|&d| on_board(&g, d)), "each fire returns its own card");
+}
+
+/// CR 603.2d — the funnels beside the dispatcher: a spell's damage, a Saga's
+/// chapter (CR 715.2), "deals combat damage to you".
+#[test]
+fn cr_603_2d_spell_damage_chapters_and_damage_to_you_are_doubled() {
+    let mut g = edh(2);
+    ready(&mut g, 0, realm());
+    ready(&mut g, 0, catalog::blaze_commando());
+    cast(&mut g, catalog::lightning_bolt(), &[Target::Player(1)]);
+    assert_eq!(tokens(&g, 0).len(), 4);
+
+    let mut g = edh(2);
+    ready(&mut g, 0, realm());
+    cast(&mut g, catalog::history_of_benalia(), &[]);
+    assert_eq!(tokens(&g, 0).len(), 2, "chapter I twice");
 }

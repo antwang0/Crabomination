@@ -1772,7 +1772,7 @@ impl GameState {
             while i < triggers_with_filter.len() {
                 let (src, ctrl) = (triggers_with_filter[i].0, triggers_with_filter[i].2);
                 let extra = if self.battlefield_find(src).is_some() {
-                    crate::game::actions::ally_trigger_extra_fires(self, ctrl, src)
+                    self.trigger_fires(ctrl, src) - 1
                 } else {
                     0
                 };
@@ -1999,7 +1999,7 @@ impl GameState {
             })
             .unwrap_or_default();
         let mut queue: Vec<PendingTriggerPush> = Vec::new();
-        for effect in effects {
+        for effect in self.repeat_fires(effects, |_| (controller, card_id)) {
             let mode = self.pick_trigger_mode(&effect, card_id, controller);
             queue.push(PendingTriggerPush {
                 from_mana_ability: false,
@@ -2369,7 +2369,7 @@ impl GameState {
             .collect();
         chapters.sort_by_key(|(n, _)| *n);
         let mut queue: Vec<PendingTriggerPush> = Vec::new();
-        for (n, mut effect) in chapters {
+        for (n, mut effect) in self.repeat_fires(chapters, |_| (controller, card_id)) {
             // CR 715.2e — the final chapter announces its own resolution, for
             // "whenever the final chapter ability of a Saga you control
             // resolves" (Narci, Fable Singer; Tom Bombadil).
@@ -2831,7 +2831,7 @@ impl GameState {
                                     .collect()
                             })
                             .unwrap_or_default();
-                        for effect in mutate_effects {
+                        for effect in self.repeat_fires(mutate_effects, |_| (caster, host_id)) {
                             // CR 603.3d — a prompting caster names the targets.
                             if self.trigger_asks_targets(caster, &effect) {
                                 self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
@@ -6754,7 +6754,7 @@ impl GameState {
                     .map(move |t| (c.id, c.controller, t.effect.clone(), amount))
             })
             .collect();
-        for (source, controller, effect, event_amount) in queued {
+        for (source, controller, effect, event_amount) in self.repeat_fires(queued, |q| (q.1, q.0)) {
             self.push_pending_trigger(
                 crate::game::types::PendingTriggerPush {
                     source,

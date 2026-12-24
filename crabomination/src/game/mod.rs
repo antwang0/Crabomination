@@ -27822,6 +27822,32 @@ impl GameState {
         host.is_some_and(|h| self.attached_equipment_count(h) > 0) as usize
     }
 
+    /// CR 603.2d — how many times one trigger of `source`'s, controlled by
+    /// `controller`, fires for whose it is ("a triggered ability of a [Wizard]
+    /// you control triggers an additional time"). Every push site that doesn't
+    /// go through `push_ordered_trigger_candidates` asks this or
+    /// [`Self::attack_caused_fires`].
+    pub(crate) fn trigger_fires(&self, controller: usize, source: CardId) -> usize {
+        1 + crate::game::actions::ally_trigger_extra_fires(self, controller, source) + self.source_trigger_extra_fires(source)
+    }
+
+    /// `triggers` with each repeated as often as it fires, by the (controller,
+    /// source) `of` names.
+    pub(crate) fn repeat_fires<T: Clone>(&self, triggers: Vec<T>, of: impl Fn(&T) -> (usize, CardId)) -> Vec<T> {
+        let mut out = Vec::with_capacity(triggers.len());
+        for t in triggers {
+            let (controller, source) = of(&t);
+            out.extend(std::iter::repeat_n(t, self.trigger_fires(controller, source)));
+        }
+        out
+    }
+
+    /// [`Self::trigger_fires`] for a trigger a creature attacking caused (Isshin,
+    /// Windcrag Siege).
+    pub(crate) fn attack_caused_fires(&self, controller: usize, source: CardId) -> usize {
+        self.trigger_fires(controller, source) + self.attack_trigger_extra_fires(controller)
+    }
+
     /// Count active Isshin-style attack-trigger doublers a player controls
     /// (`StaticEffect::DoubleControllerAttackTriggers` — Windcrag Siege's Mardu
     /// mode). Each adds one extra fire to a permanent's attack-caused trigger.
