@@ -497,6 +497,22 @@ fn serialize_decider<S: serde::Serializer>(
     decider.kind().serialize(ser)
 }
 
+/// A list that was an `Option` in games saved by an earlier build
+/// (`copier_repeat`, until 2026-10-18).
+fn one_or_many<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(de: D) -> Result<Vec<T>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Held<T> {
+        Many(Vec<T>),
+        One(T),
+    }
+    Ok(match <Option<Held<T>> as serde::Deserialize>::deserialize(de)? {
+        None => Vec::new(),
+        Some(Held::Many(v)) => v,
+        Some(Held::One(x)) => vec![x],
+    })
+}
+
 fn deserialize_decider<'de, D: serde::Deserializer<'de>>(
     de: D,
 ) -> Result<Box<dyn Decider + Send + Sync>, D::Error> {
@@ -1969,7 +1985,7 @@ pub struct ColdState {
     /// `(turn, copier, original spell, copies)` per pair a trigger source
     /// copied with new targets, for the CR 733.2a guard in `copy_loop.rs`.
     /// Turn-stamped; written only by such a copy.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub copier_repeat: Vec<(u32, CardId, CardId, u32)>,
     /// `(turn, seat mask)`: who put a counter on a creature this turn (CR
     /// 122.6) — read by `Predicate::CounterPutOnCreatureThisTurn` (Lasting
