@@ -2092,11 +2092,18 @@ impl GameState {
     fn spell_copy_count(&self, seat: usize, effect: &crate::effect::Effect, ctx: &EffectContext) -> i64 {
         use crate::effect::{Effect, Selector, Value};
         let copies = std::cell::Cell::new(0i64);
+        // A count read as the ability triggers (`settle_as_triggered`): the
+        // copies are "X", and X is that count.
+        let as_triggered = match effect {
+            Effect::WithX { x: Value::AsTriggered(v), .. } => Some(&**v),
+            _ => None,
+        };
         effect.any_nested(&|e| {
             if let Effect::CopySpell { what: Selector::TriggerSource, count }
             | Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count }
             | Effect::CopySpellWithRiders { what: Selector::TriggerSource, count, .. } = e
             {
+                let count = as_triggered.filter(|_| matches!(count, Value::XFromCost)).unwrap_or(count);
                 let this_cast = matches!(count, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
                 copies.set(i64::from(self.evaluate_value(count, ctx).max(0)) + i64::from(this_cast));
             }
