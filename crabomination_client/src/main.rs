@@ -190,6 +190,11 @@ fn main() {
     // `CardPlaceholderReader`) and hot-swap to real art as downloads land
     // (`reload_completed_images`); the menu shows live progress.
     let image_prefetch = scryfall::ImagePrefetch::default();
+    let harness = layout_harness::HarnessArgs::parse(&std::env::args().skip(1).collect::<Vec<_>>());
+    #[cfg(not(target_arch = "wasm32"))]
+    if harness.screenshot.is_some() || harness.fixture_seats.is_some() {
+        storage::keep_apart();
+    }
     // Every game you play is kept, replayable action by action, under
     // `<config dir>/crabomination/games` (the newest 100, ~0.5 MB each):
     // attach one to a bug report and it replays exactly
@@ -247,7 +252,6 @@ fn main() {
     };
     let initial_anim_speed = AnimationSpeed(gameplay.animation_speed.clamp(0.25, 4.0));
     let cfg_window_mode = gfx.window_mode;
-    let harness = layout_harness::HarnessArgs::parse(&std::env::args().skip(1).collect::<Vec<_>>());
     // `--ui-size N` for this run only; nothing saves it unless a setting
     // is changed.
     if let Some(percent) = harness.ui_size {
