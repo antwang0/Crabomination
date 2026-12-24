@@ -35,12 +35,19 @@ pub struct ModalFocus {
     /// The modal is being respawned as it was (a card moved in an order, a
     /// scry tile flipped): stay at the same place in the new one.
     keep_place: bool,
+    /// Where the ring goes next, whatever key is pressed.
+    put: Option<Entity>,
 }
 
 impl ModalFocus {
     /// The open modal is about to be respawned with its contents rearranged.
     pub fn respawning(&mut self) {
         self.keep_place = true;
+    }
+
+    /// Put the ring on `button`, from the next frame on.
+    pub fn put_on(&mut self, button: Entity) {
+        self.put = Some(button);
     }
 }
 
@@ -77,11 +84,15 @@ pub fn modal_open(roots: &Query<(), ModalRoots>) -> bool {
 
 /// `root`'s buttons, depth first in spawn order (reading order). Not `root`
 /// itself: one that is a `Button` is the dim behind the panel, there to take
-/// the clicks that miss it, and the ring started on it unseen.
-fn buttons_under(root: Entity, children: &Query<&Children>, buttons: &Query<(), With<Button>>, out: &mut Vec<Entity>) {
+/// the clicks that miss it, and the ring started on it unseen. Nor one that
+/// takes no room, as a card a search has left out.
+fn buttons_under(root: Entity, children: &Query<&Children>, buttons: &Query<&Node, With<Button>>, out: &mut Vec<Entity>) {
     if let Ok(kids) = children.get(root) {
         for &kid in kids {
-            if buttons.contains(kid) {
+            if let Ok(node) = buttons.get(kid) {
+                if node.display == Display::None {
+                    continue;
+                }
                 out.push(kid);
             }
             buttons_under(kid, children, buttons, out);
@@ -115,7 +126,7 @@ pub fn modal_keyboard_nav(
     menus: Query<(), MenuRoots>,
     reactions: Query<Entity, With<ReactionPanel>>,
     children: Query<&Children>,
-    buttons: Query<(), With<Button>>,
+    buttons: Query<&Node, With<Button>>,
     start: Query<(), With<StartHere>>,
     hand: Query<(Entity, &GameCardId, &HandCard)>,
     mut interactions: Query<&mut Interaction>,
@@ -173,7 +184,9 @@ pub fn modal_keyboard_nav(
         None
     };
     let stale = focus.focused.is_none_or(|f| !list.contains(&f));
+    let put = focus.put.take().filter(|e| list.contains(e));
     let next = match (delta, stale) {
+        _ if put.is_some() => put,
         (None, true) if focus.keep_place => list.get(focus.at.min(list.len() - 1)).copied(),
         (Some(d), _) => step(&list, focus.focused.filter(|_| !stale), d),
         (None, true) => list.iter().copied().find(|e| start.contains(*e)).or_else(|| step(&list, None, 0)),

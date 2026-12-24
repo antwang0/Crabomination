@@ -29,9 +29,9 @@ type Named = (CardId, String);
 /// What one other player has done since we last had the turn.
 #[derive(Default, Clone, Debug, PartialEq)]
 struct Did {
-    cast: Vec<Named>,
-    lands: Vec<Named>,
-    attacked: Vec<Named>,
+    cast: Vec<CardId>,
+    lands: Vec<CardId>,
+    attacked: Vec<CardId>,
 }
 
 /// What we had as our own turn went by.
@@ -65,26 +65,25 @@ impl Recap {
     fn follow(&mut self, events: &[GameEventWire], names: &CardNames, cv: &ClientView) {
         let me = cv.your_seat;
         for event in events {
-            let named = |id: &CardId| names.by_id.get(id).map(|name| (*id, name.clone()));
             match event {
                 GameEventWire::TurnStarted { player, .. }
                     if *player == me || cv.shared_team_turns && cv.same_team(*player, me) =>
                 {
-                    self.lines = self.told(cv);
+                    self.lines = self.told(names, cv);
                     self.did.clear();
                 }
                 GameEventWire::TurnStarted { .. } => self.lines.clear(),
                 GameEventWire::SpellCast { player, card_id, .. } if *player != me => {
-                    self.did.entry(*player).or_default().cast.extend(named(card_id));
+                    self.did.entry(*player).or_default().cast.push(*card_id);
                 }
                 GameEventWire::LandPlayed { player, card_id, played: true } if *player != me => {
-                    self.did.entry(*player).or_default().lands.extend(named(card_id));
+                    self.did.entry(*player).or_default().lands.push(*card_id);
                 }
                 GameEventWire::AttackerDeclared(id) => {
                     let Some(p) = cv.battlefield.iter().find(|p| p.id == *id && p.controller != me) else { continue };
                     // A view from after the combat no longer says at whom.
                     if p.defending_player.map_or(cv.players.len() == 2, |seat| seat == me) {
-                        self.did.entry(p.controller).or_default().attacked.push((*id, p.name.clone()));
+                        self.did.entry(p.controller).or_default().attacked.push(*id);
                     }
                 }
                 _ => {}
@@ -98,12 +97,18 @@ impl Recap {
 
     /// What there is to tell. Nothing for a turn or a round in which nobody
     /// did more than play a land.
-    fn told(&self, cv: &ClientView) -> Vec<Line> {
+    ///
+    /// The cards are named only now: a card out of a hand we don't see has no
+    /// name yet as it is cast.
+    fn told(&self, names: &CardNames, cv: &ClientView) -> Vec<Line> {
+        let named = |ids: &[CardId]| -> Vec<Named> {
+            ids.iter().filter_map(|id| Some((*id, names.by_id.get(id)?.clone()))).collect()
+        };
         let mut lines = Vec::new();
         for (&seat, did) in &self.did {
-            let said = [("cast", &did.cast), ("attacked you with", &did.attacked)];
+            let said = [("cast", named(&did.cast)), ("attacked you with", named(&did.attacked))];
             for (words, cards) in said.into_iter().filter(|(_, cards)| !cards.is_empty()) {
-                lines.push(Line { seat: Some(seat), words: words.into(), cards: cards.clone(), good: false });
+                lines.push(Line { seat: Some(seat), words: words.into(), cards, good: false });
             }
         }
         let Some(ours) = &self.ours else { return lines };
@@ -122,7 +127,7 @@ impl Recap {
         // Said only beside something else.
         for (&seat, did) in self.did.iter().filter(|(_, did)| !did.lands.is_empty()) {
             let at = lines.iter().rposition(|l| l.seat.is_some_and(|s| s <= seat)).map_or(0, |i| i + 1);
-            lines.insert(at, Line { seat: Some(seat), words: "played".into(), cards: did.lands.clone(), good: false });
+            lines.insert(at, Line { seat: Some(seat), words: "played".into(), cards: named(&did.lands), good: false });
         }
         lines
     }
@@ -273,12 +278,12 @@ mod tests {
     #[test]
     fn a_round_is_told_as_our_turn_begins() {
         let mut state = crabomination::demo::build_commander_state_seeded(7);
-        let mut names = CardNames::default();
+        let mut known = CardNames::default();
         let mut on = |state: &mut GameState, seat: usize, card| {
             let card: crabomination::card::CardDefinition = card;
             let name = card.name.to_string();
             let id = state.add_card_to_battlefield(seat, card);
-            names.by_id.insert(id, name);
+            known.by_id.insert(id, name);
             id
         };
         let mine = on(&mut state, 0, catalog::grizzly_bears());
@@ -288,7 +293,7 @@ mod tests {
         state.active_player_idx = 0;
         let view = |state: &GameState| crabomination::server::view::project(state, 0);
         let mut recap = Recap::default();
-        recap.follow(&[], &names, &view(&state));
+        recap.follow(&[], &known, &view(&state));
 
         state.active_player_idx = 1;
         let mut cv = view(&state);
@@ -302,13 +307,14 @@ mod tests {
             GameEventWire::AttackerDeclared(angel),
             GameEventWire::AttackerDeclared(dragon),
         ];
-        recap.follow(&events, &names, &cv);
+        // Out of their hands, so nobody has named them yet.
+        recap.follow(&events, &CardNames::default(), &cv);
         assert!(recap.lines.is_empty(), "not before our turn");
 
         state.active_player_idx = 0;
         state.players[0].life -= 4;
         state.battlefield.retain(|c| c.id != mine);
-        recap.follow(&[GameEventWire::TurnStarted { player: 0, turn: 5 }], &names, &view(&state));
+        recap.follow(&[GameEventWire::TurnStarted { player: 0, turn: 5 }], &known, &view(&state));
         let said: Vec<(Option<usize>, &str, Vec<&str>)> = recap
             .lines
             .iter()
@@ -326,10 +332,10 @@ mod tests {
         );
 
         // A round of lands is not worth a word.
-        recap.follow(&[GameEventWire::TurnStarted { player: 1, turn: 6 }], &names, &view(&state));
+        recap.follow(&[GameEventWire::TurnStarted { player: 1, turn: 6 }], &known, &view(&state));
         assert!(recap.lines.is_empty(), "gone with our turn");
         let land = GameEventWire::LandPlayed { player: 1, card_id: forest, played: true };
-        recap.follow(&[land, GameEventWire::TurnStarted { player: 0, turn: 9 }], &names, &view(&state));
+        recap.follow(&[land, GameEventWire::TurnStarted { player: 0, turn: 9 }], &known, &view(&state));
         assert!(recap.lines.is_empty(), "{:?}", recap.lines);
     }
 }

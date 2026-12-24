@@ -520,6 +520,27 @@ fn enter(
     }
 }
 
+/// Whether a card of that name is one of those `typed` finds, in the deck
+/// builder's search (`query`): by its name alone while the cards aren't read.
+pub(crate) fn search_cards(typed: &str) -> impl Fn(&str) -> bool {
+    let search = query::Search::read(typed);
+    let words = crabomination::decklist::fold_name(typed);
+    move |name| match cards::ready().and_then(|cards| cards.get(name)) {
+        Some(card) => search.finds(card),
+        None => {
+            let name = crabomination::decklist::fold_name(name);
+            words.split_whitespace().all(|word| name.contains(word))
+        }
+    }
+}
+
+/// Have the cards read for [`search_cards`]; whether they are.
+pub(crate) fn cards_ready() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    cards::start();
+    cards::ready().is_some()
+}
+
 /// The pool we opened at our table, while the table has no deck of it from us.
 pub(crate) fn unbuilt_pool(info: &LobbyInfo) -> Option<&str> {
     match &info.draft {

@@ -120,7 +120,7 @@ use systems::ui::{
     toggle_shortcut_help, update_castable_highlights, update_dying_highlights,
     update_activatable_highlights, peek_popup, pile_tooltip, reveal_popup, RevealPopupState,
 };
-use systems::decision_ui::{spawn_decision_ui, handle_scry_toggles, handle_order_moves, handle_damage_assign_buttons, handle_card_pick_tiles, handle_card_pick_hand_click, update_card_pick_readout, update_card_pick_highlights, handle_decision_choices, handle_color_keys, handle_confirm, handle_decision_cancel, handle_mulligan_buttons, spawn_mode_pick_ui, handle_mode_pick_buttons, handle_optional_always, handle_choose_modes_toggle, handle_amount_buttons, handle_divide_damage_buttons, handle_creature_type_buttons, handle_randomizer_buttons, DecisionUiState};
+use systems::decision_ui::{spawn_decision_ui, drag_order_cards, handle_order_moves, handle_damage_assign_buttons, handle_card_pick_tiles, search_card_pick, handle_card_pick_hand_click, update_card_pick_readout, update_card_pick_highlights, handle_decision_choices, handle_color_keys, handle_confirm, handle_decision_cancel, handle_mulligan_buttons, spawn_mode_pick_ui, handle_mode_pick_buttons, handle_optional_always, handle_choose_modes_toggle, handle_amount_buttons, handle_divide_damage_buttons, handle_creature_type_buttons, handle_randomizer_buttons, DecisionUiState};
 
 /// Marks the decorative ground plane so quality changes can update its mesh.
 #[derive(Component)]
@@ -1111,7 +1111,7 @@ fn main() {
                 }),
                 (
                     systems::modal_keys::peek_under_decision_modals,
-                    systems::decision_ui::add_decision_source_header,
+                    systems::decision_ui::add_decision_source_header.after(spawn_decision_ui),
                 )
                     .run_if(in_state(AppState::InGame)),
             ),
@@ -1188,14 +1188,13 @@ fn main() {
         .add_systems(
             Update,
             (
-                spawn_decision_ui,
-                // Every ordered modal (scry, trigger order, damage order).
-                handle_scry_toggles,
-                handle_order_moves,
+                // Every ordered modal (scry, trigger order, damage order):
+                // one that changes is back in the same frame.
+                ((drag_order_cards, handle_order_moves), spawn_decision_ui).chain(),
                 handle_damage_assign_buttons,
                 // Every card pick (search, put-on-library, discard, choose
                 // cards): grid tiles, 3-D hand clicks, the readout, the rings.
-                handle_card_pick_tiles,
+                (search_card_pick.after(ui_kit::TypingSet), handle_card_pick_tiles).chain(),
                 handle_card_pick_hand_click,
                 update_card_pick_readout,
                 update_card_pick_highlights,

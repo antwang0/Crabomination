@@ -1361,7 +1361,7 @@ pub fn stage_combat_for_screenshot(
 
 /// `--decision`: put a decision of that kind up for the viewer, in the view
 /// only (the paused match asks nothing), over the cards in their hand — a
-/// scry of three, a search of all of them with every other one ineligible,
+/// scry of three, a search of them and the table's with the Islands ineligible,
 /// or a discard of one. Re-staged whenever a fresh view replaces it.
 pub fn stage_decision_for_screenshot(
     args: Res<HarnessArgs>,
@@ -1390,13 +1390,13 @@ pub fn stage_decision_for_screenshot(
     let source_name = cv.players[player].graveyard.first().map(|c| c.name.clone());
     let decision = match kind {
         HarnessDecision::Scry => DecisionWire::Scry { player, cards: cards.into_iter().take(3).collect(), mode: Default::default() },
-        HarnessDecision::Search => DecisionWire::SearchLibrary {
-            player,
-            eligible: Some(cards.iter().step_by(2).map(|(id, _)| *id).collect()),
-            candidates: cards,
-            library_of: Some(player),
-            from_top: false,
-        },
+        HarnessDecision::Search => {
+            // A library's worth: what is on the table too.
+            let board = cv.battlefield.iter().filter(|p| p.controller == player).map(|p| (p.id, p.name.clone()));
+            let candidates: Vec<_> = cards.into_iter().chain(board).collect();
+            let eligible = candidates.iter().filter(|(_, name)| name != "Island").map(|(id, _)| *id).collect();
+            DecisionWire::SearchLibrary { player, eligible: Some(eligible), candidates, library_of: Some(player), from_top: false }
+        }
         HarnessDecision::Discard => DecisionWire::Discard { player, count: 1, hand: cards },
         HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards, bottom: true },
         HarnessDecision::Color => {
