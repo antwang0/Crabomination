@@ -1895,8 +1895,9 @@ fn damage_witness() -> crabomination::card::CardDefinition {
 /// The reachable shape is first strike (CR 702.7b): the first-strike sub-step
 /// kills the defending seat, state-based actions take them out of the game
 /// between the sub-steps, and the ordinary attacker is left pointing at a seat
-/// that is gone. 800.4a's combat sweep is what makes 800.4e true here — the
-/// witness never draws, so nothing was assigned.
+/// that is gone: the witness never draws, so nothing was assigned. It is an
+/// attacking creature still (CR 506.4 lists what removes one, CR 508.1k); until
+/// 2026-12-24 the engine took it out of combat, and this test said so.
 #[test]
 fn cr_800_4e_no_combat_damage_is_assigned_to_a_seat_that_left_mid_combat() {
     let mut g = multi_player_game(3);
@@ -1935,10 +1936,7 @@ fn cr_800_4e_no_combat_damage_is_assigned_to_a_seat_that_left_mid_combat() {
         hand_before,
         "the ordinary attacker assigned nothing to a seat that has left (CR 800.4e)",
     );
-    assert!(
-        !g.attacking.iter().any(|a| a.attacker == slow),
-        "and it is no longer in combat at all",
-    );
+    assert!(g.attacking.iter().any(|a| a.attacker == slow), "and it is an attacking creature still");
 }
 
 /// CR 800.4k — "If a player who has left the game would begin a turn, that

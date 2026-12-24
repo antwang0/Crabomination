@@ -7,6 +7,11 @@
 //! `TRIG=1` runs every triggered ability through a battery of events (cast it, attack, block, die,
 //! three turns, spells of every kind from every seat ..) beside a twin whose trigger does nothing:
 //! `silent` never went on the stack, `inert` did and changed nothing.
+//! `KILL=1`: triggers that do something for their controller when the player across the table
+//! survives the event and nothing when it puts them out (CR 608.2b, 800.4a; Toski, 2026-12-24).
+//! `AIM=1`: triggers that treat two like opponents differently: what an event of seat 1's does to
+//! seats 0, 1, 2 against what the same event of seat 2's does to 0, 2, 1. A free choice of target
+//! differs rightly; "that player" and "defending player" may not.
 //! 2026-12-23: 8,105 spells -> 198 rows, 8,357 cards with abilities -> 324; six were bugs.
 use crabomination::card::*;
 use crabomination::catalog;
@@ -189,7 +194,8 @@ fn main() {
     let only = args.get(1).cloned();
     if std::env::var("LOUD").is_err() { std::panic::set_hook(Box::new(|_| {})); }
     let boards: Vec<GameState> = (0..5).map(board).collect();
-    let trig = std::env::var("TRIG").is_ok();
+    let kill = std::env::var("KILL").is_ok() || std::env::var("AIM").is_ok();
+    let trig = kill || std::env::var("TRIG").is_ok();
     let boards = Arc::new(if trig { vec![trigger_board(&boards[0])] } else { boards });
     let mut defs: Vec<CardDefinition> = crabomination_catalog::sets::all_factories::all_catalog_card_factories().map(|f| f()).collect();
     let shard: usize = std::env::var("SHARD").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -212,7 +218,7 @@ fn main() {
             std::thread::Builder::new().stack_size(256 << 20).spawn(move || loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(d) = defs.get(i) else { return };
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if std::env::var("AIM").is_ok() { probe_aim(d, &boards[0], verbose) } else if kill { probe_kill(d, &boards[0], verbose) } else if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
                 match r {
                     Ok(None) => {}
                     Ok(Some(why)) => println!("{} | {}", d.name, why),
@@ -1096,6 +1102,197 @@ fn probe_triggers(d: &CardDefinition, base: &GameState, verbose: bool) -> Option
         }
         let ev = &d.triggered_abilities[i].event;
         bad.push(format!("{i}:{:?}/{:?}:{}", ev.kind, ev.scope, if fired.is_empty() { "silent".into() } else { format!("inert {fired:?}") }));
+    }
+    (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+// ── A trigger whose event puts a player out ──────────────────────────────────
+
+/// What seat 0 has: life, cards, board, counters on it, the monarchy.
+fn mine(g: &GameState) -> Vec<i64> {
+    let p = &g.players[0];
+    let board = || g.battlefield.iter().filter(|c| c.controller == 0);
+    vec![
+        p.life as i64,
+        p.hand.len() as i64,
+        p.library.len() as i64,
+        p.graveyard.len() as i64,
+        g.exile.len() as i64,
+        board().count() as i64,
+        board().filter(|c| c.tapped).count() as i64,
+        board().map(|c| c.counters.iter().map(|(_, n)| *n as i64).sum::<i64>()).sum(),
+        i64::from(g.monarch == Some(0)),
+        p.mana_pool.total() as i64,
+        g.players[2].life as i64,
+        g.players[2].hand.len() as i64,
+        p.poison_counters as i64 + p.energy as i64,
+    ]
+}
+
+const KILLERS: &[Step] = &[
+    ("hit", |g, s, f| {
+        let v: Vec<CardId> = g.battlefield_find(s).filter(|c| c.definition.is_creature()).map(|c| c.id).into_iter().chain(named(g, 0, "Serra Angel")).collect();
+        combat(g, 0, 1, &v, &[], s, f)
+    }),
+    ("host-hit", |g, s, f| {
+        let v: Vec<CardId> = g.battlefield_find(s).and_then(|c| c.attached_to).into_iter().collect();
+        combat(g, 0, 1, &v, &[], s, f)
+    }),
+    ("bolt", |g, s, f| cast(g, 0, "Lightning Bolt", Some(Target::Player(1)), s, f)),
+    ("drain", |g, s, f| cast(g, 0, "Sign in Blood", Some(Target::Player(1)), s, f)),
+    ("earthquake", |g, s, f| cast(g, 0, "Earthquake", None, s, f)),
+    ("own-pain", |g, s, f| cast(g, 1, "Night's Whisper", None, s, f)),
+    ("upkeep-pain", |g, s, f| pass_turns(g, 3, s, f)),
+    ("mill", |g, s, f| {
+        cast(g, 0, "Tome Scour", Some(Target::Player(1)), s, f);
+        cast(g, 0, "Sign in Blood", Some(Target::Player(1)), s, f)
+    }),
+];
+
+fn probe_kill(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let mut bad = vec![];
+    for i in 0..d.triggered_abilities.len() {
+        let mut twin = d.clone();
+        twin.triggered_abilities[i].effect = mark();
+        for (name, step) in KILLERS {
+            // Did the trigger do anything for seat 0, seat 1 at `life`?
+            let gain = |life: i32| -> (Vec<i64>, bool) {
+                let run = |def: &CardDefinition| {
+                    let mut g = base.clone();
+                    let id = g.add_card_to_battlefield(0, def.clone());
+                    g.clear_sickness(id);
+                    if def.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+                    if !def.is_creature() && (def.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || def.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment)) {
+                        let host = named(&g, 0, "Air Elemental");
+                        g.battlefield_find_mut(id).unwrap().attached_to = host;
+                    }
+                    g.players[1].life = life;
+                    for s in [0, 2] { g.players[s].life = 40; }
+                    g.decider = Box::new(YesMan);
+                    let mut f = false;
+                    step(&mut g, id, &mut f);
+                    (mine(&g), g.players[1].is_alive())
+                };
+                let ((a, alive), (b, _)) = (run(d), run(&twin));
+                (a.iter().zip(&b).map(|(x, y)| x - y).collect(), alive)
+            };
+            let (lives, _) = gain(60);
+            if lives.iter().all(|x| *x == 0) { continue; }
+            let (dies, alive) = gain(1);
+            if verbose { println!("trigger {i} {name}: survives {lives:?} dies {dies:?} alive {alive}"); }
+            if !alive && dies.iter().all(|x| *x == 0) {
+                bad.push(format!("{i}:{:?}/{:?} {name} {lives:?}", d.triggered_abilities[i].event.kind, d.triggered_abilities[i].event.scope));
+            }
+        }
+    }
+    (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+// ── The same event, another opponent ─────────────────────────────────────────
+
+/// What seat `p` has.
+fn holds(g: &GameState, p: usize) -> [i64; 11] {
+    let pl = &g.players[p];
+    let board = || g.battlefield.iter().filter(|c| c.controller == p);
+    [
+        pl.life as i64,
+        pl.hand.len() as i64,
+        pl.library.len() as i64,
+        pl.graveyard.len() as i64,
+        g.exile.iter().filter(|c| c.owner == p).count() as i64,
+        board().count() as i64,
+        board().filter(|c| c.tapped).count() as i64,
+        board().map(|c| c.counters.iter().map(|(_, n)| *n as i64).sum::<i64>()).sum(),
+        i64::from(g.monarch == Some(p)),
+        pl.poison_counters as i64 + pl.energy as i64,
+        board().filter(|c| g.is_goaded(c)).count() as i64,
+    ]
+}
+
+type SeatStep = (&'static str, fn(&mut GameState, usize, CardId, &mut bool));
+
+const EVENTS_OF: &[SeatStep] = &[
+    ("hit", |g, t, s, f| {
+        let v: Vec<CardId> = g.battlefield_find(s).filter(|c| c.definition.is_creature()).map(|c| c.id).into_iter().chain(named(g, 0, "Serra Angel")).collect();
+        combat(g, 0, t, &v, &[], s, f)
+    }),
+    ("host-hit", |g, t, s, f| {
+        let v: Vec<CardId> = g.battlefield_find(s).and_then(|c| c.attached_to).into_iter().collect();
+        combat(g, 0, t, &v, &[], s, f)
+    }),
+    ("hit-by", |g, t, s, f| {
+        let v: Vec<CardId> = named(g, t, "Serra Angel").into_iter().chain(named(g, t, "Universal Automaton")).collect();
+        combat(g, t, 0, &v, &[], s, f)
+    }),
+    ("blocked-by", |g, t, s, f| {
+        if let (Some(b), Some(me)) = (named(g, t, "Serra Angel"), g.battlefield_find(s).filter(|c| c.definition.is_creature()).map(|c| c.id)) {
+            combat(g, 0, t, &[me], &[(b, me)], s, f)
+        }
+    }),
+    ("casts", |g, t, s, f| {
+        for n in ["Grizzly Bears", "Sol Ring", "Divination", "Lava Spike"] {
+            cast(g, t, n, (n == "Lava Spike").then_some(Target::Player(0)), s, f);
+        }
+    }),
+    ("bolted", |g, t, s, f| cast(g, 0, "Lightning Bolt", Some(Target::Player(t)), s, f)),
+    ("loses-creature", |g, t, s, f| {
+        let c = named(g, t, "Hill Giant").map(Target::Permanent);
+        cast(g, 0, "Murder", c, s, f)
+    }),
+    ("discards", |g, t, s, f| cast(g, 0, "Mind Rot", Some(Target::Player(t)), s, f)),
+    ("plays-land", |g, t, s, f| {
+        turn_of(g, t);
+        let id = g.add_card_to_hand(t, by_name("Forest"));
+        act(g, t, GameAction::PlayLand(id));
+        run_down(g, s, f);
+    }),
+    ("upkeep", |g, t, s, f| {
+        g.active_player_idx = t;
+        g.step = TurnStep::Upkeep;
+        g.fire_step_triggers(TurnStep::Upkeep);
+        run_down(g, s, f);
+    }),
+    ("end-step", |g, t, s, f| {
+        g.active_player_idx = t;
+        g.step = TurnStep::End;
+        g.fire_step_triggers(TurnStep::End);
+        run_down(g, s, f);
+    }),
+    ("aims-at-us", |g, t, s, f| cast(g, t, "Giant Growth", Some(Target::Permanent(s)), s, f)),
+];
+
+fn probe_aim(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let mut bad = vec![];
+    for i in 0..d.triggered_abilities.len() {
+        let mut twin = d.clone();
+        twin.triggered_abilities[i].effect = mark();
+        for (name, step) in EVENTS_OF {
+            let of = |t: usize| -> [Vec<i64>; 3] {
+                let run = |def: &CardDefinition| {
+                    let mut g = base.clone();
+                    let id = g.add_card_to_battlefield(0, def.clone());
+                    g.clear_sickness(id);
+                    if def.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
+                    if !def.is_creature() && (def.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) || def.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment)) {
+                        let host = named(&g, 0, "Air Elemental");
+                        g.battlefield_find_mut(id).unwrap().attached_to = host;
+                    }
+                    for s in 0..3 { g.players[s].life = 40; }
+                    g.decider = Box::new(YesMan);
+                    let mut f = false;
+                    step(&mut g, t, id, &mut f);
+                    [holds(&g, 0), holds(&g, 1), holds(&g, 2)]
+                };
+                let (a, b) = (run(d), run(&twin));
+                std::array::from_fn(|p| a[p].iter().zip(&b[p]).map(|(x, y)| x - y).collect())
+            };
+            let ([me1, a1, b1], [me2, b2, a2]) = (of(1), of(2));
+            let same = me1 == me2 && a1 == a2 && b1 == b2;
+            if verbose { println!("trigger {i} {name}: of 1 {me1:?} {a1:?} {b1:?} | of 2 {me2:?} {a2:?} {b2:?}"); }
+            if !same {
+                bad.push(format!("{i}:{:?}/{:?} {name} me {me1:?}/{me2:?} them {a1:?}/{a2:?} other {b1:?}/{b2:?}", d.triggered_abilities[i].event.kind, d.triggered_abilities[i].event.scope));
+            }
+        }
     }
     (!bad.is_empty()).then(|| bad.join(" ; "))
 }

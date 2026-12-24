@@ -6831,22 +6831,14 @@ impl GameState {
         self.queue_enchanted_player_left_triggers(p);
         self.queue_contract_copies(p);
         // CR 506.4 / 800.4a — a creature that leaves the battlefield is removed
-        // from combat, and so is an attacker whose defending player left the
-        // game. Doing the `retain` alone left `attacking` and `block_map`
+        // from combat. Doing the `retain` alone left `attacking` and `block_map`
         // naming `CardId`s that no longer exist anywhere, which combat damage
-        // then looked up.
+        // then looked up. One attacking the player who left isn't: it stays an
+        // attacking creature (CR 508.1k) that deals no damage (CR 800.4e,
+        // `prevent_combat_to_target`).
         let gone: Vec<CardId> =
             self.battlefield.iter().filter(|c| c.owner == p).map(|c| c.id).collect();
         for id in gone {
-            self.remove_permanent_from_combat(id);
-        }
-        let orphaned: Vec<CardId> = self
-            .attacking
-            .iter()
-            .filter(|a| matches!(a.target, crate::game::types::AttackTarget::Player(q) if q == p))
-            .map(|a| a.attacker)
-            .collect();
-        for id in orphaned {
             self.remove_permanent_from_combat(id);
         }
         // CR 610.3 — an "until this leaves the battlefield" exile/phase-out
