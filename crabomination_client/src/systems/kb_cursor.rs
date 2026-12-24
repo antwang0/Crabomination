@@ -445,7 +445,7 @@ pub fn mirror_opponent_hand_hover(
         let seats: Vec<usize> = if targeting.active && legal.enumerated {
             legal.players.iter().copied().collect()
         } else if crate::systems::game_ui::table_awareness::planning_attack(cv) && attacking.last_added.is_some() {
-            cv.attackable_players.iter().copied().filter(|s| *s != cv.active_player).collect()
+            cv.attackable_players.iter().copied().filter(|s| !cv.has_turn(*s)).collect()
         } else {
             return None;
         };

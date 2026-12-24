@@ -1,4 +1,6 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
+// No terminal window behind a downloaded game.
+#![cfg_attr(all(windows, feature = "download"), windows_subsystem = "windows")]
 
 // The bot seat runs the engine's search (`MctsBot`, 256 iterations), so this
 // program allocates like the simulator binaries do and takes their allocator
@@ -26,11 +28,14 @@ mod bot_runner;
 mod card;
 mod colors;
 mod config;
+mod cubes;
+mod dealing;
 mod debug_export;
 mod deck_builder;
 mod deck_import;
 mod deck_picker;
 mod game;
+mod install;
 mod keybinds;
 mod layout_harness;
 mod lesson;
@@ -51,6 +56,7 @@ mod text;
 mod theme;
 mod ui_button;
 mod ui_kit;
+mod updates;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
 use net_plugin::SinglePlayerPlugin;
@@ -92,7 +98,7 @@ use systems::game_ui::{
     record_life_history, sync_life_graph, toggle_life_graph, LifeHistory,
     update_combat_preview_panel,
     fit_player_hud_width, position_left_column_below_hud, position_log_below_opponents,
-    update_log_text, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
+    draw_log, draw_log_bar, press_log_buttons, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
     update_hint, update_pass_button, update_phase_chart, update_player_chip_target_outline,
     update_player_stats_chips, update_stack_panel,
     update_turn_text,
@@ -125,6 +131,12 @@ struct GroundPlane;
 pub struct MainCamera;
 
 fn main() {
+    if std::env::args().skip(1).any(|a| a == "--version") {
+        println!("Crabomination {}", install::VERSION);
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    install::set_up();
     let cfg = config::load();
 
     // CLI: `--load-state <path>` boots straight into inspection mode on
@@ -348,6 +360,7 @@ fn main() {
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
             series::SeriesPlugin,
+            cubes::CubesPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))
@@ -508,6 +521,7 @@ fn main() {
         .init_resource::<systems::keymap_panel::KeymapPanel>()
         .insert_resource(systems::match_history::MatchHistory::load())
         .init_resource::<systems::match_history::HistoryOpen>()
+        .init_resource::<systems::match_history::HistoryPage>()
         .add_systems(
             Update,
             (
@@ -741,7 +755,7 @@ fn main() {
                 fit_player_hud_width,
                 update_hint,
                 update_phase_chart,
-                update_log_text,
+                (press_log_buttons, draw_log_bar, draw_log).chain(),
                 update_stack_panel,
                 update_combat_preview_panel,
                 update_pass_button,
@@ -996,7 +1010,7 @@ fn main() {
             Update,
             (
                 handle_export_keypress,
-                handle_planar_die_keypress,
+                (handle_planar_die_keypress, systems::game_ui::update_roll_button).chain(),
                 handle_reveal_conspiracy_keypress,
                 (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
                 systems::export_prompt::handle_export_prompt_input,
@@ -1044,6 +1058,7 @@ fn main() {
         .init_resource::<systems::animate::ReducedMotion>()
         .add_systems(PreUpdate, systems::animate::sync_reduced_motion)
         .init_resource::<systems::game_ui::GameLogCollapsed>()
+        .init_resource::<systems::game_ui::LogView>()
         .init_resource::<systems::log_links::BoardPing>()
         .init_resource::<systems::log_links::LogFocus>()
         .init_resource::<systems::hint_button::SuggestedMove>()

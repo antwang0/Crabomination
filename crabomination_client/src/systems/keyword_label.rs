@@ -684,7 +684,7 @@ fn board_status_strip(
 /// (CR 302.6), so only on its controller's turn: on another player's, the
 /// tag sat on creatures that could block.
 fn shows_sick(cv: &crabomination::net::ClientView, p: &crabomination::net::PermanentView) -> bool {
-    p.summoning_sick && cv.active_player == p.controller
+    p.summoning_sick && cv.has_turn(p.controller)
 }
 
 /// Whether `p` gets a status strip: creatures get the keyword/status strip;

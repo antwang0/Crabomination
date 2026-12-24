@@ -684,6 +684,8 @@ impl GameState {
             // held back (or attacking with vigilance) were still offered
             // after, so the client asked for the attack a second time.
             || !self.attacking().is_empty()
+            // Or a teammate has passed on it (CR 805.10b).
+            || self.attack_is_in()
         {
             return Vec::new();
         }

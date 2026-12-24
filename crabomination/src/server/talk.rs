@@ -104,7 +104,7 @@ impl Room {
                 return;
             }
             match self.inbox.recv_timeout(left) {
-                Ok(Inbox::FromSeat(seat, ClientMsg::Chat { text })) => {
+                Ok(Inbox::FromSeat(seat, ClientMsg::Chat { text }, _)) => {
                     if let (Some(name), Some(pace)) = (self.names.get(seat), self.pace.get_mut(seat)) {
                         say(seat, name, &text, pace, &self.seat_tx, &[]);
                     }

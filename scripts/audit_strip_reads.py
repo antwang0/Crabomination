@@ -50,7 +50,8 @@ def sites():
 # 124: `library_top_playable` (the library's top card), `note_covercast` (cards
 # in a hand, a graveyard, on the stack), `noncombat_damage_bonus_for` (the
 # spell resolving) and `declare_attackers`'s "does it count its attacks" shape.
-FLOOR = 124
+# 125: `sideboard.rs` asks what a card in a decklist does, not a permanent.
+FLOOR = 125
 
 
 def main():

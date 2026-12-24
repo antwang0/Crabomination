@@ -175,7 +175,7 @@ pub fn update_hint(
     // — the whole window in which you respond to their spell — that the
     // opponent was "thinking", while the game sat waiting on the viewer.
     let you_have_priority = cv.priority == your_seat;
-    let body = match (you_have_priority, cv.active_player == your_seat, cv.step) {
+    let body = match (you_have_priority, cv.has_turn(your_seat), cv.step) {
         (true, true, TurnStep::PreCombatMain) | (true, true, TurnStep::PostCombatMain) => {
             format!("Click / Enter to play. Tab / ← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
         }
@@ -187,7 +187,9 @@ pub fn update_hint(
             format!("No creature of yours can attack. {pass} to go on.")
         }
         (true, true, TurnStep::DeclareAttackers) => {
-            format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).")
+            let of_theirs = |id: &CardId| cv.battlefield.iter().any(|c| c.id == *id && c.controller != your_seat);
+            let team = if cv.legal_attackers.iter().any(of_theirs) { " Your team attacks together." } else { "" };
+            format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).{team}")
         }
         // The active player gets priority here only once blocks are in
         // (CR 509.4).
@@ -290,7 +292,15 @@ mod tests {
         cv.legal_attackers.clear();
         assert!(hint(cv.clone()).starts_with("No creature of yours can attack."));
         cv.legal_attackers = vec![cv.battlefield[0].id];
-        assert!(hint(cv.clone()).contains("Attack with all"));
+        assert!(hint(cv.clone()).contains("Attack with all") && !hint(cv.clone()).contains("team"));
+        // CR 805: a teammate declares for the team whose turn it is.
+        let mut team = cv.clone();
+        team.shared_team_turns = true;
+        for p in &mut team.players {
+            p.team = 0;
+        }
+        (team.your_seat, team.priority) = (1, 1);
+        assert!(team.has_turn(1) && hint(team).ends_with("Your team attacks together."));
         cv.battlefield[0].attacking = true;
         assert!(hint(cv.clone()).starts_with("Your attack is in."), "{}", hint(cv.clone()));
         cv.step = TurnStep::DeclareBlockers;

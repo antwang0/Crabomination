@@ -149,6 +149,9 @@ pub struct GameplayConfig {
     /// The server last typed into the menu's join field, or invited to. Empty =
     /// default.
     pub join_addr: String,
+    /// Have the router let players from the internet into a hosted game.
+    /// Default: false.
+    pub host_online: bool,
     /// Last-used decklist path for the menu's "Open File". Empty = default.
     pub deck_path: String,
     /// Play best of three against a bot, not single games. Default: false.
@@ -190,6 +193,12 @@ pub struct GameplayConfig {
     pub seen_intro: bool,
     /// The guided first game (`lesson`) was offered, and turned down.
     pub lesson_declined: bool,
+    /// A downloaded game asks GitHub for the latest version when it starts
+    /// (`crate::updates`). Default: true.
+    pub look_for_updates: bool,
+    /// The new version that was offered and turned down; the next one is
+    /// offered again.
+    pub skipped_version: String,
 }
 
 impl Default for GameplayConfig {
@@ -200,6 +209,7 @@ impl Default for GameplayConfig {
             join_addr: String::new(),
             deck_path: String::new(),
             best_of_three: false,
+            host_online: false,
             animation_speed: 1.0,
             stops_my: Default::default(),
             stops_opp: Default::default(),
@@ -212,6 +222,8 @@ impl Default for GameplayConfig {
             win_meter: true,
             seen_intro: false,
             lesson_declined: false,
+            look_for_updates: true,
+            skipped_version: String::new(),
         }
     }
 }
@@ -255,11 +267,12 @@ impl PathsConfig {
     /// An absolute configured path is returned as-is. A relative path is
     /// anchored so the binary finds its assets regardless of where it is
     /// launched from:
+    /// - **a download** anchors to the player's data folder: its own may be
+    ///   one it can't write card art to (`crate::install::data_dir`);
     /// - **debug builds** anchor to the crate source dir
     ///   (`CARGO_MANIFEST_DIR`), so `cargo run` / `cargo dev` locate
     ///   `crabomination_client/assets` from any working directory;
-    /// - **release builds** anchor to the executable's own directory, so a
-    ///   shipped build just needs an `assets/` folder next to the binary.
+    /// - **release builds** anchor to the executable's own directory.
     pub fn resolved_asset_dir(&self) -> PathBuf {
         let configured = Path::new(&self.asset_dir);
         if configured.is_absolute() {
@@ -270,12 +283,17 @@ impl PathsConfig {
 }
 
 /// Base directory that a relative `asset_dir` is resolved against.
-#[cfg(debug_assertions)]
+#[cfg(all(feature = "download", not(target_arch = "wasm32")))]
+fn asset_base_dir() -> PathBuf {
+    crate::install::data_dir()
+}
+
+#[cfg(all(debug_assertions, not(all(feature = "download", not(target_arch = "wasm32")))))]
 fn asset_base_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-#[cfg(not(debug_assertions))]
+#[cfg(all(not(debug_assertions), not(all(feature = "download", not(target_arch = "wasm32")))))]
 fn asset_base_dir() -> PathBuf {
     // Fall back to "." (current dir) only if the exe path is somehow
     // unavailable — practically never on supported platforms.

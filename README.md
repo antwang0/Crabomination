@@ -47,7 +47,29 @@ Combat damage, deaths and mana, animated:
 
 <img src="docs/media/menu.jpg" alt="The main menu" width="480" align="right">
 
-## Quick start
+## Download
+
+| | |
+| --- | --- |
+| **Windows** 10 and 11 | [crabomination-windows.zip](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-windows.zip) |
+| **Mac**, Apple silicon and Intel, from macOS 11 | [crabomination-mac.zip](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-mac.zip) |
+| **Linux**, x86-64, from 2022 or later | [crabomination-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-linux.tar.gz) |
+
+Unpack it and start the game; there is nothing to install. It needs a graphics
+card with current drivers. The program isn't signed, so the first time:
+
+- **Windows** says "Windows protected your PC": **More info**, then **Run anyway**.
+- **macOS** says it can't check the app: **Done**, then **Open Anyway** in System
+  Settings, under Privacy & Security.
+
+Decks, settings and card pictures are kept in your own folders, which `README.txt`
+in the download names, so a new version finds them. The game says in the menu when
+one is out (it asks GitHub at each start; **Settings** turns that off).
+
+For a server of your own there is
+[crabomination-server-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-server-linux.tar.gz).
+
+## From source
 
 ```sh
 cargo play                  # the client, with the engine optimized (alias in .cargo/config.toml)
@@ -63,6 +85,12 @@ listed in [`docs/CLIENT_BACKLOG.md`](docs/CLIENT_BACKLOG.md).
 On the menu's **Play** page, pick a format and press **Play vs Bots**,
 **Draft a Deck First** or **Watch Bots Play**. **Online** is for hosting and
 joining games.
+
+- **Cards** says what a 60-card deck may have: Standard, Pioneer, Modern, Legacy,
+  Vintage, Pauper, or any card there is.
+- **Variant** adds planes with rules of their own (**Planechase**), one player
+  against all the others (**Archenemy**), or two teams of three (**Emperor**).
+- **Cube** drafts the game's own cube or one of yours: paste its card list.
 
 <br clear="right">
 
@@ -114,12 +142,17 @@ joining games.
   talk for two minutes after the game too. While you draft or build a deck,
   **Chat** at the bottom left has all of that. **Mute**, in the same menus and
   beside each player in the lobby, hides what a player says.
-- **Over the internet** the host must forward TCP port 7777 (and 7778 for
-  browsers) to their machine, and start the client with their public address
-  in `CRAB_PUBLIC_ADDR`, such as `CRAB_PUBLIC_ADDR=203.0.113.7`, so the invite
-  carries it. Nothing is encrypted unless a proxy adds it (`wss://`).
+- **Over the internet**: under **Host a Game**, set **Open to** to **The
+  Internet**. The game asks your router to let players in (UPnP), and the invite
+  carries your public address once it has. The lobby says so if the router
+  refuses, or if it is behind another one, as with some providers. You can then
+  forward TCP port 7777 (and 7778 for browsers) to your machine yourself, and
+  start the client with your public address in `CRAB_PUBLIC_ADDR`, such as
+  `CRAB_PUBLIC_ADDR=203.0.113.7`. Behind a provider's router only a server
+  somewhere else helps. Nothing is encrypted unless a proxy adds it (`wss://`).
 
-A server that outlives your client is `cargo run -p crabomination_server`. It
+A server that outlives your client is `cargo run -p crabomination_server`, or the
+one to download above. It
 keeps running matches, and tables with a draft, decks being built or a
 best-of-three match, in `saved_matches/` (`CRAB_SAVE_DIR`), so players can rejoin
 them after a restart. The
@@ -155,8 +188,18 @@ For a Commander deck it says which **bracket** it is in, and **Why, and Win Odds
 lists the cards behind that, with the deck's estimated chance to win against three
 of the game's own decks.
 
+For Commander and 60-card decks **Improve** swaps in a better card, one at a time,
+by how bots do with it; **Undo** takes it back, and it tries another.
+
+The search takes plain words, or terms like Scryfall's: `t:goblin pow>2`,
+`o:"draw a card" c:u`, `s:mh2 r:m`. **Tips** beside it has them all.
+
+**Art** on a card (or a middle-click) shows its printings, to pick the one it looks
+like. The pictures come from [Scryfall](https://scryfall.com).
+
 **Best of Three** plays a match with the same decks, with a stop at your
-sideboard between games. It's in the menu for a match against a bot, and in the
+sideboard between games; a bot changes its deck too, by what it has seen of yours.
+It's in the menu for a match against a bot, and in the
 lobby's rules for one online.
 
 Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
@@ -194,6 +237,18 @@ to a material-count evaluation and says so.
 | [`crabomination_ml`](crabomination_ml) | Candle-based training: value, policy and deck-building nets. |
 | [`crabomination_art`](crabomination_art) | Card art lookup and caching. |
 | [`crabomination_tests`](crabomination_tests) | The integration test suite, grouped into eight binaries. |
+
+## Tests and releases
+
+GitHub runs the tests, lints and the browser build on every push that touches
+code ([`tests.yml`](.github/workflows/tests.yml)).
+
+To release a version, set it in `crabomination_client/Cargo.toml` and
+`crabomination_server/Cargo.toml` (and let cargo update `Cargo.lock`), then push the
+tag `v` and that version. GitHub builds the downloads, starts each on a machine
+that didn't build it, and leaves a draft on the Releases page
+([`downloads.yml`](.github/workflows/downloads.yml)). Players are told about it
+once the draft is published.
 
 ## Documentation
 

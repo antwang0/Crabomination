@@ -79,6 +79,13 @@ inherits = "release"
 codegen-units = 16
 lto = false
 
+# What people download (`.github/workflows/downloads.yml`), always with
+# `--features download`. Not `release`: that needs ~6 GB for the engine alone,
+# more than a small build machine has, and takes several times as long.
+[profile.download]
+inherits = "release-fast"
+strip = true
+
 # `release-fast` plus debuginfo: what line-level callgrind attribution wants.
 # `profiling` inherits `release` (cgu 1 + thin LTO) and so costs a ~24-minute
 # rebuild; this one rebuilds in minutes and inlines identically to the

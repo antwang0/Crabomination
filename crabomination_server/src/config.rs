@@ -107,11 +107,21 @@ impl Format {
             Self::Sealed => "sealed",
         }
     }
+    /// The lobby's format with the same games: which bot plays them.
+    pub(crate) fn to_lobby(self) -> LobbyFormat {
+        match self {
+            Self::Demo => LobbyFormat::Constructed,
+            Self::Cube => LobbyFormat::Cube,
+            Self::Sos => LobbyFormat::Sos,
+            Self::Commander => LobbyFormat::Commander,
+            Self::Sealed => LobbyFormat::Sealed,
+        }
+    }
     /// Map a wire `LobbyFormat` onto the local stats bucket. Modern (the
     /// client label for the demo decklists) folds into `Demo`.
     pub(crate) fn from_lobby(f: LobbyFormat) -> Self {
         match f {
-            LobbyFormat::Modern => Self::Demo,
+            LobbyFormat::Constructed => Self::Demo,
             LobbyFormat::Cube => Self::Cube,
             LobbyFormat::Sos => Self::Sos,
             LobbyFormat::Commander => Self::Commander,

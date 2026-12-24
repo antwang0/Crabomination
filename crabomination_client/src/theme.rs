@@ -28,7 +28,11 @@ pub const FONT_PATH: &str = "fonts/Inter-Medium.subset.ttf";
 pub const NUMBER_FONT_PATH: &str = "fonts/Inter-Bold.numbers.ttf";
 
 /// The headings' font ([`UiFonts::title`]): wide and thin, so it wants size
-/// and few words.
+/// and few words. A downloaded game has another much like it, whose license
+/// lets copies be handed out (`crabomination_art::embedded_assets`).
+#[cfg(feature = "download")]
+pub const TITLE_FONT_PATH: &str = "fonts/Unbounded-ExtraLight.subset.ttf";
+#[cfg(not(feature = "download"))]
 pub const TITLE_FONT_PATH: &str = "fonts/MiranoExtendedFreebie-Light.ttf";
 
 /// Tabular (uniform-width) figures for HUD numbers. This game changes numbers

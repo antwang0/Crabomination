@@ -812,12 +812,17 @@ pub fn hand_card_transform(
         // them to their own column: in a pod, neighbouring back-edge seats
         // are close enough that the full 7-card fan width bleeds into the
         // next player's hand. 1v1 keeps the historical spacing.
-        let spacing = if n_seats > 2 && total > 1 {
-            spacing.min(2.0 * spot.board_half / (total as f32 - 1.0))
-        } else {
-            spacing
-        };
-        let x = offset * spacing + spot.board_center;
+        let mut middle = spot.board_center;
+        let mut room = 2.0 * spot.board_half;
+        // On the viewer's own edge (five and six seats) it keeps to the half
+        // of its board away from them: their hand is as wide as it was.
+        let own = seat_spot(viewer, viewer, n_seats);
+        if own.z_sign == spot.z_sign {
+            room /= 2.0;
+            middle += (spot.board_center - own.board_center).signum() * room / 2.0;
+        }
+        let spacing = if n_seats > 2 && total > 1 { spacing.min(room / (total as f32 - 1.0)) } else { spacing };
+        let x = offset * spacing + middle;
         let arc = fan_arc(offset, spacing);
         // Extra lift so cards clear the table at the far camera angle.
         let y = HAND_Y + 3.0 - arc.abs() * HAND_FAN_Y_DROP;
@@ -1924,9 +1929,16 @@ mod tests {
         // card of a big hand must stay within its seat's column. In 1v1 the
         // hand is a compact spread past the table's pile line, clear of
         // every board row.
-        for n in [3usize, 4] {
+        for n in [3usize, 4, 5, 6] {
             for seat in 1..n {
                 let spot = seat_spot(seat, 0, n);
+                // The one beside the viewer leaves their hand free.
+                if spot.z_sign > 0.0 {
+                    let zoom = crate::card::framing::hand_zoom_for(900.0);
+                    let yours = hand_card_transform(0, 0, n, 6, 7, zoom).translation.x + zoom * CARD_WIDTH / 2.0;
+                    let theirs = hand_card_transform(seat, 0, n, 0, 7, 1.0).translation.x - CARD_WIDTH / 2.0;
+                    assert!(yours <= theirs, "n={n} seat={seat}: a hand to {yours} under one from {theirs}");
+                }
                 for slot in 0..10 {
                     let x = hand_card_transform(seat, 0, n, slot, 10, 1.0).translation.x;
                     assert!(

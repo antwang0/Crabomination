@@ -70,7 +70,7 @@ pub fn choices(cv: &ClientView, targeting: &TargetingState, legal: &LegalTargets
             .battlefield
             .iter()
             .filter(|p| {
-                p.controller != cv.active_player
+                !cv.has_turn(p.controller)
                     && (p.is_planeswalker() || p.card_types.contains(&crabomination::card::CardType::Battle))
             })
             .map(|p| p.id);
@@ -100,7 +100,7 @@ pub fn context(cv: &ClientView, targeting: &TargetingState, focus: Option<&HashS
     cv.battlefield
         .iter()
         .filter(|p| {
-            p.controller != cv.active_player
+            !cv.has_turn(p.controller)
                 && !p.tapped
                 && p.card_types.contains(&crabomination::card::CardType::Creature)
                 && !lit.contains(&p.id)

@@ -584,7 +584,7 @@ mod tests {
         let path = dir.join("match.jsonl");
         let human = |token: &str| SeatRecord::Human { token: token.into() };
         let record = TableRecord {
-            format: LobbyFormat::Modern,
+            format: LobbyFormat::Constructed,
             settings: TableSettings::default(),
             seats: vec![human("a"), human("b")],
         };

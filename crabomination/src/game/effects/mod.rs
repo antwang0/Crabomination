@@ -42651,7 +42651,8 @@ impl GameState {
 
             Effect::Planeswalk { who } => {
                 for p in self.resolve_players(who, ctx) {
-                    self.planeswalk(p);
+                    let plane = self.planeswalk(p);
+                    events.extend(plane.map(|card_id| GameEvent::Planeswalked { player: p, card_id }));
                 }
                 Ok(())
             }

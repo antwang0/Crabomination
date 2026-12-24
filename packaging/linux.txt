@@ -1,0 +1,19 @@
+Crabomination @VERSION@ for Linux
+=================================
+
+Unpack it anywhere and run ./crabomination.
+
+It needs a 64-bit PC (x86-64), a distribution from 2022 or later (glibc 2.35),
+Vulkan drivers for your graphics card, and ALSA. A desktop system usually has
+all of them. On Debian and Ubuntu:
+
+    sudo apt install mesa-vulkan-drivers libasound2t64 libudev1 libwayland-client0 libxkbcommon-x11-0
+
+(libasound2 instead of libasound2t64 before Ubuntu 24.04 and Debian 13.)
+
+Card pictures are downloaded from Scryfall as you see the cards.
+
+@REST@
+Decks and settings:  ~/.config/crabomination
+Card pictures, and crash.txt if the game ever closes by itself:
+                     ~/.local/share/crabomination

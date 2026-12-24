@@ -17,7 +17,6 @@ pub mod catalog {
     pub use crate::card_registry::{all_known_factories, lookup_arc_by_name, lookup_by_name};
 }
 
-mod ban_lists;
 mod card_registry;
 pub mod audit;
 pub mod bracket;
@@ -35,6 +34,7 @@ pub mod decklist;
 pub mod deck_helper;
 pub mod deck_value;
 pub mod deck_odds;
+pub mod deck_upgrade;
 pub mod deck_policy;
 pub mod deck_race;
 pub mod decision;
@@ -50,12 +50,17 @@ pub mod invite;
 pub mod net;
 pub mod player;
 pub mod pod;
+pub mod printings;
 pub mod replacement;
 pub mod selfplay;
 pub mod series;
 pub mod server;
+pub mod sideboard;
+pub mod own_cube;
+pub mod variant;
 pub mod snapshot;
 pub mod sos_mode;
+pub mod stock_decks;
 pub mod table_selfplay;
 pub mod team;
 pub mod zone;

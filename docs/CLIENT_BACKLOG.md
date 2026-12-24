@@ -421,8 +421,8 @@ art, which this container can't download.
   deck list; a draft's Save goes to the same place.
 - ✅ `oracle.tsv` was a third short of the catalog: 22,144 names, now 29,513.
   The hover text shows for those cards everywhere.
-- ⏳ **Modern is a ban list.** `Format::Modern` doesn't know what sets a card is
-  in, so the builder offers Black Lotus.
+- ✅ **Each format has its own cards** (2026-12-24, `crabomination::printings`):
+  Black Lotus isn't offered for Modern.
 - ✅ **Sealed pools and the deck net** (2026-12-23, `net.rs`,
   `crabomination::deck_helper`). Open a Sealed Pool (menu or builder) deals six
   packs of Secrets of Strixhaven or Reality Fracture as the deck's sideboard;
@@ -432,10 +432,21 @@ art, which this container can't download.
   the cards that are in, Improve makes its best single swap. With a pool it
   also rates the deck against its own build of the same pool, in words: its
   percentages are too sure of themselves (ML_NOTES 2026-12-23).
-- ⏳ The net has no say in cube or constructed decks, nor in a draft's own
+- ✅ **Better cards for Commander and 60-card decks** (2026-12-24): Improve makes
+  one swap at a time, by how bots do with such decks
+  (`crabomination::deck_upgrade`), in the deck's colors, format and bracket. What
+  Undo takes back isn't offered again.
+- ⏳ The net has no say in cube decks, nor in a draft's own
   deckbuilding screen beyond its suggestion. It thinks on a thread (about 6 s
   for a pool in a debug build); in a browser it stalls the page instead.
-- ⏳ No query syntax, no sets or rarities, no printing choice, no drag and drop.
+- ✅ **Searches like Scryfall's** (2026-12-24, `query.rs`): `t:goblin pow>2`, with
+  Tips beside the field to show how, and what it can't read said under it. Filters
+  for set and rarity.
+- ✅ **A card's art** (2026-12-24, `art.rs`): **Art** on a card, or a middle-click,
+  shows its printings from Scryfall to pick from. It takes the place of the card's
+  picture everywhere. Not in a browser, whose pictures are the server's.
+- ⏳ No drag and drop. The art is one for a card, not for each copy or deck, and
+  others don't see it.
 
 `--deck-builder [PATH]` opens it from the command line, on the list at PATH.
 
@@ -480,12 +491,69 @@ card, or one between browsers.
 - ✅ Fixed: a second game with the same seats had a bare table, without the
   players' colours and the outlines of their boards; and the dark cover over
   whoever was out stayed on the table behind the menu.
-- ⏳ The bot doesn't sideboard. History lists games, not matches. Leaving in
-  the middle forgets the match.
+- ✅ **The bot sideboards** too (2026-12-24, `crabomination::sideboard`), by what it
+  has seen of your deck, and History has the match as one.
 - ⏳ A client from before protocol 3 can host a match and
   start its next games, but as a guest can't say it's ready. Dropping while in
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
+
+## Downloads (2026-12-24) — shipped, with residuals
+
+What a download is and how it is made: `packaging/`, the `download` feature and
+profile, `.github/workflows/downloads.yml` (its header says how to release).
+`src/install.rs` is where such a build differs: its files go in the player's data
+folder, a crash leaves `crash.txt` there and says so in a box (Windows, Mac), and
+Windows opens no terminal. `src/updates.rs` asks where GitHub's "latest release"
+leads, once per start, without saying who asks; `CRAB_RELEASES` points it at a
+stand-in.
+
+- Its headings are in Unbounded. Mirano's file says that it may not be copied or
+  distributed, and no other terms of the "Freebie" could be found; a build from
+  source still has it, and so does whatever `web/build.sh` makes. With a license
+  that allows it, drop the `download` feature of `crabomination_art` and the `cfg`
+  on `theme::TITLE_FONT_PATH`.
+- 🟡 Nothing is signed, so Windows and macOS warn at the first start. That takes a
+  certificate (Windows) and a paid Apple developer account (Mac).
+- 🟡 No installer, menu entry or automatic update; no ARM build for Windows or
+  Linux; no Flatpak.
+- 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
+- 🟡 Two builds that can't play together say which is too old, not which versions
+  they are: the handshake has only the protocol's number.
+
+## Twelve at once (2026-12-24) — shipped, with residuals
+
+- ✅ **Cards** in the menu, the deck builder and a lobby's rules: Standard, Pioneer,
+  Modern, Legacy, Vintage, Pauper or any (`format::CardPool`), with decks of the
+  game's own for each. `scripts/printings.py` makes the table again after a set.
+- ✅ **Variant**: Planechase, Archenemy (the leader is you, a bot or anyone) and
+  Emperor, against bots and at a table (`crabomination::variant`). The plane and
+  the archenemy's schemes are chips at a seat that show their card, the planar die
+  is a button, and the log says what came up. The archenemy's opponents take one
+  turn together (CR 805: `ClientView::has_turn` asks whose it is, never
+  `active_player == your_seat`), and a person in the team, not a bot, declares its
+  attack (`primary_player`).
+- ✅ **Your own cube** (`cubes.rs`): paste a list, keep it, draft it.
+- ✅ **The game log** has tabs for kinds of events, a search and Copy, and a chat
+  scrolls back (`systems/game_ui/log.rs`, `systems/scroll.rs`).
+- ✅ **Open to: The Internet** when hosting (`crabomination::server::port_map`): the
+  lobby says where it can be reached, or why not. Checked against a router written
+  for the test, not a real one.
+- ✅ **Brackets and the table's odds in the deck picker**.
+- ✅ Fixed on the way: a picture that landed late stayed a placeholder on the
+  table's cards (`card/mipmap.rs`: a material keeps the texture it was made with),
+  planes and schemes had none, a neighbour's hand lay on your board with five or six
+  seats, and a host's rules pushed the lobby's chat out of the window (each column
+  scrolls by itself now).
+- ✅ Fixed on the way: a pass sent while the bots were still thinking counted for the
+  player's next window, so Next Turn pressed at the wrong moment ended their main
+  phase before it began (`server/mod.rs`, `bots_moved`: a pass or an answer from
+  before the bots moved is dropped). Between games of a match the deck was listed in
+  the order it had been shuffled in.
+- ⏳ Behind a provider's shared address nobody can host: that takes a relay.
+- ⏳ Bots don't go by a plane or a scheme, only by the board.
+- ⏳ A token that is there before its picture keeps its drawn face; the next one has
+  the picture (`visual_sync.rs` `battlefield_face_path`).
 
 ## Brackets, win odds, and matches that survive (2026-12-24) — shipped, with residuals
 
@@ -517,8 +585,7 @@ and a Modern match whose host closed the game in game one and again before game 
 - ⏳ A deck can't say that it is meant for bracket 1, nor that it is stronger than its
   list looks. Combos of three cards don't count, nor does a card that only finds
   the other half.
-- ⏳ The odds know neither who plays nor who goes first. The menu's own deck picker
-  shows its power tiers, not brackets.
+- ⏳ The odds know neither who plays nor who goes first.
 
 ## Without Universes Beyond (2026-12-24) — shipped, with residuals
 
@@ -1017,6 +1084,9 @@ registers none and answers that hints are off. ⏳ Next: the search's
 per-move win rates beside the pick (the menu search has them).
 
 ## Match history (2026-11-15) — shipped
+
+Since 2026-12-24 a game keeps the deck it was played with, and **Decks** has a win
+rate for each beside what the odds model gave it. A best-of-three match is one row.
 
 `systems::match_history`: each game you finish (not a spectated bot game)
 is kept — format, opponents, result, turns, finishing place in a pod — in

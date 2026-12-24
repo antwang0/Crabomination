@@ -19,7 +19,7 @@
 use bevy::asset::AssetEvent;
 use bevy::image::Image;
 use bevy::prelude::*;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_resource::{TextureFormat, TextureUsages};
 
 /// True for the RGBA8 formats the image loader emits — the only formats our
 /// byte-level box filter knows how to downsample.
@@ -155,9 +155,18 @@ pub fn generate_mipmaps(image: &mut Image) -> bool {
     let Some((width, height, srgb)) = mippable(image) else { return false };
     let Some(base) = image.data.take() else { return false };
     let (packed, levels) = mip_chain(base, width, height, srgb);
-    image.texture_descriptor.mip_level_count = levels;
-    image.data = Some(packed);
+    give_chain(image, packed, levels);
     true
+}
+
+/// Not a texture that can be written to: for one of the same size, Bevy
+/// writes a changed image into the texture it had, and only its first level.
+/// The smaller ones stayed the old picture's (a card's chosen art over its
+/// usual art).
+fn give_chain(image: &mut Image, packed: Vec<u8>, levels: u32) {
+    image.texture_descriptor.mip_level_count = levels;
+    image.texture_descriptor.usage.remove(TextureUsages::COPY_DST);
+    image.data = Some(packed);
 }
 
 /// A mip chain being built on the async compute pool, for the image `id`.
@@ -189,10 +198,12 @@ pub fn generate_card_mipmaps(
     mut events: MessageReader<AssetEvent<Image>>,
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
     mut jobs: Local<Vec<MipJob>>,
     mut redraw: MessageWriter<bevy::window::RequestRedraw>,
 ) {
     use bevy::asset::RenderAssetUsages;
+    let mut landed = Vec::new();
     for event in events.read() {
         let (AssetEvent::Added { id } | AssetEvent::Modified { id } | AssetEvent::LoadedWithDependencies { id }) =
             event
@@ -237,14 +248,30 @@ pub fn generate_card_mipmaps(
                 && img.data.as_ref().is_some_and(|d| packed.len() > d.len() && packed.starts_with(d))
         }) && let Some(mut image) = images.get_mut(job.id)
         {
-            image.texture_descriptor.mip_level_count = levels;
-            image.data = Some(packed);
+            give_chain(&mut image, packed, levels);
             image.asset_usage = RenderAssetUsages::RENDER_WORLD;
+            landed.push(job.id);
         }
         false
     });
+    if let (Some(mut materials), false) = (materials, landed.is_empty()) {
+        renew_materials(&mut materials, &landed);
+    }
     if !jobs.is_empty() {
         redraw.write(bevy::window::RequestRedraw);
+    }
+}
+
+/// Mark the materials that show one of `images` as changed. A material holds
+/// on to the texture its image had when it was prepared: a card on the table
+/// kept its placeholder after its art had landed, for as long as it lay there.
+fn renew_materials(materials: &mut Assets<StandardMaterial>, images: &[AssetId<Image>]) {
+    let shows = |m: &StandardMaterial| m.base_color_texture.as_ref().is_some_and(|t| images.contains(&t.id()));
+    let stale: Vec<_> = materials.iter().filter(|(_, m)| shows(m)).map(|(id, _)| id).collect();
+    for id in stale {
+        if let Some(material) = materials.get_mut(id) {
+            material.into_inner();
+        }
     }
 }
 
@@ -288,8 +315,31 @@ mod tests {
         for (got, want) in img.data.as_ref().unwrap()[..4].iter().zip([200, 100, 50, 255]) {
             assert!((*got as i32 - want).abs() <= 1, "got {got}, want ~{want}");
         }
+        // Another picture of its size gets its own texture, not the first
+        // level of this one's.
+        assert!(!img.texture_descriptor.usage.contains(TextureUsages::COPY_DST));
         // Second pass is a no-op.
         assert!(!generate_mipmaps(&mut img));
+    }
+
+    #[test]
+    fn a_landed_picture_renews_the_materials_that_show_it() {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()));
+        app.init_asset::<Image>().init_asset::<StandardMaterial>();
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+        let [bolt, bear] = [images.add(solid_rgba8(4, 4)), images.add(solid_rgba8(4, 4))];
+        let showing = |image: &Handle<Image>| StandardMaterial { base_color_texture: Some(image.clone()), ..default() };
+        let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        let [on_table, _other, _felt] =
+            [showing(&bolt), showing(&bear), StandardMaterial::default()].map(|m| materials.add(m));
+        app.update();
+        app.world_mut().resource_mut::<Messages<AssetEvent<StandardMaterial>>>().clear();
+        renew_materials(&mut app.world_mut().resource_mut::<Assets<StandardMaterial>>(), &[bolt.id()]);
+        app.update();
+        let events = app.world().resource::<Messages<AssetEvent<StandardMaterial>>>();
+        let renewed: Vec<_> = events.iter_current_update_messages().collect();
+        assert_eq!(renewed, [&AssetEvent::Modified { id: on_table.id() }]);
     }
 
     #[test]

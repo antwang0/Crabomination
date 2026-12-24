@@ -80,7 +80,7 @@ pub fn roles(cv: &ClientView, blocking: &BlockingState, plan: &AttackingState) -
     }
     // The viewer's attack plan shows the moment a creature is picked, not
     // only once the attack is in.
-    if cv.step == TurnStep::DeclareAttackers && cv.active_player == cv.your_seat {
+    if cv.step == TurnStep::DeclareAttackers && cv.has_turn(cv.your_seat) {
         for (attacker, _) in &plan.plan {
             roles.insert(*attacker, Role::Attacking);
         }

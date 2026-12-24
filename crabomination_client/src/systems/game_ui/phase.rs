@@ -80,7 +80,7 @@ pub fn update_phase_chart(
     use crate::systems::phase_bar::StopMode;
     let Some(cv) = &view.0 else { return };
     let current = cv.step;
-    let my_turn = cv.active_player == cv.your_seat;
+    let my_turn = cv.has_turn(cv.your_seat);
     // Someone watching has no priority to stop with, whatever is configured.
     let stops = stops.filter(|_| !crate::systems::watching::is_watching(cv));
     let pass_target = ff.as_ref().and_then(|f| f.pass_until);
@@ -207,7 +207,7 @@ pub fn trigger_phase_banner(
     }
 
     let banner: Option<(String, Color)> = if cv.turn != prev_turn {
-        Some(if cv.active_player == cv.your_seat {
+        Some(if cv.has_turn(cv.your_seat) {
             ("Your Turn".to_string(), theme::ACCENT_GOLD)
         } else {
             // Red is for an opponent's; to someone watching each turn is just

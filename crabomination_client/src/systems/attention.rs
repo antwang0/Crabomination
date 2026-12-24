@@ -14,6 +14,8 @@ pub struct AttentionPlugin;
 impl Plugin for AttentionPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, call_player);
+        #[cfg(not(target_arch = "wasm32"))]
+        app.add_systems(Update, crate::install::show_icon);
     }
 }
 

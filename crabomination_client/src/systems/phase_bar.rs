@@ -94,7 +94,7 @@ pub fn handle_phase_chart_clicks(
     if crate::systems::watching::is_watching(cv) {
         return;
     }
-    let my_turn = cv.active_player == cv.your_seat;
+    let my_turn = cv.has_turn(cv.your_seat);
     let name = crate::systems::game_ui::step_name;
     // Right-click: click-to-advance — auto-pass priority until the game
     // reaches the clicked step (cleared on arrival, once the game is past

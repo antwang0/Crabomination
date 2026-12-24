@@ -21,6 +21,7 @@ use crate::deck_helper::finish_deck;
 use crate::draft::{DraftPod, DraftPool, PACK_SIZE, POD_SIZE, PickAction, SavedPod, bot_pick, is_free_land};
 use crate::fra_mode::SealedSet;
 use crate::net::{DraftView, LobbyFormat, TableSettings};
+use crate::own_cube::OwnCube;
 use crate::selfplay::{SEALED_PACKS, draft_deck_build, sealed_pool_of};
 use crate::series::Deck;
 
@@ -36,18 +37,25 @@ const LATE_MAIL: Duration = Duration::from_secs(2);
 /// had nobody, or the host has set another limit.
 const LAST_CALL: Duration = Duration::from_secs(60);
 
-/// What a table of `format` drafts from, if it can.
-pub(super) fn pool(format: LobbyFormat) -> Option<DraftPool> {
+/// What a table of `format` drafts from, if it can: its own `cube` rather than
+/// the game's.
+fn pool(format: LobbyFormat, cube: Option<&OwnCube>) -> Option<DraftPool> {
     match format {
+        LobbyFormat::Cube if cube.is_some() => Some(DraftPool::Own),
         LobbyFormat::Cube => Some(DraftPool::Cube),
         LobbyFormat::Sos => Some(DraftPool::Sos),
-        LobbyFormat::Modern | LobbyFormat::Commander | LobbyFormat::Sealed => None,
+        LobbyFormat::Constructed | LobbyFormat::Commander | LobbyFormat::Sealed => None,
     }
 }
 
+/// Whether a table of `format` can draft.
+pub(super) fn drafts(format: LobbyFormat) -> bool {
+    pool(format, None).is_some()
+}
+
 /// The cards in the packs of `pool` at a table with these `settings`.
-fn cards(pool: DraftPool, settings: TableSettings) -> Vec<CardFactory> {
-    let mut cards = pool.factories();
+fn cards(pool: DraftPool, cube: Option<&OwnCube>, settings: TableSettings) -> Vec<CardFactory> {
+    let mut cards = cube.map_or_else(|| pool.factories(), |cube| cube.cards.clone());
     if settings.no_universes_beyond {
         cards.retain(|f| !crate::is_universes_beyond(card_def(*f).name));
     }
@@ -81,20 +89,21 @@ impl TableDraft {
         })
     }
 
-    /// The draft as it was `saved`, at a table of `format` with these
+    /// The draft as it was `saved`, at a table of `format` with this `cube`, these
     /// `settings` and so many `seats`. `None` if this version of the game
     /// doesn't have all of its cards.
     pub(super) fn restore(
         saved: &Saved,
         format: LobbyFormat,
+        cube: Option<&OwnCube>,
         settings: TableSettings,
         seats: usize,
         now: Instant,
     ) -> Option<Self> {
         Some(match saved {
             Saved::Picking { pod, taking } => {
-                let pool = pool(format)?;
-                let pod = DraftPod::restore(pool, cards(pool, settings), pod).filter(|_| taking.len() == seats)?;
+                let pool = pool(format, cube)?;
+                let pod = DraftPod::restore(pool, cards(pool, cube, settings), pod).filter(|_| taking.len() == seats)?;
                 Self::Picking(Picking::of(pod, taking.clone(), now))
             }
             Saved::Opening => Self::Opening(Opening::new(settings.set, seats)),
@@ -171,8 +180,17 @@ pub(super) struct Picking {
 }
 
 impl Picking {
-    pub(super) fn new(pool: DraftPool, settings: TableSettings, seats: usize, now: Instant) -> Self {
-        Self::of(DraftPod::with_pool(pool, cards(pool, settings)), vec![None; seats], now)
+    /// At a table of `format` with these `settings`, and this `cube`. `None` if
+    /// it doesn't draft.
+    pub(super) fn new(
+        format: LobbyFormat,
+        cube: Option<&OwnCube>,
+        settings: TableSettings,
+        seats: usize,
+        now: Instant,
+    ) -> Option<Self> {
+        let pool = pool(format, cube)?;
+        Some(Self::of(DraftPod::with_pool(pool, cards(pool, cube, settings)), vec![None; seats], now))
     }
 
     fn of(pod: DraftPod, taking: Vec<Option<usize>>, now: Instant) -> Self {
@@ -536,7 +554,7 @@ mod tests {
     #[test]
     fn two_players_draft_from_the_same_packs() {
         let start = Instant::now();
-        let mut draft = Picking::new(DraftPool::Cube, TableSettings::default(), 2, start);
+        let mut draft = Picking::new(LobbyFormat::Cube, None, TableSettings::default(), 2, start).unwrap();
         assert_eq!((draft.place(0), draft.place(1)), (0, 4));
         let mut took: [Vec<String>; 2] = Default::default();
         let mut left = Vec::new();
@@ -594,7 +612,7 @@ mod tests {
     #[test]
     fn a_pick_nobody_made_is_a_bots() {
         let start = Instant::now();
-        let mut draft = Picking::new(DraftPool::Sos, TableSettings::default(), 3, start);
+        let mut draft = Picking::new(LobbyFormat::Sos, None, TableSettings::default(), 3, start).unwrap();
         assert_eq!([0, 1, 2].map(|seat| draft.place(seat)), [0, 2, 5]);
         let limit = Duration::from_secs(60);
         let view = draft.view(2, vec![0, 2], Some(draft.due(limit)), start + Duration::from_millis(500));
@@ -609,7 +627,8 @@ mod tests {
     /// `draft` as the server's next run has it.
     fn again(draft: &TableDraft, format: LobbyFormat, seats: usize) -> Option<TableDraft> {
         let saved = serde_json::to_string(&draft.save(Instant::now())?).unwrap();
-        TableDraft::restore(&serde_json::from_str(&saved).unwrap(), format, TableSettings::default(), seats, Instant::now())
+        let saved = serde_json::from_str(&saved).unwrap();
+        TableDraft::restore(&saved, format, None, TableSettings::default(), seats, Instant::now())
     }
 
     /// The server goes down in the middle of a draft, and the next one has every
@@ -623,7 +642,7 @@ mod tests {
             assert!(DraftPod::restore(kind, Vec::new(), &pod.save()).is_some_and(|back| back.save() == pod.save()), "{format:?}");
 
             let now = Instant::now();
-            let mut draft = Picking::new(kind, TableSettings::default(), 3, now);
+            let mut draft = Picking::new(format, None, TableSettings::default(), 3, now).unwrap();
             for _ in 0..PACK_SIZE + 3 {
                 draft.pass(now);
             }
