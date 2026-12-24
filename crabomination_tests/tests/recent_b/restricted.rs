@@ -53,6 +53,21 @@ fn fastbond_charges_for_every_land_past_the_first() {
     assert!(plays(&mut g, 1) && !plays(&mut g, 1), "yours alone");
 }
 
+/// CR 104.4b — landfall off lands a player chose to play is no mandatory loop, however long.
+#[test]
+fn choosing_to_play_lands_is_no_mandatory_loop() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::fastbond());
+    ready(&mut g, 0, catalog::rampaging_baloths());
+    g.players[0].life = 900;
+    // Twice the watchdog's `GROWTH_LOOP_DRAW_RESOLUTIONS`.
+    assert!((0..800).all(|_| {
+        g.battlefield.retain(|c| !c.is_token && !c.definition.is_land());
+        plays(&mut g, 0)
+    }));
+    assert!(g.game_over.is_none());
+}
+
 #[test]
 fn paradox_engine_untaps_all_but_lands() {
     let mut g = pod(2);

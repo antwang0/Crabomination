@@ -5925,6 +5925,8 @@ impl GameState {
         }
         self.players[p].lands_played_this_turn += 1;
         self.players[p].lands_entered_this_turn += 1;
+        // CR 104.4b — a chain a player extends by choice isn't mandatory.
+        self.mandatory_loop_watch = (0, 0, 0);
         // CR 400.7 — a land that was an animated, pumped or damaged creature
         // when it last left the battlefield is a new object now (guarded by
         // the read-only probe: the reset unshares the card's data, and a
