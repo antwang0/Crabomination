@@ -4,6 +4,7 @@
 use crabomination::card::{CardDefinition, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::game::drain_stack;
+use crabomination::server::bot::Bot;
 use crabomination::game::types::{GameAction, Target, TurnStep};
 
 use super::cmdr_kit::*;
@@ -334,7 +335,7 @@ fn a_pod_bot_discards_its_spare_lands_to_a_rummage() {
 fn a_bot_gangs_its_obliged_blockers_on_a_menace_attacker() {
     for obliged in [1, 2] {
         let mut g = pod(3);
-        let mut brute = catalog::grizzly_bears();
+        let mut brute = catalog::craw_wurm();
         brute.keywords.push(Keyword::Menace);
         let brute = ready(&mut g, 0, brute);
         for n in 0..2 {
@@ -352,4 +353,25 @@ fn a_bot_gangs_its_obliged_blockers_on_a_menace_attacker() {
         assert!(g.clone().perform_action(GameAction::DeclareBlockers(vec![])).is_err());
         g.perform_action(GameAction::DeclareBlockers(blocks)).unwrap();
     }
+}
+
+/// CR 509.1c — the seat choosing every block (Invasion Plans) owes what the
+/// defenders do: the bot sent a must-block body at the wrong attacker.
+#[test]
+fn a_bot_choosing_blocks_meets_must_be_blocked() {
+    let mut g = edh(3);
+    ready(&mut g, 0, catalog::invasion_plans());
+    let hunted = {
+        let mut def = catalog::savannah_lions();
+        def.keywords.push(Keyword::MustBeBlocked);
+        ready(&mut g, 0, def)
+    };
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let wurm = ready(&mut g, 0, catalog::craw_wurm());
+    assert!(attack_all(&mut g, &[(hunted, 1), (wurm, 1)]));
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 0;
+    let act = crabomination::server::bot::HeuristicBot::new().next_action(&g, 0).expect("a declaration");
+    assert!(matches!(&act, GameAction::DeclareBlockers(b) if b[..] == [(bear, hunted)]), "{act:?}");
+    g.perform_action(act).unwrap();
 }

@@ -3712,4 +3712,4 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Command the Dreadhorde: "any number of target" cards are picked as it resolves (a headless fill would cost its life total); Uldaros Theorix: one target per card type, the same.
 - 🟡 Sacellum Godspeaker: reveals every power-5+ creature card. Metalworker asks, but its reveal hides the mana from `is_mana_ability`, so it uses the stack (CR 605.1a).
 - 🟡 Compost, The Council of Four: miss a trigger when the opponent it watches dies to the same event, or to its own spell.
-- 🟡 Cavalier of Flame, Sokka and the other "discard any number, then draw that many" cards: a bot always discards none (`Effect::DiscardAnyNumber`).
+- 🟡 Last Rites, Sacred Rites, Rites of Refusal and the other "discard any number" payoffs: a pod bot discards only spare lands, whatever the payoff is worth.

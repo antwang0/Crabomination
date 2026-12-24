@@ -4799,6 +4799,14 @@ impl HeuristicBot {
                     if !is_active && self.weights.rating_fixes & RF_COMBAT != 0 {
                         drop_idle_chumps(state, seat, &mut blocks);
                     }
+                    // CR 509.1c — what each defender owes binds the seat choosing
+                    // for them too: a "must be blocked if able" attacker (Fear of
+                    // Being Hunted) left alone sank the whole declaration.
+                    if is_active && !state.players[seat].commanders.is_empty() {
+                        for q in (0..state.players.len()).filter(|&q| q != seat && state.players[q].is_alive()) {
+                            repair_block_candidate(state, q, &mut blocks);
+                        }
+                    }
                     // CR 509.1b — the count rule once more on the plan as
                     // submitted: a lone blocker on an attacker given menace
                     // after declaration (Blood-Chin Rager's Warriors) still
