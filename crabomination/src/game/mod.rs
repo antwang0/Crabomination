@@ -11314,7 +11314,7 @@ impl GameState {
     /// them).
     pub(crate) fn graveyard_library_locked(&self) -> bool {
         use crate::effect::StaticEffect;
-        self.battlefield.iter().any(|c| {
+        self.settled_permanents().any(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::GraveyardLibraryLockdown))
@@ -11324,7 +11324,7 @@ impl GameState {
     /// Weathered Runestone — the nonland-permanent Cage.
     pub(crate) fn nonland_graveyard_library_locked(&self) -> bool {
         use crate::effect::StaticEffect;
-        self.battlefield.iter().any(|c| {
+        self.settled_permanents().any(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::NonlandPermanentGraveyardLibraryLockdown))
@@ -11336,7 +11336,7 @@ impl GameState {
     pub(crate) fn graveyard_locked(&self) -> bool {
         use crate::effect::StaticEffect;
         self.graveyard_library_locked()
-            || self.battlefield.iter().any(|c| {
+            || self.settled_permanents().any(|c| {
                 self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::GraveyardLockdown))

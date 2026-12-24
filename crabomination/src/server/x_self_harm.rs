@@ -184,7 +184,8 @@ pub(super) fn etb_self_harm(state: &GameState, seat: usize, a: &crate::game::Gam
 fn copied_etb_harm(state: &GameState, seat: usize, a: &crate::game::GameAction) -> (i32, i32) {
     use crate::game::{GameAction, Target};
     let (effect, target, additional) = match a {
-        GameAction::CastSpell { card_id, target, additional_targets, .. } => {
+        GameAction::CastSpell { card_id, target, additional_targets, .. }
+        | GameAction::CastFlashback { card_id, target, additional_targets, .. } => {
             (state.find_card_anywhere(*card_id).map(|c| &c.definition.effect), target, additional_targets)
         }
         GameAction::ActivateAbility { card_id, ability_index, target, additional_targets, .. } => (
@@ -200,6 +201,10 @@ fn copied_etb_harm(state: &GameState, seat: usize, a: &crate::game::GameAction) 
     let copies = effect.is_some_and(|e| {
         e.any_nested(&|e| {
             matches!(e, Effect::CreateTokenCopyOf {
+                who: PlayerRef::You,
+                source: Selector::Target(_) | Selector::TargetFiltered { .. },
+                ..
+            } | Effect::CreateTokenCopiesHasteSac {
                 who: PlayerRef::You,
                 source: Selector::Target(_) | Selector::TargetFiltered { .. },
                 ..
@@ -303,6 +308,30 @@ mod tests {
         assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(9));
         g.add_card_to_battlefield(0, crate::catalog::pyromancers_goggles());
         assert_eq!(self_harm_x_cap(&g, 0, &quake), Some(4));
+    }
+
+    /// Electroduplicate on the seat's own Themberchaud, cast or flashed back, dealt
+    /// 27 to every player (6 seats 33801 game 650, a draw at 12 life).
+    #[test]
+    fn a_hasty_copy_of_a_self_burning_etb_is_held() {
+        let mut g = crate::game::multi_player_game(3);
+        for _ in 0..10 {
+            g.add_card_to_battlefield(0, crate::catalog::mountain());
+        }
+        g.players[0].life = 9;
+        let dragon = g.add_card_to_battlefield(0, crate::catalog::themberchaud());
+        let target = Some(crate::game::Target::Permanent(dragon));
+        let hand = g.add_card_to_hand(0, crate::catalog::electroduplicate());
+        let buried = g.add_card_to_graveyard(0, crate::catalog::electroduplicate());
+        let isamaru = g.add_card_to_exile(0, crate::catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(isamaru);
+        let (mode, x_value) = (None, None);
+        for a in [
+            crate::game::GameAction::CastSpell { card_id: hand, target: target.clone(), additional_targets: vec![], mode, x_value },
+            crate::game::GameAction::CastFlashback { card_id: buried, target: target.clone(), additional_targets: vec![], mode, x_value },
+        ] {
+            assert_eq!(etb_self_harm(&g, 0, &a), (0, 10));
+        }
     }
 
     /// CR 104.4a / 903.8 — Themberchaud's ETB deals X (your Mountains) to

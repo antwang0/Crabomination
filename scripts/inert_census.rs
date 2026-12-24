@@ -20,6 +20,7 @@
 //! `STAT=1`: static abilities of which a second copy adds nothing.
 //! `ORDER=1`: permanents that do something else when they came before the rest of the board.
 //! `REV=1`: instants and sorceries that do something else on a board laid out the other way round.
+//! `MASS=1`: permanents that enter with others from a graveyard and depend on who was buried first.
 //! `MANA=1`: anything that charges as it resolves (ward, "unless", "you may pay"), off a full pool
 //! and off untapped sources, in a Commander game: the two should end alike.
 //! 2026-12-23: 8,105 spells -> 198 rows, 8,357 cards with abilities -> 324; six were bugs.
@@ -222,11 +223,12 @@ fn main() {
     let stat = std::env::var("STAT").is_ok();
     let order = std::env::var("ORDER").is_ok();
     let rev = std::env::var("REV").is_ok();
-    let boards = Arc::new(if trig || mana || stat || order { vec![trigger_board(&boards[0])] } else { boards });
+    let mass = std::env::var("MASS").is_ok();
+    let boards = Arc::new(if trig || mana || stat || order || mass { vec![trigger_board(&boards[0])] } else { boards });
     let mut defs: Vec<CardDefinition> = crabomination_catalog::sets::all_factories::all_catalog_card_factories().map(|f| f()).collect();
     let shard: usize = std::env::var("SHARD").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
     let abil = std::env::var("ABIL").is_ok();
-    defs.retain(|d| (if mana { true } else if order { !d.is_instant() && !d.is_sorcery() && (!d.triggered_abilities.is_empty() || !d.static_abilities.is_empty()) } else if stat { !d.static_abilities.is_empty() } else if trig { !d.triggered_abilities.is_empty() } else if abil { !d.activated_abilities.is_empty() } else { d.is_instant() || d.is_sorcery() }) && only.as_ref().is_none_or(|n| d.name == n));
+    defs.retain(|d| (if mana { true } else if mass { !d.is_instant() && !d.is_sorcery() && !d.is_land() } else if order { !d.is_instant() && !d.is_sorcery() && (!d.triggered_abilities.is_empty() || !d.static_abilities.is_empty()) } else if stat { !d.static_abilities.is_empty() } else if trig { !d.triggered_abilities.is_empty() } else if abil { !d.activated_abilities.is_empty() } else { d.is_instant() || d.is_sorcery() }) && only.as_ref().is_none_or(|n| d.name == n));
     if std::env::var("NOOP").is_ok() { defs.iter_mut().for_each(|d| d.effect = Effect::MayDo { description: "x".into(), body: Box::new(Effect::Noop) }); }
     defs.sort_by_key(|d| d.name);
     defs.dedup_by_key(|d| d.name);
@@ -244,7 +246,7 @@ fn main() {
             std::thread::Builder::new().stack_size(256 << 20).spawn(move || loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(d) = defs.get(i) else { return };
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if rev { probe_reversed(d, verbose) } else if order { probe_order(d, &boards[0], verbose) } else if stat { probe_static(d, &boards[0], verbose) } else if mana { probe_mana(d, &boards[0], verbose) } else if std::env::var("TWICE").is_ok() { probe_twice(d, &boards[0], verbose) } else if std::env::var("PAIR").is_ok() { probe_pair(d, &boards[0], verbose) } else if std::env::var("SUM").is_ok() { probe_sum(d, &boards[0], verbose) } else if std::env::var("AIM").is_ok() { probe_aim(d, &boards[0], verbose) } else if kill { probe_kill(d, &boards[0], verbose) } else if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if mass { probe_mass(d, &boards[0], verbose) } else if rev { probe_reversed(d, verbose) } else if order { probe_order(d, &boards[0], verbose) } else if stat { probe_static(d, &boards[0], verbose) } else if mana { probe_mana(d, &boards[0], verbose) } else if std::env::var("TWICE").is_ok() { probe_twice(d, &boards[0], verbose) } else if std::env::var("PAIR").is_ok() { probe_pair(d, &boards[0], verbose) } else if std::env::var("SUM").is_ok() { probe_sum(d, &boards[0], verbose) } else if std::env::var("AIM").is_ok() { probe_aim(d, &boards[0], verbose) } else if kill { probe_kill(d, &boards[0], verbose) } else if trig { probe_triggers(d, &boards[0], verbose) } else if abil { probe_abilities(d, &boards, verbose) } else { probe(d, &boards, verbose) }));
                 match r {
                     Ok(None) => {}
                     Ok(Some(why)) => println!("{} | {}", d.name, why),
@@ -1665,6 +1667,8 @@ fn probe_order(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<St
         if d.is_planeswalker() { g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Loyalty, 9); }
         if aura { let host = named(&g, 0, "Air Elemental"); g.battlefield_find_mut(id).unwrap().attached_to = host; }
         for s in 0..3 { g.players[s].life = 60; }
+        let c = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(c);
         boards.push((g, id));
     }
     let mut bad = vec![];
@@ -1717,4 +1721,39 @@ fn probe_reversed(d: &CardDefinition, verbose: bool) -> Option<String> {
         if a != b { bad.push(format!("by {seat}: {}", a.iter().zip(&b).enumerate().filter(|(_, (x, y))| x != y).map(|(i, (x, y))| format!("{i}:{x}/{y}")).collect::<Vec<_>>().join(" "))); }
     }
     (!bad.is_empty()).then(|| bad.join(" ; "))
+}
+
+/// `MASS=1`: a permanent put onto the battlefield from a graveyard with others, buried before them
+/// and after them: they enter as one event (CR 603.6a, 614.12), so it should come to the same.
+fn probe_mass(d: &CardDefinition, base: &GameState, verbose: bool) -> Option<String> {
+    let creature = d.is_creature();
+    let kind = |t: CardType| d.card_types.contains(&t);
+    if !creature && !kind(CardType::Artifact) && !kind(CardType::Enchantment) { return None; }
+    if d.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) { return None; }
+    let (spell, others): (&str, [&str; 4]) = if creature {
+        ("Living Death", ["Elvish Visionary", "Soul Warden", "Goblin King", "Merfolk of the Pearl Trident"])
+    } else {
+        ("Open the Vaults", ["Ichor Wellspring", "Glorious Anthem", "Sol Ring", "Bonesplitter"])
+    };
+    let run = |first: bool| {
+        let mut g = base.clone();
+        let c = g.add_card_to_exile(0, catalog::isamaru_hound_of_konda());
+        g.players[0].commanders.push(c);
+        for s in 0..3 { g.players[s].life = 60; g.players[s].graveyard.clear(); }
+        let all: Vec<CardId> = g.battlefield.iter().filter(|c| !c.definition.is_land()).map(|c| c.id).collect();
+        for x in all { let _ = g.remove_from_battlefield_to_graveyard_raw(x); }
+        for s in 0..3 { g.players[s].graveyard.clear(); }
+        g.decider = Box::new(YesMan);
+        let mut id = None;
+        if first { id = Some(g.add_card_to_graveyard(0, d.clone())); }
+        for n in others { g.add_card_to_graveyard(0, by_name(n)); }
+        let id = id.unwrap_or_else(|| g.add_card_to_graveyard(0, d.clone()));
+        MINE.set(1);
+        cast(&mut g, 0, spell, None, id, &mut false);
+        MINE.set(0);
+        tally(&g)
+    };
+    let (a, b) = (run(true), run(false));
+    if verbose { println!("first {a:?}\n last {b:?}"); }
+    (a != b).then(|| a.iter().zip(&b).enumerate().filter(|(_, (x, y))| x != y).map(|(i, (x, y))| format!("{i}:{x}/{y}")).collect::<Vec<_>>().join(" "))
 }
