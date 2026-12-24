@@ -12236,6 +12236,8 @@ for it (`corpus_regret --classes "attack;block" --holding "..." --one-in 1`), th
 **Priced: +5.17 +- 3.28 points a changed answer**, 101 of the 926 spots (99 of them attacks), 0.8 such spots a game a seat, so about
 +0.4 +- 0.3 points of win chance a game. The lower bound is above 0, so `-rx` is in x68's bundle, before any game of it. The scored bot plays
 both seats of the pricing and casts these tricks itself, which favours attacks that count on one.
+The whole puzzle set with x68's bundle, 3 repeats: 123.7 of 135 without `-rx`, 125.0 with it, pairs 27 of 28 both ways. The trick after the
+block goes from 0 to 3 of 3; the other changes are one repeat in three either way.
 
 The whole set (135 items, 3 repeats): 119.0 before the day's fixes, 123.7 in the app now, 124.3 with x68's bundle. Worse than before the
 fixes: the trick above, and holding a counterspell up over a two- or three-drop (0.67 and 1.00 to 0). The second is `-wl-hm1` (alone 0.2
