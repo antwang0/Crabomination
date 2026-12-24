@@ -2091,6 +2091,13 @@ impl GameState {
     /// `TriggerSource`), Twinning Staff's extra included.
     fn spell_copy_count(&self, seat: usize, effect: &crate::effect::Effect, ctx: &EffectContext) -> i64 {
         use crate::effect::{Effect, Selector, Value};
+        // Thousand-Year Storm's count, settled as its trigger goes on the stack.
+        if let Effect::WithX { x: Value::AsTriggered(v), body } = effect {
+            let this_cast = matches!(&**v, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
+            let x = self.evaluate_value(v, ctx).max(0) + i32::from(this_cast);
+            let ctx = EffectContext { x_value: x.max(0) as u32, ..ctx.clone() };
+            return self.spell_copy_count(seat, body, &ctx);
+        }
         let copies = std::cell::Cell::new(0i64);
         effect.any_nested(&|e| {
             if let Effect::CopySpell { what: Selector::TriggerSource, count }

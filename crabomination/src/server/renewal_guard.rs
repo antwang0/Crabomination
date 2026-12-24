@@ -66,6 +66,7 @@ pub(super) fn sacrifices_to_draw_from_empty_library(state: &GameState, seat: usi
 pub(super) fn makes_token_copy(e: &Effect) -> bool {
     match e {
         Effect::CreateTokenCopyOf { .. } => true,
+        Effect::ChooseOneAmong { chosen, .. } => makes_token_copy(chosen),
         Effect::Seq(steps) => steps.iter().any(makes_token_copy),
         Effect::If { then, else_, .. } => makes_token_copy(then) || makes_token_copy(else_),
         // Lucy MacLean's "target player other than its controller creates a copy".
@@ -119,12 +120,27 @@ fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
             _ => None,
         }
     }
-    let kind = copied(body)?;
     let ResumeContext::Trigger { source, controller, target, trigger_source_ent, .. } =
         &state.pending_decision.as_ref()?.resume
     else {
         return None;
     };
+    // Picked as it resolves (Calix, Guided by Fate): a multiplier leads the pick.
+    if let Effect::ChooseOneAmong { what, chosen, .. } = body
+        && matches!(
+            &**chosen,
+            Effect::CreateTokenCopyOf { source: Selector::SeparatedPile { chosen: true }, .. }
+        )
+    {
+        let ctx = crate::game::effects::EffectContext::for_ability(*source, *controller, None);
+        return state
+            .resolve_selector(what, &ctx)
+            .into_iter()
+            .filter_map(|e| e.as_permanent_id())
+            .max_by_key(|id| state.battlefield.find_by_id(*id).map_or(0, GameState::token_multiplier_weight))
+            .map(|id| (*controller, id));
+    }
+    let kind = copied(body)?;
     let id = match (kind, target, trigger_source_ent) {
         (Copies::SlotZero, Some(Target::Permanent(id)), _) => *id,
         (Copies::TriggerSubject, _, Some(EntityRef::Permanent(id))) => *id,
