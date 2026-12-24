@@ -827,9 +827,11 @@ fn scryfall_lookup_name(name: &str) -> &str {
 /// Scryfall: "If you need to … resolve a large number of card images, you
 /// must use the bulk data files" — and at `/cards/named`'s 2 a second, a
 /// full catalog was a 3½-hour fill. Below this, 25 MB costs more than the
-/// lookups do.
+/// lookups do. It was 50, which a new player's first match (46 images) stayed
+/// under, and the lookups got HTTP 429s and a 30 s pause after 26 to 46 of
+/// them (2026-12-24).
 #[cfg(not(target_arch = "wasm32"))]
-const BULK_THRESHOLD: usize = 50;
+const BULK_THRESHOLD: usize = 20;
 
 /// Name → image URLs, from Scryfall's Oracle Cards bulk file: one object per
 /// Oracle ID, ~39 k lines of JSONL, 25 MB gzipped on the unlimited

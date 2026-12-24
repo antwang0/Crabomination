@@ -43,7 +43,7 @@
 //!         --layout-fixture 4 --window 1920x1080 --screenshot /tmp/pod.png
 
 use bevy::prelude::*;
-use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use crabomination::card::CounterType;
 use crabomination::game::{GameState, TurnStep};
 
@@ -1411,11 +1411,13 @@ pub fn ignore_mouse_for_screenshot(
 pub struct ScreenshotClock {
     since_view: Option<f32>,
     taken_at: Option<f32>,
+    saved: bool,
 }
 
 /// Save the primary window to `--screenshot` once the view has been up for
-/// the delay, then exit a moment later (the capture lands a frame or two
-/// after the request).
+/// the delay, then exit when the file is there: a frame or two after the
+/// request, or many without a graphics card (Windows' own software renderer,
+/// 2026-12-24, needed more than the two seconds this used to wait).
 pub fn capture_screenshot(
     mut commands: Commands,
     args: Res<HarnessArgs>,
@@ -1434,11 +1436,21 @@ pub fn capture_screenshot(
     let now = *t;
     match clock.taken_at {
         None if now >= args.screenshot_delay => {
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            let mut save = save_to_disk(path.clone());
+            commands.spawn(Screenshot::primary_window()).observe(
+                move |shot: On<ScreenshotCaptured>, mut clock: ResMut<ScreenshotClock>| {
+                    save(shot);
+                    clock.saved = true;
+                },
+            );
             clock.taken_at = Some(now);
         }
-        Some(at) if now - at > 2.0 => {
+        Some(_) if clock.saved => {
             exit.write(AppExit::Success);
+        }
+        Some(at) if now - at > 60.0 => {
+            eprintln!("no picture of the window after a minute");
+            exit.write(AppExit::error());
         }
         _ => {}
     }

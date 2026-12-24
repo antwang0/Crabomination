@@ -498,6 +498,29 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## Downloads (2026-12-24) — shipped, with residuals
+
+What a download is and how it is made: `packaging/`, the `download` feature and
+profile, `.github/workflows/downloads.yml` (its header says how to release).
+`src/install.rs` is where such a build differs: its files go in the player's data
+folder, a crash leaves `crash.txt` there and says so in a box (Windows, Mac), and
+Windows opens no terminal. `src/updates.rs` asks where GitHub's "latest release"
+leads, once per start, without saying who asks; `CRAB_RELEASES` points it at a
+stand-in.
+
+- Its headings are in Unbounded. Mirano's file says that it may not be copied or
+  distributed, and no other terms of the "Freebie" could be found; a build from
+  source still has it, and so does whatever `web/build.sh` makes. With a license
+  that allows it, drop the `download` feature of `crabomination_art` and the `cfg`
+  on `theme::TITLE_FONT_PATH`.
+- 🟡 Nothing is signed, so Windows and macOS warn at the first start. That takes a
+  certificate (Windows) and a paid Apple developer account (Mac).
+- 🟡 No installer, menu entry or automatic update; no ARM build for Windows or
+  Linux; no Flatpak.
+- 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
+- 🟡 Two builds that can't play together say which is too old, not which versions
+  they are: the handshake has only the protocol's number.
+
 ## Twelve at once (2026-12-24) — shipped, with residuals
 
 - ✅ **Cards** in the menu, the deck builder and a lobby's rules: Standard, Pioneer,

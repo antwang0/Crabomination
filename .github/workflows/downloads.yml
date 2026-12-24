@@ -104,17 +104,19 @@ jobs:
     strategy:
       matrix:
         include:
-          - { arch: arm64, runner: macos-latest }
-          - { arch: x86_64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+          - { arch: arm64, target: aarch64-apple-darwin }
+          - { arch: x86_64, target: x86_64-apple-darwin }
+    # Both on Intel: those have twice the memory, and GitHub is often short of
+    # the others.
+    runs-on: macos-15-intel
     timeout-minutes: 300
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install
-      - run: $BUILD -p crabomination_client
-      - run: mkdir ${{ matrix.arch }} && mv target/download/crabomination_client ${{ matrix.arch }}/
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - run: $BUILD -p crabomination_client --target ${{ matrix.target }}
+      - run: mkdir ${{ matrix.arch }} && mv target/${{ matrix.target }}/download/crabomination_client ${{ matrix.arch }}/
       - uses: actions/upload-artifact@v7
         with:
           name: program-${{ matrix.arch }}
@@ -126,7 +128,7 @@ jobs:
     name: Mac
     needs: mac-programs
     if: ${{ !failure() && !cancelled() }}
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
