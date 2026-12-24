@@ -213,6 +213,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
             moves.push(a);
         }
     };
+    let named_only = keying.is_some() && w.rating_fixes & super::bot::RF_NAMED_ONLY != 0;
     // Pass first: a list cut at the cap must still carry it.
     let mut seeds: Vec<GameAction> = Vec::new();
     // CR 508.1 / 509.1: until the declaration is made the engine refuses
@@ -237,7 +238,7 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         seeds.extend(super::bot::main_phase_sink_action(g, seat, w));
     }
     if acts {
-        seeds.extend(other_moves(g, seat));
+        seeds.extend(other_moves(g, seat, w));
         // The search's own arms in the window it runs (its alternative
         // targetings and X sizes are built there, not in the generators).
         // Behind `CRAB_MENU_SEARCH_ARMS` while their price is measured.
@@ -259,13 +260,14 @@ fn generate(g: &GameState, seat: usize, w: &EvalWeights, keying: Option<Keying>)
         // a generator's own pick stays even where the fan-out's filters
         // would not reach it.
         let mut cut = false;
-        let fanned = fan_out(g, seat, &a, keying.is_none(), &mut cut);
+        let mut fanned = fan_out(g, seat, &a, keying.is_none(), &mut cut);
         truncated |= keying.is_none() && cut;
+        let open = named_only && drop_open_copies(&a, &mut fanned);
         // `play_fixes::GRAVE_PICK`: beside its aimed copies, a cast that only
         // puts off naming its graveyard card is the same move with the card
         // left to a rule.
         let put_off = w.fixes(play_fixes::GRAVE_PICK) && fanned.iter().any(names_a_target) && asks_its_first_target(g, &a);
-        if !put_off && accepts(g, seat, &a) {
+        if !open && !put_off && accepts(g, seat, &a) {
             push(a, &mut moves, &mut keys);
         }
         for f in fanned.into_iter().filter(|f| !put_off || names_a_target(f)) {
@@ -351,12 +353,13 @@ fn base_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
 /// MDFC's land back), lands from the graveyard, the library's top and exile,
 /// equip on each creature, turning a face-down permanent up. Each kept only
 /// if the engine accepts it.
-fn other_moves(g: &GameState, seat: usize) -> Vec<GameAction> {
+fn other_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
     let p = &g.players[seat];
     let mut cands: Vec<GameAction> = Vec::new();
     for c in p.hand.iter() {
-        let id = c.id;
-        cands.extend(hand_actions(id).into_iter().filter(|a| may_offer(g, seat, c, a)));
+        let kept = w.fixes(play_fixes::KEEP_CYCLER) && super::cycling::landcycles_a_castable_card(g, seat, c);
+        let offered = |a: &GameAction| !(kept && matches!(a, GameAction::Landcycle { .. })) && may_offer(g, seat, c, a);
+        cands.extend(hand_actions(c.id).into_iter().filter(offered));
     }
     for c in p.graveyard.iter().filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLandFromGraveyard(c.id));
@@ -461,6 +464,54 @@ fn may_offer(g: &GameState, seat: usize, c: &crate::card::CardInstance, a: &Game
     }
 }
 
+/// A combat list with more plans than this is built plan by plan under
+/// [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS): under it nothing is cut (the
+/// rest of [`MAX_MOVES`] is for the window's other moves).
+const WIDE_FROM: usize = MAX_MOVES / 2;
+/// The most blockers a wide list reads.
+const WIDE_CREATURES: usize = 12;
+
+/// How many plans give each creature nothing or one of its `options`.
+fn plans<T>(options: &[Vec<T>]) -> usize {
+    options.iter().fold(1usize, |n, o| n.saturating_mul(o.len() + 1))
+}
+
+/// `first`, then the plans that use one creature, then two, ..., up to
+/// [`MAX_MOVES`] different ones in all (their order inside does not matter).
+fn plans_by_size<T: Copy + Ord + std::hash::Hash>(first: Vec<Vec<T>>, options: &[Vec<T>]) -> Vec<Vec<T>> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<Vec<T>> = Vec::new();
+    let mut add = |mut plan: Vec<T>| {
+        plan.sort_unstable();
+        if out.len() < MAX_MOVES && seen.insert(plan.clone()) {
+            out.push(plan);
+        }
+        out.len() < MAX_MOVES
+    };
+    for plan in first {
+        add(plan);
+    }
+    // Each plan with the index its next creature starts from.
+    let mut level: Vec<(usize, Vec<T>)> = vec![(0, Vec::new())];
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for (from, plan) in &level {
+            for (i, opts) in options.iter().enumerate().skip(*from) {
+                for &o in opts {
+                    let mut p = plan.clone();
+                    p.push(o);
+                    if !add(p.clone()) {
+                        return out;
+                    }
+                    next.push((i + 1, p));
+                }
+            }
+        }
+        level = next;
+    }
+    out
+}
+
 /// A cast or activation with its first target named.
 fn names_a_target(a: &GameAction) -> bool {
     matches!(
@@ -525,10 +576,47 @@ fn wide_attacks(g: &GameState, options: &[Vec<crate::game::Attack>]) -> Vec<Vec<
     out
 }
 
+/// The attacks a wide board is offered: nobody, everyone at one target,
+/// everyone but one, then by the number of attackers.
+fn attacks_by_size(options: &[Vec<crate::game::Attack>]) -> Vec<Vec<crate::game::Attack>> {
+    let most = options.iter().map(Vec::len).max().unwrap_or(0);
+    let all = |t: usize, out: Option<usize>| -> Vec<crate::game::Attack> {
+        options.iter().enumerate().filter(|(i, _)| Some(*i) != out).map(|(_, o)| o[t.min(o.len() - 1)]).collect()
+    };
+    let mut first = vec![Vec::new()];
+    first.extend((0..most).map(|t| all(t, None)));
+    first.extend((0..most).flat_map(|t| (0..options.len()).map(move |i| (t, i))).map(|(t, i)| all(t, Some(i))));
+    let key = |a: &crate::game::Attack| (a.attacker, format!("{:?}", a.target));
+    // `Attack` has no order: number the pairs, build on the numbers.
+    let mut flat: Vec<crate::game::Attack> = options.iter().flatten().copied().collect();
+    flat.sort_by_cached_key(key);
+    let id = |a: &crate::game::Attack| flat.iter().position(|x| x == a).expect("one of the options");
+    let ids = |v: &[crate::game::Attack]| v.iter().map(id).collect::<Vec<usize>>();
+    let numbered: Vec<Vec<usize>> = options.iter().map(|o| ids(o)).collect();
+    plans_by_size(first.iter().map(|v| ids(v)).collect(), &numbered)
+        .into_iter()
+        .map(|plan| plan.into_iter().map(|i| flat[i]).collect())
+        .collect()
+}
+
+/// The blocks a wide board is offered: nobody, the rule's block, that block
+/// with one creature moved or added, then by the number of blockers.
+fn wide_blocks(options: &[Vec<(CardId, CardId)>], rule: Vec<(CardId, CardId)>) -> Vec<Vec<(CardId, CardId)>> {
+    let mut first = vec![Vec::new(), rule.clone()];
+    for opts in options {
+        let Some(&(blocker, _)) = opts.first() else { continue };
+        let rest: Vec<(CardId, CardId)> = rule.iter().copied().filter(|&(b, _)| b != blocker).collect();
+        first.push(rest.clone());
+        first.extend(opts.iter().map(|&o| rest.iter().copied().chain([o]).collect()));
+    }
+    plans_by_size(first, options)
+}
+
 /// Every attack declaration: each eligible creature at no target or at any
 /// target it may attack (the player, an opposing planeswalker or battle),
 /// the whole set engine-validated. Capped at eight creatures and
-/// [`MAX_MOVES`] sets.
+/// [`MAX_MOVES`] sets; under [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS) a
+/// list over that is [`attacks_by_size`].
 fn attack_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<GameAction>, bool) {
     use crate::game::{Attack, AttackTarget};
     let mut targets = vec![AttackTarget::Player(g.next_alive_seat(seat))];
@@ -551,6 +639,10 @@ fn attack_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<Game
         if !mine.is_empty() {
             options.push(mine);
         }
+    }
+    if w.rating_fixes & super::bot::RF_WIDE_LISTS != 0 && plans(&options) > WIDE_FROM {
+        let decls = attacks_by_size(&options).into_iter().map(GameAction::DeclareAttackers);
+        return (decls.filter(|a| g.would_accept(a.clone())).collect(), true);
     }
     let slots = w.fixes(play_fixes::MENU_SLOTS);
     let wide = if slots && options.len() > 2 { wide_attacks(g, &options) } else { Vec::new() };
@@ -593,7 +685,9 @@ fn attack_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<Game
 /// Every block declaration: each untapped creature on no attacker or on
 /// any attacker it can block — alone, or with one other blocker (menace) —
 /// the whole set engine-validated. Capped at eight blockers and
-/// [`MAX_MOVES`] sets.
+/// [`MAX_MOVES`] sets; under [`RF_WIDE_LISTS`](super::bot::RF_WIDE_LISTS) at
+/// [`WIDE_CREATURES`], and a list over [`WIDE_FROM`] starts from the rule's
+/// block ([`wide_blocks`]).
 fn block_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<GameAction>, bool) {
     let mut truncated = false;
     let mut mine: Vec<CardId> = g
@@ -602,9 +696,10 @@ fn block_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<GameA
         .filter(|c| c.controller == seat && c.definition.is_creature() && !c.tapped)
         .map(|c| c.id)
         .collect();
+    let by_size = w.rating_fixes & super::bot::RF_WIDE_LISTS != 0;
     let slots = w.fixes(play_fixes::MENU_SLOTS);
     // Twelve: past eight the sets are thinned, so no blocker is left out.
-    let most = if slots { 12 } else { 8 };
+    let most = if by_size || slots { WIDE_CREATURES } else { 8 };
     if mine.len() > most {
         mine.truncate(most);
         truncated = true;
@@ -623,6 +718,18 @@ fn block_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<GameA
             v
         })
         .collect();
+    if by_size {
+        let pairs: Vec<Vec<(CardId, CardId)>> =
+            options.iter().zip(&mine).map(|(o, &b)| o.iter().flatten().map(|&a| (b, a)).collect()).collect();
+        if plans(&pairs) > WIDE_FROM {
+            let rule = match super::bot::heuristic_block_declaration(g, seat, w) {
+                GameAction::DeclareBlockers(v) => v,
+                _ => Vec::new(),
+            };
+            let decls = wide_blocks(&pairs, rule).into_iter().filter(|v| ok(v.clone())).map(GameAction::DeclareBlockers);
+            return (decls.collect(), true);
+        }
+    }
     let mut sets: Vec<Vec<(CardId, CardId)>> = vec![Vec::new()];
     for (i, opts) in options.iter().enumerate() {
         let mut next = Vec::new();
@@ -829,6 +936,30 @@ fn clear_targets(a: &mut GameAction) {
     if changed && let Ok(b) = serde_json::from_value(v) {
         *a = b;
     }
+}
+
+/// Whether a cast or activation names its first target and its mode.
+fn names(a: &GameAction) -> Option<(bool, bool)> {
+    match a {
+        GameAction::CastSpell { target, mode, .. }
+        | GameAction::CastFlashback { target, mode, .. }
+        | GameAction::ActivateAbility { target, mode, .. } => Some((target.is_some(), mode.is_some())),
+        GameAction::ActivateLoyaltyAbility { target, .. } => Some((target.is_some(), true)),
+        _ => None,
+    }
+}
+
+/// [`RF_NAMED_ONLY`](super::bot::RF_NAMED_ONLY): drop from `fanned` the moves
+/// with an open mode when another names one, and say whether `a` itself is a
+/// copy that leaves open what every (legal) move in `fanned` names. An
+/// optional target left empty is in `fanned` too, so it stays.
+fn drop_open_copies(a: &GameAction, fanned: &mut Vec<GameAction>) -> bool {
+    let Some((aimed, moded)) = names(a) else { return false };
+    if fanned.iter().any(|f| names(f).is_some_and(|n| n.1)) {
+        fanned.retain(|f| names(f).is_some_and(|n| n.1));
+    }
+    let all = |by: fn((bool, bool)) -> bool| !fanned.is_empty() && fanned.iter().all(|f| names(f).is_some_and(by));
+    (!aimed && all(|n| n.0)) || (!moded && all(|n| n.1))
 }
 
 /// A cast or activation over every target combination, X value and mode
@@ -1405,6 +1536,50 @@ mod tests {
         }
     }
 
+    /// `RF_NAMED_ONLY`: one move per target and mode, none that leaves them
+    /// to the engine. The Regrowth without a target (the engine asks for one
+    /// off the battlefield) and the modeless Charm go; a spell with nothing
+    /// to name stays.
+    #[test]
+    fn a_named_list_has_no_open_copies() {
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        for land in [crate::catalog::swamp, crate::catalog::plains, crate::catalog::forest] {
+            for _ in 0..3 {
+                g.add_card_to_battlefield(0, land());
+            }
+        }
+        g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(1, crate::catalog::serra_angel());
+        for def in [crate::catalog::grizzly_bears(), crate::catalog::serra_angel()] {
+            g.add_card_to_graveyard(0, def);
+        }
+        let regrowth = g.add_card_to_hand(0, crate::catalog::regrowth());
+        g.players[0].wants_ui = true; // the app's seats are asked
+        let charm = g.add_card_to_hand(0, crate::catalog::vigorbloom_charm());
+        let elves = g.add_card_to_hand(0, crate::catalog::llanowar_elves());
+        let keying = Keying { structural: false, state: true, side: true };
+        let list = |fixes: u64| {
+            let w = EvalWeights { rating_fixes: fixes, ..EvalWeights::default() };
+            menu_with(&g, 0, &w, keying).expect("a menu").moves
+        };
+        let of = |moves: &[GameAction], id: CardId| -> Vec<(bool, bool)> {
+            moves
+                .iter()
+                .filter(|a| matches!(a, GameAction::CastSpell { card_id, .. } if *card_id == id))
+                .filter_map(names)
+                .collect()
+        };
+        let (old, new) = (list(0), list(super::super::bot::RF_NAMED_ONLY));
+        assert!(of(&old, regrowth).contains(&(false, false)), "the open Regrowth: {old:?}");
+        assert_eq!(of(&new, regrowth), vec![(true, false); 2], "one a card");
+        assert!(of(&old, charm).iter().any(|n| !n.1) && of(&new, charm).iter().all(|n| n.1), "{new:?}");
+        assert!(!of(&new, charm).is_empty());
+        assert_eq!(of(&old, elves), of(&new, elves));
+        assert!(new.len() < old.len() && new.contains(&GameAction::PassPriority));
+    }
+
     /// A two-slot spell fans out over its second slot: Burrog Barrage
     /// ("target creature you control … deals damage … to up to one target
     /// creature an opponent controls") reaches the opposing creature only
@@ -1517,6 +1692,78 @@ mod tests {
         assert!(has(&full, &split) && has(&full, &double), "{:#?}", full.moves);
         assert!(!(has(&flat, &split) && has(&flat, &double)), "the name key drops one of them");
         assert!(full.moves.len() > flat.moves.len());
+    }
+
+    /// `RF_WIDE_LISTS`: past the cap the list dropped the oldest creatures
+    /// from every plan (04.3). With the bit every creature is in one, and
+    /// so are the rule's block and "everyone attacks".
+    #[test]
+    fn a_wide_board_keeps_every_creature_on_the_list() {
+        use crate::game::{Attack, AttackTarget};
+        let on = EvalWeights { rating_fixes: super::super::bot::RF_WIDE_LISTS, ..EvalWeights::default() };
+        let (off, body) = (EvalWeights::default(), |p, t| crate::card::CardDefinition {
+            name: ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][(p * 3 + t) as usize % 10],
+            card_types: vec![crate::card::CardType::Creature],
+            power: p,
+            toughness: t,
+            ..Default::default()
+        });
+        // Nine blockers against three attackers.
+        let mut g = crate::game::two_player_game();
+        g.active_player_idx = 1;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 1;
+        let mine: Vec<CardId> = (0..9).map(|i| g.add_card_to_battlefield(0, body(1 + i % 3, 1 + i / 3))).collect();
+        let theirs: Vec<CardId> = (0..3).map(|_| g.add_card_to_battlefield(1, crate::catalog::grizzly_bears())).collect();
+        for &c in &theirs {
+            g.clear_sickness(c);
+        }
+        let at = |c: &CardId, target| Attack { attacker: *c, target };
+        let swing = theirs.iter().map(|c| at(c, AttackTarget::Player(0))).collect();
+        g.perform_action(GameAction::DeclareAttackers(swing)).expect("three Bears attack");
+        while g.step != TurnStep::DeclareBlockers {
+            g.perform_action(GameAction::PassPriority).expect("on to blocks");
+        }
+        let blocks = |w: &EvalWeights| -> Vec<Vec<(CardId, CardId)>> {
+            let m = menu_with(&g, 0, w, Keying::PLAIN).expect("a block window");
+            let of = |a| if let GameAction::DeclareBlockers(v) = a { Some(v) } else { None };
+            m.moves.into_iter().filter_map(of).collect()
+        };
+        let in_a_plan = |plans: &[Vec<(CardId, CardId)>]| {
+            mine.iter().filter(|b| plans.iter().any(|v| v.iter().any(|(x, _)| x == *b))).count()
+        };
+        assert!(in_a_plan(&blocks(&off)) < 9, "the cut list leaves creatures out");
+        let wide = blocks(&on);
+        assert_eq!(in_a_plan(&wide), 9);
+        let GameAction::DeclareBlockers(mut rule) = super::super::bot::heuristic_block_declaration(&g, 0, &on) else {
+            panic!("a block")
+        };
+        rule.sort_unstable();
+        let sorted = |v: &Vec<(CardId, CardId)>| {
+            let mut v = v.clone();
+            v.sort_unstable();
+            v
+        };
+        assert!(wide.iter().any(|v| sorted(v) == rule), "the rule's block is on the list: {rule:?}");
+        assert!(wide.iter().any(Vec::is_empty));
+
+        // Seven attackers, the player and a planeswalker to attack.
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let mine: Vec<CardId> = (0..7).map(|i| g.add_card_to_battlefield(0, body(1 + i % 3, 1 + i / 3))).collect();
+        for &c in &mine {
+            g.clear_sickness(c);
+        }
+        let walker = g.add_card_to_battlefield(1, crate::catalog::jace_beleren());
+        let everyone = |w: &EvalWeights, t: AttackTarget| {
+            let m = menu_with(&g, 0, w, Keying::PLAIN).expect("an attack window");
+            m.moves.iter().any(|a| matches!(a, GameAction::DeclareAttackers(v) if v.len() == 7 && v.iter().all(|x| x.target == t)))
+        };
+        for target in [AttackTarget::Player(1), AttackTarget::Planeswalker(walker)] {
+            assert!(!everyone(&off, target), "cut off the end of the list");
+            assert!(everyone(&on, target));
+        }
     }
 
     /// A menace attacker can be blocked by two: the brute force tried each

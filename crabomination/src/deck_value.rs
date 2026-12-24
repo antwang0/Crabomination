@@ -185,11 +185,15 @@ fn hyper_at_least(n_total: usize, succ: usize, draws: usize, k: usize) -> f64 {
 /// their colour (life payment ignored); a two-colour hybrid pip takes the
 /// colour with more sources; mono- and colourless-hybrid pips need nothing.
 pub fn mana_feats(deck: &[CardFactory]) -> [f32; MANA_FEATS] {
+    mana_feats_of(&deck.iter().map(|f| crate::cube::card_def(*f)).collect::<Vec<_>>())
+}
+
+/// [`mana_feats`] of a deck by its definitions.
+pub fn mana_feats_of(deck: &[&crate::card::CardDefinition]) -> [f32; MANA_FEATS] {
     use crate::mana::{Color, ManaSymbol as S};
     let mut sources = [0usize; 5];
     let mut land_colors = Vec::new();
-    for f in deck {
-        let def = crate::cube::card_def(*f);
+    for def in deck {
         if def.is_land() {
             let made = crate::recommend::land_produced_colors(def);
             for c in Color::ALL {
@@ -203,8 +207,7 @@ pub fn mana_feats(deck: &[CardFactory]) -> [f32; MANA_FEATS] {
     let n = deck.len().max(1);
     let mut needed = crate::mana::ColorSet::empty();
     let (mut on_curve, mut late, mut worst, mut starved, mut spells) = (0f64, 0f64, 1f64, 0usize, 0usize);
-    for f in deck {
-        let def = crate::cube::card_def(*f);
+    for def in deck {
         if def.is_land() {
             continue;
         }

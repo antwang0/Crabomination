@@ -116,6 +116,15 @@ impl ActivePuzzle {
         };
         (run, pos.state)
     }
+
+    /// The checks that don't hold in the final view. Giving up misses them
+    /// all: a surrender "solved" every puzzle whose answer is to hold back.
+    fn missed(&self, cv: &crabomination::net::ClientView) -> Vec<String> {
+        let gave_up =
+            cv.players.iter().any(|p| p.seat == cv.your_seat && p.loss_reason.as_deref() == Some("conceded"));
+        let missed = self.checks.iter().filter(|(c, _)| gave_up || !holds(*c, &self.facts, cv));
+        missed.map(|(_, d)| d.clone()).collect()
+    }
 }
 
 /// Fold events into the run, and judge it once its window closes.
@@ -130,7 +139,7 @@ pub fn track_puzzle(events: Res<LatestServerEvents>, view: Res<CurrentView>, mut
         p.facts.fold(&events.0, cv.your_seat, mine);
     }
     if cv.game_over.is_some() || cv.turn > p.start_turn + p.horizon {
-        p.result = Some(p.checks.iter().filter(|(c, _)| !holds(*c, &p.facts, cv)).map(|(_, d)| d.clone()).collect());
+        p.result = Some(p.missed(cv));
     }
 }
 
@@ -168,10 +177,10 @@ pub fn sync_puzzle_banner(
     let (line, colour) = match &p.result {
         None => (format!("Puzzle: {question}. Find the right play."), theme::ACCENT_GOLD),
         Some(missed) if missed.is_empty() => match answer {
-            Some(a) => (format!("Solved: {a}."), theme::TEXT_GOOD),
-            None => ("Solved.".to_string(), theme::TEXT_GOOD),
+            Some(a) => (format!("Solved: {a}."), theme::text_good()),
+            None => ("Solved.".to_string(), theme::text_good()),
         },
-        Some(missed) => (format!("Not quite: the right play was to {}.", missed.join(", ")), theme::TEXT_DANGER),
+        Some(missed) => (format!("Not quite: the right play was to {}.", missed.join(", ")), theme::text_danger()),
     };
     if let Ok((mut t, mut c)) = text.single_mut() {
         if t.0 != line {
@@ -203,7 +212,7 @@ pub fn sync_puzzle_banner(
                     border_radius: BorderRadius::all(Val::Px(10.0)),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 Pickable::IGNORE,
             ))
             .with_children(|b| {
@@ -297,14 +306,14 @@ pub fn sync_puzzles_panel(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|outer| {
-                outer.spawn((Text::new("Puzzles"), tf(20.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
+                outer.spawn((Text::new("Puzzles"), ui_fonts.title(20.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
                 outer.spawn((
                     Text::new("Boards where the bots once went wrong. Find the right play; the banner judges it when the turn window closes."),
                     tf(12.0),
-                    TextColor(theme::TEXT_SECONDARY),
+                    TextColor(theme::text_secondary()),
                 ));
                 outer
                     .spawn((
@@ -364,6 +373,20 @@ mod tests {
             assert!(!run.checks.is_empty(), "{} has no checks", item.id);
             assert!(run.checks.iter().all(|(_, d)| !d.contains('?')), "{}: {:?}", item.id, run.checks);
         }
+    }
+
+    /// Not attacking is the answer to some; surrendering isn't.
+    #[test]
+    fn giving_up_solves_nothing() {
+        let items = blunder::items();
+        let holding_back = items.iter().map(ActivePuzzle::new).find(|(run, _)| {
+            run.checks.iter().all(|(c, _)| matches!(c, Check::NeverAttacks(_)))
+        });
+        let (run, mut state) = holding_back.expect("a puzzle that is solved by not attacking");
+        let seen = |state: &crabomination::game::GameState| crabomination::server::view::project(state, 0);
+        assert!(run.missed(&seen(&state)).is_empty());
+        state.concede(0);
+        assert_eq!(run.missed(&seen(&state)).len(), run.checks.len());
     }
 
     #[test]

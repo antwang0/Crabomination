@@ -50,11 +50,11 @@ pub fn update_combat_preview_panel(
         // sees a lethal swing at a glance instead of decoding a negative total.
         let lethal = new_life <= 0;
         let color = if lethal || new_life < p.life {
-            theme::TEXT_DANGER
+            theme::text_danger()
         } else if new_life > p.life {
-            theme::TEXT_GOOD
+            theme::text_good()
         } else {
-            theme::TEXT_BODY
+            theme::text_body()
         };
         let lethal_tag = if lethal { "  ☠ LETHAL" } else { "" };
         rows.push((format!("{who}:  {} → {}{}{}", p.life, new_life, note, lethal_tag), color));
@@ -70,7 +70,7 @@ pub fn update_combat_preview_panel(
             .map(|(_, n)| *n as i32)
             .unwrap_or(0);
         let new_loyalty = (loyalty - dmg).max(0);
-        let color = if p.controller == cv.your_seat { theme::TEXT_DANGER } else { theme::TEXT_GOOD };
+        let color = if p.controller == cv.your_seat { theme::text_danger() } else { theme::text_good() };
         rows.push((format!("{}:  {} → {}", p.name, loyalty, new_loyalty), color));
     }
 
@@ -89,7 +89,7 @@ pub fn update_combat_preview_panel(
         let mut parts = Vec::new();
         if theirs > 0 { parts.push(format!("{theirs} theirs")); }
         if yours > 0 { parts.push(format!("{yours} yours")); }
-        let color = if yours > theirs { theme::TEXT_DANGER } else { theme::TEXT_GOOD };
+        let color = if yours > theirs { theme::text_danger() } else { theme::text_good() };
         rows.push((format!("Dying:  {}", parts.join(", ")), color));
     }
 
@@ -100,7 +100,7 @@ pub fn update_combat_preview_panel(
     node.display = Display::Flex;
     let tf = |s: f32| ui_fonts.tf(s);
     commands.entity(panel).with_children(|p| {
-        p.spawn((Text::new("Combat"), tf(11.0), TextColor(theme::ACCENT_ORANGE), Pickable::IGNORE));
+        p.spawn((Text::new("Combat"), tf(12.0), TextColor(theme::ACCENT_ORANGE), Pickable::IGNORE));
         for (text, color) in rows {
             p.spawn((Text::new(text), tf(14.0), TextColor(color), Pickable::IGNORE));
         }

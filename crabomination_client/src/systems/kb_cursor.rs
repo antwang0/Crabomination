@@ -98,11 +98,11 @@ fn build_rows(cv: &crabomination::net::ClientView) -> Vec<(KbRow, Vec<KbSelectio
     // by `bf_card_transform` (slot N is at offset N - center along X),
     // so iterating `cv.battlefield.iter().filter(...)` matches what
     // the player sees on screen.
-    let collect_bf = |owner_match: bool, want_back_row: bool| -> Vec<KbSelection> {
+    let collect_bf = |mine: bool, want_back_row: bool| -> Vec<KbSelection> {
         cv.battlefield
             .iter()
             .filter(|c| {
-                (c.controller == viewer) == owner_match
+                (c.controller == viewer) == mine
                     && crate::card::in_back_row(c) == want_back_row
             })
             .map(|c| KbSelection::Battlefield(c.id))
@@ -233,14 +233,18 @@ pub fn handle_keyboard_cursor_input(
     //   S / ↓ : next (lower-on-screen) row
     //   Tab   : same as S (Shift+Tab = W)
     //
-    // The letter Attack is on (`A`, unless remapped) doesn't move the cursor
-    // while there is an attack to declare: the gameplay handler reads it as
-    // "Attack with all" then.
-    let attack_key = crate::systems::game_ui::table_awareness::planning_attack(cv)
-        .then(|| binds.key(crate::keybinds::Action::Attack));
-    let letter = |key: KeyCode| attack_key != Some(key) && keyboard.just_pressed(key);
-    let left = keyboard.just_pressed(KeyCode::ArrowLeft) || letter(KeyCode::KeyA);
-    let right = keyboard.just_pressed(KeyCode::ArrowRight) || letter(KeyCode::KeyD);
+    // A letter bound to a shortcut is the shortcut's: moved to S, "Pass"
+    // passed and moved the cursor. Attack (A, unless moved) only acts while
+    // there is an attack to declare, so its letter moves the cursor otherwise.
+    let attacking = crate::systems::game_ui::table_awareness::planning_attack(cv);
+    let letter = |key: KeyCode| {
+        keyboard.just_pressed(key)
+            && binds.on_key(key).all(|a| a == crate::keybinds::Action::Attack && !attacking)
+    };
+    // A replay's own (`replay::controls`) are ← and →.
+    let arrow = |key: KeyCode| !cv.read_only && keyboard.just_pressed(key);
+    let left = arrow(KeyCode::ArrowLeft) || letter(KeyCode::KeyA);
+    let right = arrow(KeyCode::ArrowRight) || letter(KeyCode::KeyD);
     let down_arrow = keyboard.just_pressed(KeyCode::ArrowDown);
     let up_arrow = keyboard.just_pressed(KeyCode::ArrowUp);
     let s_key = letter(KeyCode::KeyS);

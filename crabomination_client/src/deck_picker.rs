@@ -1,6 +1,6 @@
 //! The Commander deck picker: each seat's stock deck for a local pod.
 //!
-//! "Decks: …" in the menu's Commander row opens it over the menu: a tab per
+//! The button beside "Decks" on the menu opens it over the menu: a tab per
 //! seat (you, then the pod's bots), a search box, and a scrolling list of
 //! every stock deck ([`crabomination::pod::target_decks`]) under a "Random"
 //! row. Clicking a row gives the selected seat that deck. The choices live in
@@ -22,7 +22,7 @@ use crate::ui_button::{Button, Interaction};
 
 use crate::menu::{DeckChoice, MenuFields, MenuRoot, PodDecksButton};
 use crate::theme::{
-    self, HoverTint, UiFonts, BUTTON_INFO_BG, BUTTON_SELECTED_GOOD_BG, FIELD_BG, FIELD_BG_FOCUSED,
+    self, HoverTint, UiFonts, BUTTON_INFO_BG, button_selected_good_bg, FIELD_BG, FIELD_BG_FOCUSED,
     RADIUS_BUTTON, RADIUS_PANEL,
 };
 
@@ -141,16 +141,13 @@ pub(crate) struct DoneButton;
 /// Longest search the box takes.
 const MAX_QUERY: usize = 40;
 
-/// "Decks: …" opens the picker on your own seat with an empty search.
+/// The menu's button opens the picker on your own seat with an empty search.
 pub(crate) fn open_deck_picker(
     q: Query<&Interaction, (Changed<Interaction>, With<PodDecksButton>)>,
     mut picker: ResMut<DeckPicker>,
-    mut fields: ResMut<MenuFields>,
 ) {
     if q.iter().any(|i| *i == Interaction::Pressed) {
         picker.open();
-        // Typing goes to the search box now, not a menu field behind it.
-        fields.blur();
     }
 }
 
@@ -179,7 +176,7 @@ pub(crate) fn sync_deck_picker(
     }
     let tf = |size: f32| ui_fonts.tf(size);
     if roots.is_empty() {
-        spawn_overlay(&mut commands, &tf, fields.pod_size);
+        spawn_overlay(&mut commands, &ui_fonts, fields.pod_size);
         *listed = None;
         return; // the list container exists from next frame
     }
@@ -209,7 +206,8 @@ pub(crate) fn sync_deck_picker(
     });
 }
 
-fn spawn_overlay(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, pod_size: usize) {
+fn spawn_overlay(commands: &mut Commands, ui_fonts: &UiFonts, pod_size: usize) {
+    let tf = &|size: f32| ui_fonts.tf(size);
     commands
         .spawn((
             Node {
@@ -240,7 +238,7 @@ fn spawn_overlay(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, pod_siz
                 BorderColor::all(theme::ACCENT_GOLD),
             ))
             .with_children(|p| {
-                p.spawn((Text::new("Commander decks"), tf(22.0), TextColor(theme::ACCENT_GOLD)));
+                p.spawn((Text::new("Commander decks"), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD)));
                 // One tab per seat of the pod; the selected one is what a
                 // click on a deck assigns.
                 p.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(6.0), row_gap: Val::Px(6.0), ..default() })
@@ -285,8 +283,8 @@ fn spawn_overlay(commands: &mut Commands, tf: &impl Fn(f32) -> TextFont, pod_siz
                     .with_children(|row| {
                         row.spawn((
                             Text::new("Type to search · click a deck for the selected seat · Esc closes"),
-                            tf(11.0),
-                            TextColor(theme::TEXT_MUTED),
+                            tf(12.0),
+                            TextColor(theme::text_muted()),
                         ));
                         row.spawn((
                             Button,
@@ -339,14 +337,14 @@ fn deck_row(
             Pickable::IGNORE,
         ))
         .with_children(|right| {
-            right.spawn((Text::new(detail), tf(11.0), TextColor(theme::TEXT_MUTED), Pickable::IGNORE));
+            right.spawn((Text::new(detail), tf(12.0), TextColor(theme::text_muted()), Pickable::IGNORE));
             // The column is reserved on every row; an empty text would set
             // the Random row's height by itself.
             let column = Node { width: Val::Px(70.0), flex_shrink: 0.0, ..default() };
             if power.is_empty() {
                 right.spawn((column, Pickable::IGNORE));
             } else {
-                right.spawn((Text::new(power), tf(11.0), TextColor(theme::TEXT_SECONDARY), column, Pickable::IGNORE));
+                right.spawn((Text::new(power), tf(12.0), TextColor(theme::text_secondary()), column, Pickable::IGNORE));
             }
         });
     });
@@ -382,7 +380,7 @@ pub(crate) fn refresh_deck_picker(
         let idle = match (on, tab.is_some()) {
             (false, _) => FIELD_BG,
             (true, true) => FIELD_BG_FOCUSED,
-            (true, false) => BUTTON_SELECTED_GOOD_BG,
+            (true, false) => button_selected_good_bg(),
         };
         if tint.idle != idle {
             *tint = HoverTint::new(idle);
@@ -456,7 +454,7 @@ pub(crate) fn deck_picker_keys(mut picker: ResMut<DeckPicker>, mut events: Messa
 }
 
 /// The menu button's label: your deck, then the bots' in brief —
-/// "Decks: Sigarda (GW) vs random", "… vs 2 picked, 1 random".
+/// "Sigarda (GW) vs random", "… vs 2 picked, 1 random".
 pub(crate) fn decks_summary(decks: &crate::menu::PodDecks, pod_size: usize) -> String {
     let bots = &decks.bots[..pod_size.clamp(2, 4) - 1];
     let picked = bots.iter().filter(|c| **c != DeckChoice::Random).count();
@@ -471,7 +469,7 @@ pub(crate) fn decks_summary(decks: &crate::menu::PodDecks, pod_size: usize) -> S
         Some((cut, _)) => format!("{}…", you[..cut].trim_end_matches([' ', ','])),
         None => you.to_string(),
     };
-    format!("Decks: {you} vs {rest}")
+    format!("{you} vs {rest}")
 }
 
 /// Longest deck name the menu button spells out.
@@ -484,14 +482,14 @@ mod tests {
     #[test]
     fn the_menu_label_sums_up_the_bot_picks() {
         let mut decks = crate::menu::PodDecks { you: DeckChoice::Stock(0), ..Default::default() };
-        assert_eq!(decks_summary(&decks, 4), "Decks: Sigarda (GW) vs random");
+        assert_eq!(decks_summary(&decks, 4), "Sigarda (GW) vs random");
         decks.bots[0] = DeckChoice::Stock(1);
-        assert_eq!(decks_summary(&decks, 4), "Decks: Sigarda (GW) vs 1 picked, 2 random");
-        assert_eq!(decks_summary(&decks, 2), "Decks: Sigarda (GW) vs 1 picked");
+        assert_eq!(decks_summary(&decks, 4), "Sigarda (GW) vs 1 picked, 2 random");
+        assert_eq!(decks_summary(&decks, 2), "Sigarda (GW) vs 1 picked");
         decks.you = DeckChoice::Random;
-        assert_eq!(decks_summary(&decks, 2), "Decks: Random vs 1 picked");
+        assert_eq!(decks_summary(&decks, 2), "Random vs 1 picked");
         decks.you = DeckChoice::Saved("Krark, the Thumbless + Rograkh, Son of Rohgahh".into());
-        assert_eq!(decks_summary(&decks, 2), "Decks: Krark, the Thumbless + Rograkh… vs 1 picked");
+        assert_eq!(decks_summary(&decks, 2), "Krark, the Thumbless + Rograkh… vs 1 picked");
     }
 
     /// Every stock deck is listed, by the name the menu shows, and a search

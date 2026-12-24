@@ -1,5 +1,6 @@
 pub mod animate;
 pub mod arrows;
+pub mod attention;
 pub mod camera_zoom;
 pub mod eliminated;
 pub mod table_cloth;
@@ -19,7 +20,6 @@ pub mod draft;
 pub mod export_prompt;
 pub mod game_over;
 pub mod match_history;
-pub mod match_reset;
 pub mod match_stats;
 pub mod modal_keys;
 pub mod game_ui;
@@ -30,6 +30,7 @@ pub mod graveyard_casts;
 pub mod hint_button;
 pub mod hover_tip;
 pub mod frame_pacing;
+pub mod fresh_match;
 pub mod perf_hud;
 pub mod shadows;
 #[cfg(feature = "audio")]
@@ -49,16 +50,19 @@ pub mod pt_label;
 pub mod agenda_badge;
 pub mod hand_chips;
 pub mod lock_badge;
+pub mod reactions;
 pub mod regen_badge;
 pub mod token_badge;
 pub mod puzzles;
 pub mod quality;
 pub mod scroll;
 pub mod settings_menu;
+pub mod stand_in;
 pub mod takeback;
 pub mod thinking;
 pub mod ui;
 pub mod ui_card_hover;
+pub mod watching;
 pub mod win_swings;
 
 /// The sound cues (`sound`) where the client is built with audio; nothing

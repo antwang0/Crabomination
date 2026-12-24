@@ -88,6 +88,7 @@ pub fn sync_eliminated_shrouds(
             Transform::from_xyz(center.x, SHROUD_Y, center.z),
             EliminatedShroud(seat),
             Pickable::IGNORE,
+            crate::systems::game_ui::InGameRoot,
         ));
     }
 }
@@ -169,7 +170,7 @@ pub fn sync_out_panel(
     existing: Query<Entity, With<OutPanel>>,
 ) {
     use crate::theme::{self, HoverTint, RADIUS_BUTTON, RADIUS_PANEL};
-    let me = view.0.as_ref().and_then(|cv| {
+    let me = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| {
         cv.players.iter().find(|p| p.seat == cv.your_seat).filter(|p| p.eliminated && cv.game_over.is_none())
     });
     let Some(me) = me else {
@@ -232,11 +233,11 @@ pub fn sync_out_panel(
                 border_radius: BorderRadius::all(RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             BorderColor::all(theme::ACCENT_ORANGE),
             children![
-                (Text::new(title), tf(24.0), TextColor(theme::ACCENT_ORANGE)),
-                (Text::new(detail), tf(14.0), TextColor(theme::TEXT_BODY)),
+                (Text::new(title), ui_fonts.title(24.0), TextColor(theme::ACCENT_ORANGE)),
+                (Text::new(detail), tf(14.0), TextColor(theme::text_body())),
                 (
                     Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(12.0), ..default() },
                     children![

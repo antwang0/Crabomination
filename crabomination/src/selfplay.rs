@@ -359,6 +359,13 @@ pub fn random_sealed_opponent(seed: u64) -> (Vec<CardFactory>, String) {
     random_sealed_opponent_packs(seed, SEALED_PACKS)
 }
 
+/// [`random_sealed_opponent`] from packs of `set`, whatever the process's is.
+pub fn random_sealed_opponent_of(set: crate::fra_mode::SealedSet, seed: u64) -> (Vec<CardFactory>, String) {
+    let pool = sealed_pool_of(set, seed, SEALED_PACKS);
+    let deck = sealed_opponent_build(&pool, 16, seed ^ 0x005E_A1ED, ColorSet::empty());
+    (deck, sealed_opponent_label(seed, SEALED_PACKS, ColorSet::empty()))
+}
+
 /// [`random_sealed_opponent`] opening `packs` boosters: the same builder
 /// choosing 40 from a deeper pool, a smooth difficulty dial. The label names
 /// the handicap.
@@ -419,6 +426,16 @@ pub fn color_identity_name(colors: ColorSet) -> String {
         .find(|c| c.colors().iter().collect::<ColorSet>() == colors)
         .map(|c| c.name().to_string())
         .unwrap_or_else(|| colors.iter().map(|c| c.short_name()).collect())
+}
+
+/// A Sealed game between two bots' decks, each of its own six packs.
+pub fn build_sealed_state() -> GameState {
+    let mut rng = rand::rng();
+    let mut deck = || {
+        let seed = rng.random();
+        draft_deck_build(&sealed_pool(seed), seed).deck()
+    };
+    crate::draft::build_draft_match_state(deck(), deck(), "Player 1".into(), "Player 2".into())
 }
 
 /// Unshuffled two-seat template with both libraries loaded — clone per
@@ -573,7 +590,8 @@ pub fn draft_deck_build(picks: &[CardFactory], seed: u64) -> DraftDeck {
     if !crate::card_ratings::rates_pool(picks) {
         let (main, sideboard) = suggest_main_deck(picks, 23);
         let colors = top_two_colors(picks);
-        let split = suggest_basic_split(&main, colors, 17);
+        // Two colours may not have 23 cards in a pile picked for all five.
+        let split = suggest_basic_split(&main, colors, 40 - main.len() as u32);
         let basics = Color::ALL
             .into_iter()
             .filter_map(|c| split.get(&c).copied().filter(|&n| n > 0).map(|n| (c, n)))
@@ -972,7 +990,7 @@ fn play_recorded_game_mcts_inner(
         g.players[seat].tap_timing = w.tap_timing;
         g.players[seat].color_fixing = w.color_fixing;
         g.players[seat].gy_value_picks = w.rating_fixes & crate::server::bot::RF_GRAVEYARD != 0;
-        g.players[seat].rating_fixes = w.rating_fixes;
+        g.players[seat].rating_fixes = crate::server::bot::seat_fixes(w.rating_fixes);
     }
     let mut rng = StdRng::seed_from_u64(seed);
     for player in g.players.iter_mut().take(2) {
@@ -1396,6 +1414,24 @@ mod tests {
         let cube: Vec<CardFactory> = crate::draft::draft_pool().into_iter().take(45).collect();
         let built = draft_deck_build(&cube, 1);
         assert_eq!(built.main, crate::draft::suggest_main_deck(&cube, 23).0);
+    }
+
+    /// Picks spread over all the colors leave fewer than 23 for two of them:
+    /// there are more lands then, not fewer cards.
+    #[test]
+    fn a_scattered_cube_pile_still_makes_forty_cards() {
+        use crate::mana::Color;
+        let cube = crate::draft::draft_pool();
+        let of = |color: Color| {
+            let only = move |f: &&CardFactory| {
+                let def = crate::cube::card_def(**f);
+                !def.is_land() && crate::draft::colors_of_cost(&def.cost).iter().eq([color])
+            };
+            cube.iter().filter(only).take(9).copied().collect::<Vec<_>>()
+        };
+        let pile: Vec<_> = Color::ALL.into_iter().flat_map(of).collect();
+        let built = draft_deck_build(&pile, 1);
+        assert_eq!((pile.len(), built.main.len(), built.deck().len()), (45, 18, 40));
     }
 
     /// The client's sealed opponent opts into `curve_aggro`, so it has early

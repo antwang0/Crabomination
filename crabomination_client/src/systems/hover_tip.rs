@@ -12,6 +12,7 @@ use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 use bevy::window::PrimaryWindow;
 
+use crate::menu::AppState;
 use crate::theme::{self, UiFonts};
 
 /// Hovering this node shows the text beside it.
@@ -58,6 +59,7 @@ pub fn show_hover_tips(
     windows: Query<&Window, With<PrimaryWindow>>,
     tips: Query<(Entity, &HoverTip, &UiGlobalTransform, &ComputedNode, &InheritedVisibility)>,
     popups: Query<Entity, With<HoverTipPopup>>,
+    state: Option<Res<State<AppState>>>,
     mut dwell: Local<Dwell>,
 ) {
     let Ok(window) = windows.single() else { return };
@@ -120,16 +122,21 @@ pub fn show_hover_tips(
     } else {
         popup.left = Val::Px(rect.min.x.max(0.0));
     }
+    // The menu's panels are prompts, over everything a match shows.
+    let layer = match state.as_deref().map(State::get) {
+        Some(AppState::Menu) => theme::layer::TOP_PROMPT + 1,
+        _ => theme::layer::HOVER_PREVIEW,
+    };
     commands
         .spawn((
             popup,
             BackgroundColor(Color::srgba(0.04, 0.04, 0.07, 0.94)),
-            GlobalZIndex(theme::layer::HOVER_PREVIEW),
+            GlobalZIndex(layer),
             Pickable::IGNORE,
             HoverTipPopup,
         ))
         .with_children(|p| {
-            p.spawn((Text::new(tip.0.clone()), ui_fonts.tf(13.0), TextColor(theme::TEXT_BODY), Pickable::IGNORE));
+            p.spawn((Text::new(tip.0.clone()), ui_fonts.tf(13.0), TextColor(theme::text_body()), Pickable::IGNORE));
         });
 }
 

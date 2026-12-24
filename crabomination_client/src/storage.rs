@@ -11,19 +11,27 @@
 mod imp {
     use std::path::PathBuf;
 
+    /// Each test its own: the real one is the player's.
+    #[cfg(test)]
+    fn dir() -> Option<PathBuf> {
+        let test = format!("crab-storage-{}-{:?}", std::process::id(), std::thread::current().id());
+        Some(std::env::temp_dir().join(test))
+    }
+
     #[cfg(not(test))]
     fn dir() -> Option<PathBuf> {
         Some(dirs::config_dir()?.join("crabomination"))
     }
 
-    /// A test must never touch the player's saved history or rejoin token.
-    #[cfg(test)]
-    fn dir() -> Option<PathBuf> {
-        Some(std::env::temp_dir().join(format!("crab-client-test-{}", std::process::id())))
+    /// Where the games to replay are (`server::game_record`,
+    /// `replay::seen`).
+    pub fn games() -> Option<PathBuf> {
+        Some(dir()?.join("games"))
     }
 
     fn key_path(key: &str) -> Option<PathBuf> {
-        Some(dir()?.join(format!("{key}.storage")))
+        let dir = dir()?;
+        Some(dir.join(format!("{key}.storage")))
     }
 
     pub fn load(key: &str) -> Option<String> {
@@ -73,6 +81,20 @@ mod imp {
             let _ = s.remove_item(&namespaced(key));
         }
     }
+
+    /// The keys that start with `prefix`.
+    pub fn keys(prefix: &str) -> Vec<String> {
+        let Some(s) = local_storage() else { return Vec::new() };
+        (0..s.length().unwrap_or(0))
+            .filter_map(|i| s.key(i).ok().flatten())
+            .filter_map(|key| Some(key.strip_prefix(&namespaced(""))?.to_string()))
+            .filter(|key| key.starts_with(prefix))
+            .collect()
+    }
 }
 
+#[cfg(target_arch = "wasm32")]
+pub use imp::keys;
+#[cfg(not(target_arch = "wasm32"))]
+pub use imp::games;
 pub use imp::{load, remove, save};

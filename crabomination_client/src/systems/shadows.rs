@@ -140,7 +140,7 @@ fn quiet_flat_casters(
     }
     if let Some(highlight) = highlight {
         for (e, mesh) in &meshes {
-            if [&highlight.border_mesh, &highlight.hover_border_mesh, &highlight.dying_border_mesh].contains(&&mesh.0) {
+            if highlight.is_ring(&mesh.0) {
                 commands.entity(e).try_insert(NotShadowCaster);
             }
         }

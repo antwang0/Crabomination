@@ -34,6 +34,25 @@ pub enum TurnStep {
 }
 
 impl TurnStep {
+    /// The step's name in a sentence or a log line.
+    pub const fn label(self) -> &'static str {
+        match self {
+            TurnStep::Untap => "Untap",
+            TurnStep::Upkeep => "Upkeep",
+            TurnStep::Draw => "Draw",
+            TurnStep::PreCombatMain => "Main 1",
+            TurnStep::BeginCombat => "Beginning of combat",
+            TurnStep::DeclareAttackers => "Declare attackers",
+            TurnStep::DeclareBlockers => "Declare blockers",
+            TurnStep::FirstStrikeDamage => "First-strike damage",
+            TurnStep::CombatDamage => "Combat damage",
+            TurnStep::EndCombat => "End of combat",
+            TurnStep::PostCombatMain => "Main 2",
+            TurnStep::End => "End step",
+            TurnStep::Cleanup => "Cleanup",
+        }
+    }
+
     pub fn next(self) -> Self {
         match self {
             TurnStep::Untap => TurnStep::Upkeep,

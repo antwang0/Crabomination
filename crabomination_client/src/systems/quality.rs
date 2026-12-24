@@ -11,6 +11,7 @@ use crate::ui_button::{Button, Interaction};
 
 use crate::render_quality::{ChangeQuality, RenderQuality};
 use crate::systems::animate::{AnimationSpeed, ANIM_SPEED_MAX, ANIM_SPEED_MIN};
+use crate::systems::watching::PlayersOnly;
 use crate::theme::{self, HoverTint, UiFonts};
 
 /// Selected quality tier (green = "active").
@@ -80,7 +81,7 @@ pub fn setup_quality_panel(
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             // The escape menu is the pause surface — it must always be
             // reachable and on top, so it takes the highest band in
             // `theme::layer`. (This used to be a bare `1000`, chosen
@@ -103,20 +104,20 @@ pub fn setup_quality_panel(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|p| {
             // Title.
             p.spawn((
                 Text::new("Settings"),
-                tf(20.0),
+                ui_fonts.title(20.0),
                 TextColor(theme::ACCENT_GOLD),
             ));
             // ── Animation speed (top section) ────────────────────────
             p.spawn((
                 Text::new(format_speed(speed.0)),
-                tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                tf(12.0),
+                TextColor(theme::text_secondary()),
                 SpeedSliderLabel,
             ));
             // The track itself is a clickable Button so Bevy reports
@@ -149,8 +150,8 @@ pub fn setup_quality_panel(
             // ── Render quality (bottom section) ──────────────────────
             p.spawn((
                 Text::new("Quality"),
-                tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                tf(12.0),
+                TextColor(theme::text_secondary()),
             ));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
@@ -181,8 +182,8 @@ pub fn setup_quality_panel(
             // mid-match. Labelled by `handle_ui_size_button`.
             p.spawn((
                 Text::new("UI size"),
-                tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                tf(12.0),
+                TextColor(theme::text_secondary()),
             ));
             p.spawn((
                 Button,
@@ -198,13 +199,34 @@ pub fn setup_quality_panel(
                 children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
             ));
 
+            // ── Colors ────────────────────────────────────────────────
+            // The main menu's two rows. Labelled by `handle_color_toggles`.
+            p.spawn((Text::new("Colors"), tf(12.0), TextColor(theme::text_secondary())));
+            p.spawn(Node { column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
+                for toggle in [ColorToggle::ColorBlind, ColorToggle::HighContrast] {
+                    row.spawn((
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                            ..default()
+                        },
+                        BackgroundColor(theme::BUTTON_NEUTRAL_BG),
+                        HoverTint::new(theme::BUTTON_NEUTRAL_BG),
+                        toggle,
+                        children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+                    ));
+                }
+            });
+
             // ── Take-backs ────────────────────────────────────────────
             // The main menu's Settings row, here too. Labelled by
             // `handle_takebacks_button`.
             p.spawn((
                 Text::new("Take-backs"),
-                tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                tf(12.0),
+                TextColor(theme::text_secondary()),
+                PlayersOnly,
             ));
             p.spawn((
                 Button,
@@ -217,6 +239,7 @@ pub fn setup_quality_panel(
                 BackgroundColor(theme::BUTTON_NEUTRAL_BG),
                 HoverTint::new(theme::BUTTON_NEUTRAL_BG),
                 TakebacksButton,
+                PlayersOnly,
                 children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
             ));
 
@@ -228,8 +251,8 @@ pub fn setup_quality_panel(
             // screen draw beneath it.
             p.spawn((
                 Text::new("Match"),
-                tf(11.0),
-                TextColor(theme::TEXT_SECONDARY),
+                tf(12.0),
+                TextColor(theme::text_secondary()),
             ));
             p.spawn(Node {
                 flex_direction: FlexDirection::Row,
@@ -250,7 +273,7 @@ pub fn setup_quality_panel(
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        crate::keybinds::KeyHint(crate::keybinds::Action::ExportState, "Export State ({key})"),
+                        crate::keybinds::key_text(crate::keybinds::Action::ExportState, "Export State ({})"),
                         tf(12.0),
                         TextColor(theme::TEXT_PRIMARY),
                         Pickable::IGNORE,
@@ -266,6 +289,7 @@ pub fn setup_quality_panel(
                     BackgroundColor(theme::BUTTON_DANGER_BG),
                     HoverTint::new(theme::BUTTON_DANGER_BG),
                     crate::systems::game_ui::SurrenderButton,
+                    PlayersOnly,
                 ))
                 .with_children(|b| {
                     b.spawn((
@@ -529,6 +553,49 @@ pub fn handle_ui_size_button(
     }
 }
 
+/// The Esc menu's color settings.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub enum ColorToggle {
+    ColorBlind,
+    HighContrast,
+}
+
+/// Turn a color setting over on a click and persist it; keep both buttons'
+/// labels current. `colors::apply_color_mode` repaints.
+pub fn handle_color_toggles(
+    mut store: ResMut<crate::config::ConfigStore>,
+    mut gameplay: ResMut<crate::config::GameplayConfig>,
+    clicks: Query<(&Interaction, &ColorToggle), Changed<Interaction>>,
+    labels: Query<(&ColorToggle, &Children)>,
+    mut texts: Query<&mut Text>,
+) {
+    for (_, toggle) in clicks.iter().filter(|(i, _)| **i == Interaction::Pressed) {
+        let on = match toggle {
+            ColorToggle::ColorBlind => &mut gameplay.color_blind,
+            ColorToggle::HighContrast => &mut gameplay.high_contrast,
+        };
+        *on = !*on;
+        let (color_blind, high_contrast) = (gameplay.color_blind, gameplay.high_contrast);
+        crate::config::update_store(&mut store, |c| {
+            (c.gameplay.color_blind, c.gameplay.high_contrast) = (color_blind, high_contrast);
+        });
+    }
+    let on_off = crate::systems::settings_menu::on_off;
+    for (toggle, children) in &labels {
+        let label = match toggle {
+            ColorToggle::ColorBlind => format!("Color blind friendly: {}", on_off(gameplay.color_blind)),
+            ColorToggle::HighContrast => format!("High contrast: {}", on_off(gameplay.high_contrast)),
+        };
+        for child in children.iter() {
+            if let Ok(mut t) = texts.get_mut(child)
+                && t.0 != label
+            {
+                t.0 = label.clone();
+            }
+        }
+    }
+}
+
 /// The Esc menu's Take-backs button.
 #[derive(Component)]
 pub struct TakebacksButton;
@@ -567,9 +634,13 @@ pub fn handle_quality_buttons(
         .find(|(i, _, _)| **i == Interaction::Pressed)
         .map(|(_, btn, _)| btn.0);
 
-    if let Some(q) = pressed.filter(|q| *q != *quality) {
-        messages.write(ChangeQuality(q));
-        crate::config::update_store(&mut store, |c| c.graphics.render_quality = q);
+    if let Some(q) = pressed {
+        if q != *quality {
+            messages.write(ChangeQuality(q));
+        }
+        if store.0.graphics.render_quality != q {
+            crate::config::update_store(&mut store, |c| c.graphics.render_quality = q);
+        }
     }
 
     if pressed.is_some() || quality.is_changed() {

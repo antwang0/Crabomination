@@ -8,8 +8,10 @@
 //! [`THINKING_AFTER_SECS`], so a quick pass never flickers it on.
 
 use bevy::prelude::*;
+use crabomination::net::Absence;
 
-use crate::net_plugin::CurrentView;
+use crate::net_plugin::{CurrentView, ServerLink};
+use crate::systems::game_ui::table_awareness::short_name;
 use crate::theme::{self, UiFonts};
 
 /// How long the view must sit still, on someone else's decision, before the
@@ -43,6 +45,7 @@ pub fn sync_thinking_chip(
     mut commands: Commands,
     time: Res<Time>,
     view: Res<CurrentView>,
+    link: Res<ServerLink>,
     ui_fonts: Res<UiFonts>,
     mut since: Local<f32>,
     chip: Query<Entity, With<ThinkingChip>>,
@@ -52,9 +55,11 @@ pub fn sync_thinking_chip(
     if view.is_changed() {
         *since = now;
     }
-    let waiting = view.0.as_ref().and_then(|cv| {
-        let seat = waiting_on(cv)?;
-        Some(cv.players.get(seat).map_or_else(|| format!("Seat {}", seat + 1), |p| p.name.clone()))
+    let waiting = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| {
+        // With nobody in the seat, nobody is thinking (`stand_in` says so).
+        let empty = |seat: &usize| matches!(link.away.is_away(*seat), Some(Absence::Gone { .. }));
+        let seat = waiting_on(cv).filter(|seat| !empty(seat))?;
+        Some(cv.players.get(seat).map_or_else(|| format!("Seat {}", seat + 1), |p| short_name(&p.name)))
     });
     let label = match waiting {
         Some(name) if now - *since >= THINKING_AFTER_SECS => Some(chip_text(&name, now - *since)),
@@ -96,14 +101,14 @@ pub fn sync_thinking_chip(
                             border_radius: BorderRadius::all(Val::Px(12.0)),
                             ..default()
                         },
-                        BackgroundColor(theme::HUD_BG),
+                        BackgroundColor(theme::hud_bg()),
                         Pickable::IGNORE,
                     ))
                     .with_children(|chip| {
                         chip.spawn((
                             Text::new(label),
                             ui_fonts.tf(14.0),
-                            TextColor(theme::TEXT_SECONDARY),
+                            TextColor(theme::text_secondary()),
                             ThinkingChipText,
                             Pickable::IGNORE,
                         ));

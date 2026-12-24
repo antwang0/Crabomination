@@ -146,10 +146,13 @@ pub struct GameplayConfig {
     /// Display name shown to other players. Empty = seed from the OS
     /// username. Persisted when edited in the menu.
     pub player_name: String,
-    /// Last-used "join address" menu field. Empty = default.
+    /// The server last typed into the menu's join field, or invited to. Empty =
+    /// default.
     pub join_addr: String,
-    /// Last-used decklist path for the menu's decklist "From File". Empty = default.
+    /// Last-used decklist path for the menu's "Open File". Empty = default.
     pub deck_path: String,
+    /// Play best of three against a bot, not single games. Default: false.
+    pub best_of_three: bool,
     /// Animation playback speed multiplier (the in-game `[` / `]` keys and
     /// slider persist here). Default: 1.0.
     pub animation_speed: f32,
@@ -163,7 +166,7 @@ pub struct GameplayConfig {
     /// for you), your last action, or any recent one from a list. Default:
     /// recent.
     pub takebacks: crate::systems::takeback::TakebackMode,
-    /// How strong a local game's bots play (the menu's Opponent button).
+    /// How strong a local game's bots play (the menu's Bots row).
     /// Default: hard.
     pub bot_strength: crate::menu::BotStrength,
     /// Accessibility: no decorative motion — impact bursts, the hit flash,
@@ -171,6 +174,13 @@ pub struct GameplayConfig {
     /// that carry game state (a card to its zone) and damage numerals stay.
     /// Default: false.
     pub reduced_motion: bool,
+    /// Accessibility: the color blind friendly set of colors, and dashed
+    /// frames where color alone told two apart (`crate::colors`). Default:
+    /// false.
+    pub color_blind: bool,
+    /// Accessibility: brighter small print, solid panels, edges on buttons,
+    /// wider card frames, a darker table (`crate::colors`). Default: false.
+    pub high_contrast: bool,
     /// Sound-cue volume, 0 (off) to 1 (`systems::sound`). Default: 0.6.
     pub sound_volume: f32,
     /// Show the value net's read of your win chance in a duel
@@ -178,6 +188,8 @@ pub struct GameplayConfig {
     pub win_meter: bool,
     /// The first-game welcome (`systems::intro`) has been dismissed.
     pub seen_intro: bool,
+    /// The guided first game (`lesson`) was offered, and turned down.
+    pub lesson_declined: bool,
 }
 
 impl Default for GameplayConfig {
@@ -187,15 +199,19 @@ impl Default for GameplayConfig {
             player_name: String::new(),
             join_addr: String::new(),
             deck_path: String::new(),
+            best_of_three: false,
             animation_speed: 1.0,
             stops_my: Default::default(),
             stops_opp: Default::default(),
             takebacks: Default::default(),
             bot_strength: Default::default(),
             reduced_motion: false,
+            color_blind: false,
+            high_contrast: false,
             sound_volume: 0.6,
             win_meter: true,
             seen_intro: false,
+            lesson_declined: false,
         }
     }
 }

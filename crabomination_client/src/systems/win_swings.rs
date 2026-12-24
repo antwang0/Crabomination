@@ -18,7 +18,7 @@ use crate::theme::{self, UiFonts};
 /// Drops shown on the game-over screen.
 pub const SHOWN: usize = 3;
 /// A drop smaller than this (win-chance points) is noise, not a moment.
-const MIN_DROP: f32 = 0.08;
+pub const MIN_DROP: f32 = 0.08;
 
 /// One reading: the turn, the estimate, and the log line just before it.
 #[derive(Clone, Debug, PartialEq)]
@@ -103,7 +103,7 @@ pub fn spawn_win_graph(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, swings:
     }
     let points = plot_points(&turns);
     let drops: Vec<u32> = swings.biggest_drops(SHOWN).into_iter().map(|(turn, ..)| turn).collect();
-    let label = |text: String| (Text::new(text), ui_fonts.tf(11.0), TextColor(theme::TEXT_SECONDARY), Pickable::IGNORE);
+    let label = |text: String| (Text::new(text), ui_fonts.tf(11.0), TextColor(theme::text_secondary()), Pickable::IGNORE);
     // Boxes are placed by their centre.
     let at = |centre: Vec2, size: Vec2| Node {
         position_type: PositionType::Absolute,
@@ -115,7 +115,7 @@ pub fn spawn_win_graph(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, swings:
     };
     let dot = |centre: Vec2, color: Color| {
         let node = Node { border: UiRect::all(Val::Px(2.0)), border_radius: BorderRadius::MAX, ..at(centre, Vec2::splat(DOT + 4.0)) };
-        (node, BackgroundColor(color), BorderColor::all(theme::PANEL_BG), Pickable::IGNORE)
+        (node, BackgroundColor(color), BorderColor::all(theme::panel_bg()), Pickable::IGNORE)
     };
     p.spawn((
         Text::new("Your win chance by turn"),
@@ -154,7 +154,7 @@ pub fn spawn_win_graph(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, swings:
                 }
                 for (point, (turn, _)) in points.iter().zip(&turns) {
                     if drops.contains(turn) {
-                        plot.spawn(dot(*point, theme::TEXT_DANGER));
+                        plot.spawn(dot(*point, theme::text_danger()));
                     }
                 }
                 // Hover anywhere over a turn for its number.
@@ -181,7 +181,7 @@ pub fn spawn_win_graph(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, swings:
 
 /// Record each new estimate with the log line before it. A take-back that
 /// goes back a turn takes the readings since with it (a new game starts from
-/// an empty series, `match_reset`).
+/// an empty series, `fresh_match`).
 pub fn record_win_swings(view: Res<CurrentView>, log: Res<GameLog>, mut swings: ResMut<WinSwings>) {
     if !view.is_changed() {
         return;

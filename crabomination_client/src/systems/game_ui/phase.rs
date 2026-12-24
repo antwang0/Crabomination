@@ -81,6 +81,8 @@ pub fn update_phase_chart(
     let Some(cv) = &view.0 else { return };
     let current = cv.step;
     let my_turn = cv.active_player == cv.your_seat;
+    // Someone watching has no priority to stop with, whatever is configured.
+    let stops = stops.filter(|_| !crate::systems::watching::is_watching(cv));
     let pass_target = ff.as_ref().and_then(|f| f.pass_until);
     // The turn's progress runs down the rail in the colour of the seat whose
     // turn it is — the viewer's own on their turn, an opponent's on theirs —
@@ -137,10 +139,10 @@ pub fn update_phase_chart(
                 color.set_if_neq(TextColor(match (active, mode) {
                     (true, _) => theme::ACCENT_YELLOW,
                     (false, StopMode::Always) => theme::ACCENT_ORANGE,
-                    (false, StopMode::Skip) => theme::TEXT_MUTED.with_alpha(0.5),
+                    (false, StopMode::Skip) => theme::text_muted().with_alpha(0.5),
                     // Steps the turn has passed recede.
-                    (false, StopMode::Auto) if progress == StepProgress::Done => theme::TEXT_MUTED.with_alpha(0.6),
-                    (false, StopMode::Auto) => theme::TEXT_MUTED,
+                    (false, StopMode::Auto) if progress == StepProgress::Done => theme::text_muted().with_alpha(0.6),
+                    (false, StopMode::Auto) => theme::text_muted(),
                 }));
             }
         }
@@ -208,7 +210,11 @@ pub fn trigger_phase_banner(
         Some(if cv.active_player == cv.your_seat {
             ("Your Turn".to_string(), theme::ACCENT_GOLD)
         } else {
-            (format!("{}'s Turn", player_name(cv, cv.active_player)), theme::TEXT_DANGER)
+            // Red is for an opponent's; to someone watching each turn is just
+            // that seat's.
+            let watching = crate::systems::watching::is_watching(cv);
+            let color = if watching { table_awareness::seat_color(cv.active_player) } else { theme::text_danger() };
+            (format!("{}'s Turn", player_name(cv, cv.active_player)), color)
         })
     } else if prev_step != Some(cv.step) && cv.step == TurnStep::DeclareAttackers {
         Some(("Combat".to_string(), theme::ACCENT_ORANGE))
@@ -247,7 +253,7 @@ pub fn trigger_phase_banner(
                 },
                 BackgroundColor(Color::srgba(0.04, 0.04, 0.07, PHASE_BANNER_BG_ALPHA)),
                 Text::new(text),
-                ui_fonts.tf(46.0),
+                ui_fonts.title(46.0),
                 TextColor(color),
                 Pickable::IGNORE,
             ));

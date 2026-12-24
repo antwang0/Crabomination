@@ -21,11 +21,20 @@
 //! through serde exactly (2026-12-14: one resumed at a turn-8 position drifted
 //! by 2 life four turns later), so a replay past one may drift.
 //!
+//! A networked match's record is also what survives a server restart: the
+//! lobby server keeps one per running match ([`Journal`]), with who sits where
+//! ([`TableRecord`]), and on its next start replays each and seats the match
+//! again ([`restore`]).
+//!
 //! File shape (`<dir>/game-<unix-ts>-<pid>-<seq>.jsonl`):
-//! - `{"start": {version, players, human_seats, rng, state}}`
+//! - `{"start": {version, players, human_seats, rng, state}}`, with a
+//!   `table` in a journal
 //! - `{"action": {seat, rng, action, outcome}}` per `perform_action` call
 //!   (`outcome`: `accepted`, `suspended` — a manual-tap stop, which taps
 //!   sources — or `rejected`), including concessions
+//! - `{"search": {seat, pick, arms: [[action, rollouts, value]]}}` before a
+//!   bot's action, when a search on this thread made it: every move it
+//!   weighed, with its own estimate of the seat's result (null if unplayed)
 //! - `{"concede": {seat, rng}}` for a concession the actor imposes (chess
 //!   clock, a seat gone past its grace)
 //! - `{"rewind": {to, rng}}` after a take-back to before line `to` (lines
@@ -34,17 +43,26 @@
 //!   to a point the record doesn't know
 //! - `{"turn": {...}}` a [`Fingerprint`] when a new turn starts, so a replay
 //!   that drifts says where
+//! - `{"seat": {seat, flags}}` when a bot sits down for a player who dropped
+//!   ([`super::stand_in`]), and when they are back: it changes what an action
+//!   does
+//! - `{"clocks": {left_ms}}` the chess clocks, when one is handed over
+//! - `{"restored": {}}` in a journal, where a server picked the match up
 
 use std::cell::RefCell;
 use std::fs::File;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::{GameAction, GameError, GameState};
+use crate::game::{GameAction, GameError, GameEvent, GameState};
+use crate::net::{BotKind, LobbyFormat, TableSettings};
+
+use super::Resumed;
+use super::stand_in::SeatFlags;
 
 /// Bumped when a line's shape changes incompatibly.
 pub const VERSION: u32 = 1;
@@ -138,7 +156,8 @@ impl Fingerprint {
 // ── Writing ─────────────────────────────────────────────────────────────
 
 struct Sink {
-    w: BufWriter<File>,
+    /// Usually one: the record directory's file, the journal, or both.
+    files: Vec<BufWriter<File>>,
     turn: u32,
     /// Lines written after the start line.
     written: usize,
@@ -157,65 +176,200 @@ fn active() -> bool {
 fn write_line(v: &serde_json::Value) {
     SINK.with(|s| {
         if let Some(sink) = s.borrow_mut().as_mut() {
-            let _ = writeln!(sink.w, "{v}");
-            let _ = sink.w.flush();
+            let line = v.to_string();
+            for f in &mut sink.files {
+                let _ = writeln!(f, "{line}");
+                let _ = f.flush();
+            }
             sink.written += 1;
         }
     });
+}
+
+/// Who sits where at a networked match: with the replayed state, enough to
+/// run it again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableRecord {
+    pub format: LobbyFormat,
+    pub settings: TableSettings,
+    pub seats: Vec<SeatRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatRecord {
+    /// A player, and the token their client claims the seat with
+    /// (`ClientMsg::Resume`).
+    Human { token: String },
+    /// A bot; `runner` is the seat of the player whose client runs it.
+    Bot { kind: BotKind, runner: Option<usize> },
+}
+
+/// Where a match keeps the record it can be picked up from after a server
+/// restart. The file is the match's: [`GameRecord`] writes it, and whoever
+/// ran the match deletes it when the match is over.
+pub struct Journal {
+    path: PathBuf,
+    start: JournalStart,
+}
+
+enum JournalStart {
+    /// A new match: the start line holds this.
+    New(TableRecord),
+    /// Picked up from the file, whose first `lines` lines after the start
+    /// line still stand.
+    Continue { lines: usize },
+}
+
+impl Journal {
+    /// For a new match, at `path`.
+    pub fn new(path: PathBuf, table: TableRecord) -> Self {
+        Self { path, start: JournalStart::New(table) }
+    }
 }
 
 /// RAII guard for one match's record, armed on the match thread like
 /// [`super::replay::MatchReplay`]; dropping it disarms the sink.
 pub(crate) struct GameRecord {
     active: bool,
+    /// The record directory's file.
+    pub(crate) path: Option<PathBuf>,
 }
 
 impl GameRecord {
     /// Start recording from `state` (the match's state once seats are set
     /// up: manual-mana humans and bot seat flags change what an action
-    /// does).
-    pub(crate) fn begin(state: &GameState, human_seats: &[usize]) -> Self {
-        let off = Self { active: false };
-        let Some((dir, keep, every)) = record_dir() else { return off };
-        if (human_seats.is_empty() && !every) || std::fs::create_dir_all(&dir).is_err() {
-            return off;
+    /// does), in the record directory if one is set and in `journal`.
+    pub(crate) fn begin(state: &GameState, human_seats: &[usize], journal: Option<Journal>) -> Self {
+        let in_dir = record_dir().filter(|(_, _, every)| !human_seats.is_empty() || *every);
+        if in_dir.is_none() && journal.is_none() {
+            return Self { active: false, path: None };
         }
-        if keep != usize::MAX {
-            prune(&dir, keep - 1);
+        let start_line = |table: Option<&TableRecord>| start_line(state, human_seats, table);
+        let mut files = Vec::new();
+        let mut written = 0;
+        let mut path = None;
+        if let Some((dir, keep, _)) = in_dir
+            && let Some((file, at)) = start_line(None).and_then(|line| create_in(&dir, keep, &line))
+        {
+            files.push(file);
+            path = Some(at);
         }
-        static SEQ: AtomicU64 = AtomicU64::new(0);
-        let ts = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-        Self::begin_at(&dir.join(format!("game-{ts}-{}-{seq}.jsonl", std::process::id())), state, human_seats)
+        if let Some(Journal { path: at, start }) = journal {
+            let file = match start {
+                JournalStart::New(table) => start_line(Some(&table)).ok_or_else(|| "state doesn't serialize".into()).and_then(
+                    |line| {
+                        let mut f = private_file(&at).map_err(|e| e.to_string())?;
+                        writeln!(f, "{line}").map_err(|e| e.to_string())?;
+                        Ok(f)
+                    },
+                ),
+                JournalStart::Continue { lines } => {
+                    written = lines;
+                    keep_lines(&at, 1 + lines).map_err(|e| e.to_string())
+                }
+            };
+            match file {
+                Ok(f) => files.push(BufWriter::new(f)),
+                Err(e) => eprintln!("match journal {}: {e}; this match won't survive a server restart", at.display()),
+            }
+        }
+        if files.is_empty() {
+            return Self { active: false, path: None };
+        }
+        for f in &mut files {
+            let _ = f.flush();
+        }
+        SINK.with(|s| {
+            *s.borrow_mut() = Some(Sink { files, turn: state.turn_number, written, points: Vec::new() });
+        });
+        Self { active: true, path }
     }
 
     /// [`Self::begin`] into `path`, whatever the settings say: a caller that
     /// names its own files (`recommend::record_game`).
     pub(crate) fn begin_at(path: &Path, state: &GameState, human_seats: &[usize]) -> Self {
-        let off = Self { active: false };
+        let off = Self { active: false, path: None };
+        let Some(line) = start_line(state, human_seats, None) else { return off };
         let Ok(file) = File::create(path) else { return off };
-        let Ok(st) = serde_json::to_value(state) else { return off };
+        let mut f = BufWriter::new(file);
+        if writeln!(f, "{line}").and_then(|()| f.flush()).is_err() {
+            return off;
+        }
         SINK.with(|s| {
             *s.borrow_mut() =
-                Some(Sink { w: BufWriter::new(file), turn: state.turn_number, written: 0, points: Vec::new() })
+                Some(Sink { files: vec![f], turn: state.turn_number, written: 0, points: Vec::new() });
         });
-        write_line(&serde_json::json!({ "start": {
-            "version": VERSION,
-            "players": state.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
-            "human_seats": human_seats,
-            "rng": state.rng.position(),
-            "state": st,
-        }}));
-        SINK.with(|s| {
-            if let Some(sink) = s.borrow_mut().as_mut() {
-                sink.written = 0;
-            }
-        });
-        Self { active: true }
+        Self { active: true, path: Some(path.to_path_buf()) }
     }
+}
+
+/// A record's first line: the state the match starts from and who plays it.
+fn start_line(state: &GameState, human_seats: &[usize], table: Option<&TableRecord>) -> Option<String> {
+    let mut start = serde_json::json!({
+        "version": VERSION,
+        "players": state.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+        "human_seats": human_seats,
+        "rng": state.rng.position(),
+        "state": serde_json::to_value(state).ok()?,
+    });
+    if let Some(table) = table {
+        start["table"] = serde_json::to_value(table).ok()?;
+    }
+    Some(serde_json::json!({ "start": start }).to_string())
+}
+
+/// A new `game-*.jsonl` in `dir` holding `start_line`, the newest `keep` of
+/// them left standing.
+fn create_in(dir: &Path, keep: usize, start_line: &str) -> Option<(BufWriter<File>, PathBuf)> {
+    std::fs::create_dir_all(dir).ok()?;
+    if keep != usize::MAX {
+        prune(dir, keep - 1, "game-", ".jsonl");
+    }
+    let path = dir.join(new_name("game-", ".jsonl"));
+    let mut f = BufWriter::new(File::create(&path).ok()?);
+    writeln!(f, "{start_line}").ok()?;
+    Some((f, path))
+}
+
+/// A file name nothing has had: names sort by the time they were given.
+pub(super) fn new_name(prefix: &str, suffix: &str) -> String {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}{ts}-{}-{seq}{suffix}", std::process::id())
+}
+
+/// Create (or empty) a file only this user can read: a journal holds every
+/// hand and the tokens that claim its seats.
+pub(super) fn private_file(path: &Path) -> std::io::Result<File> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    o.open(path)
+}
+
+/// Cut `path` to its first `lines` lines and open it to write after them.
+fn keep_lines(path: &Path, lines: usize) -> std::io::Result<File> {
+    let mut kept = 0;
+    let mut r = BufReader::new(File::open(path)?);
+    let mut line = Vec::new();
+    for _ in 0..lines {
+        line.clear();
+        let n = r.read_until(b'\n', &mut line)?;
+        if line.last() != Some(&b'\n') {
+            return Err(std::io::Error::other("shorter than its replay"));
+        }
+        kept += n as u64;
+    }
+    let mut f = std::fs::OpenOptions::new().write(true).open(path)?;
+    f.set_len(kept)?;
+    f.seek(std::io::SeekFrom::End(0))?;
+    Ok(f)
 }
 
 impl Drop for GameRecord {
@@ -226,14 +380,14 @@ impl Drop for GameRecord {
     }
 }
 
-/// Keep the newest `keep` `game-*.jsonl` files in `dir` (names start with
-/// the unix time, so name order is age order).
-fn prune(dir: &Path, keep: usize) {
+/// Keep the newest `keep` of `dir`'s files whose names start and end like
+/// this ([`new_name`], so name order is age order).
+pub(super) fn prune(dir: &Path, keep: usize, prefix: &str, suffix: &str) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut files: Vec<PathBuf> = rd
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
-            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("game-") && n.ends_with(".jsonl"))
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(prefix) && n.ends_with(suffix))
         })
         .collect();
     files.sort();
@@ -258,6 +412,15 @@ pub(crate) fn after_action(state: &GameState, seat: usize, pending: Option<(u64,
     let Some((rng, action)) = pending else { return };
     write_line(&serde_json::json!({ "action": { "seat": seat, "rng": rng, "action": action, "outcome": outcome } }));
     note_turn(state);
+}
+
+/// A search weighed `arms` for `seat` and settled on `arms[pick]`: each
+/// move, its rollouts and their mean. Replays skip the line.
+pub(crate) fn searched<'a>(seat: usize, pick: usize, arms: impl Iterator<Item = (&'a GameAction, u32, f64)>) {
+    if active() {
+        let arms: Vec<_> = arms.map(|(a, n, q)| (a, n, (q * 1e4).round() / 1e4)).collect();
+        write_line(&serde_json::json!({ "search": { "seat": seat, "pick": pick, "arms": arms } }));
+    }
 }
 
 /// A concession the match actor imposes (not a submitted action).
@@ -294,6 +457,22 @@ pub(crate) fn rewound(state: &GameState, id: u64) {
             });
         }
         None => checkpoint(state, "rewind"),
+    }
+}
+
+/// `seat` changed hands, and is set up like this from now on.
+pub(crate) fn seat_flags(seat: usize, flags: &SeatFlags) {
+    if active() {
+        write_line(&serde_json::json!({ "seat": { "seat": seat, "flags": flags } }));
+    }
+}
+
+/// The chess clocks as one is handed over (`None`: an unclocked bot), so a
+/// restart doesn't refill them.
+pub(crate) fn clocks(left: &[Option<std::time::Duration>]) {
+    if active() {
+        let left_ms: Vec<Option<u64>> = left.iter().map(|l| l.map(|d| d.as_millis() as u64)).collect();
+        write_line(&serde_json::json!({ "clocks": { "left_ms": left_ms } }));
     }
 }
 
@@ -334,10 +513,14 @@ pub fn describe(state: &GameState, action: &GameAction) -> String {
 #[serde(rename_all = "snake_case")]
 pub enum Line {
     Action { seat: usize, rng: u64, action: GameAction, outcome: Outcome },
+    Search { seat: usize, pick: usize, arms: Vec<(GameAction, u32, Option<f64>)> },
     Concede { seat: usize, rng: u64 },
     Rewind { to: usize, rng: u64 },
     Checkpoint { why: String, rng: u64, state: Box<GameState> },
     Turn(Fingerprint),
+    Seat { seat: usize, flags: SeatFlags },
+    Clocks { left_ms: Vec<Option<u64>> },
+    Restored {},
 }
 
 #[derive(Deserialize)]
@@ -347,12 +530,16 @@ struct Start {
     human_seats: Vec<usize>,
     rng: u64,
     state: Box<GameState>,
+    #[serde(default)]
+    table: Option<TableRecord>,
 }
 
 /// A loaded record.
 pub struct Recording {
     pub players: Vec<String>,
     pub human_seats: Vec<usize>,
+    /// Who sat where; only in a networked match's [`Journal`].
+    pub table: Option<TableRecord>,
     pub start: GameState,
     pub lines: Vec<Line>,
 }
@@ -386,7 +573,7 @@ pub fn load(path: &Path) -> Result<Recording, String> {
     {
         out.push(line);
     }
-    Ok(Recording { players: s.players, human_seats: s.human_seats, start, lines: out })
+    Ok(Recording { players: s.players, human_seats: s.human_seats, table: s.table, start, lines: out })
 }
 
 /// Re-apply `rec.lines[..upto]` to its start. `each` sees every line with
@@ -397,68 +584,163 @@ pub fn replay(
     upto: usize,
     mut each: impl FnMut(usize, &GameState, &Line),
 ) -> Result<GameState, String> {
-    replay_dyn(rec, upto, &mut each)
-}
-
-/// [`replay`] behind a `dyn`: a rewind replays a prefix recursively.
-fn replay_dyn(rec: &Recording, upto: usize, each: &mut dyn FnMut(usize, &GameState, &Line)) -> Result<GameState, String> {
     let mut state = rec.start.clone();
     for (i, line) in rec.lines.iter().take(upto).enumerate() {
         each(i, &state, line);
-        match line {
-            Line::Action { seat, rng, action, outcome } => {
-                state.rng.reseed(*rng);
-                let got = if matches!(action, GameAction::Concede) {
-                    if state.concede(*seat).is_empty() { Outcome::Rejected } else { Outcome::Accepted }
-                } else {
-                    Outcome::of(&state.perform_action(action.clone()))
-                };
-                if got != *outcome {
-                    return Err(format!("line {i}: seat {seat} {action:?} was {outcome:?}, replays {got:?}"));
-                }
-            }
-            Line::Concede { seat, rng } => {
-                state.rng.reseed(*rng);
-                state.concede(*seat);
-            }
-            Line::Rewind { to, rng } => {
-                if *to >= i {
-                    return Err(format!("line {i}: rewinds forward to line {to}"));
-                }
-                // As the match did (`GameState::rewind_to`): the state from
-                // before line `to`, the live decider kept.
-                let back = replay_dyn(rec, *to, &mut |_, _, _| {})?;
-                state.rewind_to(back);
-                state.rng.reseed(*rng);
-            }
-            Line::Checkpoint { rng, state: cp, .. } => {
-                state = (**cp).clone();
-                state.rng.reseed(*rng);
-            }
-            Line::Turn(print) => {
-                let got = Fingerprint::of(&state);
-                if got != *print {
-                    return Err(format!("line {i}: drifted at turn {}: recorded {print:?}, replay {got:?}", print.turn));
-                }
-            }
-        }
+        apply_line(rec, i, line, &mut state)?;
     }
     Ok(state)
 }
 
+/// Apply line `i` to `state`, the state it was recorded in. Returns what
+/// happened in it.
+pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut GameState) -> Result<Vec<GameEvent>, String> {
+    let mut events = Vec::new();
+    match line {
+        Line::Action { seat, rng, action, outcome } => {
+            state.rng.reseed(*rng);
+            let got = if matches!(action, GameAction::Concede) {
+                events = state.concede(*seat);
+                if events.is_empty() { Outcome::Rejected } else { Outcome::Accepted }
+            } else {
+                let result = state.perform_action(action.clone());
+                let outcome = Outcome::of(&result);
+                events = result.unwrap_or_default();
+                outcome
+            };
+            if got != *outcome {
+                return Err(format!("line {i}: seat {seat} {action:?} was {outcome:?}, replays {got:?}"));
+            }
+        }
+        Line::Concede { seat, rng } => {
+            state.rng.reseed(*rng);
+            events = state.concede(*seat);
+        }
+        Line::Rewind { to, rng } => {
+            if *to >= i {
+                return Err(format!("line {i}: rewinds forward to line {to}"));
+            }
+            // As the match did (`GameState::rewind_to`): the state from
+            // before line `to`, the live decider kept.
+            let back = replay(rec, *to, |_, _, _| {})?;
+            state.rewind_to(back);
+            state.rng.reseed(*rng);
+        }
+        Line::Checkpoint { rng, state: cp, .. } => {
+            *state = (**cp).clone();
+            state.rng.reseed(*rng);
+        }
+        Line::Turn(print) => {
+            let got = Fingerprint::of(state);
+            if got != *print {
+                return Err(format!("line {i}: drifted at turn {}: recorded {print:?}, replay {got:?}", print.turn));
+            }
+        }
+        Line::Seat { seat, flags } => {
+            let player = state.players.get_mut(*seat).ok_or_else(|| format!("line {i}: no seat {seat}"))?;
+            flags.put(player);
+        }
+        Line::Search { .. } | Line::Clocks { .. } | Line::Restored {} => {}
+    }
+    Ok(events)
+}
+
+// ── After a server restart ──────────────────────────────────────────────
+
+/// A match read back from its [`Journal`], ready to run again.
+pub struct Restored {
+    pub state: GameState,
+    pub table: TableRecord,
+    pub players: Vec<String>,
+    /// For `MatchOptions::resumed`.
+    pub resumed: Resumed,
+    /// Goes on writing the same file.
+    pub journal: Journal,
+    /// The record didn't replay to its end: this build plays some action
+    /// differently from the one that wrote it. The match stands at its last
+    /// action the two agree on, and this says where they part.
+    pub drifted: Option<String>,
+}
+
+/// How often a match is picked up without a single action played before it
+/// is given up: one that crashes the server as it resumes must not keep the
+/// server from starting.
+const MAX_IDLE_RESTORES: usize = 3;
+
+/// Read the journal at `path` and replay it. `Err` for one that isn't a
+/// journal, can't be read, is over, or keeps being picked up without getting
+/// anywhere ([`MAX_IDLE_RESTORES`]).
+pub fn restore(path: &Path) -> Result<Restored, String> {
+    let mut rec = load(path)?;
+    let table = rec.table.take().ok_or("not a journal: no table")?;
+    if table.seats.len() != rec.start.players.len() {
+        return Err(format!("{} seats for {} players", table.seats.len(), rec.start.players.len()));
+    }
+    let idle = rec
+        .lines
+        .iter()
+        .rev()
+        .take_while(|l| !matches!(l, Line::Action { .. }))
+        .filter(|l| matches!(l, Line::Restored {}))
+        .count();
+    if idle >= MAX_IDLE_RESTORES {
+        return Err(format!("picked up {idle} times without an action since"));
+    }
+    // Noted before the replay, which may be what takes the server down (an
+    // optimized build aborts on a panic).
+    let note = |lines: usize| -> Result<(), String> {
+        let mut f = keep_lines(path, 1 + lines).map_err(|e| e.to_string())?;
+        writeln!(f, "{}", serde_json::json!({ "restored": {} })).map_err(|e| e.to_string())
+    };
+    note(rec.lines.len())?;
+    let mut state = rec.start.clone();
+    let mut drifted = None;
+    let mut lines = 0;
+    for (i, line) in rec.lines.iter().enumerate() {
+        let before = state.clone();
+        if let Err(e) = apply_line(&rec, i, line, &mut state) {
+            state = before;
+            drifted = Some(e);
+            break;
+        }
+        lines = i + 1;
+    }
+    if state.is_game_over() {
+        return Err("the game is over".into());
+    }
+    let clock_left = rec.lines[..lines]
+        .iter()
+        .rev()
+        .find_map(|l| match l {
+            Line::Clocks { left_ms } => {
+                Some(left_ms.iter().map(|ms| ms.map(std::time::Duration::from_millis)).collect())
+            }
+            _ => None,
+        })
+        .unwrap_or_default();
+    // The record goes on from where the match stands.
+    note(lines)?;
+    lines += 1;
+    Ok(Restored {
+        state,
+        table,
+        players: rec.players,
+        // An undo point's id is at most the number of actions written.
+        resumed: Resumed { clock_left, undo_base: rec.lines.len() as u64, note: String::new() },
+        journal: Journal { path: path.to_owned(), start: JournalStart::Continue { lines } },
+        drifted,
+    })
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::server::{HeuristicBot, SeatOccupant, run_match};
 
-    /// A whole bot-vs-bot match, recorded, replays from its file to the
-    /// same end: every action's outcome and every turn's fingerprint
-    /// match, and so does the final position. Then the same game with a
-    /// take-back spliced in (played on to line m, taken back to before line
-    /// k, replayed from there) still reaches the same end.
-    #[test]
-    fn a_recorded_match_replays_to_the_same_end() {
-        let dir = std::env::temp_dir().join(format!("crab-game-record-{}", std::process::id()));
+    /// A whole bot-vs-bot match as its file has it, and the sizes of the
+    /// libraries and graveyards it ended with.
+    pub(crate) fn a_recorded_match(name: &str) -> (Recording, (Vec<usize>, Vec<usize>)) {
+        let dir = std::env::temp_dir().join(format!("crab-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let d2 = dir.clone();
         let final_print = std::thread::Builder::new()
@@ -481,9 +763,38 @@ mod tests {
             .unwrap();
         let file = std::fs::read_dir(&dir).unwrap().next().expect("a record").unwrap().path();
         let rec = load(&file).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
         let actions = rec.lines.iter().filter(|l| matches!(l, Line::Action { .. })).count();
         let turns = rec.lines.iter().filter(|l| matches!(l, Line::Turn(_))).count();
         assert!(actions > 20 && turns > 3, "a real game: {actions} actions, {turns} turns");
+        (rec, final_print)
+    }
+
+    impl Recording {
+        /// The same game, had it been played on to line `m`, taken back to
+        /// before the first action from line `k` on, and played again.
+        pub(crate) fn taken_back(&self, k: usize, m: usize) -> Recording {
+            let k = (k..self.lines.len()).find(|&i| matches!(self.lines[i], Line::Action { .. })).unwrap();
+            let Line::Action { rng, .. } = self.lines[k] else { unreachable!() };
+            let mut lines = self.lines[..m.max(k + 1)].to_vec();
+            lines.push(Line::Rewind { to: k, rng });
+            lines.extend_from_slice(&self.lines[k..]);
+            Recording {
+                players: self.players.clone(),
+                human_seats: vec![],
+                table: None,
+                start: self.start.clone(),
+                lines,
+            }
+        }
+    }
+
+    /// A match replays from its file to the same end: every action's outcome
+    /// and every turn's fingerprint match, and so does the final position.
+    /// So does the same game with a take-back in it.
+    #[test]
+    fn a_recorded_match_replays_to_the_same_end() {
+        let (rec, final_print) = a_recorded_match("game-record");
         let end = replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap();
         assert!(end.is_game_over(), "the replay reaches the recorded end");
         assert_eq!(Fingerprint::of(&end).library, final_print.0);
@@ -491,18 +802,11 @@ mod tests {
 
         let n = rec.lines.len();
         for (k, m) in [(n / 4, n / 2), (n / 2, n / 2 + 1), (n / 3, n * 3 / 4)] {
-            let k = (k..n).find(|&i| matches!(rec.lines[i], Line::Action { .. })).unwrap();
-            let Line::Action { rng, .. } = rec.lines[k] else { unreachable!() };
-            let m = m.max(k + 1);
-            let mut lines = rec.lines[..m].to_vec();
-            lines.push(Line::Rewind { to: k, rng });
-            lines.extend_from_slice(&rec.lines[k..]);
-            let took_back = Recording { players: rec.players.clone(), human_seats: vec![], start: rec.start.clone(), lines };
+            let took_back = rec.taken_back(k, m);
             let end2 = replay(&took_back, took_back.lines.len(), |_, _, _| {})
                 .unwrap_or_else(|e| panic!("taken back from {m} to {k}: {e}"));
             assert_eq!(Fingerprint::of(&end2), Fingerprint::of(&end), "taken back from {m} to {k}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Records are pruned to the newest `keep`, oldest names first.
@@ -515,7 +819,7 @@ mod tests {
             std::fs::write(dir.join(format!("game-{ts}-1-0.jsonl")), "").unwrap();
         }
         std::fs::write(dir.join("notes.txt"), "").unwrap();
-        prune(&dir, 1);
+        prune(&dir, 1, "game-", ".jsonl");
         let mut left: Vec<String> =
             std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();

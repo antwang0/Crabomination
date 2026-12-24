@@ -31,6 +31,7 @@ pub mod sticker_abilities;
 pub mod textrewrite;
 pub mod tokens;
 pub mod turn_step;
+pub mod universes_beyond;
 
 pub use registry::set_card_resolver;
 pub use turn_step::TurnStep;
