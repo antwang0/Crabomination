@@ -25877,7 +25877,6 @@ impl GameState {
         self.fire_cast_watch_delayed(events);
         self.stamp_absorbed_spells(events);
         self.fire_offspring_triggers(events);
-        self.fire_sticker_kickers(events);
         self.apply_as_attached_choices(events);
         // The kinds this batch can reach at all, ORed once (PERF `(-195)`). Most
         // (permanent, trigger) pairs match no event in the batch, so the per-pair
@@ -25906,6 +25905,9 @@ impl GameState {
             if i < KEPT_BITS {
                 event_bits[i] = b;
             }
+        }
+        if batch_bits & crate::effect::EventKind::SpellCast.bit() != 0 {
+            self.fire_sticker_kickers(events);
         }
         // "Whenever one or more cards leave your graveyard" fires once per
         // simultaneous batch (every catalog `CardLeftGraveyard` listener is
