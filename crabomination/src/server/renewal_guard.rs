@@ -126,12 +126,18 @@ fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
         return None;
     };
     // Picked as it resolves (Calix, Guided by Fate): a multiplier leads the pick.
-    if let Effect::ChooseOneAmong { what, chosen, .. } = body
-        && matches!(
-            &**chosen,
-            Effect::CreateTokenCopyOf { source: Selector::SeparatedPile { chosen: true }, .. }
-        )
-    {
+    fn picked(e: &Effect) -> Option<&Selector> {
+        match e {
+            Effect::ChooseOneAmong { what, chosen, .. }
+                if matches!(&**chosen, Effect::CreateTokenCopyOf { source: Selector::SeparatedPile { chosen: true }, .. }) =>
+            {
+                Some(what)
+            }
+            Effect::Seq(steps) => steps.iter().find_map(picked),
+            _ => None,
+        }
+    }
+    if let Some(what) = picked(body) {
         let ctx = crate::game::effects::EffectContext::for_ability(*source, *controller, None);
         return state
             .resolve_selector(what, &ctx)
