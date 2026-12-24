@@ -32,6 +32,8 @@ mod cubes;
 mod dealing;
 mod debug_export;
 mod deck_builder;
+#[cfg(not(target_arch = "wasm32"))]
+mod deck_drop;
 mod deck_import;
 mod deck_picker;
 mod game;
