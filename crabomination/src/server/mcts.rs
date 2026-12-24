@@ -816,11 +816,12 @@ impl MctsConfig {
         Self { rollout_extra_slots: true, ..self }
     }
 
-    /// The sixteen play fixes of the FRA corpus reading (ladder `-pf`,
+    /// The play fixes of the FRA corpus reading (ladder `-pf`,
     /// [`super::bot::play_fixes`]), adopted 2026-12-23 on top of
     /// [`Self::with_extra_slots`] (ML_NOTES "x63 gate": SOS sealed 54.4;
     /// FRA, with [`Self::with_wins_only_discount`], 54.4 / 52.6; blunders
-    /// 93.8 / 98 vs 90.4).
+    /// 93.8 / 98 vs 90.4). The two boost leaks joined on 2026-12-24 ("x67":
+    /// no loss, FRA 50.75, SOS 50.0).
     pub fn with_play_fixes(self) -> Self {
         Self { weights: self.weights.with_play_fixes(super::bot::play_fixes::ADOPTED), ..self }
     }

@@ -86,8 +86,9 @@ pub const NAMES: &[(&str, u32)] = &[
     ("rider", RIDER_WAITS),
 ];
 pub const ALL: u32 = (1 << 18) - 1;
-/// What the client and the lobby play (ladder `-pf`; ML_NOTES "x63 gate").
-pub const ADOPTED: u32 = (1 << 16) - 1;
+/// What the client and the lobby play (ladder `-pf`): the first sixteen by
+/// ML_NOTES "x63 gate", the two boost leaks by "x67".
+pub const ADOPTED: u32 = (1 << 18) - 1;
 
 /// `"pump,gift"` (or `"all"`, `"none"`) -> the mask.
 pub fn mask(names: &str) -> Option<u32> {
@@ -598,7 +599,7 @@ mod tests {
             boost_misses_its_moment(&g, 0, &pump, w)
         };
         use TurnStep::*;
-        let (old, new) = (with(ADOPTED), with(ALL));
+        let (old, new) = (with(ADOPTED & !(BOOST_DRAWBACK | RIDER_WAITS)), with(ADOPTED));
         for step in [PreCombatMain, PostCombatMain] {
             assert!(!missed(step, 20, &old), "the control doesn't see it");
             assert!(missed(step, 20, &new), "{step:?}");
@@ -618,7 +619,7 @@ mod tests {
             let c = g.add_card_to_hand(0, card);
             boost_misses_its_moment(&g, 0, &cast(c, Some(mine[0]), mode), w)
         };
-        let (old, new) = (with(ADOPTED), with(ALL));
+        let (old, new) = (with(ADOPTED & !(BOOST_DRAWBACK | RIDER_WAITS)), with(ADOPTED));
         assert!(!missed(catalog::tethermages_advantage(), None, false, &old));
         assert!(missed(catalog::tethermages_advantage(), None, false, &new));
         assert!(!missed(catalog::tethermages_advantage(), None, true, &new), "it can block again");
