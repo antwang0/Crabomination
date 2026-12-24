@@ -40250,18 +40250,19 @@ pub(crate) fn play_pod_game_observed(
                 g.step,
             );
         }
-        // CR 506.2 / 508.1b — an attacker attacking a player attacks a living
-        // opponent of its controller; CR 506.4 — a blocker's attackers are all
+        // CR 506.2 / 508.1b — an attacker attacking a player attacks an opponent
+        // of its controller, one who may have left since (CR 508.1k); CR 506.4 — a blocker's attackers are all
         // still attacking. Debug-only.
         #[cfg(debug_assertions)]
         if !g.is_game_over() {
             for a in g.attacking.iter() {
                 if let crate::game::types::AttackTarget::Player(q) = a.target
                     && let Some(c) = g.battlefield_find(a.attacker)
+                    && !g.players[q].left_game
                     && !g.opponents_of(c.controller).contains(&q)
                 {
                     panic!(
-                        "seed {seed}: {} {:?} (p{}) attacks p{q}, no living opponent (turn {}, {:?}, after {actions} actions)",
+                        "seed {seed}: {} {:?} (p{}) attacks p{q}, no opponent (turn {}, {:?}, after {actions} actions)",
                         c.definition.name,
                         a.attacker,
                         c.controller,

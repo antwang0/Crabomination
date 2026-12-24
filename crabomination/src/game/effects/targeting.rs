@@ -486,6 +486,10 @@ impl GameState {
             .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
         let prefer_friendly = eff.prefers_friendly_target();
+        // Pods: a tap or "can't block" on the attack is for the attacked
+        // player's blockers (`attack_clear.rs`).
+        let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
+        let opp = clears.unwrap_or(opp);
         // `prefers_graveyard_target` covers reanimation and graveyard hate
         // (Ghost Vacuum): walk graveyards BEFORE the battlefield so an
         // `Any`-filtered Move-to-Exile doesn't grab a permanent. A filter
@@ -755,7 +759,14 @@ impl GameState {
             let strips = primary_candidates.len() > 1 && counter_aim(eff) == CounterAim::Strip;
             let bare = |cid: CardId| strips && self.battlefield.find_by_id(cid).is_some_and(|c| c.counter_sum() == 0);
             primary_candidates.sort_by_cached_key(|c| {
-                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), bare(c.0), std::cmp::Reverse(c.1))
+                (
+                    legend_copy(c.0),
+                    self.removal_floods_board(controller, eff, c.0),
+                    hostile_ward(c.0),
+                    bare(c.0),
+                    clears.is_some() && self.no_blocker(c.0),
+                    std::cmp::Reverse(c.1),
+                )
             });
         }
         // A hostile pick that floods the board (`removal_floods_board`) tries
