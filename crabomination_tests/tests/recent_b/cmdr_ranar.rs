@@ -106,10 +106,19 @@ fn hero_of_bretagard_counts_a_pitched_card() {
     let hero = g.add_card_to_battlefield(0, catalog::hero_of_bretagard());
     let fow = g.add_card_to_hand(0, catalog::force_of_will());
     let pitch = g.add_card_to_hand(0, catalog::force_of_will());
+    // Something to counter (CR 601.2c).
+    let theirs = g.add_card_to_hand(1, catalog::high_tide());
+    g.players[1].mana_pool.add(Color::Blue, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: theirs, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("their spell");
+    g.priority.player_with_priority = 0;
     g.perform_action(GameAction::CastSpellAlternative {
         card_id: fow,
         pitch_card: Some(pitch),
-        target: None,
+        target: Some(Target::Permanent(theirs)),
         additional_targets: vec![],
         mode: None,
         x_value: None,

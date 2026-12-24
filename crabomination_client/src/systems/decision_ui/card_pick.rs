@@ -15,6 +15,9 @@
 //! mulligan were clicked in the 3-D hand: the same act, two ways.
 
 use super::*;
+use crate::systems::modal_keys::{ModalFocus, StartHere};
+use crate::ui_kit::{FieldEntered, FieldFocus, TextField, show, text_field, with_node};
+use crabomination::decklist::fold_name;
 use crabomination::net::{ClientView, HandCardView};
 
 /// A pick-cards decision, whatever asked for it.
@@ -45,6 +48,13 @@ impl CardPick {
     /// Whether `id` may be picked.
     pub fn can_pick(&self, id: CardId) -> bool {
         self.candidates.iter().any(|(c, _)| *c == id) && self.eligible.as_ref().is_none_or(|e| e.contains(&id))
+    }
+
+    /// The candidates as the grid shows them: those that may be picked first,
+    /// each kind in the order it came.
+    pub fn shown(&self) -> Vec<&(CardId, String)> {
+        let (can, cannot): (Vec<_>, Vec<_>) = self.candidates.iter().partition(|(id, _)| self.can_pick(*id));
+        can.into_iter().chain(cannot).collect()
     }
 
     /// Whether `picked` cards answer it.
@@ -208,6 +218,36 @@ pub struct CardPickTile {
     pub card_id: CardId,
 }
 
+/// What the grid's search looks through for a tile: the card's name and types.
+#[derive(Component)]
+pub struct CardPickWords(String);
+
+impl CardPickWords {
+    fn of(name: &str) -> Self {
+        let mut words = name.to_string();
+        match crate::card::oracle::printed(name) {
+            Some(faces) => faces.iter().for_each(|f| words.extend([" ", f.name, " ", f.type_line])),
+            None => {
+                let types = crabomination::catalog::lookup_by_name(name).map(|d| d.card_types).unwrap_or_default();
+                types.iter().for_each(|t| words.push_str(&format!(" {t:?}")));
+            }
+        }
+        Self(fold_name(&words))
+    }
+
+    /// Whether each of `asked`'s words is in it.
+    fn has(&self, asked: &str) -> bool {
+        asked.split_whitespace().all(|word| self.0.contains(word))
+    }
+}
+
+/// The grid's search field, and the line for when nothing is left.
+#[derive(Component)]
+pub struct CardPickSearch;
+
+#[derive(Component)]
+pub struct CardPickNoMatch;
+
 /// The running "N / M chosen" line.
 #[derive(Component)]
 pub struct CardPickCount;
@@ -284,7 +324,7 @@ fn spawn_hand_banner(commands: &mut Commands, ui_fonts: &UiFonts, pick: &CardPic
 }
 
 /// More candidates than this, and the tiles shrink so a library's worth
-/// fits; the grid scrolls past that.
+/// fits, with a field to search them; the grid scrolls past that.
 const COMPACT_PAST: usize = 10;
 const COMPACT_W: f32 = 110.0;
 
@@ -331,6 +371,12 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
     let (tile_w, text) = if pick.candidates.len() > COMPACT_PAST { (COMPACT_W, 10.0) } else { (CARD_W, 12.0) };
     commands.entity(panel).with_children(|panel| {
         panel.spawn((Text::new(pick.prompt.clone()), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY)));
+        if pick.candidates.len() > COMPACT_PAST {
+            panel.spawn(Node { width: Val::Px(320.0), max_width: Val::Percent(100.0), flex_shrink: 0.0, ..default() }).with_children(|row| {
+                let field = TextField { text: String::new(), hint: "Search: a name or a type", max: 40, accepts: |c| !c.is_control() };
+                with_node(text_field(row, ui_fonts, field, CardPickSearch), |mut n| n.padding = UiRect::axes(Val::Px(8.0), Val::Px(5.0)));
+            });
+        }
         // Scrollable: a bounded height, `Overflow::scroll_y` and the
         // `ScrollArea` marker that drives `ScrollPosition`. Without
         // `min_height: 0` flexbox's default `min-height: auto` outranks
@@ -355,7 +401,7 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                 bevy::ui_widgets::ScrollArea,
             ))
             .with_children(|grid| {
-                for (card_id, name) in &pick.candidates {
+                for (i, (card_id, name)) in pick.shown().into_iter().enumerate() {
                     let legal = pick.can_pick(*card_id);
                     let texture: Handle<Image> = asset_server.load(scryfall::card_asset_path(name));
                     // Every tile previews (an unpickable one shows why it
@@ -376,6 +422,12 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                     ));
                     if legal {
                         tile.insert(CardPickTile { card_id: *card_id });
+                    }
+                    if pick.candidates.len() > COMPACT_PAST {
+                        tile.insert(CardPickWords::of(name));
+                    }
+                    if i == 0 {
+                        tile.insert(StartHere);
                     }
                     tile.with_children(|t| {
                         t.spawn((
@@ -399,6 +451,13 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                         ));
                     });
                 }
+                grid.spawn((
+                    Text::new("No card like that"),
+                    ui_fonts.tf(14.0),
+                    TextColor(theme::text_muted()),
+                    Node { display: Display::None, ..default() },
+                    CardPickNoMatch,
+                ));
             });
         spawn_footer(panel, ui_fonts, pick, cancellable);
     });
@@ -416,6 +475,57 @@ pub fn handle_card_pick_tiles(
         if *interaction == Interaction::Pressed && pick.can_pick(tile.card_id) {
             toggle(&mut state.picked, tile.card_id, pick.max);
         }
+    }
+}
+
+/// The grid's search: only the cards with what is typed in their name or
+/// types stay. Enter or Down goes to the first of them that may be picked. The
+/// field is a stop on the keyboard's way round the modal, and pressing it
+/// there types in it, as a click does. Up, Down and Esc are read here as well,
+/// because a pad's are keys but nothing typed, and it could not leave.
+#[allow(clippy::type_complexity)]
+pub fn search_card_pick(
+    fields: Query<(Entity, Ref<TextField>, Ref<Interaction>), With<CardPickSearch>>,
+    mut entered: MessageReader<FieldEntered>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    mut typing: ResMut<FieldFocus>,
+    mut ring: ResMut<ModalFocus>,
+    mut tiles: Query<(Entity, &CardPickWords, &mut Node, Has<CardPickTile>), Without<CardPickNoMatch>>,
+    grid: Query<&Children>,
+    mut none: Query<(&ChildOf, &mut Node), With<CardPickNoMatch>>,
+) {
+    let entered: Vec<Entity> = entered.read().map(|e| e.0).collect();
+    let Ok((entity, field, interaction)) = fields.single() else { return };
+    let mut done = entered.contains(&entity);
+    if typing.0 == Some(entity) {
+        let down = keyboard.just_pressed(KeyCode::ArrowDown);
+        if down || keyboard.any_just_pressed([KeyCode::ArrowUp, KeyCode::Escape]) {
+            typing.0 = None;
+            done |= down;
+        }
+    } else if interaction.is_changed() && *interaction == Interaction::Pressed {
+        typing.0 = Some(entity);
+    }
+    if field.is_changed() {
+        let asked = fold_name(&field.text);
+        let mut left = 0;
+        for (_, words, mut node, _) in &mut tiles {
+            let stays = words.has(&asked);
+            left += stays as usize;
+            show(&mut node, stays);
+        }
+        for (_, mut node) in &mut none {
+            show(&mut node, left == 0);
+        }
+    }
+    if done
+        && let Some((parent, _)) = none.iter().next()
+        && let Ok(shown) = grid.get(parent.parent())
+        && let Some(first) = shown
+            .iter()
+            .find(|e| tiles.get(*e).is_ok_and(|(_, _, node, can)| can && node.display != Display::None))
+    {
+        ring.send_to(first);
     }
 }
 
@@ -598,6 +708,65 @@ mod tests {
         assert!(!pick.can_pick(ids[0]) && pick.can_pick(ids[1]));
         assert_eq!(pick_answer(&search, &[]), Some(DecisionAnswer::Search(None)));
         assert_eq!(pick_answer(&search, &[ids[1]]), Some(DecisionAnswer::Search(Some(ids[1]))));
+    }
+
+    /// The cards that may be picked come first, each kind as it came.
+    #[test]
+    fn choosable_cards_come_first() {
+        let (cv, ..) = table();
+        let ids = [1, 2, 3, 4].map(|n| CardId(900 + n));
+        let search = |eligible| {
+            let wire = DecisionWire::SearchLibrary { player: 0, candidates: named(&ids), eligible, library_of: Some(0), from_top: false };
+            card_pick(&cv, &wire).unwrap().shown().iter().map(|(id, _)| *id).collect::<Vec<_>>()
+        };
+        assert_eq!(search(Some(vec![ids[3], ids[1]])), [ids[1], ids[3], ids[0], ids[2]]);
+        assert_eq!(search(None), ids);
+    }
+
+    /// What is typed in the search leaves the cards with those words in their
+    /// name or types, and Enter goes to the first that may be picked.
+    #[test]
+    fn the_search_looks_in_names_and_types() {
+        let mut app = App::new();
+        app.init_resource::<FieldFocus>()
+            .init_resource::<ModalFocus>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_message::<FieldEntered>()
+            .add_systems(Update, search_card_pick);
+        let world = app.world_mut();
+        let names = ["Forest", "Llanowar Elves", "Goblin Guide", "Elvish Mystic", "Lim-Dûl's Vault"];
+        let tiles = names.map(|name| world.spawn((Node::default(), CardPickWords::of(name))).id());
+        // The first elf is one the search may not take.
+        for tile in [tiles[0], tiles[2], tiles[3], tiles[4]] {
+            world.entity_mut(tile).insert(CardPickTile { card_id: CardId(1) });
+        }
+        let none = world.spawn((Node::default(), CardPickNoMatch)).id();
+        world.spawn_empty().add_children(&tiles).add_child(none);
+        let field = TextField { text: String::new(), hint: "", max: 40, accepts: |_| true };
+        let field = world.spawn((field, Interaction::default(), CardPickSearch)).id();
+        let left = |app: &mut App, typed: &str| {
+            app.world_mut().get_mut::<TextField>(field).unwrap().text = typed.into();
+            app.update();
+            let shown = |e: Entity| app.world().get::<Node>(e).unwrap().display != Display::None;
+            let kept: Vec<&str> = names.into_iter().zip(tiles).filter(|(_, e)| shown(*e)).map(|(n, _)| n).collect();
+            assert_eq!(shown(none), kept.is_empty(), "{typed}");
+            kept
+        };
+        assert_eq!(left(&mut app, "basic land"), ["Forest"]);
+        assert_eq!(left(&mut app, "lim-dul"), ["Lim-Dûl's Vault"]);
+        assert_eq!(left(&mut app, "ELF druid"), ["Llanowar Elves", "Elvish Mystic"]);
+        assert_eq!(left(&mut app, "dragon"), [""; 0]);
+        assert_eq!(left(&mut app, ""), names);
+
+        left(&mut app, "elf");
+        app.world_mut().write_message(FieldEntered(field));
+        app.update();
+        assert_eq!(app.world().resource::<ModalFocus>().sent(), Some(tiles[3]));
+        // A pad has no keyboard to leave the field with.
+        app.world_mut().resource_mut::<FieldFocus>().0 = Some(field);
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Escape);
+        app.update();
+        assert_eq!(app.world().resource::<FieldFocus>().0, None);
     }
 
     /// The prompt says where the cards are, and where they go.

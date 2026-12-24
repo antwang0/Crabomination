@@ -189,6 +189,9 @@ pub struct GameplayConfig {
     /// Show the value net's read of your win chance in a duel
     /// (`ClientView::win_estimate`). Default: true.
     pub win_meter: bool,
+    /// Say what the others did when your turn starts (`systems::turn_recap`).
+    /// Default: true.
+    pub turn_recap: bool,
     /// The first-game welcome (`systems::intro`) has been dismissed.
     pub seen_intro: bool,
     /// The guided first game (`lesson`) was offered, and turned down.
@@ -220,6 +223,7 @@ impl Default for GameplayConfig {
             high_contrast: false,
             sound_volume: 0.6,
             win_meter: true,
+            turn_recap: true,
             seen_intro: false,
             lesson_declined: false,
             look_for_updates: true,

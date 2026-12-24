@@ -2257,6 +2257,14 @@ impl Player {
 }
 
 impl PlayerData {
+    /// On a dry run: the engine taps for this seat, a person's too, to learn
+    /// whether it can pay at all. What it taps is what can best be spared, or
+    /// a payable cost reads as an unpayable one.
+    pub(crate) fn let_the_engine_pay(&mut self) {
+        self.manual_mana = false;
+        self.smart_tap = true;
+    }
+
     /// Fold `amount` damage from `src` into this player's per-source tally
     /// and `greatest_hit_this_turn` (2014-11-07 Impact Resonance ruling: one
     /// source's total to one victim). A sourceless hit counts on its own.

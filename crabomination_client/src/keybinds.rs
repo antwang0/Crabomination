@@ -28,6 +28,7 @@ pub enum Action {
     LifeGraph,
     Chat,
     React,
+    Recap,
     AnimSlower,
     AnimFaster,
     AnimReset,
@@ -110,6 +111,7 @@ pub const BINDINGS: &[Binding] = {
         b(Graveyard, General, KeyCode::KeyG, "Browse your graveyard (click a pile for others')"),
         b(Exile, General, KeyCode::KeyV, "Browse the exile zone"),
         b(LifeGraph, General, KeyCode::KeyI, "Per-turn life history graph"),
+        b(Recap, General, KeyCode::KeyB, "What the others did since your last turn"),
         b(ToggleLog, General, KeyCode::KeyO, "Collapse / expand the game log"),
         b(ExportState, General, KeyCode::KeyX, "Export game state"),
         b(DebugConsole, General, KeyCode::Backquote, "Debug console"),
@@ -379,14 +381,14 @@ mod tests {
             ToggleHelp, ToggleLog, DebugConsole, ExportState, Graveyard, Exile, LifeGraph, Chat, React, AnimSlower,
             AnimFaster, AnimReset, Pass, EndTurn, NextTurn, Attack, HoldPriority, TakeBack, Hint, Flip,
             AltCost, AbilityMenu, Cycle, Equip, Keep, Mulligan, SerumPowder, PlanarDie,
-            RevealAgenda, PeekBoard,
+            RevealAgenda, PeekBoard, Recap,
         ];
         for a in all {
             match a {
                 ToggleHelp | ToggleLog | DebugConsole | ExportState | Graveyard | Exile | LifeGraph | Chat
                 | React | AnimSlower | AnimFaster | AnimReset | Pass | EndTurn | NextTurn | Attack
                 | HoldPriority | TakeBack | Hint | Flip | AltCost | AbilityMenu | Cycle | Equip | Keep
-                | Mulligan | SerumPowder | PlanarDie | RevealAgenda | PeekBoard => {}
+                | Mulligan | SerumPowder | PlanarDie | RevealAgenda | PeekBoard | Recap => {}
             }
         }
         all.to_vec()

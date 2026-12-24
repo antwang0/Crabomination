@@ -21183,8 +21183,10 @@ impl GameState {
         }
         // Off, the two selection loops below fall back to "cheapest
         // activation, then battlefield order" — the historical behaviour,
-        // kept as the ladder control.
-        let smart = self.players[player].smart_tap;
+        // kept as the ladder control. A person's forced payment must not
+        // hang on it: {B}{G}{G} off an Overgrown Tomb, a Swamp and a Forest
+        // failed when the Tomb came down first and was tapped for the {B}.
+        let smart = self.players[player].smart_tap || self.players[player].manual_mana;
         let rarest = self.players[player].converge_rarest;
 
         // Deduct what the pool already covers before deciding what to tap.

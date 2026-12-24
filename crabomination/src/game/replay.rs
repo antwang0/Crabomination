@@ -126,8 +126,8 @@ impl GameState {
         self.undo_but_ask(before);
         self.note_replay(Some(action), Picks::default());
         let mut probe = self.clone();
-        for p in &mut probe.players {
-            p.manual_mana = false;
+        for p in probe.players.iter_mut().filter(|p| p.manual_mana) {
+            p.let_the_engine_pay();
         }
         // One answer: its replay is held here in turn, and settles the next.
         if let Err(e @ GameError::Mana(_)) = probe.settle_target_ask() {

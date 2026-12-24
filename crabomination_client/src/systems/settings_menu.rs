@@ -47,6 +47,7 @@ pub enum SettingRow {
     Sound,
     /// The win-chance chip (`ClientView::win_estimate`).
     WinMeter,
+    TurnRecap,
     /// A downloaded game asks for the latest version when it starts
     /// (`crate::updates`).
     Updates,
@@ -123,7 +124,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
             Node {
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(Val::Px(24.0)),
-                // Fifteen rows, in a window 640 px high (`theme::MIN_UI_VIEWPORT`).
+                // Sixteen rows, in a window 640 px high (`theme::MIN_UI_VIEWPORT`).
                 row_gap: Val::Px(4.0),
                 min_width: Val::Px(420.0),
                 align_items: AlignItems::Stretch,
@@ -155,6 +156,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts) {
             SettingRow::HighContrast,
             SettingRow::Sound,
             SettingRow::WinMeter,
+            SettingRow::TurnRecap,
             SettingRow::Updates,
             SettingRow::Keys,
         ] {
@@ -258,6 +260,7 @@ pub fn update_setting_labels(
                 "Win-chance meter (duels):  {}",
                 if store.0.gameplay.win_meter { "On" } else { "Off" }
             ),
+            SettingRow::TurnRecap => format!("Recap when your turn starts:  {}", on_off(store.0.gameplay.turn_recap)),
             SettingRow::Updates => format!("Look for new versions:  {}", on_off(store.0.gameplay.look_for_updates)),
             SettingRow::Keys => "Keyboard shortcuts…".to_string(),
         };
@@ -403,6 +406,11 @@ pub fn handle_setting_rows(
             SettingRow::WinMeter => {
                 gameplay.win_meter = !gameplay.win_meter;
                 store.0.gameplay.win_meter = gameplay.win_meter;
+                dirty = true;
+            }
+            SettingRow::TurnRecap => {
+                gameplay.turn_recap = !gameplay.turn_recap;
+                store.0.gameplay.turn_recap = gameplay.turn_recap;
                 dirty = true;
             }
             SettingRow::Updates => {

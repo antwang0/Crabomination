@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crate::render_quality::{ChangeQuality, RenderQuality};
+use crate::systems::decision_ui::{AutoOptionalAnswers, TriggerOrders};
 use crate::systems::animate::{AnimationSpeed, ANIM_SPEED_MAX, ANIM_SPEED_MIN};
 use crate::systems::watching::PlayersOnly;
 use crate::theme::{self, HoverTint, UiFonts};
@@ -240,6 +241,24 @@ pub fn setup_quality_panel(
                 HoverTint::new(theme::BUTTON_NEUTRAL_BG),
                 TakebacksButton,
                 PlayersOnly,
+                children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+            ));
+
+            // ── Standing answers ──────────────────────────────────────
+            // What was answered with "Always", while there is any
+            // (`handle_ask_again`).
+            p.spawn((
+                Button,
+                Node {
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                    align_self: AlignSelf::FlexStart,
+                    border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                    display: Display::None,
+                    ..default()
+                },
+                BackgroundColor(theme::BUTTON_NEUTRAL_BG),
+                HoverTint::new(theme::BUTTON_NEUTRAL_BG),
+                AskAgainButton,
                 children![(Text::new(""), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
             ));
 
@@ -623,6 +642,33 @@ pub fn handle_takebacks_button(
     }
 }
 
+/// The Esc menu's "Ask me again".
+#[derive(Component)]
+pub struct AskAgainButton;
+
+/// Take back every "Always" of this game on a click: the yes/no prompts and
+/// the trigger orders. Shown while there is one, and how many.
+pub fn handle_ask_again(
+    mut answers: ResMut<AutoOptionalAnswers>,
+    mut orders: ResMut<TriggerOrders>,
+    mut button: Query<(Ref<Interaction>, &mut Node, &Children), With<AskAgainButton>>,
+    mut texts: Query<&mut Text>,
+) {
+    for (interaction, mut node, children) in &mut button {
+        if interaction.is_changed() && *interaction == Interaction::Pressed {
+            answers.0.clear();
+            orders.ask_again();
+        }
+        let n = answers.0.len() + orders.always();
+        crate::ui_kit::show(&mut node, n > 0);
+        for child in children.iter().filter(|_| n > 0) {
+            if let Ok(mut text) = texts.get_mut(child) {
+                crate::ui_kit::set_text(&mut text, format!("Ask me again ({} set to Always)", crate::ui_kit::count(n, "choice")));
+            }
+        }
+    }
+}
+
 pub fn handle_quality_buttons(
     mut buttons: Query<(&Interaction, &QualityButton, &mut BackgroundColor)>,
     quality: Res<RenderQuality>,
@@ -652,5 +698,42 @@ pub fn handle_quality_buttons(
                 BackgroundColor(theme::BUTTON_NEUTRAL_BG)
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crabomination::card::CardId;
+
+    /// The pause menu's button is there only while some question is answered
+    /// by itself, counts them, and pressed has them all asked again.
+    #[test]
+    fn the_ask_again_button_undoes_every_always() {
+        let mut app = App::new();
+        app.init_resource::<AutoOptionalAnswers>()
+            .init_resource::<TriggerOrders>()
+            .add_systems(Update, handle_ask_again);
+        let button = app
+            .world_mut()
+            .spawn((Interaction::None, Node::default(), AskAgainButton))
+            .with_children(|b| {
+                b.spawn(Text::new(""));
+            })
+            .id();
+        app.update();
+        let shown = |app: &App| app.world().get::<Node>(button).unwrap().display != Display::None;
+        assert!(!shown(&app), "nothing to undo");
+
+        app.world_mut().resource_mut::<AutoOptionalAnswers>().set_commander_redirect(CardId(7), true);
+        app.update();
+        assert!(shown(&app));
+        let label = app.world_mut().query::<&Text>().single(app.world()).unwrap().0.clone();
+        assert_eq!(label, "Ask me again (1 choice set to Always)");
+
+        app.world_mut().entity_mut(button).insert(Interaction::Pressed);
+        app.update();
+        assert!(app.world().resource::<AutoOptionalAnswers>().0.is_empty());
+        assert!(!shown(&app));
     }
 }

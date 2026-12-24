@@ -35,12 +35,24 @@ pub struct ModalFocus {
     /// The modal is being respawned as it was (a card moved in an order, a
     /// scry tile flipped): stay at the same place in the new one.
     keep_place: bool,
+    /// Where the ring goes next, if that is still a stop.
+    sent_to: Option<Entity>,
 }
 
 impl ModalFocus {
     /// The open modal is about to be respawned with its contents rearranged.
     pub fn respawning(&mut self) {
         self.keep_place = true;
+    }
+
+    /// Move the ring to `stop` (the first card a search field left).
+    pub fn send_to(&mut self, stop: Entity) {
+        self.sent_to = Some(stop);
+    }
+
+    #[cfg(test)]
+    pub fn sent(&self) -> Option<Entity> {
+        self.sent_to
     }
 }
 
@@ -77,12 +89,15 @@ pub fn modal_open(roots: &Query<(), ModalRoots>) -> bool {
 
 /// `root`'s buttons, depth first in spawn order (reading order). Not `root`
 /// itself: one that is a `Button` is the dim behind the panel, there to take
-/// the clicks that miss it, and the ring started on it unseen.
-fn buttons_under(root: Entity, children: &Query<&Children>, buttons: &Query<(), With<Button>>, out: &mut Vec<Entity>) {
+/// the clicks that miss it, and the ring started on it unseen. Nor one that
+/// isn't shown (a card the picker's search left out).
+fn buttons_under(root: Entity, children: &Query<&Children>, buttons: &Query<Option<&Node>, With<Button>>, out: &mut Vec<Entity>) {
     if let Ok(kids) = children.get(root) {
         for &kid in kids {
-            if buttons.contains(kid) {
-                out.push(kid);
+            match buttons.get(kid) {
+                Ok(Some(node)) if node.display == Display::None => continue,
+                Ok(_) => out.push(kid),
+                Err(_) => {}
             }
             buttons_under(kid, children, buttons, out);
         }
@@ -115,7 +130,7 @@ pub fn modal_keyboard_nav(
     menus: Query<(), MenuRoots>,
     reactions: Query<Entity, With<ReactionPanel>>,
     children: Query<&Children>,
-    buttons: Query<(), With<Button>>,
+    buttons: Query<Option<&Node>, With<Button>>,
     start: Query<(), With<StartHere>>,
     hand: Query<(Entity, &GameCardId, &HandCard)>,
     mut interactions: Query<&mut Interaction>,
@@ -173,7 +188,9 @@ pub fn modal_keyboard_nav(
         None
     };
     let stale = focus.focused.is_none_or(|f| !list.contains(&f));
+    let sent = focus.sent_to.take().filter(|e| list.contains(e));
     let next = match (delta, stale) {
+        _ if sent.is_some() => sent,
         (None, true) if focus.keep_place => list.get(focus.at.min(list.len() - 1)).copied(),
         (Some(d), _) => step(&list, focus.focused.filter(|_| !stale), d),
         (None, true) => list.iter().copied().find(|e| start.contains(*e)).or_else(|| step(&list, None, 0)),
@@ -311,6 +328,27 @@ mod tests {
         let buttons = [world.spawn(Button).id(), world.spawn(Button).id()];
         let root = world.spawn((Button, crate::systems::decision_ui::DecisionModal)).add_children(&buttons).id();
         (root, buttons)
+    }
+
+    /// A button that isn't shown is no stop, and the ring goes where it is
+    /// sent.
+    #[test]
+    fn the_ring_passes_over_what_is_not_shown() {
+        let (mut app, root, [first, last]) = modal_app(None);
+        let world = app.world_mut();
+        let hidden = world.spawn((Button, Node { display: Display::None, ..default() })).id();
+        let end = world.spawn((Button, Node::default())).id();
+        world.entity_mut(root).add_children(&[hidden, end]);
+        app.update();
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(end), "back round from the first");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(app.world().resource::<ModalFocus>().focused, Some(last), "over the hidden one");
+        for (to, at) in [(first, first), (hidden, first)] {
+            app.world_mut().resource_mut::<ModalFocus>().send_to(to);
+            app.update();
+            assert_eq!(app.world().resource::<ModalFocus>().focused, Some(at));
+        }
     }
 
     fn tap(app: &mut App, key: KeyCode) {
