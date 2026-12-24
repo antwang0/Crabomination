@@ -51569,25 +51569,19 @@ impl GameState {
         }
         let mut cursor = 0;
         let willing = if self.seat_suspends(payer) {
-            match self.ask_seat_bool(
+            self.ask_seat_bool(
                 &mut cursor,
                 payer,
                 format!("Pay {} to keep this permanent?", cost.summary()),
                 source,
                 effect,
                 OptionalKind::PayMana { cost: Some(cost.clone()), purpose: PayFor::KeepSource },
-            ) {
-                Some(b) => b,
-                None => return None,
-            }
+            )?
         } else {
             true
         };
         let picks = if willing {
-            match self.ask_mana_sources(&mut cursor, payer, cost, source, effect) {
-                Some(p) => p,
-                None => return None,
-            }
+            self.ask_mana_sources(&mut cursor, payer, cost, source, effect)?
         } else {
             None
         };
