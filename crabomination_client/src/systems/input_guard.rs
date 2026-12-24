@@ -2,8 +2,9 @@
 //!
 //! Four surfaces capture typing mid-match: the chat bar (`T`), the debug
 //! console's card field (`` ` ``), the export prompt's message field (`X`),
-//! and the game-over screen's auto-rematch count. `handle_export_prompt_input`'s docstring states the rule for all
-//! of them — "the caller's input handlers should bail out early in that
+//! and the game-over screen's auto-rematch count.
+//! `handle_export_prompt_input`'s docstring states the rule for all of them
+//! — "the caller's input handlers should bail out early in that
 //! same frame to avoid double-binding (typing `x` mid-message must not
 //! re-open the prompt, etc.)".
 //!
@@ -91,6 +92,8 @@ mod tests {
 
         assert_access_is_legal(decision_ui::handle_mulligan_buttons);
         assert_access_is_legal(decision_ui::handle_color_keys);
+        assert_access_is_legal(decision_ui::handle_card_pick_hand_click);
+        assert_access_is_legal(crate::systems::modal_keys::modal_keyboard_nav);
         assert_access_is_legal(crate::systems::takeback::request_undo);
         assert_access_is_legal(game_ui::handle_auto_pass_toggle);
         assert_access_is_legal(game_ui::handle_export_keypress);
@@ -98,8 +101,6 @@ mod tests {
         assert_access_is_legal(game_ui::handle_reveal_conspiracy_keypress);
         assert_access_is_legal(camera_zoom::camera_focus_hotkeys);
         assert_access_is_legal(kb_cursor::handle_keyboard_cursor_input);
-        assert_access_is_legal(crate::systems::modal_keys::modal_keyboard_nav);
-        assert_access_is_legal(decision_ui::handle_card_pick_hand_click);
         assert_access_is_legal(quality::close_settings_on_esc);
         assert_access_is_legal(quality::open_settings_on_esc);
         assert_access_is_legal(ui::graveyard_browser);
@@ -129,6 +130,8 @@ mod tests {
         // The 800-line input system carries `Res<EscFocus>` inside its
         // bundled `GameInputResources` alongside twenty `ResMut`s.
         assert_access_is_legal(game_ui::handle_game_input);
+        assert_access_is_legal(game_ui::press_turn_buttons);
+        assert_access_is_legal(game_ui::close_stale_pickers);
     }
 
     /// The run condition is evaluated as part of the gated system's access

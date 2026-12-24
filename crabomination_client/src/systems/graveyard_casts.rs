@@ -20,10 +20,11 @@ use crabomination::net::ClientView;
 
 use crate::MainCamera;
 use crate::card::{CARD_THICKNESS, CardHighlightAssets, GraveyardPile};
+use crate::colors::Tone;
 use crate::game::{GraveyardBrowserState, TargetingState};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
-use crate::systems::ui::{CASTABLE_GREEN, GraveyardCardItem, graveyard_recast_of};
+use crate::systems::ui::{GraveyardCardItem, graveyard_recast_of};
 use crate::theme::{self, UiFonts};
 use crate::ui_button::Button;
 
@@ -167,7 +168,7 @@ pub fn sync_graveyard_cast_strip(
                 Node { height: Val::Px(HEADER_H), ..default() },
                 Text::new("Cast from graveyard"),
                 ui_fonts.tf(13.0),
-                TextColor(CASTABLE_GREEN),
+                TextColor(Tone::Castable.color()),
                 Pickable::IGNORE,
             ));
             strip
@@ -189,7 +190,7 @@ pub fn sync_graveyard_cast_strip(
                                 border: UiRect::all(Val::Px(2.0)),
                                 ..default()
                             },
-                            BorderColor::all(CASTABLE_GREEN),
+                            BorderColor::all(Tone::Castable.color()),
                             GraveyardCardItem {
                                 name: c.name.clone(),
                                 recast: Some((c.id, recast)),
@@ -212,12 +213,12 @@ pub fn sync_graveyard_cast_strip(
                                     justify_content: JustifyContent::Center,
                                     ..default()
                                 },
-                                BackgroundColor(theme::OVERLAY_BG),
+                                BackgroundColor(theme::overlay_bg()),
                                 Pickable::IGNORE,
                             ))
                             .with_children(|b| {
                                 b.spawn((
-                                    crate::mana_text::mana_text(badge, 10.0, theme::TEXT_PRIMARY),
+                                    crate::mana_text::mana_text(badge, 12.0, theme::TEXT_PRIMARY),
                                     Pickable::IGNORE,
                                 ));
                             });

@@ -8,7 +8,9 @@
 //! (default 8, for card art to stream in) and then exits. `--window <WxH>`
 //! opens the window at that size instead of maximized, so one machine can
 //! render several aspect ratios. `--settings-open` opens the Esc menu;
-//! `--menu` (or `--menu-format FORMAT`) screenshots the main menu instead;
+//! `--menu` (or `--menu-format FORMAT`, or `--online`) screenshots the main menu instead,
+//! `--host-lobby` the lobby of a game hosted from it, and `--join INVITE` what
+//! joining there leads to;
 //! `--ui-size PERCENT` draws the UI at that size (0 = Auto); `--zoom-card
 //! NAME` holds the camera close over that card on the viewer's board, for a
 //! look at what sits on it (counter chips, badges); `--demo-damage` feeds the
@@ -72,24 +74,40 @@ pub struct HarnessArgs {
     pub deck_picker: bool,
     /// `--saved-decks`: stay on the menu with "Your Decks" open.
     pub saved_decks: bool,
+    /// `--deck-builder [PATH]`: go straight to the deck builder, on the
+    /// decklist at PATH if there is one, in the `--menu-format` if given.
+    pub deck_builder: Option<Option<std::path::PathBuf>>,
     /// `--import-report PATH`: import the decklist at PATH from the menu, as
-    /// the decklist "From File" button would, so a screenshot shows the problems it finds.
+    /// "Open File" would, so a screenshot shows the problems it finds.
     pub import_report: Option<std::path::PathBuf>,
     /// `--menu`: stay on the main menu; the screenshot is of it.
     /// `--menu-format FORMAT` does too, with that format selected
     /// (`commander` shows the pod options).
     pub menu: bool,
+    /// `--online`: stay on the main menu, at its Online page.
+    pub online: bool,
     /// `--keymap`: stay on the menu with Settings → Keyboard shortcuts open.
     pub keymap: bool,
     /// `--puzzle N`: start puzzle N (0-based, `server::blunder::items`).
     pub puzzle: Option<usize>,
+    /// `--lesson`: start the guided first game.
+    pub lesson: bool,
     /// `--draft`: go straight into a Cube draft's first pack.
     pub draft: bool,
     /// `--intro`: show the first-game welcome even in a screenshot run.
     pub intro: bool,
     pub menu_format: Option<crate::menu::MatchFormat>,
+    /// `--host-lobby`: press "Host Game", in the `--menu-format` if given.
+    pub host_lobby: bool,
+    /// `--join INVITE`: join by that invite or server address, as the menu's
+    /// field would.
+    pub join: Option<String>,
     /// `--ui-size PERCENT` (0 = Auto): the UI size for this run.
     pub ui_size: Option<u16>,
+    /// `--color-blind`, `--high-contrast`: those colors for this run
+    /// (`crate::colors`).
+    pub color_blind: bool,
+    pub high_contrast: bool,
     /// `--zoom-card NAME`: the camera looks down on this card of the
     /// viewer's from close by.
     pub zoom_card: Option<String>,
@@ -185,14 +203,24 @@ impl HarnessArgs {
             hold_seat: value("--hold-seat").and_then(|v| v.parse().ok()),
             deck_picker: args.iter().any(|a| a == "--deck-picker"),
             saved_decks: args.iter().any(|a| a == "--saved-decks"),
+            deck_builder: args
+                .iter()
+                .any(|a| a == "--deck-builder")
+                .then(|| value("--deck-builder").filter(|v| !v.starts_with("--")).map(Into::into)),
             import_report: value("--import-report").map(std::path::PathBuf::from),
             menu: args.iter().any(|a| a == "--menu"),
             keymap: args.iter().any(|a| a == "--keymap"),
             puzzle: value("--puzzle").and_then(|v| v.parse().ok()),
+            lesson: args.iter().any(|a| a == "--lesson"),
             draft: args.iter().any(|a| a == "--draft"),
             intro: args.iter().any(|a| a == "--intro"),
             menu_format: value("--menu-format").and_then(|f| crate::menu::MatchFormat::from_cli(&f)),
+            host_lobby: args.iter().any(|a| a == "--host-lobby"),
+            online: args.iter().any(|a| a == "--online"),
+            join: value("--join"),
             ui_size: value("--ui-size").and_then(|v| v.parse().ok()),
+            color_blind: args.iter().any(|a| a == "--color-blind"),
+            high_contrast: args.iter().any(|a| a == "--high-contrast"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
             stack: value("--stack-depth")
@@ -224,11 +252,15 @@ impl HarnessArgs {
     fn menu_shot(&self) -> bool {
         self.deck_picker
             || self.saved_decks
+            || self.deck_builder.is_some()
             || self.import_report.is_some()
             || self.menu
+            || self.online
             || self.keymap
             || self.draft
             || self.menu_format.is_some()
+            || self.host_lobby
+            || self.join.is_some()
     }
 }
 
@@ -431,10 +463,11 @@ pub fn knock_out_viewer(g: &mut GameState) {
 
 /// `--deck-picker`: select Commander and open the deck picker, once.
 /// `--saved-decks`: open "Your Decks" (over the `--menu-format` if given).
-/// `--menu-format FORMAT`: select that format, once.
+/// `--menu-format FORMAT`: select that format, once. `--online`: turn to that page.
 pub fn open_deck_picker_for_screenshot(
     args: Res<HarnessArgs>,
     mut fields: ResMut<crate::menu::MenuFields>,
+    mut page: ResMut<crate::menu::MenuPage>,
     mut picker: ResMut<crate::deck_picker::DeckPicker>,
     mut saved: ResMut<crate::saved_decks::SavedDecksPanel>,
     mut done: Local<bool>,
@@ -444,16 +477,34 @@ pub fn open_deck_picker_for_screenshot(
     }
     *done = true;
     if args.deck_picker {
-        fields.select_format(crate::menu::MatchFormat::Commander);
+        fields.format = crate::menu::MatchFormat::Commander;
         picker.open();
         return;
     }
     if let Some(format) = args.menu_format {
-        fields.select_format(format);
+        fields.format = format;
+    }
+    if args.online {
+        *page = crate::menu::MenuPage::Online;
     }
     if args.saved_decks {
         saved.open();
     }
+}
+
+/// `--deck-builder [PATH]`: open the deck builder, once.
+pub fn open_deck_builder_for_screenshot(
+    args: Res<HarnessArgs>,
+    mut build: ResMut<crate::deck_builder::ToBuild>,
+    mut next_state: ResMut<NextState<crate::menu::AppState>>,
+    mut done: Local<bool>,
+) {
+    let Some(list) = args.deck_builder.as_ref().filter(|_| !*done) else { return };
+    *done = true;
+    if let Some(text) = list.as_ref().and_then(|path| std::fs::read_to_string(path).ok()) {
+        *build = crate::deck_builder::ToBuild::List { name: None, text };
+    }
+    next_state.set(crate::menu::AppState::DeckBuilder);
 }
 
 /// `--import-report PATH`: import that list from the menu, once.
@@ -469,7 +520,7 @@ pub fn import_for_screenshot(
     let text = std::fs::read_to_string(path).unwrap_or_default();
     if let Err(problems) = crate::deck_import::import_deck(&text, fields.format) {
         status.0 = problems.summary.clone();
-        report.0 = Some(problems);
+        report.show(problems, crate::deck_builder::ToBuild::List { name: None, text });
     }
 }
 
@@ -496,7 +547,7 @@ pub fn open_shortcut_help_for_screenshot(
     mut done: Local<bool>,
 ) {
     if args.shortcut_help && !*done && view.0.is_some() {
-        crate::systems::ui::spawn_shortcut_help(&mut commands, &ui_fonts, &binds);
+        crate::systems::ui::spawn_shortcut_help(&mut commands, &ui_fonts, &binds, false);
         *done = true;
     }
 }
@@ -513,6 +564,24 @@ pub fn start_draft_for_screenshot(
         next_state.set(crate::menu::AppState::Drafting);
         *done = true;
     }
+}
+
+/// `--host-lobby` / `--join INVITE`: go online from the menu, once.
+pub fn go_online_for_screenshot(
+    args: Res<HarnessArgs>,
+    fields: Res<crate::menu::MenuFields>,
+    mut online: crate::menu::GoOnline,
+    mut done: Local<bool>,
+) {
+    if *done {
+        return;
+    }
+    if args.host_lobby {
+        online.host(&fields);
+    } else if let Some(typed) = &args.join {
+        online.join(&fields, typed);
+    }
+    *done = true;
 }
 
 /// `--puzzle N`: start that puzzle from the menu.
@@ -652,7 +721,7 @@ pub fn spawn_mana_gallery(
                 padding: UiRect::all(Val::Px(12.0)),
                 ..default()
             },
-            BackgroundColor(crate::theme::PANEL_BG),
+            BackgroundColor(crate::theme::panel_bg()),
             GlobalZIndex(crate::theme::layer::MODAL),
             crate::systems::game_ui::InGameRoot,
         ))
@@ -679,7 +748,7 @@ pub fn spawn_mana_gallery(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(crate::theme::PANEL_BG),
+            BackgroundColor(crate::theme::panel_bg()),
             GlobalZIndex(crate::theme::layer::MODAL),
             crate::systems::game_ui::InGameRoot,
         ))
@@ -1297,9 +1366,11 @@ pub fn stage_decision_for_screenshot(
             player,
             eligible: Some(cards.iter().step_by(2).map(|(id, _)| *id).collect()),
             candidates: cards,
+            library_of: Some(player),
+            from_top: false,
         },
         HarnessDecision::Discard => DecisionWire::Discard { player, count: 1, hand: cards },
-        HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards },
+        HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards, bottom: true },
         HarnessDecision::Color => {
             use crabomination::mana::Color;
             let legal = vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];

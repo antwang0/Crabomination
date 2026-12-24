@@ -5,26 +5,38 @@
 //! materials (gizmos, card materials, counter coins) live in their own
 //! modules — those colors have domain meaning (MTG colors, counter kinds)
 //! and aren't part of the chrome.
+//!
+//! A color that tells states apart, or that high contrast changes, is a
+//! function here and a row in `crate::colors`; the constants look the same
+//! whatever the player's color settings.
 
 use bevy::prelude::*;
+use crate::colors::Tone;
 use crate::ui_button::Interaction;
 use bevy::text::{FontFeatureTag, FontFeatures};
 
 // ── Fonts ────────────────────────────────────────────────────────────────────
 
-/// Path to the single UI font. All HUD/menu/modal text uses this.
-pub const FONT_PATH: &str = "fonts/MiranoExtendedFreebie-Light.ttf";
+/// The text font: everything that is read, and every number. Inter Medium,
+/// cut down by `scripts/ui_fallback_fonts.py` (SIL OFL 1.1,
+/// `fonts/Inter-OFL.txt`).
+pub const FONT_PATH: &str = "fonts/Inter-Medium.subset.ttf";
+
+/// Inter Bold with the characters of a number and no others, for the numbers
+/// a game turns on ([`UiFonts::number`]). Anything else in such a text comes
+/// from the text font.
+pub const NUMBER_FONT_PATH: &str = "fonts/Inter-Bold.numbers.ttf";
+
+/// The headings' font ([`UiFonts::title`]): wide and thin, so it wants size
+/// and few words.
+pub const TITLE_FONT_PATH: &str = "fonts/MiranoExtendedFreebie-Light.ttf";
 
 /// Tabular (uniform-width) figures for HUD numbers. This game changes numbers
 /// in place constantly — life totals, P/T, counters, mana, timers — and with
 /// proportional digits each change reflows the text node's width, jittering
 /// neighbours. `tnum` keeps every digit the same advance width so a `20 → 9 →
-/// 19` swing doesn't shift layout.
-///
-/// NOTE: this is an OpenType *font* feature — it only takes effect if the
-/// active font ships a `tnum` table. The bundled `MiranoExtendedFreebie-Light`
-/// currently exposes only `kern`, so this is **inert until a tnum-capable font
-/// is used**; the hook lives here so it activates automatically on a font swap.
+/// 19` swing doesn't shift layout. The font has to have the feature: the text
+/// font does (a test holds it to that), the title font doesn't.
 fn ui_font_features() -> FontFeatures {
     FontFeatures::builder()
         .enable(FontFeatureTag::TABULAR_FIGURES)
@@ -33,12 +45,12 @@ fn ui_font_features() -> FontFeatures {
 
 /// The symbol fallbacks, in the order a missing glyph is looked for.
 ///
-/// The UI font has 13 of the ~80 non-ASCII symbols the HUD, log and menus use
-/// (☠ OUT, 👑, ▶ in the turn order, ♥ ✋ ⚔ on the player rows, the log's
-/// ▼ ▲ ✖ glyphs, ─ in its turn dividers …), and Bevy's shaper (parley) only
-/// falls back to fonts it has been told about — system font discovery is off
-/// — so every other one drew as an empty box. These are Noto subsets holding
-/// exactly the glyphs the source uses, built by `scripts/ui_fallback_fonts.py`
+/// The text font has about a third of the ~90 non-ASCII symbols the HUD, log
+/// and menus use, not ☠ OUT, 👑, ✋ and ⚔ on the player rows, or ─ in the log's
+/// turn dividers, and Bevy's shaper (parley) only falls back to fonts it has
+/// been told about (system font discovery is off), so those would draw as an
+/// empty box. These are Noto subsets holding
+/// the glyphs the source uses, built by `scripts/ui_fallback_fonts.py`
 /// (SIL OFL 1.1, `fonts/fallback/OFL.txt`); the emoji come from the
 /// monochrome Noto Emoji, so they tint with the text like everything else.
 pub const FALLBACK_FONT_PATHS: [&str; 4] = [
@@ -48,17 +60,29 @@ pub const FALLBACK_FONT_PATHS: [&str; 4] = [
     "fonts/fallback/NotoEmoji.subset.ttf",
 ];
 
-/// Loaded handles for the UI font. Insert at startup, then accept
-/// `Res<UiFonts>` in any UI setup system and call `ui_fonts.tf(size)`
-/// instead of constructing `TextFont` directly.
-#[derive(Resource, Clone)]
+/// Loaded handles for the UI fonts. Insert at startup, then accept
+/// `Res<UiFonts>` in any UI setup system and call `ui_fonts.tf(size)`, or
+/// `title(size)` for a heading, instead of constructing `TextFont` directly.
+#[derive(Resource, Clone, Default)]
 pub struct UiFonts {
     pub sans: Handle<Font>,
+    pub title_face: Handle<Font>,
+    pub number_face: Handle<Font>,
     /// [`FALLBACK_FONT_PATHS`], held so they stay loaded.
     pub fallbacks: Vec<Handle<Font>>,
 }
 
 impl UiFonts {
+    /// The heading of a screen, a panel or a dialog.
+    pub fn title(&self, size: f32) -> TextFont {
+        TextFont { font: self.title_face.clone().into(), font_size: FontSize::Px(size), ..default() }
+    }
+
+    /// P/T, life, damage, and a counter's or a pile's count.
+    pub fn number(&self, size: f32) -> TextFont {
+        TextFont { font: self.number_face.clone().into(), ..self.tf(size) }
+    }
+
     /// Build a `TextFont` using the project's standard font at `size` px.
     pub fn tf(&self, size: f32) -> TextFont {
         TextFont {
@@ -83,7 +107,9 @@ impl bevy::app::Plugin for UiFontsPlugin {
         let server = app.world().resource::<AssetServer>();
         let font = server.load(FONT_PATH);
         let fallbacks = FALLBACK_FONT_PATHS.iter().map(|p| server.load(*p)).collect();
-        app.world_mut().insert_resource(UiFonts { sans: font, fallbacks });
+        let title_face = server.load(TITLE_FONT_PATH);
+        let number_face = server.load(NUMBER_FONT_PATH);
+        app.world_mut().insert_resource(UiFonts { sans: font, title_face, number_face, fallbacks });
         app.add_systems(bevy::app::Update, update_hover_tint);
         app.add_systems(
             bevy::app::PostUpdate,
@@ -97,10 +123,12 @@ impl bevy::app::Plugin for UiFontsPlugin {
 /// or, alone, Common — Unknown and Inherited cover the rest. Greek is for
 /// the Phyrexian mana pip's Φ, which is a letter, not a symbol: its glyph
 /// was in Noto Sans Math and it still drew as a box until Greek runs
-/// were pointed at the fallbacks too.
-const FALLBACK_SCRIPTS: [&str; 5] = ["Latn", "Zyyy", "Zzzz", "Zinh", "Grek"];
+/// were pointed at the fallbacks too. Cyrillic is for a player's name in a
+/// heading, whose font has Latin only.
+const FALLBACK_SCRIPTS: [&str; 6] = ["Latn", "Zyyy", "Zzzz", "Zinh", "Grek", "Cyrl"];
 
-/// Point parley's fallback lookup at [`FALLBACK_FONT_PATHS`] once they are
+/// Point parley's fallback lookup at the text font (for a heading or a number) and then
+/// [`FALLBACK_FONT_PATHS`] once they are
 /// in the font collection, and again whenever the collection is rebuilt
 /// (Bevy clears it when any font asset is removed). Text laid out before
 /// that is marked changed so it re-shapes with the symbols in.
@@ -112,8 +140,8 @@ pub fn register_symbol_fallbacks(
 ) {
     use parley::fontique::Script;
     let Some(ui_fonts) = ui_fonts else { return };
-    let mut families = Vec::with_capacity(ui_fonts.fallbacks.len());
-    for handle in &ui_fonts.fallbacks {
+    let mut families = Vec::with_capacity(ui_fonts.fallbacks.len() + 1);
+    for handle in std::iter::once(&ui_fonts.sans).chain(&ui_fonts.fallbacks) {
         // Bevy registers each font asset under an alias of its id.
         let Some(font) = fonts.get(handle) else { return };
         let Some(id) = font_cx.collection.family_id(&font.alias) else { return };
@@ -137,32 +165,50 @@ pub fn register_symbol_fallbacks(
 // ── Surfaces ─────────────────────────────────────────────────────────────────
 
 /// Dim full-screen scrim behind modal dialogs.
-pub const OVERLAY_BG: Color = Color::srgba(0.0, 0.0, 0.0, 0.70);
+pub fn overlay_bg() -> Color {
+    Tone::Scrim.color()
+}
 /// Heavier scrim used by tooltips and popups (more opaque).
 pub const OVERLAY_BG_HEAVY: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);
 /// Light overlay (cards-grid backgrounds, less attention-stealing).
 pub const OVERLAY_BG_LIGHT: Color = Color::srgba(0.0, 0.0, 0.0, 0.50);
 
 /// Canonical modal / panel body background.
-pub const PANEL_BG: Color = Color::srgba(0.06, 0.06, 0.12, 0.97);
+pub fn panel_bg() -> Color {
+    Tone::Panel.color()
+}
 /// Slightly lighter panel section (header strips, list rows).
 pub const PANEL_BG_RAISED: Color = Color::srgba(0.10, 0.10, 0.18, 1.0);
 /// Slightly darker panel section (stats strips, sub-panels).
 pub const PANEL_BG_SUNKEN: Color = Color::srgba(0.08, 0.08, 0.14, 1.0);
 
 /// HUD strip background (semi-transparent, no panel border).
-pub const HUD_BG: Color = Color::srgba(0.0, 0.0, 0.0, 0.78);
+pub fn hud_bg() -> Color {
+    Tone::Hud.color()
+}
 
 // Player stat-chip families (`player_stats::ChipFamily`). Six hues a player
 // can learn, each with one meaning; dim enough not to compete with the
 // action buttons. Danger (red) and Resource (green) differ in lightness as
 // well as hue; the F1 overlay's legend names all six.
-pub const CHIP_INFO: Color = Color::srgb(0.19, 0.20, 0.24);
-pub const CHIP_RESOURCE: Color = Color::srgb(0.12, 0.27, 0.17);
-pub const CHIP_THREAT: Color = Color::srgb(0.42, 0.13, 0.12);
-pub const CHIP_LOCK: Color = Color::srgb(0.28, 0.29, 0.36);
-pub const CHIP_WARD: Color = Color::srgb(0.09, 0.25, 0.38);
-pub const CHIP_STATUS: Color = Color::srgb(0.40, 0.29, 0.07);
+pub fn chip_info() -> Color {
+    Tone::ChipInfo.color()
+}
+pub fn chip_resource() -> Color {
+    Tone::ChipResource.color()
+}
+pub fn chip_threat() -> Color {
+    Tone::ChipThreat.color()
+}
+pub fn chip_lock() -> Color {
+    Tone::ChipLock.color()
+}
+pub fn chip_ward() -> Color {
+    Tone::ChipWard.color()
+}
+pub fn chip_status() -> Color {
+    Tone::ChipStatus.color()
+}
 /// HUD background tinted red — error or danger banner.
 pub const HUD_BG_DANGER: Color = Color::srgba(0.25, 0.0, 0.0, 0.82);
 
@@ -201,13 +247,17 @@ pub const BUTTON_URGENT_BG: Color = Color::srgba(0.75, 0.55, 0.05, 1.0);
 pub const BUTTON_DISABLED_BG: Color = Color::srgba(0.08, 0.15, 0.25, 0.5);
 
 /// Used inside modal choice lists to mark a toggle as "selected".
-pub const BUTTON_SELECTED_BG: Color = Color::srgba(0.60, 0.25, 0.25, 0.95);
+pub fn button_selected_bg() -> Color {
+    Tone::Selected.color()
+}
 
 /// Muted-green "selected / verified / active filter" tint used inside
 /// picker rows (audit ✓-rows, active pool filter, on toggle). Less
-/// attention-stealing than `BUTTON_SELECTED_BG` (red) — fits states
+/// attention-stealing than `button_selected_bg` (red) — fits states
 /// that mean "this is good / done" rather than "this is chosen".
-pub const BUTTON_SELECTED_GOOD_BG: Color = Color::srgba(0.18, 0.30, 0.20, 1.0);
+pub fn button_selected_good_bg() -> Color {
+    Tone::SelectedGood.color()
+}
 
 /// Modal "card tile / row" background — un-selected entries in a grid
 /// of cards (scry/search/discard/put-on-library pickers).
@@ -230,25 +280,39 @@ pub const ACCENT_ORANGE: Color = Color::srgb(1.0, 0.65, 0.20);
 /// Sky blue — trigger badge on the stack, info accents.
 pub const ACCENT_BLUE: Color = Color::srgb(0.45, 0.75, 1.0);
 /// Bright green — selectable / available indicator.
-pub const ACCENT_GREEN: Color = Color::srgb(0.30, 0.70, 0.35);
+pub fn accent_green() -> Color {
+    Tone::AccentGood.color()
+}
 
 // ── Text ─────────────────────────────────────────────────────────────────────
 
 pub const TEXT_PRIMARY: Color = Color::WHITE;
 /// Standard body text — slightly off-white to reduce eye strain on dark panels.
-pub const TEXT_BODY: Color = Color::srgba(0.85, 0.85, 0.85, 1.0);
+pub fn text_body() -> Color {
+    Tone::Body.color()
+}
 /// Secondary / label text.
-pub const TEXT_SECONDARY: Color = Color::srgba(0.70, 0.70, 0.70, 1.0);
+pub fn text_secondary() -> Color {
+    Tone::Secondary.color()
+}
 /// Muted / disabled text.
-pub const TEXT_MUTED: Color = Color::srgba(0.55, 0.55, 0.55, 0.80);
+pub fn text_muted() -> Color {
+    Tone::Muted.color()
+}
 /// Placeholder / hint text in input fields.
-pub const TEXT_PLACEHOLDER: Color = Color::srgba(0.65, 0.65, 0.65, 1.0);
+pub fn text_placeholder() -> Color {
+    Tone::Placeholder.color()
+}
 /// Pale blue — used for the viewer's own status line.
 pub const TEXT_INFO: Color = Color::srgb(0.65, 0.88, 1.0);
 /// Pale red — used for opponent status, damage events in the log.
-pub const TEXT_DANGER: Color = Color::srgb(1.0, 0.55, 0.55);
+pub fn text_danger() -> Color {
+    Tone::Danger.color()
+}
 /// Mid-green — used for life-gain events in the log.
-pub const TEXT_GOOD: Color = Color::srgb(0.55, 0.95, 0.55);
+pub fn text_good() -> Color {
+    Tone::Good.color()
+}
 
 // ── Geometry ─────────────────────────────────────────────────────────────────
 
@@ -520,8 +584,19 @@ mod tests {
         assert_eq!(pulse_scale(PULSE_SECS * 3.0), 1.0);
     }
 
-    use super::{FALLBACK_FONT_PATHS, FALLBACK_SCRIPTS, FONT_PATH, PULSE_SECS, pulse_scale};
+    use super::{FALLBACK_FONT_PATHS, FALLBACK_SCRIPTS, FONT_PATH, NUMBER_FONT_PATH, PULSE_SECS, pulse_scale};
     use ab_glyph::{Font as _, FontRef};
+
+    /// A number that changes keeps its width: the text font has even-width
+    /// digits, and [`super::ui_font_features`] asks for them.
+    #[test]
+    fn numbers_have_even_width_digits() {
+        for font in [FONT_PATH, NUMBER_FONT_PATH] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join(font);
+            let bytes = std::fs::read(path).expect(font);
+            assert!(bytes.windows(4).any(|w| w == b"tnum"), "{font}");
+        }
+    }
 
     /// Every non-ASCII character a client string literal uses has a glyph in
     /// the UI font or one of the fallbacks — the boxes this closed were 67
@@ -561,6 +636,7 @@ mod tests {
             .collect();
         let fonts: Vec<FontRef<'_>> =
             bytes.iter().map(|b| FontRef::try_from_slice(b).expect("a font")).collect();
+        let is_selector = |c: char| ('\u{FE00}'..='\u{FE0F}').contains(&c);
         let mut symbols = std::collections::BTreeSet::new();
         let mut stack = vec![root.join("src")];
         while let Some(dir) = stack.pop() {
@@ -577,18 +653,22 @@ mod tests {
                     if line.trim_start().starts_with("//") {
                         continue;
                     }
-                    // The quoted spans of the line (escapes skipped).
-                    let (mut in_str, mut escaped) = (false, false);
+                    // The quoted spans of the line.
+                    let (mut quoted, mut in_str, mut escaped) = (String::new(), false, false);
                     for ch in line.chars() {
-                        match (in_str, escaped, ch) {
-                            (true, true, _) => escaped = false,
-                            (true, false, '\\') => escaped = true,
-                            (_, false, '"') => in_str = !in_str,
-                            (true, false, c) if !c.is_ascii() && !('\u{FE00}'..='\u{FE0F}').contains(&c) => {
-                                symbols.insert((c, path.file_name().unwrap().to_string_lossy().into_owned()));
-                            }
-                            _ => {}
+                        if ch == '"' && !escaped {
+                            in_str = !in_str;
+                        } else if in_str {
+                            quoted.push(ch);
                         }
+                        escaped = in_str && ch == '\\' && !escaped;
+                    }
+                    // A symbol written as an escape counts: the ◀ of "on the
+                    // draw" was, and drew as a box.
+                    let codes = quoted.split("\\u{").skip(1).filter_map(|rest| rest.split_once('}'));
+                    let codes = codes.filter_map(|(code, _)| char::from_u32(u32::from_str_radix(code, 16).ok()?));
+                    for c in quoted.chars().chain(codes).filter(|c| !c.is_ascii() && !is_selector(*c)) {
+                        symbols.insert((c, path.file_name().unwrap().to_string_lossy().into_owned()));
                     }
                 }
             }

@@ -3661,7 +3661,7 @@ impl TriggerPush {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum GameError {
-    #[error("It is not your priority to act")]
+    #[error("You don't have priority")]
     NotYourPriority,
     /// CR 508.1 / 509.1 — nobody acts in a declaration step before it is made.
     #[error("Declare attackers or blockers first")]
@@ -3673,13 +3673,13 @@ pub enum GameError {
     /// not cast.
     #[error("A land can only be played, not cast")]
     CannotCastLand,
-    #[error("Sorcery-speed only: stack must be empty and it must be your main phase")]
+    #[error("Only in your main phase, with nothing on the stack")]
     SorcerySpeedOnly,
     #[error("You can't cast noncreature spells this turn")]
     CantCastNoncreature,
     /// CR 601.3e — the card has no mana cost; it can only be cast via an
     /// alternative cost or without paying (suspend, Living End cascade).
-    #[error("card has no mana cost — it can't be cast this way")]
+    #[error("It has no mana cost, so it can't be cast this way")]
     NoManaCost,
     #[error("You can't cast permanent spells")]
     CantCastPermanentSpells,
@@ -3700,72 +3700,72 @@ pub enum GameError {
     OutOfRange,
     /// CR 733.3 — this free activation has been repeated without moving the
     /// game state; the loop must be broken by a different game choice.
-    #[error("This would repeat a loop — make a different choice (CR 733.3)")]
+    #[error("That would repeat a loop — make a different choice")]
     LoopMustBeBroken,
-    #[error("Card {0:?} not found in hand")]
+    #[error("{0:?} isn't in your hand")]
     CardNotInHand(CardId),
-    #[error("Card {0:?} not found in graveyard")]
+    #[error("{0:?} isn't in the graveyard")]
     CardNotInGraveyard(CardId),
-    #[error("Card {0:?} not found on battlefield")]
+    #[error("{0:?} isn't on the battlefield")]
     CardNotOnBattlefield(CardId),
-    #[error("Card {0:?} is not a land")]
+    #[error("{0:?} isn't a land")]
     NotALand(CardId),
     /// SOS Prepare — `CastPrepareSpell` on a creature that isn't a
     /// prepared preparation card under the caster's control.
-    #[error("Creature {0:?} isn't a prepared creature you control")]
+    #[error("{0:?} isn't a prepared creature you control")]
     NotPrepared(CardId),
-    #[error("Already played a land this turn")]
+    #[error("You've already played a land this turn")]
     AlreadyPlayedLand,
-    #[error("Card {0:?} is tapped")]
+    #[error("{0:?} is tapped")]
     CardIsTapped(CardId),
-    #[error("Creature {0:?} has summoning sickness")]
+    #[error("{0:?} came in this turn, so it can't do that yet")]
     SummoningSickness(CardId),
-    #[error("Creature {0:?} cannot block (tapped, not a creature, or flying restriction)")]
+    #[error("{0:?} can't make that block")]
     CannotBlock(CardId),
-    #[error("Creature {0:?} cannot attack (Defender / can't-attack restriction)")]
+    #[error("{0:?} can't attack")]
     CannotAttack(CardId),
-    #[error("Attacker {0:?} has Menace and must be blocked by two or more creatures")]
+    #[error("{0:?} has menace: block it with two or more creatures")]
     MenaceRequiresTwoBlockers(CardId),
-    #[error("Attacker {0:?} can't be blocked by more than one creature")]
+    #[error("{0:?} can't be blocked by more than one creature")]
     CannotBeBlockedByMoreThanOne(CardId),
-    #[error("Attacker {0:?} must be blocked if able and an idle blocker can block it")]
+    #[error("{0:?} must be blocked if able, and you have a creature that can")]
     MustBeBlockedIfAble(CardId),
-    #[error("Card {0:?} has Hexproof and cannot be targeted by opponents")]
+    #[error("{0:?} has hexproof, so opponents can't target it")]
     TargetHasHexproof(CardId),
-    #[error("Card {0:?} has Shroud and cannot be targeted")]
+    #[error("{0:?} has shroud, so it can't be targeted")]
     TargetHasShroud(CardId),
-    #[error("Card {0:?} has protection from that color/quality")]
+    #[error("{0:?} has protection from that")]
     TargetHasProtection(CardId),
-    #[error("Mana: {0}")]
+    #[error("{0}")]
     Mana(#[from] ManaError),
     /// A UI payer has more than one way to tap for this cost, so they tap
     /// sources themselves and re-submit. Bots and engine auto-pays still
     /// auto-tap.
     #[error("Tap mana to pay {cost} — you have more than one way to pay, so choose your sources")]
     ManualTapRequired { cost: String },
-    #[error("Wrong step for this action (currently {actual:?})")]
+    #[error("You can't do that now (it's the {} step)", .actual.label().to_lowercase())]
     WrongStep { actual: TurnStep },
-    #[error("This action requires a target")]
+    #[error("That needs a target")]
     TargetRequired,
-    #[error("Invalid target")]
+    #[error("That isn't a legal target")]
     InvalidTarget,
-    #[error("The same object can't be chosen for two targets (CR 115.3)")]
+    #[error("The same thing can't be chosen for two targets")]
     DuplicateTarget,
     #[error("Ability index out of bounds")]
     AbilityIndexOutOfBounds,
-    #[error("Activated ability already used this turn (once-per-turn)")]
+    #[error("That ability has already been used this turn")]
     AbilityAlreadyUsedThisTurn,
-    #[error("Activated ability's `activate only if` condition is not met")]
+    #[error("That ability's condition isn't met")]
     AbilityConditionNotMet,
-    #[error("Activated abilities of this source are shut off (Pithing Needle / Phyrexian Revoker)")]
+    #[error("Another card has shut off its activated abilities")]
     AbilitySuppressedByNamedCard,
-    #[error("Target does not meet the selection requirement for this effect")]
+    #[error("That isn't a legal target for this")]
     SelectionRequirementViolated,
     #[error("The game is already over")]
     GameAlreadyOver,
-    #[error("Cannot pass priority while blockers must be declared")]
+    #[error("Declare your blocks first")]
     MustDeclareBlockers,
-    #[error("Player {0}'s library is empty")]
+    #[error("That library is empty")]
     LibraryEmpty(usize),
     #[error("Stack is empty — no spell to counter")]
     StackEmpty,
@@ -3773,33 +3773,33 @@ pub enum GameError {
     ModeOutOfBounds(usize),
     #[error("No decision is currently pending")]
     NoDecisionPending,
-    #[error("Cannot perform this action while a decision is pending")]
+    #[error("A choice is waiting for an answer first")]
     DecisionPending,
-    #[error("Submitted decision answer does not match the pending decision kind")]
+    #[error("That doesn't answer the choice that is waiting")]
     DecisionAnswerMismatch,
-    #[error("Card has no alternative (pitch) cost")]
+    #[error("It has no alternative cost")]
     NoAlternativeCost,
-    #[error("Pitch card {0:?} is missing from hand or doesn't match the alternative cost's filter")]
+    #[error("{0:?} can't pay that alternative cost")]
     InvalidPitchCard(CardId),
-    #[error("Cannot attack player {0} (active player, eliminated, or out of range)")]
+    #[error("That player can't be attacked")]
     InvalidAttackTarget(usize),
-    #[error("Planeswalker {0:?} is not a valid attack target")]
+    #[error("{0:?} can't be attacked")]
     InvalidPlaneswalkerAttackTarget(CardId),
-    #[error("Blocker {blocker:?} cannot block an attacker targeting a different player")]
+    #[error("{blocker:?} can't block an attack on another player")]
     BlockerWrongDefender { blocker: CardId },
-    #[error("Planeswalker {0:?} has already used a loyalty ability this turn")]
+    #[error("{0:?} has already used a loyalty ability this turn")]
     LoyaltyAbilityAlreadyUsed(CardId),
-    #[error("Not enough loyalty on {0:?} to pay this ability's cost")]
+    #[error("{0:?} doesn't have enough loyalty for that")]
     NotEnoughLoyalty(CardId),
-    #[error("Cannot pay this ability's life cost (would lose at or below 0 life)")]
+    #[error("You don't have enough life to pay for that")]
     InsufficientLife,
-    #[error("Flashback-tap cast invalid (missing keyword, wrong tap count, or invalid creature)")]
+    #[error("That isn't a way to pay this flashback cost")]
     FlashbackTapInvalid,
-    #[error("Card {0:?} has Ward — cannot pay the ward cost")]
+    #[error("{0:?} has ward, and you can't pay its cost")]
     TargetHasWard(CardId),
-    #[error("Card {0:?} is not an Equipment you can equip")]
+    #[error("{0:?} isn't an Equipment you can equip")]
     NotEquipment(CardId),
-    #[error("Not enough energy to pay this ability's {{E}} cost")]
+    #[error("You don't have enough energy for that")]
     InsufficientEnergy,
     #[error("This split card has no Fuse, so its halves can't be cast together")]
     NotFusable,

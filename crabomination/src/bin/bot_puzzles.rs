@@ -142,7 +142,12 @@ fn heuristic_weights(profile: &str) -> Option<EvalWeights> {
 /// `mcts-net67-menu-mc-df-anm10` is the client's limited pilot since
 /// 2026-11-10, `mcts-net67-menu-mc` the previous one (`-mc-fixes` its old
 /// name here).
+/// `+evid` deals the hidden cards from sealed decks weighted by what the seat
+/// has seen, as the client does.
 fn mcts_cfg(profile: &str) -> Option<MctsConfig> {
+    if let Some(base) = profile.strip_suffix("+evid") {
+        return mcts_cfg(base).map(|c| MctsConfig { weights: c.weights.evidence(), ..c });
+    }
     if profile.starts_with("mcts-net67-menu-") {
         assert!(
             std::env::var_os("CRAB_POLICY_NET").is_some(),
@@ -191,11 +196,6 @@ fn run_leaf_pairs() {
     }
 }
 
-/// The client's FRA leaf (`crabomination_client`'s `FRA_NET`), the
-/// `--certain` default for `SLOT_FRA`.
-const FRA_LEAF: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
-nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
-
 /// `--certain [--cards plain|sos|fra|all]`: `blunder::certain_items` — boards
 /// whose result is forced for seat 0 (decking, lethal on board, poison) and
 /// open controls — read by the value nets raw (`CRAB_NET` in `SLOT_BEST`,
@@ -206,7 +206,7 @@ nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
 fn run_certain() {
     use crabomination::server::blunder::{Cards, certain_items};
     use crabomination::server::net_eval::{self, SLOT_BEST, SLOT_FRA, viewer_win_prob, win_prob};
-    let fra_path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| FRA_LEAF.to_string());
+    let fra_path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
     if let Err(e) = net_eval::load_slot(SLOT_FRA, std::path::Path::new(&fra_path)) {
         eprintln!("FRA net {fra_path}: {e}; the fra column is empty and FRA games read the champion");
     }
@@ -883,6 +883,7 @@ fn run_blunders(profiles: &[String]) {
             Area::Fixing,
             Area::Library,
             Area::Colours,
+            Area::Surveil,
         ];
         for area in areas {
             let idx: Vec<usize> = (0..all.len()).filter(|&i| all[i].area == area).collect();

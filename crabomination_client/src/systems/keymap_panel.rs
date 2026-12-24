@@ -55,7 +55,8 @@ pub fn handle_keymap_input(
     let mut changed = false;
     // Done closes the panel whether or not a row is waiting for its key.
     if done_pressed {
-        (panel.open, panel.capturing) = (false, None);
+        panel.capturing = None;
+        panel.open = false;
         return;
     }
     if let Some(action) = panel.capturing {
@@ -92,8 +93,8 @@ pub fn handle_keymap_input(
 /// together with.
 fn row_text(binds: &Keybinds, action: Action, capturing: bool) -> (String, Option<String>) {
     let key = if capturing { "press a key…".to_string() } else { key_label(binds.key(action)) };
-    let names: Vec<&str> =
-        binds.clashes(action).iter().map(|a| binding(*a).label).chain(binds.fixed_clash(action)).collect();
+    let mut names: Vec<&str> = binds.clashes(action).iter().map(|a| binding(*a).label).collect();
+    names.extend(crate::keybinds::fixed_use(binds.key(action)));
     let clash = (!names.is_empty()).then(|| format!("also fires: {}", names.join(", ")));
     (key, clash)
 }
@@ -145,12 +146,12 @@ pub fn sync_keymap_panel(
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|outer| {
                 outer.spawn((
                     Text::new("Keyboard shortcuts"),
-                    tf(20.0),
+                    ui_fonts.title(20.0),
                     TextColor(theme::ACCENT_GOLD),
                     Node { align_self: AlignSelf::Center, ..default() },
                 ));
@@ -201,7 +202,7 @@ pub fn sync_keymap_panel(
                                     line.spawn((Text::new(b.label), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
                                 });
                             if let Some(clash) = clash {
-                                row.spawn((Text::new(clash), tf(11.0), TextColor(theme::TEXT_DANGER), Pickable::IGNORE));
+                                row.spawn((Text::new(clash), tf(12.0), TextColor(theme::text_danger()), Pickable::IGNORE));
                             }
                         });
                     }
@@ -209,8 +210,8 @@ pub fn sync_keymap_panel(
                 });
                 outer.spawn((
                     Text::new("Click a shortcut, then press its new key (Esc cancels). Saved to config.toml."),
-                    tf(11.0),
-                    TextColor(theme::TEXT_MUTED),
+                    tf(12.0),
+                    TextColor(theme::text_muted()),
                     Node { align_self: AlignSelf::Center, margin: UiRect::top(Val::Px(8.0)), ..default() },
                 ));
                 outer.spawn(Node {
@@ -262,9 +263,12 @@ mod tests {
         assert!(clash.unwrap().contains("graveyard"));
         let (key, _) = row_text(&binds, Action::Chat, true);
         assert!(key.starts_with("press a key"));
-        binds.set(Action::Chat, KeyCode::KeyS);
+        binds.set(Action::Chat, KeyCode::Tab);
         let (_, clash) = row_text(&binds, Action::Chat, false);
         assert_eq!(clash.as_deref(), Some("also fires: Move selection"));
+        // The cursor gives its letters up to a shortcut.
+        binds.set(Action::Chat, KeyCode::KeyS);
+        assert_eq!(row_text(&binds, Action::Chat, false).1, None);
     }
 
     /// Done works while a row waits for its key.

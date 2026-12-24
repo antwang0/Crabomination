@@ -12,6 +12,7 @@ use crate::card::{
 use crate::game::GraveyardBrowserState;
 use crate::net_plugin::CurrentView;
 use crate::systems::inspector::NowLine;
+use crate::colors::{ColorMode, Tone};
 use crate::theme::{self, UiFonts};
 
 /// Tracks a pending top-card reveal popup.
@@ -23,6 +24,7 @@ pub struct RevealPopupState {
     pub revealed_player: Option<usize>,
 }
 use crate::scryfall;
+use crate::systems::game_ui::InGameRoot;
 
 /// Alt-held centered card peek. Stores the front-texture path and the notes
 /// currently shown so the popup rebuilds when the hovered card, or what the
@@ -36,23 +38,22 @@ pub struct PeekPopup {
     now: Vec<NowLine>,
 }
 
-/// The art path of the face of the double-faced card `name` that isn't
-/// `name`: its back from the front, its front from the back. `None` for a
-/// single-faced card.
-fn other_face_path(name: &str) -> Option<String> {
-    let front = crabomination::catalog::lookup_by_name(name)?;
-    let back = front.back_face.as_ref()?.name;
-    Some(if back == name { scryfall::card_asset_path(front.name) } else { scryfall::card_back_face_asset_path(back) })
-}
-
 #[derive(Component)]
 #[require(crate::systems::game_ui::InGameRoot)]
-pub struct GraveyardBrowser;
+pub struct GraveyardBrowser {
+    /// The scrolling part.
+    panel: Entity,
+    /// What it lists, to tell when that has changed.
+    shown: String,
+}
 
 /// Root marker for the exile-zone browser popup (toggled with V).
 #[derive(Component)]
 #[require(crate::systems::game_ui::InGameRoot)]
-pub struct ExileBrowser;
+pub struct ExileBrowser {
+    panel: Entity,
+    shown: String,
+}
 
 /// One card tile inside the graveyard browser. Stores the card's
 /// display name so the hover-name-tooltip system can render it, and an
@@ -70,7 +71,7 @@ pub struct GraveyardCardItem {
 }
 
 /// Which graveyard-cast action a browser tile submits on click.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GraveyardRecast {
     Flashback,
     Mayhem,
@@ -285,10 +286,10 @@ pub fn update_castable_highlights(
                     commands.entity(h.back).despawn();
                     commands.entity(h.front).despawn();
                 }
-                let mat = if is_alt {
-                    assets.alt_castable_material.clone()
+                let (ring, mat) = if is_alt {
+                    (&assets.alt_border_mesh, assets.alt_castable_material.clone())
                 } else {
-                    assets.castable_material.clone()
+                    (&assets.border_mesh, assets.castable_material.clone())
                 };
                 // Sits slightly proud of the hover border (0.001), which is
                 // wider (`HOVER_BORDER_WIDTH`), so a card that is both
@@ -296,7 +297,7 @@ pub fn update_castable_highlights(
                 let offset = CARD_THICKNESS / 2.0 + 0.0018;
                 let back = commands
                     .spawn((
-                        Mesh3d(assets.border_mesh.clone()),
+                        Mesh3d(ring.clone()),
                         MeshMaterial3d(mat.clone()),
                         Transform::from_xyz(0.0, 0.0, -offset),
                         Pickable::IGNORE,
@@ -304,7 +305,7 @@ pub fn update_castable_highlights(
                     .id();
                 let front = commands
                     .spawn((
-                        Mesh3d(assets.border_mesh.clone()),
+                        Mesh3d(ring.clone()),
                         MeshMaterial3d(mat),
                         Transform::from_xyz(0.0, 0.0, offset),
                         Pickable::IGNORE,
@@ -490,10 +491,17 @@ pub struct ShortcutHelpPanel;
 
 /// The overlay's sections, drawn from `crate::keybinds` at the keys the
 /// shortcuts are on now (it was a hand-kept list that had drifted from the
-/// handlers), split into two columns of about equal height.
-fn help_columns(binds: &crate::keybinds::Keybinds) -> [Vec<(&'static str, Vec<(String, String)>)>; 2] {
+/// handlers), split into two columns of about equal height. A replay has keys
+/// of its own, and nothing in it to play.
+fn help_columns(binds: &crate::keybinds::Keybinds, replay: bool) -> [Vec<(&'static str, Vec<(String, String)>)>; 2] {
     use crate::keybinds::{help_rows, Section};
-    let sections: Vec<_> = Section::ALL.iter().map(|s| (s.title(), help_rows(binds, *s))).collect();
+    let applies = |s: &Section| match s {
+        Section::General => true,
+        Section::Replay => replay,
+        _ => !replay,
+    };
+    let sections: Vec<_> =
+        Section::ALL.into_iter().filter(applies).map(|s| (s.title(), help_rows(binds, s))).collect();
     // A section costs its rows plus a header line.
     let total: usize = sections.iter().map(|(_, r)| r.len() + 1).sum();
     let mut left = Vec::new();
@@ -520,6 +528,7 @@ pub fn toggle_shortcut_help(
     binds: Res<crate::keybinds::Keybinds>,
     ui_fonts: Res<UiFonts>,
     esc: Res<crate::systems::esc::EscFocus>,
+    replay: Option<Res<crate::replay::Replay>>,
     existing: Query<Entity, With<ShortcutHelpPanel>>,
 ) {
     let shift = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight);
@@ -533,16 +542,21 @@ pub fn toggle_shortcut_help(
             commands.entity(panel).despawn();
         }
     } else if open_key {
-        spawn_shortcut_help(&mut commands, &ui_fonts, &binds);
+        spawn_shortcut_help(&mut commands, &ui_fonts, &binds, replay.is_some());
     }
 }
 
 /// Build the centered shortcut panel: a dimmed scrim over a two-column
 /// reference grid. Tagged `InGameRoot` so it's cleaned up on exit even if
 /// left open.
-pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, binds: &crate::keybinds::Keybinds) {
+pub(crate) fn spawn_shortcut_help(
+    commands: &mut Commands,
+    ui_fonts: &UiFonts,
+    binds: &crate::keybinds::Keybinds,
+    replay: bool,
+) {
     let tf = |s: f32| ui_fonts.tf(s);
-    let columns = help_columns(binds);
+    let columns = help_columns(binds, replay);
 
     commands
         .spawn((
@@ -556,7 +570,7 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             ShortcutHelpPanel,
             GlobalZIndex(theme::layer::MODAL),
             crate::systems::game_ui::InGameRoot,
@@ -568,14 +582,18 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                     padding: UiRect::all(Val::Px(22.0)),
                     row_gap: Val::Px(14.0),
                     border_radius: BorderRadius::all(theme::RADIUS_PANEL),
+                    // Taller than a small window.
+                    max_height: Val::Percent(100.0),
+                    overflow: Overflow::scroll_y(),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                bevy::ui_widgets::ScrollArea,
+                BackgroundColor(theme::panel_bg()),
             ))
             .with_children(|panel| {
                 panel.spawn((
                     Text::new("Keyboard Shortcuts"),
-                    tf(22.0),
+                    ui_fonts.title(22.0),
                     TextColor(theme::ACCENT_GOLD),
                 ));
                 panel
@@ -589,7 +607,8 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                         for chunk in &columns {
                             cols.spawn(Node {
                                 flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(12.0),
+                                // At 12 the longer column ran off a window 900 high.
+                                row_gap: Val::Px(8.0),
                                 min_width: Val::Px(360.0),
                                 ..default()
                             })
@@ -623,7 +642,7 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                                             row.spawn((
                                                 Text::new(desc.clone()),
                                                 tf(13.0),
-                                                TextColor(theme::TEXT_BODY),
+                                                TextColor(theme::text_body()),
                                             ));
                                         });
                                     }
@@ -636,7 +655,7 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                 // vocabulary, and pairs every colour with a label so it
                 // reads without relying on hue alone. Swatches are hollow
                 // (a coloured border) to mirror the on-card highlight.
-                // Colours match the materials in `card::spawn`.
+                // The frames themselves: `card::mesh`.
                 panel.spawn((Text::new("Card borders"), tf(14.0), TextColor(theme::ACCENT_BLUE)));
                 panel
                     .spawn(Node {
@@ -647,11 +666,12 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                         ..default()
                     })
                     .with_children(|legend| {
-                        for (color, label) in [
-                            (Color::srgb(0.20, 0.90, 0.35), "Castable now"),
-                            (Color::srgb(0.15, 0.80, 0.95), "Dash / pitch / kicker"),
-                            (Color::srgb(0.95, 0.12, 0.12), "Will die in combat"),
-                            (Color::srgb(1.0, 0.85, 0.0), "Hover / target"),
+                        for (tone, label) in [
+                            (Tone::Castable, "Castable now"),
+                            (Tone::AltCastable, "Dash / pitch / kicker"),
+                            (Tone::Dying, "Will die in combat"),
+                            (Tone::Activatable, "Has an ability to use"),
+                            (Tone::Hover, "Hover / target"),
                         ] {
                             legend
                                 .spawn(Node {
@@ -668,10 +688,12 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                                             border: UiRect::all(Val::Px(2.5)),
                                             ..default()
                                         },
-                                        BorderColor::all(color),
+                                        BorderColor::all(tone.color()),
                                         BackgroundColor(Color::NONE),
                                     ));
-                                    row.spawn((Text::new(label), tf(13.0), TextColor(theme::TEXT_BODY)));
+                                    let dashed = matches!(tone, Tone::AltCastable | Tone::Dying) && ColorMode::now().friendly;
+                                    let label = if dashed { format!("{label} (dashed)") } else { label.to_string() };
+                                    row.spawn((Text::new(label), tf(13.0), TextColor(theme::text_body())));
                                 });
                         }
                     });
@@ -706,7 +728,7 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                                         },
                                         BackgroundColor(family.background()),
                                     ));
-                                    row.spawn((Text::new(family.label()), tf(13.0), TextColor(theme::TEXT_BODY)));
+                                    row.spawn((Text::new(family.label()), tf(13.0), TextColor(theme::text_body())));
                                 });
                         }
                     });
@@ -714,7 +736,7 @@ pub(crate) fn spawn_shortcut_help(commands: &mut Commands, ui_fonts: &UiFonts, b
                 panel.spawn((
                     Text::new("Press F1, ?, or Esc to close"),
                     tf(12.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                 ));
             });
         });
@@ -754,24 +776,35 @@ pub fn peek_popup(
         }
         return;
     };
-    let shown = existing_popup.single().ok();
-    if shown.is_some_and(|(_, popup)| popup.path == front_path) && !view.is_changed() {
+    // Same card already showing, and nothing has happened in the game.
+    let showing = existing_popup.single().ok();
+    if showing.is_some_and(|(_, popup)| popup.path == front_path) && !view.is_changed() {
         return;
     }
-    // The catalog knows whether this card has another face (MDFC/TDFC) and
+
+    // The catalog knows whether this card has a back face (MDFC/TDFC) and
     // supplies the rules-text lines — both keyed by the card's name.
+    let def = name.as_deref().and_then(crabomination::catalog::lookup_by_name);
+    // The other face: the front, when it is the back that shows.
+    let back_path = def.as_ref().and_then(|d| Some((d, d.back_face.as_ref()?))).map(|(front, back)| {
+        if front_path == scryfall::card_back_face_asset_path(back.name) {
+            scryfall::card_front_asset_path(front.name)
+        } else {
+            scryfall::card_back_face_asset_path(back.name)
+        }
+    });
     let permanent = card_id.zip(view.0.as_ref()).and_then(|(id, cv)| cv.battlefield.iter().find(|p| p.id == id));
     let info = name.as_deref().map(|n| card_info_lines(n, permanent)).unwrap_or_default();
     let now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
-    // The same card with the same notes — nothing to do; anything new under
-    // a still-held Alt rebuilds the popup.
-    if let Some((entity, popup)) = shown {
+
+    // A different card under a still-held Alt, or the same one with something
+    // new to say, rebuilds the popup.
+    if let Some((entity, popup)) = showing {
         if popup.path == front_path && popup.info == info && popup.now == now {
             return;
         }
         commands.entity(entity).despawn();
     }
-    let back_path = name.as_deref().and_then(other_face_path);
 
     let texture: Handle<Image> = asset_server.load(&front_path);
     // Full-screen overlay, flex-centered, with dim background.
@@ -1024,7 +1057,7 @@ fn phrased_lines(def: &crabomination::card::CardDefinition) -> Vec<(String, bool
         .subtypes
         .creature_types
         .iter()
-        .map(|t| format!("{t:?}"))
+        .map(|t| t.label())
         .collect::<Vec<_>>()
         .join(" ");
     let mut type_line = if subtypes.is_empty() {
@@ -1485,7 +1518,7 @@ fn spawn_card_notes(
     if info.is_empty() && now.is_empty() {
         return;
     }
-    parent.spawn((panel, BackgroundColor(theme::PANEL_BG), Pickable::IGNORE)).with_children(|panel| {
+    parent.spawn((panel, BackgroundColor(theme::panel_bg()), Pickable::IGNORE)).with_children(|panel| {
         let mut text_line = |text: String, color: Color| {
             if crate::mana_text::has_pips(&text) {
                 panel.spawn((
@@ -1499,7 +1532,7 @@ fn spawn_card_notes(
         };
         let printed = !info.is_empty();
         for (text, is_reminder) in info {
-            text_line(text, if is_reminder { theme::TEXT_SECONDARY } else { theme::TEXT_PRIMARY });
+            text_line(text, if is_reminder { theme::text_secondary() } else { theme::TEXT_PRIMARY });
         }
         if !now.is_empty() {
             if printed {

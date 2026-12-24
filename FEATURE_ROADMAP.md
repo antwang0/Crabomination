@@ -136,6 +136,8 @@ listed here).
 | CR 509.1c a block that answers no requirement gives way to one that would (a lure, a must-be-blocked attacker) | ✅ *since 2026-12-23* | `combat.rs::block_may_give_way` (Commander games); `combat_keywords.rs::cr_509_1c_a_block_that_answers_nothing_gives_way` |
 | CR 614.6 an enchanted player's cards go under their library instead of to the graveyard (Wheel of Sun and Moon) | ✅ *since 2026-12-23* | `graveyard_bottomed_for`, a subset of `graveyard_exiled_for`; `cmdr_dec23_c.rs::cr_614_6_…` |
 | CR 118.9a a printed alternative cost or a granted one | ✅ *since 2026-10-07* | `GameAction::CastSpellGrantedAlternative` + `granted_alternative_cost_in` (Henzie's blitz); CR 702.175 printed and granted offspring both paid (`GRANTED_OFFSPRING_OPTION`, Zinnia) |
+| CR 601.2g / 605.3a a payment counts what each source makes, and nests two costed sources deep | ✅ *Commander since 2026-12-24 (two-hundred-fourteenth); duels at the next net retrain* | `game/live_mana.rs`, `weighs_mana_sources`, `actions.rs::taps_for_free`, `activation_locks.rs::mana_source_tax`; `cr_605_3a_signets_alone_pay_for_nothing_quickly` |
+| Bots answer for an alternative cost, a transmute or one spree mode (CR 118.9 / 702.53 / 702.172) | ✅ *pods since 2026-12-24 (two-hundred-fourteenth)* | `server/alt_answer.rs`, `channel.rs::pick_transmute`, `spell_response.rs::spree_answer`; `scripts/unplayed_census.py` finds the next |
 | CR 506.4 a combatant that stops being a creature leaves combat | ✅ *since 2026-10-06* | `stack.rs::remove_noncreature_combatants` in the sweep (`cr_recent44::cr_506_4_an_attacker_that_stops_being_a_creature_leaves_combat`; a debug-pod invariant). A blocker killed paying its own block tax leaves combat with its attacker still blocked; an attacker sacrificed to an attack tax is dropped (`cr_recent117`) |
 | CR 608.2d a resolution-time "choose a card / permanent" is the chooser's | ✅ *since 2026-10-02* | `Effect::ChooseOneAmong` / `ChooseSomeAmong` (`effects/choose_one.rs`; `shortcut::choose_one_then` / `choose_some_then`); a forced pick asks `min = 1`; CR 701.21a `MaySacrifice` asks which. An opponent choosing a gain for the controller hands over the least (Neyam); per-player picks in seat loops ask each seat (`ask_seat_cards_logged` / `ask_seat_option`); `MoveAnyNumberOfCounters`; `DistributeCountersAmong`; a trigger's "up to X" binds X from its event (CR 603.3d). Every parked ask is answered by the seat it prompted (`PendingEffectState::Seated`, gated by `structural_audit::a_parked_ask_names_the_seat_it_prompted`). Left: INCOMPLETE_CARDS' "Resolution-time picks" section |
 | CR 508.4 a creature put onto the battlefield attacking, no defender named: its controller chooses | ✅ *since 2026-10-02* | `Effect::JoinCombatAttackingChosen` (`game/enter_attacking.rs`) on every catalog "tapped and attacking" that names no defender. `CreateTokenAttacking` / Mobilize / Myriad keep their own defender logic |
@@ -814,30 +816,58 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 9 — Multiplayer & social
 
-- ✅ **Lobby / matchmaking** — LAN lobby browser (create/join/spectate, host bot
-  add/remove). Remaining ⏳: join-by-code over internet, quick-match.
-- ✅ **Reconnect / resume** — resume tokens + backoff retry + full snapshot
-  restore + a "reconnecting (N/10)…" client banner; tokens persist to disk /
+- ✅ **Lobby / matchmaking** — lobby browser (create/join/spectate, host bot
+  add/remove), hosted by a client (`server::host`) or the standalone server.
+  Games on the local network list themselves in the menu (`server::discovery`,
+  UDP); an invite (`invite.rs`) carries the server's address and the lobby's
+  code. The host's table settings (`TableSettings`): cheats (off by default),
+  invite only, a ban on Universes Beyond, a Commander table's seats (2-4) and
+  highest bracket, a timer; and they can take someone off the table. After a
+  match its players can go back to the table
+  (`ClientMsg::PlayAgain`). Remaining ⏳: quick-match; hosting over the internet without
+  forwarding a port (UPnP, or a relay).
+- ✅ **The wire** (`server::wire`) — a version handshake (peers from before it
+  still play, on the plain stream), zstd against the last 256 KB of the stream
+  (0.1-0.2 % of the JSON's size), a ping each way every 5 s that ends a
+  connection silent for 20 s, and each player's ping at the table.
+- ✅ **Reconnect / resume** — resume tokens, a retry every 2 s for five minutes
+  and a full snapshot restore; tokens persist to disk /
   localStorage so a crashed client gets a menu "Rejoin Last Match" button
-  (cleared on clean exit / match end). A seat that drops while the rest of
+  (cleared on clean exit / match end). A server's restart is survived too:
+  its running matches are journals on disk (`game_record::Journal`,
+  `CRAB_SAVE_DIR`), replayed at boot, and their seats wait five minutes
+  (`RESTART_GRACE`). A seat that drops while the rest of
   the table plays on gets the same 60 s (`RECONNECT_GRACE`), then concedes
   (CR 104.3a) — a pod used to wait on it forever, the rope being off by
-  default; a non-reconnectable match (LAN host) concedes it at once. The
+  default; a non-reconnectable match concedes it at once. The
   table hears each step as a log line (`ServerMsg::Notice`).
+- ✅ **A bot for a player who dropped** (`server::stand_in`) — if most of the
+  others want one, until the player is back.
 - ✅ **Spectator mode** (read-only `ClientView` stream).
 - ✅ **Player identity** — editable display name reaches every seat + log lines,
   persisted across launches.
-- 🟡 **Chat** — free in-match chat ships (`T`), and lobby-phase chat relays
-  to lobby members (same `T` input + a lobby panel). Remaining ⏳: emotes, mute.
-- ✅ **Timers** — per-action rope (`CRAB_ACTION_TIMEOUT_SECS`) + per-game
+- ✅ **Chat** — in a match (`T`), at a lobby table, over a draft and the deck
+  builder (`systems::lobby_ui::talk`) and for two minutes after a match
+  (`server::talk`), with quick reactions (`Y`), bubbles at the seats and
+  a mute per player (`systems::reactions`).
+- ✅ **Timers** — per-action rope, the host's to set
+  (`TableSettings::move_seconds`, else `CRAB_ACTION_TIMEOUT_SECS`) + per-game
   chess clock (`CRAB_CHESS_CLOCK_SECS`: per-seat match budget, flag fall
-  concedes; `ServerMsg::Clock` + a client m:ss chip).
+  concedes; `ServerMsg::Clock` + a client m:ss chip). For decks drafted or opened
+  at a table, minutes to build them (`TableSettings::build_minutes`).
+- ✅ **Tables where something goes on** — a draft, drafted or Sealed decks being
+  built, or a best-of-three match, in a game or between two — survive their
+  server and their players' clients (`server::lobby::SavedTable`).
+- ✅ **Brackets and win odds at the table** (2026-12-24) — each Commander deck's
+  bracket with the reasons (`crabomination::bracket`), and each deck's chance to
+  win, for whoever asks (`crabomination::deck_odds`, a model of bot games).
 - ⏳ **Friends / invites / ratings / leaderboards**.
 - ⏳ **Free-for-all politics** UI for 3+ player tables.
 
 ## Tier 10 — Formats & match structure
 
-- ⏳ **Best-of-3 + sideboarding** flow.
+- ✅ **Best-of-3 + sideboarding** flow — against a bot and at a lobby table
+  (`crabomination::series`, 2026-12-23).
 - 🟡 **Deck legality validation** — size/copy/singleton/Commander-identity ✅,
   ban + restricted lists ✅ (`format::validate_deck`), companion deck
   restrictions ✅ (`format::companion_restriction_met`, CR 702.139c). Remaining:
@@ -850,8 +880,9 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 11 — Limited (draft / sealed)
 
-- ✅/🟡 **Draft + cube** exist. Extend with:
-- ⏳ **Sealed**, ⏳ **bot drafters** (signal/pick heuristics), ⏳ **draft variants**
+- ✅/🟡 **Draft, cube and sealed** exist, against bots and at an online table for
+  2 to 4 (`server/draft_table.rs`). Extend with:
+- ⏳ **bot drafters** (signal/pick heuristics), ⏳ **draft variants**
   (Winston/Rochester/Grid/…), ⏳ **set-based draft**, ⏳ **draft replay / pick
   history**. ✅ **Deck export** — the deckbuilding screen's "Save Deck" writes
   the staged main+sideboard as importable decklist text to
@@ -859,7 +890,9 @@ Each a small targeted feature; sweep batch by batch.
 
 ## Tier 12 — Deckbuilding & collection
 
-- ⏳ **In-app deck builder** (search, curve view, legality, sample-hand).
+- ✅ **In-app deck builder** (`crabomination_client/src/deck_builder/`): search,
+  filters, curve, legality, suggested lands, sample hands, commanders and
+  partners, sealed pools with the deck net's help. Residuals in `docs/CLIENT_BACKLOG.md`.
 - 🟡 **Import / export** — import ships (`decklist::parse_decklist`, Arena/MTGO
   text; the menu's decklist "From File" / "From Clipboard" load and validate, and a
   Commander lobby takes a pasted list — the web build's only way in). Names
@@ -870,11 +903,15 @@ Each a small targeted feature; sweep batch by batch.
   picker (`deck_picker.rs`) chooses your stock deck and each bot's from the
   183 stock lists, with search and each deck's power tier (its measured win
   share under bot play, `pod::power`); a bot left on Random is dealt near
-  your deck's power. Remaining ⏳: export, .dec/.cod, a warning
+  your deck's power. Export is the deck builder's Copy. Remaining ⏳:
+  .dec/.cod, a warning
   for cards whose implementation is partial (no runtime list —
   INCOMPLETE_CARDS is prose).
-- ⏳ **Deck stats** (curve, pips, type breakdown).
-- ⏳ **Collection tracking**; ⏳ **Scryfall-like card search** over the catalog.
+- ✅ **Deck stats** (curve, pips, type breakdown), in the deck builder; for a
+  Commander deck its bracket and estimated chance to win too.
+- ⏳ **Collection tracking**; 🟡 **Scryfall-like card search** over the catalog:
+  the deck builder searches names, types and rules text by plain words, and
+  filters by colour, type and mana value. ⏳ Query syntax (`o:`, `pow>3`).
 
 ## Tier 13 — AI
 
@@ -885,9 +922,11 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 
 ## Tier 14 — Replays, analysis & observability
 
-- 🟡 **Action-log replay viewer** — the capture side ships: `CRAB_REPLAY_DIR`
-  appends one JSONL replay per match (header/players, one line per broadcast
-  event batch, footer). Remaining: the viewer.
+- ✅ **Replay viewer** (2026-12-23) — a finished game on the table it was
+  played on, from History or the end screen: play, step, jump by turns or along
+  the win-chance strip, every hand, play on from any moment (`server::film`,
+  `crabomination_client/src/replay/`; residuals in `docs/CLIENT_BACKLOG.md`
+  "Replays"). `CRAB_REPLAY_DIR` is a separate event log for scripts.
 - ✅ **Game history / match results persistence** — `CRAB_MATCH_LOG` appends
   one JSON line per finished match (lobby/bot/pair paths;
   `crabomination_server::history`); `CRAB_MATCH_LOG_MAX_BYTES` caps the live
@@ -897,8 +936,9 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
 
 ## Tier 15 — Accessibility
 
-- ⏳ **Colorblind-safe** indicators, **text scaling / high-contrast /
-  reduced-motion**, **full keyboard play**, **screen-reader narration**, **"full
+- ✅ **Colorblind-safe** colors and frames, **high contrast**, **UI size** and
+  **reduced motion** (`crabomination_client/src/colors.rs`, Settings).
+- ⏳ **Full keyboard play**, **screen-reader narration**, **"full
   control" mode** (never auto-skip).
 
 ## Tier 16 — Infra, correctness & content tooling
@@ -942,14 +982,15 @@ P/T hole, the feature-occupancy precondition, the next-round candidates).
    open.
 2. **Card-zoom + stops/auto-yield + combat-math preview** (Tier-7 #1–3) — the trio
    that most closes the Arena "feel" gap.
-3. **Best-of-3 + sideboard + deck legality** (Tier 10) — makes constructed
-   competitive.
+3. **Deck legality** (Tier 10) — makes constructed competitive. (Best of three
+   ships, against a bot and online.)
 4. **Static-ability framework** — broad correctness wins. (Mana provenance
    shipped; see "Already shipped".)
 5. **Smarter AI blocking** (Tier 13) — biggest single-player upgrade.
 6. Then the **Tier-4 mechanic sweep** and **Tier-3 object-model** features, batch
    by batch.
-7. **Replays, spectator, social, accessibility** as the product matures.
+7. **Social, accessibility** as the product matures. (Replays and watching a
+   match shipped.)
 
 ## Recently closed — index
 

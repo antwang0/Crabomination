@@ -27,6 +27,7 @@ pub enum Action {
     Exile,
     LifeGraph,
     Chat,
+    React,
     AnimSlower,
     AnimFaster,
     AnimReset,
@@ -59,16 +60,18 @@ pub enum Section {
     Choices,
     OpeningHand,
     Variants,
+    Replay,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 7] = [
         Section::General,
         Section::YourTurn,
         Section::Cards,
         Section::Choices,
         Section::OpeningHand,
         Section::Variants,
+        Section::Replay,
     ];
 
     pub fn title(self) -> &'static str {
@@ -79,6 +82,7 @@ impl Section {
             Section::Choices => "Choices",
             Section::OpeningHand => "Mulligan",
             Section::Variants => "Planechase & conspiracies",
+            Section::Replay => "Replays",
         }
     }
 }
@@ -102,6 +106,7 @@ pub const BINDINGS: &[Binding] = {
     &[
         b(ToggleHelp, General, KeyCode::F1, "Toggle this help (also ?)"),
         b(Chat, General, KeyCode::KeyT, "Chat"),
+        b(React, General, KeyCode::KeyY, "Say something quick (1 – 8), or mute a player"),
         b(Graveyard, General, KeyCode::KeyG, "Browse your graveyard (click a pile for others')"),
         b(Exile, General, KeyCode::KeyV, "Browse the exile zone"),
         b(LifeGraph, General, KeyCode::KeyI, "Per-turn life history graph"),
@@ -147,26 +152,10 @@ pub const FIXED: &[(Section, &str, &str)] = &[
     (Section::Choices, "Tab · arrows", "Move between a prompt's buttons"),
     (Section::Choices, "Enter · Space", "Press the highlighted button"),
     (Section::Choices, "W U B R G", "Choose that colour"),
-];
-
-/// The letters that move the selection cursor.
-pub const CURSOR_LETTERS: [KeyCode; 4] = [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD];
-
-/// The keys behind [`FIXED`]'s rows that a shortcut can be moved onto, and
-/// what they do anyway: a remap there fires both.
-pub const FIXED_KEYS: &[(KeyCode, &str)] = &[
-    (KeyCode::KeyW, "Move selection"),
-    (KeyCode::KeyA, "Move selection"),
-    (KeyCode::KeyS, "Move selection"),
-    (KeyCode::KeyD, "Move selection"),
-    (KeyCode::Tab, "Move selection"),
-    (KeyCode::Enter, "Play / cast / select target"),
-    (KeyCode::Digit1, "Camera on a seat"),
-    (KeyCode::Digit2, "Camera on a seat"),
-    (KeyCode::Digit3, "Camera on a seat"),
-    (KeyCode::Digit4, "Camera on a seat"),
-    (KeyCode::Digit5, "Camera on a seat"),
-    (KeyCode::Digit6, "Camera on a seat"),
+    (Section::Replay, "Space", "Play / pause"),
+    (Section::Replay, "← →", "A step back / on (Shift: a turn)"),
+    (Section::Replay, "Home · End", "To the start / the end"),
+    (Section::Replay, "H", "Show every hand"),
 ];
 
 /// Pairs that share a default key on purpose: they never both fire, because
@@ -238,25 +227,16 @@ impl Keybinds {
         binds
     }
 
-    /// What the client itself does with `action`'s key, if it is one of
-    /// [`FIXED_KEYS`]. Attack on `A` is the default: the cursor gives the
-    /// letter up while there is an attack to declare (`kb_cursor`).
-    pub fn fixed_clash(&self, action: Action) -> Option<&'static str> {
-        let key = self.key(action);
-        FIXED_KEYS
-            .iter()
-            .find(|(k, _)| *k == key && !(action == Action::Attack && CURSOR_LETTERS.contains(k)))
-            .map(|(_, does)| *does)
+    /// Every action on `key`.
+    pub fn on_key(&self, key: KeyCode) -> impl Iterator<Item = Action> + '_ {
+        BINDINGS.iter().map(|b| b.action).filter(move |a| self.key(*a) == key)
     }
 
     /// The other actions on `action`'s key that would fire with it — the
     /// [`SHARED_DEFAULTS`] pairs, which a state keeps apart, aside.
     pub fn clashes(&self, action: Action) -> Vec<Action> {
-        let key = self.key(action);
-        BINDINGS
-            .iter()
-            .map(|b| b.action)
-            .filter(|&other| other != action && self.key(other) == key)
+        self.on_key(self.key(action))
+            .filter(|&other| other != action)
             .filter(|&other| {
                 !SHARED_DEFAULTS.iter().any(|(a, b, _)| (*a, *b) == (action, other) || (*b, *a) == (action, other))
             })
@@ -278,6 +258,16 @@ pub const REMAPPABLE_KEYS: &[KeyCode] = {
     ]
 };
 
+/// What `key` does whatever is bound to it. (The cursor's W A S D and the
+/// camera's digits step aside for a shortcut moved onto them.)
+pub fn fixed_use(key: KeyCode) -> Option<&'static str> {
+    match key {
+        KeyCode::Enter => Some("Play / cast / select target"),
+        KeyCode::Tab => Some("Move selection"),
+        _ => None,
+    }
+}
+
 /// A key's name in `config.toml` (`KeyCode`'s own: "KeyG", "Space").
 pub fn key_name(key: KeyCode) -> String {
     format!("{key:?}")
@@ -289,6 +279,28 @@ pub fn key_from_name(name: &str) -> Option<KeyCode> {
 
 pub fn binding(action: Action) -> &'static Binding {
     BINDINGS.iter().find(|b| b.action == action).expect("every Action is in BINDINGS")
+}
+
+/// A label that names a shortcut's key: `{}` in it is the key it is on now
+/// ([`update_key_labels`]).
+#[derive(Component, Clone, Copy)]
+pub struct KeyLabel(Action, &'static str);
+
+/// The text of a [`KeyLabel`]: on its default key until the next update.
+pub fn key_text(action: Action, words: &'static str) -> (Text, KeyLabel) {
+    (Text::new(words.replace("{}", &key_label(binding(action).default))), KeyLabel(action, words))
+}
+
+/// Keep every [`KeyLabel`] on its shortcut's live key.
+pub fn update_key_labels(binds: Res<Keybinds>, mut labels: Query<(&mut Text, Ref<KeyLabel>)>) {
+    for (mut text, label) in &mut labels {
+        if binds.is_changed() || label.is_added() {
+            let want = label.1.replace("{}", &binds.label(label.0));
+            if text.0 != want {
+                text.0 = want;
+            }
+        }
+    }
 }
 
 /// A key's printed name: `KeyG` → "G", `Digit1` → "1", `BracketLeft` → "[".
@@ -342,44 +354,29 @@ pub fn help_rows(binds: &Keybinds, section: Section) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A label that names the key its action is on: `{key}` in the text, filled
-/// in by [`sync_key_hints`] and again after a remap.
-#[derive(Component)]
-#[require(Text)]
-pub struct KeyHint(pub Action, pub &'static str);
-
-pub fn sync_key_hints(binds: Res<Keybinds>, mut hints: Query<(Ref<KeyHint>, &mut Text)>) {
-    for (hint, mut text) in &mut hints {
-        if hint.is_added() || binds.is_changed() {
-            text.0 = hint.1.replace("{key}", &binds.label(hint.0));
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    /// A button's label follows its key when it is remapped.
-    #[test]
-    fn a_key_hint_names_the_live_key() {
-        let mut app = App::new();
-        app.init_resource::<Keybinds>().add_systems(Update, sync_key_hints);
-        let hint = app.world_mut().spawn(KeyHint(Action::Keep, "Keep ({key})")).id();
-        app.update();
-        assert_eq!(app.world().get::<Text>(hint).unwrap().0, "Keep (K)");
-        app.world_mut().resource_mut::<Keybinds>().set(Action::Keep, KeyCode::KeyY);
-        app.update();
-        assert_eq!(app.world().get::<Text>(hint).unwrap().0, "Keep (Y)");
-    }
-
     use super::*;
 
+    /// A button's label follows its key when it is remapped.
+    #[test]
+    fn a_key_label_names_the_live_key() {
+        let mut app = App::new();
+        app.init_resource::<Keybinds>().add_systems(Update, update_key_labels);
+        let label = app.world_mut().spawn(key_text(Action::Keep, "Keep ({})")).id();
+        app.update();
+        assert_eq!(app.world().get::<Text>(label).unwrap().0, "Keep (K)");
+        app.world_mut().resource_mut::<Keybinds>().set(Action::Keep, KeyCode::KeyY);
+        app.update();
+        assert_eq!(app.world().get::<Text>(label).unwrap().0, "Keep (Y)");
+    }
 
     /// Exhaustive over `Action`, so a new variant fails to compile until it is
     /// listed here — and then fails the test until it is in `BINDINGS`.
     fn all_actions() -> Vec<Action> {
         use Action::*;
         let all = [
-            ToggleHelp, ToggleLog, DebugConsole, ExportState, Graveyard, Exile, LifeGraph, Chat, AnimSlower,
+            ToggleHelp, ToggleLog, DebugConsole, ExportState, Graveyard, Exile, LifeGraph, Chat, React, AnimSlower,
             AnimFaster, AnimReset, Pass, EndTurn, NextTurn, Attack, HoldPriority, TakeBack, Hint, Flip,
             AltCost, AbilityMenu, Cycle, Equip, Keep, Mulligan, SerumPowder, PlanarDie,
             RevealAgenda, PeekBoard,
@@ -387,7 +384,7 @@ mod tests {
         for a in all {
             match a {
                 ToggleHelp | ToggleLog | DebugConsole | ExportState | Graveyard | Exile | LifeGraph | Chat
-                | AnimSlower | AnimFaster | AnimReset | Pass | EndTurn | NextTurn | Attack
+                | React | AnimSlower | AnimFaster | AnimReset | Pass | EndTurn | NextTurn | Attack
                 | HoldPriority | TakeBack | Hint | Flip | AltCost | AbilityMenu | Cycle | Equip | Keep
                 | Mulligan | SerumPowder | PlanarDie | RevealAgenda | PeekBoard => {}
             }
@@ -422,17 +419,19 @@ mod tests {
     }
 
     /// No default is on a key the client uses anyway, and a remap onto one
-    /// says so.
+    /// says so. The cursor's letters and the camera's digits step aside
+    /// instead: they ask [`Keybinds::on_key`] who else has the key.
     #[test]
     fn a_remap_onto_a_fixed_key_is_a_clash() {
         let mut binds = Keybinds::default();
         for b in BINDINGS {
-            assert_eq!(binds.fixed_clash(b.action), None, "{:?} by default", b.action);
+            assert_eq!(fixed_use(binds.key(b.action)), None, "{:?} by default", b.action);
         }
+        binds.set(Action::Hint, KeyCode::Tab);
+        assert_eq!(fixed_use(binds.key(Action::Hint)), Some("Move selection"));
         binds.set(Action::Hint, KeyCode::KeyD);
-        assert_eq!(binds.fixed_clash(Action::Hint), Some("Move selection"));
-        binds.set(Action::Hint, KeyCode::Digit2);
-        assert_eq!(binds.fixed_clash(Action::Hint), Some("Camera on a seat"));
+        assert_eq!(fixed_use(binds.key(Action::Hint)), None);
+        assert_eq!(binds.on_key(KeyCode::KeyD).collect::<Vec<_>>(), [Action::Hint]);
     }
 
     #[test]

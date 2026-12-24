@@ -25,7 +25,7 @@ use crabomination::game::TurnStep;
 use crabomination::net::{ClientView, HandCardView};
 
 use crate::MainCamera;
-use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, CardHovered, CardOwner, GameCardId, HandCard};
+use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, CardController, CardHovered, GameCardId, HandCard};
 use crate::game::{BlockingState, FlippedHandCards, TargetingState};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::{InGameRoot, hand_menu};
@@ -68,6 +68,7 @@ fn right_click_plays(cv: &ClientView, targeting: &TargetingState, blocking: &Blo
         cv.step == TurnStep::DeclareBlockers && cv.declares_blocks(seat) && cv.priority == seat && !blocking.declared;
     let picking_attacks = crate::systems::game_ui::table_awareness::planning_attack(cv);
     cv.game_over.is_none()
+        && !cv.read_only
         && cv.priority == seat
         && cv.pending_decision.is_none()
         && !targeting.active
@@ -106,7 +107,7 @@ pub fn sync_hand_chips(
     blocking: Res<BlockingState>,
     flipped: Res<FlippedHandCards>,
     hand: Query<(&GameCardId, &GlobalTransform, Has<CardHovered>), With<HandCard>>,
-    battlefield: Query<(&GameCardId, &CardOwner, &GlobalTransform), (With<BattlefieldCard>, With<CardHovered>)>,
+    battlefield: Query<(&GameCardId, &CardController, &GlobalTransform), (With<BattlefieldCard>, With<CardHovered>)>,
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
     ui_scale: Res<UiScale>,
     mut rows: Query<(Entity, &CardChips, &mut Node)>,
@@ -130,12 +131,9 @@ pub fn sync_hand_chips(
         .collect();
     // The hovered permanent: the input handler opens its ability menu for
     // one you control that has an entry.
-    if plays && let Some((id, _, gtf)) = battlefield.iter().next() {
-        let menu = cv
-            .battlefield
-            .iter()
-            .find(|p| p.id == id.0)
-            .is_some_and(|p| p.controller == cv.your_seat && super::game_ui::has_ability_menu_entry(p));
+    if plays && let Some((id, controller, gtf)) = battlefield.iter().next() {
+        let menu = controller.0 == cv.your_seat
+            && cv.battlefield.iter().find(|p| p.id == id.0).is_some_and(super::game_ui::has_ability_menu_entry);
         if menu {
             desired.insert(id.0, Chips { free: false, right_click: Some("Abilities".into()) });
             corner.insert(id.0, gtf.transform_point(corner_local));

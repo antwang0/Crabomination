@@ -8,10 +8,6 @@ pub(super) const BROWSER_CARD_WIDTH: f32 = 220.0;
 pub(super) const BROWSER_CARD_HEIGHT: f32 = BROWSER_CARD_WIDTH * CARD_ASPECT_RATIO;
 pub(super) const BROWSER_COLS: u32 = 4;
 
-/// The hand's "castable now" green (`card::spawn`'s castable border), for
-/// graveyard cards the server says can be cast right now.
-pub(crate) const CASTABLE_GREEN: Color = Color::srgb(0.20, 0.90, 0.35);
-
 /// How a graveyard card can be cast from there, if at all: its badge text
 /// ("Flashback {2}") and the action a click submits. One precedence for the
 /// browser and the cast strip (`systems::graveyard_casts`), matching the
@@ -68,26 +64,19 @@ fn graveyard_tiles(cv: &crabomination::net::ClientView, owner: usize) -> Vec<Gra
         .collect()
 }
 
-/// How far down an open browser (`root`, whose child is its panel) is
-/// scrolled, to open its rebuilt self at the same place.
-fn browser_scroll(root: Entity, children: &Query<&Children>, scroll: &Query<&ScrollPosition>) -> ScrollPosition {
-    children.get(root).ok().and_then(|c| scroll.get(*c.first()?).ok()).cloned().unwrap_or_default()
-}
-
 pub fn graveyard_browser(
     mut commands: Commands,
     mut state: ResMut<GraveyardBrowserState>,
     view: Res<CurrentView>,
     asset_server: Res<AssetServer>,
     ui_fonts: Res<UiFonts>,
-    existing: Query<Entity, With<GraveyardBrowser>>,
+    existing: Query<(Entity, &GraveyardBrowser)>,
+    panels: Query<&ScrollPosition>,
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
     overlay_interaction: Query<&Interaction, (With<GraveyardBrowser>, With<Button>)>,
     text_input: crate::systems::input_guard::TextInputGuard,
     esc: Res<crate::systems::esc::EscFocus>,
-    (children, scroll): (Query<&Children>, Query<&ScrollPosition>),
-    mut shown: Local<Option<(usize, Vec<GraveyardTile>)>>,
 ) {
     if esc.owns(crate::systems::esc::EscSurface::GraveyardBrowser) {
         state.open = false;
@@ -124,8 +113,9 @@ pub fn graveyard_browser(
     }
 
     let should_show = state.open;
+    let open = existing.iter().next();
 
-    if should_show && (existing.is_empty() || view.is_changed() || state.is_changed()) {
+    if should_show && (open.is_none() || view.is_changed() || state.is_changed()) {
         let owner = state.owner;
         let owner_name: String = view
             .0
@@ -134,18 +124,21 @@ pub fn graveyard_browser(
             .map(|p| p.name.clone())
             .unwrap_or_else(|| format!("Player {owner}"));
         let owner_label = format!("{owner_name}'s");
+        // Open already: rebuild it, scrolled to where it was, only when its
+        // cards or what they offer have changed. It kept what it opened with.
         let card_names = view.0.as_ref().map(|cv| graveyard_tiles(cv, owner)).unwrap_or_default();
-        // Open already: rebuilt only for a graveyard that has changed.
-        let mut at = ScrollPosition::default();
-        for entity in &existing {
-            if shown.as_ref().is_some_and(|(seat, tiles)| *seat == owner && *tiles == card_names) {
+        let shown = format!("{owner} {card_names:?}");
+        let mut scroll = ScrollPosition::default();
+        if let Some((root, browser)) = open {
+            if browser.shown == shown {
                 return;
             }
-            at = browser_scroll(entity, &children, &scroll);
-            commands.entity(entity).despawn();
+            if let Ok(at) = panels.get(browser.panel) {
+                scroll = at.clone();
+            }
+            commands.entity(root).despawn();
         }
         let count = card_names.len();
-        *shown = Some((owner, card_names.clone()));
 
         let panel_width = BROWSER_CARD_WIDTH * BROWSER_COLS as f32 + 80.0;
 
@@ -161,9 +154,9 @@ pub fn graveyard_browser(
                     align_items: AlignItems::Center,
                     ..default()
                 },
-                BackgroundColor(theme::OVERLAY_BG),
+                BackgroundColor(theme::overlay_bg()),
                 Button,
-                GraveyardBrowser,
+                InGameRoot,
                 GlobalZIndex(theme::layer::MODAL),
             ))
             .id();
@@ -179,16 +172,16 @@ pub fn graveyard_browser(
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
                 bevy::ui_widgets::ScrollArea,
-                at,
                 crate::systems::ui_card_hover::PreviewAnchor,
             ))
             .id();
 
-        commands.entity(root).add_child(panel);
+        commands.entity(root).insert(GraveyardBrowser { panel, shown }).add_child(panel);
 
         commands.entity(panel)
+            .insert(scroll)
             .with_children(|panel| {
                 // Header row
                 panel
@@ -204,7 +197,7 @@ pub fn graveyard_browser(
                     ))
                     .with_children(|row| {
                         row.spawn((
-                            Text::new(format!("{owner_label} Graveyard ({}) · newest first", crate::text::count(count, "card"))),
+                            Text::new(format!("{owner_label} Graveyard ({}) · newest first", crate::ui_kit::count(count, "card"))),
                             ui_fonts.tf(18.0),
                             TextColor(theme::TEXT_PRIMARY),
                             Pickable::IGNORE,
@@ -216,7 +209,7 @@ pub fn graveyard_browser(
                     panel.spawn((
                         Text::new("Empty"),
                         ui_fonts.tf(14.0),
-                        TextColor(theme::TEXT_SECONDARY),
+                        TextColor(theme::text_secondary()),
                         Pickable::IGNORE,
                     ));
                 } else {
@@ -254,7 +247,7 @@ pub fn graveyard_browser(
                                         border: UiRect::all(Val::Px(if *castable_now { 3.0 } else { 0.0 })),
                                         ..default()
                                     },
-                                    BorderColor::all(CASTABLE_GREEN),
+                                    BorderColor::all(crate::colors::Tone::Castable.color()),
                                     GraveyardCardItem {
                                         name: name.clone(),
                                         recast: *recast,
@@ -285,12 +278,12 @@ pub fn graveyard_browser(
                                                 justify_content: JustifyContent::Center,
                                                 ..default()
                                             },
-                                            BackgroundColor(theme::OVERLAY_BG),
+                                            BackgroundColor(theme::overlay_bg()),
                                             Pickable::IGNORE,
                                         ))
                                         .with_children(|b| {
                                             b.spawn((
-                                                crate::mana_text::mana_text(label.clone(), 10.0, theme::TEXT_PRIMARY),
+                                                crate::mana_text::mana_text(label.clone(), 12.0, theme::TEXT_PRIMARY),
                                                 Pickable::IGNORE,
                                             ));
                                         });
@@ -302,14 +295,14 @@ pub fn graveyard_browser(
 
                 // Close hint
                 panel.spawn((
-                    Text::new("Press Esc or click outside to close"),
-                    ui_fonts.tf(11.0),
-                    TextColor(theme::TEXT_MUTED),
+                    crate::keybinds::key_text(crate::keybinds::Action::Graveyard, "Press {} or Esc, or click outside to close"),
+                    ui_fonts.tf(12.0),
+                    TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                 ));
             });
     } else if !should_show {
-        for entity in &existing {
+        for (entity, _) in &existing {
             commands.entity(entity).despawn();
         }
     }
@@ -318,10 +311,6 @@ pub fn graveyard_browser(
 /// An exile tile: the card's owner, its name, its badges, whether it is face
 /// down, and the play a click makes.
 type ExileTile = (usize, String, Option<String>, bool, Option<(crabomination::card::CardId, GraveyardRecast)>);
-
-/// What the exile browser shows: whose cards, the tiles, and each seat's
-/// Attraction junkyard.
-type ExileShown = (Option<usize>, Vec<ExileTile>, Vec<Vec<String>>);
 
 /// Exile-zone browser: V toggles a popup listing every exiled card with
 /// badges for the engine state that matters (face down, may-play grants,
@@ -333,7 +322,8 @@ pub fn exile_browser(
     view: Res<CurrentView>,
     asset_server: Res<AssetServer>,
     ui_fonts: Res<UiFonts>,
-    existing: Query<Entity, With<ExileBrowser>>,
+    existing: Query<(Entity, &ExileBrowser)>,
+    panels: Query<&ScrollPosition>,
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
     overlay_interaction: Query<&Interaction, (With<ExileBrowser>, With<Button>)>,
@@ -341,8 +331,6 @@ pub fn exile_browser(
     esc: Res<crate::systems::esc::EscFocus>,
     mut state: ResMut<crate::game::ExileBrowserState>,
     card_names: Res<crate::game::CardNames>,
-    (children, scroll): (Query<&Children>, Query<&ScrollPosition>),
-    mut shown: Local<Option<ExileShown>>,
 ) {
     // Two ways in: the `V` key, and clicking the shared exile pile (which
     // flips `state.open`). The pile is the discoverable one — a browser
@@ -356,17 +344,29 @@ pub fn exile_browser(
     let close_requested = overlay_interaction.iter().any(|i| *i == Interaction::Pressed)
         || esc.owns(crate::systems::esc::EscSurface::ExileBrowser);
     if !existing.is_empty() && (close_requested || !state.open) {
-        for entity in &existing {
+        for (entity, _) in &existing {
             commands.entity(entity).despawn();
         }
         state.open = false;
         state.owner = None;
         return;
     }
-    if !state.open || (!existing.is_empty() && !view.is_changed() && !state.is_changed()) {
+    let open = existing.iter().next();
+    if !state.open || (open.is_some() && !view.is_changed() && !state.is_changed()) {
         return;
     }
     let Some(cv) = view.0.as_ref() else { return };
+    let owner_label = |seat: usize| -> String {
+        if seat == cv.your_seat {
+            "You".to_string()
+        } else {
+            cv.players
+                .iter()
+                .find(|p| p.seat == seat)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| format!("P{seat}"))
+        }
+    };
     // An opponent panel's exile count opens the browser on that seat's
     // cards only; the `V` key and the shared pile show everything.
     let owner_filter = state.owner;
@@ -376,17 +376,6 @@ pub fn exile_browser(
     // play it *right now* (`may_play_castable` is the same `would_accept`
     // dry-run as every other affordance), so the tile is clickable exactly
     // when the click would be accepted.
-    let owner_label = |seat: usize| -> String {
-        if seat == cv.your_seat {
-            "You".to_string()
-        } else {
-            cv.players
-                .iter()
-                .find(|p| p.seat == seat)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| format!("Seat {seat}"))
-        }
-    };
     let entries: Vec<ExileTile> = cv
         .exile
         .iter()
@@ -456,18 +445,19 @@ pub fn exile_browser(
             (c.owner, c.name.clone(), badge, c.face_down, play)
         })
         .collect();
-    // Open already: rebuilt only for an exile zone that has changed.
-    let junkyards: Vec<Vec<String>> = cv.players.iter().map(|p| p.attraction_junkyard.clone()).collect();
-    let now = (owner_filter, entries.clone(), junkyards);
-    let mut at = ScrollPosition::default();
-    for entity in &existing {
-        if shown.as_ref() == Some(&now) {
+    // Rebuilt while open as the graveyard browser is.
+    let junkyards: Vec<&Vec<String>> = cv.players.iter().map(|p| &p.attraction_junkyard).collect();
+    let shown = format!("{owner_filter:?} {entries:?} {junkyards:?}");
+    let mut scroll = ScrollPosition::default();
+    if let Some((root, browser)) = open {
+        if browser.shown == shown {
             return;
         }
-        at = browser_scroll(entity, &children, &scroll);
-        commands.entity(entity).despawn();
+        if let Ok(at) = panels.get(browser.panel) {
+            scroll = at.clone();
+        }
+        commands.entity(root).despawn();
     }
-    *shown = Some(now);
     // Owner sections: the viewer first, then the remaining seats in order —
     // mirrors the graveyard browser's per-owner split instead of one
     // merged pile.
@@ -490,9 +480,9 @@ pub fn exile_browser(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
-            ExileBrowser,
+            InGameRoot,
             GlobalZIndex(theme::layer::MODAL),
         ))
         .id();
@@ -508,19 +498,18 @@ pub fn exile_browser(
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             bevy::ui_widgets::ScrollArea,
-            at,
             crate::systems::ui_card_hover::PreviewAnchor,
         ))
         .id();
-    commands.entity(root).add_child(panel);
+    commands.entity(root).insert(ExileBrowser { panel, shown }).add_child(panel);
 
-    commands.entity(panel).with_children(|panel| {
+    commands.entity(panel).insert(scroll).with_children(|panel| {
         panel.spawn((
             Text::new(match owner_filter {
                 Some(o) => format!("Exile — {}'s cards ({count})", owner_label(o)),
-                None => format!("Exile ({})", crate::text::count(count, "card")),
+                None => format!("Exile ({})", crate::ui_kit::count(count, "card")),
             }),
             ui_fonts.tf(18.0),
             TextColor(theme::TEXT_PRIMARY),
@@ -530,7 +519,7 @@ pub fn exile_browser(
             panel.spawn((
                 Text::new("Empty"),
                 ui_fonts.tf(14.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         } else {
@@ -540,7 +529,7 @@ pub fn exile_browser(
                 panel.spawn((
                     Text::new(format!("{} ({})", owner_label(owner), section.len())),
                     ui_fonts.tf(14.0),
-                    TextColor(theme::TEXT_BODY),
+                    TextColor(theme::text_body()),
                     Pickable::IGNORE,
                 ));
                 panel
@@ -574,7 +563,7 @@ pub fn exile_browser(
                                 tile.spawn((
                                     Text::new(name.clone()),
                                     ui_fonts.tf(12.0),
-                                    TextColor(theme::TEXT_SECONDARY),
+                                    TextColor(theme::text_secondary()),
                                     Pickable::IGNORE,
                                 ));
                             }
@@ -588,13 +577,13 @@ pub fn exile_browser(
                                         justify_content: JustifyContent::Center,
                                         ..default()
                                     },
-                                    BackgroundColor(theme::OVERLAY_BG),
+                                    BackgroundColor(theme::overlay_bg()),
                                     Pickable::IGNORE,
                                 ))
                                 .with_children(|b| {
                                     b.spawn((
                                         Text::new(label.clone()),
-                                        ui_fonts.tf(10.0),
+                                        ui_fonts.tf(12.0),
                                         TextColor(theme::TEXT_PRIMARY),
                                         Pickable::IGNORE,
                                     ));
@@ -634,7 +623,7 @@ pub fn exile_browser(
                     p.attraction_junkyard.len()
                 )),
                 ui_fonts.tf(14.0),
-                TextColor(theme::TEXT_BODY),
+                TextColor(theme::text_body()),
                 Pickable::IGNORE,
             ));
             panel
@@ -677,9 +666,9 @@ pub fn exile_browser(
                 });
         }
         panel.spawn((
-            crate::keybinds::KeyHint(crate::keybinds::Action::Exile, "Press {key} or Esc, or click outside to close"),
-            ui_fonts.tf(11.0),
-            TextColor(theme::TEXT_MUTED),
+            crate::keybinds::key_text(crate::keybinds::Action::Exile, "Press {} or Esc, or click outside to close"),
+            ui_fonts.tf(12.0),
+            TextColor(theme::text_muted()),
             Pickable::IGNORE,
         ));
     });

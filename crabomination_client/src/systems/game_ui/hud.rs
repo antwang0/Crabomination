@@ -131,16 +131,13 @@ pub struct AutoPassButton;
 #[derive(Component)]
 pub struct ActionColumn;
 
-/// Hide the in-turn actions once the viewer is out of a pod that goes on:
-/// there is no priority left to pass.
+/// Hide the in-turn actions from someone with no priority left to pass, out
+/// of a pod that goes on, and from someone watching, who never had any.
 pub fn hide_actions_when_out(view: Res<CurrentView>, mut q: Query<&mut Node, With<ActionColumn>>) {
-    if !view.is_changed() {
-        return;
-    }
-    let out = view
-        .0
-        .as_ref()
-        .is_some_and(|cv| cv.players.iter().any(|p| p.seat == cv.your_seat && p.eliminated));
+    let out = view.0.as_ref().is_some_and(|cv| {
+        crate::systems::watching::is_watching(cv)
+            || cv.players.iter().any(|p| p.seat == cv.your_seat && p.eliminated)
+    });
     let want = if out { Display::None } else { Display::Flex };
     for mut node in &mut q {
         if node.display != want {
@@ -227,6 +224,14 @@ pub struct PassButtonLabel;
 #[derive(Component)]
 pub struct PhaseStepLabel(pub TurnStep);
 
+/// The End Turn and Next Turn captions, which say so while one is armed
+/// (`buttons::update_turn_buttons`).
+#[derive(Component, Clone, Copy)]
+pub enum TurnButtonLabel {
+    EndTurn,
+    NextTurn,
+}
+
 /// Latched button presses collected by `poll_action_buttons` each frame,
 /// consumed by `handle_game_input`.  Using a resource instead of inline
 /// button queries keeps `handle_game_input` under Bevy's system-param limit.
@@ -237,6 +242,9 @@ pub struct ButtonState {
     pub end_turn: bool,
     pub next_turn: bool,
     pub export: bool,
+    /// The press that began equipping (`handle_game_input`) is on End Turn's
+    /// key too, and mustn't also end the turn.
+    pub equip_took_key: bool,
     /// Seat of a `PlayerHudPanel` that was clicked this frame. `None`
     /// when no panel was clicked.
     pub player_chip: Option<usize>,
@@ -274,7 +282,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             BorderColor::all(Color::NONE),
             Button,
             PlayerHudPanel { seat: usize::MAX },
@@ -367,7 +375,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     min_width: Val::Px(118.0),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
             ))
             .with_children(|p| {
                 for (step, _) in PHASE_CHART_STEPS {
@@ -401,7 +409,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         row.spawn((
                             Text::new(format!("   {}", step_short_label(*step))),
                             tf(12.0),
-                            TextColor(theme::TEXT_MUTED),
+                            TextColor(theme::text_muted()),
                             Pickable::IGNORE,
                         ));
                     });
@@ -424,7 +432,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 row_gap: Val::Px(4.0),
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             OpponentStatusPanel,
             InGameRoot,
         ))
@@ -457,7 +465,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             bevy::ui_widgets::ScrollArea,
             GameLogOuterPanel,
             InGameRoot,
@@ -475,7 +483,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 log.spawn((
                     Text::new("Game log: nothing yet"),
                     ui_fonts.tf(12.0),
-                    TextColor(theme::TEXT_MUTED),
+                    TextColor(theme::text_muted()),
                     Pickable::IGNORE,
                     LogEmptyHint,
                 ));
@@ -495,7 +503,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(theme::HUD_BG),
+            BackgroundColor(theme::hud_bg()),
             Button,
             GameLogStub,
             InGameRoot,
@@ -504,7 +512,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
             b.spawn((
                 Text::new("▶ Game log"),
                 ui_fonts.tf(12.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -525,7 +533,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     min_width: Val::Px(150.0),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 ActionColumn,
             ))
             .with_children(|p| {
@@ -565,7 +573,12 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     EndTurnButton,
                 ))
                 .with_children(|p| {
-                    p.spawn((Text::new(format!("End Turn ({})", key(A::EndTurn))), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
+                    p.spawn((
+                        Text::new(format!("End Turn ({})", key(A::EndTurn))),
+                        tf(13.0),
+                        TextColor(theme::TEXT_PRIMARY),
+                        TurnButtonLabel::EndTurn,
+                    ));
                 });
 
                 p.spawn((
@@ -584,6 +597,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                         Text::new(format!("Next Turn ({})", key(A::NextTurn))),
                         tf(13.0),
                         TextColor(theme::TEXT_PRIMARY),
+                        TurnButtonLabel::NextTurn,
                     ));
                 });
 
@@ -628,13 +642,13 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     p.spawn((
                         Text::new(format!("Undo ({})", key(A::TakeBack))),
                         tf(13.0),
-                        TextColor(theme::TEXT_MUTED),
+                        TextColor(theme::text_muted()),
                         crate::systems::takeback::UndoButtonLabel,
                     ));
                     p.spawn((
                         Text::new("nothing to take back"),
-                        tf(10.0),
-                        TextColor(theme::TEXT_MUTED),
+                        tf(12.0),
+                        TextColor(theme::text_muted()),
                         crate::systems::takeback::UndoButtonCaption,
                     ));
                 });
@@ -681,6 +695,8 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     ));
                 });
             });
+            crate::systems::watching::spawn_watch_panel(wrap, &ui_fonts);
+            crate::replay::spawn_replay_panel(wrap);
             // The prompt line ("Your priority — respond, or P to pass",
             // "Choose a target", a trigger to answer) under the buttons it
             // names, as MTGO and XMage place theirs. It sat bottom-centre,
@@ -695,7 +711,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 HintChip,
             ))
             .with_children(|chip| {
@@ -772,7 +788,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     width: Val::Px(crate::card::framing::STACK_PANEL_WIDTH),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL_BG),
+                BackgroundColor(theme::panel_bg()),
                 StackPanel,
             ));
         });
@@ -797,7 +813,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
             p.spawn((
                 Text::new("F1 / ?  Shortcuts"),
                 tf(12.0),
-                TextColor(theme::TEXT_MUTED),
+                TextColor(theme::text_muted()),
                 Pickable::IGNORE,
             ));
         });
@@ -829,7 +845,7 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                     ..default()
                 },
-                BackgroundColor(theme::HUD_BG),
+                BackgroundColor(theme::hud_bg()),
                 CombatPreviewPanel,
                 Pickable::IGNORE,
             ));
@@ -850,9 +866,10 @@ pub fn update_turn_text(
         return;
     }
     let Some(cv) = &view.0 else { return };
-    // The dedicated centered Game Over modal owns the end-game UI; the
-    // corner HUD just holds a placeholder so it isn't visually empty.
-    t.0 = if cv.game_over.is_some() {
+    // The dedicated centered Game Over modal owns the end-game UI, which a
+    // replay doesn't have; the corner HUD just holds a placeholder so it
+    // isn't visually empty.
+    t.0 = if cv.game_over.is_some() && !cv.read_only {
         String::new()
     } else {
         let whose = if cv.active_player == cv.your_seat {

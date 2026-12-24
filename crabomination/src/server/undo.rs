@@ -3,7 +3,7 @@
 //! human seat, and what each is called.
 //!
 //! The history lives on the match thread beside the `GameState`
-//! (`run_match_inner`), never inside it. A point is a whole-state clone
+//! (`run_match_with`), never inside it. A point is a whole-state clone
 //! (cards are `Arc`-shared and the big groups copy-on-write, PERF `(-143)`),
 //! so the ring costs roughly what the game has changed since its oldest
 //! point. Automatic actions (`ClientMsg::SubmitAuto`) and bots keep none.
@@ -69,6 +69,17 @@ pub struct UndoHistory {
 }
 
 impl UndoHistory {
+    /// An empty history whose ids start after `id`: a match picked up after
+    /// a server restart, whose clients still hold the earlier marks.
+    pub fn starting_after(id: u64) -> Self {
+        Self { next_id: id, points: VecDeque::new() }
+    }
+
+    /// The last point there has been.
+    pub fn latest(&self) -> u64 {
+        self.next_id
+    }
+
     /// Keep a point for `seat`'s action `label`, taken in `before` (the state
     /// the action is about to change); returns its id. The oldest go past
     /// [`MAX_POINTS`].

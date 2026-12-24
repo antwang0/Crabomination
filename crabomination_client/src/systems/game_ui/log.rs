@@ -13,7 +13,7 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
         | E::LifeLost { .. }
         | E::PoisonAdded { .. }
         | E::CreatureDied { .. }
-        | E::PlaneswalkerDied { .. } => theme::TEXT_DANGER,
+        | E::PlaneswalkerDied { .. } => theme::text_danger(),
 
         // A seat going out of a pod is the table's biggest event short of
         // the game ending.
@@ -21,14 +21,14 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
 
         // Prevented damage is a protective/beneficial outcome — colour it
         // like life-gain rather than the red damage events.
-        E::LifeGained { .. } | E::DamagePrevented { .. } => theme::TEXT_GOOD,
+        E::LifeGained { .. } | E::DamagePrevented { .. } => theme::text_good(),
 
-        E::StepChanged(_) | E::TurnStarted { .. } => theme::TEXT_SECONDARY,
+        E::StepChanged(_) | E::TurnStarted { .. } => theme::text_secondary(),
 
         // Phasing — a permanent slips out of (or back into) existence. Read
         // as a transient/secondary board event; the glyph carries the cue
         // since the permanent itself vanishes from the board view.
-        E::PermanentPhasedOut { .. } => theme::TEXT_SECONDARY,
+        E::PermanentPhasedOut { .. } => theme::text_secondary(),
 
         E::CardDrawn { .. }
         | E::CardDiscarded { .. }
@@ -67,7 +67,7 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
         | E::InitiativeTaken { .. }
         | E::EnergyGained { .. } => theme::ACCENT_GOLD,
 
-        _ => theme::TEXT_BODY,
+        _ => theme::text_body(),
     }
 }
 
@@ -120,6 +120,59 @@ pub(super) fn event_primary_card(ev: &crabomination::net::GameEventWire) -> Opti
     }
 }
 
+/// A line the log gets for something that happened.
+#[derive(Clone, Debug)]
+pub enum LogLine {
+    /// The rule a turn begins with.
+    Turn(String),
+    Event { text: String, color: Color, card: Option<crate::systems::ui_card_hover::UiCardHover> },
+}
+
+/// What `events` say in the log, in order. `view` is what they led to.
+pub fn log_lines(
+    events: &[crabomination::net::GameEventWire],
+    names: &crate::game::CardNames,
+    view: Option<&crabomination::net::ClientView>,
+) -> Vec<LogLine> {
+    use crabomination::net::GameEventWire as E;
+    let mut lines = Vec::new();
+    for ev in events {
+        if let E::TurnStarted { player, turn } = ev {
+            let who = view.map(|cv| player_name(cv, *player)).unwrap_or_else(|| format!("P{player}"));
+            lines.push(LogLine::Turn(format!("──  Turn {turn} · {who}  ──")));
+            // CR 103.5 — name the die-roll winner once, at the top of the
+            // log, where the player is already looking. A game line, like the
+            // divider above it: a take-back of the mulligan takes both out.
+            if *turn == 1
+                && let Some(cv) = view
+            {
+                let starter = player_name(cv, cv.starting_player);
+                let text = if cv.starting_player == cv.your_seat {
+                    "You are on the play.".to_string()
+                } else if cv.your_seat == crabomination::net::SPECTATOR_SEAT {
+                    format!("{starter} is on the play.")
+                } else {
+                    format!("{starter} is on the play — you are on the draw.")
+                };
+                lines.push(LogLine::Event { text, color: theme::text_body(), card: None });
+            }
+            continue;
+        }
+        // Internal/no-display events format to an empty body — skip them
+        // rather than emitting a blank log row.
+        let body = format_event(ev, names, view);
+        if body.is_empty() {
+            continue;
+        }
+        let card = event_primary_card(ev)
+            // No name: a card in a hidden zone, with nothing to preview.
+            .and_then(|id| Some((id, names.by_id.get(&id)?)))
+            .map(|(id, n)| crate::systems::ui_card_hover::UiCardHover::card(n, Some(id)));
+        lines.push(LogLine::Event { text: format!("{}{}", event_glyph(ev), body), color: event_color(ev), card });
+    }
+    lines
+}
+
 /// Pretty-print a `GameEventWire` for the in-game log, resolving any
 /// CardId via the running `CardNames` map (so the player sees real card
 /// names instead of `CardId(N)` debug strings) and seats via the view's
@@ -131,14 +184,6 @@ pub(super) fn format_event(
     names: &crate::game::CardNames,
     view: Option<&crabomination::net::ClientView>,
 ) -> String {
-    use crabomination::net::GameEventWire as E;
-    if let E::CounterAdded { card_id, counter_type, count }
-        | E::CounterRemoved { card_id, counter_type, count } = ev
-    {
-        let sign = if matches!(ev, E::CounterAdded { .. }) { "+" } else { "−" };
-        let label = crate::systems::counter_tooltip::counter_label(*counter_type);
-        return format!("{sign}{count}× {label} on {}", names.get(*card_id));
-    }
     ev.fmt_for_log(
         &|id| names.get(id),
         &|seat| {
@@ -200,7 +245,7 @@ pub fn update_log_text(
         // (`ui_card_hover`); the rest stay click-through.
         let mut row = commands.spawn((
             Text::new(entry.text.clone()),
-            ui_fonts.tf(if entry.divider { 11.0 } else { 12.0 }),
+            ui_fonts.tf(12.0),
             TextColor(entry.color),
             node,
             LogRow(entry.seq()),
@@ -232,7 +277,10 @@ pub struct LogRow(pub u64);
 /// log sat 45 % of the panel's height too low on a 1.45x display.
 pub fn position_log_below_opponents(
     panel_q: Query<&bevy::ui::ComputedNode, With<OpponentStatusPanel>>,
-    mut log_q: Query<&mut Node, Or<(With<GameLogOuterPanel>, With<GameLogStub>)>>,
+    mut log_q: Query<
+        &mut Node,
+        Or<(With<GameLogOuterPanel>, With<GameLogStub>, With<crate::lesson::panel::LessonPanel>)>,
+    >,
 ) {
     let Ok(panel) = panel_q.single() else { return };
     let panel_h = panel.size().y * panel.inverse_scale_factor();
@@ -251,12 +299,13 @@ pub fn position_log_below_opponents(
 
 /// Fold the game log away (or back) on its key or a click on its stub. A
 /// pod's log hangs 420 px down the right side of the table; folded, it is
-/// one line.
+/// one line. The guided game has its tips there instead.
 pub fn toggle_game_log(
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
     text_input: crate::systems::input_guard::TextInputGuard,
     stub: Query<&crate::ui_button::Interaction, (Changed<crate::ui_button::Interaction>, With<GameLogStub>)>,
+    lesson: Res<crate::lesson::Lesson>,
     mut collapsed: ResMut<GameLogCollapsed>,
     mut log_q: Query<&mut Node, (With<GameLogOuterPanel>, Without<GameLogStub>)>,
     mut stub_q: Query<&mut Node, (With<GameLogStub>, Without<GameLogOuterPanel>)>,
@@ -266,10 +315,15 @@ pub fn toggle_game_log(
     if key || clicked {
         collapsed.0 = !collapsed.0;
     }
-    if !collapsed.is_changed() {
+    if !collapsed.is_changed() && !lesson.is_changed() {
         return;
     }
-    let (log, stub) = if collapsed.0 { (Display::None, Display::Flex) } else { (Display::Flex, Display::None) };
+    let (log, stub) = match collapsed.0 {
+        // The coach has its place.
+        _ if lesson.is_coaching() => (Display::None, Display::None),
+        true => (Display::None, Display::Flex),
+        false => (Display::Flex, Display::None),
+    };
     for mut n in &mut log_q {
         n.display = log;
     }
@@ -292,16 +346,16 @@ mod tests {
         let name = |_: CardId| "Bear".to_string();
         let pn = |s: usize| format!("P{s}");
         let say = |e: E| e.fmt_for_log(&name, &pn);
-        assert_eq!(say(E::StepChanged(TurnStep::PreCombatMain)), "Step → Precombat main");
+        assert_eq!(say(E::StepChanged(TurnStep::PreCombatMain)), "Step → Main 1");
         assert_eq!(
             say(E::CounterAdded { card_id: CardId(1), counter_type: CounterType::PlusOnePlusOne, count: 1 }),
-            "+1 +1/+1 counter on Bear"
+            "Bear got a +1/+1 counter"
         );
         assert_eq!(
             say(E::CounterRemoved { card_id: CardId(1), counter_type: CounterType::Charge, count: 2 }),
-            "−2 charge counters on Bear"
+            "Bear lost 2 charge counters"
         );
-        assert_eq!(crabomination::net::counter_label(CounterType::MinusZeroMinusOne), "-0/-1");
+        assert_eq!(CounterType::MinusZeroMinusOne.label(), "-0/-1");
     }
 
     /// A rejection names the card ("Card CardId(42) is …" reached the log),

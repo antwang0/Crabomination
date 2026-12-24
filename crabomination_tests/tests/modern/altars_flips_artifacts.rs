@@ -29,7 +29,7 @@ fn ashnods_altar_sacrifices_a_creature_for_two_colorless() {
 /// their decisions surfaced, and offering *them* a cost-payment modal
 /// deadlocked games outright (the suspend returns `Ok`, so the bot committed
 /// an activation it couldn't pay for, and the failed replay was rolled back
-/// with the decision restored). A human seat sets both, as `run_match_inner`
+/// with the decision restored). A human seat sets both, as `run_match_with`
 /// does.
 #[test]
 fn ashnods_altar_ui_activator_chooses_creature_to_sacrifice() {

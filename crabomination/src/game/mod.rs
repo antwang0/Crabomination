@@ -227,6 +227,7 @@ mod announced_x;
 mod departed_attacks;
 mod departed_listeners;
 mod rehearsal;
+pub(crate) mod pip_match;
 mod entry_load;
 mod sequential_entry;
 mod attack_apnap;
@@ -7987,6 +7988,14 @@ impl GameState {
         self.starting_player = seat;
         self.priority.player_with_priority = seat;
         self.skip_first_draw = self.starting_side_skips_first_draw();
+    }
+
+    /// CR 103.1 — a random seat takes the first turn: the winner of the die
+    /// roll, going first. As [`Self::set_starting_player`].
+    pub fn roll_for_first_turn(&mut self) {
+        use rand::RngExt;
+        let seat = self.rng.draw().random_range(0..self.players.len());
+        self.set_starting_player(seat);
     }
 
     /// CR 315.5a — "You are the starting player" (Power Play). Call before
@@ -28310,7 +28319,7 @@ impl GameState {
         let c = pending.controller;
         // `RF_TRIGGER_MODE`: a bot seat answers the pick too.
         let asks = |p: &crate::player::Player| {
-            p.manual_mana || p.rating_fixes & crate::server::bot::RF_TRIGGER_MODE != 0
+            p.manual_mana || p.rating_fixes & crate::server::bot::seat_fixes(crate::server::bot::RF_TRIGGER_MODE) != 0
         };
         if !self.players.get(c).is_some_and(asks)
             || !self.seat_prompts(c)
@@ -30391,7 +30400,7 @@ impl GameState {
                             let i = i.min(modes.len().saturating_sub(1));
                             let i = self.legal_trigger_mode(modes, i, pending.source, pending.controller);
                             // `RF_PAYOFF`: a mode that would do nothing takes another.
-                            let i = if self.players[pending.controller].rating_fixes & crate::server::bot::RF_PAYOFF != 0 {
+                            let i = if self.players[pending.controller].rating_fixes & crate::server::bot::seat_fixes(crate::server::bot::RF_PAYOFF) != 0 {
                                 self.skip_fruitless_auto_mode(modes, i, pending.source, pending.controller)
                             } else {
                                 i

@@ -5,24 +5,25 @@
 //! and a writer thread (mpsc → socket). The match actor then talks to the
 //! socket-backed channels exactly as it does to in-process ones.
 //!
-//! Wire format: 4-byte big-endian length prefix followed by JSON-serialized
-//! [`ClientMsg`] / [`ServerMsg`] payload.
+//! Wire format: 4-byte big-endian length prefix followed by a payload: a
+//! JSON [`ClientMsg`] / [`ServerMsg`], compressed in the server's direction
+//! once the two have shaken hands (`super::wire`, which also has the
+//! heartbeat).
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use socket2::{SockRef, TcpKeepalive};
 
 use crate::net::{ClientMsg, ServerMsg};
 
+use super::wire::{self, ClientStream, Compressor, Link, Received, MAX_PAYLOAD, PING_EVERY, SILENCE_LIMIT};
 use super::{ClientChannel, SeatChannel};
-
-const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
 /// How many outbound messages may queue for one connection before the
 /// coalescer sheds the oldest *streaming* message (`View` / `Events`).
@@ -35,7 +36,9 @@ const MAX_PENDING_OUT: usize = 256;
 /// TCP keepalive parameters: the OS reports a peer that stops responding
 /// (killed, crashed, NAT eviction, cable pulled) dead after roughly
 /// `idle + interval * retries` ≈ 60 s + 60 s = ~2 min, rather than a match
-/// thread blocking forever on a dead socket.
+/// thread blocking forever on a dead socket. The backstop for a peer that
+/// doesn't answer pings; one that does is dropped after
+/// [`SILENCE_LIMIT`].
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(60);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const KEEPALIVE_RETRIES: u32 = 4;
@@ -65,16 +68,31 @@ fn enable_keepalive(stream: &TcpStream) -> io::Result<()> {
     SockRef::from(stream).set_tcp_keepalive(&ka)
 }
 
-/// Read one length-prefixed JSON frame and decode it as `T`.
-pub fn read_frame<T: for<'de> Deserialize<'de>>(stream: &mut TcpStream) -> io::Result<T> {
+/// Read one length-prefixed payload.
+fn read_payload(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
     let mut len_buf = [0u8; 4];
     stream.read_exact(&mut len_buf)?;
     let len = u32::from_be_bytes(len_buf) as usize;
-    if len > MAX_FRAME_BYTES {
+    if len > MAX_PAYLOAD {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "frame too large"));
     }
     let mut payload = vec![0u8; len];
     stream.read_exact(&mut payload)?;
+    Ok(payload)
+}
+
+/// Write one length-prefixed payload.
+fn write_payload(stream: &mut TcpStream, payload: &[u8]) -> io::Result<()> {
+    let len = u32::try_from(payload.len())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "frame too large"))?;
+    stream.write_all(&len.to_be_bytes())?;
+    stream.write_all(payload)?;
+    stream.flush()
+}
+
+/// Read one length-prefixed JSON frame and decode it as `T`.
+pub fn read_frame<T: for<'de> Deserialize<'de>>(stream: &mut TcpStream) -> io::Result<T> {
+    let payload = read_payload(stream)?;
     serde_json::from_slice(&payload).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
@@ -82,12 +100,7 @@ pub fn read_frame<T: for<'de> Deserialize<'de>>(stream: &mut TcpStream) -> io::R
 pub fn write_frame<T: Serialize>(stream: &mut TcpStream, value: &T) -> io::Result<()> {
     let payload = serde_json::to_vec(value)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    let len = u32::try_from(payload.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "frame too large"))?;
-    stream.write_all(&len.to_be_bytes())?;
-    stream.write_all(&payload)?;
-    stream.flush()?;
-    Ok(())
+    write_payload(stream, &payload)
 }
 
 /// Outbound-message policy for the coalescing writer outbox. Lets the
@@ -103,6 +116,25 @@ pub(super) trait Outboxable {
     /// — stream data (`View`/`Events`) whose loss the next `View` repairs,
     /// as opposed to control messages that must be delivered.
     fn is_sheddable(&self) -> bool;
+    /// The oldest protocol whose builds can read this message; a peer that
+    /// announced an older one doesn't get it.
+    fn since(&self) -> u32;
+    /// What a peer at `protocol` gets in place of this message, if part of it
+    /// is newer than that.
+    fn cut_for(&self, _protocol: u32) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
+    }
+    /// Everything after this message goes to the peer it answers, whose
+    /// protocol is now known: compressed (`Some(true)`) or plain.
+    fn opens_stream(&self) -> Option<bool>;
+    /// The heartbeat message this side sends when it is `PING_EVERY` since
+    /// the last; `None` for the side that only answers.
+    fn ping(link: &Link) -> Option<Self>
+    where
+        Self: Sized;
 }
 
 impl Outboxable for ServerMsg {
@@ -121,6 +153,21 @@ impl Outboxable for ServerMsg {
             ServerMsg::View(_) | ServerMsg::Events(_) | ServerMsg::Update { .. }
         )
     }
+    fn since(&self) -> u32 {
+        ServerMsg::since(self)
+    }
+    fn cut_for(&self, protocol: u32) -> Option<Self> {
+        ServerMsg::cut_for(self, protocol)
+    }
+    fn opens_stream(&self) -> Option<bool> {
+        match self {
+            ServerMsg::Welcome { compression, .. } => Some(*compression),
+            _ => None,
+        }
+    }
+    fn ping(link: &Link) -> Option<Self> {
+        Some(ServerMsg::Ping { id: link.ping() })
+    }
 }
 
 impl Outboxable for ClientMsg {
@@ -134,6 +181,94 @@ impl Outboxable for ClientMsg {
     }
     fn is_sheddable(&self) -> bool {
         false
+    }
+    // A client only plays with a server that welcomed it, and a request that
+    // server doesn't know is answered (`ServerMsg::NotUnderstood`).
+    fn since(&self) -> u32 {
+        0
+    }
+    fn opens_stream(&self) -> Option<bool> {
+        None
+    }
+    fn ping(_link: &Link) -> Option<Self> {
+        None
+    }
+}
+
+/// Turns queued messages into the payloads one peer gets: leaves out what its
+/// build can't read, and compresses once the stream is open. `None` for a
+/// message left out.
+pub(super) struct OutStream {
+    link: Arc<Link>,
+    protocol: u32,
+    compressor: Option<Compressor>,
+}
+
+impl OutStream {
+    pub(super) fn new(link: Arc<Link>) -> Self {
+        Self { link, protocol: 0, compressor: None }
+    }
+
+    pub(super) fn payload<T: Outboxable + Serialize>(&mut self, msg: &T) -> io::Result<Option<Vec<u8>>> {
+        let opens = msg.opens_stream();
+        if opens.is_none() && msg.since() > self.protocol {
+            return Ok(None);
+        }
+        let cut = msg.cut_for(self.protocol);
+        let json = serde_json::to_vec(cut.as_ref().unwrap_or(msg)).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let payload = match self.compressor.as_mut() {
+            Some(c) => c.compress(&json)?,
+            None => json,
+        };
+        if let Some(compressed) = opens {
+            self.protocol = self.link.protocol();
+            self.compressor = compressed.then(Compressor::new);
+        }
+        Ok(Some(payload))
+    }
+}
+
+/// What a side's timer says to do now ([`Heartbeat::beat`]).
+pub(super) enum Beat<T> {
+    /// Nothing until this long from now.
+    Wait(Duration),
+    Send(T),
+    /// The peer has been silent too long: close.
+    Dead,
+}
+
+/// One side's heartbeat: pings on time (the server), and gives up on a peer
+/// that has gone silent. Quiet until the peer's protocol is known to have
+/// pings.
+pub(super) struct Heartbeat {
+    link: Arc<Link>,
+    next: Instant,
+    every: Duration,
+    limit: Duration,
+}
+
+impl Heartbeat {
+    pub(super) fn new(link: Arc<Link>) -> Self {
+        Self::with_times(link, PING_EVERY, SILENCE_LIMIT)
+    }
+
+    pub(super) fn with_times(link: Arc<Link>, every: Duration, limit: Duration) -> Self {
+        Self { link, next: Instant::now(), every, limit }
+    }
+
+    pub(super) fn beat<T: Outboxable>(&mut self) -> Beat<T> {
+        let now = Instant::now();
+        if self.link.protocol() > 0 && self.link.silent_for() > self.limit {
+            return Beat::Dead;
+        }
+        if now < self.next {
+            return Beat::Wait(self.next - now);
+        }
+        self.next = now + self.every;
+        match T::ping(&self.link).filter(|_| self.link.protocol() > 0) {
+            Some(ping) => Beat::Send(ping),
+            None => Beat::Wait(self.every),
+        }
     }
 }
 
@@ -150,6 +285,10 @@ pub(super) struct Outbox<T> {
     inner: Mutex<OutboxInner<T>>,
     cv: Condvar,
 }
+
+/// The outbox was closed and is empty ([`Outbox::pop`]).
+#[derive(Debug, PartialEq, Eq)]
+struct Closed;
 
 struct OutboxInner<T> {
     queue: VecDeque<T>,
@@ -199,18 +338,23 @@ impl<T: Outboxable> Outbox<T> {
         true
     }
 
-    /// Block until a message is available, returning `None` once the outbox
-    /// is closed *and* drained.
-    pub(super) fn pop(&self) -> Option<T> {
+    /// Block until a message is available or `wait` is up (`Ok(None)`);
+    /// `Err` once the outbox is closed *and* drained.
+    fn pop(&self, wait: Duration) -> Result<Option<T>, Closed> {
+        let deadline = Instant::now() + wait;
         let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         loop {
             if let Some(m) = g.queue.pop_front() {
-                return Some(m);
+                return Ok(Some(m));
             }
             if g.closed {
-                return None;
+                return Err(Closed);
             }
-            g = self.cv.wait(g).unwrap_or_else(|p| p.into_inner());
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            g = self.cv.wait_timeout(g, left).unwrap_or_else(|p| p.into_inner()).0;
         }
     }
 
@@ -230,6 +374,11 @@ impl<T: Outboxable> Outbox<T> {
         g.closed && g.queue.is_empty()
     }
 
+    /// True once `close()` was called; messages may still be queued.
+    pub(super) fn is_closed(&self) -> bool {
+        self.inner.lock().unwrap_or_else(|p| p.into_inner()).closed
+    }
+
     pub(super) fn close(&self) {
         let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         g.closed = true;
@@ -239,12 +388,20 @@ impl<T: Outboxable> Outbox<T> {
 
 /// Spawn the coalescer + writer thread pair that drains `out_rx` (the
 /// actor-facing channel) through a bounded [`Outbox`] and onto `write_stream`
-/// as length-prefixed frames. Used by both [`tcp_seat`] and [`tcp_client`].
+/// as length-prefixed frames. Used by both [`tcp_seat`] and [`tcp_client`],
+/// whose reader threads put their own answers (`Welcome`, `Pong`) in the
+/// returned outbox.
 ///
 /// Two threads, not one, so that a write stuck on a slow/wedged peer can't
 /// let `out_rx` grow without bound: the coalescer keeps draining + coalescing
-/// into the capped outbox while the writer is parked in `write_frame`.
-fn spawn_coalescing_writer<T>(write_stream: TcpStream, out_rx: mpsc::Receiver<T>)
+/// into the capped outbox while the writer is parked in a write. The writer
+/// also keeps the heartbeat, on `beat`'s clock.
+fn spawn_coalescing_writer<T>(
+    write_stream: TcpStream,
+    out_rx: mpsc::Receiver<T>,
+    link: Arc<Link>,
+    mut beat: Heartbeat,
+) -> Arc<Outbox<T>>
 where
     T: Outboxable + Serialize + Send + 'static,
 {
@@ -262,18 +419,48 @@ where
         producer.close();
     });
 
-    // Writer: bounded outbox → socket. Stops on any socket error (incl. a
-    // keepalive-detected dead peer) or once the outbox is closed and drained.
-    let consumer = outbox;
+    // Writer: bounded outbox → socket. Stops on any socket error (a peer that
+    // took nothing for `SILENCE_LIMIT` included), on a silent peer, or once
+    // the outbox is closed and drained.
+    let consumer = Arc::clone(&outbox);
     thread::spawn(move || {
         let mut s = write_stream;
-        while let Some(msg) = consumer.pop() {
-            if write_frame(&mut s, &msg).is_err() {
-                break;
+        let _ = s.set_write_timeout(Some(SILENCE_LIMIT));
+        let mut out = OutStream::new(link);
+        // Whether everything queued went out: then the peer gets a clean end
+        // of stream after it, and otherwise the connection is cut.
+        let drained = loop {
+            let msg = match beat.beat::<T>() {
+                Beat::Dead => break false,
+                Beat::Send(ping) => ping,
+                Beat::Wait(wait) => match consumer.pop(wait) {
+                    Ok(Some(msg)) => msg,
+                    Ok(None) => continue,
+                    Err(Closed) => break true,
+                },
+            };
+            match out.payload(&msg) {
+                Ok(None) => {}
+                Ok(Some(payload)) => {
+                    if write_payload(&mut s, &payload).is_err() {
+                        break false;
+                    }
+                }
+                // A message that can't be encoded: the peer can't follow the
+                // game without it.
+                Err(e) => {
+                    eprintln!("net: can't encode a message: {e}");
+                    break false;
+                }
             }
-        }
+        };
         consumer.close();
+        // The reader thread holds the socket too, so dropping this end closes
+        // nothing: say so to the peer, or it waits on a connection nobody
+        // serves.
+        let _ = s.shutdown(if drained { Shutdown::Write } else { Shutdown::Both });
     });
+    outbox
 }
 
 /// Wrap a [`TcpStream`] into a server-side [`SeatChannel`]: one reader
@@ -289,6 +476,13 @@ where
 /// or `selfplay_train`. PERF "Serde derives".
 #[inline]
 pub fn tcp_seat(stream: TcpStream) -> io::Result<SeatChannel> {
+    let link = Arc::new(Link::new());
+    let beat = Heartbeat::new(Arc::clone(&link));
+    tcp_seat_with(stream, link, beat)
+}
+
+#[inline]
+fn tcp_seat_with(stream: TcpStream, link: Arc<Link>, beat: Heartbeat) -> io::Result<SeatChannel> {
     stream.set_nodelay(true)?;
     enable_keepalive(&stream)?;
     let read_stream = stream.try_clone()?;
@@ -297,31 +491,89 @@ pub fn tcp_seat(stream: TcpStream) -> io::Result<SeatChannel> {
     let (in_tx, in_rx) = mpsc::channel::<ClientMsg>();
     let (out_tx, out_rx) = mpsc::channel::<ServerMsg>();
 
+    // Writer: out_rx → ServerMsg → bounded coalescing outbox → socket.
+    let outbox = spawn_coalescing_writer(write_stream, out_rx, Arc::clone(&link), beat);
+
     // Reader: socket → ClientMsg → in_tx
+    let reader_link = Arc::clone(&link);
     thread::spawn(move || {
         let mut s = read_stream;
-        while let Ok(msg) = read_frame::<ClientMsg>(&mut s) {
-            if in_tx.send(msg).is_err() {
+        let mut unreadable = 0;
+        while let Ok(payload) = read_payload(&mut s) {
+            reader_link.heard();
+            let msg = serde_json::from_slice::<ClientMsg>(&payload);
+            if !receive_client_msg(msg, &reader_link, &outbox, &in_tx, &mut unreadable) {
+                drain(&mut s);
                 break;
             }
         }
     });
 
-    // Writer: out_rx → ServerMsg → bounded coalescing outbox → socket.
-    spawn_coalescing_writer(write_stream, out_rx);
+    Ok(SeatChannel { tx: out_tx, rx: in_rx, link: Some(link) })
+}
 
-    Ok(SeatChannel {
-        tx: out_tx,
-        rx: in_rx,
-    })
+/// Read and discard what the peer still sends, for at most two seconds.
+/// Closing a socket with unread bytes in it resets the connection, and the
+/// peer then loses the last thing we told it — why we are closing.
+fn drain(stream: &mut TcpStream) {
+    let until = Instant::now() + Duration::from_secs(2);
+    let mut scrap = [0u8; 4096];
+    while let left = until.saturating_duration_since(Instant::now())
+        && !left.is_zero()
+        && stream.set_read_timeout(Some(left)).is_ok()
+        && matches!(stream.read(&mut scrap), Ok(n) if n > 0)
+    {}
+}
+
+/// The server's reading half, for both transports: answer what belongs to the
+/// connection (`Hello`, `Pong`, a message it can't read) and pass the rest on.
+/// `false` when the connection is over.
+pub(super) fn receive_client_msg(
+    msg: serde_json::Result<ClientMsg>,
+    link: &Link,
+    outbox: &Outbox<ServerMsg>,
+    in_tx: &mpsc::Sender<ClientMsg>,
+    unreadable: &mut u32,
+) -> bool {
+    match msg {
+        Ok(ClientMsg::Hello { version, compression }) => {
+            let (welcome, compatible) = wire::welcome(version, compression);
+            link.set_protocol(version.protocol);
+            outbox.push(welcome);
+            if !compatible {
+                eprintln!("net: a client speaks protocol {version:?}, not {:?}; told so", crate::net::Version::OURS);
+                // The writer sends the `Welcome`, then ends the stream.
+                outbox.close();
+            }
+            compatible
+        }
+        Ok(ClientMsg::Pong { id }) => {
+            link.pong(id);
+            true
+        }
+        Ok(msg) => in_tx.send(msg).is_ok(),
+        Err(e) => {
+            eprintln!("net: can't read a client's message: {e}");
+            *unreadable += 1;
+            outbox.push(ServerMsg::NotUnderstood);
+            *unreadable < wire::MAX_UNREADABLE
+        }
+    }
 }
 
 /// Wrap a [`TcpStream`] into a client-side [`ClientChannel`]. Symmetric of
 /// [`tcp_seat`]: reader thread converts incoming `ServerMsg` frames into the
-/// inbox, writer thread serializes outbound `ClientMsg`s. `#[inline]` for
-/// the reason `tcp_seat` gives (`ServerMsg` here).
+/// inbox, writer thread serializes outbound `ClientMsg`s, after the opening
+/// `Hello`. `#[inline]` for the reason `tcp_seat` gives (`ServerMsg` here).
 #[inline]
 pub fn tcp_client(stream: TcpStream) -> io::Result<ClientChannel> {
+    let link = Arc::new(Link::new());
+    let beat = Heartbeat::new(Arc::clone(&link));
+    tcp_client_with(stream, link, beat)
+}
+
+#[inline]
+fn tcp_client_with(stream: TcpStream, link: Arc<Link>, beat: Heartbeat) -> io::Result<ClientChannel> {
     stream.set_nodelay(true)?;
     enable_keepalive(&stream)?;
     let read_stream = stream.try_clone()?;
@@ -329,24 +581,43 @@ pub fn tcp_client(stream: TcpStream) -> io::Result<ClientChannel> {
 
     let (in_tx, in_rx) = mpsc::channel::<ServerMsg>();
     let (out_tx, out_rx) = mpsc::channel::<ClientMsg>();
+    let _ = out_tx.send(wire::hello());
+
+    // Writer: out_rx → ClientMsg → bounded coalescing outbox → socket.
+    let outbox = spawn_coalescing_writer(write_stream, out_rx, Arc::clone(&link), beat);
 
     // Reader: socket → ServerMsg → in_tx
     thread::spawn(move || {
         let mut s = read_stream;
-        while let Ok(msg) = read_frame::<ServerMsg>(&mut s) {
-            if in_tx.send(msg).is_err() {
+        let mut stream = ClientStream::default();
+        while let Ok(payload) = read_payload(&mut s) {
+            link.heard();
+            let (msg, last) = match stream.receive(&payload) {
+                Received::Ping(id) => {
+                    outbox.push(ClientMsg::Pong { id });
+                    continue;
+                }
+                Received::Msg(msg) => (msg, false),
+                Received::Last(msg) => (msg, true),
+                Received::Broken(e) => {
+                    eprintln!("net: the server's stream is broken: {e}");
+                    break;
+                }
+            };
+            // From here the server's silence means it is gone.
+            if let ServerMsg::Welcome { version, .. } = &*msg {
+                link.set_protocol(version.protocol);
+            }
+            if in_tx.send(*msg).is_err() || last {
                 break;
             }
         }
+        // Whatever ended this side ends the other: the writer drains and
+        // closes the socket.
+        outbox.close();
     });
 
-    // Writer: out_rx → ClientMsg → bounded coalescing outbox → socket.
-    spawn_coalescing_writer(write_stream, out_rx);
-
-    Ok(ClientChannel {
-        tx: out_tx,
-        rx: in_rx,
-    })
+    Ok(ClientChannel { tx: out_tx, rx: in_rx })
 }
 
 #[cfg(test)]
@@ -357,7 +628,7 @@ mod tests {
 
     use crate::card::CardId;
     use crate::game::GameAction;
-    use crate::net::{ClientMsg, ServerMsg};
+    use crate::net::{ClientMsg, PROTOCOL, ServerMsg, Version};
 
     use super::*;
 
@@ -457,7 +728,9 @@ mod tests {
             other => panic!("unexpected variant: {other:?}"),
         }
 
-        // Server → client.
+        // Server → client, after the greeting.
+        let first = recv_within(&client_chan.rx, Duration::from_secs(2));
+        assert!(matches!(first, Some(ServerMsg::Welcome { compression: true, .. })), "{first:?}");
         server_seat
             .tx
             .send(ServerMsg::YourSeat(1))
@@ -472,7 +745,7 @@ mod tests {
     }
 
     /// `read_frame` must reject frames whose declared length exceeds
-    /// `MAX_FRAME_BYTES` rather than allocating gigabytes.
+    /// `wire::MAX_PAYLOAD` rather than allocating gigabytes.
     #[test]
     fn read_frame_rejects_oversized_length() {
         // We can't easily exercise read_frame against an in-memory buffer
@@ -484,7 +757,7 @@ mod tests {
         let (mut reader, _) = listener.accept().expect("accept");
 
         // Write a length prefix that's well over the cap.
-        let oversized: u32 = (super::MAX_FRAME_BYTES as u32).saturating_add(1);
+        let oversized: u32 = (wire::MAX_PAYLOAD as u32).saturating_add(1);
         std::io::Write::write_all(&mut writer, &oversized.to_be_bytes()).expect("write");
 
         let result: std::io::Result<ClientMsg> = read_frame(&mut reader);
@@ -663,6 +936,7 @@ mod tests {
             }
             match client_chan.rx.recv_timeout(deadline - now) {
                 Ok(ServerMsg::YourSeat(s)) => received.push(s),
+                Ok(ServerMsg::Welcome { .. }) => {}
                 Ok(other) => panic!("unexpected message: {other:?}"),
                 Err(_) => break,
             }
@@ -673,6 +947,150 @@ mod tests {
         for (i, seat) in received.iter().enumerate() {
             assert_eq!(*seat, i, "out-of-order delivery at idx {i}: {received:?}");
         }
+    }
+
+    // ── Handshake, compression and heartbeat ────────────────────────────
+
+    fn stream_pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let near = TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
+        (listener.accept().expect("accept").0, near)
+    }
+
+    /// A seat whose heartbeat runs fast enough to test.
+    fn fast_seat(stream: TcpStream) -> SeatChannel {
+        let link = Arc::new(Link::new());
+        let beat = Heartbeat::with_times(Arc::clone(&link), Duration::from_millis(20), Duration::from_millis(300));
+        tcp_seat_with(stream, link, beat).expect("wrap seat")
+    }
+
+    fn disconnected<T>(rx: &std::sync::mpsc::Receiver<T>, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        loop {
+            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(_) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return true,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return false,
+            }
+        }
+    }
+
+    /// Once welcomed, a client that asked for it gets a compressed stream; the
+    /// raw bytes on the wire say so.
+    #[test]
+    fn the_stream_is_compressed_after_the_welcome() {
+        let (far, mut near) = stream_pair();
+        let seat = tcp_seat(far).expect("wrap seat");
+        write_frame(&mut near, &wire::hello()).unwrap();
+        let mut stream = ClientStream::default();
+        let mut next = |plain: bool| loop {
+            let payload = read_payload(&mut near).expect("payload");
+            assert_eq!(serde_json::from_slice::<ServerMsg>(&payload).is_ok(), plain);
+            match stream.receive(&payload) {
+                Received::Ping(_) => {}
+                Received::Msg(msg) => break (*msg, payload.len()),
+                _ => panic!("unexpected end of stream"),
+            }
+        };
+        assert!(matches!(next(true).0, ServerMsg::Welcome { compression: true, .. }));
+        let text = "all work and no play makes jack a dull boy. ".repeat(20);
+        for _ in 0..3 {
+            seat.tx.send(ServerMsg::Notice { text: text.clone() }).unwrap();
+            let (msg, size) = next(false);
+            assert!(matches!(msg, ServerMsg::Notice { text: t } if t == text));
+            assert!(size < 150, "{size} bytes for {}", text.len());
+        }
+    }
+
+    /// A build from before the handshake says nothing about itself: it gets
+    /// plain JSON, none of the messages it can't read, and is not expected to
+    /// answer pings.
+    #[test]
+    fn a_client_that_never_says_hello_is_served_as_before() {
+        let (far, mut near) = stream_pair();
+        let seat = fast_seat(far);
+        write_frame(&mut near, &ClientMsg::ListLobbies).unwrap();
+        assert!(matches!(recv_within(&seat.rx, Duration::from_secs(2)), Some(ClientMsg::ListLobbies)));
+        std::thread::sleep(Duration::from_millis(500));
+        seat.tx.send(ServerMsg::Table { settings: Default::default(), play_again: false, series: None }).unwrap();
+        seat.tx.send(ServerMsg::Links { rtt_ms: vec![None] }).unwrap();
+        seat.tx.send(ServerMsg::YourSeat(1)).unwrap();
+        let got: ServerMsg = read_frame(&mut near).expect("still connected, still plain");
+        assert!(matches!(got, ServerMsg::YourSeat(1)), "{got:?}");
+    }
+
+    /// A build that can't read the name of a format gets the list of the other
+    /// games, rather than one it can't read at all.
+    #[test]
+    fn an_older_client_is_not_sent_what_it_cannot_read() {
+        use crate::net::LobbyFormat;
+        let info = |format| {
+            let info = serde_json::json!({ "id": 1, "name": "", "format": format, "players": 1, "capacity": 2 });
+            serde_json::from_value(info).unwrap()
+        };
+        let lobbies: Vec<_> = [LobbyFormat::Cube, LobbyFormat::Sealed].map(info).into();
+        for (protocol, sent) in [(5, 1), (PROTOCOL, 2)] {
+            let (far, mut near) = stream_pair();
+            let seat = tcp_seat(far).expect("wrap seat");
+            let version = Version { protocol, ..Version::OURS };
+            write_frame(&mut near, &ClientMsg::Hello { version, compression: false }).unwrap();
+            let welcome: ServerMsg = read_frame(&mut near).unwrap();
+            assert!(matches!(welcome, ServerMsg::Welcome { .. }));
+            seat.tx.send(ServerMsg::LobbyList { lobbies: lobbies.clone() }).unwrap();
+            let got = loop {
+                match read_frame(&mut near).unwrap() {
+                    ServerMsg::LobbyList { lobbies } => break lobbies,
+                    ServerMsg::Ping { .. } => {}
+                    other => panic!("{other:?}"),
+                }
+            };
+            assert_eq!(got.len(), sent, "protocol {protocol}");
+        }
+    }
+
+    /// A client that says hello and then vanishes without closing its socket
+    /// (a pulled cable) is let go; one that answers the pings stays, with its
+    /// round trip known.
+    #[test]
+    fn a_silent_client_is_dropped_and_a_live_one_is_not() {
+        let (far, mut near) = stream_pair();
+        let vanished = fast_seat(far);
+        write_frame(&mut near, &wire::hello()).unwrap();
+        let (far, near2) = stream_pair();
+        let alive = fast_seat(far);
+        let client = tcp_client(near2).expect("wrap client");
+        assert!(disconnected(&vanished.rx, Duration::from_secs(3)), "never noticed");
+        assert!(!disconnected(&alive.rx, Duration::from_millis(600)), "dropped a live client");
+        assert!(alive.link.as_ref().unwrap().rtt_ms().is_some());
+        drop(client);
+    }
+
+    /// The same from the other side: a server that stops talking.
+    #[test]
+    fn a_silent_server_is_given_up_on() {
+        let (mut far, near) = stream_pair();
+        let link = Arc::new(Link::new());
+        let beat = Heartbeat::with_times(Arc::clone(&link), Duration::from_millis(20), Duration::from_millis(300));
+        let client = tcp_client_with(near, link, beat).expect("wrap client");
+        let _: ClientMsg = read_frame(&mut far).expect("hello");
+        write_frame(&mut far, &wire::welcome(crate::net::Version::OURS, true).0).unwrap();
+        assert!(disconnected(&client.rx, Duration::from_secs(3)));
+    }
+
+    /// Builds that can't play together part with the reason in hand.
+    #[test]
+    fn an_incompatible_client_is_told_why_and_let_go() {
+        let (far, mut near) = stream_pair();
+        let seat = tcp_seat(far).expect("wrap seat");
+        let version = crate::net::Version { protocol: 1000, oldest: 999 };
+        write_frame(&mut near, &ClientMsg::Hello { version, compression: true }).unwrap();
+        // More on its way when the server closes: a reset would lose the
+        // answer.
+        write_frame(&mut near, &ClientMsg::ListLobbies).unwrap();
+        let got: ServerMsg = read_frame(&mut near).expect("the answer arrives");
+        assert!(matches!(got, ServerMsg::Welcome { .. }), "{got:?}");
+        assert!(read_payload(&mut near).is_err(), "then the end");
+        assert!(disconnected(&seat.rx, Duration::from_secs(3)));
     }
 
     // ── Coalescing outbox ────────────────────────────────────────────────
@@ -695,6 +1113,15 @@ mod tests {
         }
         fn is_sheddable(&self) -> bool {
             matches!(self, TestMsg::Snapshot(_) | TestMsg::Delta(_))
+        }
+        fn since(&self) -> u32 {
+            0
+        }
+        fn opens_stream(&self) -> Option<bool> {
+            None
+        }
+        fn ping(_: &Link) -> Option<Self> {
+            None
         }
     }
 
@@ -758,16 +1185,19 @@ mod tests {
         assert_eq!(drained.len(), n as usize, "no control message dropped");
     }
 
-    /// `pop` blocks until pushed, then returns `None` once closed and drained.
+    /// `pop` hands over what is queued, then says when nothing is and when
+    /// nothing will be.
     #[test]
     fn outbox_pop_drains_then_reports_close() {
         let ob = Outbox::<TestMsg>::new();
         ob.push(TestMsg::Delta(1));
         ob.push(TestMsg::Control(2));
-        assert_eq!(ob.pop(), Some(TestMsg::Delta(1)));
-        assert_eq!(ob.pop(), Some(TestMsg::Control(2)));
+        let wait = Duration::from_millis(1);
+        assert_eq!(ob.pop(wait), Ok(Some(TestMsg::Delta(1))));
+        assert_eq!(ob.pop(wait), Ok(Some(TestMsg::Control(2))));
+        assert_eq!(ob.pop(wait), Ok(None), "nothing yet");
         ob.close();
-        assert_eq!(ob.pop(), None, "closed + drained → None");
+        assert_eq!(ob.pop(wait), Err(Closed), "closed + drained");
         assert!(!ob.push(TestMsg::Delta(3)), "push after close is refused");
     }
 

@@ -67,7 +67,7 @@ pub(super) fn spawn_order_modal(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             DecisionModal,
             GlobalZIndex(theme::layer::MODAL),
@@ -83,7 +83,7 @@ pub(super) fn spawn_order_modal(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             // A hovered card's preview sits beside the panel, not over the
             // next card in the row.
             crate::systems::ui_card_hover::PreviewAnchor,
@@ -115,7 +115,7 @@ pub(super) fn spawn_order_modal(
                             align_items: AlignItems::Center,
                             ..default()
                         },
-                        BackgroundColor(if tile.second_pile == Some(true) { theme::BUTTON_SELECTED_BG } else { MODAL_TILE_BG }),
+                        BackgroundColor(if tile.second_pile == Some(true) { theme::button_selected_bg() } else { MODAL_TILE_BG }),
                     ));
                     if tile.second_pile.is_some() {
                         card.insert(ScryToggleButton { card_id: tile.id });
@@ -140,7 +140,7 @@ pub(super) fn spawn_order_modal(
                                 b.spawn((
                                     Text::new(label),
                                     ui_fonts.tf(16.0),
-                                    TextColor(if disabled { theme::TEXT_MUTED } else { theme::TEXT_PRIMARY }),
+                                    TextColor(if disabled { theme::text_muted() } else { theme::TEXT_PRIMARY }),
                                     Pickable::IGNORE,
                                 ));
                             });
@@ -230,16 +230,17 @@ pub(super) fn scry_tiles(
         ScryMode::Scry => ("Scry", Some("Bottom")),
         ScryMode::Surveil => ("Surveil", Some("Graveyard")),
         ScryMode::Rearrange => ("Rearrange top", None),
-        ScryMode::OrderBottom => ("Order bottom", None),
+        ScryMode::OrderBottom => ("Order the bottom", None),
     };
-    // OrderBottom's cards are the library's bottom ones (listed first =
-    // highest), so they're captioned and explained as such, not "Top".
-    let bottom = mode == ScryMode::OrderBottom;
+    // Both ends of a library read left to right, the way it is drawn from.
+    let (pile, end) = match mode {
+        ScryMode::OrderBottom => ("Bottom", "right = very bottom"),
+        _ => ("Top", "left = top of library"),
+    };
     let n = order.len();
     let prompt = match second {
-        Some(pile) => format!("{verb} {n}: click card to toggle {pile}  ·  ← → to reorder  ·  left = top of library"),
-        None if bottom => format!("{verb} {n}: ← → to reorder  ·  right = bottom of library"),
-        None => format!("{verb} {n}: ← → to reorder  ·  left = top of library"),
+        Some(pile) => format!("{verb} {n}: click card to toggle {pile}  ·  ← → to reorder  ·  {end}"),
+        None => format!("{verb} {n}: ← → to reorder  ·  {end}"),
     };
     let tiles = order
         .iter()
@@ -247,9 +248,8 @@ pub(super) fn scry_tiles(
             id: *id,
             name: names.get(id).cloned().unwrap_or_default(),
             caption: match second {
-                Some(pile) if *in_second => pile.to_string(),
-                _ if bottom => "Bottom".to_string(),
-                _ => "Top".to_string(),
+                Some(second) if *in_second => second.to_string(),
+                _ => pile.to_string(),
             },
             second_pile: second.map(|_| *in_second),
         })
@@ -342,10 +342,7 @@ mod tests {
         let (prompt, rearrange) = scry_tiles(&order, &names, ScryMode::Rearrange);
         assert!(rearrange.iter().all(|t| t.second_pile.is_none() && t.caption == "Top"));
         assert!(prompt.starts_with("Rearrange top 2"), "{prompt}");
-        // "Put the rest on the bottom in any order": these are the bottom
-        // cards, captioned so (they read "Top").
         let (prompt, bottom) = scry_tiles(&order, &names, ScryMode::OrderBottom);
-        assert!(bottom.iter().all(|t| t.caption == "Bottom"), "{:?}", bottom.iter().map(|t| &t.caption).collect::<Vec<_>>());
-        assert!(prompt.contains("right = bottom of library"), "{prompt}");
+        assert!(bottom.iter().all(|t| t.caption == "Bottom") && prompt.contains("very bottom"), "{prompt}");
     }
 }

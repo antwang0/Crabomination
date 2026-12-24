@@ -34,6 +34,17 @@ impl Color {
             Color::Green => 'G',
         }
     }
+
+    /// The colour as a word: "blue".
+    pub const fn word(self) -> &'static str {
+        match self {
+            Color::White => "white",
+            Color::Blue => "blue",
+            Color::Black => "black",
+            Color::Red => "red",
+            Color::Green => "green",
+        }
+    }
 }
 
 impl fmt::Display for Color {
@@ -1688,19 +1699,19 @@ impl fmt::Display for ManaError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ManaError::InsufficientColored { color, needed, have } => {
-                write!(f, "Need {needed} {:?} mana but only have {have}", color)
+                write!(f, "That needs {needed} {} mana, and you have {have}", color.word())
             }
             ManaError::InsufficientGeneric { needed, have } => {
-                write!(f, "Need {needed} generic mana but only have {have} total")
+                write!(f, "That needs {needed} generic mana, and you have {have}")
             }
             ManaError::InsufficientColorless { needed, have } => {
-                write!(f, "Need {needed} colorless mana but only have {have}")
+                write!(f, "That needs {needed} colorless mana, and you have {have}")
             }
             ManaError::InsufficientSnow { needed, have } => {
-                write!(f, "Need {needed} snow mana but only have {have}")
+                write!(f, "That needs {needed} snow mana, and you have {have}")
             }
             ManaError::CannotPayHybrid { color_a, color_b } => {
-                write!(f, "Cannot pay hybrid {:?}/{:?} cost", color_a, color_b)
+                write!(f, "That needs {} or {} mana", color_a.word(), color_b.word())
             }
         }
     }

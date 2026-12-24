@@ -19,7 +19,8 @@ pub fn update_hint(
     let attack = binds.label(A::Attack);
     let (flip, alt, menu) = (binds.label(A::Flip), binds.label(A::AltCost), binds.label(A::AbilityMenu));
     let Some(cv) = &view.0 else { return };
-    if cv.game_over.is_some() {
+    // Nor is there anything for someone watching to do.
+    if cv.game_over.is_some() || crate::systems::watching::is_watching(cv) {
         apply_hint(&mut t, String::new(), theme::ACCENT_GOLD, 13.0);
         return;
     }
@@ -52,7 +53,7 @@ pub fn update_hint(
             )
         } else if legal_targets.description.is_empty() {
             (
-                format!("Click / Enter on a target.{player_tip} Tab,← → select. Esc cancels."),
+                format!("Click / Enter on a target.{player_tip} Tab / ← →: select. Esc cancels."),
                 theme::ACCENT_GOLD,
                 13.0_f32,
             )
@@ -61,7 +62,7 @@ pub fn update_hint(
             // player which half of a multi-target spell they are aiming.
             (
                 format!(
-                    "🎯 {}: {}. Click / Enter on a target.{} Tab,← → select. Esc cancels.",
+                    "🎯 {}: {}. Click / Enter on a target.{} Tab / ← →: select. Esc cancels.",
                     legal_targets.source_name, legal_targets.description, player_tip,
                 ),
                 theme::ACCENT_GOLD,
@@ -87,10 +88,11 @@ pub fn update_hint(
                     } else {
                         format!("{}'s", player_name(cv, k.controller))
                     };
-                    let tgt = match &k.target {
-                        Some(t) => format!(" targeting {}", super::stack_panel::target_display(cv, t)),
-                        None => String::new(),
-                    };
+                    let tgt = k
+                        .target
+                        .as_ref()
+                        .map(|t| format!(" targeting {}", target_display(cv, t)))
+                        .unwrap_or_default();
                     match k.kind {
                         StackItemKind::Trigger => (
                             format!(
@@ -111,7 +113,7 @@ pub fn update_hint(
                     }
                 }
                 _ => (
-                    format!("{} on the stack. {pass} = let it resolve.", crate::text::count(cv.stack.len(), "item")),
+                    format!("{} on the stack. {pass} = let it resolve.", crate::ui_kit::count(cv.stack.len(), "item")),
                     theme::ACCENT_GOLD,
                     13.0_f32,
                 ),
@@ -119,7 +121,7 @@ pub fn update_hint(
         } else {
             (
                 format!("Waiting for {} to act on the stack.", player_name(cv, cv.priority)),
-                theme::TEXT_SECONDARY,
+                theme::text_secondary(),
                 13.0_f32,
             )
         };
@@ -135,7 +137,7 @@ pub fn update_hint(
         let msg = if blocking.selected_blocker.is_some() {
             "Click / Enter on an attacker to assign the block. Esc cancels.".to_string()
         } else {
-            format!("Click / Enter on a creature to block with it. Tab,← → select. {pass} skip.")
+            format!("Click / Enter on a creature to block with it. Tab / ← →: select. {pass} skip.")
         };
         apply_hint(&mut t, msg, theme::ACCENT_GOLD, 13.0);
         return;
@@ -175,18 +177,22 @@ pub fn update_hint(
     let you_have_priority = cv.priority == your_seat;
     let body = match (you_have_priority, cv.active_player == your_seat, cv.step) {
         (true, true, TurnStep::PreCombatMain) | (true, true, TurnStep::PostCombatMain) => {
-            format!("Click / Enter to play. Tab,← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
+            format!("Click / Enter to play. Tab / ← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
         }
-        (true, true, TurnStep::DeclareAttackers) if super::table_awareness::planning_attack(cv) => {
-            format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).")
+        // Declared once a combat (CR 508.1): what is left is the window after.
+        (true, true, TurnStep::DeclareAttackers) if !super::table_awareness::planning_attack(cv) => {
+            format!("Your attack is in. {pass} = go on to blocks.")
+        }
+        (true, true, TurnStep::DeclareAttackers) if attack_all(cv).next().is_none() => {
+            format!("No creature of yours can attack. {pass} to go on.")
         }
         (true, true, TurnStep::DeclareAttackers) => {
-            format!("Your attack is in. {pass} = go to blocks.")
+            format!("{attack} = Attack with all eligible creatures. {pass} = Pass (no attack).")
         }
         // The active player gets priority here only once blocks are in
         // (CR 509.4).
         (true, true, TurnStep::DeclareBlockers) => {
-            format!("Blocks are in. {pass} = go to damage.")
+            format!("Blocks are in. {pass} = go on to combat damage.")
         }
         (true, true, _) => format!("You have priority. {pass} to pass."),
         // The opponent's turn, but the viewer holds priority: this is the
@@ -240,11 +246,14 @@ fn apply_hint(text: &mut Mut<crate::mana_text::ManaText>, new_text: String, new_
 /// is covered without per-branch ceremony.
 pub fn sync_hint_chip_visibility(
     text_q: Query<&crate::mana_text::ManaText, With<HintText>>,
+    lesson: Res<crate::lesson::Lesson>,
     mut chip_q: Query<&mut Node, With<HintChip>>,
 ) {
     let Ok(text) = text_q.single() else { return };
     let Ok(mut chip) = chip_q.single_mut() else { return };
-    let target = if text.text().is_empty() { Display::None } else { Display::Flex };
+    // The coach says it better, and once.
+    let shown = !text.text().is_empty() && !lesson.is_coaching();
+    let target = if shown { Display::Flex } else { Display::None };
     if chip.display != target {
         chip.display = target;
     }
@@ -278,6 +287,9 @@ mod tests {
         let mut cv = crabomination::server::view::project(&state, 0);
         (cv.active_player, cv.priority, cv.step) = (0, 0, TurnStep::DeclareAttackers);
         cv.pending_decision = None;
+        cv.legal_attackers.clear();
+        assert!(hint(cv.clone()).starts_with("No creature of yours can attack."));
+        cv.legal_attackers = vec![cv.battlefield[0].id];
         assert!(hint(cv.clone()).contains("Attack with all"));
         cv.battlefield[0].attacking = true;
         assert!(hint(cv.clone()).starts_with("Your attack is in."), "{}", hint(cv.clone()));
@@ -301,6 +313,6 @@ mod tests {
             kind: crabomination::net::StackItemKind::Spell,
         })];
         assert_eq!(super::super::stack_panel::target_display(&cv, &Target::Permanent(id)), "Lightning Bolt");
-        assert_eq!(super::super::stack_panel::target_display(&cv, &Target::Permanent(CardId(4243))), "a hidden card");
+        assert_eq!(super::super::stack_panel::target_display(&cv, &Target::Permanent(CardId(4243))), "a card you can't see");
     }
 }

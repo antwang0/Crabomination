@@ -4,7 +4,9 @@
 //! same `(NetOutbox, NetInbox)` mpsc pair the rest of the client consumes,
 //! backed by the browser's WebSocket API instead of a `TcpStream` + threads.
 //! Wire format matches the server's `ws.rs`: one WebSocket binary message =
-//! one JSON `ClientMsg`/`ServerMsg`.
+//! one JSON `ClientMsg`, or one `ServerMsg` as `server::wire` packs it. The
+//! opening `Hello` and the answers to pings are this transport's, as they are
+//! the native one's.
 //!
 //! There are no threads on wasm: the `onmessage` callback runs on the main
 //! JS thread between frames and pushes decoded `ServerMsg`s straight into
@@ -16,21 +18,29 @@
 //! Disconnect detection mirrors the native reader-thread convention: when
 //! the socket closes/errors, [`pump_ws`] drops the [`WsSocket`] resource,
 //! which drops the `onmessage` closure and with it the inbox sender — so
-//! `NetInbox::drain` reports `disconnected` exactly like it does natively.
+//! `NetInbox::drain` reports `disconnected` exactly like it does natively. A
+//! browser doesn't notice a server that vanished, so a silent one counts too.
 
 #![cfg(target_arch = "wasm32")]
 
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::mpsc;
+use std::time::Duration;
 
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use crabomination::net::{ClientMsg, ServerMsg};
+use crabomination::server::wire::{self, ClientStream, Received};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::{BinaryType, MessageEvent, WebSocket};
 
 use crate::net_plugin::{NetInbox, NetOutbox};
+
+/// How long the browser gets to open the socket. Its own limit is minutes, and
+/// a reconnect waits on the answer.
+const OPEN_WITHIN: Duration = Duration::from_secs(10);
 
 /// The live browser socket plus the JS callbacks keeping it fed. A NonSend
 /// resource (`web_sys::WebSocket` is not `Send`); dropped to close the
@@ -40,6 +50,11 @@ pub struct WsSocket {
     out_rx: mpsc::Receiver<ClientMsg>,
     open: Rc<Cell<bool>>,
     closed: Rc<Cell<bool>>,
+    started: Instant,
+    /// When a server that pings was last heard from.
+    heard: Rc<Cell<Option<Instant>>>,
+    /// The last frame's, to tell a silent server from a tab that slept.
+    pumped: Cell<Instant>,
     // Keep the callbacks alive for the socket's lifetime; dropping them
     // unregisters the handlers (and drops the inbox sender they hold).
     _onmessage: Closure<dyn FnMut(MessageEvent)>,
@@ -85,9 +100,14 @@ pub fn ws_connect(addr: &str) -> Result<(NetOutbox, NetInbox, WsSocket), String>
     let (out_tx, out_rx) = mpsc::channel::<ClientMsg>();
     let open = Rc::new(Cell::new(false));
     let closed = Rc::new(Cell::new(false));
+    let heard: Rc<Cell<Option<Instant>>> = Rc::default();
+    let _ = out_tx.send(wire::hello());
 
     let onmessage = {
         let in_tx = in_tx;
+        let socket = socket.clone();
+        let (closed, heard) = (Rc::clone(&closed), Rc::clone(&heard));
+        let mut stream = ClientStream::default();
         Closure::<dyn FnMut(MessageEvent)>::new(move |ev: MessageEvent| {
             let data = ev.data();
             let bytes: Vec<u8> = if let Ok(buf) = data.clone().dyn_into::<js_sys::ArrayBuffer>() {
@@ -97,13 +117,34 @@ pub fn ws_connect(addr: &str) -> Result<(NetOutbox, NetInbox, WsSocket), String>
             } else {
                 return;
             };
-            match serde_json::from_slice::<ServerMsg>(&bytes) {
-                Ok(msg) => {
-                    let _ = in_tx.send(msg);
+            if heard.get().is_some() {
+                heard.set(Some(Instant::now()));
+            }
+            let (msg, last) = match stream.receive(&bytes) {
+                Received::Ping(id) => {
+                    // From here rather than `pump_ws`: a background tab gets
+                    // messages but no frames.
+                    if let Ok(pong) = serde_json::to_vec(&ClientMsg::Pong { id }) {
+                        let _ = socket.send_with_u8_array(&pong);
+                    }
+                    return;
                 }
-                Err(e) => {
-                    warn!("ws: dropping malformed server message: {e}");
+                Received::Msg(msg) => (msg, false),
+                Received::Last(msg) => (msg, true),
+                Received::Broken(e) => {
+                    warn!("ws: the server's stream is broken: {e}");
+                    closed.set(true);
+                    return;
                 }
+            };
+            // From here the server's silence means it is gone.
+            if matches!(&*msg, ServerMsg::Welcome { .. }) {
+                heard.set(Some(Instant::now()));
+            }
+            crate::systems::attention::heard(&msg);
+            let _ = in_tx.send(*msg);
+            if last {
+                closed.set(true);
             }
         })
     };
@@ -132,6 +173,9 @@ pub fn ws_connect(addr: &str) -> Result<(NetOutbox, NetInbox, WsSocket), String>
             out_rx,
             open,
             closed,
+            started: Instant::now(),
+            heard,
+            pumped: Cell::new(Instant::now()),
             _onmessage: onmessage,
             _onopen: onopen,
             _onclose: onclose,
@@ -152,7 +196,22 @@ pub fn pump_ws(world: &mut World) {
         return;
     }
     if !ws.open.get() {
-        return; // still connecting; outbound messages wait in the mpsc
+        // Still connecting; outbound messages wait in the mpsc.
+        if ws.started.elapsed() > OPEN_WITHIN {
+            world.remove_non_send::<WsSocket>();
+        }
+        return;
+    }
+    // A tab that slept (a closed laptop) has been deaf, not the server mute:
+    // give it a fresh start, and the server's pings the time to arrive.
+    let now = Instant::now();
+    if now.duration_since(ws.pumped.replace(now)) > wire::PING_EVERY && ws.heard.get().is_some() {
+        ws.heard.set(Some(now));
+    }
+    if ws.heard.get().is_some_and(|t| now.duration_since(t) > wire::SILENCE_LIMIT) {
+        warn!("ws: nothing from the server for {} s", wire::SILENCE_LIMIT.as_secs());
+        world.remove_non_send::<WsSocket>();
+        return;
     }
     let mut dead = false;
     while let Ok(msg) = ws.out_rx.try_recv() {

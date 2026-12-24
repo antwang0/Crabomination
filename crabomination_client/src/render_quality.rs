@@ -1,7 +1,10 @@
 use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
 use bevy::anti_alias::smaa::SmaaPreset;
 use bevy::post_process::bloom::{Bloom, BloomCompositeMode, BloomPrefilter};
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use bevy::render::render_resource::{TextureFormat, WgpuFeatures};
+use bevy::render::renderer::{RenderAdapter, RenderDevice};
 
 /// Message fired when the user selects a new quality preset from the menu.
 #[derive(Message, Clone, Copy)]
@@ -137,12 +140,58 @@ impl RenderQuality {
 
     /// MSAA sample count. Higher = smoother geometry edges at increased GPU cost.
     /// Low disables MSAA (SMAA post-process still applies on Medium+).
-    pub fn msaa(self) -> Msaa {
+    ///
+    /// `two` is whether the driver can do 2x ([`MsaaSupport`]). Every driver
+    /// can do 4x and 1x and no more is promised, so Medium takes 4x on one
+    /// that can't: asking for 2x there is a render error, and the client quit
+    /// at its first frame, on the default quality.
+    fn msaa(self, two: bool) -> Msaa {
         match self {
             Self::Low => Msaa::Off,
-            Self::Medium => Msaa::Sample2,
+            Self::Medium if two => Msaa::Sample2,
+            Self::Medium => Msaa::Sample4,
             Self::High => Msaa::Sample4,
             Self::Ultra => Msaa::Sample4,
         }
+    }
+}
+
+/// What the graphics driver can multisample.
+#[derive(SystemParam)]
+pub struct MsaaSupport<'w> {
+    adapter: Option<Res<'w, RenderAdapter>>,
+    device: Option<Res<'w, RenderDevice>>,
+}
+
+impl MsaaSupport<'_> {
+    /// The MSAA of `quality` on this driver.
+    pub fn msaa(&self, quality: RenderQuality) -> Msaa {
+        quality.msaa(self.two())
+    }
+
+    /// 2x, for the camera's HDR target and the plain one Low draws to. A
+    /// device only offers what its adapter has beyond 1x and 4x when it was
+    /// made with that feature.
+    fn two(&self) -> bool {
+        let (Some(adapter), Some(device)) = (&self.adapter, &self.device) else { return false };
+        device.features().contains(WgpuFeatures::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
+            && [TextureFormat::Rgba16Float, TextureFormat::Rgba8UnormSrgb, TextureFormat::Depth32Float]
+                .into_iter()
+                .all(|f| adapter.get_texture_format_features(f).flags.sample_count_supported(2))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A driver promises 1x and 4x only. The software renderer has no 2x, and
+    /// the default quality asked it for one.
+    #[test]
+    fn without_2x_every_quality_asks_for_1x_or_4x() {
+        for quality in RenderQuality::ALL {
+            assert!(matches!(quality.msaa(false), Msaa::Off | Msaa::Sample4), "{quality:?}");
+        }
+        assert_eq!(RenderQuality::Medium.msaa(true), Msaa::Sample2);
     }
 }

@@ -10,6 +10,7 @@
 
 use bevy::prelude::*;
 
+use crate::colors::{ColorMode, Tone};
 use crate::net_plugin::CurrentView;
 
 /// Marker on a tint quad.
@@ -20,9 +21,6 @@ pub struct SeatTint;
 /// under every card (battlefield cards rest at y = 0.02).
 const TINT_Y: f32 = 0.004;
 
-/// The table's own colour (`main::setup`'s ground plane).
-const TABLE: Color = Color::srgb(0.20, 0.20, 0.23);
-
 /// Share of the seat colour in a region's tint: enough to tell four seats
 /// apart at a glance, little enough that cards stay the brightest thing on
 /// the table.
@@ -30,6 +28,8 @@ const TINT_STRENGTH: f32 = 0.16;
 /// Share of the seat colour in the zones printed on a seat's mat: its
 /// board's outline and its deck and graveyard slots.
 const PRINT_STRENGTH: f32 = 0.42;
+/// The same with high contrast.
+const CONTRAST_PRINT_STRENGTH: f32 = 0.85;
 /// Height of the print: just over the tint.
 const PRINT_Y: f32 = TINT_Y + 0.002;
 /// The board outline's line width and corner radius, and a pile slot's
@@ -47,7 +47,7 @@ pub fn tint_color(seat: usize) -> Color {
 
 /// The table colour moved `strength` of the way toward `seat`'s colour.
 fn toward_seat(seat: usize, strength: f32) -> Color {
-    let base = TABLE.to_srgba();
+    let base = Tone::Felt.color().to_srgba();
     let seat = crate::systems::game_ui::table_awareness::seat_color(seat).to_srgba();
     let mix = |a: f32, b: f32| a + (b - a) * strength;
     Color::srgb(mix(base.red, seat.red), mix(base.green, seat.green), mix(base.blue, seat.blue))
@@ -64,20 +64,21 @@ pub fn sync_seat_tints(
     mut materials: ResMut<Assets<StandardMaterial>>,
     cloth: Res<crate::systems::table_cloth::ClothTexture>,
     existing: Query<Entity, With<SeatTint>>,
-    mut built_for: Local<Option<(usize, usize, crate::card::Spread)>>,
+    mut built_for: Local<Option<(usize, usize, crate::card::Spread, ColorMode)>>,
 ) {
     let key = view.0.as_ref().map(|cv| {
         let n = cv.players.len();
-        (n, cv.your_seat, crate::card::Spread::of(&cv.battlefield, n))
+        (n, cv.your_seat, crate::card::Spread::of(&cv.battlefield, n), ColorMode::now())
     });
-    if *built_for == key {
+    // Leaving a match cleared them, whoever sits down to the next one.
+    if *built_for == key && (key.is_none() || !existing.is_empty()) {
         return;
     }
     for e in &existing {
         commands.entity(e).despawn();
     }
     *built_for = key;
-    let Some((n, viewer, spread)) = key else { return };
+    let Some((n, viewer, spread, _)) = key else { return };
     // Felt, under a pool of light fitted to this table's boards
     // (`table_cloth`).
     let area = crate::systems::table_cloth::play_area(viewer, n, &spread);
@@ -99,7 +100,7 @@ pub fn sync_seat_tints(
         // round its board and a slot under its deck and its graveyard, which
         // shows once the pile beside it is empty.
         let ink = materials.add(StandardMaterial {
-            base_color: toward_seat(seat, PRINT_STRENGTH),
+            base_color: toward_seat(seat, if ColorMode::now().contrast { CONTRAST_PRINT_STRENGTH } else { PRINT_STRENGTH }),
             perceptual_roughness: 0.92,
             reflectance: 0.25,
             // The outline's mesh faces +Z; laid flat, either side may face up.
@@ -215,7 +216,7 @@ pub fn sync_seat_name_plates(
             // the window's edge could wrap "You ♥ 40" under itself.
             TextLayout::no_wrap(),
             TextColor(crate::theme::TEXT_PRIMARY),
-            BackgroundColor(crate::theme::HUD_BG),
+            BackgroundColor(crate::theme::hud_bg()),
             BorderColor::all(crate::systems::game_ui::table_awareness::seat_color(p.seat)),
             Node {
                 position_type: PositionType::Absolute,
@@ -242,7 +243,7 @@ mod tests {
     /// colour (a shade, not a paint job).
     #[test]
     fn tints_are_distinct_shades_of_the_table() {
-        let table = TABLE.to_srgba();
+        let table = Tone::Felt.color().to_srgba();
         let tints: Vec<Srgba> = (0..6).map(|s| tint_color(s).to_srgba()).collect();
         for (i, a) in tints.iter().enumerate() {
             let off = (a.red - table.red).abs() + (a.green - table.green).abs() + (a.blue - table.blue).abs();
@@ -252,5 +253,32 @@ mod tests {
                 assert!(d > 0.02, "two seats' tints are indistinguishable");
             }
         }
+    }
+
+    /// A second game with the same seats had a bare table: leaving the first
+    /// cleared the mats, and they had been drawn for those seats already.
+    #[test]
+    fn the_next_match_gets_its_mats() {
+        use crate::systems::{eliminated, game_over, game_ui::InGameRoot, table_cloth::ClothTexture};
+        let mut view = crabomination::server::view::project(&crabomination::demo::build_demo_state_seeded(7), 0);
+        view.players[1].eliminated = true;
+        let mut app = App::new();
+        app.insert_resource(CurrentView(Some(view.clone())))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .insert_resource(ClothTexture(Handle::default()))
+            .add_systems(Update, (sync_seat_tints, eliminated::sync_eliminated_shrouds));
+        app.update();
+        let mut on_table = app.world_mut().query_filtered::<(), With<InGameRoot>>();
+        let drawn = on_table.iter(app.world()).count();
+        assert!(drawn > 2 * 4, "two mats, and the cover on the one who is out: {drawn}");
+
+        // Both are drawn only during a match: nothing looks while it is over.
+        app.world_mut().resource_mut::<CurrentView>().0 = None;
+        app.world_mut().run_system_cached(game_over::cleanup_in_game_entities).unwrap();
+        assert_eq!(app.world_mut().query::<&Mesh3d>().iter(app.world()).count(), 0, "something was left lying there");
+        app.world_mut().resource_mut::<CurrentView>().0 = Some(view);
+        app.update();
+        assert_eq!(on_table.iter(app.world()).count(), drawn);
     }
 }

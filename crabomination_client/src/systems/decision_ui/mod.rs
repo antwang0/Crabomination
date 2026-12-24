@@ -24,7 +24,7 @@ pub use choice::*;
 pub use order::*;
 use crate::net_plugin::{cast_action_card_id, CurrentView, NetOutbox, PendingManaCast};
 use crate::scryfall;
-use crate::keybinds::{Action, KeyHint};
+use crate::keybinds::{Action, key_text};
 use crate::theme::{self, HoverTint, UiFonts};
 
 #[derive(Component)]
@@ -477,7 +477,7 @@ pub fn spawn_decision_ui(
                             "Auto-answered \"{description}\": {} (set via Always)",
                             if answer { "Yes" } else { "No" },
                         ),
-                        theme::TEXT_SECONDARY,
+                        theme::text_secondary(),
                     );
                 }
             } else {
@@ -673,7 +673,7 @@ pub fn spawn_decision_ui(
                                 format!("goes to {zone}")
                             },
                         ),
-                        theme::TEXT_SECONDARY,
+                        theme::text_secondary(),
                     );
                 }
             } else {
@@ -807,7 +807,7 @@ fn spawn_damage_assign_modal(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             DecisionModal,
             GlobalZIndex(theme::layer::MODAL)
@@ -824,7 +824,7 @@ fn spawn_damage_assign_modal(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
             // A hovered card's preview sits beside the panel, not over
             // the next card in the row.
             crate::systems::ui_card_hover::PreviewAnchor,
@@ -891,7 +891,7 @@ fn spawn_damage_assign_modal(
                                 Text::new(format!("{amount} dmg  (lethal {lethal})")),
                                 ui_fonts.tf(14.0),
                                 TextColor(if amount >= *lethal {
-                                    theme::TEXT_GOOD
+                                    theme::text_good()
                                 } else {
                                     theme::TEXT_PRIMARY
                                 }),
@@ -999,7 +999,7 @@ fn spawn_mulligan_modal(
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(theme::PANEL_BG),
+        BackgroundColor(theme::panel_bg()),
     )).id();
     commands.entity(root).add_child(panel);
 
@@ -1018,6 +1018,7 @@ fn spawn_mulligan_modal(
     };
 
     commands.entity(panel).with_children(|p| {
+        p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::text_secondary()), crate::series::MatchLine));
         p.spawn((Text::new(title), ui_fonts.tf(18.0), TextColor(theme::TEXT_PRIMARY)));
         p.spawn((Text::new(play_line), ui_fonts.tf(14.0), TextColor(play_color)));
         p.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(16.0), ..default() })
@@ -1033,7 +1034,7 @@ fn spawn_mulligan_modal(
                 HoverTint::new(theme::BUTTON_PRIMARY_BG),
                 MulliganKeepButton,
             ))
-            .with_children(|b| { b.spawn((KeyHint(Action::Keep, "Keep ({key})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
+            .with_children(|b| { b.spawn((key_text(Action::Keep, "Keep ({})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
 
             btns.spawn((
                 Button,
@@ -1046,7 +1047,7 @@ fn spawn_mulligan_modal(
                 HoverTint::new(theme::BUTTON_DANGER_BG),
                 MulliganTakeButton,
             ))
-            .with_children(|b| { b.spawn((KeyHint(Action::Mulligan, "Mulligan ({key})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
+            .with_children(|b| { b.spawn((key_text(Action::Mulligan, "Mulligan ({})"), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY))); });
 
             // One button per Serum-Powder-style helper currently in hand.
             // Clicking submits DecisionAnswer::SerumPowder(id) — exiles the
@@ -1504,7 +1505,7 @@ pub fn spawn_mode_pick_ui(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::OVERLAY_BG),
+            BackgroundColor(theme::overlay_bg()),
             Button,
             ModalCastModal,
             GlobalZIndex(theme::layer::MODAL),
@@ -1521,7 +1522,7 @@ pub fn spawn_mode_pick_ui(
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
         ))
         .id();
     commands.entity(root).add_child(panel);
@@ -1576,7 +1577,7 @@ pub fn spawn_mode_pick_ui(
             b.spawn((
                 Text::new("Cancel"),
                 ui_fonts.tf(12.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 Pickable::IGNORE,
             ));
         });
@@ -1771,7 +1772,7 @@ fn spawn_modal_panel(commands: &mut Commands, min_width: f32) -> Entity {
                 border_radius: BorderRadius::all(theme::RADIUS_PANEL),
                 ..default()
             },
-            BackgroundColor(theme::PANEL_BG),
+            BackgroundColor(theme::panel_bg()),
         ))
         .id();
     commands.entity(root).add_child(panel);
@@ -1799,7 +1800,7 @@ fn spawn_cancel_button(panel: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) {
             b.spawn((
                 Text::new("Cancel (Esc)"),
                 ui_fonts.tf(16.0),
-                TextColor(theme::TEXT_SECONDARY),
+                TextColor(theme::text_secondary()),
                 bevy::picking::Pickable::IGNORE,
             ));
         });
@@ -1854,7 +1855,7 @@ fn spawn_choose_modes_modal(
     commands.entity(panel).with_children(|p| {
         crate::mana_text::spawn_text(p, ui_fonts, &title_owned, 18.0, theme::TEXT_PRIMARY);
         for (idx, label, is_on) in rows {
-            let bg = if is_on { theme::BUTTON_SELECTED_BG } else { theme::BUTTON_NEUTRAL_BG };
+            let bg = if is_on { theme::button_selected_bg() } else { theme::BUTTON_NEUTRAL_BG };
             p.spawn((
                 Button,
                 Node {
@@ -1977,7 +1978,7 @@ fn spawn_divide_damage_modal(
                 row.spawn((
                     Text::new(name),
                     fonts14.clone(),
-                    TextColor(theme::TEXT_BODY),
+                    TextColor(theme::text_body()),
                 ));
                 row.spawn(Node {
                     flex_direction: FlexDirection::Row,
@@ -2026,7 +2027,7 @@ fn spawn_divide_damage_modal(
         p.spawn((
             Text::new(format!("Unassigned: {}", total - assigned.min(total))),
             fonts14.clone(),
-            TextColor(theme::TEXT_SECONDARY),
+            TextColor(theme::text_secondary()),
             DivideRemainingText,
         ));
         spawn_confirm_button(p, ui_fonts);
@@ -2050,7 +2051,7 @@ fn spawn_creature_type_modal(
     let title = if excluded.is_empty() {
         title.to_string()
     } else {
-        let names: Vec<String> = excluded.iter().map(|t| format!("{t:?}")).collect();
+        let names: Vec<String> = excluded.iter().map(|t| t.label()).collect();
         format!("{title} (not {})", names.join(" or "))
     };
     commands.entity(panel).with_children(|p| {
@@ -2079,7 +2080,7 @@ fn spawn_creature_type_modal(
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        Text::new(format!("{ct:?}")),
+                        Text::new(ct.label()),
                         fonts14.clone(),
                         TextColor(theme::TEXT_PRIMARY),
                         bevy::picking::Pickable::IGNORE,
@@ -2125,7 +2126,7 @@ pub fn handle_choose_modes_toggle(
     // matches (`ui_button::Button` requires `Interaction`), so a "choose
     // two" pick of 1, 2, then 3 showed all three lit and sent {2, 3}.
     for (toggle, mut bg) in &mut toggles {
-        let want = if selected.contains(&toggle.0) { theme::BUTTON_SELECTED_BG } else { theme::BUTTON_NEUTRAL_BG };
+        let want = if selected.contains(&toggle.0) { theme::button_selected_bg() } else { theme::BUTTON_NEUTRAL_BG };
         if bg.0 != want {
             bg.0 = want;
         }
