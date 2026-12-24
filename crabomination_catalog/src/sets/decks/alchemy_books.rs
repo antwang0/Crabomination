@@ -281,3 +281,77 @@ pub(super) const THREE_PIGS: &[&str] = &[
 
 pub(super) const SAINT_ELENDA: &[&str] =
     &["Faith's Fetters", "Inspiring Cleric", "Invoke the Divine", "Ritual of Rejuvenation"];
+
+pub(super) const DARIGAAZ: &[&str] = &[
+    "Black Dragon", "Bone Dragon", "Demanding Dragon", "Immersturm Predator", "Leyline Tyrant", "Manaform Hellkite",
+    "Moonveil Regent", "Red Dragon", "Shivan Dragon", "Skarrgan Hellkite", "Skyship Stalker", "Terror of the Peaks",
+    "Thunderbreak Regent",
+];
+
+pub(super) const LOOSE_IN_THE_PARK: &[&str] = &[
+    "Bristling Boar", "Enraged Ceratok", "Exuberant Wolfbear", "Gaea's Protector", "Master Symmetrist",
+    "Ornery Dilophosaur", "Overgrown Armasaur", "Predatory Wurm", "Prized Unicorn", "Sabertooth Mauler",
+    "Spike-Tailed Ceratops", "Spore Crawler", "Thrashing Brontodon", "Wardscale Crocodile", "World Shaper",
+];
+
+pub(super) const OYAMINARTOK: &[&str] = &[
+    "Archipelagore", "Junk Winder", "Moat Piranhas", "Mystic Skyfish", "Nadir Kraken", "Nezahal, Primal Tide",
+    "Pouncing Shoreshark", "Pursued Whale", "Riptide Turtle", "Ruin Crab", "Sea-Dasher Octopus", "Sigiled Starfish",
+    "Spined Megalodon", "Stinging Lionfish", "Voracious Greatshark",
+];
+
+pub(super) const PROTEAN_WAR_ENGINE: &[&str] = &[
+    "Benalish Marshal", "Blade Historian", "Captivating Crew", "Duelcraft Trainer", "Falconer Adept",
+    "Manaform Hellkite", "Moonveil Regent", "Ogre Battledriver", "Resplendent Angel", "Seraph of Dawn",
+    "Serra Angel", "Serra Paragon", "Skyship Stalker", "Star-Crowned Stag", "Steel-Plume Marshal",
+];
+
+pub(super) const RAZOR_DEMON: &[&str] = &[
+    "Demonic Bargain", "Demonic Pact", "Ever After",
+];
+
+pub(super) const BELEREN: &[&str] = &[
+    "Jace, Arcane Strategist", "Jace, Architect of Thought", "Jace Beleren", "Jace, Ingenious Mind-Mage",
+    "Jace, Memory Adept", "Jace, Mirror Mage", "Jace, Reality Sculptor", "Jace Reawakened",
+    "Jace, the Living Guildpact", "Jace, the Mind Sculptor", "Jace, the Perfected Mind",
+    "Jace, Unraveler of Secrets", "Jace, Vryn's Prodigy", "Jace, Wielder of Mysteries",
+    "The Theorist, Jace Beleren",
+];
+
+pub(super) const GIANT_SECRETS: &[&str] = &[
+    "Aether Tunnel", "All That Glitters", "Celestial Mantle", "Curator's Ward", "Curiosity", "Ethereal Armor",
+    "Face of Divinity", "Knightly Valor", "Metamorphic Alteration", "On Serra's Wings", "Rousing Read",
+    "Staggering Insight", "Take Flight",
+];
+
+pub(super) const TAJIC: &[&str] = &[
+    "Aurelia, the Law Above", "Boros Recruit", "Skyknight Legionnaire", "Spark Trooper", "Swiftblade Vindicator",
+];
+
+pub(super) const THE_MYSTICAL_ARCHIVE: &[&str] = &[
+    "Abrade", "Ad Nauseam", "Armageddon", "Berserk", "Big Score", "Bulk Up", "Crackle with Power", "Deduce",
+    "Disdainful Stroke", "Empty the Warrens", "Force of Will", "Giant Growth", "Hop to It", "Knockout Maneuver",
+    "Pick Your Poison", "Pongify", "Prismatic Ending", "Reprieve", "Requisition Raid", "Shamanic Revelation",
+    "Sheoldred's Edict", "Smallpox", "Stargaze", "Stock Up", "Zombify",
+];
+
+pub(super) const TIBALT: &[&str] = &[
+    "Brimstone Vandal", "Chained Brute", "Charmbreaker Devils", "Devil's Play", "Festival Crasher", "Forge Devil",
+    "Frenzied Devils", "Havoc Jester", "Hellrider", "Hobblefiend", "Pitchburn Devils", "Sin Prodder",
+    "Spiteful Prankster", "Tibalt's Rager", "Torch Fiend",
+];
+
+/// The instants and sorceries of Lorwyn Eclipsed (`set:ecl`, 2026-12-24).
+pub(super) const LORWYN_ECLIPSED_SPELLS: &[&str] = &[
+    "Appeal to Eirdu", "Ashling's Command", "Assert Perfection", "Auntie's Sentence", "Blight Rot",
+    "Bloodline Bidding", "Blossoming Defense", "Bogslither's Embrace", "Boulder Dash", "Brigid's Command",
+    "Burning Curiosity", "Celestial Reunion", "Cinder Strike", "Crib Swap", "Darkness Descends", "Dose of Dawnglow",
+    "Dream Harvest", "End-Blaze Epiphany", "Feed the Flames", "Giantfall", "Glen Elendra's Answer", "Goatnap",
+    "Grub's Command", "Harmonized Crescendo", "Impolite Entrance", "Keep Out", "Kindle the Inner Flame",
+    "Midnight Tilling", "Mirrorform", "Morningtide's Light", "Nameless Inversion", "Perfect Intimidation",
+    "Personify", "Protective Response", "Pyrrhic Strike", "Reckless Ransacking", "Requiting Hex", "Rime Chill",
+    "Riverguard's Reflexes", "Run Away Together", "Scarblade's Malice", "Sear", "Soul Immolation", "Spell Snare",
+    "Spry and Mighty", "Swat Away", "Sygg's Command", "Temporal Cleansing", "Tend the Sprigs",
+    "Thirst for Identity", "Thoughtweft Charge", "Trystan's Command", "Tweeze", "Unbury", "Unexpected Assistance",
+    "Unforgiving Aim", "Wanderwine Farewell", "Wild Unraveling", "Winnowing",
+];

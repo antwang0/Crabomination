@@ -4197,6 +4197,7 @@ impl GameState {
                     c.counters.remove(&crate::card::CounterType::Shield);
                 }
             }
+            events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Shield, count: 1 });
             return false;
         }
         if self.shed_counters_instead_of_destroyed(cid) {
@@ -8687,7 +8688,7 @@ impl GameState {
             }
 
             Effect::ChooseUnchosenMode { modes }
-            | Effect::ChooseUnchosenModeThisTurn { modes } => {
+            | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes } => {
                 // CR 700.2a — a headless seat chose as this went on the stack
                 // (`game/unchosen_mode.rs`); a prompting seat chooses here,
                 // restricted to modes this permanent hasn't chosen (Captive
@@ -25202,8 +25203,35 @@ impl GameState {
                 use crate::card::{CardType, CounterType, PlaneswalkerSubtype};
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
+                // "You may instead put that many loyalty counters on a Jace you
+                // control" (Remnants of Beleren): the biggest first.
+                let mut grown = None;
+                if self.controls_static(p, |e| matches!(e, crate::effect::StaticEffect::EmpowerMayGrowAnyJace)) {
+                    let mut jaces: Vec<(u32, CardId, String)> = self
+                        .battlefield
+                        .iter()
+                        .filter(|c| {
+                            c.controller == p
+                                && c.definition.subtypes.planeswalker_subtypes.contains(&PlaneswalkerSubtype::Jace)
+                        })
+                        .map(|c| (c.counter_count(CounterType::Loyalty), c.id, c.definition.name.to_string()))
+                        .collect();
+                    jaces.sort_by_key(|j| std::cmp::Reverse((j.0, j.1)));
+                    if !jaces.is_empty() {
+                        let mut labels: Vec<String> = jaces.iter().map(|j| j.2.clone()).collect();
+                        labels.push("The Jace token".into());
+                        let source = ctx.source.unwrap_or(CardId(0));
+                        let mut cursor = 0;
+                        let Some(i) = self.ask_seat_option(&mut cursor, p, "Empower which Jace?".into(), source, labels, effect)
+                        else {
+                            return Ok(());
+                        };
+                        self.clear_answer_log();
+                        grown = jaces.get(i).map(|j| j.1);
+                    }
+                }
                 // A Jace token you control, else a fresh blue Jace token.
-                let jace = self
+                let jace = grown.or_else(|| self
                     .battlefield
                     .iter()
                     .find(|c| {
@@ -25211,7 +25239,7 @@ impl GameState {
                             && c.is_token
                             && c.definition.subtypes.planeswalker_subtypes.contains(&PlaneswalkerSubtype::Jace)
                     })
-                    .map(|c| c.id);
+                    .map(|c| c.id));
                 let jace = match jace {
                     Some(id) => id,
                     None => {
@@ -25549,6 +25577,7 @@ impl GameState {
                     }
                     // CR 702.154c — it enlisted the tapped creature.
                     events.push(GameEvent::Enlisted { card_id: src, controller: ctrl });
+                    self.scratch.last_moved_cards = vec![helper];
                 }
                 Ok(())
             }
@@ -28068,6 +28097,13 @@ impl GameState {
                     // downstream step may name it. A library or battlefield
                     // card can move within its zone (a put-on-top, a blink).
                     use crate::card::Zone;
+                    // Into a graveyard from a library (Oglor's upkeep pick).
+                    if before == Some(Zone::Library)
+                        && matches!(to, ZoneDest::Graveyard)
+                        && let Some(player) = self.players.iter().position(|p| p.graveyard.iter().any(|c| c.id == cid))
+                    {
+                        events.push(GameEvent::CardRevealedIntoGraveyard { player, card_id: cid });
+                    }
                     if before.is_some_and(|z| !matches!(z, Zone::Library | Zone::Battlefield))
                         && self.find_card_zone(cid) == before
                     {
@@ -28916,8 +28952,9 @@ impl GameState {
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 let mut pile = Vec::new();
                 let you = ctx.controller;
-                for id in self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_permanent_id()) {
-                    if self.battlefield_find(id).is_none() {
+                for id in self.selected_cards(what, ctx) {
+                    // A card in hand joins too (Sleuth Instructor's sought one).
+                    if self.battlefield_find(id).is_none() && !self.players[you].hand.iter().any(|c| c.id == id) {
                         continue;
                     }
                     self.move_card_to(id, &ZoneDest::Exile, ctx, events);
@@ -29678,6 +29715,122 @@ impl GameState {
             }
             Effect::SeekAmongTop { filter, count, depth } => {
                 self.seek_among_top(filter, count, *depth, ctx, events);
+                Ok(())
+            }
+            Effect::WhenWinsFight { winner, loser, body } => {
+                self.when_wins_fight(winner, loser, body, ctx);
+                Ok(())
+            }
+            Effect::AddCounterToBuriedSource { kind, amount } => {
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                let at = self.players.iter().enumerate().find_map(|(p, pl)| {
+                    pl.graveyard.iter().position(|c| Some(c.id) == ctx.source).map(|i| (p, i))
+                });
+                if n > 0
+                    && let Some((p, i)) = at
+                {
+                    let c = &mut self.players[p].graveyard[i];
+                    c.add_counters(*kind, n);
+                    let card_id = c.id;
+                    events.push(GameEvent::CounterAdded {
+                        card_id, counter_type: *kind, count: n, placer: self.resolution_causer,
+                    });
+                }
+                Ok(())
+            }
+            Effect::SpellEntersTapped { what } => {
+                for id in self.selected_cards(what, ctx) {
+                    self.graveyard_cast_enters_tapped.insert(id);
+                }
+                Ok(())
+            }
+            Effect::ExchangeBasePowerPerpetually { a, b } => {
+                self.exchange_base_power_perpetually(a, b, ctx);
+                Ok(())
+            }
+            Effect::GainRandomMissingColor { what } => {
+                self.gain_random_missing_color(what, ctx, events)
+            }
+            Effect::NextSpellCosts { who, filter, less } => {
+                let n = self.evaluate_value(less, ctx);
+                if n != 0 {
+                    for p in self.resolve_players(who, ctx) {
+                        self.players[p].next_spell_costs.push((filter.clone(), n));
+                    }
+                }
+                Ok(())
+            }
+            Effect::WatchHandArrivals => {
+                self.watch_hand_arrivals();
+                Ok(())
+            }
+            Effect::ChooseAmongRandom { count, options } => {
+                use rand::seq::SliceRandom;
+                let mut some = options.clone();
+                some.shuffle(&mut self.rng.draw());
+                some.truncate(*count as usize);
+                self.run_effect(&Effect::PlayerChoosesOne { who: PlayerRef::You, options: some }, ctx, events)
+            }
+            Effect::MayPayValue { description, generic, plus, body } => {
+                let mut mana_cost = plus.clone();
+                mana_cost.add_generic(self.evaluate_value(generic, ctx).max(0) as u32);
+                let pay = Effect::MayPay { description: description.clone(), mana_cost, body: body.clone(), else_: None };
+                self.run_effect(&pay, ctx, events)
+            }
+            Effect::ChooseHandColorsForSource { max } => {
+                self.choose_hand_colors_for_source(*max, effect, ctx);
+                Ok(())
+            }
+            Effect::ForgePlaneswalker { from, pools } => self.forge_planeswalker(from, pools, effect, ctx, events),
+            Effect::GrantWarpThisTurn { what, cost } => {
+                let statics: Vec<crate::card::StaticAbility> = self
+                    .selected_cards(what, ctx)
+                    .into_iter()
+                    .map(|id| crate::card::StaticAbility {
+                        description: "Warp until end of turn.",
+                        effect: crate::effect::StaticEffect::GrantWarpToHandCards {
+                            filter: crate::card::SelectionRequirement::IsObject(id),
+                            cost: cost.clone(),
+                        },
+                    })
+                    .collect();
+                if statics.is_empty() {
+                    return Ok(());
+                }
+                self.run_effect(&Effect::StaticsThisTurn { statics }, ctx, events)
+            }
+            Effect::ManifestCards { what } => {
+                for id in self.selected_cards(what, ctx) {
+                    self.manifest_card(id, ctx.controller, ctx, events);
+                }
+                Ok(())
+            }
+            Effect::TokenOfRandomCard { filter } => {
+                let filter = filter.resolve_x(ctx.x_value);
+                if let Some(def) = self.random_card(&filter, ctx.controller) {
+                    let made = self.mint_tokens_scaled(def, ctx.controller, 1, false, events);
+                    self.scratch.last_created_tokens = made;
+                }
+                Ok(())
+            }
+            Effect::LoseNonManaAbilities { what } => {
+                for id in self.selected_cards(what, ctx) {
+                    if let Some(c) = self.battlefield_find_mut(id) {
+                        let def = c.bake_grant();
+                        def.keywords = Default::default();
+                        def.static_abilities.clear();
+                        def.triggered_abilities.clear();
+                        def.activated_abilities.retain(|a| crate::game::actions::is_mana_ability(&a.effect));
+                    }
+                }
+                Ok(())
+            }
+            Effect::FaceUpCostsLess { what, amount } => {
+                for id in self.selected_cards(what, ctx) {
+                    if let Some(c) = self.battlefield_find_mut(id).filter(|c| c.face_down) {
+                        c.turn_up_discount = c.turn_up_discount.saturating_add(*amount);
+                    }
+                }
                 Ok(())
             }
             Effect::GetBoonNoting { noted, trigger } => {
@@ -35840,6 +35993,7 @@ impl GameState {
                         let n = c.counter_count(*kind);
                         if n > 0 {
                             c.remove_counters(*kind, n);
+                            events.push(GameEvent::CounterRemoved { card_id: id, counter_type: *kind, count: n });
                             moved += n;
                         }
                     }
@@ -47928,6 +48082,7 @@ impl GameState {
                             continue;
                         }
                         progressed = true;
+                        self.scratch.cast_immediately_this_resolution = true;
                         if mv_budget != u32::MAX {
                             mv_budget -= mv;
                         }
@@ -48257,6 +48412,18 @@ impl GameState {
                             until_your_next_turn: false,
                             source: None, boon: None });
                         self.offboard_keyword_grants = true;
+                        // An emblem's own activated ability works from the
+                        // command zone, on a card standing for it.
+                        for sa in &statics {
+                            let crate::effect::StaticEffect::EmblemHasAbility { ability } = &sa.effect else { continue };
+                            let ability =
+                                crate::effect::ActivatedAbility { from_command_zone: true, ..(**ability).clone() };
+                            let def = CardDefinition { name: "Emblem", activated_abilities: vec![ability], ..Default::default() };
+                            let id = self.next_id();
+                            let mut card = CardInstance::new(id, def, p);
+                            card.is_token = true;
+                            self.players[p].command.push(card);
+                        }
                     }
                 }
                 Ok(())
@@ -48726,6 +48893,7 @@ impl GameState {
         if c.remove_counters(crate::card::CounterType::Stun, 1) > 0 {
             // The Stun counter is removed instead of untapping; the accessor
             // drops the entry when the last one comes off (CR 122.1).
+            events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Stun, count: 1 });
         } else {
             c.tapped = false;
             events.push(GameEvent::PermanentUntapped { card_id: cid });
@@ -49787,14 +49955,7 @@ impl GameState {
                 // "… all cards with the same name as that creature from it"
                 // (Hour of Glory, Legion's End): the target's name, last known.
                 if filter.mentions_target_name() {
-                    let name = ctx.targets.iter().find_map(|t| match t {
-                        Target::Permanent(id) => self
-                            .find_card_anywhere(*id)
-                            .or_else(|| self.lki_snapshot(*id))
-                            .map(|c| c.definition.name),
-                        Target::Player(_) => None,
-                    });
-                    filter = filter.resolve_target_name(name);
+                    filter = filter.resolve_target_name(self.first_target_name(ctx));
                 }
                 if filter.mentions_noted_names() {
                     let noted: Vec<String> = ctx
@@ -50009,7 +50170,13 @@ impl GameState {
                 // CR 107.3 — a card filter may name the resolution's X
                 // (Summons of Saruman's "mana value X or less from among
                 // them"); the card-level evaluator has no context to read it.
-                let resolved;
+                let (named, resolved);
+                let filter = if filter.mentions_target_name() {
+                    named = filter.resolve_target_name(self.first_target_name(ctx));
+                    &named
+                } else {
+                    filter
+                };
                 let filter = if filter.names_x_or_converge() || filter.mentions_target_slot() {
                     resolved = filter.resolve_x(ctx.x_value).resolve_target_slots(&self.target_slot_seats(ctx));
                     &resolved

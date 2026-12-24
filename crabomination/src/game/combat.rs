@@ -2325,6 +2325,20 @@ impl GameState {
             card.attacked_this_turn = true;
             card.attacked_own_turn = true;
             card.times_attacked_this_turn = card.times_attacked_this_turn.saturating_add(1);
+            let counted = |d: &crate::card::CardDefinition| {
+                d.static_abilities.iter().any(|sa| {
+                    matches!(
+                        sa.effect,
+                        crate::effect::StaticEffect::PumpSelfByValue {
+                            amount: crate::effect::Value::TimesSourceAttackedThisGame,
+                            ..
+                        }
+                    )
+                })
+            };
+            if counted(&card.definition) || card.face_up_def.as_deref().is_some_and(counted) {
+                card.times_attacked_this_game = card.times_attacked_this_game.saturating_add(1);
+            }
             if let AttackTarget::Player(d) = atk.target {
                 card.attacked_players |= 1u16.checked_shl(d as u32).unwrap_or(0);
             }
@@ -2920,6 +2934,7 @@ impl GameState {
             let listens = |t: &crate::card::TriggeredAbility, ctrl: usize| {
                 t.event.kind == EventKind::YouAttack
                     && !t.event.scope.from_graveyard()
+                    && t.event.zone != crate::effect::TriggerZone::WhileExiled
                     && (ctrl == ap
                         || t.event.scope == crate::effect::EventScope::AnyPlayer
                         || (t.event.scope == crate::effect::EventScope::OpponentControl && !self.same_team(ctrl, ap)))
@@ -2960,6 +2975,19 @@ impl GameState {
                     for t in &c.definition.triggered_abilities {
                         if t.event.kind == EventKind::YouAttack && t.event.scope.from_graveyard() {
                             you_attack.push((c.id, c.owner, t.effect.clone(), t.event.filter.clone(), None));
+                        }
+                    }
+                }
+            }
+            // CR 113.6 — "… also triggers if this card is in exile" (Steady
+            // Tortoise).
+            if self.exile.has_exile_trigger() {
+                for c in self.exile.iter().filter(|c| c.owner == ap) {
+                    for t in &c.definition.triggered_abilities {
+                        if t.event.kind == EventKind::YouAttack
+                            && t.event.zone == crate::effect::TriggerZone::WhileExiled
+                        {
+                            you_attack.push((c.id, ap, t.effect.clone(), t.event.filter.clone(), None));
                         }
                     }
                 }
@@ -5984,6 +6012,7 @@ impl GameState {
                         | SE::PreventDamageToSelfWhileCountersForRad { .. }
                         | SE::PreventDamageToSelfOpponentGainsControl
                         | SE::PreventDamageToSelfSourceControllerDraws
+                        | SE::PreventDamageToSelfSacrificingEquipment
                         | SE::ReplaceDamageToSelfWithSacrifices => sekki = true,
                         SE::PreventCombatDamageToSelfAndGrow => grows = true,
                         SE::PreventCombatDamageToSelfExilingLibrary => exiles = true,
@@ -6170,6 +6199,29 @@ impl GameState {
                 self.draw_n(p, dealt as usize, events);
             }
             return true;
+        }
+        // Outfitted Jouster — prevent it while it's equipped, for an Equipment.
+        if let Some(controller) = self.battlefield_find(recipient).and_then(|c| {
+            self.live_statics(c)
+                .iter()
+                .any(|s| matches!(s.effect, crate::effect::StaticEffect::PreventDamageToSelfSacrificingEquipment))
+                .then_some(c.controller)
+        }) {
+            use crate::card::{ArtifactSubtype, SelectionRequirement as R};
+            let equipped = self.battlefield.iter().any(|e| {
+                e.attached_to == Some(recipient)
+                    && e.definition.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Equipment)
+            });
+            if equipped {
+                let shed = crate::effect::Effect::Sacrifice {
+                    who: crate::effect::Selector::You,
+                    count: crate::effect::Value::ONE,
+                    filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToSource),
+                };
+                let ctx = crate::game::effects::EffectContext::for_ability(recipient, controller, None);
+                self.push_reflexive_trigger(&shed, &ctx, crate::game::effects::EntityRef::Permanent(recipient), 0);
+                return true;
+            }
         }
         // Khârn the Betrayer — prevent it, and it changes hands (CR 800.4:
         // never to a player who has left the game).
@@ -8984,18 +9036,29 @@ impl GameState {
     fn wake_may_play_for_attacker_type(&mut self, id: CardId, p: usize) {
         let mut types: Vec<crate::card::CreatureType> = Vec::new();
         for c in self.exile.iter() {
-            if let Some(perm) = c.may_play_until
-                && perm.player == crate::card::MAY_PLAY_DORMANT
-                && let crate::card::MayPlayDuration::TurnsHolderAttacksWithType { holder, creature_type } = perm.duration
-                && holder == p
-                && !types.contains(&creature_type)
-            {
-                types.push(creature_type);
+            let Some(perm) = c.may_play_until.filter(|perm| perm.player == crate::card::MAY_PLAY_DORMANT) else { continue };
+            match perm.duration {
+                crate::card::MayPlayDuration::TurnsHolderAttacksWithType { holder, creature_type } if holder == p => {
+                    types.push(creature_type)
+                }
+                crate::card::MayPlayDuration::TurnsHolderAttacksWithEither { holder, types: either } if holder == p => {
+                    types.extend(either)
+                }
+                _ => {}
             }
         }
+        types.sort_unstable_by_key(|t| *t as u32);
+        types.dedup();
         for creature_type in types {
             if self.permanent_has_creature_type(id, creature_type) {
                 self.wake_may_play(crate::card::MayPlayDuration::TurnsHolderAttacksWithType { holder: p, creature_type }, p);
+                self.wake_may_play_where(
+                    |d| {
+                        matches!(d, crate::card::MayPlayDuration::TurnsHolderAttacksWithEither { holder, types }
+                            if holder == p && types.contains(&creature_type))
+                    },
+                    p,
+                );
             }
         }
     }

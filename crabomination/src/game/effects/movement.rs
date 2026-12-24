@@ -726,6 +726,9 @@ impl GameState {
         if c.counter_count(CounterType::Shield) == 0 {
             c.counters.remove(&CounterType::Shield);
         }
+        self.scratch.pending_cost_events.push(GameEvent::CounterRemoved {
+            card_id: cid, counter_type: CounterType::Shield, count: 1,
+        });
         !self.damage_is_unpreventable_now_for(source, combat)
     }
 
@@ -3387,6 +3390,7 @@ impl GameState {
                 events.push(GameEvent::CardLeftGraveyard { player: p, card_id: cid });
                 // CR 400.7 — "put into exile from a graveyard" (Ketramose).
                 if matches!(resolved_dest, ZoneDest::Exile | ZoneDest::ExilePlotted) {
+                    self.turn.exiled_from_graveyard_this_turn.push((p as u8, cid));
                     events.push(GameEvent::CardExiledFrom {
                         card_id: cid,
                         player: p,

@@ -370,6 +370,7 @@ impl GameState {
         kind.from_exile = self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
             || self.exile.iter().any(|c| c.id == card.id);
         kind.not_owned = card.owner != seat;
+        kind.not_from_starting_deck = card.is_token || self.from_outside_deck(card, seat);
         kind.commander = self
             .players
             .get(seat)
@@ -1231,7 +1232,7 @@ pub(crate) fn effect_is_modal(effect: &crate::effect::Effect) -> bool {
         | E::ChooseModesByPoints { .. }
         | E::ChooseN { .. }
         | E::ChooseUnchosenMode { .. }
-        | E::ChooseUnchosenModeThisTurn { .. } => true,
+        | E::ChooseUnchosenModeThisTurn { .. } | E::ChooseModeNotLastCombat { .. } => true,
         E::Seq(steps) => steps.iter().any(effect_is_modal),
         _ => false,
     }

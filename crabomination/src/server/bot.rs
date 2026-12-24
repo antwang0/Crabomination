@@ -9682,7 +9682,7 @@ pub(super) fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Eff
     // `EachPlayerDoes`, so "each player may wheel" (Arc of Fortune) slipped
     // past the deck-out screen and two seats drew into empty libraries.
     eff.find_nested(&|e| match e {
-        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. } if description == desc => {
+        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. } | Effect::MayPayValue { description, body, .. } if description == desc => {
             Some(&**body)
         }
         // A reflexive tap-cost (Caparocti Sunborn) or discard-cost (Toph,
@@ -11199,7 +11199,7 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
         match eff {
             Effect::MayDiscard { description, count, then, .. } if description == desc => Some((count, then)),
             Effect::MayDo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayTap { then: body, .. }
             | Effect::MayDiscard { then: body, .. }
             | Effect::ForEach { body, .. } => find(body, desc),
@@ -12231,7 +12231,12 @@ impl BoardFacts {
             grants_replicate: false,
             grants_gy_cast: false,
             grants_gy_cast_any_turn: false,
-            grants_alt_cost: state.players[seat].life_alt_next_spell_this_turn,
+            grants_alt_cost: state.players[seat].life_alt_next_spell_this_turn
+                || state.players[seat].emblems.iter().any(|em| {
+                    em.statics
+                        .iter()
+                        .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantWarpToHandCards { .. }))
+                }),
             grants_casualty: false,
             grants_artifact_casualty: false,
         };
@@ -12292,6 +12297,7 @@ impl BoardFacts {
                     | SE::ZeroAlternativeCostOncePerTurn { .. }
                     | SE::ZeroAlternativeCostOncePerYourTurn { .. }
                     | SE::FirstSpellOnOwnTurnFree
+                    | SE::ZeroCostOncePerTurnFromAnywhere { .. }
                     | SE::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
                     // Henzie's granted blitz, Ashling's granted evoke.
                     | SE::GrantBlitzToSpells { .. }

@@ -115,7 +115,15 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
             // value exactly (Steel Hellkite's "each nonland permanent with mana
             // value X"), where each mana value on the board is its own answer.
             let exact_x = !ab.effect.requires_target() && sweeps_by_x(&ab.effect);
-            let xs: Vec<Option<u32>> = if ab.mana_cost.has_x() && exact_x {
+            let xs: Vec<Option<u32>> = if ab.blight_x {
+                // "Blight X": each mana value in the graveyard it could reach.
+                let cap = state.greatest_toughness_of(seat);
+                let mut mvs: Vec<u32> =
+                    state.players[seat].graveyard.iter().map(|c| c.definition.cost.cmc()).filter(|&mv| mv <= cap).collect();
+                mvs.sort_unstable_by(|a, b| b.cmp(a));
+                mvs.dedup();
+                mvs.into_iter().take(3).map(Some).collect()
+            } else if ab.mana_cost.has_x() && exact_x {
                 let max = budget.saturating_sub(cmc);
                 let mut mvs: Vec<u32> = state
                     .battlefield

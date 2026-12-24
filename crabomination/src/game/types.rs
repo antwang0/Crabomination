@@ -1636,10 +1636,11 @@ pub struct TriggerCandidate {
     /// Crusher's doubler).
     #[serde(default)]
     pub lifegain_player: Option<usize>,
-    /// Controller of the creature whose being dealt damage fired this trigger
-    /// (Wayta, Trainer Prodigy's doubler).
+    /// Controller of the creature whose being dealt damage (Wayta, Trainer
+    /// Prodigy's doubler), or with `true` becoming a target (Valiant
+    /// Emberkin's), fired this trigger.
     #[serde(default)]
-    pub damaged_creature_controller: Option<usize>,
+    pub damaged_creature_controller: Option<(usize, bool)>,
     /// CR 605.1b — fired from a mana ability (a permanent tapped for mana).
     #[serde(default)]
     pub from_mana_ability: bool,
@@ -2999,6 +3000,9 @@ pub enum GameEvent {
     AttractionOpened { card_id: CardId, player: usize },
     /// `player` conjured `count` cards at once, `card_id` the first.
     Conjured { player: usize, count: u32, card_id: CardId },
+    /// `player` performed `act` on `card_id`, one event per card
+    /// (`KeywordAct::PutIntoHandFromLibrary`, `SoughtCard`).
+    Acted { act: crate::effect::KeywordAct, player: usize, card_id: CardId },
     /// `player` sought `count` cards at once (CR 701.52).
     Sought { player: usize, count: u32 },
     /// CR 702.159b — `player` claimed the prize of the Attraction `card_id`.

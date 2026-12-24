@@ -8,8 +8,8 @@ use crate::card::{
 };
 use crate::effect::shortcut::{choose_one_then, chosen_one};
 use crate::effect::{
-    Conjure, Conjured, DelayedTriggerKind, Effect, KeywordAct, LibraryPosition, Perpetual, PlayerRef, Predicate, Selector, StaticEffect, Value,
-    ZoneDest,
+    Conjure, Conjured, DelayedTriggerKind, Effect, KeywordAct, LibraryPosition, Perpetual, PlayerRef, Predicate, Selector, StaticEffect, TriggerZone,
+    Value, ZoneDest,
 };
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost};
@@ -292,6 +292,17 @@ pub(super) fn when_cast(what: Selector, effect: Effect) -> Effect {
 pub(super) fn from_an_opponents_library(filter: R) -> Effect {
     let library = Selector::CardsInZone { who: PlayerRef::ChosenPlayerOfSource, zone: Zone::Library, filter };
     Effect::ChooseOpponentThen { then: Box::new(prismatic_duplicate(random_of(library))) }
+}
+
+/// `t`, functioning only while the card is in exile.
+pub(super) fn while_exiled(mut t: TriggeredAbility) -> TriggeredAbility {
+    t.event.zone = TriggerZone::WhileExiled;
+    t
+}
+
+/// `t`, and "This ability also triggers if this card is in exile."
+pub(super) fn in_exile_too(t: TriggeredAbility) -> Vec<TriggeredAbility> {
+    vec![t.clone(), while_exiled(t)]
 }
 
 pub(super) fn cheaper_on_the_draw() -> crate::card::StaticAbility {

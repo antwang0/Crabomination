@@ -1778,6 +1778,8 @@ pub enum MayPlayDuration {
     /// live on the granting turn, dormant between turns, re-armed as `holder`
     /// declares an attacker of `creature_type` (CR 508.1).
     TurnsHolderAttacksWithType { holder: usize, creature_type: CreatureType },
+    /// [`Self::TurnsHolderAttacksWithType`] for either type (Rahilda).
+    TurnsHolderAttacksWithEither { holder: usize, types: [CreatureType; 2] },
     /// "You may play cards exiled with this as long as you attacked this
     /// turn" (Pick Up the Pace): dormant between turns, re-armed as `holder`
     /// declares any attacker, ended as `source` leaves (CR 611.3a). Printed
@@ -1898,6 +1900,9 @@ impl MayPlayDuration {
             }
             Self::TurnsHolderAttacksWithType { creature_type, .. } => {
                 Self::TurnsHolderAttacksWithType { holder: seat, creature_type }
+            }
+            Self::TurnsHolderAttacksWithEither { types, .. } => {
+                Self::TurnsHolderAttacksWithEither { holder: seat, types }
             }
             Self::TurnsHolderAttacks { source, .. } => Self::TurnsHolderAttacks { holder: seat, source },
             Self::TurnsSourceAttacks { source, .. } => Self::TurnsSourceAttacks { holder: seat, source },
@@ -3743,6 +3748,21 @@ pub enum SelectionRequirement {
     /// The card has unearth (CR 702.84) — Meticulous Excavation's "if it has
     /// unearth". Read off the printed `shortcut::unearth` ability.
     HasUnearth,
+    /// "Is damaged": has damage marked on it now (Case of the Market Melee).
+    HasMarkedDamage,
+    /// Has hybrid mana in its mana cost (CR 107.4e — Providence of Night).
+    HasHybridManaInCost,
+    /// CR 702.177 — has an exhaust ability (Sala, Deck Boss).
+    HasExhaustAbility,
+    /// A card its owner drew this turn, while a card watches (`game/hand_watch.rs`).
+    DrawnThisTurn,
+    /// A card put into a hand this turn, while a card watches.
+    PutIntoHandThisTurn,
+    /// Shares a name with a permanent that dealt damage to you last turn
+    /// (Herald of Vengeance).
+    NamedLikeLastTurnsDamagerOfYou,
+    /// A card exiled from your graveyard this turn (Soovril).
+    ExiledFromYourGraveyardThisTurn,
     /// The card has flashback (CR 702.34) in any of its cost shapes
     /// (Flashback / FlashbackTap). Tombfire's graveyard sweep.
     HasFlashback,
@@ -8993,7 +9013,7 @@ impl CardDefinition {
             }
         }
         for sa in &self.static_abilities {
-            match sa.effect {
+            match sa.effect.ungated() {
                 StaticEffect::AllNonlandPermanentsAreLegendary | StaticEffect::AttachedHasSupertype(_) => {
                     m |= b::SUPERTYPE_GRANT
                 }
@@ -9466,6 +9486,7 @@ impl CardDefinition {
         let kindred = self.card_types.contains(&CardType::Kindred);
         crate::mana::SpellKind {
             card: None,
+            not_from_starting_deck: false,
             flashback: self.keywords.iter().any(|k| matches!(k, Keyword::Flashback(_) | Keyword::FlashbackTap { .. }))
                 || !self.flashback_additional_cost.is_empty(),
             disturb: false,
@@ -9737,13 +9758,7 @@ impl CardDefinition {
 
     /// CR 702.84 — does this card print unearth (`shortcut::unearth`'s shape)?
     pub fn has_unearth(&self) -> bool {
-        self.activated_abilities.iter().any(|a| {
-            a.from_graveyard
-                && matches!(&a.effect, crate::effect::Effect::Seq(v)
-                    if v.iter().any(|e| matches!(e, crate::effect::Effect::ExileIfLeavesBattlefield {
-                        what: crate::effect::Selector::This
-                    })))
-        })
+        self.activated_abilities.iter().any(|a| a.is_unearth())
     }
 
     /// CR 702.146 — does this card print Disturb?
@@ -10280,6 +10295,13 @@ pub enum GoadHold {
 /// in `CardData`.
 #[derive(Debug, Clone, Default)]
 pub struct CardCold {
+    /// How many times it has attacked since it entered, counted only for a
+    /// card that reads it (Rampaging Ursaguana).
+    pub times_attacked_this_game: u16,
+    /// "This permanent costs {N} less to turn face up" (Harrowing Swarm).
+    pub turn_up_discount: u8,
+    /// Its owner's `turns_begun` as it was foretold (Lupine Harbingers).
+    pub foretold_at: u32,
     /// Activated abilities granted to this specific permanent by resolved
     /// effects (`Effect::GainActivatedAbility` — Urza's Saga chapters I/II).
     /// Cleared when the permanent leaves the battlefield (a new object,
@@ -12117,6 +12139,28 @@ impl CardData {
         self.definition_make_mut()
     }
 
+    /// Take `face` as the definition under the abilities the permanent gained
+    /// (CR 708.8, Arena's specialize): effects on the object, so they stay as
+    /// its face changes.
+    pub fn set_face_under_grants(&mut self, face: Arc<CardDefinition>) {
+        let Some(under) = self.pre_grant_definition.take() else {
+            self.set_definition(face);
+            return;
+        };
+        fn gained<T: Clone>(now: &[T], under: &[T]) -> Vec<T> {
+            now.get(under.len()..).unwrap_or_default().to_vec()
+        }
+        let had = self.definition.arc();
+        let triggered = gained(&had.triggered_abilities, &under.triggered_abilities);
+        let activated = gained(&had.activated_abilities, &under.activated_abilities);
+        let statics = gained(&had.static_abilities, &under.static_abilities);
+        self.set_definition(face);
+        let def = self.bake_grant();
+        def.triggered_abilities.extend(triggered);
+        def.activated_abilities.extend(activated);
+        def.static_abilities.extend(statics);
+    }
+
     /// CR 613.1f — a card in a graveyard loses its abilities: what it can do
     /// from there, and what it would do on its way out of it. The spell a
     /// nonpermanent card makes (`effect`) stays: it is not one it has here.
@@ -13312,8 +13356,11 @@ impl CardInstance {
                 .keywords
                 .iter()
                 .any(|k| matches!(k, Keyword::Disguise(_)));
-        self.face_up_def = Some(self.definition.arc());
-        self.set_definition(Arc::new(if warded {
+        if self.turn_up_discount != 0 {
+            self.turn_up_discount = 0;
+        }
+        self.face_up_def = Some(self.pre_grant_definition.clone().unwrap_or_else(|| self.definition.arc()));
+        self.set_face_under_grants(Arc::new(if warded {
             facedown_disguise_definition()
         } else {
             facedown_creature_definition()
@@ -13547,7 +13594,7 @@ impl CardInstance {
         let real = self.face_up_def.take()?;
         let name = real.name;
         let counters = real.turned_face_up_counters;
-        self.set_definition(real);
+        self.set_face_under_grants(real);
         self.face_down = false;
         self.cloaked = false;
         self.turn_up_by_morph_only = false;

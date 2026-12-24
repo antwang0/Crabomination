@@ -12,7 +12,7 @@ use super::bot::{EvalWeights, eval_material, evaluate_action_outcome};
 
 /// The best-scoring command-zone activation `seat` can make now, if any.
 pub(super) fn pick_command_zone_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
-    if state.players[seat].commanders.is_empty() || !state.stack.is_empty() {
+    if state.players[seat].command.is_empty() || !state.stack.is_empty() {
         return None;
     }
     let candidates: Vec<(crate::card::CardId, usize)> = state.players[seat]

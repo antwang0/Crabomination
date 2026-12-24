@@ -22,7 +22,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 
 | Set / topic | Status | Lines |
 | --- | --- | --- |
-| [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | open — 640 in, 154 left | 45 |
+| [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | closed — 794 in, approximations only | 45 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -164,22 +164,15 @@ incorporate (`Perpetual::incorporate`), actualize (`Predicate::CastSpellNotFromS
 `Value::SpellsCastFromOutsideDeck`), the most prevalent creature type (`Effect::SeekPrevalentType` / `NotePrevalentTypes`),
 seeking among the top N (`Effect::SeekAmongTop`), a boon with a noted number (`Effect::GetBoonNoting`).
 
-**Left, by what it needs:**
-
-- *counters of any kind removed* (Cloudsculpt Armorer); *a card put into your hand from your library* (Kithkin Brinefarer,
-  Volatile Rift); *the greatest of a batch that left your graveyard* (Diabolic Formula).
-- *a trigger that works in exile too* (Accident-Prone Apprentice, Albiorix, Steady Tortoise, Hex).
-- *"wasn't chosen during your last combat"* (By Elspeth's Command, Yotian Courier); *behold* as an optional cost
-  (Draconic Fealty, Territorial Strike); *damage from cards drawn this turn* (Captain Eberhart, Quicksilver Servitor).
-- *a token that copies a random card from outside the game* (Pool of Vigorous Growth); *a drafted planeswalker* (Enter the Eternities); *offers and conditions* (Davriel).
-- *exchange base power for good* (High Fae Prankster, missing from Thoughtsteal Sprites' book); *pay {X} equal to its power*
-  (Tomakul Phoenix); *equip gained for good* (Kemba's Outfitter).
-- The rest are compositions of what is in.
+The last 154 (two-hundred-eighteenth) are in `alchemy_{k,l,m}.rs`; what they needed is in ENGINE_BACKLOG.
 
 **Approximations:** Celestial Vault's cards are exiled face up; a "random" card with the greatest mana value (Fuel Tank
 Feaster) is the first of them; two uses of one boon on the stack at once both resolve;
 Nantuko Slicer's kicked half and Karlach's return are triggers of their own; Quintorius lets planeswalkers act twice for the
-rest of the turn he entered, on the battlefield or not.
+rest of the turn he entered, on the battlefield or not. Dragonsoul Prodigy triggers once each turn, not strictly on the
+first Omen; Traverse Valley's forage announces no forage; Territorial Strike names the beheld Dragon as it resolves; Tasha's
++1 covers any planeswalker you control; Priest of Possibility learns color protections only; Dunbarrow Revivalist's Role goes
+on the first entrant; Covercast is read in the hand, the graveyard and on the stack (its zones are undocumented).
 
 ## The COMMANDER top-1000 gap — eight cards, and the two leads that were already shipped
 

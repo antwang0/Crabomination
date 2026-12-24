@@ -4485,6 +4485,27 @@ impl GameState {
                 .map(|p| self.players[p].spells_cast_from_outside_deck as i32)
                 .sum(),
             Value::SourceIntensity => ctx.source.map_or(0, |s| self.intensity_of(s) as i32),
+            Value::TimesSourceAttackedThisGame => ctx
+                .source
+                .and_then(|s| self.battlefield_find(s))
+                .map_or(0, |c| i32::from(c.times_attacked_this_game)),
+            Value::IntensityOf(what) => self.selected_cards(what, ctx).first().map_or(0, |&id| self.intensity_of(id) as i32),
+            Value::NoncreatureSpellsSinceLastTurn(who) => self.resolve_player(who, ctx).map_or(0, |p| {
+                let pl = &self.players[p];
+                let mark = pl.noncreature_spells_at_turns[usize::from(!self.on_active_team(p))];
+                (pl.noncreature_spells_cast_this_game - mark) as i32
+            }),
+            Value::LifeGainedThisGame(who) => {
+                self.resolve_player(who, ctx).map_or(0, |p| self.players[p].life_gained_this_game as i32)
+            }
+            Value::TurnsBegunSinceForetold => ctx
+                .source
+                .filter(|id| self.foretold_casts_this_turn.contains(id))
+                .and_then(|id| self.find_card_anywhere(id).or_else(|| self.stack_spell_card(id)))
+                .map_or(0, |c| self.turns_begun_by(c.owner).saturating_sub(c.foretold_at) as i32),
+            Value::StartingDeckSizeOf(who) => {
+                self.resolve_player(who, ctx).map_or(0, |p| self.players[p].starting_deck_size as i32)
+            }
             Value::RememberedAmountOfSource => {
                 let Some(src) = ctx.source else { return 0 };
                 self.find_card_anywhere(src)
@@ -5218,6 +5239,20 @@ impl GameState {
                 .players
                 .iter()
                 .any(|p| p.emblems.iter().any(|e| e.boon.is_some_and(|(b, n)| b == *id && n > 0))),
+            Predicate::ExploredThisTurn { who } => {
+                self.resolve_player(who, ctx).is_some_and(|p| self.players[p].explored_this_turn)
+            }
+            Predicate::AnySharesCreatureTypeWithTriggerSource(sel) => {
+                let Some(EntityRef::Card(id) | EntityRef::Permanent(id)) = ctx.trigger_source else { return false };
+                let Some(subject) = self.find_card_anywhere(id) else { return false };
+                let mine = self.creature_types_now(subject);
+                self.selected_cards(sel, ctx).into_iter().filter_map(|id| self.find_card_anywhere(id)).any(|c| {
+                    Self::types_share(&mine, &self.creature_types_now(c))
+                })
+            }
+            Predicate::HasBoon { who } => self
+                .resolve_player(who, ctx)
+                .is_some_and(|p| self.players[p].emblems.iter().any(|e| e.boon.is_some_and(|(_, n)| n > 0))),
             Predicate::SourceTriggeredOnce => ctx
                 .source
                 .and_then(|s| self.battlefield_find(s))
@@ -5947,9 +5982,10 @@ impl GameState {
                     .map(|cid| self.turn.permanents_gained_counter_this_turn.contains(&cid))
                     .unwrap_or(false)
             }
+            // An exiled or buried card keeps counters of its own (an egg, a flame).
             Predicate::SourceHasCountersAtLeast { counter, n } => ctx
                 .source
-                .and_then(|cid| self.battlefield_find(cid))
+                .and_then(|cid| self.find_card_anywhere(cid))
                 .map(|c| c.counter_count(*counter) >= *n)
                 .unwrap_or(false),
             Predicate::SourceHasKeywordCounter(kw) => ctx
@@ -8603,6 +8639,17 @@ impl GameState {
                     R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
                     R::HasDisturb => card.definition.has_disturb(),
                     R::HasUnearth => card.definition.has_unearth(),
+                    R::HasMarkedDamage => card.damage > 0,
+            R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
+            R::HasExhaustAbility => card.definition.activated_abilities.iter().any(|a| a.exhaust),
+            R::DrawnThisTurn => self.arrived_in_hand_this_turn(card.id, true),
+            R::PutIntoHandThisTurn => self.arrived_in_hand_this_turn(card.id, false),
+            R::NamedLikeLastTurnsDamagerOfYou => {
+                self.players[controller].last_turns_damager_names.contains(&card.definition.name)
+            }
+            R::ExiledFromYourGraveyardThisTurn => {
+                self.turn.exiled_from_graveyard_this_turn.contains(&(controller as u8, card.id))
+            }
                     R::HasFlashback => card.definition.has_flashback_ability(),
                     R::HasMadness => {
                         card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()
@@ -9981,6 +10028,17 @@ impl GameState {
             R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
             R::HasDisturb => card.definition.has_disturb(),
             R::HasUnearth => card.definition.has_unearth(),
+            R::HasMarkedDamage => card.damage > 0,
+            R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
+            R::HasExhaustAbility => card.definition.activated_abilities.iter().any(|a| a.exhaust),
+            R::DrawnThisTurn => self.arrived_in_hand_this_turn(card.id, true),
+            R::PutIntoHandThisTurn => self.arrived_in_hand_this_turn(card.id, false),
+            R::NamedLikeLastTurnsDamagerOfYou => {
+                self.players[controller].last_turns_damager_names.contains(&card.definition.name)
+            }
+            R::ExiledFromYourGraveyardThisTurn => {
+                self.turn.exiled_from_graveyard_this_turn.contains(&(controller as u8, card.id))
+            }
             R::HasFlashback => card.definition.has_flashback_ability(),
             R::HasMadness => {
                 card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()

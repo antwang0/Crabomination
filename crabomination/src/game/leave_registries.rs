@@ -133,13 +133,16 @@ impl GameState {
             c.attacked_this_turn
                 || c.times_attacked_this_turn != 0
                 || c.blocked_this_turn
-                || c.cold_any(|k| k.combat_defenders.is_some())
+                || c.cold_any(|k| k.combat_defenders.is_some() || k.times_attacked_this_game != 0)
         };
         if self.battlefield_find(id).is_some_and(acted)
             && let Some(c) = self.battlefield_find_mut(id)
         {
             c.attacked_this_turn = false;
             c.times_attacked_this_turn = 0;
+            if c.times_attacked_this_game != 0 {
+                c.times_attacked_this_game = 0;
+            }
             c.attacked_players = 0;
             c.blocked_this_turn = false;
             if c.combat_defenders.is_some() {

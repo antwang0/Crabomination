@@ -3647,6 +3647,8 @@ pub enum GameEventWire {
     AttractionOpened { card_id: CardId, player: usize },
     /// Wire mirror of `GameEvent::Conjured`.
     Conjured { player: usize, count: u32, card_id: CardId },
+    /// Wire mirror of `GameEvent::Acted`.
+    Acted { act: crate::effect::KeywordAct, player: usize, card_id: CardId },
     /// Wire mirror of `GameEvent::Sought`.
     Sought { player: usize, count: u32 },
     /// Wire mirror of `GameEvent::PrizeClaimed` (CR 702.159b).
@@ -3714,6 +3716,9 @@ impl From<&GameEvent> for GameEventWire {
             }
             GameEvent::Conjured { player, count, card_id } => {
                 GameEventWire::Conjured { player: *player, count: *count, card_id: *card_id }
+            }
+            GameEvent::Acted { act, player, card_id } => {
+                GameEventWire::Acted { act: *act, player: *player, card_id: *card_id }
             }
             GameEvent::Sought { player, count } => GameEventWire::Sought { player: *player, count: *count },
             GameEvent::PrizeClaimed { card_id, player } => {
@@ -4218,7 +4223,7 @@ impl GameEventWire {
             }
             E::PrizeClaimed { card_id, player } => format!("{} claimed the prize of {}", pn(*player), name(*card_id)),
             // Engine-internal; the server never sends it.
-            E::DeathStepEnded | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::Clashed { .. } | E::FacedDilemma { .. } => String::new(),
+            E::DeathStepEnded | E::Acted { .. } | E::LifeLostToOwnEffect { .. } | E::DidAtRandom { .. } | E::Clashed { .. } | E::FacedDilemma { .. } => String::new(),
             E::TurnStarted { player, turn } => format!("Turn {turn} — {}", pn(*player)),
             E::CardDrawn { player, card_id } => format!("{} drew {}", pn(*player), name(*card_id)),
             E::CardDiscarded { player, card_id } => {

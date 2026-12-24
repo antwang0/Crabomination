@@ -204,8 +204,11 @@ impl GameState {
             return false;
         }
         if let Some(c) = self.battlefield_find_mut(cid) {
-            c.counters.remove(&CounterType::PlusOnePlusOne);
+            let count = c.counters.remove(&CounterType::PlusOnePlusOne).unwrap_or(0);
             c.damage = 0;
+            self.scratch.pending_cost_events.push(crate::game::types::GameEvent::CounterRemoved {
+                card_id: cid, counter_type: CounterType::PlusOnePlusOne, count,
+            });
         }
         true
     }

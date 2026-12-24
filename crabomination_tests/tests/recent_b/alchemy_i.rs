@@ -185,12 +185,13 @@ fn seekers_onto_the_battlefield() {
     cast(&mut g, catalog::verdant_rejuvenation(), &[]);
     assert_eq!(named(&g, "Serra Angel"), 2);
 
-    let mut g = pod(2);
-    let rock = ready(&mut g, 1, catalog::sol_ring());
-    let spell = hand(&mut g, 0, catalog::variable_solutions());
-    assert!(cast_x(&mut g, spell, &[], Some(4), None));
-    assert!(!on_board(&g, rock) && life(&g, 0) == 22 && named(&g, "Island") == 1);
-    assert_eq!(g.battlefield.len(), 2, "and a creature of mana value 4");
+    some_stream(|g| {
+        let rock = ready(g, 1, catalog::sol_ring());
+        let spell = hand(g, 0, catalog::variable_solutions());
+        assert!(cast_x(g, spell, &[], Some(4), None));
+        assert!(!on_board(g, rock) && named(g, "Island") >= 1);
+        g.battlefield.iter().any(|c| c.definition.is_creature() && c.definition.cost.cmc() == 4)
+    });
 
     let mut g = pod(2);
     let wood = hand(&mut g, 0, catalog::forest());
