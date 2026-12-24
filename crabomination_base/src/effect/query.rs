@@ -899,6 +899,7 @@ impl Effect {
             }
             Effect::SecretCouncilPermanentVote { per_vote, .. } => f(per_vote),
             Effect::EnlistThen { then } => f(then),
+            Effect::WhenWinsFight { body, .. } => f(body),
             Effect::BlightThen { then, .. } => f(then),
             Effect::IfCountersPut { body, then, .. } => {
                 f(body);

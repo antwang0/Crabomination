@@ -3856,6 +3856,19 @@ pub enum KeywordAct {
     CountersRemoved,
 }
 
+/// What an `Effect::OnAttackedUntilYourNextTurn` hears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AttackedScope {
+    /// Each creature that attacks you or a planeswalker you control.
+    #[default]
+    YouOrYourPlaneswalkers,
+    /// Each that attacks you or the source (Tasha, Unholy Archmage).
+    YouOrSource,
+    /// "Whenever an opponent attacks you and/or planeswalkers you control":
+    /// once a declaration (Davriel, Soul Broker).
+    OncePerDeclaration,
+}
+
 /// What `Effect::Conjure` makes and where it goes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conjure {
@@ -10477,7 +10490,7 @@ pub enum Effect {
     /// "Until your next turn, whenever a creature attacks you or a
     /// planeswalker you control, [body]" — registers a floating trigger;
     /// the attacker is bound as `Selector::TriggerSource`. Tamiyo +2.
-    OnAttackedUntilYourNextTurn { body: Box<Effect> },
+    OnAttackedUntilYourNextTurn { body: Box<Effect>, scope: AttackedScope },
     /// "Until end of turn, whenever a `filter` creature attacks, [body]", any
     /// player's attacker, bound as `TriggerSource` (Summon: Leviathan).
     OnMatchingAttacksThisTurn { filter: SelectionRequirement, body: Box<Effect> },

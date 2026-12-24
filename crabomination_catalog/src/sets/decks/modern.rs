@@ -53863,6 +53863,7 @@ pub fn tamiyo_inquisitive_student() -> CardDefinition {
                         toughness: Value::Const(0),
                         duration: Duration::EndOfTurn,
                     }),
+                    scope: Default::default(),
                 },
                 ..Default::default()
             },

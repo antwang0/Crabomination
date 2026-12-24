@@ -2103,11 +2103,7 @@ impl GameState {
                     }
                 }
             }
-            for &id in &tapped {
-                if let Some(c) = self.battlefield_find_mut(id) {
-                    c.tapped = true;
-                }
-            }
+            self.tap_as_cost(&tapped);
         }
 
         // CR 508.1h-j / 506.4 — a creature the attack costs removed (Blood Pet
@@ -3428,11 +3424,7 @@ impl GameState {
                     }
                 }
             }
-            for &id in &tapped {
-                if let Some(c) = self.battlefield_find_mut(id) {
-                    c.tapped = true;
-                }
-            }
+            self.tap_as_cost(&tapped);
         }
 
         // "Can't be blocked except by N or more creatures" (Pathrazer of

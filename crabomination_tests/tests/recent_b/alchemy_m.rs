@@ -290,6 +290,21 @@ fn davriel_conditions() {
     }
 }
 
+/// Once a declaration: a card, or with an empty hand an attacker.
+#[test]
+fn davriels_toll_is_per_attack() {
+    for held in [1, 0] {
+        let mut g = pod(2);
+        let davriel = ready(&mut g, 0, catalog::davriel_soul_broker());
+        assert!(loyalty(&mut g, davriel, 0, None));
+        until(&mut g, 1, TurnStep::BeginCombat);
+        g.players[1].hand.truncate(held);
+        let bears = [0, 1].map(|_| ready(&mut g, 1, catalog::grizzly_bears()));
+        assert!(attack_all(&mut g, &bears.map(|b| (b, 0))));
+        assert_eq!((cards(&g, 1), named(&g, "Grizzly Bears")), (0, 1 + held));
+    }
+}
+
 /// The deal is struck through the loyalty ability; the −3 shrinks for good.
 #[test]
 fn davriel_deals() {

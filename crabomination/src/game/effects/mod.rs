@@ -6006,9 +6006,7 @@ impl GameState {
                             .cloned()
                     });
                     let Some(ability) = ability else { continue };
-                    if let Some(c) = self.battlefield_find_mut(id) {
-                        c.tapped = true;
-                    }
+                    self.tap_as_cost(&[id]);
                     let land_ctx = EffectContext::for_ability(id, defender, None);
                     self.run_effect(&ability.effect, &land_ctx, events)?;
                 }
@@ -12442,7 +12440,7 @@ impl GameState {
                     } else if let Some(card) =
                         Self::take_card(&mut self.players[p].library, cid)
                     {
-                        self.players[p].send_to_graveyard(card);
+                        self.bin_off_library(p, card, events);
                     }
                 }
                 // Everything still on top (the bought cards) goes to hand.
@@ -12695,7 +12693,7 @@ impl GameState {
                         // Everything above the named card is binned; it stays on top.
                         let binned: Vec<_> = self.players[victim].library.drain(..pos).collect();
                         for card in binned {
-                            self.players[victim].send_to_graveyard(card);
+                            self.bin_off_library(victim, card, events);
                         }
                     }
                     None => self.shuffle_library(victim, events),
@@ -12717,7 +12715,7 @@ impl GameState {
                 if card.definition.name == named {
                     self.put_in_hand(victim, card, crate::card::Zone::Library);
                 } else {
-                    self.players[victim].send_to_graveyard(card);
+                    self.bin_off_library(victim, card, events);
                 }
                 Ok(())
             }
@@ -23857,9 +23855,7 @@ impl GameState {
                     .map(|c| c.id)
                     .collect();
                 for cid in mine {
-                    if let Some(c) = self.battlefield.find_by_id_mut(cid) {
-                        c.tapped = false;
-                    }
+                    self.untap_permanent(cid, events);
                 }
                 self.additional_combat_phases = self.additional_combat_phases.saturating_add(1);
                 Ok(())
@@ -37231,11 +37227,11 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::OnAttackedUntilYourNextTurn { body } => {
+            Effect::OnAttackedUntilYourNextTurn { body, scope } => {
                 self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                     controller: ctx.controller,
                     source: ctx.source.unwrap_or(CardId(0)),
-                    kind: crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn,
+                    kind: crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn(*scope),
                     effect: (**body).clone(),
                     target: None,
                     bound_token: None,
@@ -48870,6 +48866,16 @@ impl GameState {
         match answer {
             DecisionAnswer::Cards(v) if !v.is_empty() => Some(v[0]),
             _ => Some(candidates[0].0),
+        }
+    }
+
+    /// `card`, already lifted off `p`'s library, into its owner's graveyard:
+    /// CR 614 replacements apply, and it is announced as put there from a
+    /// library.
+    pub(crate) fn bin_off_library(&mut self, p: usize, card: crate::card::CardInstance, events: &mut Vec<GameEvent>) {
+        let card_id = card.id;
+        if !self.route_to_graveyard(card, events) {
+            events.push(GameEvent::CardRevealedIntoGraveyard { player: p, card_id });
         }
     }
 

@@ -10017,7 +10017,7 @@ impl GameState {
         };
         let Some(target_player) = affected else { return 0 };
         let own: u32 = source
-            .and_then(|s| self.resolving_spell_def(s).or_else(|| self.battlefield_find(s).map(|c| &**c.definition)))
+            .and_then(|s| self.resolving_spell_def(s))
             .map_or(0, |d| {
                 d.static_abilities
                     .iter()
@@ -22166,7 +22166,6 @@ impl GameState {
             return true;
         }
 
-        let is_land = !was_nonland;
         // CR 614 — Library of Leng: the discard still happens, but the card
         // goes on top of the library instead of into the graveyard.
         // Nephalia Academy — the same, only for an opponent's effect, and
@@ -22205,11 +22204,7 @@ impl GameState {
                     // CR 702.35b — declined / unaffordable: the card goes
                     // from exile to its owner's graveyard.
                     if let Some(c) = self.take_from_exile(card_id) {
-                        let owner = c.owner;
-                        self.players[owner].send_to_graveyard(c);
-                        events.push(GameEvent::CardPutIntoGraveyard {
-                            player: owner, card_id, is_land,
-                        });
+                        self.route_to_graveyard(c, events);
                     }
                 }
             }
@@ -24068,9 +24063,10 @@ impl GameState {
             }
             let card = self.players[p].library.remove(0);
             let cid = card.id;
-            self.players[p].send_to_graveyard(card);
-            self.note_milled(p, cid);
-            events.push(GameEvent::CardMilled { player: p, card_id: cid });
+            if !self.route_to_graveyard(card, events) {
+                self.note_milled(p, cid);
+                events.push(GameEvent::CardMilled { player: p, card_id: cid });
+            }
         }
         // Return the dredge card from the graveyard to its owner's hand.
         if let Some(mut card) = Self::take_card(&mut self.players[p].graveyard, card_id) {
@@ -25428,23 +25424,30 @@ impl GameState {
                 .filter(|dt| {
                     matches!(
                         dt.kind,
-                        DelayedKind::CreatureAttacksYouUntilYourNextTurn
+                        DelayedKind::CreatureAttacksYouUntilYourNextTurn(_)
                             | DelayedKind::OpponentCreatureAttacksUntilYourNextTurn
                     )
                 })
                 .cloned()
                 .collect();
             for dt in watchers {
-                let any_defender = matches!(dt.kind, DelayedKind::OpponentCreatureAttacksUntilYourNextTurn);
+                use crate::effect::AttackedScope;
+                let scope = match dt.kind {
+                    DelayedKind::CreatureAttacksYouUntilYourNextTurn(scope) => Some(scope),
+                    _ => None,
+                };
                 for &atk_id in &attackers {
-                    let hit = if any_defender {
-                        self.battlefield_find(atk_id)
-                            .is_some_and(|c| !self.same_team(c.controller, dt.controller))
-                    } else {
-                        let defender = self
-                            .attack_for(atk_id)
-                            .and_then(|a| self.defender_for(a.target));
-                        defender == Some(dt.controller)
+                    let hit = match scope {
+                        None => self
+                            .battlefield_find(atk_id)
+                            .is_some_and(|c| !self.same_team(c.controller, dt.controller)),
+                        Some(AttackedScope::YouOrSource) => self.attack_for(atk_id).is_some_and(|a| {
+                            a.target == crate::game::types::AttackTarget::Player(dt.controller)
+                                || a.target == crate::game::types::AttackTarget::Planeswalker(dt.source)
+                        }),
+                        Some(_) => {
+                            self.attack_for(atk_id).and_then(|a| self.defender_for(a.target)) == Some(dt.controller)
+                        }
                     };
                     if hit {
                         self.push_stack(
@@ -25454,6 +25457,9 @@ impl GameState {
                         ))
                                 .build(),
                         );
+                        if scope == Some(AttackedScope::OncePerDeclaration) {
+                            break;
+                        }
                     }
                 }
             }
@@ -31353,14 +31359,15 @@ impl GameState {
                 });
                 for c in graveyard_cards {
                     let cid = c.id;
-                    let is_land = c.definition.is_land();
-                    self.players[player].send_to_graveyard(c);
-                    // CR 701.42a — put into the graveyard from the library:
-                    // "from anywhere" and "from your library" watchers read
-                    // these; it is not a mill (CR 701.13).
-                    out.push(GameEvent::CardPutIntoGraveyard { player, card_id: cid, is_land });
-                    out.push(GameEvent::CardSurveiledIntoGraveyard { player, card_id: cid });
                     self.players[player].surveiled_this_turn += 1;
+                    // CR 614.6 — Rest in Peace exiles it instead.
+                    if self.route_to_graveyard(c, &mut out) {
+                        continue;
+                    }
+                    // CR 701.42a — put into the graveyard from the library:
+                    // "from your library" watchers read this; it is not a
+                    // mill (CR 701.13).
+                    out.push(GameEvent::CardSurveiledIntoGraveyard { player, card_id: cid });
                     if eye && let Some(card) = self.players[player].graveyard.iter_mut().find(|c| c.id == cid) {
                         card.may_play_until = Some(crate::card::MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
                             player,

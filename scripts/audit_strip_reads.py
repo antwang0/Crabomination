@@ -47,7 +47,10 @@ def sites():
 # 119: `game/enchanted_control.rs` (CR 613.6 — Control Magic applied in layer 2
 # before layer 6 strips it) and `bot.rs::is_beneficial_aura` (a card shape).
 # 120: `on_left_battlefield` (Titania's Song starts in layer 4: CR 613.6).
-FLOOR = 120
+# 124: `library_top_playable` (the library's top card), `note_covercast` (cards
+# in a hand, a graveyard, on the stack), `noncombat_damage_bonus_for` (the
+# spell resolving) and `declare_attackers`'s "does it count its attacks" shape.
+FLOOR = 124
 
 
 def main():

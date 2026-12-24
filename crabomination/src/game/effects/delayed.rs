@@ -54,7 +54,7 @@ pub(crate) fn delayed_kind_from_effect(
             DelayedKind::PlayersNextDeclareAttackers { player: controller, after_turn: turn.saturating_sub(1) }
         }
         DelayedTriggerKind::CreatureAttacksYouUntilYourNextTurn => {
-            DelayedKind::CreatureAttacksYouUntilYourNextTurn
+            DelayedKind::CreatureAttacksYouUntilYourNextTurn(Default::default())
         }
         DelayedTriggerKind::OpponentCreatureAttacksUntilYourNextTurn => {
             DelayedKind::OpponentCreatureAttacksUntilYourNextTurn

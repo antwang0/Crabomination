@@ -849,26 +849,20 @@ impl GameState {
             // phase and untap the active player's permanents; the turn has
             // already begun, so nothing expires and no turn starts.
             TurnStep::Untap if self.in_additional_beginning_phase => {
-                self.for_each_active_member(Self::do_phasing);
                 let ap = self.active_player_idx;
-                let team = self.turn_team();
-                let stun_stays = self.stun_counters_stay(ap);
-                let stuck: Vec<crate::card::CardId> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| team.has(c.controller) && c.tapped && self.cant_become_untapped(c.id))
-                    .map(|c| c.id)
-                    .collect();
-                for c in self.battlefield.iter_mut().filter(|c| team.has(c.controller) && c.tapped && !stuck.contains(&c.id)) {
-                    if c.counter_count(crate::card::CounterType::Stun) > 0 {
-                        if !stun_stays {
-                            c.remove_counters(crate::card::CounterType::Stun, 1);
-                            self.scratch.pending_cost_events.push(counters_off(c.id, crate::card::CounterType::Stun, 1));
-                        }
-                    } else {
-                        c.tapped = false;
+                // The untap step itself, locks and caps included; what came
+                // under control this turn stays summoning sick, since no turn
+                // began (CR 302.6).
+                let sick: Vec<CardId> =
+                    self.battlefield.iter().filter(|c| c.summoning_sick).map(|c| c.id).collect();
+                let mut untapped = Vec::new();
+                self.for_each_active_member(|g| untapped.extend(g.untap_permanents(false)));
+                for id in sick {
+                    if let Some(c) = self.battlefield_find_mut(id) {
+                        c.summoning_sick = true;
                     }
                 }
+                self.announce_untapped(untapped);
                 let mut upkeep_events = self.leave_untap_step(ap)?;
                 events.append(&mut upkeep_events);
                 self.recycle_events(upkeep_events);
@@ -1996,6 +1990,7 @@ impl GameState {
         if let Some(card) = self.battlefield.find_by_id_mut(card_id) {
             card.add_counters(crate::card::CounterType::Lore, chosen);
         }
+        self.note_lore_counters(card_id, controller, chosen);
         let effects: Vec<Effect> = self
             .battlefield
             .find_by_id(card_id)
@@ -2029,6 +2024,15 @@ impl GameState {
         self.drain_trigger_queue(queue);
     }
 
+    /// CR 714.3 — a lore counter is a counter its controller put there.
+    fn note_lore_counters(&mut self, card_id: CardId, seat: usize, count: u32) {
+        if count > 0 {
+            self.scratch.pending_cost_events.push(GameEvent::CounterAdded {
+                card_id, counter_type: crate::card::CounterType::Lore, count, placer: Some(seat),
+            });
+        }
+    }
+
     /// CR 715 — put a lore counter on a Saga and fire the chapter ability/ies
     /// for the new lore-counter total. Called on ETB (chapter I) and as a
     /// turn-based action at the start of the controller's precombat main.
@@ -2040,7 +2044,7 @@ impl GameState {
         if !self.saga_has_chapters(card) || self.counters_locked_on(card_id) {
             return;
         }
-        let before = card.counter_count(Lore);
+        let (before, seat) = (card.counter_count(Lore), card.controller);
         // CR 715.3a-b / 614.16 — the lore counter is a counter placement, so
         // the replacements apply: under Doubling Season a Saga gets two and
         // its next two chapters trigger (Doubling Season's 2018 ruling).
@@ -2048,6 +2052,7 @@ impl GameState {
         if let Some(card) = self.battlefield.find_by_id_mut(card_id) {
             card.add_counters(Lore, n);
         }
+        self.note_lore_counters(card_id, seat, n);
         self.saga_chapters_crossed(card_id, before, before + n);
     }
 
@@ -4509,11 +4514,13 @@ impl GameState {
         self.begin_turn_resets();
         // CR 702.108 — fire "becomes untapped" (Inspired) triggers for every
         // permanent that flipped tapped→untapped this step.
-        if !untapped_now.is_empty() {
-            let events: Vec<GameEvent> = untapped_now
-                .into_iter()
-                .map(|card_id| GameEvent::PermanentUntapped { card_id })
-                .collect();
+        self.announce_untapped(untapped_now);
+    }
+
+    fn announce_untapped(&mut self, untapped: Vec<CardId>) {
+        if !untapped.is_empty() {
+            let events: Vec<GameEvent> =
+                untapped.into_iter().map(|card_id| GameEvent::PermanentUntapped { card_id }).collect();
             self.dispatch_triggers_for_events(&events);
         }
     }
@@ -5361,7 +5368,7 @@ impl GameState {
         self.delayed_triggers.retain(|dt| {
             !(matches!(
                 dt.kind,
-                crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn
+                crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::OpponentCreatureAttacksUntilYourNextTurn
                     | crate::game::types::DelayedKind::MatchingCreatureEntersUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::SourceDealsCombatDamageUntilYourNextTurn(_)
@@ -6706,7 +6713,9 @@ impl GameState {
             if c.cold_any(|k| k.regeneration_draws.len() > c.regeneration_shields as usize) {
                 drawer = c.regeneration_draws.pop().map(|q| (usize::from(q), c.controller));
             }
-            c.tapped = true;
+            if !std::mem::replace(&mut c.tapped, true) {
+                events.push(GameEvent::PermanentTapped { card_id: id, actor: None, as_attacker: false });
+            }
             c.damage = 0;
             c.dealt_deathtouch_damage = false;
             grant = c.regeneration_control_grant.take();

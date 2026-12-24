@@ -8718,11 +8718,7 @@ impl GameState {
             }
         }
         // Tap both as the additional cost, then cast and copy once.
-        for cid in [c0, c1] {
-            if let Some(c) = self.battlefield.find_by_id_mut(cid) {
-                c.tapped = true;
-            }
-        }
+        self.tap_as_cost(&[c0, c1]);
         let mut events = if in_hand {
             self.cast_spell(card_id, target, additional_targets, mode, x_value)?
         } else {
@@ -15437,11 +15433,7 @@ impl GameState {
         let spent = CastSpend::of(&receipt, &self.players[p].mana_pool);
 
         // CR 702.180b — tap the nominated creature as the cost is paid.
-        if let Some(cid) = tap_creature
-            && let Some(c) = self.battlefield.find_by_id_mut(cid)
-        {
-            c.tapped = true;
-        }
+        self.tap_as_cost(tap_creature.as_slice());
 
         self.finalize_flashback_cast(
             p,
@@ -15713,7 +15705,7 @@ impl GameState {
         }
         for cid in exile_cards {
             if let Some(mut exiled) = Self::take_card(&mut self.players[p].graveyard, *cid) {
-                events.push(GameEvent::CardLeftGraveyard { player: p, card_id: *cid });
+                self.note_exiled_from_graveyard(p, *cid, &mut events);
                 // The escape cost's cards are "exiled with" the escaping card
                 // (Skyway Robber casts from among them).
                 exiled.exiled_with = Some(card_id);
@@ -15804,11 +15796,7 @@ impl GameState {
         self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         // Pay the tap cost: tap every nominated creature.
-        for cid in tap_creatures {
-            if let Some(c) = self.battlefield.find_by_id_mut(*cid) {
-                c.tapped = true;
-            }
-        }
+        self.tap_as_cost(tap_creatures);
         self.finalize_flashback_cast(
             p,
             card_id,
@@ -19325,6 +19313,21 @@ impl GameState {
         self.pending_cast_spend_float = float;
         self.queue_payment_events(receipt?.auto_events);
         Ok(())
+    }
+
+    /// Tap `ids` to pay a cost. CR 701.21a — each that was untapped became
+    /// tapped, whatever it paid for.
+    pub(crate) fn tap_as_cost(&mut self, ids: &[CardId]) {
+        for &card_id in ids {
+            if self.battlefield.find_by_id(card_id).is_none_or(|c| c.tapped) {
+                continue;
+            }
+            if let Some(c) = self.battlefield.find_by_id_mut(card_id) {
+                c.tapped = true;
+            }
+            let tapped = GameEvent::PermanentTapped { card_id, actor: None, as_attacker: false };
+            self.scratch.pending_cost_events.push(tapped);
+        }
     }
 
     /// Queue a payment's auto-tap events in `pending_cost_events`, drained
@@ -23103,6 +23106,13 @@ impl GameState {
         if r.is_err() {
             self.pending_cast_spend_float = None;
             self.restore_payment_state(p, snapshot);
+        } else {
+            self.queue_payment_events(
+                helpers
+                    .iter()
+                    .map(|&card_id| GameEvent::PermanentTapped { card_id, actor: None, as_attacker: false })
+                    .collect(),
+            );
         }
         r
     }
@@ -26614,6 +26624,7 @@ impl GameState {
             && let Some(perm) = self.battlefield.find_by_id_mut(card_id)
         {
             perm.tapped = false;
+            events.push(GameEvent::PermanentUntapped { card_id });
         }
 
         // Pay the life cost. Tap and mana are committed; the life
@@ -27542,9 +27553,7 @@ impl GameState {
                     self.effective_power_on(c)
                 }
             });
-            if let Some(c) = self.battlefield.find_by_id_mut(other_cid) {
-                c.tapped = true;
-            }
+            self.tap_as_cost(&[other_cid]);
             if ability.remembers_tapped
                 && let Some(c) = self.battlefield.find_by_id_mut(card_id)
             {
@@ -27562,11 +27571,7 @@ impl GameState {
         } else if !tap_n_picks.is_empty() || !self.tapped_for_cost.is_empty() {
             self.tapped_for_cost = tap_n_picks.clone();
         }
-        for other_cid in tap_n_picks {
-            if let Some(c) = self.battlefield.find_by_id_mut(other_cid) {
-                c.tapped = true;
-            }
-        }
+        self.tap_as_cost(&tap_n_picks);
 
         // Exile-a-spell-you-control-as-cost (CR 602.5b): with tap/mana/life
         // paid, pull the cost-picked spell off the stack and exile it — it

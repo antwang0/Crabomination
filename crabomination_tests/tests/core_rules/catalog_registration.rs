@@ -1301,7 +1301,7 @@ fn a_land_type_setting_aura_takes_the_lands_abilities() {
 #[test]
 fn a_card_that_prints_losing_all_abilities_strips_them() {
     /// Everything that reaches `Modification::RemoveAllAbilities`.
-    const STRIPPERS: [&str; 12] = [
+    const STRIPPERS: [&str; 13] = [
         "remove_abilities: true",
         "RemoveAllAbilities",
         "LoseAllAbilities",
@@ -1321,6 +1321,8 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
         "GraveyardCardsLoseAbilities",
         // Arena's "perpetually loses all abilities" (`Perpetual`).
         "loses_abilities: true",
+        // Town-Razer Tyrant: one land, mana abilities spared.
+        "LoseNonManaAbilities",
     ];
     let cache_path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/.scryfall_cache.json");
@@ -3074,15 +3076,17 @@ fn every_land_taps_for_the_mana_it_prints() {
             continue;
         };
         // Scryfall counts mana an ability *grants elsewhere* toward
-        // `produced_mana`. Three shapes do that and none is readable from
+        // `produced_mana`. Four shapes do that and none is readable from
         // this land's own effect tree:
         //   * a static that gives lands a basic type, so they tap for its
         //     colour (Urborg, Yavimaya) — including this land itself;
         //   * a static that grants a mana ability to other permanents or
         //     from another zone (Forgotten Monument, Riftstone Portal);
-        //   * a saga chapter that grants one (Urza's Saga).
+        //   * a saga chapter that grants one (Urza's Saga);
+        //   * a choice made as it enters that does (Desert Cenote).
         let statics = format!("{:?}", def.static_abilities);
         if !def.saga_chapters.is_empty()
+            || matches!(def.as_enters_effect, Some(crabomination::effect::Effect::ChooseHandColorsForSource { .. }))
             || statics.contains("LandType")
             || statics.contains("Grant")
         {

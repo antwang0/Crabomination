@@ -17,7 +17,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::{choose_one_then, chosen_one, etb, flurry, impending, on_attack, on_dies, target_any};
 use crate::effect::{
-    Conjured, Duration, Effect, ExtraManaKind, GraveyardPlayRider, KeywordAct,
+    AttackedScope, Conjured, Duration, Effect, ExtraManaKind, GraveyardPlayRider, KeywordAct,
     LoyaltyAbility, ManaPayload, Perpetual, PlayerRef, RevealMissDest, Selector, StaticEffect, Value, VoteOption, ZoneDest,
 };
 use crate::mana::{Color, ManaCost, SpendRestriction, b, cost, g, generic, hybrid, r, u, w, x};
@@ -271,7 +271,7 @@ pub fn conductive_current() -> CardDefinition {
     )
 }
 
-/// Davriel, Soul Broker — {2}{B}{B}, loyalty 4. +1: until your next turn, attackers cost their player a card or a creature.
+/// Davriel, Soul Broker — {2}{B}{B}, loyalty 4. +1: until your next turn, attacking you costs an opponent a card or an attacker.
 /// −2: one of three offers, then one of three conditions. −3: an opponent's creature perpetually gets -3/-3.
 pub fn davriel_soul_broker() -> CardDefinition {
     let toll = Effect::AsPlayer {
@@ -393,7 +393,13 @@ pub fn davriel_soul_broker() -> CardDefinition {
         PlaneswalkerSubtype::Davriel,
         4,
         vec![
-            loyalty(1, Effect::OnAttackedUntilYourNextTurn { body: Box::new(toll) }),
+            loyalty(
+                1,
+                Effect::OnAttackedUntilYourNextTurn {
+                    body: Box::new(toll),
+                    scope: AttackedScope::OncePerDeclaration,
+                },
+            ),
             loyalty(-2, seq(vec![offer(offers), offer(conditions)])),
             loyalty(-3, perpetual_pump(tgt(theirs(R::Creature)), -3, -3)),
         ],
@@ -613,7 +619,10 @@ pub fn enter_the_eternities() -> CardDefinition {
             draw_n(2),
             Effect::DiscardUnlessKind { who: PlayerRef::You, count: n(2), instead: R::Creature },
         ]),
-        Effect::OnAttackedUntilYourNextTurn { body: Box::new(pump(Selector::TriggerSource, -1, 0)) },
+        Effect::OnAttackedUntilYourNextTurn {
+            body: Box::new(pump(Selector::TriggerSource, -1, 0)),
+            scope: Default::default(),
+        },
         seq(vec![gain(2), put(Selector::This, CounterType::Loyalty, 1)]),
     ];
     let bird = TokenDefinition {
@@ -1261,6 +1270,7 @@ pub fn tasha_unholy_archmage() -> CardDefinition {
                 1,
                 Effect::OnAttackedUntilYourNextTurn {
                     body: Box::new(put(Selector::TriggerSource, CounterType::MinusOneMinusOne, 1)),
+                    scope: AttackedScope::YouOrSource,
                 },
             ),
             loyalty(-2, target_player(R::OpponentPlayer, gift)),

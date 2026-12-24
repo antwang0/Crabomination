@@ -2182,6 +2182,11 @@ fn cr_601_2c_every_catalog_target_filter_is_surfaced() {
                     if k == "ability" {
                         continue;
                     }
+                    // … and a drafted planeswalker's loyalty abilities (Enter
+                    // the Eternities).
+                    if k == "pools" {
+                        continue;
+                    }
                     collect_slots(v, out);
                 }
             }

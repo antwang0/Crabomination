@@ -255,6 +255,33 @@ fn cr_500_8_sphinx_adds_a_beginning_phase() {
     assert_eq!(g.additional_beginning_phases, 0);
 }
 
+/// CR 502.3 — the added step is an untap step: Claustrophobia holds, Mesmeric
+/// Orb hears it; CR 302.6 — no turn began, so a new arrival stays sick.
+#[test]
+fn cr_502_3_an_added_untap_step_follows_the_rules_of_one() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::sphinx_of_the_second_sun());
+    g.add_card_to_battlefield(1, catalog::mesmeric_orb());
+    let [land, held, fresh] = [catalog::island(), catalog::grizzly_bears(), catalog::grizzly_bears()]
+        .map(|d| g.add_card_to_battlefield(0, d));
+    for id in [land, held] {
+        g.battlefield_find_mut(id).unwrap().tapped = true;
+    }
+    g.battlefield_find_mut(fresh).unwrap().summoning_sick = true;
+    let aura = g.add_card_to_battlefield(1, catalog::claustrophobia());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(held);
+    g.turn_number = 3;
+    g.step = TurnStep::PostCombatMain;
+    g.fire_step_triggers(TurnStep::PostCombatMain);
+    drain_stack(&mut g);
+    while g.step != TurnStep::Upkeep || !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    let now = |id| g.battlefield_find(id).unwrap();
+    assert!(!now(land).tapped && now(held).tapped && now(fresh).summoning_sick);
+    assert_eq!(g.players[0].graveyard.len(), 1, "the Island, milled for");
+}
+
 /// CR 707.9b — Lazav becomes a copy of a graveyard creature card with mana
 /// value X, keeping its name, legendary, and its ability.
 #[test]

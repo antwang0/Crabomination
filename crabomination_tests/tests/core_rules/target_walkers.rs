@@ -24,17 +24,24 @@ use serde_json::Value;
 /// CR 603.7 — a `DelayUntilWithCapture` whose capture is not a target
 /// (`LastMoved`, `TriggerSource`, …) binds its body's slot 0 to the captured
 /// object when it fires; the body declares no cast-time slot.
+///
+/// `WithTargets` likewise, over a `what` that is not a target (Three Tree
+/// Battalion's found card).
 fn captures_a_non_target(k: &str, inner: &Value) -> bool {
-    k == "DelayUntilWithCapture"
-        && inner.get("capture").is_some_and(|c| {
-            let s = c.to_string();
-            !s.contains("\"Target\"") && !s.contains("\"TargetFiltered\"")
-        })
+    let captured = match k {
+        "DelayUntilWithCapture" => "capture",
+        "WithTargets" => "what",
+        _ => return false,
+    };
+    inner.get(captured).is_some_and(|c| {
+        let s = c.to_string();
+        !s.contains("\"Target\"") && !s.contains("\"TargetFiltered\"")
+    })
 }
 
 fn is_nested_ability(map: &serde_json::Map<String, Value>) -> bool {
     map.contains_key("effect")
-        && (map.contains_key("event") || map.contains_key("mana_cost") || map.contains_key("cost"))
+        && ["event", "mana_cost", "cost", "loyalty_cost"].iter().any(|k| map.contains_key(*k))
 }
 
 /// Effect variants whose body is **deliberately** invisible to the cast /

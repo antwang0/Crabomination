@@ -2,7 +2,6 @@
 
 use crabomination::card::{CardId, CardType, CounterType, CreatureType, Keyword};
 use crabomination::catalog;
-use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, Selector, Value};
 use crabomination::game::types::{Target, TurnStep};
 use crabomination::game::{GameAction, GameState, drain_stack};

@@ -70,11 +70,7 @@ impl GameState {
                 _ => self.lethal_first_division(&pack, prey_power),
             };
         }
-        for &w in &pack {
-            if let Some(c) = self.battlefield_find_mut(w) {
-                c.tapped = true;
-            }
-        }
+        self.tap_as_cost(&pack);
         for &w in &pack {
             let power = self.battlefield_find(w).map_or(0, |c| self.effective_power(c).max(0) as u32);
             if power > 0 {

@@ -3647,7 +3647,8 @@ pub enum GameEventWire {
     AttractionOpened { card_id: CardId, player: usize },
     /// Wire mirror of `GameEvent::Conjured`.
     Conjured { player: usize, count: u32, card_id: CardId },
-    /// Wire mirror of `GameEvent::Acted`.
+    /// Wire mirror of `GameEvent::Acted` (engine-internal, filtered out: it
+    /// names a card that went to a hidden hand).
     Acted { act: crate::effect::KeywordAct, player: usize, card_id: CardId },
     /// Wire mirror of `GameEvent::Sought`.
     Sought { player: usize, count: u32 },
@@ -3674,7 +3675,7 @@ pub fn wire_events(events: &[GameEvent]) -> Vec<GameEventWire> {
     let mut wire: Vec<GameEventWire> = events
         .iter()
         .filter(|e| {
-            !matches!(e, GameEvent::DeathStepEnded | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::Clashed { .. } | GameEvent::FacedDilemma { .. })
+            !matches!(e, GameEvent::DeathStepEnded | GameEvent::Acted { .. } | GameEvent::LifeLostToOwnEffect { .. } | GameEvent::DidAtRandom { .. } | GameEvent::Clashed { .. } | GameEvent::FacedDilemma { .. })
                 // The crew / saddle payment: the client hears the resolution.
                 && !matches!(e, GameEvent::VehicleCrewed { resolved: false, .. } | GameEvent::MountSaddled { resolved: false, .. })
         })

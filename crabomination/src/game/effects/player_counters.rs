@@ -27,6 +27,7 @@ impl GameState {
         let poison = self.players[p].poison_counters;
         if poison > 0 {
             self.players[p].poison_counters = poison.saturating_mul(2);
+            events.push(GameEvent::PoisonAdded { player: p, amount: poison, placer: self.resolution_causer });
         }
     }
 }
