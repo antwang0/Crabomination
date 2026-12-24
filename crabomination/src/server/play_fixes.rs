@@ -71,6 +71,12 @@ pub const RIDER_WAITS: u32 = 1 << 17;
 /// points more.
 pub const KEEP_CYCLER: u32 = 1 << 18;
 
+/// ML_NOTES x67: after blocks, an instant that boosts our whole side is cast
+/// when the combat played out reads better with it than without. The rule
+/// for tricks knows only the ones with a target, so with [`PUMP_HOLD`] a team
+/// boost waited for a moment that never came.
+pub const TEAM_TRICK: u32 = 1 << 19;
+
 pub const NAMES: &[(&str, u32)] = &[
     ("loyalty", LOYALTY_X),
     ("rollout", ROLLOUT_AIM),
@@ -91,17 +97,19 @@ pub const NAMES: &[(&str, u32)] = &[
     ("drawback", BOOST_DRAWBACK),
     ("rider", RIDER_WAITS),
     ("cycler", KEEP_CYCLER),
+    ("team", TEAM_TRICK),
 ];
-pub const ALL: u32 = (1 << 19) - 1;
+pub const ALL: u32 = (1 << 20) - 1;
 /// What the client and the lobby play (ladder `-pf`): the first sixteen by
 /// ML_NOTES "x63 gate", the two boost leaks by "x67", the landcycler by
 /// "x73b".
 pub const ADOPTED: u32 = (1 << 19) - 1;
 
-/// `"pump,gift"` (or `"all"`, `"none"`) -> the mask.
+/// `"pump,gift"` (or `"all"`, `"adopted"`, `"none"`) -> the mask.
 pub fn mask(names: &str) -> Option<u32> {
     match names {
         "all" => Some(ALL),
+        "adopted" => Some(ADOPTED),
         "none" => Some(0),
         _ => names.split(',').try_fold(0, |m, n| NAMES.iter().find(|(k, _)| *k == n).map(|(_, b)| m | b)),
     }
@@ -273,6 +281,59 @@ pub(super) fn boost_misses_its_moment(state: &GameState, seat: usize, a: &GameAc
         .fold((0i32, 0i32), |(p, n), c| (p.saturating_add(attacker_damage_value(state, c.id).max(0)), n + i32::from(b.on.contains(&c.id))));
     let life = state.effective_life(attack_target_player(state, seat, 0));
     !(power < life && power.saturating_add(b.power.max(0).saturating_mul(boosted)) >= life)
+}
+
+/// [`TEAM_TRICK`]: the boost of our whole side to cast now that blocks are in,
+/// if the rest of this combat reads better with it (its card counted) than
+/// played on without, and than with `other`, the trick with a target.
+pub(super) fn pick_team_trick(state: &GameState, seat: usize, w: &EvalWeights, other: Option<&Picked>) -> Option<Picked> {
+    use crate::card::CardType;
+    let instants = || state.players[seat].hand.iter().filter(|c| c.definition.card_types.contains(&CardType::Instant));
+    let ours = |e: &Effect| {
+        let team = |x: &Effect| match x {
+            Effect::PumpPT { what: Selector::EachPermanent(f), .. } => requirement_restricts_to_your_creatures(f),
+            _ => false,
+        };
+        let one = match e {
+            Effect::Seq(v) => v.iter().any(team),
+            e => team(e),
+        };
+        one && boost_leaves(e, false).is_some_and(|(boosts, _)| boosts)
+    };
+    // (card, mode) of each such boost.
+    let boosts: Vec<(CardId, Option<usize>)> = instants()
+        .flat_map(|c| {
+            let modes: Vec<Option<usize>> = match modal_mode_count(&c.definition.effect) {
+                Some(n) => (0..n).map(Some).collect(),
+                None => vec![None],
+            };
+            modes.into_iter().filter(|&m| ours(mode_branch(&c.definition.effect, m))).map(|m| (c.id, m)).collect::<Vec<_>>()
+        })
+        .collect();
+    if boosts.is_empty() || state.attacking().is_empty() {
+        return None;
+    }
+    let settle = |first: Option<&GameAction>| {
+        let mut g = sim_start_state(state, seat, w, 0);
+        if let Some(a) = first {
+            dry_run(&mut g, a.clone()).ok()?;
+        }
+        run_combat_window(&mut g, seat, w)
+    };
+    let mut best = settle(None)?;
+    if let Some(Picked::Probed(a, _) | Picked::Plain(a)) = other {
+        best = best.max(settle(Some(a)).unwrap_or(i32::MIN));
+    }
+    let mut pick = None;
+    for (card_id, mode) in boosts {
+        let cast = GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode, x_value: None };
+        let Some(next) = state.accept(cast.clone()) else { continue };
+        if let Some(v) = settle(Some(&cast)).filter(|v| *v > best) {
+            best = v;
+            pick = Some(Picked::Probed(cast, Box::new(next)));
+        }
+    }
+    pick
 }
 
 /// `c` could be declared as an attacker this turn, by its own state.
@@ -541,6 +602,41 @@ mod tests {
         let w = with(ALL);
         assert!(w.rating_fixes & RF_TAP_CASTABLE != 0);
         assert_eq!(w.with_play_fixes(0), EvalWeights::fra_fixes_on(), "off is off");
+    }
+
+    /// `TEAM_TRICK`: Charge the Sanctum's "creatures you control get +2/+0"
+    /// after blocks, where it wins three fights, and not where nothing of
+    /// ours fights. The mode with a target is kept when it does more.
+    #[test]
+    fn a_team_boost_is_cast_after_blocks_when_it_wins_the_fights() {
+        let after_blocks = |pairs: usize, blocked: usize| {
+            let bears = vec![catalog::grizzly_bears(); pairs];
+            let (mut g, mine, theirs) = board(TurnStep::DeclareAttackers, &bears, &vec![catalog::centaur_courser(); pairs]);
+            for _ in 0..3 {
+                g.add_card_to_battlefield(0, catalog::plains());
+            }
+            let charge = g.add_card_to_hand(0, catalog::charge_the_sanctum());
+            let swing = mine.iter().map(|&attacker| Attack { attacker, target: AttackTarget::Player(1) }).collect();
+            g.perform_action(GameAction::DeclareAttackers(swing)).expect("the attack");
+            while g.step != TurnStep::DeclareBlockers {
+                g.perform_action(GameAction::PassPriority).expect("to blocks");
+            }
+            g.priority.player_with_priority = 1;
+            let blocks = theirs.iter().copied().zip(mine.iter().copied()).take(blocked).collect();
+            g.perform_action(GameAction::DeclareBlockers(blocks)).expect("the blocks");
+            g.priority.player_with_priority = 0;
+            (g, charge)
+        };
+        let pick = |g: &GameState, mask: u32| {
+            super::super::pick_combat_trick_any(g, 0, &with(mask)).map(|p| match p {
+                Picked::Probed(a, _) | Picked::Plain(a) => a,
+            })
+        };
+        let (g, charge) = after_blocks(3, 3);
+        assert_eq!(pick(&g, ADOPTED | TEAM_TRICK), Some(cast(charge, None, Some(0))));
+        assert_ne!(pick(&g, ADOPTED), Some(cast(charge, None, Some(0))), "off, only the one fight");
+        let (g, _) = after_blocks(1, 1);
+        assert_eq!(pick(&g, ADOPTED | TEAM_TRICK), pick(&g, ADOPTED), "one fight is the other mode's");
     }
 
     /// 07.1: Garruk's three abilities are three moves, not one per X.
