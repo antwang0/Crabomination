@@ -61,6 +61,8 @@ def main():
         dbg = re.sub(r"definition: [^\t]*", "", dbg) if "CreateToken" in dbg else dbg
         # So has the trigger of a boon (Molten Impact).
         dbg = dbg.split("GetBoon")[0]
+        # And a trigger gained for good (Pass the Torch).
+        dbg = re.split(r"triggered: \[Trig", dbg)[0]
         f0 = set(slot_filters(dbg, 0))
         if len(f0) < 2 or re.search(r"slot: [1-9]|Target\([1-9]\)|ApplyToTargets|additional|ChooseMode|ChooseN|ChooseUnchosenMode|ChooseUpToN|Spree|Escalate|Entwine|Kicked|ReflexiveTrigger|Reflexive \{|GrantActivated|GrantTriggered|GainActivatedAbility|GainTriggeredAbility|CreateToken", dbg):
             continue

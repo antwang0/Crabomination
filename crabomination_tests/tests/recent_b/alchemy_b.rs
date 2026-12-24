@@ -42,8 +42,7 @@ fn every_conjured_name_is_a_card() {
     }
     assert!(seen.len() > 300);
     let missing: Vec<_> = seen.iter().filter(|n| catalog::lookup_by_name(n).is_none()).collect();
-    // Nothing exchanges base power for good yet.
-    assert_eq!(missing, ["High Fae Prankster"]);
+    assert!(missing.is_empty(), "{missing:?}");
 }
 
 /// Arena's own cards are legal in no paper format.

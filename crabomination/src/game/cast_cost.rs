@@ -75,7 +75,7 @@ impl GameState {
         if less > 0 {
             cost.reduce_generic(less);
         }
-        super::actions::apply_colored_cost_statics(self, p, probe, cost);
+        super::actions::apply_colored_cost_statics(self, p, probe, target, cost);
     }
 }
 

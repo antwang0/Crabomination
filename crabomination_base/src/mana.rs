@@ -323,6 +323,13 @@ impl ManaCost {
     /// Mana value (formerly converted mana cost): sum of all pip values.
     /// CR 107.4f — does this cost contain a Phyrexian mana symbol?
     /// ("a spell with {H} in its mana cost" — Rage Extractor.)
+    /// CR 107.4e — a hybrid pip of any sort (Phyrexian hybrid ones too).
+    pub fn has_hybrid(&self) -> bool {
+        self.symbols.iter().any(|s| {
+            matches!(s, ManaSymbol::Hybrid(..) | ManaSymbol::MonoHybrid(..) | ManaSymbol::PhyrexianHybrid(..))
+        })
+    }
+
     pub fn has_phyrexian(&self) -> bool {
         self.symbols.iter().any(|s| {
             matches!(s, ManaSymbol::Phyrexian(_) | ManaSymbol::PhyrexianHybrid(_, _))
@@ -725,6 +732,10 @@ impl ManaCost {
 /// what the restriction permits — see [`ManaPool::pay_for_spell`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpendRestriction {
+    /// "Spend this mana only to cast [color] creature spells" (Oyaminartok).
+    CreatureSpellOfColor(Color),
+    /// "… only to cast spells that weren't in your starting deck."
+    NotFromStartingDeck,
     /// "Spend this mana only to cast instant and sorcery spells."
     InstantSorceryOnly,
     /// "Spend this mana only to cast an instant or sorcery spell or to gain
@@ -1105,6 +1116,8 @@ impl SpendRestriction {
             }
             SpendRestriction::LandAbilitiesOnly => "only abilities of lands",
             SpendRestriction::CreatureOnly | SpendRestriction::CreatureOnlyFromCreature => "only creature spells",
+            SpendRestriction::CreatureSpellOfColor(_) => "only creature spells of one color",
+            SpendRestriction::NotFromStartingDeck => "only spells from outside your starting deck",
             SpendRestriction::CreatureOrEnchantment => "only creature or enchantment spells",
             SpendRestriction::CreatureSpellsOrAbilities => "only creatures and their abilities",
             SpendRestriction::CreatureAbilitiesOnly => "only abilities of creatures",
@@ -1277,6 +1290,8 @@ impl SpendRestriction {
                         || ts.iter().any(|t| kind.creature_types.contains(t)))
             }
             SpendRestriction::CreatureOnly | SpendRestriction::CreatureOnlyFromCreature => kind.creature,
+            SpendRestriction::CreatureSpellOfColor(c) => kind.creature && kind.colors.contains(c),
+            SpendRestriction::NotFromStartingDeck => kind.not_from_starting_deck,
             SpendRestriction::NoncreatureSpellsOnly => {
                 !kind.creature && !kind.activating_ability
             }
@@ -1420,6 +1435,9 @@ pub struct SpellKind {
     /// The caster doesn't own the spell being cast (Thieving Varmint's mana;
     /// filled by `GameState::spell_kind_for`).
     pub not_owned: bool,
+    /// The spell wasn't in the caster's starting deck (The Mystical Archive;
+    /// filled by `GameState::spell_kind_for`).
+    pub not_from_starting_deck: bool,
     /// Paying a cumulative upkeep (Snowfall's mana; CR 702.24a).
     pub cumulative_upkeep: bool,
     /// This payment is **not** the cost of casting a spell or activating an

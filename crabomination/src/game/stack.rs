@@ -446,7 +446,7 @@ impl GameState {
             | Effect::BindTargetObjects { body, .. }
             | Effect::WithX { body, .. }
             | Effect::OneSearch { body } => Self::governing_modal(body),
-            Effect::MayPay { body, .. } | Effect::MayPayLife { body, .. } => {
+            Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. } | Effect::MayPayLife { body, .. } => {
                 Self::governing_modal(body)
             }
             // A modal step inside a sequence still governs the whole
@@ -849,30 +849,20 @@ impl GameState {
             // phase and untap the active player's permanents; the turn has
             // already begun, so nothing expires and no turn starts.
             TurnStep::Untap if self.in_additional_beginning_phase => {
-                self.for_each_active_member(Self::do_phasing);
                 let ap = self.active_player_idx;
-                let team = self.turn_team();
-                let stun_stays = self.stun_counters_stay(ap);
-                let stuck: Vec<crate::card::CardId> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| team.has(c.controller) && c.tapped && self.cant_become_untapped(c.id))
-                    .map(|c| c.id)
-                    .collect();
-                let mut untap_events = Vec::new();
-                for c in self.battlefield.iter_mut().filter(|c| team.has(c.controller) && c.tapped && !stuck.contains(&c.id)) {
-                    if c.counter_count(crate::card::CounterType::Stun) > 0 {
-                        if !stun_stays {
-                            untap_events.push(stun_shed(c));
-                        }
-                    } else {
-                        c.tapped = false;
-                        untap_events.push(GameEvent::PermanentUntapped { card_id: c.id });
+                // The untap step itself, locks and caps included; what came
+                // under control this turn stays summoning sick, since no turn
+                // began (CR 302.6).
+                let sick: Vec<CardId> =
+                    self.battlefield.iter().filter(|c| c.summoning_sick).map(|c| c.id).collect();
+                let mut untapped = Vec::new();
+                self.for_each_active_member(|g| untapped.extend(g.untap_permanents(false)));
+                for id in sick {
+                    if let Some(c) = self.battlefield_find_mut(id) {
+                        c.summoning_sick = true;
                     }
                 }
-                if !untap_events.is_empty() {
-                    self.dispatch_triggers_for_events(&untap_events);
-                }
+                self.announce_untapped(untapped);
                 let mut upkeep_events = self.leave_untap_step(ap)?;
                 events.append(&mut upkeep_events);
                 self.recycle_events(upkeep_events);
@@ -1181,6 +1171,9 @@ impl GameState {
             }
             TurnStep::BeginCombat => {
                 self.combat_phases_this_turn = self.combat_phases_this_turn.saturating_add(1);
+                for p in self.active_team_members() {
+                    self.players[p].combats_begun += 1;
+                }
                 // Read first: the write unshares a CoW seat.
                 for p in 0..self.players.len() {
                     let n = self.players[p].graveyard_ids_this_turn.len() as u32;
@@ -1997,6 +1990,7 @@ impl GameState {
         if let Some(card) = self.battlefield.find_by_id_mut(card_id) {
             card.add_counters(crate::card::CounterType::Lore, chosen);
         }
+        self.note_lore_counters(card_id, controller, chosen);
         let effects: Vec<Effect> = self
             .battlefield
             .find_by_id(card_id)
@@ -2030,6 +2024,15 @@ impl GameState {
         self.drain_trigger_queue(queue);
     }
 
+    /// CR 714.3 — a lore counter is a counter its controller put there.
+    fn note_lore_counters(&mut self, card_id: CardId, seat: usize, count: u32) {
+        if count > 0 {
+            self.scratch.pending_cost_events.push(GameEvent::CounterAdded {
+                card_id, counter_type: crate::card::CounterType::Lore, count, placer: Some(seat),
+            });
+        }
+    }
+
     /// CR 715 — put a lore counter on a Saga and fire the chapter ability/ies
     /// for the new lore-counter total. Called on ETB (chapter I) and as a
     /// turn-based action at the start of the controller's precombat main.
@@ -2041,7 +2044,7 @@ impl GameState {
         if !self.saga_has_chapters(card) || self.counters_locked_on(card_id) {
             return;
         }
-        let before = card.counter_count(Lore);
+        let (before, seat) = (card.counter_count(Lore), card.controller);
         // CR 715.3a-b / 614.16 — the lore counter is a counter placement, so
         // the replacements apply: under Doubling Season a Saga gets two and
         // its next two chapters trigger (Doubling Season's 2018 ruling).
@@ -2049,6 +2052,7 @@ impl GameState {
         if let Some(card) = self.battlefield.find_by_id_mut(card_id) {
             card.add_counters(Lore, n);
         }
+        self.note_lore_counters(card_id, seat, n);
         self.saga_chapters_crossed(card_id, before, before + n);
     }
 
@@ -3619,6 +3623,7 @@ impl GameState {
                                 ctx.kicked = c.kicked;
                                 ctx.kicked_options = c.kicked_options.clone();
                                 ctx.bargained = c.bargained;
+                                ctx.cast_collected_evidence = c.cast_collected_evidence;
                                 ctx.cast_from_hand = c.cast_from_hand;
                                 ctx.cast_from_graveyard = c.cast_from_graveyard;
                                 ctx.cast_via_mayhem = c.cast_via_mayhem;
@@ -4509,8 +4514,12 @@ impl GameState {
         self.begin_turn_resets();
         // CR 702.108 — fire "becomes untapped" (Inspired) triggers for every
         // permanent that flipped tapped→untapped this step.
-        if !untapped_now.is_empty() {
-            self.dispatch_triggers_for_events(&untapped_now);
+        self.announce_untapped(untapped_now);
+    }
+
+    fn announce_untapped(&mut self, untapped: Vec<GameEvent>) {
+        if !untapped.is_empty() {
+            self.dispatch_triggers_for_events(&untapped);
         }
     }
 
@@ -5241,7 +5250,7 @@ impl GameState {
                 .collect()
         };
         for host in untap_hosts {
-            if let Some(card) = self.battlefield_find_mut(host) {
+            if let Some(card) = self.battlefield.find_by_id_mut(host) {
                 if card.counter_count(CounterType::Stun) > 0 {
                     if !stun_locked.contains(&card.controller) {
                         untapped_now.push(stun_shed(card));
@@ -5354,7 +5363,7 @@ impl GameState {
         self.delayed_triggers.retain(|dt| {
             !(matches!(
                 dt.kind,
-                crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn
+                crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::OpponentCreatureAttacksUntilYourNextTurn
                     | crate::game::types::DelayedKind::MatchingCreatureEntersUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::SourceDealsCombatDamageUntilYourNextTurn(_)
@@ -5394,7 +5403,16 @@ impl GameState {
                 pl.rad_per_cast_their_turn = false;
             }
         }
-        for pl in &mut self.players {
+        // Named now, while the sources can still be found (Herald of Vengeance).
+        let damagers: Vec<Vec<_>> = self
+            .players
+            .iter()
+            .map(|p| {
+                let of = |id: &CardId| self.find_card_anywhere(*id).or_else(|| self.lki_snapshot(*id));
+                p.creatures_that_damaged_me_this_turn.iter().filter_map(of).map(|c| c.definition.name).collect()
+            })
+            .collect();
+        for (pl, damagers) in self.players.iter_mut().zip(damagers) {
             // `Player` is a CoW handle over `PlayerData`, so each of the ~55
             // writes below was its own `Player::deref_mut` -> `Arc::make_mut`.
             // One reach for the whole reset: the same single unshare, and
@@ -5416,6 +5434,15 @@ impl GameState {
             pl.treasures_created_this_turn = 0;
             if pl.artifact_ability_activated_this_turn {
                 pl.artifact_ability_activated_this_turn = false;
+            }
+            if pl.explored_this_turn {
+                pl.explored_this_turn = false;
+            }
+            if pl.unearthed_this_turn {
+                pl.unearthed_this_turn = false;
+            }
+            if pl.aimed_at_a_creature_this_turn {
+                pl.aimed_at_a_creature_this_turn = false;
             }
             if pl.own_creature_ability_this_turn {
                 pl.own_creature_ability_this_turn = false;
@@ -5442,6 +5469,9 @@ impl GameState {
             pl.lost_life_last_turn = pl.lost_life_this_turn;
             pl.lost_life_this_turn = false;
             pl.life_lost_this_turn = 0;
+            if !damagers.is_empty() || !pl.last_turns_damager_names.is_empty() {
+                pl.last_turns_damager_names = damagers;
+            }
             pl.creatures_that_damaged_me_this_turn.clear();
             pl.creatures_that_combat_damaged_me_this_turn.clear();
             pl.lands_entered_this_turn = 0;
@@ -6136,7 +6166,18 @@ impl GameState {
         // end with nothing marked anywhere.
         if self.battlefield.iter().chain(self.phased_out.iter()).any(|c| c.damage != 0) {
             let stripped = self.stripped_permanents();
+            let all_creatures = self.battlefield.iter().any(|c| {
+                self.live_statics(c)
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CreaturesKeepDamageThroughCleanup))
+            });
+            let creatures: Vec<CardId> = if all_creatures {
+                self.battlefield.iter().filter(|c| c.damage != 0 && self.computed_is_creature(c)).map(|c| c.id).collect()
+            } else {
+                Vec::new()
+            };
             let keeps = |c: &CardInstance| {
+                creatures.contains(&c.id) ||
                 !stripped.contains(&c.id)
                     && c.definition.static_abilities
                     .iter()
@@ -6153,6 +6194,8 @@ impl GameState {
         // at cleanup is the canonical "until end of turn" scope.
         clear_turn!(self.permanents_gained_counter_this_turn);
         clear_turn!(self.p1p1_put_this_turn);
+        clear_turn!(self.hand_arrivals);
+        clear_turn!(self.exiled_from_graveyard_this_turn);
         self.turn.p1p1_on_permanent_seats = 0;
         self.turn.land_died_seats = 0;
         clear_turn!(self.counter_put_this_turn);
@@ -6477,6 +6520,7 @@ impl GameState {
         for q in self.active_team_members() {
             let pl = &mut self.players[q];
             pl.turns_begun = pl.turns_begun.saturating_add(1);
+            pl.noncreature_spells_at_turns = [pl.noncreature_spells_at_turns[1], pl.noncreature_spells_cast_this_game];
             if pl.skip_all_combats_next_turns > 0 {
                 pl.skip_all_combats_next_turns -= 1;
                 pl.skips_all_combats_turn = turn_now;
@@ -6527,6 +6571,7 @@ impl GameState {
                     crate::card::MayPlayDuration::TurnsHolderAttacksWithAToken { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacksWithACommander { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacksWithType { .. }
+                    | crate::card::MayPlayDuration::TurnsHolderAttacksWithEither { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacks { .. }
                     | crate::card::MayPlayDuration::TurnsSourceAttacks { .. }
                     | crate::card::MayPlayDuration::TurnsHolderAttacksWithThreeOrMore { .. }
@@ -6664,7 +6709,9 @@ impl GameState {
             if c.cold_any(|k| k.regeneration_draws.len() > c.regeneration_shields as usize) {
                 drawer = c.regeneration_draws.pop().map(|q| (usize::from(q), c.controller));
             }
-            c.tapped = true;
+            if !std::mem::replace(&mut c.tapped, true) {
+                events.push(GameEvent::PermanentTapped { card_id: id, actor: None, as_attacker: false });
+            }
             c.damage = 0;
             c.dealt_deathtouch_damage = false;
             grant = c.regeneration_control_grant.take();
@@ -8389,6 +8436,8 @@ impl GameState {
                         // Through the accessor so a cap of 0 drops the entry
                         // rather than storing a zero (CR 122.1).
                         card.remove_counters(kind, current - max);
+                        let count = current - max;
+                        self.scratch.pending_cost_events.push(GameEvent::CounterRemoved { card_id: card.id, counter_type: kind, count });
                     }
                 }
             }
@@ -8428,7 +8477,10 @@ impl GameState {
                     SmallVec::new();
                 for c in self.battlefield.iter() {
                     for sa in self.live_statics(c) {
-                        match &sa.effect {
+                        // "If you control exactly two …" gates it (Syr Joshua
+                        // and Syr Saxon).
+                        let Some(effect) = self.active_static(&sa.effect, c) else { continue };
+                        match effect {
                             StaticEffect::LegendRuleDoesntApply => global = true,
                             StaticEffect::LegendRuleDoesntApplyToYourPermanents
                                 if !exempt.contains(&c.controller) =>

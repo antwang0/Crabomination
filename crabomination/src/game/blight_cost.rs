@@ -14,6 +14,16 @@ impl GameState {
         self.battlefield.iter().filter(|c| c.controller == p && self.computed_is_creature(c)).map(|c| c.id).collect()
     }
 
+    /// The greatest toughness among creatures `p` controls; 0 with none.
+    pub(crate) fn greatest_toughness_of(&self, p: usize) -> u32 {
+        self.blight_candidates(p)
+            .into_iter()
+            .filter_map(|id| self.computed_permanent(id))
+            .map(|cp| cp.toughness.max(0) as u32)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Put `n` -1/-1 counters on `chosen`, or on the auto-picked creature `p`
     /// controls. A cost that puts counters is still a placement (CR 614.16).
     pub(crate) fn pay_blight(

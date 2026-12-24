@@ -3397,6 +3397,7 @@ impl GameState {
                 events.push(GameEvent::CardLeftGraveyard { player: p, card_id: cid });
                 // CR 400.7 — "put into exile from a graveyard" (Ketramose).
                 if matches!(resolved_dest, ZoneDest::Exile | ZoneDest::ExilePlotted) {
+                    self.turn.exiled_from_graveyard_this_turn.push((p as u8, cid));
                     events.push(GameEvent::CardExiledFrom {
                         card_id: cid,
                         player: p,

@@ -96,8 +96,7 @@ pub(super) fn has_mode_choice(e: &Effect) -> bool {
             | Effect::ChooseModesCast { .. }
             | Effect::ChooseModesByPoints { .. }
             | Effect::ChooseUnchosenMode { .. }
-            | Effect::ChooseUnchosenModeThisTurn { .. }
-            | Effect::ChooseModeUnlikeLast { .. }
+            | Effect::ChooseUnchosenModeThisTurn { .. } | Effect::ChooseModeNotLastCombat { .. }
             | Effect::ChooseOneAmong { .. }
             | Effect::ChooseSomeAmong { .. }
             | Effect::ChoosePerManaValue { .. }
@@ -159,7 +158,7 @@ fn under_may(e: &Effect) -> bool {
         Effect::Seq(v) => v.iter().find(|x| declares(x)).is_some_and(under_may),
         Effect::MayDo { body, .. }
         | Effect::MayDoBy { body, .. }
-        | Effect::MayPay { body, .. }
+        | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
         | Effect::MayPayBy { body, .. }
         | Effect::MayPayLife { body, .. }
         | Effect::MaySacrifice { then: body, .. }

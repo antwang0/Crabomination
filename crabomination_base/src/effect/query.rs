@@ -438,12 +438,18 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::SameNamedInAllGraveyards
         | V::RememberedAmountOfSource
         | V::SourceIntensity
+        | V::TimesSourceAttackedThisGame
+        | V::StartingDeckSizeOf(_)
+        | V::NoncreatureSpellsSinceLastTurn(_)
+        | V::LifeGainedThisGame(_)
+        | V::TurnsBegunSinceForetold
         | V::SpellsCastFromOutsideDeck(_)
         | V::NameStickerUniqueVowels
         | V::DistinctDungeonsCompleted => {}
         V::Sum(l0) => { p.list = l0.as_slice(); }
         V::OneIf(p0) => { p.pred = Some(&**p0); }
         V::CountOf(s0)
+        | V::IntensityOf(s0)
         | V::CountMatching { sel: s0, .. }
         | V::TotalManaValueOf(s0)
         | V::PowerOf(s0)
@@ -896,6 +902,7 @@ impl Effect {
             }
             Effect::SecretCouncilPermanentVote { per_vote, .. } => f(per_vote),
             Effect::EnlistThen { then } => f(then),
+            Effect::WhenWinsFight { body, .. } => f(body),
             Effect::BlightThen { then, .. } => f(then),
             Effect::IfCountersPut { body, then, .. } => {
                 f(body);
@@ -1070,8 +1077,7 @@ impl Effect {
             | Effect::ChooseModesCast { modes, .. }
             | Effect::ChooseModesByPoints { modes, .. }
             | Effect::ChooseUnchosenMode { modes, .. }
-            | Effect::ChooseUnchosenModeThisTurn { modes }
-            | Effect::ChooseModeUnlikeLast { modes }
+            | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes }
             | Effect::EscalatingThisTurn { modes, .. } => {
                 for e in modes {
                     f(e);
@@ -1091,6 +1097,7 @@ impl Effect {
                     f(e);
                 }
             }
+            Effect::MayPayValue { body, .. } => f(body),
             Effect::MayDoElse { body, else_, .. } => {
                 f(body);
                 f(else_);
@@ -1152,7 +1159,12 @@ impl Effect {
                 f(chosen);
                 f(other);
             }
-            Effect::PlayerChoosesOne { options, .. } => {
+            Effect::ForgePlaneswalker { pools, .. } => {
+                for a in pools.iter().flatten() {
+                    f(&a.effect);
+                }
+            }
+            Effect::PlayerChoosesOne { options, .. } | Effect::ChooseAmongRandom { options, .. } => {
                 for o in options {
                     f(&o.effect);
                 }
@@ -1880,7 +1892,7 @@ impl Effect {
             Effect::WillOfTheCouncilExile { .. } => false,
             // CR 701.38 votes are untargeted; the chosen option's body may
             // target, but it's chosen at resolution.
-            Effect::Vote { options, .. } | Effect::PlayerChoosesOne { options, .. } => {
+            Effect::Vote { options, .. } | Effect::PlayerChoosesOne { options, .. } | Effect::ChooseAmongRandom { options, .. } => {
                 options.iter().any(|o| o.effect.requires_target())
             }
             Effect::EachPlayerVotesForAPlayer { on_opponent, on_you } => {
@@ -2261,8 +2273,7 @@ impl Effect {
             | Effect::ChooseModesCast { .. }
             | Effect::ChooseModesByPoints { .. }
             | Effect::ChooseUnchosenMode { .. }
-            | Effect::ChooseUnchosenModeThisTurn { .. }
-            | Effect::ChooseModeUnlikeLast { .. } => false,
+            | Effect::ChooseUnchosenModeThisTurn { .. } | Effect::ChooseModeNotLastCombat { .. } => false,
             Effect::MayDoBy { who, body, .. } => {
                 player_has_target(who) || body.requires_target()
             }
@@ -2332,7 +2343,7 @@ impl Effect {
                     || body.requires_target()
                     || else_.as_ref().is_some_and(|e| e.requires_target())
             }
-            Effect::MayPay { body, .. } | Effect::MayPayLife { body, .. } => {
+            Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. } | Effect::MayPayLife { body, .. } => {
                 body.requires_target()
             }
             Effect::MaySacrifice { then, else_, .. }
@@ -2552,7 +2563,21 @@ impl Effect {
             Effect::HeistTake { what } => sel_has_target(what),
             Effect::SeekAmongTop { count, .. } => value_has_target(count),
             Effect::DoubleTeam | Effect::GetBoon { .. } | Effect::SpendBoon { .. } | Effect::MarkTriggeredOnce => false,
-            Effect::SpellEntersWithKeywordCounter { what, .. } => sel_has_target(what),
+            Effect::SpellEntersWithKeywordCounter { what, .. }
+            | Effect::SpellEntersTapped { what }
+            | Effect::GainRandomMissingColor { what }
+            | Effect::FaceUpCostsLess { what, .. } => sel_has_target(what),
+            Effect::AddCounterToBuriedSource { .. }
+            | Effect::WatchHandArrivals
+            | Effect::ChooseHandColorsForSource { .. }
+            | Effect::TokenOfRandomCard { .. } => false,
+            Effect::NextSpellCosts { who, less, .. } => player_has_target(who) || value_has_target(less),
+            Effect::ForgePlaneswalker { from: what, .. }
+            | Effect::GrantWarpThisTurn { what, .. }
+            | Effect::ManifestCards { what }
+            | Effect::LoseNonManaAbilities { what } => sel_has_target(what),
+            Effect::WhenWinsFight { winner, loser, .. } => sel_has_target(winner) || sel_has_target(loser),
+            Effect::ExchangeBasePowerPerpetually { a, b } => sel_has_target(a) || sel_has_target(b),
             Effect::SeekByCardType { with, count, .. } => sel_has_target(with) || value_has_target(count),
             Effect::DiscardThese { what, .. } | Effect::DiscardTheseLater { what, .. } => sel_has_target(what),
             Effect::Conjure(c) => {
@@ -4082,7 +4107,7 @@ impl Effect {
             // still the fallback, so this cannot shadow it.
             Effect::MayDoBy { who, body, .. } => implicit_player_if_bare_player_ref(who)
                 .or_else(|| body.primary_target_filter()),
-            Effect::MayPay { body, .. }
+            Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MayPayLife { body, .. }
             | Effect::MaySacrifice { then: body, .. }
@@ -4130,6 +4155,8 @@ impl Effect {
             | Effect::ForEach { body, .. } => body.primary_target_filter(),
             Effect::Endure { target, .. } => sel_filter(target),
             Effect::Perpetually { what, .. } => sel_filter(what),
+            Effect::ExchangeBasePowerPerpetually { a, .. } => sel_filter(a),
+            Effect::ForgePlaneswalker { from: what, .. } | Effect::LoseNonManaAbilities { what } => sel_filter(what),
             Effect::Conjure(c) => match &c.what {
                 crate::effect::Conjured::DuplicateOf(s) => sel_filter(s),
                 _ => implicit_player_if_bare_player_ref(&c.who),
@@ -4755,7 +4782,7 @@ impl Effect {
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -4914,7 +4941,7 @@ impl Effect {
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -5398,7 +5425,7 @@ impl Effect {
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MayPayLife { body, .. }
             | Effect::DelayUntilWithCapture { body, .. }
@@ -5492,6 +5519,8 @@ impl Effect {
                     C::Draft(_) => "draft a card from a spellbook".into(),
                     C::ChosenFrom(_) | C::RandomFrom(_) => "conjure a card from a spellbook".into(),
                     C::RandomMatching(_) | C::RandomPerManaValueUpToX(_) => "conjure a random card".into(),
+                    C::RandomFromMatching(..) => "conjure a random card from a spellbook".into(),
+                    C::FromOutsideTheGame(_) => "conjure a card you own from outside the game".into(),
                     C::DuplicateOf(_) => format!("conjure a duplicate of {}", self.target_phrase()),
                 }
             }
@@ -5500,6 +5529,10 @@ impl Effect {
             Effect::Specialize { .. } => "unspecialize".into(),
             Effect::Heist { .. } => "heist a library".into(),
             Effect::SeekAmongTop { depth, .. } => format!("seek among your top {depth} cards"),
+            Effect::ExchangeBasePowerPerpetually { .. } => "perpetually exchange base power".into(),
+            Effect::ForgePlaneswalker { .. } => "make it a planeswalker".into(),
+            Effect::LoseNonManaAbilities { .. } => format!("{} loses its other abilities", self.target_phrase()),
+            Effect::NextSpellCosts { .. } => "the next such spell costs less or more".into(),
             Effect::SeekPrevalentType => "seek a creature card of your most common type".into(),
             Effect::GetBoon { .. } | Effect::GetBoonNoting { .. } => "get a boon".into(),
             Effect::ChooseTwoColorsForSource => "choose two colors".into(),
@@ -5785,7 +5818,7 @@ impl Effect {
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -6157,7 +6190,7 @@ impl Effect {
                 | Effect::BindTargetObjects { body, .. }
                 | Effect::BindScratch { body, .. }
                 | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-                | Effect::MayPay { body, .. }
+                | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
                 | Effect::MaySacrifice { then: body, .. }
                 | Effect::MaySacrificeSource { then: body, .. }
                 | Effect::MayTap { then: body, .. }
@@ -6175,8 +6208,7 @@ impl Effect {
                         .or_else(|| eff_find(otherwise, slot, mode, kicked))
                 }
                 Effect::ChooseUnchosenMode { modes }
-                | Effect::ChooseUnchosenModeThisTurn { modes }
-                | Effect::ChooseModeUnlikeLast { modes } => {
+                | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes } => {
                     modes.iter().find_map(|m| eff_find(m, slot, None, kicked))
                 }
                 Effect::AnteTopOfLibrary { then, else_, .. } => then
@@ -6357,7 +6389,7 @@ impl Effect {
                     sel_find(from, slot).or_else(|| sel_find(to, slot))
                 }
                 Effect::TapOrUntap { what } => sel_find(what, slot),
-                Effect::Vote { options, .. } | Effect::PlayerChoosesOne { options, .. } => {
+                Effect::Vote { options, .. } | Effect::PlayerChoosesOne { options, .. } | Effect::ChooseAmongRandom { options, .. } => {
                     options.iter().find_map(|o| eff_find(&o.effect, slot, mode, kicked))
                 }
                 Effect::AtEndOfCombat { body } | Effect::AtNextTurnsUpkeep { body } => {
@@ -6950,6 +6982,8 @@ impl Effect {
                 Effect::CreateTokenCopiesHasteSac { source, .. } => sel_find(source, slot),
                 Effect::Endure { target, .. } => sel_find(target, slot),
                 Effect::Perpetually { what, .. } => sel_find(what, slot),
+                Effect::ExchangeBasePowerPerpetually { a, b } => sel_find(a, slot).or_else(|| sel_find(b, slot)),
+                Effect::ForgePlaneswalker { from: what, .. } | Effect::LoseNonManaAbilities { what } => sel_find(what, slot),
                 Effect::Conjure(c) => match &c.what {
                     crate::effect::Conjured::DuplicateOf(s) => sel_find(s, slot),
                     _ => pref_find(&c.who, slot),
@@ -7230,7 +7264,7 @@ impl Effect {
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -7352,7 +7386,7 @@ impl Effect {
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -7459,7 +7493,7 @@ impl Effect {
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -7491,7 +7525,7 @@ impl Effect {
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -7572,7 +7606,7 @@ impl Effect {
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }

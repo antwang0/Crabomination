@@ -106,6 +106,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::StickerPlaced { .. }
         | E::AttractionOpened { .. }
         | E::PrizeClaimed { .. }
+        | E::Acted { .. }
         | E::Sought { .. }
         | E::Specialized { .. }
         | E::Conjured { .. }
@@ -344,8 +345,9 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::Sought, GameEvent::Sought { .. }) => true,
-        (A::Specialized, GameEvent::Specialized { .. }) => true,
+        (A::PutIntoHandFromLibrary | A::SoughtCard, GameEvent::Acted { act: did, .. }) => act == *did,
         (A::CountersRemoved, GameEvent::CounterRemoved { .. }) => true,
+        (A::Specialized, GameEvent::Specialized { .. }) => true,
         (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,
         (A::Conjured, GameEvent::Conjured { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
@@ -1695,6 +1697,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::FacedDilemma { player }
         | GameEvent::AttractionOpened { player, .. }
         | GameEvent::PrizeClaimed { player, .. }
+        | GameEvent::Acted { player, .. }
         | GameEvent::Sought { player, .. }
         | GameEvent::Conjured { player, .. }
         | GameEvent::CardsPutIntoLibrary { player, .. }
@@ -1904,6 +1907,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         GameEvent::ManifestedDread { milled, .. } => Some(EntityRef::Card(*milled)),
         // The spell that caused the gain (Firesong and Sunspeaker's filter).
         GameEvent::SpellCausedLifeGain { spell, .. } => Some(EntityRef::Card(*spell)),
+        GameEvent::Acted { card_id, .. } => Some(EntityRef::Card(*card_id)),
         GameEvent::EchoPaid { card_id, .. }
         | GameEvent::CumulativeUpkeepPaid { card_id, .. }
         | GameEvent::TappedForTeamwork { card_id, .. }
@@ -2288,6 +2292,8 @@ mod tests {
             E::AttractionOpened { card_id: c, player: 0 },
             E::PrizeClaimed { card_id: c, player: 0 },
             E::Sought { player: 0, count: 1 },
+            E::Acted { act: crate::effect::KeywordAct::SoughtCard, player: 0, card_id: c },
+            E::Acted { act: crate::effect::KeywordAct::PutIntoHandFromLibrary, player: 0, card_id: c },
             E::Conjured { player: 0, count: 1, card_id: c },
             E::DidAtRandom { player: 0 },
             E::Clashed { player: 0, won: true },
@@ -2494,8 +2500,10 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::OpenedAttraction),
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::Sought),
-            K::Performed(crate::effect::KeywordAct::Specialized),
+            K::Performed(crate::effect::KeywordAct::SoughtCard),
+            K::Performed(crate::effect::KeywordAct::PutIntoHandFromLibrary),
             K::Performed(crate::effect::KeywordAct::CountersRemoved),
+            K::Performed(crate::effect::KeywordAct::Specialized),
             K::Performed(crate::effect::KeywordAct::SpecializedFromGraveyard),
             K::Performed(crate::effect::KeywordAct::Conjured),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),

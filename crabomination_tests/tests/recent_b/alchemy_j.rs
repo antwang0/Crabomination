@@ -277,20 +277,6 @@ fn exiled_cards_come_back_in_time() {
     assert!(on_board(&g, bear) && pt(&g, bear) == (4, 4));
 }
 
-/// "Choose one that wasn't chosen during your last combat": never the same twice running.
-#[test]
-fn the_last_mode_is_off_the_menu() {
-    let mut g = pod(2);
-    let command = ready(&mut g, 0, catalog::by_elspeths_command());
-    let mut picks = Vec::new();
-    for _ in 0..6 {
-        begin(&mut g, 0, TurnStep::BeginCombat);
-        picks.push(g.battlefield_find(command).unwrap().modes_chosen.clone());
-    }
-    assert!(picks.iter().all(|p| p.len() == 1) && picks.windows(2).all(|w| w[0] != w[1]), "{picks:?}");
-    assert!(picks.windows(3).any(|w| w[0] == w[2]), "and it comes round again: {picks:?}");
-}
-
 /// A shield counter spent is a counter removed.
 #[test]
 fn the_armorer_hears_counters_go() {

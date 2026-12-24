@@ -1998,6 +1998,8 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         // The printed activated abilities (Raggadragga's "each creature you
         // control with a mana ability").
         R::HasManaAbility => true,
+        // Likewise (Sala, Deck Boss).
+        R::HasExhaustAbility => true,
         // Live counter state likewise (Innkeeper's Talent).
         R::WithAnyCounter | R::WithCounter(_) => true,
         R::IsOutlaw | R::HasColor(_) | R::HasCreatureType(_) | R::HasLandType(_) | R::HasSupertype(_)
@@ -2129,6 +2131,7 @@ pub(crate) fn requirement_matches_card_typed(
         R::IsToken => card.is_token,
         R::NotToken => !card.is_token,
         R::HasManaAbility => def.activated_abilities.iter().any(|a| crate::game::actions::is_mana_ability(&a.effect)),
+        R::HasExhaustAbility => def.activated_abilities.iter().any(|a| a.exhaust),
         // A milled or revealed card's printed abilities (Tazri, Stalwart
         // Survivor's "creature cards with activated abilities that aren't mana
         // abilities"): this walker answered false for both leaves.

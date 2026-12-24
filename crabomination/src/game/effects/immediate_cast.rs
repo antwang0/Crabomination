@@ -370,7 +370,7 @@ impl GameState {
             zone == Zone::Exile,
         );
         bill.reduce_generic(discount);
-        crate::game::actions::apply_colored_cost_statics(self, caster, spell, &mut bill);
+        crate::game::actions::apply_colored_cost_statics(self, caster, spell, target, &mut bill);
         bill.reduce_generic(less);
         crate::game::actions::apply_spell_cost_floor(self, &mut bill);
         bill

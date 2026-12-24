@@ -6,6 +6,8 @@
 //! active player, receives priority next (Commander games).
 //! The hundred-ninety-first: an effect that asks a prompting seat does nothing
 //! until the answer is in (`scripts/audit_swallowed_suspend.py`).
+//! The two-hundred-eighteenth: what a cost, a regeneration or a counter does to
+//! a permanent is announced like anything else.
 //! The hundred-sixty-seventh: CR 603.3b — a prompting attacker orders its
 //! declaration's attack triggers.
 
@@ -1654,4 +1656,87 @@ fn cr_400_7_a_blink_ends_control_magic() {
     g.check_state_based_actions();
     assert_eq!(controller(&g, bear), 1);
     assert!(g.battlefield_find(magic).is_none(), "CR 704.5m");
+}
+
+/// CR 701.21a — a permanent tapped to pay for something became tapped.
+#[test]
+fn cr_701_21a_a_tap_paid_as_a_cost_is_announced() {
+    let act = |g: &mut GameState, card_id, target| {
+        main_phase(g, 0);
+        g.perform_action(GameAction::ActivateAbility {
+            card_id, ability_index: 0, target, additional_targets: vec![], x_value: None, mode: None,
+        })
+        .unwrap();
+        drain_stack(g);
+    };
+    let mut g = two_player_game();
+    let drum = g.add_card_to_battlefield(0, catalog::springleaf_drum());
+    g.add_card_to_battlefield(0, catalog::night_market_lookout());
+    act(&mut g, drum, None);
+    assert_eq!(g.players[0].life, 21, "Springleaf Drum's other creature");
+
+    let mut g = two_player_game();
+    let shepherd = g.add_card_to_battlefield(0, catalog::nullmage_shepherd());
+    let lookouts = [0, 1, 2, 3].map(|_| g.add_card_to_battlefield(0, catalog::night_market_lookout()));
+    g.battlefield_find_mut(shepherd).unwrap().tapped = true;
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    act(&mut g, shepherd, Some(Target::Permanent(ring)));
+    assert_eq!(g.players[0].life, 24, "four tapped for Nullmage Shepherd");
+    assert!(lookouts.iter().all(|&l| g.battlefield_find(l).unwrap().tapped));
+
+    let mut g = two_player_game();
+    let lookout = g.add_card_to_battlefield(0, catalog::night_market_lookout());
+    g.battlefield_find_mut(lookout).unwrap().regeneration_shields = 1;
+    let ctx = effects::EffectContext::for_ability(lookout, 1, None);
+    let destroy = crabomination::effect::Effect::Destroy { what: crabomination::effect::Selector::This };
+    let ev = g.resolve_effect(&destroy, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 21, "regenerated: tapped (CR 701.15a)");
+}
+
+/// CR 614.6 — a card binned off a library is still "put into a graveyard":
+/// Rest in Peace exiles it. Petra Sphinx dropped it in raw.
+#[test]
+fn cr_614_6_a_misnamed_card_can_be_exiled_instead() {
+    let mut g = two_player_game();
+    let sphinx = g.add_card_to_battlefield(0, catalog::petra_sphinx());
+    g.clear_sickness(sphinx);
+    g.add_card_to_battlefield(0, catalog::rest_in_peace());
+    (0..3).for_each(|_| {
+        g.add_card_to_library(1, catalog::island());
+    });
+    let top = g.add_card_to_library(1, catalog::sol_ring());
+    g.players[1].library.rotate_right(1);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: sphinx, ability_index: 0, target: Some(Target::Player(1)), additional_targets: vec![], x_value: None, mode: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == top) && g.players[1].graveyard.is_empty());
+}
+
+/// CR 614.6 — nor does a surveiled or a dredged-over card reach the graveyard.
+#[test]
+fn cr_614_6_surveil_and_dredge_answer_to_rest_in_peace() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let peace = g.add_card_to_battlefield(1, catalog::rest_in_peace());
+    let ids = [0; 6].map(|_| g.add_card_to_library(0, catalog::forest()));
+    let top = g.players[0].library[0].id;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![top] }]));
+    let surveil = crabomination::effect::Effect::Surveil {
+        who: crabomination::effect::PlayerRef::You,
+        amount: crabomination::effect::Value::ONE,
+    };
+    g.resolve_effect(&surveil, &effects::EffectContext::for_ability(peace, 0, None)).unwrap();
+    assert!(g.exile.iter().any(|c| c.id == top) && g.players[0].graveyard.is_empty());
+
+    let thug = g.add_card_to_graveyard(0, catalog::golgari_thug()); // Dredge 4
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.draw_one(0, &mut vec![]);
+    assert!(g.players[0].hand.iter().any(|c| c.id == thug));
+    assert_eq!((g.exile.len(), g.players[0].graveyard.len()), (5, 0));
+    assert_eq!(g.players[0].library.len(), ids.len() - 5);
 }

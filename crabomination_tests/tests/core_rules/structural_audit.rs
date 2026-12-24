@@ -333,6 +333,8 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Darkwater Egg",
         "Millikin",
         "Mossfire Egg",
+        // "When you do, add {U}{U}{U}": a reflexive trigger's mana.
+        "Oyaminartok, Polar Werebear",
         "Prismari Painter",
         // Its parley ends in "then each player draws a card".
         "Selvala, Explorer Returned",
@@ -836,7 +838,7 @@ fn no_shipped_card_nests_two_answer_log_arms() {
             flagged.push(format!("{}: {h}", def.name));
         }
     }
-    // The ten shipped nestings (Conspiracy Theorist left when its "pay {1}
+    // The eleven shipped nestings (Conspiracy Theorist left when its "pay {1}
     // and discard" became one payment; Sail into the West's majority vote
     // clears the log before the winning option, which is its last act —
     // `cmdr_galadriel::sail_into_the_west_embark_resumes_for_ui_seats`). Each is safe for the reason in this test's
@@ -857,6 +859,9 @@ fn no_shipped_card_nests_two_answer_log_arms() {
         "Reckless Detective: MaySacrifice > MayDiscard",
         "Rottenmouth Viper: MaySacrifice > MayDiscard",
         "Sail into the West: Vote > MayDoBy",
+        // Lim-Dûl's Hex's shape: the damage tax clears the log before its
+        // `if_paid`, whose only act is the discard offer.
+        "Tibalt, Wicked Tormentor: UnlessPlayerPays > MayDiscard",
         // Rottenmouth Viper's shape: the discard offer is the declined
         // sacrifice's `else_`, its last act.
         "Vision of Love: MaySacrifice > MayDiscard",

@@ -42,6 +42,11 @@ VERBS = {
 # Reviewed rows: (name, verb) -> why the unprinted constant is right, or the
 # approximation's own doc comment that already names it.
 REVIEWED = {
+    ("Davriel, Soul Broker", "draw"): "his offers and conditions are printed on no card",
+    ("Davriel, Soul Broker", "gain"): "his offers and conditions are printed on no card",
+    ("Davriel, Soul Broker", "lose"): "his offers and conditions are printed on no card",
+    ("Enter the Eternities", "draw"): "a drafted loyalty ability",
+    ("Enter the Eternities", "gain"): "a drafted loyalty ability",
     ("Candles' Glow", "gain"): "life equal to the 3 damage prevented",
     ("Tibalt's Trickery", "mill"): "'choose 1, 2, or 3 at random' — the three outcomes",
     ("Wing Storm", "damage"): "'twice the number of' — the multiplier",

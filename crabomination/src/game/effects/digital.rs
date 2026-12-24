@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use rand::seq::{IndexedRandom, SliceRandom};
 
-use crate::card::{CardData, CardDefinition, CardId, CardInstance, CardType, CreatureType, SelectionRequirement, StaticAbility};
+use crate::card::{CardData, CardDefinition, CardId, CardInstance, CardType, CreatureType, Keyword, SelectionRequirement, StaticAbility};
 use crate::cube::CardFactory;
 use crate::effect::{
     Conjure, Conjured, Effect, Perpetual, PlayerRef, Predicate, Selector, StaticEffect, Value, ZoneDest,
@@ -155,6 +155,16 @@ fn write_change(of: &Perpetual, def: &mut CardDefinition) {
         }
     }
     for k in &of.keywords {
+        // A second equip ability: the cheaper one is the one paid.
+        if let Keyword::Equip(cost) = k
+            && let Some(i) = def.keywords.iter().position(|k| matches!(k, Keyword::Equip(_)))
+        {
+            if matches!(&def.keywords[i], Keyword::Equip(old) if old.cmc() > cost.cmc() || def.equip_life_cost > 0) {
+                def.keywords[i] = k.clone();
+                def.equip_life_cost = 0;
+            }
+            continue;
+        }
         if !def.keywords.contains(k) {
             def.keywords.push(k.clone());
         }
@@ -179,6 +189,24 @@ fn write_change(of: &Perpetual, def: &mut CardDefinition) {
         let mut colors = def.printed_colors();
         add(&mut colors, &of.added_colors);
         def.color_override = Some(colors);
+    }
+    def.dies_to_exile |= of.dies_to_exile;
+    if let Some((kind, n)) = of.enters_with {
+        let amount = Value::Const(n as i32);
+        match &mut def.enters_with_counters {
+            spec @ None => *spec = Some((kind, amount)),
+            Some((k, v)) if *k == kind => *v = Value::Sum(vec![v.clone(), amount]),
+            Some(_) => {
+                let more = Effect::AddCounter { what: Selector::This, kind, amount };
+                def.as_enters_effect = Some(match def.as_enters_effect.take() {
+                    Some(e) => Effect::Seq(vec![e, more]),
+                    None => more,
+                });
+            }
+        }
+    }
+    if of.unearth_for_own_cost {
+        def.activated_abilities.push(crate::effect::shortcut::unearth(def.cost.clone()));
     }
     def.triggered_abilities.extend(of.triggered.iter().cloned());
     def.activated_abilities.extend(of.activated.iter().cloned());
@@ -256,6 +284,7 @@ impl GameState {
             }
             self.place_card_in_dest(card, p, to, events);
             self.scratch.last_moved_cards.push(pick);
+            events.push(GameEvent::Acted { act: crate::effect::KeywordAct::SoughtCard, player: p, card_id: pick });
             sought += 1;
         }
         if chosen.is_some() {
@@ -314,6 +343,29 @@ impl GameState {
             return Ok(());
         }
         let named = |n: &String| crate::card_registry::lookup_arc_by_name(n);
+        // One choice, then a duplicate for each.
+        if let Conjured::FromOutsideTheGame(filter) = &c.what {
+            let Some(&p) = seats.first() else { return Ok(()) };
+            let mut own: Vec<_> = self.players[p]
+                .sideboard
+                .iter()
+                .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+                .map(|c| (std::cmp::Reverse(c.definition.cost.cmc()), c.definition.name.to_string()))
+                .collect();
+            own.sort();
+            own.dedup();
+            let ballot: Vec<String> = own.into_iter().map(|(_, n)| n).collect();
+            if ballot.is_empty() {
+                return Ok(());
+            }
+            let (mut cursor, source) = (0, ctx.source.unwrap_or(CardId(0)));
+            let Some(i) = self.ask_seat_option(&mut cursor, p, "Choose a card".into(), source, ballot.clone(), effect) else {
+                return Ok(());
+            };
+            self.clear_answer_log();
+            let what = Conjured::Named(vec![ballot[i].clone()]);
+            return self.run_effect(&Effect::Conjure(Box::new(Conjure { what, ..c.clone() })), ctx, events);
+        }
         let mut made: Vec<(usize, Arc<CardDefinition>)> = Vec::new();
         let mut cursor = 0;
         for &p in &seats {
@@ -359,7 +411,18 @@ impl GameState {
                         let of = self.selected_cards(what, ctx);
                         made.extend(of.into_iter().filter_map(|id| Some((p, self.duplicate_definition(id)?))));
                     }
-                    Conjured::Draft(_) => {}
+                    Conjured::RandomFromMatching(names, filter) => {
+                        let filter = filter.resolve_x(ctx.x_value);
+                        let fits: Vec<_> = names
+                            .iter()
+                            .filter_map(named)
+                            .filter(|d| {
+                                self.evaluate_requirement_on_card(&filter, &CardInstance::new(CardId(0), d.clone(), p), p)
+                            })
+                            .collect();
+                        made.extend(fits.choose(&mut self.rng.draw()).map(|d| (p, d.clone())));
+                    }
+                    Conjured::Draft(_) | Conjured::FromOutsideTheGame(_) => {}
                 }
             }
         }
@@ -398,7 +461,7 @@ impl GameState {
         Ok(())
     }
 
-    fn random_card(&self, filter: &SelectionRequirement, p: usize) -> Option<Arc<CardDefinition>> {
+    pub(crate) fn random_card(&self, filter: &SelectionRequirement, p: usize) -> Option<Arc<CardDefinition>> {
         let all = deck_cards();
         (0..RANDOM_CARD_TRIES).find_map(|_| {
             let def = all.choose(&mut self.rng.draw())?();
@@ -428,6 +491,25 @@ impl GameState {
     /// `Effect::Perpetually`.
     pub(crate) fn change_perpetually(&mut self, what: &Selector, of: &Perpetual, ctx: &EffectContext) {
         let change = self.fixed_change(of, ctx);
+        // "Cards … that share a card type with that spell" (Absorb Energy).
+        let shared;
+        let what = match what {
+            Selector::CardsInZone { who, zone, filter } if filter.mentions_target_card_types() => {
+                let types = match ctx.targets.first() {
+                    Some(crate::game::Target::Permanent(id)) => {
+                        self.find_card_anywhere(*id).map(|c| c.definition.card_types.clone()).unwrap_or_default()
+                    }
+                    _ => Vec::new(),
+                };
+                shared = Selector::CardsInZone {
+                    who: who.clone(),
+                    zone: *zone,
+                    filter: filter.resolve_target_card_types(&types),
+                };
+                &shared
+            }
+            _ => what,
+        };
         for id in self.selected_cards(what, ctx) {
             self.perpetuate(id, &change);
         }
@@ -442,7 +524,32 @@ impl GameState {
             fix(t);
         }
         [&mut of.cost_less, &mut of.base_power, &mut of.intensify].into_iter().flatten().for_each(fix);
+        if std::mem::take(&mut of.this_ability)
+            && let Some(def) = ctx.source.and_then(|id| self.definition_of(id))
+        {
+            let says_so = |e: &Effect| {
+                fn walk(e: &Effect) -> bool {
+                    match e {
+                        Effect::Perpetually { change, .. } => change.this_ability,
+                        Effect::Seq(v) => v.iter().any(walk),
+                        Effect::If { then, else_, .. } => walk(then) || walk(else_),
+                        _ => false,
+                    }
+                }
+                walk(e)
+            };
+            of.triggered.extend(def.triggered_abilities.iter().find(|t| says_so(&t.effect)).cloned());
+            of.activated.extend(def.activated_abilities.iter().find(|a| says_so(&a.effect)).cloned());
+        }
         of
+    }
+
+    /// `id`'s definition, wherever it is or as it last was.
+    fn definition_of(&self, id: CardId) -> Option<Arc<CardDefinition>> {
+        self.find_card_anywhere(id)
+            .or_else(|| self.died_card_snapshots.get(&id))
+            .or_else(|| self.leaves_bf_lki.get(&id))
+            .map(|c| c.definition.arc())
     }
 
     fn perpetuate(&mut self, id: CardId, change: &Perpetual) {
@@ -485,23 +592,7 @@ impl GameState {
         for change in &c.definition.arc().perpetual_changes {
             face = changed_over(change, &face);
         }
-        // An ability it had gained is an effect on the object, and stays.
-        if let Some(under) = c.pre_grant_definition.take() {
-            let had = c.definition.arc();
-            fn gained<T: Clone>(now: &[T], under: &[T]) -> Vec<T> {
-                now.get(under.len()..).unwrap_or_default().to_vec()
-            }
-            let triggered = gained(&had.triggered_abilities, &under.triggered_abilities);
-            let activated = gained(&had.activated_abilities, &under.activated_abilities);
-            let statics = gained(&had.static_abilities, &under.static_abilities);
-            c.set_definition(face);
-            let def = c.bake_grant();
-            def.triggered_abilities.extend(triggered);
-            def.activated_abilities.extend(activated);
-            def.static_abilities.extend(statics);
-        } else {
-            c.set_definition(face);
-        }
+        c.set_face_under_grants(face);
         let controller = if on_battlefield { c.controller } else { c.owner };
         if !quiet {
             events.push(GameEvent::Specialized { card_id: id, controller, from_graveyard });
@@ -576,7 +667,7 @@ impl GameState {
             let guards = types.iter().map(|&t| StaticAbility {
                 description: "Protection from a noted creature type.",
                 effect: StaticEffect::SelfHasKeywordWhilePredicate {
-                    keyword: crate::card::Keyword::ProtectionFromCreatureType(t),
+                    keyword: Keyword::ProtectionFromCreatureType(t),
                     condition: Predicate::True,
                 },
             });
@@ -751,5 +842,205 @@ impl GameState {
         self.perpetuate(id, &of);
         self.scratch.last_moved_cards.push(new);
         events.push(GameEvent::Conjured { player: p, count: 1, card_id: new });
+    }
+
+    /// `Effect::WhenWinsFight`: the check waits for state-based actions, which
+    /// put the trigger on the stack after the fight's dead are gone.
+    pub(crate) fn when_wins_fight(&mut self, winner: &Selector, loser: &Selector, body: &Effect, ctx: &EffectContext) {
+        let (Some(&w), Some(&l)) = (self.selected_cards(winner, ctx).first(), self.selected_cards(loser, ctx).first())
+        else {
+            return;
+        };
+        let stands = |id| Predicate::EntityMatches {
+            what: Selector::ExactObjects(vec![id]),
+            filter: SelectionRequirement::OnBattlefield,
+        };
+        let won = Effect::If {
+            cond: Predicate::All(vec![stands(w), Predicate::Not(Box::new(stands(l)))]),
+            then: Box::new(body.clone()),
+            else_: Box::new(Effect::Noop),
+        };
+        let subject = crate::game::effects::EntityRef::Permanent(w);
+        self.push_reflexive_trigger(&won, ctx, subject, 0);
+    }
+
+    /// `Effect::ExchangeBasePowerPerpetually`.
+    pub(crate) fn exchange_base_power_perpetually(&mut self, a: &Selector, b: &Selector, ctx: &EffectContext) {
+        let one = |s: &Selector| {
+            let id = *self.selected_cards(s, ctx).first()?;
+            let base = Value::BasePowerOf(Arc::new(Selector::ExactObjects(vec![id])));
+            Some((id, self.evaluate_value(&base, ctx)))
+        };
+        let (Some((x, px)), Some((y, py))) = (one(a), one(b)) else { return };
+        if x == y {
+            return;
+        }
+        for (id, power) in [(x, py), (y, px)] {
+            self.perpetuate(id, &Perpetual { base_power: Some(Value::Const(power)), ..Default::default() });
+        }
+    }
+
+    /// `Effect::GainRandomMissingColor`.
+    pub(crate) fn gain_random_missing_color(
+        &mut self,
+        what: &Selector,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        for id in self.selected_cards(what, ctx) {
+            let Some(cp) = self.computed_permanent(id) else { continue };
+            let missing: Vec<_> =
+                crate::mana::Color::ALL.into_iter().filter(|c| !cp.colors.contains(*c)).collect();
+            let Some(&color) = missing.choose(&mut self.rng.draw()) else { continue };
+            let paint = Effect::BecomeColor {
+                what: Selector::ExactObjects(vec![id]),
+                colors: vec![color],
+                duration: crate::effect::Duration::Permanent,
+                additive: true,
+            };
+            self.run_effect(&paint, ctx, events)?;
+        }
+        Ok(())
+    }
+
+    /// The name of the first object among `ctx`'s targets, last known.
+    pub(crate) fn first_target_name(&self, ctx: &EffectContext) -> Option<&'static str> {
+        ctx.targets.iter().find_map(|t| match t {
+            crate::game::Target::Permanent(id) => {
+                self.find_card_anywhere(*id).or_else(|| self.lki_snapshot(*id)).map(|c| c.definition.name)
+            }
+            crate::game::Target::Player(_) => None,
+        })
+    }
+}
+
+impl GameState {
+    /// `id` intensifies by `by`, wherever it is.
+    pub(crate) fn intensify(&mut self, id: CardId, by: i32) {
+        self.perpetuate(id, &Perpetual { intensify: Some(Value::Const(by)), ..Default::default() });
+    }
+
+    /// Covercast: `spell`, an instant or sorcery `seat` cast with five or more
+    /// mana, intensifies their other cards that say so.
+    pub(crate) fn note_covercast(&mut self, seat: usize, spell: CardId) {
+        let covers = |c: &&CardInstance| {
+            c.id != spell
+                && c.definition
+                    .static_abilities
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::Covercast))
+        };
+        let on_stack = self.stack.iter().filter_map(|si| match si {
+            crate::game::types::StackItem::Spell { card, caster, .. } if *caster == seat => Some(&**card),
+            _ => None,
+        });
+        let pl = &self.players[seat];
+        let ids: Vec<CardId> =
+            pl.hand.iter().chain(pl.graveyard.iter()).chain(on_stack).filter(covers).map(|c| c.id).collect();
+        for id in ids {
+            self.intensify(id, 1);
+        }
+    }
+
+    /// `GraveyardPlayRider::PerpetualRat`, on the spell just cast.
+    pub(crate) fn make_perpetual_rat(&mut self, id: CardId) {
+        let rat = Perpetual {
+            card_types: vec![crate::card::CardType::Creature],
+            creature_types: vec![CreatureType::Rat],
+            base_pt: Some((Value::Const(2), Value::Const(1))),
+            ..Default::default()
+        };
+        self.perpetuate(id, &rat);
+    }
+
+    /// `Effect::ChooseHandColorsForSource`: the color most cards in hand have
+    /// first; a "{T}: Add" ability for each one chosen.
+    pub(crate) fn choose_hand_colors_for_source(&mut self, max: u8, effect: &Effect, ctx: &EffectContext) {
+        let Some(id) = ctx.source else { return };
+        let p = ctx.controller;
+        let mut have: Vec<(usize, crate::mana::Color)> = crate::mana::Color::ALL
+            .iter()
+            .map(|&c| (self.players[p].hand.iter().filter(|h| h.definition.printed_colors().contains(&c)).count(), c))
+            .filter(|(n, _)| *n > 0)
+            .collect();
+        have.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+        let mut cursor = 0;
+        let mut picks = Vec::new();
+        for _ in 0..max {
+            if have.is_empty() {
+                break;
+            }
+            let mut ballot: Vec<String> = have.iter().map(|(_, c)| format!("{c:?}")).collect();
+            ballot.push("No more".into());
+            let Some(i) = self.ask_seat_option(&mut cursor, p, "Choose a color".into(), id, ballot, effect) else { return };
+            if i >= have.len() {
+                break;
+            }
+            picks.push(have.remove(i).1);
+        }
+        if cursor > 0 {
+            self.clear_answer_log();
+        }
+        let Some(c) = self.battlefield_find_mut(id).filter(|_| !picks.is_empty()) else { return };
+        let def = c.bake_grant();
+        def.activated_abilities.extend(picks.into_iter().map(|color| crate::effect::ActivatedAbility {
+            tap_cost: true,
+            effect: Effect::AddMana { who: PlayerRef::You, pool: crate::effect::ManaPayload::Colors(vec![color]) },
+            ..Default::default()
+        }));
+    }
+
+    /// `Effect::ForgePlaneswalker`. Three of each pool are drawn first and the
+    /// picks asked over them, so a parked ask comes back to the same ones.
+    pub(crate) fn forge_planeswalker(
+        &mut self,
+        from: &Selector,
+        pools: &[Vec<crate::effect::LoyaltyAbility>],
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        use crate::card::{CardType, CounterType, Supertype};
+        if pools.iter().any(|p| p.len() > 3) {
+            let pools = pools.iter().map(|p| p.sample(&mut self.rng.draw(), 3).cloned().collect()).collect();
+            return self.run_effect(&Effect::ForgePlaneswalker { from: from.clone(), pools }, ctx, events);
+        }
+        let Some(&id) = self.selected_cards(from, ctx).first() else { return Ok(()) };
+        let Some(cp) = self.computed_permanent(id) else { return Ok(()) };
+        let (power, colors) = (cp.power.max(0) as u32, cp.colors.to_vec());
+        let Some(name) = self.battlefield_find(id).map(|c| c.definition.name) else { return Ok(()) };
+        let mut cursor = 0;
+        let mut loyalty_abilities = Vec::new();
+        for pool in pools {
+            let ballot =
+                pool.iter().map(|a| format!("[{:+}]: {}", a.loyalty_cost, a.effect.effect_short_text())).collect();
+            let source = ctx.source.unwrap_or(CardId(0));
+            let Some(i) =
+                self.ask_seat_option(&mut cursor, ctx.controller, "Draft an ability".into(), source, ballot, effect)
+            else {
+                return Ok(());
+            };
+            loyalty_abilities.extend(pool.get(i).cloned());
+        }
+        self.clear_answer_log();
+        self.move_card_to(id, &ZoneDest::Exile, ctx, events);
+        let def = CardDefinition {
+            name,
+            card_types: vec![CardType::Planeswalker],
+            supertypes: vec![Supertype::Legendary],
+            color_indicator: colors,
+            loyalty_abilities,
+            ..Default::default()
+        };
+        for walker in self.mint_tokens_scaled(Arc::new(def), ctx.controller, 1, false, events) {
+            let n = self.scaled_counter_count_on(walker, CounterType::Loyalty, power);
+            if let Some(c) = self.battlefield_find_mut(walker).filter(|_| n > 0) {
+                c.add_counters(CounterType::Loyalty, n);
+                events.push(GameEvent::CounterAdded {
+                    card_id: walker, counter_type: CounterType::Loyalty, count: n, placer: self.resolution_causer,
+                });
+            }
+        }
+        Ok(())
     }
 }

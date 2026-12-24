@@ -15,6 +15,13 @@ use crate::card::CardId;
 use crate::decision::{Decision, DecisionAnswer};
 use crate::effect::Effect;
 
+/// (combat, how many picks are of the combat before, all the picks).
+fn combat_record(record: &[u8]) -> Option<(u32, usize, &[u8])> {
+    let (stamp, rest) = record.split_first_chunk::<4>()?;
+    let (&n, picks) = rest.split_first()?;
+    Some((u32::from_le_bytes(*stamp), (n as usize).min(picks.len()), picks))
+}
+
 impl GameState {
     /// The modes `source` may still choose, each with the targets it would
     /// take (CR 601.2b: a mode whose targets can't be chosen is off the menu,
@@ -25,25 +32,14 @@ impl GameState {
         controller: usize,
         source: CardId,
     ) -> Vec<(usize, Vec<Target>)> {
-        let (modes, per_turn) = match effect {
-            Effect::ChooseUnchosenMode { modes } => (modes, false),
-            Effect::ChooseUnchosenModeThisTurn { modes } => (modes, true),
-            Effect::ChooseModeUnlikeLast { modes } => (modes, false),
+        let modes = match effect {
+            Effect::ChooseUnchosenMode { modes }
+            | Effect::ChooseUnchosenModeThisTurn { modes }
+            | Effect::ChooseModeNotLastCombat { modes } => modes,
             _ => return Vec::new(),
         };
-        // "… that hasn't been chosen this turn": the record is `[turn as 4 LE
-        // bytes] ++ picks`, and a header from an earlier turn means nothing has
-        // been chosen yet this turn.
-        let stamp = self.turn_number.to_le_bytes();
-        let used: &[u8] = self.battlefield_find(source).map_or(&[], |c| {
-            if !per_turn {
-                &c.modes_chosen[..]
-            } else if c.modes_chosen.len() >= 4 && c.modes_chosen[..4] == stamp {
-                &c.modes_chosen[4..]
-            } else {
-                &[]
-            }
-        });
+        let record: &[u8] = self.battlefield_find(source).map_or(&[], |c| &c.modes_chosen[..]);
+        let used = self.unchosen_modes_used(effect, controller, record);
         let mut available = Vec::new();
         for i in (0..modes.len()).filter(|i| !used.contains(&(*i as u8))) {
             if !modes[i].requires_target() {
@@ -58,21 +54,54 @@ impl GameState {
         available
     }
 
+    /// The picks `record` rules out for `effect`. "… this turn": the record is
+    /// `[turn as 4 LE bytes] ++ picks`, and a header from an earlier turn means
+    /// nothing has been chosen yet. "… during your last combat": `[combat as 4
+    /// LE bytes, n] ++ n picks of the combat before ++ picks of that one`.
+    fn unchosen_modes_used<'a>(&self, effect: &Effect, controller: usize, record: &'a [u8]) -> &'a [u8] {
+        match effect {
+            Effect::ChooseUnchosenModeThisTurn { .. } => {
+                if record.len() >= 4 && record[..4] == self.turn_number.to_le_bytes() { &record[4..] } else { &[] }
+            }
+            Effect::ChooseModeNotLastCombat { .. } => {
+                let now = self.players[controller].combats_begun;
+                let Some((stamp, n, rest)) = combat_record(record) else { return &[] };
+                match now.checked_sub(stamp) {
+                    Some(0) => &rest[..n],
+                    Some(1) => &rest[n..],
+                    _ => &[],
+                }
+            }
+            _ => record,
+        }
+    }
+
     /// Spend `pick` on `source`'s record.
     pub(crate) fn record_unchosen_mode(&mut self, effect: &Effect, source: CardId, pick: usize) {
-        let per_turn = matches!(effect, Effect::ChooseUnchosenModeThisTurn { .. });
-        let last_only = matches!(effect, Effect::ChooseModeUnlikeLast { .. });
-        let stamp = self.turn_number.to_le_bytes();
-        if let Some(c) = self.battlefield_find_mut(source) {
-            if per_turn && (c.modes_chosen.len() < 4 || c.modes_chosen[..4] != stamp) {
+        let Some(seat) = self.battlefield_find(source).map(|c| c.controller) else { return };
+        let (turn, combat) = (self.turn_number.to_le_bytes(), self.players[seat].combats_begun);
+        let Some(c) = self.battlefield_find_mut(source) else { return };
+        match effect {
+            Effect::ChooseUnchosenModeThisTurn { .. } if c.modes_chosen.len() < 4 || c.modes_chosen[..4] != turn => {
                 c.modes_chosen.clear();
-                c.modes_chosen.extend_from_slice(&stamp);
+                c.modes_chosen.extend_from_slice(&turn);
             }
-            if last_only {
-                c.modes_chosen.clear();
+            Effect::ChooseModeNotLastCombat { .. } => {
+                let before = match combat_record(&c.modes_chosen) {
+                    Some((stamp, ..)) if stamp == combat => None,
+                    Some((stamp, n, rest)) if stamp + 1 == combat => Some(rest[n..].to_vec()),
+                    _ => Some(Vec::new()),
+                };
+                if let Some(before) = before {
+                    c.modes_chosen.clear();
+                    c.modes_chosen.extend_from_slice(&combat.to_le_bytes());
+                    c.modes_chosen.push(before.len() as u8);
+                    c.modes_chosen.extend_from_slice(&before);
+                }
             }
-            c.modes_chosen.push(pick as u8);
+            _ => {}
         }
+        c.modes_chosen.push(pick as u8);
     }
 
     /// CR 700.2a — a headless seat's unchosen-mode ability chooses as it goes
@@ -82,7 +111,7 @@ impl GameState {
         let StackItem::Trigger { source, controller, effect, target, additional_targets, .. } = item else {
             return;
         };
-        if !matches!(**effect, Effect::ChooseUnchosenMode { .. } | Effect::ChooseUnchosenModeThisTurn { .. } | Effect::ChooseModeUnlikeLast { .. })
+        if !matches!(**effect, Effect::ChooseUnchosenMode { .. } | Effect::ChooseUnchosenModeThisTurn { .. } | Effect::ChooseModeNotLastCombat { .. })
             || self.seat_prompts(*controller)
         {
             return;
@@ -92,9 +121,7 @@ impl GameState {
             return;
         }
         let modes = match &**effect {
-            Effect::ChooseUnchosenMode { modes }
-            | Effect::ChooseUnchosenModeThisTurn { modes }
-            | Effect::ChooseModeUnlikeLast { modes } => modes,
+            Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes } => modes,
             _ => return,
         };
         let mode_texts = if crate::game::prompt_text() {
@@ -119,9 +146,7 @@ impl GameState {
     /// A prompting seat's queued unchosen-mode trigger: the menu's mode texts
     /// when it has a choice to ask, after settling a one-mode menu in place.
     pub(super) fn unchosen_trigger_ask(&mut self, pending: &mut PendingTriggerPush) -> Option<Vec<String>> {
-        let (Effect::ChooseUnchosenMode { modes }
-        | Effect::ChooseUnchosenModeThisTurn { modes }
-        | Effect::ChooseModeUnlikeLast { modes }) = &pending.effect
+        let (Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes }) = &pending.effect
         else {
             return None;
         };
@@ -144,9 +169,7 @@ impl GameState {
     pub(super) fn settle_unchosen_trigger(&mut self, pending: &mut PendingTriggerPush, idx: usize) {
         let menu = self.unchosen_mode_menu(&pending.effect, pending.controller, pending.source);
         let Some(&(pick, _)) = menu.get(idx.min(menu.len().saturating_sub(1))) else { return };
-        let (Effect::ChooseUnchosenMode { modes }
-        | Effect::ChooseUnchosenModeThisTurn { modes }
-        | Effect::ChooseModeUnlikeLast { modes }) = &pending.effect
+        let (Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes }) = &pending.effect
         else {
             return;
         };

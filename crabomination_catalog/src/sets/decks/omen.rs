@@ -532,10 +532,10 @@ pub fn stonehide_ancient() -> CardDefinition {
                     to: crate::effect::shortcut::target_any(),
                     amount: Value::Const(2),
                 },
-                Effect::GrantNextMatchingSpellDiscountThisTurn {
+                Effect::NextSpellCosts {
+                    who: PlayerRef::You,
                     filter: SelectionRequirement::HasCreatureType(CreatureType::Dragon),
-                    amount: 2,
-                    lasting: true,
+                    less: Value::Const(2),
                 },
             ]),
         })),

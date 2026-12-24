@@ -27,6 +27,11 @@ impl GameState {
         if let Some(c) = self.battlefield_find_mut(id) {
             c.add_counters(kind, n);
         }
+        if n > 0 {
+            self.scratch.pending_cost_events.push(crate::game::types::GameEvent::CounterAdded {
+                card_id: id, counter_type: kind, count: n, placer: None,
+            });
+        }
         true
     }
 

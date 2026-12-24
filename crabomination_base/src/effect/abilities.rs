@@ -63,6 +63,9 @@ pub enum ExtraManaKind {
     /// that color (Gauntlet of Power — "a basic land is tapped for mana of the
     /// chosen color").
     ChosenColorIfProduced,
+    /// {color} equal to the source's intensity, which then intensifies
+    /// (Runaway Growth).
+    FixedBySourceIntensity(crate::mana::Color),
 }
 
 /// serde default for `ReplaceDamageToSelfWithCounters.kind` — Phytohydra's
@@ -101,6 +104,9 @@ pub enum GraveyardPlayRider {
     ExileIfItWouldLeave,
     /// Nothing (The Holodeck).
     None,
+    /// "It perpetually becomes a 2/1 Rat creature in addition to its other
+    /// types" (Mischievous Lookout).
+    PerpetualRat,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2262,6 +2268,48 @@ pub enum StaticEffect {
     /// "Damage isn't removed from this creature during cleanup steps"
     /// (Ancient Adamantoise) — the CR 514.2 sweep skips it.
     KeepsDamageThroughCleanup,
+    /// "If damage would be dealt to this creature while it's equipped, prevent
+    /// that damage. When damage is prevented this way, sacrifice an Equipment
+    /// attached to this creature" (Outfitted Jouster).
+    PreventDamageToSelfSacrificingEquipment,
+    /// "Damage isn't removed from creatures during cleanup steps" (Case of the
+    /// Market Melee): [`Self::KeepsDamageThroughCleanup`] for the whole board.
+    CreaturesKeepDamageThroughCleanup,
+    /// "You may pay {0} rather than pay the unearth cost of the first unearth
+    /// ability you activate each turn" (Highway Reaver).
+    FirstUnearthEachTurnFree,
+    /// "It can't become night" (Angel of Eternal Dawn).
+    CantBecomeNight,
+    /// "Your opponents can't cast spells with mana value greater than the
+    /// number of turns they have begun" (Angel of Eternal Dawn).
+    OpponentsCantCastAboveTurnsBegun,
+    /// "As long as this card is on top of your library, … you may cast it"
+    /// (Chittering Illuminator). Read off the card there.
+    CastSelfFromLibraryTop,
+    /// "If this would deal noncombat damage, it deals that much plus `amount`
+    /// instead" (Conductive Current's gift).
+    OwnNoncombatDamagePlus { amount: u32 },
+    /// An emblem's activated ability: `CreateEmblem` puts a card with it in
+    /// the command zone (Enter the Eternities).
+    EmblemHasAbility { ability: Box<ActivatedAbility> },
+    /// "Once each turn, you may pay {0} rather than pay the mana cost for a
+    /// [filter] spell you cast", from any zone (Grenzo, Crooked Jailer).
+    ZeroCostOncePerTurnFromAnywhere { filter: SelectionRequirement },
+    /// "If you would empower Jace, you may instead put that many loyalty
+    /// counters on a Jace you control" (Remnants of Beleren).
+    EmpowerMayGrowAnyJace,
+    /// "Each [creature] crews Vehicles and stations permanents as though its
+    /// power were `amount` greater" (Stoic Star-Captain).
+    CrewStationPowerBonus { applies_to: Selector, amount: i32 },
+    /// Covercast — "whenever you cast another instant or sorcery spell, if
+    /// five or more mana was spent, this card intensifies", wherever it is.
+    Covercast,
+    /// A triggered ability of yours a creature you control becoming a target
+    /// caused triggers an additional time (Valiant Emberkin).
+    DoubleControllerCreatureTargetedTriggers,
+    /// "The first spell you cast [each turn] that targets a creature costs
+    /// `less` less", colored pips only (Head of the Class).
+    FirstCreatureTargetingSpellColoredLess { less: crate::mana::ManaCost },
     /// CR 614.1c / 508.4 — "If a creature you control would enter while you
     /// control an attacking creature, instead it enters tapped and attacking"
     /// (Kira Nerys, Firebrand). Applied by `apply_enters_attacking_replacement`.
@@ -5540,6 +5588,10 @@ pub struct ActivatedAbility {
     /// the other non-mana costs (`game/blight_cost.rs`).
     #[serde(default)]
     pub blight_cost: u32,
+    /// "Blight X" (Blighted Nightmare): X is the activation's, at most the
+    /// greatest toughness you could put it on.
+    #[serde(default)]
+    pub blight_x: bool,
     /// CR 701.43a — "Exert this creature" as an activation cost (Angel of
     /// Condemnation): it won't untap during its controller's next untap step.
     /// Always payable (CR 701.43b), and paid even if the ability fizzles.
@@ -5572,6 +5624,13 @@ pub struct ActivatedAbility {
 }
 
 impl ActivatedAbility {
+    /// CR 702.84 — `shortcut::unearth`'s shape.
+    pub fn is_unearth(&self) -> bool {
+        self.from_graveyard
+            && matches!(&self.effect, Effect::Seq(v)
+                if v.iter().any(|e| matches!(e, Effect::ExileIfLeavesBattlefield { what: Selector::This })))
+    }
+
     /// CR 702.128a / 702.129a — the shape `shortcut::embalm` / `eternalize`
     /// build: exile this card from your graveyard for a Zombie token copy of
     /// it with no mana cost.

@@ -142,6 +142,7 @@ mod exile_cast;
 mod additional_costs;
 mod enchanted_control;
 mod damage_dealers;
+mod hand_watch;
 mod goad;
 mod ascend;
 mod storied;
@@ -1574,6 +1575,14 @@ pub struct TurnRegistries {
     /// Loki's "you've put one or more +1/+1 counters on". Cleared at cleanup.
     #[serde(default)]
     pub(crate) p1p1_put_this_turn: Vec<(CardId, u8)>,
+    /// Cards that reached a hand this turn, and whether by a draw, while
+    /// `hand_watch` is on. Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) hand_arrivals: Vec<(CardId, bool)>,
+    /// (seat, card) for each card exiled from that seat's graveyard this turn
+    /// (Soovril, Patient Antiquarian). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) exiled_from_graveyard_this_turn: Vec<(u8, CardId)>,
     /// Seats (bit per controller) a +1/+1 counter was put on a permanent of
     /// this turn, by any placer — Fairgrounds Trumpeter. Cleared at cleanup.
     #[serde(default)]
@@ -2610,6 +2619,10 @@ pub struct ColdState {
     /// in no starting deck.
     #[serde(default)]
     pub(crate) conjured_cards: Vec<CardId>,
+    /// The hands and libraries at the last dispatch, while a card asks how a
+    /// card reached a hand (`game/hand_watch.rs`).
+    #[serde(default)]
+    pub(crate) hand_watch: Option<Box<hand_watch::HandWatch>>,
     /// CR 123.6e — the unique vowels on the name sticker the most recent
     /// `Effect::PutSticker` put on something (0 when it put none), read
     /// by `Value::NameStickerUniqueVowels`. Here rather than on `GameState`
@@ -5613,8 +5626,20 @@ impl GameState {
 
     /// CR 732 — set the game's day/night designation, emitting
     /// `DayNightChanged` on a real change.
+    /// The turns `p` has begun this game, the first one included (the game's
+    /// opening turn never passes through the untap that counts them).
+    pub(crate) fn turns_begun_by(&self, p: usize) -> u32 {
+        self.players[p].turns_begun + u32::from(p == self.starting_player)
+    }
+
     pub fn set_day_night(&mut self, dn: crate::game::types::DayNight, events: &mut Vec<GameEvent>) {
         use crate::game::types::DayNight;
+        if dn == DayNight::Night
+            && (0..self.players.len())
+                .any(|p| self.controls_static(p, |e| matches!(e, crate::effect::StaticEffect::CantBecomeNight)))
+        {
+            return;
+        }
         if self.day_night == Some(dn) {
             return;
         }
@@ -6211,7 +6236,9 @@ impl GameState {
                     SE::NoSpellOrNonbasicLandSharingAPermanentName => cast_lock::NAME,
                     SE::OpponentsCantCastChosenColor | SE::NoOneCastsChosenCardType => cast_lock::CHOSEN_COLOR,
                     SE::OpponentsCantCastEvenMv => cast_lock::EVEN_MV,
-                    SE::OpponentsCantCastNoncreatureAboveLandCount => cast_lock::ABOVE_LANDS,
+                    SE::OpponentsCantCastNoncreatureAboveLandCount | SE::OpponentsCantCastAboveTurnsBegun => {
+                        cast_lock::ABOVE_LANDS
+                    }
                     SE::MostPermanentsCantPlay => cast_lock::DAMPING,
                     SE::OpponentsWithMoreCantPlayThatType => cast_lock::MORE_THAN_YOU,
                     SE::OpponentsWhoAttackedCantCast | SE::OpponentsWhoAttackedYouCantCast => cast_lock::ATTACKED,
@@ -6417,6 +6444,20 @@ impl GameState {
         // Lavinia, Azorius Renegade — opponents can't cast noncreature spells
         // whose mana value exceeds their own land count.
         if is_cast && locks & cast_lock::ABOVE_LANDS != 0 {
+            // Angel of Eternal Dawn — nor above the turns they have begun.
+            let turns = self.turns_begun_by(caster);
+            if cast_card.is_some_and(|c| c.definition.cost.cmc() > turns)
+                && self.battlefield.iter().any(|c| {
+                    !self.same_team(c.controller, caster)
+                        && self.live_statics(c).iter().any(|sa| {
+                            self.static_active_is(&sa.effect, c, |e| {
+                                matches!(e, StaticEffect::OpponentsCantCastAboveTurnsBegun)
+                            })
+                        })
+                })
+            {
+                return Some(GameError::SilencedThisTurn);
+            }
             let over_land_count = cast_card.is_some_and(|c| {
                 !self.computed_is_creature(c) && {
                     let lands = self
@@ -7472,6 +7513,8 @@ impl GameState {
         if delta > 0 {
             self.players[seat].life_gained_this_turn =
                 self.players[seat].life_gained_this_turn.saturating_add(delta as u32);
+            self.players[seat].life_gained_this_game =
+                self.players[seat].life_gained_this_game.saturating_add(delta as u32);
             // False Cure — "whenever a player gains life, that player loses N
             // life for each 1 life they gained." Re-entrant on the loss half,
             // which the `delta < 0` branch below never re-punishes.
@@ -9983,7 +10026,15 @@ impl GameState {
             EntityRef::Card(_) => None,
         };
         let Some(target_player) = affected else { return 0 };
-        self.battlefield
+        let own: u32 = source
+            .and_then(|s| self.resolving_spell_def(s))
+            .map_or(0, |d| {
+                d.static_abilities
+                    .iter()
+                    .map(|sa| if let StaticEffect::OwnNoncombatDamagePlus { amount } = sa.effect { amount } else { 0 })
+                    .sum()
+            });
+        own + self.battlefield
             .iter()
             .map(|c| {
                 if c.controller != src_ctrl {
@@ -10019,7 +10070,7 @@ impl GameState {
                     })
                     .sum::<u32>()
             })
-            .sum()
+            .sum::<u32>()
     }
 
     /// CR 614.5 — number of `StaticEffect::HalveDamageDealt` permanents on
@@ -12047,6 +12098,7 @@ impl GameState {
         events: &mut Vec<crate::game::GameEvent>,
     ) {
         self.note_left_graveyard(p, card_id, events);
+        self.turn.exiled_from_graveyard_this_turn.push((p as u8, card_id));
         events.push(crate::game::GameEvent::CardExiledFrom {
             card_id,
             player: p,
@@ -22127,7 +22179,6 @@ impl GameState {
             return true;
         }
 
-        let is_land = !was_nonland;
         // CR 614 — Library of Leng: the discard still happens, but the card
         // goes on top of the library instead of into the graveyard.
         // Nephalia Academy — the same, only for an opponent's effect, and
@@ -22166,11 +22217,7 @@ impl GameState {
                     // CR 702.35b — declined / unaffordable: the card goes
                     // from exile to its owner's graveyard.
                     if let Some(c) = self.take_from_exile(card_id) {
-                        let owner = c.owner;
-                        self.players[owner].send_to_graveyard(c);
-                        events.push(GameEvent::CardPutIntoGraveyard {
-                            player: owner, card_id, is_land,
-                        });
+                        self.route_to_graveyard(c, events);
                     }
                 }
             }
@@ -22320,6 +22367,14 @@ impl GameState {
             Some(CastAim::at(self.auto_target_for_effect_avoiding(&spell.definition.effect, p, Some(card_id))))
         };
         aim.is_some_and(|aim| self.cast_for_madness(p, card_id, cost, life, x_value, aim, events))
+    }
+
+    /// `seat` controls a live static `want` accepts, its gates open.
+    pub(crate) fn controls_static(&self, seat: usize, want: impl Fn(&crate::effect::StaticEffect) -> bool) -> bool {
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == seat)
+            .any(|c| self.live_statics(c).iter().any(|sa| self.static_active_is(&sa.effect, c, &want)))
     }
 
     /// CR 702.29a — Activate Cycling on `card_id` from the priority holder's
@@ -24021,9 +24076,10 @@ impl GameState {
             }
             let card = self.players[p].library.remove(0);
             let cid = card.id;
-            self.players[p].send_to_graveyard(card);
-            self.note_milled(p, cid);
-            events.push(GameEvent::CardMilled { player: p, card_id: cid });
+            if !self.route_to_graveyard(card, events) {
+                self.note_milled(p, cid);
+                events.push(GameEvent::CardMilled { player: p, card_id: cid });
+            }
         }
         // Return the dredge card from the graveyard to its owner's hand.
         if let Some(mut card) = Self::take_card(&mut self.players[p].graveyard, card_id) {
@@ -24577,7 +24633,8 @@ impl GameState {
         for src in &self.battlefield {
             for sa in self.live_statics(src) {
                 if let StaticEffect::CrewSaddlePowerBonus { applies_to, amount }
-                | StaticEffect::CrewPowerBonus { applies_to, amount } = &sa.effect
+                | StaticEffect::CrewPowerBonus { applies_to, amount }
+                | StaticEffect::CrewStationPowerBonus { applies_to, amount } = &sa.effect
                 && (!saddle || matches!(sa.effect, StaticEffect::CrewSaddlePowerBonus { .. }))
                     && let Some(affected) = selector_to_affected(applies_to, src)
                     && crate::game::layers::affected_includes(&affected, src.id, target)
@@ -24624,6 +24681,23 @@ impl GameState {
                 _ => f,
             })
         })
+    }
+
+    /// What `CrewStationPowerBonus` statics add to `cid`'s power as it stations.
+    pub(crate) fn station_power_bonus(&self, cid: crate::card::CardId) -> i32 {
+        let Some(target) = self.battlefield.find_by_id(cid) else { return 0 };
+        self.battlefield
+            .iter()
+            .flat_map(|src| self.live_statics(src).iter().map(move |sa| (src, sa)))
+            .filter_map(|(src, sa)| match &sa.effect {
+                crate::effect::StaticEffect::CrewStationPowerBonus { applies_to, amount } => {
+                    selector_to_affected(applies_to, src)
+                        .is_some_and(|a| crate::game::layers::affected_includes(&a, src.id, target))
+                        .then_some(*amount)
+                }
+                _ => None,
+            })
+            .sum()
     }
 
     /// CR 702.184a — does a `StationsWithToughness` static (Tapestry Warden)
@@ -25363,23 +25437,30 @@ impl GameState {
                 .filter(|dt| {
                     matches!(
                         dt.kind,
-                        DelayedKind::CreatureAttacksYouUntilYourNextTurn
+                        DelayedKind::CreatureAttacksYouUntilYourNextTurn(_)
                             | DelayedKind::OpponentCreatureAttacksUntilYourNextTurn
                     )
                 })
                 .cloned()
                 .collect();
             for dt in watchers {
-                let any_defender = matches!(dt.kind, DelayedKind::OpponentCreatureAttacksUntilYourNextTurn);
+                use crate::effect::AttackedScope;
+                let scope = match dt.kind {
+                    DelayedKind::CreatureAttacksYouUntilYourNextTurn(scope) => Some(scope),
+                    _ => None,
+                };
                 for &atk_id in &attackers {
-                    let hit = if any_defender {
-                        self.battlefield_find(atk_id)
-                            .is_some_and(|c| !self.same_team(c.controller, dt.controller))
-                    } else {
-                        let defender = self
-                            .attack_for(atk_id)
-                            .and_then(|a| self.defender_for(a.target));
-                        defender == Some(dt.controller)
+                    let hit = match scope {
+                        None => self
+                            .battlefield_find(atk_id)
+                            .is_some_and(|c| !self.same_team(c.controller, dt.controller)),
+                        Some(AttackedScope::YouOrSource) => self.attack_for(atk_id).is_some_and(|a| {
+                            a.target == crate::game::types::AttackTarget::Player(dt.controller)
+                                || a.target == crate::game::types::AttackTarget::Planeswalker(dt.source)
+                        }),
+                        Some(_) => {
+                            self.attack_for(atk_id).and_then(|a| self.defender_for(a.target)) == Some(dt.controller)
+                        }
                     };
                     if hit {
                         self.push_stack(
@@ -25389,6 +25470,9 @@ impl GameState {
                         ))
                                 .build(),
                         );
+                        if scope == Some(AttackedScope::OncePerDeclaration) {
+                            break;
+                        }
                     }
                 }
             }
@@ -25707,6 +25791,15 @@ impl GameState {
     /// have touched nothing — `cow::make_mut`'s shape (PERF `(-300)`).
     #[inline(always)]
     pub fn dispatch_triggers_for_events(&mut self, events: &[GameEvent]) {
+        let joined;
+        let mut events = events;
+        if self.hand_watch.is_some() {
+            let arrived = self.note_hand_arrivals(events);
+            if !arrived.is_empty() {
+                joined = [events, &arrived].concat();
+                events = &joined;
+            }
+        }
         self.note_damage_dealers(events);
         if !self.masked.is_empty() {
             self.unmask_tapped(events);
@@ -27378,6 +27471,36 @@ impl GameState {
             }
         }
         self.gather_while_exiled_triggers(events, &mut candidates);
+        // "When this card leaves your graveyard" (Oglor's gift): read off the
+        // card in the zone it went to.
+        for ev in events {
+            let GameEvent::CardLeftGraveyard { player, card_id } = *ev else { continue };
+            let Some(card) = self.find_card_anywhere(card_id) else { continue };
+            for ta in card.definition.triggered_abilities.iter().filter(|ta| {
+                ta.event.kind == crate::effect::EventKind::CardLeftGraveyard
+                    && ta.event.scope == crate::effect::EventScope::SelfSource
+            }) {
+                candidates.push(TriggerCandidate {
+                    from_mana_ability: false,
+                    actor: None,
+                    source: card_id,
+                    effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
+                    controller: player,
+                    filter: ta.event.filter.clone(),
+                    subject: crate::game::effects::event_subject(ev, &ta.event.kind),
+                    event_amount: 1,
+                    triggered_by_leave: None,
+                    triggered_by_etb: false,
+                    triggered_by_death: false,
+                    triggered_by_attack: false,
+                    triggered_by_land_entry: false,
+                    triggered_by_face_up: false,
+                    triggered_by_draw: false,
+                    lifegain_player: None,
+                    damaged_creature_controller: None,
+                });
+            }
+        }
         // Walk every hand for `PutIntoHandFromGraveyard` SelfSource triggers: the
         // card is already in hand by dispatch (Golgari Brownscale's "gain 2 life
         // when this is put into your hand from your graveyard"). Gated on the
@@ -27756,10 +27879,14 @@ impl GameState {
     /// from its last-known information when the damage was lethal — the
     /// candidate half of Wayta, Trainer Prodigy's doubler. `None` for any
     /// other event and for damage to a player or a noncreature.
-    pub(crate) fn damaged_creature_controller(&self, ev: &GameEvent) -> Option<usize> {
-        let GameEvent::DamageDealt { to_card: Some(id), .. } = ev else { return None };
+    pub(crate) fn damaged_creature_controller(&self, ev: &GameEvent) -> Option<(usize, bool)> {
+        let (id, targeted) = match ev {
+            GameEvent::DamageDealt { to_card: Some(id), .. } => (id, false),
+            GameEvent::BecameTarget { target, .. } => (target, true),
+            _ => return None,
+        };
         let c = self.battlefield_find(*id).or_else(|| self.lki_snapshot(*id))?;
-        self.computed_is_creature(c).then_some(c.controller)
+        self.computed_is_creature(c).then_some((c.controller, targeted))
     }
 
     /// Felix Five-Boots statics `controller` has: each makes a trigger of
@@ -27776,16 +27903,18 @@ impl GameState {
     /// Count Wayta-style creature-damage trigger doublers a player controls
     /// (`StaticEffect::DoubleControllerCreatureDamagedTriggers`). Only reached
     /// for a candidate whose damaged creature that player controls.
-    pub(crate) fn creature_damage_trigger_extra_fires(&self, controller: usize) -> usize {
+    pub(crate) fn creature_damage_trigger_extra_fires(&self, controller: usize, targeted: bool) -> usize {
+        use crate::effect::StaticEffect as SE;
         self.battlefield
             .iter()
             .filter(|c| c.controller == controller)
             .flat_map(|c| self.live_statics(c))
             .filter(|sa| {
-                matches!(
-                    sa.effect,
-                    crate::effect::StaticEffect::DoubleControllerCreatureDamagedTriggers
-                )
+                match sa.effect {
+                    SE::DoubleControllerCreatureDamagedTriggers => !targeted,
+                    SE::DoubleControllerCreatureTargetedTriggers => targeted,
+                    _ => false,
+                }
             })
             .count()
     }
@@ -28166,10 +28295,11 @@ impl GameState {
                 };
                 // Wayta, Trainer Prodigy: a trigger of yours caused by a
                 // creature you control being dealt damage fires again.
-                let damage_extra = if damaged_creature_controller == Some(controller) {
-                    self.creature_damage_trigger_extra_fires(controller)
-                } else {
-                    0
+                let damage_extra = match damaged_creature_controller {
+                    Some((seat, targeted)) if seat == controller => {
+                        self.creature_damage_trigger_extra_fires(controller, targeted)
+                    }
+                    _ => 0,
                 };
                 // Krang: a draw-caused trigger of a permanent you control.
                 let draw_extra = if triggered_by_draw {
@@ -31243,14 +31373,15 @@ impl GameState {
                 });
                 for c in graveyard_cards {
                     let cid = c.id;
-                    let is_land = c.definition.is_land();
-                    self.players[player].send_to_graveyard(c);
-                    // CR 701.42a — put into the graveyard from the library:
-                    // "from anywhere" and "from your library" watchers read
-                    // these; it is not a mill (CR 701.13).
-                    out.push(GameEvent::CardPutIntoGraveyard { player, card_id: cid, is_land });
-                    out.push(GameEvent::CardSurveiledIntoGraveyard { player, card_id: cid });
                     self.players[player].surveiled_this_turn += 1;
+                    // CR 614.6 — Rest in Peace exiles it instead.
+                    if self.route_to_graveyard(c, &mut out) {
+                        continue;
+                    }
+                    // CR 701.42a — put into the graveyard from the library:
+                    // "from your library" watchers read this; it is not a
+                    // mill (CR 701.13).
+                    out.push(GameEvent::CardSurveiledIntoGraveyard { player, card_id: cid });
                     if eye && let Some(card) = self.players[player].graveyard.iter_mut().find(|c| c.id == cid) {
                         card.may_play_until = Some(crate::card::MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
                             player,
@@ -34689,6 +34820,17 @@ pub(crate) fn effective_loyalty_abilities(
             }
         }
     }
+    // "Davriel planeswalkers you control have …" (Davriel's emblem): scoped to
+    // the emblem's own subtype by name.
+    for em in state.players.get(card.controller).into_iter().flat_map(|p| p.emblems.iter()) {
+        for sa in &em.statics {
+            if let crate::effect::StaticEffect::PlaneswalkersHaveLoyaltyAbilities { abilities: granted } = &sa.effect
+                && card.definition.subtypes.planeswalker_subtypes.iter().any(|t| em.name.starts_with(&format!("{t:?}")))
+            {
+                abilities.extend(granted.iter().cloned());
+            }
+        }
+    }
     for c in battlefield.iter().filter(|c| c.attached_to == Some(card.id)) {
         for sa in state.live_statics(c) {
             if let crate::effect::StaticEffect::AttachedPlaneswalkerHasLoyaltyAbilities { abilities: granted } =
@@ -36352,6 +36494,20 @@ fn static_effect_to_effects(
             | StaticEffect::EquippedSelfAndEquipmentTriggersTwice
             // Read by the CR 514.2 cleanup sweep; no layer effect.
             | StaticEffect::KeepsDamageThroughCleanup
+            | StaticEffect::PreventDamageToSelfSacrificingEquipment
+            | StaticEffect::CreaturesKeepDamageThroughCleanup
+            | StaticEffect::FirstUnearthEachTurnFree
+            | StaticEffect::CantBecomeNight
+            | StaticEffect::OpponentsCantCastAboveTurnsBegun
+            | StaticEffect::CastSelfFromLibraryTop
+            | StaticEffect::OwnNoncombatDamagePlus { .. }
+            | StaticEffect::EmblemHasAbility { .. }
+            | StaticEffect::ZeroCostOncePerTurnFromAnywhere { .. }
+            | StaticEffect::EmpowerMayGrowAnyJace
+            | StaticEffect::CrewStationPowerBonus { .. }
+            | StaticEffect::Covercast
+            | StaticEffect::DoubleControllerCreatureTargetedTriggers
+            | StaticEffect::FirstCreatureTargetingSpellColoredLess { .. }
             | StaticEffect::YourCreaturesEnterAttacking
             // Read by the may-play exile cast's payment; no layer effect.
             | StaticEffect::ExileCastSpellsHaveConvoke { .. }

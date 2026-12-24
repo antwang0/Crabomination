@@ -13,20 +13,9 @@ use crate::card::{
 };
 use crate::effect::shortcut::on_attack;
 use crate::effect::{
-    Conjured, Duration, Effect, KeywordAct, Perpetual, Selector, TriggerZone, Value, ZoneDest,
+    Conjured, Duration, Effect, KeywordAct, Perpetual, Selector, Value, ZoneDest,
 };
 use crate::mana::{Color, cost, g, generic, r, u, w, b};
-
-/// `t` from exile (CR 113.6).
-fn while_exiled(mut t: TriggeredAbility) -> TriggeredAbility {
-    t.event.zone = TriggerZone::WhileExiled;
-    t
-}
-
-/// "[t]. This ability also triggers if this card is in exile."
-fn in_exile_too(t: TriggeredAbility) -> Vec<TriggeredAbility> {
-    vec![t.clone(), while_exiled(t)]
-}
 
 /// Accident-Prone Apprentice // Amphibian Accident — {1}{R} 1/1. A noncreature spell of yours, even from exile: it
 /// perpetually gets +1/+1. {1}{U} Instant — Adventure: a creature is a blue 1/1 Frog without abilities this turn.
@@ -158,7 +147,9 @@ pub fn darigaaz_shivan_champion() -> CardDefinition {
         ),
     ]));
     let lay = seq(vec![
-        conjures(Conjured::RandomFrom(book(books::DARIGAAZ)), n(1), ZoneDest::Exile),
+        Effect::ExileFaceDown {
+            body: Box::new(conjures(Conjured::RandomFrom(book(books::DARIGAAZ)), n(1), ZoneDest::Exile)),
+        },
         put(Selector::LastMoved, CounterType::Egg, 3),
         perpetual_trigger(Selector::LastMoved, brood),
     ]);
@@ -200,7 +191,7 @@ pub fn by_elspeths_command() -> CardDefinition {
         ..token("Soldier", 1, 1, vec![], vec![C::Soldier])
     };
     CardDefinition {
-        triggered_abilities: vec![begin_combat(Effect::ChooseModeUnlikeLast {
+        triggered_abilities: vec![begin_combat(Effect::ChooseModeNotLastCombat {
             modes: vec![
                 up_to(
                     1,
@@ -223,7 +214,7 @@ pub fn yotian_courier() -> CardDefinition {
         TokenDefinition { tapped: true, ..crabomination_base::tokens::powerstone_token() };
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_attack(Effect::ChooseModeUnlikeLast {
+        triggered_abilities: vec![on_attack(Effect::ChooseModeNotLastCombat {
             modes: vec![mint(n(1), stone), seek_mv(R::Nonland, stones)],
         })],
         ..creature("Yotian Courier", cost(&[u(), r()]), vec![C::Human, C::Artificer], 2, 2)
@@ -240,11 +231,11 @@ pub fn cloudsculpt_armorer() -> CardDefinition {
                 CounterType::Shield,
                 1,
             )),
-            on(
+            once_per_batch(on(
                 EventKind::Performed(KeywordAct::CountersRemoved),
                 EventScope::YourControl,
                 seek(R::Nonland),
-            ),
+            )),
         ],
         ..creature("Cloudsculpt Armorer", cost(&[generic(3), u()]), vec![C::Jellyfish, C::Artificer], 3, 3)
     }

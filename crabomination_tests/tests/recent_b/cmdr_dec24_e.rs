@@ -970,19 +970,19 @@ fn the_next_dragon_is_cheaper() {
     use crabomination::card::SelectionRequirement as R;
     let mut g = pod(2);
     let mine = ready(&mut g, 0, bear());
-    let grant = Effect::GrantNextMatchingSpellDiscountThisTurn {
+    let grant = Effect::NextSpellCosts {
+        who: crabomination::effect::PlayerRef::You,
         filter: R::HasCreatureType(CreatureType::Dragon),
-        amount: 2,
-        lasting: true,
+        less: Value::Const(2),
     };
     resolve(&mut g, &grant, mine, 0);
     until(&mut g, 1, TurnStep::Draw);
-    assert_eq!(g.players[0].lasting_spell_discounts.len(), 1);
+    assert_eq!(g.players[0].next_spell_costs.len(), 1);
     until(&mut g, 0, TurnStep::PreCombatMain);
     cast(&mut g, bear(), &[]);
-    assert_eq!(g.players[0].lasting_spell_discounts.len(), 1, "no Dragon");
+    assert_eq!(g.players[0].next_spell_costs.len(), 1, "no Dragon");
     cast(&mut g, catalog::shivan_dragon(), &[]);
-    assert!(g.players[0].lasting_spell_discounts.is_empty());
+    assert!(g.players[0].next_spell_costs.is_empty());
 }
 
 /// The Commander texts: Myr Battlesphere taps as many Myr as you like; Locker Room draws each combat.
