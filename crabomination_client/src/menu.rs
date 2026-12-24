@@ -33,7 +33,7 @@ use crabomination::invite::{self, JoinTarget};
 use crabomination::net::LobbyFormat;
 use crabomination::variant::Variant;
 use crabomination::server::{
-    Bot, ClientChannel, HeuristicBot, SeatOccupant, run_match_full, seat_pair,
+    Bot, ClientChannel, HeuristicBot, MatchOptions, SeatOccupant, run_match_full, run_match_with, seat_pair,
     SnapshotSink, SnapshotSinkState,
 };
 
@@ -163,6 +163,9 @@ pub enum NetMode {
     LayoutFixture { seats: usize },
     /// The next game of the best-of-three match being played ([`Series`]).
     NextGame,
+    /// A game against bots that was left, from where it was left
+    /// (`crate::unfinished`).
+    Continue,
     /// No match: a finished game shown again (`crate::replay`).
     Replay,
     /// A replay's game played on from a moment of it (`replay::PlayOn`).
@@ -857,8 +860,11 @@ pub fn start_net_session_from_menu(world: &mut World) {
     // match started.
     world.insert_resource(crate::systems::game_over::ActiveMatchFormat(format));
     // A match is started again from its first game.
-    if !matches!(mode, NetMode::NextGame) {
+    if !matches!(mode, NetMode::NextGame | NetMode::Continue) {
         world.remove_resource::<Series>();
+        if let Some(mut keeping) = world.get_resource_mut::<crate::unfinished::Keeping>() {
+            keeping.stop();
+        }
         let deck = crate::systems::lobby_ui::played_deck(world).filter(|_| already_connected);
         world.insert_resource(deck.unwrap_or_default());
         let start = MatchStart {
@@ -893,6 +899,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
             }
             None => spawn_inprocess_bot(world, format),
         },
+        NetMode::Continue => go_on_with_game(world, format),
         NetMode::Replay => {
             if let Some(replay) = world.resource_mut::<crate::replay::Opening>().begin() {
                 world.insert_resource(replay);
@@ -907,8 +914,10 @@ pub fn start_net_session_from_menu(world: &mut World) {
         NetMode::LayoutFixture { seats } => spawn_layout_fixture(world, seats),
         NetMode::Puzzle { index } => {
             let items = crabomination::server::blunder::items();
-            let Some(item) = items.get(index) else { return spawn_inprocess_bot(world, format) };
-            let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(item);
+            let Some(item) = items.get(index) else {
+                return crate::net_plugin::leave_match(world, "There is no such puzzle.".into());
+            };
+            let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(index, item);
             // The benchmark builds its positions with the engine's "P0" /
             // "P1", which the HUD and log printed as the seats' names.
             name_seats(&mut state, Some(&menu_player_name(world)), "Bot");
@@ -926,9 +935,8 @@ pub fn start_net_session_from_menu(world: &mut World) {
         NetMode::LoadDebugState { path } => match spawn_loaded_debug_state(world, &path) {
             Ok(()) => eprintln!("net: loaded debug state from {}", path.display()),
             Err(e) => {
-                eprintln!("net: load {} failed ({e}); falling back to local bot",
-                    path.display());
-                spawn_inprocess_bot(world, format);
+                eprintln!("net: load {} failed ({e})", path.display());
+                crate::net_plugin::leave_match(world, not_loaded(&path));
             }
         },
         // No session to spawn — arm the reconnect loop with the persisted
@@ -943,6 +951,17 @@ pub fn start_net_session_from_menu(world: &mut World) {
             resume.down = Some(Default::default());
             eprintln!("net: rejoining previous match…");
         }
+    }
+}
+
+/// What the menu says of a debug state it can't load. It used to start a game
+/// against a bot instead, which looked like the saved board was wrong.
+fn not_loaded(path: &std::path::Path) -> String {
+    let name = path.file_name().map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy());
+    if path.exists() {
+        format!("Can't load {name}: it is damaged, or from another version of the game.")
+    } else {
+        format!("Can't load {name}: there's no such file.")
     }
 }
 
@@ -984,11 +1003,38 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
     }
     fields.set_up(format, &mut dealt.state);
     dealt.seat_sideboards(format);
+    if on_test.is_none() {
+        crate::unfinished::begin(world, dealt.state.players.len());
+    }
     spawn_bot_match(world, format, dealt.state);
+}
+
+/// Go on with the game `crate::unfinished` has read back.
+fn go_on_with_game(world: &mut World, format: MatchFormat) {
+    let picked = world.get_resource_mut::<crate::unfinished::Resuming>().and_then(|mut resuming| resuming.take());
+    let Some(picked) = picked else {
+        return crate::net_plugin::leave_match(world, "There is no game to continue.".into());
+    };
+    if let Some(mut log) = world.get_resource_mut::<crate::game::GameLog>() {
+        let turn = picked.state.turn_number;
+        log.push_colored(format!("You're back in your game, on turn {turn}."), crate::theme::TEXT_INFO);
+        if let Some(why) = &picked.drifted {
+            eprintln!("net: the game goes on from before its end: {why}");
+            let line = "This version of the game plays what came after differently, so some of it is gone.";
+            log.push_colored(line, crate::theme::ACCENT_ORANGE);
+        }
+    }
+    let options =
+        MatchOptions { journal: Some(picked.journal), resumed: Some(picked.resumed), ..MatchOptions::default() };
+    run_bot_match(world, format, picked.state, options);
 }
 
 /// Seat the player and the bots at `state`, and start it.
 fn spawn_bot_match(world: &mut World, format: MatchFormat, state: GameState) {
+    run_bot_match(world, format, state, MatchOptions::default());
+}
+
+fn run_bot_match(world: &mut World, format: MatchFormat, state: GameState, options: MatchOptions) {
     let (server_seat, ClientChannel { tx, rx }) = seat_pair();
     let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
     let sink_for_match = Arc::clone(&sink);
@@ -997,7 +1043,7 @@ fn spawn_bot_match(world: &mut World, format: MatchFormat, state: GameState) {
     let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
     let occupants = local_occupants(server_seat, &state, format.is_limited(), strength);
     spawn_match_thread(move || {
-        run_match_full(state, occupants, vec![], Some(sink_for_match));
+        run_match_with(state, occupants, vec![], MatchOptions { snapshot_sink: Some(sink_for_match), ..options });
     });
     world.insert_resource(NetOutbox::new(tx));
     world.insert_resource(NetInbox(Mutex::new(rx)));
@@ -1043,10 +1089,10 @@ pub(crate) fn local_occupants(
 /// and one after a draft dealt whatever the menu's format was.
 #[derive(Resource, Clone)]
 pub struct MatchStart {
-    mode: NetMode,
-    format: MatchFormat,
-    imported: Option<ImportedDeck>,
-    drafted: Option<DraftedDecks>,
+    pub(crate) mode: NetMode,
+    pub(crate) format: MatchFormat,
+    pub(crate) imported: Option<ImportedDeck>,
+    pub(crate) drafted: Option<DraftedDecks>,
 }
 
 impl MatchStart {
@@ -1284,6 +1330,31 @@ fn spawn_loaded_debug_state(world: &mut World, path: &std::path::Path) -> std::i
 
 #[cfg(test)]
 mod tests {
+    /// A debug state that doesn't load goes back to the menu, which says so.
+    /// It used to deal a game against a bot.
+    #[test]
+    fn a_debug_state_that_does_not_load_says_so() {
+        let dir = std::env::temp_dir().join(format!("crab-debug-state-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let damaged = dir.join("state-t3-main-1.json");
+        std::fs::write(&damaged, "{\"message\": \"cut sh").unwrap();
+        for (path, why) in [(damaged, "it is damaged"), (dir.join("gone.json"), "there's no such file")] {
+            let mut world = World::new();
+            world.init_resource::<MenuFields>();
+            world.init_resource::<MenuStatus>();
+            world.init_resource::<NextState<AppState>>();
+            world.insert_resource(PendingNetMode(Some((
+                NetMode::LoadDebugState { path: path.clone() },
+                MatchFormat::default(),
+            ))));
+            start_net_session_from_menu(&mut world);
+            assert!(!world.contains_resource::<NetOutbox>(), "no game was started");
+            assert!(matches!(world.resource::<NextState<AppState>>(), NextState::Pending(AppState::Menu)));
+            let said = &world.resource::<MenuStatus>().0;
+            assert!(said.contains(why) && said.contains(path.file_name().unwrap().to_str().unwrap()), "{said}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn opponent_packs_arg_parses_and_clamps() {

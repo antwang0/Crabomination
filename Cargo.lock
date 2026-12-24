@@ -2659,6 +2659,7 @@ dependencies = [
  "toml",
  "ureq",
  "wasm-bindgen",
+ "wayland-client",
  "web-sys",
  "winit",
  "winresource",

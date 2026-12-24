@@ -86,6 +86,11 @@ dirs = "7"
 # too, for card art.
 ureq = "3.6"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Files dropped on the window, which winit 0.30 doesn't report on Wayland
+# (`deck_drop::wayland`). winit's own copy of it, so it builds nothing new.
+wayland-client = { version = "0.31", default-features = false, features = ["system"], optional = true }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 js-sys = "0.3"
@@ -116,7 +121,7 @@ mimalloc = ["dep:mimalloc"]
 # `--no-default-features`: without them `wayland-sys` / `alsa-sys` /
 # `libudev-sys` panic in their build scripts before any of our code is
 # compiled. All three are on by default — keep them on for a real build.
-wayland = ["bevy/wayland"]
+wayland = ["bevy/wayland", "dep:wayland-client"]
 audio = ["bevy/audio"]
 gamepad = ["bevy/bevy_gilrs"]
 

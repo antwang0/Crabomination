@@ -9,7 +9,10 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
-    use std::path::PathBuf;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Sender, channel};
+    use std::sync::{Mutex, OnceLock};
 
     /// Each test its own: the real one is the player's.
     #[cfg(test)]
@@ -53,6 +56,80 @@ mod imp {
             let _ = std::fs::remove_file(path);
         }
     }
+
+    /// What to do on the writer's thread.
+    enum Job {
+        Write(PathBuf, String),
+        Remove(PathBuf),
+        #[cfg(test)]
+        Tell(Sender<()>),
+    }
+
+    fn write_whole(path: &Path, value: &str) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        // Beside it first: a crash halfway leaves the one there was.
+        let part = path.with_extension("part");
+        let mut file = std::fs::File::create(&part)?;
+        file.write_all(value.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&part, path)
+    }
+
+    fn writer() -> &'static Mutex<Sender<Job>> {
+        static WRITER: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
+        WRITER.get_or_init(|| {
+            let (tx, rx) = channel();
+            let work = move || {
+                for job in rx {
+                    match job {
+                        Job::Write(path, value) => {
+                            if let Err(e) = write_whole(&path, &value) {
+                                eprintln!("storage: can't write {}: {e}", path.display());
+                            }
+                        }
+                        Job::Remove(path) => _ = std::fs::remove_file(path),
+                        #[cfg(test)]
+                        Job::Tell(done) => _ = done.send(()),
+                    }
+                }
+            };
+            if let Err(e) = std::thread::Builder::new().name("crab-storage".into()).spawn(work) {
+                eprintln!("storage: no thread to write with: {e}");
+            }
+            Mutex::new(tx)
+        })
+    }
+
+    fn later(job: Job) {
+        let _ = writer().lock().unwrap_or_else(|e| e.into_inner()).send(job);
+    }
+
+    /// Have `value` kept under `key`, or with `None` nothing, without waiting
+    /// for the disk. They are done one after another, each whole or not at
+    /// all.
+    pub fn save_later(key: &str, value: Option<String>) {
+        let Some(path) = key_path(key) else { return };
+        later(match value {
+            Some(value) => Job::Write(path, value),
+            None => Job::Remove(path),
+        });
+    }
+
+    /// Have the file at `path` deleted, once all that was asked for before is
+    /// done.
+    pub fn delete_later(path: PathBuf) {
+        later(Job::Remove(path));
+    }
+
+    /// Wait until all that was asked for is done.
+    #[cfg(test)]
+    pub fn settle() {
+        let (tx, rx) = channel();
+        later(Job::Tell(tx));
+        rx.recv().unwrap();
+    }
 }
 
 #[allow(dead_code)]
@@ -82,6 +159,16 @@ mod imp {
         }
     }
 
+    /// A browser's store is written at once, and has no files.
+    pub fn save_later(key: &str, value: Option<String>) {
+        match value {
+            Some(value) => _ = save(key, &value),
+            None => remove(key),
+        }
+    }
+
+    pub fn delete_later(_: std::path::PathBuf) {}
+
     /// The keys that start with `prefix`.
     pub fn keys(prefix: &str) -> Vec<String> {
         let Some(s) = local_storage() else { return Vec::new() };
@@ -95,6 +182,8 @@ mod imp {
 
 #[cfg(target_arch = "wasm32")]
 pub use imp::keys;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub use imp::settle;
 #[cfg(not(target_arch = "wasm32"))]
 pub use imp::games;
-pub use imp::{load, remove, save};
+pub use imp::{delete_later, load, remove, save, save_later};

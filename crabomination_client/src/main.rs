@@ -32,6 +32,8 @@ mod cubes;
 mod dealing;
 mod debug_export;
 mod deck_builder;
+#[cfg(not(target_arch = "wasm32"))]
+mod deck_drop;
 mod deck_import;
 mod deck_picker;
 mod game;
@@ -56,6 +58,7 @@ mod text;
 mod theme;
 mod ui_button;
 mod ui_kit;
+mod unfinished;
 mod updates;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
@@ -359,7 +362,7 @@ fn main() {
             systems::scroll::ScrollPlugin,
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
-            series::SeriesPlugin,
+            (series::SeriesPlugin, unfinished::UnfinishedPlugin),
             cubes::CubesPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
@@ -1075,6 +1078,7 @@ fn main() {
         .init_resource::<systems::puzzles::PuzzleRun>()
         .init_resource::<systems::puzzles::PuzzlesOpen>()
         .init_resource::<systems::puzzles::PickedPuzzle>()
+        .insert_resource(systems::puzzles::Solved::load())
         .add_systems(
             Update,
             (systems::puzzles::handle_puzzles_panel, systems::puzzles::sync_puzzles_panel)
@@ -1083,7 +1087,7 @@ fn main() {
         )
         .add_systems(
             Update,
-            (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner)
+            (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner, systems::puzzles::leave_puzzle)
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         )

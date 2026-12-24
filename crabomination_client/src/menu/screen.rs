@@ -249,6 +249,7 @@ fn spawn_menu(
     fields: Res<MenuFields>,
     assets: Res<AssetServer>,
     store: Res<crate::config::ConfigStore>,
+    unfinished: Res<crate::unfinished::Keeping>,
 ) {
     let f = &*fonts;
     commands
@@ -282,6 +283,7 @@ fn spawn_menu(
                 if let Some(seat) = SavedSeat::load() {
                     rejoin_banner(p, f, &seat);
                 }
+                crate::unfinished::banner_for(p, f, &unfinished, banner());
                 let gameplay = &store.0.gameplay;
                 if NATIVE && !gameplay.seen_intro && !gameplay.lesson_declined {
                     learn_banner(p, f);
@@ -499,6 +501,9 @@ fn own_decks(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
         menu_field(r, f, fields, MenuField::DeckPath);
         button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
     });
+    if NATIVE {
+        d.spawn(ui::note(f, "Or drop a decklist file on this window."));
+    }
 }
 
 fn online_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {

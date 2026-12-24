@@ -45,6 +45,8 @@ pub(crate) struct DeckBuilderPlugin;
 impl Plugin for DeckBuilderPlugin {
     fn build(&self, app: &mut App) {
         use crate::systems::ui::{hover_card_preview, peek_popup};
+        #[cfg(not(target_arch = "wasm32"))]
+        app.add_plugins(crate::deck_drop::DeckDropPlugin);
         app.init_resource::<ToBuild>()
             .init_resource::<Bench>()
             .init_resource::<Unfinished>()
@@ -1021,11 +1023,12 @@ fn play_on(online: bool, ready: bool, bench: &mut Bench, cards: &Cards, menu: &M
     leaving.next.set(AppState::InGame);
 }
 
-/// A pasted list takes the place of the deck. A browser hands it over some
-/// frames later.
+/// A pasted list takes the place of the deck, and so does a dropped file's
+/// ([`crate::deck_drop`]). A browser hands a pasted one over some frames later.
 fn paste(
     mut commands: Commands,
     mut pasting: Query<(Entity, &mut Pasted)>,
+    #[cfg(not(target_arch = "wasm32"))] dropped: Query<(Entity, &crate::deck_drop::Dropped)>,
     mut bench: ResMut<Bench>,
     mut fields: ResMut<MenuFields>,
 ) {
@@ -1037,15 +1040,38 @@ fn paste(
             bench.said = "The clipboard has no decklist.".into();
             continue;
         }
-        let had = !bench.deck.is_empty();
-        fields.format = format_for(&deck, &fields);
-        bench.said = format!("Pasted {}.", count(deck.size(), "card"));
-        if had {
-            bench.said.push_str(" Undo brings back what was here.");
-        }
-        bench.seek = Seek::Cards;
-        bench.change(|old| *old = deck);
+        replace_deck(&mut bench, &mut fields, deck, "Pasted");
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    for (entity, crate::deck_drop::Dropped(read)) in &dropped {
+        // Once there is a deck for it to take the place of.
+        if bench.opening.is_some() {
+            continue;
+        }
+        commands.entity(entity).despawn();
+        match read {
+            Err(why) => bench.said.clone_from(why),
+            Ok(_) if bench.between.is_some() => bench.said = "Only the cards you have here can go in this deck.".into(),
+            Ok(list) => {
+                replace_deck(&mut bench, &mut fields, Deck::read(&list.text), "Opened");
+                if bench.name.is_empty() {
+                    bench.name.clone_from(&list.name);
+                }
+            }
+        }
+    }
+}
+
+/// Put `deck` in the place of the one being built, saying how it came.
+fn replace_deck(bench: &mut Bench, fields: &mut MenuFields, deck: Deck, how: &str) {
+    let had = !bench.deck.is_empty();
+    fields.format = format_for(&deck, fields);
+    bench.said = format!("{how} {}.", count(deck.size(), "card"));
+    if had {
+        bench.said.push_str(" Undo brings back what was here.");
+    }
+    bench.seek = Seek::Cards;
+    bench.change(|old| *old = deck);
 }
 
 /// Find the cards asked for, when that changes.
@@ -1345,6 +1371,38 @@ mod tests {
         assert_eq!(decks.len(), 1, "renamed, not copied");
         assert_eq!(decks[0].text, "Deck\n37 Mountain\n3 Shock\n\nSideboard\n1 Shock\n");
         assert_eq!(decks[0].name, "Slow Burn");
+    }
+
+    /// A decklist dropped on the window takes the place of the deck that is
+    /// there, which Undo brings back. What isn't one leaves it alone, and
+    /// between two games there are only the cards of the match.
+    #[test]
+    fn a_dropped_list_takes_the_place_of_the_deck() {
+        use crate::deck_drop::{Dropped, DroppedList};
+        let list = ToBuild::List { name: None, text: "4 Shock\n36 Mountain\n".into() };
+        let mut b = Builder::open(MatchFormat::Sealed, list);
+        let drop_on = |b: &mut Builder, read| {
+            b.app.world_mut().spawn(Dropped(read));
+            b.app.update();
+            b.app.update();
+        };
+        drop_on(&mut b, Err("There's no decklist in notes.txt.".into()));
+        assert_eq!((b.copies("Shock"), b.bench().said.as_str()), (4, "There's no decklist in notes.txt."));
+        let bears = || Ok(DroppedList { name: "Bears".into(), text: "4 Grizzly Bears\n36 Forest\n".into() });
+        drop_on(&mut b, bears());
+        assert_eq!((b.copies("Shock"), b.copies("Grizzly Bears"), b.bench().name.as_str()), (0, 4, "Bears"));
+        assert!(b.bench().said.starts_with("Opened 40 cards."), "{}", b.bench().said);
+        b.act(Act::Undo);
+        assert_eq!((b.copies("Shock"), b.copies("Grizzly Bears")), (4, 0));
+
+        let parsed = crabomination::decklist::parse_decklist("60 Mountain");
+        let (ours, theirs) = (parsed.main.clone(), parsed.main);
+        let first = crabomination::draft::build_draft_match_state(ours, theirs, "Ann".into(), "Bot".into());
+        b.app.insert_resource(Series::new(MatchFormat::default(), &first, &[Vec::new()]));
+        b.sideboard();
+        drop_on(&mut b, bears());
+        assert_eq!((b.copies("Mountain"), b.copies("Grizzly Bears")), (60, 0));
+        assert_eq!(b.bench().said, "Only the cards you have here can go in this deck.");
     }
 
     /// Picking Commander asks for a commander, those already in the list

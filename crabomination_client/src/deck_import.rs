@@ -131,21 +131,79 @@ pub(crate) struct FixDeckButton;
 
 /// The decklist in the file at `path`, or why there isn't one.
 pub(crate) fn read_deck_file(path: &str) -> Result<String, String> {
-    use std::io::ErrorKind;
     if path.is_empty() {
         return Err("Name the file your decklist is in.".into());
     }
-    let path = crate::menu::resolve_deck_path(path.into());
-    let path = &*path.to_string_lossy();
-    std::fs::read_to_string(path).map_err(|e| match e.kind() {
+    read_list(&crate::menu::resolve_deck_path(path.into()))
+}
+
+/// The most a decklist takes, notes and all.
+const MAX_LIST_BYTES: u64 = 64 * 1024;
+
+/// How a message names the file at `path`.
+pub(crate) fn file_name(path: &std::path::Path) -> std::borrow::Cow<'_, str> {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()
+}
+
+/// The text of the decklist file at `path`, or why there is none.
+pub(crate) fn read_list(path: &std::path::Path) -> Result<String, String> {
+    use std::io::{ErrorKind, Read};
+    let name = file_name(path);
+    let trouble = |e: std::io::Error| match e.kind() {
         // A bare name is looked for wherever the game was started from.
         ErrorKind::NotFound => {
             let full = std::path::absolute(path).unwrap_or_else(|_| path.into());
             format!("There's no file at {}.", full.display())
         }
-        ErrorKind::InvalidData => format!("{path} isn't a text file."),
-        _ => format!("Can't read {path}: {e}."),
-    })
+        _ => format!("Can't read {name}: {e}."),
+    };
+    let found = std::fs::metadata(path).map_err(trouble)?;
+    if found.is_dir() {
+        return Err(format!("{name} is a folder, not a decklist."));
+    }
+    if !found.is_file() {
+        return Err(format!("{name} isn't a text file."));
+    }
+    if found.len() > MAX_LIST_BYTES {
+        return Err(format!("{name} is too big to be a decklist."));
+    }
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path).map_err(trouble)?;
+    file.take(MAX_LIST_BYTES).read_to_end(&mut bytes).map_err(trouble)?;
+    text_of(&bytes).ok_or_else(|| format!("{name} isn't a text file."))
+}
+
+/// What a text file says, however it was saved: Notepad marks the start of
+/// one, and older programs write "Jötun" and "Urza's" in one byte a letter.
+fn text_of(bytes: &[u8]) -> Option<String> {
+    let wide = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
+        String::from_utf16(&rest.chunks_exact(2).map(|pair| unit([pair[0], pair[1]])).collect::<Vec<_>>()).ok()
+    };
+    let text = match bytes {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).ok()?,
+        [0xFF, 0xFE, rest @ ..] => wide(rest, u16::from_le_bytes)?,
+        [0xFE, 0xFF, rest @ ..] => wide(rest, u16::from_be_bytes)?,
+        _ => match std::str::from_utf8(bytes) {
+            Ok(text) => text.into(),
+            Err(_) => bytes.iter().map(|byte| if *byte == 0x92 { '\'' } else { *byte as char }).collect(),
+        },
+    };
+    (!text.chars().any(|ch| ch.is_control() && !ch.is_whitespace())).then_some(text)
+}
+
+/// Whether `text` is a decklist at all, and not some other file: it has cards
+/// in it, and not one in a page of prose.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn looks_like_a_list(text: &str) -> bool {
+    let list = crabomination::decklist::parse_decklist(text);
+    let mut known: Vec<_> = [&list.main, &list.commanders, &list.sideboard, &list.attractions]
+        .into_iter()
+        .flatten()
+        .map(|card| card().name)
+        .collect();
+    known.sort_unstable();
+    known.dedup();
+    !known.is_empty() && list.unknown.len() <= 10 * known.len()
 }
 
 /// Read the deck a button asks for and start the match, or report why not.
@@ -383,6 +441,27 @@ mod tests {
         let here = std::env::current_dir().unwrap();
         assert_eq!(why, format!("There's no file at {}.", here.join("no-such-deck.txt").display()));
         assert!(read_deck_file("").is_err());
+    }
+
+    /// A list reads the same however it was saved, and a picture isn't one.
+    #[test]
+    fn a_text_file_is_read_however_it_was_saved() {
+        let list = "1 Jötun Grunt\r\n";
+        let wide = |mark: [u8; 2], unit: fn(u16) -> [u8; 2]| {
+            mark.into_iter().chain(list.encode_utf16().flat_map(unit)).collect::<Vec<u8>>()
+        };
+        let one_byte: Vec<u8> = list.chars().map(|ch| ch as u8).collect();
+        let marked = [b"\xEF\xBB\xBF", list.as_bytes()].concat();
+        for bytes in [
+            list.as_bytes().to_vec(),
+            marked,
+            wide([0xFF, 0xFE], u16::to_le_bytes),
+            wide([0xFE, 0xFF], u16::to_be_bytes),
+            one_byte,
+        ] {
+            assert_eq!(text_of(&bytes).as_deref(), Some(list), "{bytes:?}");
+        }
+        assert_eq!(text_of(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"), None);
     }
 
     /// Every unknown card is listed, each with what it probably meant — not
