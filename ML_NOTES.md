@@ -12751,3 +12751,17 @@ against +0.108, so by `.ladder/x76/match.sh` (written before this price was read
 goldens, so it is the user's call. The play fixes do nothing in a pod: most of them return at more than two players.
 A whole table of them plays like a table of `dflt` (1,000 pods each, seed 7853: 43.4 turns and 2,269 actions a game against 43.0 and
 2,202, none undecided) at 3.8 times the CPU, about 1 ms an action.
+
+**x81: the learner's card lookup is a lookup again (12-24), -12 % a step with four learners.** `embed()` has multiplied a one-hot matrix
+by the card table since 2026-12-01, for the sake of the gradient, whose own kernel is serial. The product's autograd also built a
+gradient for the one-hot that nothing read. Now the forward is `index_select` and only the backward is the product (`LookupBwd`). One
+binary, `CRAB_EMB_MATMUL=1` the old way, by turns, 1,500 steps of batch 256 on fixed rows:
+
+| | lookup | matmul |
+|---|---|---|
+| four learners at once, 5 rounds (ms a step) | **13.7** (13.4 to 13.9) | 15.6 (15.1 to 16.0) |
+| the one round with the GPU to itself | 13.6 | 15.1 |
+| one learner alone, median | 4.1 | 4.7 |
+
+Faster in every round of four. Loss and holdout AUC agree to four digits (0.2145, 0.8000). An earlier try of four rounds showed nothing
+at 19 to 25 ms a step: another job had the GPU then. No training run has used it yet.
