@@ -12532,3 +12532,17 @@ with no group of three cells under 46.0. As with x66b the question is "no loss":
 
 A piece joins if its mean gain a changed answer at the recorded decisions, asked of today's client, is not below 0 (under 10 changed
 answers: joins as it is). Candidates: `-rw5` (replies), `-rx` (tricks in the playouts), `-cr2` (the six rules of x67b), `-cr3` (dig for a land).
+
+**The pieces priced on today's client** (`corpus_regret`, the 600 recorded games, before any game of the match): all four join, so the bundle is
+`-rw5-rx-cr2-cr3` (`.ladder/x74b/pieces`).
+
+| piece | asked | changed | points a changed answer | a game a seat |
+|---|---|---|---|---|
+| `-rx` | 833 attacks and blocks holding one of the three tricks, all | 98 | +7.9 +- 2.6 | +0.65 +- 0.2 |
+| `-rw5` | 1,301 windows with their play on the stack, one in 2 | 58 | +7.5 +- 5.7 | +0.7 +- 0.55 |
+| `-cr3` | 2,311 scrys, all | 13 | +8.5 +- 5.1 | +0.1 |
+| `-cr2` | 4,000 land drops and 4,000 plays | 1 | (+6) | 0 |
+
+`-cr2` does next to nothing in the client: `tapplan` and `lategift` repeat `-pf` fixes, the search picks its land drops itself (x67b), and
+`fivelands` acts on opening hands, which these samples do not hold. It joins by the rule (under 10 changed answers), as harmless, not as a gain.
+The scored bot plays out both seats here, so the gains are what that bot makes of the changed answer; the match is what counts.

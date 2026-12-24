@@ -56,7 +56,8 @@ alone, and the set failed its first gate with it.
 **The second round, built 2026-12-23, off** (ML_NOTES x67b): 7 and 17-20 as rules both bots use, with 30 (`-cr2`), and 8 for the
 search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`). The six rules together **passed** their gate on the scored bot
 (x67b: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them: x68b was registered on the bot before the merge
-and never played. **x74b** takes its place, on the app's bot of today: `-rw5`, `-rx`, `-cr2` and `-cr3`, each priced on that bot first.
+and never played. **x74b** takes its place, on the app's bot of today: `-rw5`, `-rx`, `-cr2` and `-cr3`.
+Priced on that bot, `-rx` and `-rw5` are worth about +0.7 a game each, `-cr3` +0.1, and `-cr2` changes 1 answer in 8,000.
 
 **The third round, built 2026-12-23, off** (ML_NOTES x69b): from group B, 27 (`-rw5`) and 28 (`-rk-rt`: playouts that hold cards for the
 other player's turn, so holding is priced by what it is for); from group C, 32 (`-rk`) and 34 (`-lh8`); and two small ones the findings
