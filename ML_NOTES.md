@@ -12712,3 +12712,17 @@ turns. The two corpora agree row for row. No play stands out as wrong: it is wha
 go first when a match of three lets them (`Between::first`, `series`). Rule: let a bot choose to draw in a format iff the first player's
 win rate over search-against-search games there, a pair of games the unit, is wholly below 50 on games these two readings don't
 hold: x75's match for FRA; x80's games and x77's Hard cells for SOS and Cube.
+
+**x77, the first four cells (12-24, 744 pairs each).** Medium with today's play fixes against yesterday's Medium: FRA 51.2 +- 1.0,
+SOS 50.5 +- 0.8. Medium against Easy: FRA 87.0 +- 1.6, SOS 72.3 +- 1.9. The Hard cells are still to be played.
+
+**November's leftovers, looked for again (x65's 600 FRA games of the client's pilot).** Of the misplays listed on 2026-11-29 none is left
+in numbers: no card of the list is held unused, and of 1,336 targeted plays of those cards none is aimed at the wrong side (Tethermage's
+Advantage 239 of 239 and Academic Ascent 225 of 226 on our own creatures; Coursework, Extended Absence, Adept and Reception only on
+theirs). Archive Arbiter's mode follows the board now (24 removals, 12 times 4 life, 5 not asked). Tethermage's Advantage after combat, 13 of the
+239 and mostly on an untapped creature, is what x67's rider bit has stopped since. What is left is Ferocity of the Hunt, a flash Aura that
+is never cast in combat (59 of 61 casts in our own main phase): no picker casts an Aura at instant speed; it is one card, so it is left alone.
+
+**Games that wouldn't load.** `GameState::search_batch` became a byte on 12-24 and every record and save made before it was refused, the
+corpora too; records from before October 18 were refused already (`copier_repeat`, then an `Option`). Both read their old shapes now, and
+`a_record_from_an_earlier_build_loads` holds a cut-down record of 12-22 against the next such change.
