@@ -19,6 +19,7 @@ the handoff.
 
 | Part | Section | Lines |
 | --- | --- | --- |
+| Bugs & robustness | [OPEN 2026-12-22 — whole-codebase audit: server hardening, rules, client, bots, tooling](#open-2026-12-22--whole-codebase-audit-server-hardening-rules-client-bots-tooling) | 1137 |
 | Bugs & robustness | [FIXED/OPEN 2026-11-22 (FRA card-rating run) — equip never paid, shape-classified targets, bot trigger answers](#fixedopen-2026-11-22-fra-card-rating-run--equip-never-paid-shape-classified-targets-bot-trigger-answers) | 141 |
 | Bugs & robustness | [FIXED 2026-11-28 (Commander run, `01WRuXc4cX`) — Falcon's target, a combat-scoped fog, CR 121.3](#fixed-2026-11-28-commander-run-01wruxc4cx--falcons-target-a-combat-scoped-fog-cr-1213) | 30 |
 | Bugs & robustness | [The Commander NEXT's lines as `01WRuXc4cX` found them (moved verbatim, 2026-11-28)](#the-commander-nexts-lines-as-01wruxc4cx-found-them-moved-verbatim-2026-11-28) | 9 |
@@ -188,6 +189,1144 @@ the handoff.
 
 
 # Bugs & robustness
+
+## OPEN 2026-12-22 — whole-codebase audit: server hardening, rules, client, bots, tooling
+
+Found at `0f992ed`; line numbers are from that commit. Nothing here is fixed yet. 174 findings after merging 5
+reported twice: 4 critical, 16 high, 96 medium, 58 low, plus 12 side observations. Each was re-checked by a
+second reviewer who tried to refute it. How each was shown is in brackets:
+
+- **test** (142): a new test fails on the current code for the stated reason, and a third reviewer checked the test.
+- **weak test** (15): the test shows the mechanism, but skips a step a real game would need.
+- **read** (17): from reading the code only. Reproduce it before fixing.
+
+The failing tests are not in the repo, because they would turn the suite red. They were handed over as
+`crabomination_audit_repros.zip`; add each one with its fix, in the module its first line names (CLAUDE.md's
+test rules).
+
+**Gates at that commit:** suite 30,990 passed, 0 failed, with `CRAB_ANSWER_LOG=strict` (the precon sample test
+included, 85 min on 4 cores); `cargo check --profile release-fast -p crabomination --bin bot_ladder` clean.
+`cargo clippy --workspace --lib --bins` hit its time limit: no warnings up to then, and it never started on the
+art, ML, server or client crates. A fuzzer sent about 2.4 M malformed actions; about 109 k were accepted, and
+the only panics came from the player-target range check below. A shorter run with huge numbers added only the
+repeat-count allocation failure. 24 action kinds were never accepted, so what follows acceptance is untested for
+them (harmonize, saddle, ninjutsu, splice, squad and conspire among them).
+
+### Server hardening — do these first
+
+Written as what is missing and how to fix it. Details and reproductions are in the handover bundle, not here,
+because this repository is public.
+
+- **(high) `Cargo.toml:55` — optimized profiles abort on panic, and `web/README.md` deploys the server with
+  one.** Any engine panic ends every match on the process and no crash dump is written; lobby matches have no
+  catch in any build. Fix: a `server` profile inheriting `release-fast` with `panic = "unwind"`, use it in
+  `web/README.md`, wrap lobby matches in the catching runner so they always send `MatchDone`, and correct the
+  Cargo.toml comment. Do this first: it turns every other panic below from an outage into one lost match. (read)
+- **(critical) `actions.rs:17130`, `game/mod.rs:23034` — player targets are not range-checked.** Fix: reject a
+  `Target::Player` that names no seat once, at the action / answer boundary (`perform_action`,
+  `submit_decision`), for spells, abilities, loyalty and trigger answers alike; use `players.get` in
+  `check_target_legality_inner`. Patching that one line is not enough, the fuzzer reached the second site.
+  PERF.md ~12438 says the target fields are safe; they are not. (test)
+- **(critical) `actions.rs:8198`, `:8290-8305`, `mana.rs:506` — repeat counts are expanded before they are
+  checked.** Fix: a flat cap on `times` and `x_value` at the boundary. An affordability check alone is not
+  enough, because a granted replicate cost can be free. (test)
+- **(critical) `decklist.rs:136` — a submitted lobby decklist is expanded before its size is checked.** Fix:
+  stop `parse_decklist` past a few hundred cards, compare totals with the format's size before building
+  definitions, and compute name suggestions only for the first few unknown names. (test)
+- **(critical) `game/mod.rs:22895` — a draw-redirect replacement can apply to its own redirected draw without
+  end.** Fix: remember which redirects already applied to this draw event and skip them (CR 614.5); cycles of
+  three or more seats count too. (test)
+- **(high) `server/mod.rs:1251` — debug actions are accepted from networked seats.** Fix: accept them only in
+  local single-player matches. (test)
+- **(high) `combat.rs:1809` — attackers can be declared more than once in a step.** The stock client can do this
+  by itself with a vigilance creature. Fix: refuse a creature that is already attacking, and stop `input.rs`
+  ~1254 and `buttons.rs` ~77 offering a second declaration. `moraug_landfall_adds_a_combat` re-declares after an
+  untap, so allow for it or change it. (test)
+- **(high) `actions.rs:19565` — `hybrid_tap_plan` fills its list before its own size limit is read.** Fix: check
+  the amount first. (test)
+- **(high) `view.rs:1091`, `remote_bot.rs:179` — hidden cards carry their real ids in views and in the
+  volunteer-bot payload.** Ids follow deck order, so they identify cards. Fix: send per-viewer ids for hidden
+  cards and translate them back in answers. (test)
+- **(high) `server/mod.rs:1539` — the game log names an opponent's drawn card when that card was seen earlier.**
+  Fix: resolve log names against what the viewer may see now. (weak test)
+- **(medium) `mana.rs:2234`, `effects/mod.rs:9432` — `u32` sums of costs and damage splits wrap in optimized
+  builds.** Fix: `checked_add` / a `u64` sum, refuse on overflow. Confirmed with overflow checks and debug
+  assertions off. (test)
+- **(medium) `combat.rs:2944` — the submitter of a block declaration is not checked, and it can be sent again.**
+  Fix: only the declaring defender, once; `blockers_declared` is set but never read. (test)
+- **(medium) `game/mod.rs:31493`, `:31690`, `:30099` — decision answers are not checked against the offer**
+  (discard, sacrifice, hand exile, put-from-zones, Brainstorm, Learn, colour choice, required trigger targets).
+  Fix: one validator that compares the answer with the pending `Decision`. `Decision::Discard` needs a minimum
+  first, see "discard any number" below. (test)
+- **(medium) `actions.rs:11364` — a cast is not refused for having too many targets.**
+  `crackle_with_power_caps_targets_at_x` relies on extras being dropped. (test)
+- **(medium) `actions.rs:11151` — convoke, improvise, waterbend, delve and flashback-tap lists may repeat an
+  id.** Fix: reject duplicates. (test)
+- **(medium) `game/mod.rs:29959` — the mulligan bottoming question accepts the other mulligan answers.** Fix:
+  accept only a bottoming answer there. (test)
+- **(medium) `tcp.rs:301`, `:304`, `ws.rs:52` — connection handling:** a dropped seat keeps its socket open;
+  in-match messages are neither bounded nor rate-limited; the WebSocket handshake runs on the accept loop. Fix:
+  shut the socket down on drop, bound the inbound queue, hand the handshake to a thread with a total deadline.
+  (test; the unbounded queue is a weak test)
+- **(medium) `undo.rs:222` — a take-back request's label names a face-down or foretold card.** Fix: label it by
+  what the table can see. (test)
+- **(low) `game/mod.rs:30171` — an empty answer that changes nothing restarts the action timer.** Fix it in the
+  server: only progress resets the timer, since `london_mulligan_repose_on_short_bottoming_answer` needs the
+  engine to accept it. (weak test)
+
+### Casting, costs and activation (22)
+
+- **(high) A spell's own mandatory additional cost is not charged on flashback, escape, retrace,
+  alternative-cost, command-zone, foretold, plotted or free casts.** `crabomination/src/game/actions.rs:14807`.
+  Fix: Extend the additional-cost list with card.definition.additional_cast_cost unconditionally in
+  cast_flashback. Factor 'check payable, then pay additional costs' into one helper called by every path that
+  reaches finalize_cast. For resolution-time free casts (cascade, discover), an unpayable additional cost should
+  make the cast not happen, as resolution_cast_locked does. Already tracked, at least in part. Note: Not every
+  off-hand cast is affected. Casts that hop through the hand pipeline (library-top and graveyard permissions,
+  some command-zone variants) run cast_spell_with_convoke and do charge it. docs/DECK_FEATURES.md ~3194 already
+  notes the rule for the GraveyardCast case only. (test)
+- **(high) The auto-tapper never taps for {C}, so castable colourless spells are rejected.**
+  `crabomination/src/game/actions.rs:20492`. Fix: Track the {C} shortfall like still_need_colors and tap sources
+  whose ability yields colourless mana for it before the generic loop. Exclude those sources from being spent on
+  generic first. Teach source_choice_exists about it as well. Note: A human can work around it by tapping lands
+  by hand first. It also works when a colourless source makes surplus mana (Sol Ring) or colourless mana is
+  already floating. (test)
+- **(high) Escape, aftermath and flashback-tap casts ignore Grafdigger's Cage, Drannith Magistrate, Soulless
+  Jailer and other zone locks.** `crabomination/src/game/actions.rs:15236`. Fix: Add the
+  `cast_from_zone_blocked(p, &def, Zone::Graveyard)` check to cast_escape, cast_aftermath and
+  cast_flashback_tap. Better, fold the zone check into zone_cast_lock/face_cast_lock with a zone argument so a
+  new path cannot omit it. Add one table-driven test that runs every graveyard cast variant under Cage and
+  Drannith. (test)
+- **(medium) A permanent picked for an activation's sacrifice or tap cost can also be spent by the auto-tapper
+  to pay that activation's mana.** `crabomination/src/game/actions.rs:26026`. Fix: Keep the pre-flight picks
+  (sacrifice, tap, exile, bounce) out of the auto-tap source table for this payment, for example by pushing them
+  onto the same exclusion list mana_sources_paying uses. After payment, re-check that each pick is still on the
+  battlefield (and untapped for tap costs) and return Err otherwise; perform_action rolls the state back. Note:
+  This needs an auto-paying seat that is short of other mana, because sacrifice sources rank last. That makes it
+  uncommon rather than everyday, so I rate it medium, not high. The double tap is narrower than implied:
+  Opposition and Heritage Druid have no mana in the cost. By text scan about 23 catalog abilities combine a mana
+  cost with a tap-another cost (Volrath's Gardens, Selesnya Evangel, Wanderbrine Trapper). Creature-sacrifice
+  costs are also exposed through Eldrazi Spawn and Scion tokens. (test)
+- **(medium) Activating a modal ability loses the player's chosen mode whenever the engine asks a follow-up
+  question.** `crabomination/src/game/mod.rs:30595`. Fix: Add `mode: Option<usize>` (serde default) to
+  ActivateAbilityChoice, fill it at each construction site and pass it through replay_activation. In the
+  float-confirm rebuild pass `additional_targets.clone()` and `mode: chosen_mode`. For ChooseUnchosenMode,
+  chosen_mode is cleared after substitution (actions.rs:22896), so the originally submitted mode must be saved.
+  Note: I did not fully trace a player target chosen for the damage mode; it is probably rejected on replay
+  against mode 0's creature filter rather than silently changed. (test)
+- **(medium) The auto-tapper taps one source per generic mana even when a source makes two or more.**
+  `crabomination/src/game/actions.rs:20700`. Fix: After each successful generic activation, recompute the
+  remaining need with mana_deficit(&pool, cost) and stop once it is covered. This changes bot play, so golden
+  traces will move and the commit should say why. Measure with bot_ladder before and after. Note: This is a
+  play-quality improvement, not a rules error, and low is defensible. The surplus stays in the pool until the
+  step ends and can pay for another spell in that step. Fixing it will move golden traces and bench numbers.
+  (test)
+- **(medium) A spell's 'sacrifice a permanent' additional cost is silently skipped when the auto-tapper already
+  spent the only candidate for mana.** `crabomination/src/game/actions.rs:12862`. Fix: Pick the sacrifices
+  before paying mana and exclude them from the auto-tap table (same exclusion as the activation path). As a
+  safety net, re-run additional_costs_payable after payment and return Err when it fails, so the transaction
+  rolls back. Note: It is illegal only when the spent Treasure was the last candidate. If another artifact or
+  creature remains, that one is sacrificed instead, which is legal but can replace a permanent the caster chose.
+  The same check-then-pay-then-recollect pattern appears at 9554/9605 and 14817/14948 (flashback additional
+  costs). (test)
+- **(medium) The 'spend floating mana?' prompt replays casualty, bargain, squad, replicate, spree, gift and
+  room-door casts as a plain CastSpell after their costs were paid.** `crabomination/src/game/actions.rs:11943`.
+  Fix: Keep the originating GameAction (stash it in perform_action_dispatch) and have every cast suspension
+  store that action instead of rebuilding one. In the wrappers that pay before casting, ask the float, X and
+  additional-cost questions before mutating, or discard the attempt when the inner cast returns with
+  pending_decision set. Reset split_cast, bestowed, bargained and kick_count unconditionally at the start of a
+  hand cast, as kicked and entwined already are. Note: I read casualty, bargain, sacrifice-reduce, spree, gift
+  and Room door stamping. I did not read the squad, multikicker, replicate or conspire inner functions, so those
+  parts of the claim rest on the shared rebuild and not on a trace of each. (weak test)
+- **(medium) Kicker {X} costs no mana: the X pip is added to the cost after X has already been substituted.**
+  `crabomination/src/game/actions.rs:11731`. Fix: Substitute X into the kicker cost before folding it in
+  (`kick.with_x_value(x)`), and do the same for every other cost folded in there (kicker_options, buyback,
+  entwine, spree modes). Open the ChooseAmount prompt when a kicked cast's kicker has {X}, and replay it as
+  CastSpellKicked. Add a test that casts with exactly the needed mana and asserts the pool is empty. Note: The
+  stock client sends x_value None on the kicked path and the X prompt in cast_spell does not cover it, so stock
+  clients and bots only ever kick for X = 0. Free X needs a hand-built action. The everyday symptom is the
+  opposite one: a normal player cannot choose X for these kickers at all, and the bot kicks them for X = 0
+  (bot.rs:12248-12283). (test)
+- **(medium) -X loyalty abilities whose target must have mana value X can never be activated.**
+  `crabomination/src/game/mod.rs:29313`. Fix: Use filter.resolve_x(x_value.unwrap_or(0)) in the slot-0 check, as
+  the slot-1+ check already does. In pick_loyalty_ability, choose X first and pick the target per X. Note: The
+  suggested fix needs one more step. The loyalty paid is x_value clamped to current loyalty (mod.rs:29425), so
+  resolving the filter with the raw x_value would let X=7 target a mana value 7 card while paying only 5
+  loyalty. Reject or clamp X above current loyalty before the target check. (test)
+- **(medium) Casting a plotted card skips the name and type cast locks and every cost increase.**
+  `crabomination/src/game/actions.rs:10137`. Fix: Call self.zone_cast_lock(p, card_id)? first. Then build an
+  empty cost, apply add_spell_taxes and apply_spell_cost_floor, and pay it, as the free-cast path does. Sharing
+  that block with cast_from_zone_without_paying would keep the two in step. Note: Turn-wide and board locks
+  (Rule of Law, Silence, split second, Grand Abolisher) are still enforced by action_lock_rejection at dispatch,
+  and Drannith is checked in the function. Only the name and type locks (Meddling Mage, Gaddock Teeg and
+  similar) and the cost increases are skipped. (test)
+- **(medium) Omniscience, Lier, Trouble in Pairs, Drivnod and others keep working after losing all abilities,
+  because the audit script cannot see how those reads are written.** `crabomination/src/game/actions.rs:3328`.
+  Fix: Switch these walks to live_statics(c) or static_active_is. Extend the audit script to match the 'SE::'
+  and 'S::' aliases and '.any(name)' closures over static_abilities, then reset its floor. Already tracked, at
+  least in part. Note: extra_turn_denied_for carries a comment 'Printed statics only', but it does not mention
+  stripped permanents and nothing in the trackers justifies ignoring the strip. Lier's own text goes through the
+  flashback closure at 4005, not the one at 3998. (test)
+- **(medium) Creatures tapped to pay 'tap an untapped creature you control' or waterbend costs do not trigger
+  'becomes tapped' abilities.** `crabomination/src/game/actions.rs:26401`. Fix: Push GameEvent::PermanentTapped
+  { card_id, actor: Some(p), as_attacker: false } for each pick in these three places, as the loop at
+  26113-26125 does. Note: The effect is wider than the Opposition example. 115 catalog lines set
+  tap_other_filter or tap_n_filter, including Springleaf Drum. Emmara, Soul of the Accord tapped for Springleaf
+  Drum makes no Soldier. An old row, docs/CARD_BACKLOG.md:3024, proposes a single tap_permanent helper for this
+  event, so it is loosely tracked, but that row claims the event is never emitted at all, which is out of date.
+  (test)
+- **(medium) Untap locks, goad, detain and 'doesn't untap next step' stay on a card after it leaves the
+  battlefield and comes back.** `crabomination_base/src/card.rs:13210`. Fix: Add these fields to
+  leave_battlefield_state, each behind an 'is set' guard so clean cards pay no copy-on-write. Add a table test
+  that sets each field, bounces the card and checks that it is clear. Note: Ordinary goad and detain are wrong
+  for a limited time. They are cleared at the goader's next turn if the card is on the battlefield then. If the
+  card was off the battlefield at that moment, the goad comes back with it and lasts until the following one.
+  Only the 'while present' lock and ForTheGame goad last indefinitely. FEATURE_ROADMAP.md:130 tracks a different
+  part of CR 400.7 (the CardId surviving a blink) and claims state resets, which is not true for these fields.
+  (test)
+- **(medium) Activated abilities trigger ward and crimes only for their first target, and loyalty abilities
+  never commit a crime.** `crabomination/src/game/actions.rs:26819`. Fix: Build one list of ability_target plus
+  additional_targets and pass it to push_ward_triggers_for_activated_ability_targets and to the crime check.
+  Call the crime check from the loyalty path with all_targets. Already tracked, at least in part. Note: this
+  file (line 21398 at `0f992ed`) says crimes fire for an activation 'whose chosen targets include' an opponent's
+  permanent, so the documentation overstates what the code does. (test)
+- **(medium) Flashback, escape, retrace, harmonize, foretold, plotted, split, aftermath and command-zone casts
+  never check the target against the spell's own filter.** `crabomination/src/game/actions.rs:14861`. Fix: Call
+  half_targets_violate(&effect, target, additional, mode, p, card_id) next to spell_targets_legal in each of
+  these paths, or build it into one shared 'targets are legal' gate that takes the effect being cast. Also let
+  the resolution re-check run the filter for player targets. Already tracked, at least in part. Note: The stock
+  client highlights and enforces the filter for flashback, mayhem, harmonize and retrace
+  (legal_target_filter.rs, input.rs:472-690), so this needs a modified client. I did not read the command-zone
+  path to the end; it does not call half_targets_violate. (test)
+- **(low) Abeyance and Sen Triplets do not stop activated abilities a permanent was granted.**
+  `crabomination/src/game/actions.rs:22598`. Fix: Move this check after the ability has been resolved (printed
+  or granted) and test that ability, or resolve it the way split_second_blocks does. Treat an unresolved index
+  as a non-mana ability, that is, locked. Note: For Sen Triplets the same lookup also lets granted mana
+  abilities through. (test)
+- **(low) When a creature dies in the cleanup step, the turn ends before other permanents' death triggers go on
+  the stack, and no player gets priority.** `crabomination/src/game/stack.rs:5726`. Fix: Record events.len()
+  before check_state_based_actions_into. If the sweep added events, dispatch that slice and drop it from the
+  returned list so it is not dispatched twice, then give priority and return PriorityGranted when any
+  state-based action was performed or a trigger was put on the stack. (test)
+- **(low) Delve is applied before Trinisphere's floor, so delved spells are overcharged.**
+  `crabomination/src/game/actions.rs:11880`. Fix: When graveyard_exile_cost is None (real delve), run
+  apply_spell_cost_floor first and subtract the delved cards from the generic part afterwards. Keep the current
+  order for printed 'costs {N} less' exile costs. (test)
+- **(low) A harmonize cast always records 0 mana spent.** `crabomination/src/game/actions.rs:15065`. Fix:
+  Compute mana_spent from the receipt as cast_flashback does and pass it through. Add the
+  apply_colored_cost_statics call and the flash_granted_for timing check. (test)
+- **(low) Effects that let you play a land while they resolve ignore Exploration-style extra land plays and
+  'can't play lands' effects.** `crabomination/src/game/fateshift.rs:326`. Fix: Replace the three conditions,
+  and the predicate in eval.rs, with self.active_player_idx == p && self.can_player_play_land(p). Emit
+  LandPlayed at the first site. Note: Effect::PlayLandAmongNow is used at 14 catalog sites, not about 10. With
+  Exploration and Djinn of Wishes the land is exiled. With PlayLandAmongNow the offer is just not made. (test)
+- **(low) Split second does not stop abilities activated with waterbend or convoke helpers.**
+  `crabomination/src/game/actions.rs:21220`. Fix: Handle ActivateAbilityWaterbend with the same mana-ability
+  test as ActivateAbility. Better, make the match exhaustive or derive it from is_activation() so a new variant
+  cannot be missed. (weak test)
+
+### Turn structure, layers and state-based actions (10)
+
+- **(medium) The extra beginning phase untaps permanents that don't untap, and fires no untap triggers.**
+  `crabomination/src/game/stack.rs:799`. Fix: Have the arm call the shared path: `let ids =
+  self.untap_permanents();`, which already does phasing, then dispatch `PermanentUntapped` for them, and skip
+  only `begin_turn_resets`. Decide explicitly whether summoning sickness should clear there, since
+  `untap_permanents` clears it. Note: The suggested fix must not clear summoning sickness. CR 302.6 is about
+  control since the turn began, and no new turn begins here, while `untap_permanents` does clear it. (test)
+- **(medium) A player who passed and then concedes still counts toward 'all players passed', skipping a seat's
+  priority.** `crabomination/src/game/stack.rs:6846`. Fix: When a seat leaves, reduce `consecutive_passes` by
+  one if it had already passed this round, i.e. it is one of the last `consecutive_passes` living seats before
+  the current priority holder. Simply resetting the count to 0 is also safe and only costs repeated passes.
+  Note: The chess-clock example is weak. A flag fall concedes the seat on the clock, which is normally the
+  priority holder and has not passed, and that case counts correctly. The real triggers are a manual concession
+  or a dropped seat that had already passed this round. (test)
+- **(medium) In a pod, an extra turn given to a non-active player is taken after their next normal turn, not
+  after the current turn.** `crabomination/src/game/stack.rs:6149`. Fix: Replace the per-player counter with a
+  table-level stack of pending extra turns (seat plus the Kang lock flag). `end_turn` pops the newest entry
+  whoever it belongs to. Remember the seat whose regular turn was last, so normal rotation resumes from there.
+  Note: In a duel the number and order of turns come out the same, but which one is flagged extra is swapped:
+  `current_turn_is_extra` is false on the turn that is really the extra one. (test)
+- **(medium) Legend-rule and world-rule victims never fire their own dies/leaves triggers, persist or undying.**
+  `crabomination/src/game/legend_rule.rs:114`. Fix: Collect the victims, keep the CreatureDied events and
+  snapshots, and remove each through `remove_to_graveyard_with_triggers` in one simultaneous batch, as the
+  lethal-damage SBA does. Add a two-Kokusho regression test. Note: Other permanents' death triggers (Blood
+  Artist style) do fire on this path because CreatureDied is pushed. Only the victim's own triggers, triggers
+  granted by attachments, persist/undying and the death tallies are lost. Static-granted dies triggers (Endless
+  Whispers) do fire. I rate it medium, not high: it needs a duplicate legend that also has a death trigger,
+  persist/undying or a tally reader. (test)
+- **(medium) A Saga creature sacrificed after its final chapter does not count as dying or as a creature
+  sacrifice.** `crabomination/src/game/stack.rs:8233`. Fix: Send the victims through `sacrifice_one(id,
+  controller, events)`, or push the creature events and use `remove_to_graveyard_with_triggers`. Check that the
+  sacrificed-card scratch fields `sacrifice_one` stamps are harmless when called from an SBA pass. Note:
+  PermanentSacrificed watchers and 'creature or artifact died' watchers (EventKind::CreatureOrArtifactDied, via
+  the synthesized PermanentDied) do fire. What is lost is creature-died, creature-sacrificed and
+  leaves-the-battlefield watchers, the Saga's own and equipment-granted dies triggers, and the death tallies. I
+  counted 15 factories starting with `summon_` in fin.rs, not about 25; Sagas under other names may make up the
+  difference. (test)
+- **(low) An empty-library draw survived under 'can't lose' still kills the player later.**
+  `crabomination/src/game/stack.rs:9048`. Fix: In a sweep that is not mid-resolution, clear `pending_deck_loss`
+  once it has been read, when `player_cant_lose_game(i)` waives the loss. Guard the write so the copy-on-write
+  player is not copied needlessly. Add a Platinum Angel test: draw from empty, sweep, remove the Angel, still
+  alive. (test)
+- **(low) Ending the turn during combat leaves combat-scoped state behind for the next combat.**
+  `crabomination/src/game/stack.rs:3861`. Fix: Replace the hand-written clears with
+  `self.remove_all_from_combat()`. If the turn ended during combat, also run the leave-combat block:
+  `expire_end_of_combat_effects`, `revert_temporary_control` / `revert_temporary_copies` for EndOfCombat, and
+  `end_combat_control`. Note: The block-cap case (Mirri, Weatherlight Duelist) cannot matter in a duel without
+  an extra turn. The capped opponent's own turn comes next, and leaving its end-of-combat step clears the cap.
+  It needs three or more seats or an extra turn. The 'attacking alone' and Tahngarth cases do apply in a duel.
+  (test)
+- **(low) 'Next spell this turn is free' grants are not cleared on turns without an instant, creature or
+  historic cast.** `crabomination/src/game/stack.rs:5536`. Fix: Add `|| !pl.free_next_spells.is_empty()` to the
+  guard at line 5536, plus a test that activates Apex Observatory, ends the turn without casting, and checks the
+  list is empty. Note: World War Hulk is mostly unaffected. It is a Saga, so casting it bumps
+  `historic_spells_cast_this_turn` (actions.rs:13636-13640), which opens the guard that same turn. It leaks only
+  if it enters without being cast. The block is in `begin_turn_resets`, which runs as the next turn begins, not
+  in cleanup. (test)
+- **(low) When an earlier 'becomes a copy' effect ends under a later one, the permanent can stay the expired
+  copy forever.** `crabomination/src/game/mod.rs:19795`. Fix: Unwind copies the way `settle_temporary_control`
+  does. When an ended entry has a surviving later entry for the same card, give its original to that entry and
+  leave the board alone; write the definition only when the top entry ends. Send the stack.rs lapse path through
+  the same helper. (test)
+- **(low) In Two-Headed Giant each team takes two shared turns per round.**
+  `crabomination/src/game/stack.rs:6184`. Fix: When `shared_team_turns` is on, advance to the next living seat
+  on a different team, and run the per-turn resets for every member of the active team. Add a turn-rotation test
+  to the 2HG suite. Note: It is partly tracked. TODO.md:938-940 records that '2HG … rotation is per-seat' and
+  dismisses it as cosmetic, which is wrong because it doubles each team's turns and draws. (weak test)
+
+### Combat and damage (12)
+
+- **(medium) Blockers deal no damage back to an attacker that assigns damage as though unblocked, or whose
+  damage is diverted.** `crabomination/src/game/combat.rs:4980`. Fix: Keep the real blocker list. Use a separate
+  assign_as_unblocked flag for the outgoing half, and move strike-back into a helper that runs for every blocked
+  attacker, including the diversion branch. Take the diversion charge only when the attacker deals damage in
+  this step. Note: For the 'may' keyword (Thorn Elemental, Rhox, Siege Behemoth) the AutoDecider answers no
+  (decision.rs:754), so it appears when a UI, scripted or bot-policy answer is yes. The mandatory form
+  (Outmaneuver, Predatory Focus) always hits it. The next_combat_damage_redirect charge (Soltari Guerrillas,
+  4994-5015) is spent early in the same way. (test)
+- **(medium) Attacking a planeswalker or battle that is already gone still gains lifelink and fires damage
+  triggers.** `crabomination/src/game/combat.rs:6553`. Fix: At the top of both arms return 0 when the target is
+  no longer on the battlefield or no longer a planeswalker / battle. Note: The defending player's life is
+  unaffected, as cr_rules.rs cr_506_4c already tests. The wrong results are lifelink and the 'deals (combat)
+  damage' / 'deals combat damage to a planeswalker' triggers. (test)
+- **(medium) Creatures put onto the battlefield attacking are recorded as having "attacked this turn".**
+  `crabomination/src/game/enter_attacking.rs:173`. Fix: Remove the `attacked_this_turn = true` write in
+  put_into_combat_attacking. The declared path sets it at combat.rs:2228. Check that no caller depends on it to
+  mean "was in combat". Note: The Fury/Waves cards also untap declared attackers correctly. Only creatures that
+  entered attacking are wrongly included. (test)
+- **(medium) A single blocker that "deals no combat damage" still damages the attacker.**
+  `crabomination/src/game/combat.rs:5280`. Fix: Skip `g.assigns_no_combat_damage(bid)` blockers in the
+  strike-back filter loop. Note: For a double-blocking creature the gather skips the assignment, so
+  blocker_damage_to returns 0 and that case is correct by accident. Only a creature blocking one attacker is
+  wrong. (test)
+- **(medium) A permanent that is both planeswalker and creature takes only half of its damage results.**
+  `crabomination/src/game/combat.rs:5425`. Fix: Treat the results as additive in both paths: after marking
+  damage or wither counters on a creature, also remove loyalty if it is a planeswalker, and the reverse in
+  movement.rs. A shared helper for the CR 120.3 results would keep the paths together. Note: Few cards reach
+  this: Kaito, Bane of Nightmares and Grand Master of Flowers (cmdr_01jy_a.rs:1307, a 7/7 at seven loyalty).
+  Gideon-style cards prevent the damage. Severity is at the low end of medium. (test)
+- **(medium) Combat damage redirected to a creature (Pariah, Palisade Giant) skips protection, prevention,
+  shield counters, deathtouch and infect.** `crabomination/src/game/combat.rs:6368`. Fix: Replace the
+  hand-written marking with the existing `deal_rerouted_combat_damage(EntityRef::Permanent(redirect), amount,
+  atk.id, events)` under in_damage_redirect, and return the amount that actually landed for lifelink. Note:
+  Plain redirected damage works. Only the special cases are wrong: prevention, protection, shield counter,
+  deathtouch, wither or infect, and triggers. If the redirect target is a planeswalker (Gideon's Sacrifice
+  allows it), this arm also marks damage instead of removing loyalty. (test)
+- **(medium) Regular damage step uses current keywords, so a creature that loses first strike deals damage twice
+  and one that gains it deals none.** `crabomination/src/game/combat.rs:3882`. Fix: When the first-strike step
+  begins, snapshot the ids of attackers and blockers that have first or double strike. In the regular step let a
+  creature deal if it is not in the snapshot or currently has double strike. Clear the snapshot at end of
+  combat. Note: Rated medium rather than high. It needs a first-strike source to vanish or appear between the
+  two damage steps, which is realistic (a lord or Equipment) but not everyday. (test)
+- **(medium) Tribal lords never affect animated noncreatures such as Mutavault.**
+  `crabomination/src/game/layers.rs:1791`. Fix: Use `computed_types.contains(&CardType::Creature)` in the
+  AllWithCreatureType arm and set `g.card_type_filtered = true` for that variant in SecondPass::of. Add an
+  animated Mutavault plus Goblin King test. Note: The proposed fix needs both halves. Without card_type_filtered
+  set for this variant, has_card_type_gated stays false and computed_types falls back to the printed types.
+  (test)
+- **(medium) In 3+ player games each defender's block declaration marks every other defender's attackers as
+  unblocked.** `crabomination/src/game/combat.rs:3691`. Fix: Sweep only attackers whose defending seat is on the
+  declarer's team (all of them for a block_chooser or a duel), and record which attackers have already been
+  reported this combat. Move the Frenzy pump into a helper that the pass_priority auto path also calls. Note:
+  The Frenzy gap on the pass path cannot normally occur in a duel, because the defender's pass goes through
+  declare_blockers(vec![]) (stack.rs:510-514). It needs a pod or a block_chooser. Bot seats always submit a
+  declaration, so that half needs human or scripted seats that simply pass. (test)
+- **(low) Only the first annihilator instance on an attacker triggers.** `crabomination/src/game/combat.rs:239`.
+  Fix: Collect all annihilator values (a small inline vec) and push one trigger per instance, and add
+  Annihilator and Melee to the cumulative keywords in the layer pass. Update the debug_assert at combat.rs:2144.
+  (test)
+- **(low) A bushido creature blocking two attackers gets its bonus twice.**
+  `crabomination/src/game/combat.rs:3605`. Fix: Push the blocker's bushido only the first time each blocker id
+  is seen in the assignment list. Flanking correctly stays per pair. (test)
+- **(low) "Whenever enchanted creature becomes blocked" also fires when that creature blocks.**
+  `crabomination/src/game/effects/events.rs:1456`. Fix: In the EnchantedBySource arm compare host with the
+  attacker for BecomesBlocked / BecomesBlockedByNOrMore and with the blocker for Blocks / BlocksNOrMore, as
+  actor_for_scope does. Note: Only two cards in the catalog are affected. (test)
+
+### Effects, triggers and resolution (17)
+
+- **(high) Flickering or bouncing a permanent in response to a targeted spell or ability does not make the
+  target illegal.** `crabomination/src/game/mod.rs:32270`. Fix: Record each target's battlefield_timestamp per
+  slot when mark_battlefield_targets runs, and treat a mismatch as departed in both slot checks and in
+  target_departed. Reuse the existing rebind_object_stamp handling so same-object re-stamps (attach, transform,
+  turn face up) do not count as a new object. Do the same for the source in ExileUntilSourceLeaves. Already
+  tracked, at least in part. Note: I did not verify the mutate-host sub-claim. (test)
+- **(medium) `resolution_causer` is None while a suspended decision's answer is applied, so opponent-forced
+  discards and edicts lose their cause for every prompting seat.** `crabomination/src/game/mod.rs:29860`. Fix:
+  In `submit_decision_inner`, stamp `resolution_causer` (and `source_name_scratch` / `token_minting_source`)
+  from the ResumeContext's caster or controller around `apply_pending_effect_answer`, and restore afterwards.
+  Add `wants_ui = true` variants of the Dodecapod, Loxodon Smiter and Spiritual Focus tests. Note: The title is
+  too broad. Only arms that suspend with DiscardChosenPending or SacrificePending lose the causer. Arms that ask
+  through ask_seat_cards or ask_seat_cards_logged re-run inside the resolution and keep it. Effect::Sacrifice
+  only prompts when candidates.len() > n, so forced sacrifices with no choice are fine. CounterAdded with placer
+  None is not lost: counter_placer (events.rs:1545) falls back to the permanent's controller, so it is wrong
+  only for counters put on someone else's permanent. source_name_scratch and token_minting_source are not
+  cleared at depth 0 (effects/mod.rs:3597 restores them only when depth > 0), so the causer is the only stamp
+  that has to be restored. (test)
+- **(medium) A countered or fizzled aftermath half goes back to the graveyard (or hand) and can be cast again.**
+  `crabomination/src/game/actions.rs:9966`. Fix: Set card.cast_via_flashback = true in cast_aftermath, or add
+  one 'exile when leaving the stack' predicate (flashback or aftermath cast) and use it at all five sites. If
+  the flag is reused, check nothing keys 'cast with flashback' payoffs on it. (test)
+- **(medium) `DiscardedBatch` is emitted again on every resume, so "whenever you discard one or more cards"
+  triggers more than once.** `crabomination/src/game/effects/mod.rs:3733`. Fix: Emit the batch only when the
+  resolution completes (no `suspend_signal`), or keep an announced-count map and emit the difference. Leave the
+  main map alone, since `Value` reads use it. Add a two-prompting-seat test. Note: There are four listener
+  files, not three: recent175.rs:47, cmdr_rank3k_b.rs:662, cmdr_edhrec2.rs:1576 and recent93.rs:129. (test)
+- **(medium) Palisade Giant and Gideon's Sacrifice redirects are not applied to combat damage dealt to your
+  other creatures or planeswalkers.** `crabomination/src/game/combat.rs:5184`. Fix: In the three combat
+  recipient paths, consult damage_redirect_target(EntityRef::Permanent(id)) before turn_damage_redirect_for and
+  deal to the returned permanent, keeping the one-redirect-per-event guard. Note: Fix this together with
+  protector-of-the-crown-redirects-permanent-damage: wiring the shared RedirectDamageToSelf static into creature
+  combat would otherwise extend Protector's wrong behaviour to combat. (test)
+- **(medium) Protector of the Crown absorbs damage aimed at your other permanents, not just at you.**
+  `crabomination_catalog/src/sets/cn2.rs:172`. Fix: Add a player-only variant or a flag on RedirectDamageToSelf,
+  gated on the recipient being the player as RedirectControllerDamageToEquippedCreature already is, and use it
+  for this card. Note: I rate it medium rather than low: every noncombat hit on another permanent of the
+  controller is misrouted, and the card is in several pod decks. Creature combat damage is not affected today,
+  because that path skips the static. (test)
+- **(medium) Rebound re-runs the spell's effect as a trigger: the card is never cast and stays in exile
+  forever.** `crabomination/src/game/mod.rs:32621`. Fix: Schedule a delayed body that casts the exiled card for
+  free, for example CastWithoutPayingImmediate with ExactObjects(card) and source_zone Exile, only while the
+  card is still in exile. The recast has cast_from_hand = false, so it will not chain and will go to the
+  graveyard. Note: This is a documented simplification in the code rather than an oversight, but it gives wrong
+  results in play. For a simple case (Ephemerate with no cast triggers around) the visible board result is
+  right. (test)
+- **(medium) "You may pay N life" effects are free when you can't lose life, and never emit `PaidLife`.**
+  `crabomination/src/game/effects/mod.rs:8849`. Fix: Add one resolution-time helper (can pay, then pay) built on
+  the ward gate, `replace_life_payment` and `pay_life_cost`, and use it in `MayPayLife` and the other
+  resolution-time payment arms. Note: MayPayLife already calls replace_life_payment (Ashiok); only the lock
+  check and the PaidLife event are missing. The two sibling arms miss the Ashiok replacement as well. The gate
+  also reads players[p].life instead of effective_life(p). Under a shared team life total (Two-Headed Giant)
+  adjust_life writes only teams[t].shared_life (mod.rs:7102-7108), so the gate checks a number that never
+  changes. (test)
+- **(medium) A Beacon or Approach of the Second Sun cast with flashback or rebound leaves its 'shuffle me in'
+  flag set, so the next unrelated spell is shuffled, tucked, exiled or returned to hand.**
+  `crabomination/src/game/mod.rs:32641`. Fix: Take all the routing flags into locals (or clear them) right after
+  the effect finishes resolving and before the first early return, then use the locals below. Alternatively
+  clear them at the start of each spell's initial pass. (test)
+- **(medium) The death-trigger dispatch sets `resolution_causer` and never restores it, so later costs are
+  blamed on the opponent.** `crabomination/src/game/mod.rs:25683`. Fix: Save the previous causer before line
+  25683 and restore it on every exit of the dispatch. Also make `discard_card` treat `discarding_as_cost` as
+  having no causer. Note: The first half of the fix (save and restore around the dispatch) is right. The second
+  half (treat discarding_as_cost as having no causer) is unsafe as written. discard_card_not_effect is also used
+  for resolution-time payments at effects/mod.rs:50537, 50704, 50787, 50817, 50839 and 50854. There the discard
+  really is offered by an opponent's resolving ability, and the documented Tamiyo ruling ('forces or offers')
+  needs the causer kept. Restoring the causer after the dispatch is enough. The leak needs no resolve_effect
+  between the death and the cost, so an ability resolving in between hides it. (test)
+- **(medium) Surveil, dredge, a declined madness card and three library digs bypass `route_to_graveyard`, so
+  Rest in Peace and Leyline of the Void don't exile those cards.** `crabomination/src/game/mod.rs:30900`. Fix:
+  Use `route_to_graveyard` at these sites. Emit the surveil and mill events and tallies only when it returns
+  false. Add these sites to `cr_614_6_bespoke_mills_honor_rest_in_peace` (cr_rules.rs:2334). Note: Dredge
+  matters mainly under Leyline of the Void or Dauthi Voidwalker. Rest in Peace normally empties the graveyard on
+  entry, so a dredge card is rarely there to use. route_to_graveyard already pushes CardPutIntoGraveyard itself,
+  so switching these sites must drop the manual push or the event will fire twice. The surveil arm must also
+  keep its Eye of Duskmantle grant conditional on the card actually reaching the graveyard. (test)
+- **(medium) Three prevention effects ignore 'damage can't be prevented': PreventDamageFromMatching, Angel of
+  Suffering and Immortal Coil.** `crabomination/src/game/effects/movement.rs:1851`. Fix: Gate the
+  `PreventDamageFromMatching` arm on `!self.prevention_off()` (and the per-source check). Angel of Suffering and
+  Immortal Coil must deal the damage *and* still do their extra part (mill / exile): CR 615.12 keeps a
+  prevention effect's additional effects. Do not skip the whole block. (weak test)
+- **(medium) Unpaid ward against a 'when you cast this spell' trigger counters the creature spell instead of the
+  trigger.** `crabomination/src/game/effects/mod.rs:25975`. Fix: Pass the stamped ability id
+  (is_stack_ability_id, already supported by CounterUnless via stack_ability_pos) as target_for_trigger when the
+  targeting object is an ability; keep the card id only for casts. Note: Only seats with wants_ui (prompting
+  seats) hit this. Non-prompting seats push the trigger raw and get no ward at all (the next finding). A fix
+  that passes the stamped ability id must also fix stack_pos_of (see extra), or the ability will never be
+  countered. (test)
+- **(medium) Ward, Kira-style counters and 'becomes the target' never fire for triggers pushed straight onto the
+  stack (batched combat-damage triggers for every seat; attack, death, cast and re-entry triggers for
+  non-prompting seats).** `crabomination/src/game/combat.rs:8435`. Fix: Move the post-push block of
+  push_pending_trigger_full (ChoseTargets / BecameTarget dispatch plus push_ward_triggers_for_targets) into one
+  helper and call it after every raw TriggerPush whose target was chosen (not target_bound), or route those
+  sites through push_pending_trigger_full. Note: A headless seat's CAST creature with a targeted ETB is covered:
+  the existing test ward_triggers_on_a_triggered_ability_targeting_it (core_rules/game.rs ~7155) proves it. Only
+  direct entry (blink, reanimation, land drop) and the combat paths are uncovered. (test)
+- **(low) 'You may cast a spell from hand free. If you don't, ...' gives neither the cast nor the fallback when
+  the chosen card can't be cast.** `crabomination/src/game/effects/free_cast.rs:50`. Fix: After the cast
+  attempt, if no suspend is pending and the picked card is not on the stack, run else_, as the sibling does.
+  Also drop cards that fail cast_target_unreachable or resolution_cast_locked from the headless pick. Note: The
+  Murder example is wrong: Baral and Kari Zev is itself a creature on the battlefield, so Murder normally has a
+  legal target. It needs a spell with no legal target at all, such as Naturalize with no artifact or enchantment
+  in play, or a cast lock. (test)
+- **(low) Magnetic Mountain's paid untap can pick another player's blue creature.**
+  `crabomination_catalog/src/sets/arn/gaps.rs:1142`. Fix: Add `.and(R::ControlledByYou)`, as Dream Tides does.
+  Confirm that `MayPayRepeatedly` runs its body as the paying player, since the trigger fires on every player's
+  upkeep. Note: The oracle doubt is settled by the repo's own oracle.tsv, and the question about
+  MayPayRepeatedly is answered: it does run the body as the payer. (test)
+- **(low) Esper Sentinel's tax is {0} if it left the battlefield, so its controller never draws.**
+  `crabomination/src/game/effects/mod.rs:51188`. Fix: Read the power through source_power_lki(sid) in the three
+  source-power arms. Note: The Sentinel's controller loses the draw only if the taxed player answers 'pay'. A
+  headless AutoDecider seat declines, so the draw still happens there. (test)
+
+### Single cards (11)
+
+- **(high) Vohar, Vodalian Desecrator lets you cast the graveyard spell without paying for it.**
+  `crabomination_catalog/src/sets/decks/cmdr_edhrec.rs:2540`. Fix: Set `pay_own_cost: true` on both cards. Add a
+  test that Vohar's granted spell is refused with an empty mana pool and spends its printed cost otherwise.
+  Note: Nothing material. 'Cast for 0 mana' holds only when no cost-increasing static is in play, because taxes
+  are still applied to a free grant. (test)
+- **(medium) Akiri, Fearless Voyager draws once per attack instead of once per player attacked.**
+  `crabomination_catalog/src/sets/decks/cmdr_edhrec.rs:7023`. Fix: Use Bitter Work's shape:
+  `EventSpec::new(EventKind::Attacks, YourControl).with_filter(EntityMatches { TriggerSource,
+  IsEquipped.and(IsAttackingOpponentPlayer) }).once_per_batch_per_defender()`. Do the same for Rigo, whose
+  clause also counts planeswalkers. Add a 3-player test. Note: None for the core claim. For Rigo,
+  once_per_batch_per_defender keys on the AttackTarget, so it also counts a player and that player's
+  planeswalker separately, which matches 'a player or planeswalker'. (test)
+- **(medium) Elspeth Resplendent's +1 can't be activated when there is no creature to target.**
+  `crabomination_catalog/src/sets/decks/cmdr_edhrec49.rs:181`. Fix: Wrap the +1 body in `Effect::OptionalTargets
+  { min: 0, body }`, as Kaya the Inexorable and Kaito, Cunning Infiltrator already do. Test activating it with
+  target None on an empty board. Note: I opened the two cards the finder left unread and both have the same bug.
+  Vivien, Arkbow Ranger's +1 (decks/cmdr_01e4_a.rs:3295) and Ajani, Sleeper Agent's -3
+  (decks/cmdr_rank3k_h.rs:293) use DistributeCounters, whose min_targets_in_mode is Some(1)
+  (query.rs:6521-6524), so slot 0 is required although both cards print 'up to'. (test)
+- **(medium) Karn, Legacy Reforged's mana can't pay for nonartifact abilities, though the card only forbids
+  nonartifact spells.** `crabomination_catalog/src/sets/decks/cmdr_edhrec.rs:2662`. Fix: Change the restriction
+  to `SpendRestriction::NoNonartifactSpells` and drop the "stands in for" caveats here and at
+  crabomination_base/src/effect.rs:6811. Note: It also blocks special actions paid with a default SpellKind,
+  such as turning a creature face up, foretelling or unlocking a Room, which the printed card allows. (test)
+- **(medium) Perplexing Chimera steals a spell even when no exchange can happen, and may take the wrong spell.**
+  `crabomination/src/game/effects/mod.rs:23963`. Fix: Resolve the spell from the trigger source's id on the
+  stack. Require `battlefield_find(cid)` to be Some and its controller to differ from the spell's caster before
+  mutating either side, and skip the retarget step when no exchange happened. Note: When a third player has
+  gained the Chimera before the first trigger resolves, the exchange should still happen, but between that
+  player and the spell's caster. The engine gives the spell to the original controller instead. The fix should
+  read the Chimera's current controller rather than ctx.controller. The wrong-spell case (3) needs the
+  triggering spell to have already left the stack. (test)
+- **(medium) Volatile Stormdrake pays out and sacrifices the opponent's creature even when the exchange didn't
+  happen.** `crabomination_catalog/src/sets/mh3e.rs:164`. Fix: Wrap the last two steps in `Effect::If { cond:
+  EntityMatches { what: Target(0), filter: ControlledByYou }, .. }`, the pattern Stiltzkin, Moogle Merchant
+  (fin.rs:9127) uses for "If they do". Extend audit_if_you_do.py to "exchange/gain control ... If/When you/they
+  do". Note: For a target with mana value 4 or less, the wrong result is only leftover energy (4 minus its mana
+  value); the forced sacrifice needs mana value 5 or more, or less energy. (test)
+- **(medium) Yes Man and Kain, Traitorous Dragoon give their reward when the control change fails.**
+  `crabomination_catalog/src/sets/decks/cmdr_caesar.rs:1036`. Fix: Gate the tail on This being on the
+  battlefield under the target player's control (Stiltzkin's `If EntityMatches ... Not(ControlledByYou)` shape).
+  Make Yes Man's "When they do" a Reflexive body. Note: The claim that these are the only two ungated cards is
+  wrong: Iroh, Tea Master has the same fault (see extra). Kain's controller also loses N life in the failure
+  case, so his ungated payoff is slightly less one-sided than described. (test)
+- **(low) Aether Swooper creates a flying Thopter; the card makes a Servo without flying.**
+  `crabomination_catalog/src/sets/kld/mod.rs:301`. Fix: Mint a Servo token without flying, and correct the test
+  and doc comment. Note: The tracker line is in docs/CARD_BACKLOG.md:1735, and the 'had it right' wording is in
+  the test comment at energy.rs:328, not in ENGINE_BACKLOG.md. (test)
+- **(low) Clan Guildmage's animated land becomes a Human Shaman instead of an Elemental.**
+  `crabomination_catalog/src/sets/rna.rs:3500`. Fix: Set `creature_types: vec![CreatureType::Elemental]`. (test)
+- **(low) Nissa, Who Shakes the World's -8 finds at most 10 Forests instead of any number.**
+  `crabomination_catalog/src/sets/war.rs:5853`. Fix: Use `Effect::SearchAnyNumber` with the same filter and
+  destination, and the same for Scouting Trek. Besides removing the cap, it asks a prompting player once instead
+  of up to N times. (test)
+- **(low) Pyrophobia omits "Cowards can't block this turn".**
+  `crabomination_catalog/src/sets/decks/recent113.rs:421`. Fix: Make it a Seq that also grants
+  `Keyword::CantBlock` until end of turn to every creature with CreatureType::Coward, or list the omission in
+  INCOMPLETE_CARDS. Note: The finding says only one other catalog card uses the Coward type. Several do: Boldwyr
+  Intimidator, Kargan Intimidator, Gornog, Coward // Killer and Norin, Swift Survivalist. That makes the
+  omission easier to reach than claimed. (test)
+
+### Information shown to the wrong player (or not shown) (7)
+
+- **(high) Controlling another player's turn (Mindslaver, Emrakul) stalls a live server match.**
+  `crabomination/src/server/mod.rs:1617`. Fix: In `drive_bots`, when `acting_seat_for(actor) == seat` for a
+  different actor, submit a move for the controlled seat (pass, or `controller_override` applied to that seat's
+  own policy). In `view::project`, send a controlled seat's pending decision and affordances to the controller.
+  In the client, gate on 'I am the acting seat' instead of `priority == your_seat`. Add a `run_match` test with
+  a bot controller. Already tracked, at least in part. Note: Turning on the rope does not help: on expiry it
+  calls `handle_action` with the controlled seat (mod.rs:950-971), which is rejected the same way, and then
+  re-arms. With no human seated and a spectator watching, the watchdog panics instead. One accidental way out
+  exists when a human controls: the stack panel's 'Let resolve' button submits PassPriority without a priority
+  gate. These cards appear in about 26 lines of a roughly 6,400-deck pod table, so it is uncommon, but the only
+  exit is conceding. (test)
+- **(medium) Necropotence's controller can see each face-down exiled card before paying for the next.**
+  `crabomination/src/server/view.rs:480`. Fix: Default to nobody. Record the permission where the card grants it
+  (foretell, hideaway, 'you may look at'), for example by pushing to the existing `face_down_revealed_to`, and
+  have `exile_entry` read only that and a live may-play grant. Note: The fallback is deliberate and documented
+  (view.rs:477-479 and effect.rs:10613-10616: 'only a may-play holder (else the controller) may look'). It is
+  right for hideaway and foretell. The error is applying it to a card that grants no look, so a fix has to add
+  an explicit permission at those sites before changing the default, or they will go blind. (test)
+- **(medium) Agonizing Memories and Scrying Glass reveal the caster's hand to the victim.**
+  `crabomination/src/game/effects/mod.rs:42259`. Fix: Swap the arguments at both sites to
+  `note_hand_seen(ctx.controller, victim)`, and add a view-level test for each card. Note: Agonizing Memories
+  runs `LookAtHand` first, so its caster does see the target's hand; only the reverse leak is wrong there.
+  Scrying Glass is wrong both ways. The other two users of the effect (Dream Cache and one card in
+  cmdr_edhrec19) pass `You`, which is harmless. I found neither card in the stock pod or cube lists, so it takes
+  an imported deck to hit this. That is why I rate it medium rather than high. (test)
+- **(medium) 'Look at the top card' effects show a human player nothing.**
+  `crabomination/src/game/effects/mod.rs:13552`. Fix: Have `known_library_top` also return the leading run of
+  library cards that carry the viewer's `known_to` bit; `LibraryView.known_top` is already a Vec. Assert on
+  `view::project` in the existing test. Already tracked, at least in part. Note: this file (line 2981 at
+  `0f992ed`) and the source comment both say the view shows it, so this is an unfinished fix that the docs
+  record as done. `known_to` clears on a shuffle, so the suggested fix would also handle that case. (test)
+- **(medium) One look at a hand shows that player's future draws for the rest of the game.**
+  `crabomination/src/game/mod.rs:11359`. Fix: In `project_hand_card`, show a card when the viewer owns the hand,
+  `hand_revealed_by_effect(viewer, owner)` is true, or `card.known_to & seat_bit(viewer) != 0`. Stop using the
+  permanent pair for visibility. Already tracked, at least in part. Note: This is a documented simplification,
+  not an oversight: effect.rs:5100 ('for the rest of the game'), the comment at view.rs:1086 and
+  docs/SHIPPED.md:97-99 describe it. About ten tests assert the pair or `hand_visible_to`, so changing
+  `hand_visible_to` itself would touch them. A fix in the projection alone would not. Discard spells such as
+  Duress use `mark_hand_known` and do not leak this way. About 35 catalog uses do. (test)
+- **(medium) After a one-shot top reveal, removing that card publishes the next library card to everyone.**
+  `crabomination/src/game/effects/movement.rs:3281`. Fix: Store `(seat, CardId)` and treat the reveal as live
+  only while that card is still `library.first()`. That covers every removal and direct-insert site without more
+  clearing code. Note: The controller also sees their own next draw, not only the opponents. (test)
+- **(low) The take-back consent prompt leaves out milled, exiled and dug library cards.**
+  `crabomination/src/server/undo.rs:309`. Fix: Journal `CardMilled` and cards exiled from a library, and treat a
+  `ChooseCards` or similar decision whose candidates are in a library as 'looked at N library cards'. Note:
+  Mills, cascade and discover happen in public, so the opponents saw those cards too; only the summary omits
+  them. The private case is a 'look at the top N, pick one' decision, where nobody else knows the player saw
+  those cards. (test)
+
+### Server and networking (7)
+
+- **(medium) Resuming or spectating while seated in a lobby leaves a ghost member and a lobby that can never be
+  removed.** `crabomination/src/server/lobby.rs:1143`. Fix: After a successful hand-off, call
+  `mgr.disconnect(id)` and pass the result to `apply`. When a start is aborted, put the remaining members back
+  into a lobby or send them a LobbyError. Note: Members stranded by an aborted start are not stuck in the
+  manager, because their `conn_lobby` entry is cleared and they can create or join again. They just get no
+  message and no more browser updates. (test)
+- **(medium) A spectator who leaves keeps using a connection slot until the match ends.**
+  `crabomination/src/server/lobby.rs:1182`. Fix: Pass the guard into the match with the spectator channel and
+  drop it when that spectator's forwarder ends. Remove a sender from `spectator_tx` when its send fails. (test)
+- **(medium) A take-back can bring back a player who already left and conceded, and the table then waits on them
+  forever.** `crabomination/src/server/mod.rs:1183`. Fix: After a successful take-back, for every human seat
+  that is not connected and is no longer eliminated, either concede it again at once or start a new grace timer.
+  A simpler option is to drop all undo points when a dropped seat concedes. Note: The table is not strictly
+  stuck forever: B's resume token stays valid until the match ends, so B could still reconnect. (test)
+- **(medium) A browser player who vanishes without closing the connection is never detected, so the match waits
+  forever.** `crabomination/src/server/ws.rs:46`. Fix: Make `enable_keepalive` pub(super) and call it in
+  `ws_seat`. Also send a ping every 20-30 s and drop the connection if nothing is received for two intervals,
+  since a reverse proxy can hide a dead browser from TCP keepalive. (test)
+- **(low) Each rejected action can delete another player's oldest take-back point.**
+  `crabomination/src/server/mod.rs:1137`. Fix: Take the snapshot before the action but push it into the history
+  only after handle_action returns something other than Rejected, or trim the ring there. Skip the snapshot
+  entirely when the seat may not act. Note: It only matters when 64 points are already held, and only the
+  current and previous turn are kept, so the loss is limited to the oldest take-backs in very long turns. The
+  test is a unit test on UndoHistory. If the fix moves record after acceptance in the server, the test belongs
+  there instead. (test)
+- **(low) The web page deletes its own 'Failed to start' message and leaves a blank screen.**
+  `web/index.html:47`. Fix: Replace `.finally` with `.then(...)`, so #loading is removed only on success or on
+  the swallowed control-flow exception and stays on a real failure. Note: The no-WebGL example probably does not
+  take this path. Bevy starts its renderer in a separate async task after the control-flow exception, so a
+  missing adapter would most likely panic after #loading was already removed, and changing `.finally` would not
+  help that case. That part is from memory; the Bevy source is not vendored here. If crabomination_client.js
+  itself fails to load, the static import fails and 'Loading' stays on screen forever, a third case the fix
+  should cover. I rate it low: a lost error message on an already failed start. (read)
+- **(low) A client and server built from different versions disconnect with no explanation.**
+  `crabomination/src/server/tcp.rs:336`. Fix: Send a protocol number or build hash in the first exchange as an
+  optional, defaulted field, and answer a mismatch with a readable LobbyError. Log the serde error in the
+  readers, and do not auto-reconnect after a decode failure. Note: The '8 attempts, then the menu' part is
+  optimistic. On resume the server sends YourSeat and MatchStarted before the View (mod.rs, `Inbox::Attach`).
+  Those decode and set `got_game_msg`, which resets `resume.attempts` to 0 (net_plugin.rs:655) before the bad
+  frame drops the link. If the view itself cannot be decoded, the client therefore retries every 2 seconds
+  without end. (read)
+
+### Client (22)
+
+- **(high) Auto-pass sends PassPriority every frame until the reply arrives, and the extra passes are applied to
+  later steps.** `crabomination_client/src/systems/game_ui/auto_advance.rs:290`. Fix: Remember the view
+  generation the last auto-pass was sent for and send at most one per view. More robust: put a state revision in
+  `View`/`Update`, echo it in `SubmitAuto`, and have the server drop a stale one. Note: Frame pacing is reactive
+  (systems/frame_pacing.rs: about 33 ms with ambient glow once nothing changes), so 80 ms of latency yields
+  about 2-4 passes, not 4-5. That is still enough to skip the draw step and main phase. If the opposing seat is
+  a remote human or a remote-run bot its reply is not immediate, and the extras are rejected as 'seat N may not
+  act now' instead of skipping anything. (test)
+- **(high) Trigger-order, damage-order and damage-assignment prompts keep the previous prompt's cards after the
+  first use.** `crabomination_client/src/systems/decision_ui/mod.rs:490`. Fix: When the new DecisionKey differs
+  from the one the working state was built for, reset every working field before seeding. Also clear these three
+  lists in both reset branches. Add a test that runs one extra frame on the old view between Confirm and the
+  reply. Note: Against a local bot it needs the engine's reply to take longer than one client frame; online that
+  is always so. If the same ids recur the stale list happens to be right. The same leak also happens with no
+  answer at all when the server answers a timed-out prompt, or the player leaves with the prompt open. (test)
+- **(high) End Turn survives into the next match and skips your first turn; Rematch also keeps the old game's
+  take-back marks.** `crabomination_client/src/systems/game_over.rs:607`. Fix: Add one `reset_match_state`
+  called from both rematch_in_place and OnEnter(InGame). `takeback::RewindResets::reset` plus `close_pickers`
+  already list the fields; add Takeback, RewindHold, MatchStats and LifeHistory. That also closes the tracked
+  rematch leaks (life history, life ticker, cast pickers). Already tracked, at least in part. Note: The two
+  halves differ. FastForward leaks through both Rematch and leave-then-new-match (high). The mark leak is
+  Rematch only, since teardown resets Takeback, and needs a take-back in the second match (medium). MatchStats
+  itself resets on turn 1 (systems/match_stats.rs:82-92); the damage is the old mark's saved stats being
+  restored. When on the draw, end_turn clears harmlessly. RewindHold also survives a Rematch while the new
+  NetOutbox count restarts at 0. (test)
+- **(high) Still open: permanents you have stolen ignore your clicks, because input checks the owner and not the
+  controller.** `crabomination_client/src/systems/game_ui/input.rs:1157`. Fix: Use the permanent view's
+  `controller` for clicks and key actions. Lay out battlefield rows by controller, updating CardOwner or adding
+  a CardController component. Already tracked, at least in part. Note: It is wider than abilities: a creature
+  taken with a Threaten effect cannot be declared as an attacker by clicking or by Attack All (1268), which is
+  the whole point of the card. (test)
+- **(medium) An answered prompt comes back with live buttons until the reply arrives, so a second click answers
+  the next decision.** `crabomination_client/src/systems/decision_ui/mod.rs:1326`. Fix: Keep `spawned_for` and
+  hide or disable the modal until a new view arrives. Also put a decision number on the wire so the server can
+  reject an answer meant for an earlier prompt. Note: Latency is not strictly required: on a fast link the
+  second click of a double-click lands on the next prompt's modal drawn in the same place, which disabling the
+  answered prompt alone would not fix. The worse case needs no second click, see extra. (test)
+- **(medium) Leaving a hosted LAN game before anyone joins leaves the port bound until the app closes.**
+  `crabomination_client/src/menu.rs:2195`. Fix: Make the listener non-blocking and poll it with a short sleep,
+  returning when the host's channel has closed. On a bind failure, go back to the menu with a status message
+  instead of starting a bot game. Already tracked, at least in part. Note: The port is held until the app closes
+  or somebody connects. A late joiner then gets a match whose host seat is already disconnected, which concedes
+  after the grace period. (test)
+- **(medium) Puzzles judged by 'cast X on Y' can never be marked solved.**
+  `crabomination_client/src/systems/puzzles.rs:47`. Fix: Either return the target events in the action's batch,
+  or, when `SpellCast` arrives, read the spell's targets from the view's stack item. Add a test that plays each
+  CastOn item's solution through `perform_action` + `wire_events` + `Facts::fold` and expects `holds`. Note:
+  Five of the six checks are on fixed items (blunder.rs:1503, 1548, 1715, 1966, 2265); the one at 441 is reached
+  through the item `real_removal_23`. The banner reads 'Not quite: the right play was to cast X on Y', which is
+  what the player did. (test)
+- **(medium) Leaving a game with a decision prompt or graveyard/exile browser open leaves that overlay on top of
+  the main menu, blocking clicks.** `crabomination_client/src/systems/game_over.rs:701`. Fix: Tag every
+  DecisionModal, ModalCastModal, GraveyardBrowser, ExileBrowser, PeekPopup and RevealPopup root with
+  `InGameRoot`, or add those markers to `cleanup_in_game_entities`. Reset `DecisionUiState`,
+  `GraveyardBrowserState` and `ExileBrowserState` on exit and in `rematch_in_place`. A test can spawn each root,
+  leave InGame and assert no full-screen node survives. Already tracked, at least in part. Note: Only some
+  prompts block the menu: scry, trigger order and damage order (order.rs), damage assignment, the search/pick
+  grid, and the two browsers, whose roots are full-screen Buttons. The mulligan panel and everything built by
+  `spawn_modal_panel` have `Pickable::IGNORE` roots, so only the panel's own rectangle is covered. Those
+  leftovers are cleared when the next match starts with a None view. An open browser cannot be left through Esc,
+  because the browser takes Esc first; it needs the game-over or reconnect-gave-up exit, as the finder says.
+  (test)
+- **(medium) Targeting a player with a planeswalker ability by clicking their HUD panel sends the wrong
+  action.** `crabomination_client/src/systems/game_ui/input.rs:664`. Fix: Replace the literal at :664-671 with
+  `ability_target_action(targeting, src, idx, target)`. Add a test for a loyalty ability targeted through
+  player_chip. Note: Clicking the 3D player zone does work, so there is a workaround. (test)
+- **(medium) Tapping lands quickly for a hand-paid spell can replace the held spell with the land tap.**
+  `crabomination_client/src/net_plugin.rs:563`. Fix: Do not record mana-ability activations in `last_cast`. If a
+  cast is already pending when the bounce arrives, keep its action and update only the hint and pool total.
+  Better, have the server name the rejected card in the error. Note: The window is one round trip after a
+  resubmission, so it is an online problem and rare locally. The broad denylist is deliberate (its comment says
+  so) and some mana abilities cost mana (Signets), so the fix is to keep the already-pending action on a bounce
+  rather than exclude every mana ability. (test)
+- **(medium) Taking back a move in a puzzle does not take it back from the puzzle's judge.**
+  `crabomination_client/src/systems/takeback.rs:580`. Fix: Store the puzzle's `Facts` and `result` in each
+  `Mark` and restore them on `Heard::Rewound`, as is done for stats and the life graph. Note: A stale verdict
+  can persist only when the turn window closed the puzzle and the game is still running. (test)
+- **(medium) The client stops reconnecting after about 16 s and deletes the resume token, while the server holds
+  the seat for 60 s.** `crabomination_client/src/net_plugin.rs:737`. Fix: Retry until the server's grace has
+  passed (send its length with ResumeToken) instead of counting to 8. Keep the persisted token when giving up,
+  and clear it only on MatchOver or a deliberate leave. Run the connect on a thread and poll its result. Note: A
+  plain Wi-Fi drop is often not noticed at all until TCP keepalive (60 s idle + 4 x 15 s, tcp.rs:39-41) or the
+  link recovers. The scenario needs the socket to be reset promptly, for example an adapter going down or a
+  router restart. The freeze is up to 3 s per resolved address per attempt, about 24 s in total rather than one
+  block, and the comment at 799 shows the main-thread connect was bounded deliberately. (weak test)
+- **(medium) Re-importing a deck after moving cards between main and sideboard does not save it, and Your Decks
+  keeps the old list.** `crabomination_client/src/saved_decks.rs:148`. Fix: Tag each entry with its board
+  (commander, main, sideboard) instead of a bool. Add a test with a swapped card pair. Note: Only the kept copy
+  is stale. The imported file is untouched and the current import still loads as pasted. (test)
+- **(medium) A spectator pressing G crashes the client.** `crabomination_client/src/systems/ui/browsers.rs:111`.
+  Fix: Use `cv.players.get(owner)`, or the `find(|p| p.seat == owner)` already used for the name a few lines
+  above. Ignore the key, or open the active player's graveyard, when `your_seat >= players.len()`. Note: If the
+  G press lands on a frame where some seat has a pending decision, the key is ignored; any other frame crashes.
+  (test)
+- **(medium) Any saved GameState holding an ordinary creature token fails to load, and the client then silently
+  starts an unrelated game.** `crabomination_base/src/card.rs:13964`. Fix: Put the full `CardDefinition`
+  (already serde) on the wire when `is_token`, and keep the name path for real cards. Parse `full_state`
+  leniently so the snapshot/view fallback still works, and show the load error in the menu instead of starting
+  another game. Add a round-trip test over every catalog TokenDefinition. Already tracked, at least in part.
+  Note: The limitation is acknowledged in comments (card.rs:13426-13430 and snapshot.rs:93-96); what is not
+  acknowledged is what it does to the debug loader and remote bots. The base/tokens.rs path in the finding is
+  crabomination_base/src/tokens.rs. I did not re-derive the 334-of-352 token count. In-memory undo does not
+  serialize, so live matches lose nothing. (test)
+- **(medium) Still open: Attack All sends its own guess of attackers instead of the server's legal list.**
+  `crabomination_client/src/systems/game_ui/input.rs:1265`. Fix: Build the default batch from
+  `cv.legal_attackers`, then apply the existing max_attackers cap. Already tracked, at least in part. Note:
+  Workaround: pick attackers by hand. It also errs the other way, leaving out creatures the player controls but
+  does not own. (test)
+- **(medium) The viewer's own permanent spell cast from outside the hand (commander, escape, flashback-style)
+  resolves into two 3-D cards.** `crabomination_client/src/systems/game_ui/visual_sync.rs:1100`. Fix: Add `&&
+  !visual_opp_stack_ids.contains(&c.id)` to the `viewer_to_spawn` filter. Test: feed a view with the viewer's
+  commander on the stack, then one with it on the battlefield, and assert exactly one entity carries that
+  GameCardId. Note: Visual only: the game state is right, and two coincident meshes stand for one permanent. It
+  happens on every commander cast that resolves after the stack view has been drawn. If one frame drains both
+  the cast and the resolve updates, no stack card is spawned and there is no duplicate. (test)
+- **(low) Every top-card reveal popup is titled 'Goblin Guide reveals'.**
+  `crabomination_client/src/systems/ui.rs:1536`. Fix: Title the popup from the event's player ('Bob reveals X'),
+  and queue several reveals instead of overwriting. Note: The multi-reveal half is slightly different across
+  batches. The popup is only built while `existing.is_empty()`, so if one is still open when a later reveal
+  arrives, the old card's image stays and the new one is never shown. Within one batch the last card wins, as
+  claimed. (test)
+- **(low) The card inspector warns 'Now colorless' on every devoid permanent, and miscompares colour indicators
+  listed out of order.** `crabomination_client/src/systems/inspector.rs:213`. Fix: Replace the hand-built list
+  with `def.printed_colors()`, which includes devoid, overrides and WUBRG order. Note: The indicator-order half
+  affects only the few cards that list an indicator out of WUBRG order. cmdr_oct16_c.rs:728 is one, a back face
+  with [Green, White]. The other cited case, cmdr_01mw_a.rs:978, is [Red, White], also out of order. A card with
+  `color_override` would be misreported the same way. (test)
+- **(low) Settings and match history are overwritten in place, and an unreadable file is replaced with defaults
+  on the next save.** `crabomination_client/src/config.rs:125`. Fix: Add one shared write-to-temp-then-rename
+  helper and use it for config and storage. On a parse failure, copy the bad file to `<name>.bad` before the
+  first save, or refuse to save, as the message promises. Note: The config half is partly a documented decision.
+  The doc comment on native `load` says the broken file is left on disk 'so the edit can be recovered; the next
+  settings write is what replaces it'. The defect there is that the stderr message promises the opposite ('fix
+  or delete it to persist settings again'), and that the intro makes that next write almost immediate.
+  `persist_stops` and `persist_animation_speed` write only on a real change, not on launch. (weak test)
+- **(low) A spell that goes from the stack back to the viewer's hand hangs mid-table instead of returning to the
+  hand fan.** `crabomination_client/src/systems/game_ui/visual_sync.rs:1163`. Fix: In the hand-card loop, when
+  the entity has `StackCard`, the id is in `hand_ids` and not in `stack_spell_ids`, remove `StackCard` and
+  animate it back to its hand slot at hand scale. (test)
+- **(low) Still open: a take-back request open during a disconnect stays open after reconnecting, and auto-pass
+  and Undo stop for the rest of the game.** `crabomination_client/src/systems/game_ui/auto_advance.rs:70`. Fix:
+  Clear `takeback.asked` when the link is re-established (in the reconnect path or on `MatchStarted`). The
+  server re-sends the request if one is still open. Already tracked, at least in part. Note: Overstated as
+  lasting the rest of the game: a later take-back request, once settled, clears it. Passing by hand still works,
+  so only auto-pass and the banner are stuck. It needs a drop inside a request window of at most 30 s in a game
+  with several humans. (test)
+
+### Decks, drafting and art (11)
+
+- **(medium) Art downloads have no timeout, so one stalled connection hangs fill_art and can stop client art for
+  the session.** `crabomination_art/src/lib.rs:1192`. Fix: Build the agent with explicit timeouts (for example
+  connect 10 s, receive response 30 s, receive body 60 s, and a longer body limit for the bulk file); the
+  existing `LookupError::Other` path already treats that as transient. Store a shared 'no API requests before'
+  instant when a 429 arrives and honour it in pace_api_request. Note: The 'nothing downloads at all if the bulk
+  file stalls' case applies to fill_art only. In the client the bulk file loads on its own thread and workers
+  carry on by per-card lookup. Nothing is lost: a restart resumes from the images already on disk. (test)
+- **(medium) Attraction decks are never shuffled in Commander games people play, only in bot pods.**
+  `crabomination/src/demo.rs:121`. Fix: In deal_pod, shuffle a non-empty attraction_deck off `state.rng` after
+  the library (guarded, so other deals keep their stream). Carry `parsed.attractions` through CommanderList and
+  SeatDeck, and use POD_ATTRACTIONS only when the list is empty. Already tracked, at least in part. Note: Partly
+  tracked, as the finding says: docs/CARD_BACKLOG.md:4705 lists the missing shuffle as open while
+  FEATURE_ROADMAP.md:93 marks it done. The dropped imported Attraction deck is untracked. It affects only seats
+  with an Attraction opener, a small share of decks. (test)
+- **(medium) One List/PLST number, bare set code or MTGO split-card spelling rejects the whole imported deck.**
+  `crabomination/src/decklist.rs:225`. Fix: Accept any single whitespace-free token after a `(SET)` group, and a
+  bare trailing `(SET)` when the full string does not resolve. Normalise `A/B`, `A//B` and `A // B` to one key
+  and index each split half, as card_registry does. Add these spellings to the decklist tests. Note: The refusal
+  is loud: it names the line, so the player can fix it by hand. The split-card gap affects every `A // B` card
+  in the catalog, not just the two named. (test)
+- **(medium) Moving one card in the draft deckbuilder deletes every splash-colour basic land.**
+  `crabomination_client/src/systems/draft.rs:387`. Fix: Re-weight only the lands of `player_colors` and keep the
+  counts of any other colour already in `self.basics`. Better, call the same land step the builder used
+  (`deck_policy::reland`) on the edited main deck. Add a test: a 3-colour suggestion followed by one card move
+  keeps its splash basics. Note: The 'tracked: no' claim is wrong. TODO.md:268 ('Draft: a card move re-splits
+  basics (splash lost)') and docs/CLIENT_BACKLOG.md:323-324 both list this bug as open. It is a known issue, not
+  a new one. The Cube pool never auto-splashes, so there only hand-added third-colour basics are lost. (test)
+- **(low) Archidekt [Maybeboard] and [Sideboard] tags are stripped but their cards go into the main deck.**
+  `crabomination/src/decklist.rs:204`. Fix: Return the category from strip_markers: maybeboard/considering or a
+  `{noDeck}` flag -> Section::Ignored, sideboard -> Section::Side. Treat a bracket tag as commander only when
+  its name before `{` is exactly 'commander' (or 'commanders'). Note: There is also a silent case. In a 60-card
+  format there is no maximum deck size, so a list with [Sideboard] tags is accepted and played with all 75 cards
+  in the main deck. The exact tag shape Archidekt writes is from memory and was not checked against a live
+  export. (test)
+- **(low) With a thin second colour, each card move in the draft deckbuilder adds a land (17 up to 21).**
+  `crabomination/src/draft.rs:663`. Fix: When the floor adds a land, take one from the other colour (if it has
+  more than 1). Extend suggest_basic_split_sums_to_total with a 40:1 deck. Note: It needs a pip ratio of at
+  least 34:1, i.e. a nearly mono-coloured main deck with one off-colour pip. The Cube auto-build
+  (selfplay.rs:576) also starts at 18 lands in that case, before any edit. The deck total on screen does rise,
+  so it is visible. (test)
+- **(low) validate_full_deck passes illegal Yorion/Lutri/Umori companions and refuses legal sideboard copies.**
+  `crabomination/src/format.rs:483`. Fix: Push the `Err(e)` from companion_restriction_met directly instead of
+  searching again. Check only a designated companion (for example a `Companion` header, which many exports
+  write) rather than every sideboard card that has the ability. Note: The two halves point in opposite
+  directions. If a companion in the sideboard is optional, as (2) rightly says, then accepting a 60-card deck
+  with one there is the correct answer, so only the over-rejection is a real wrong result. The missed errors
+  matter only if the card is meant as the chosen companion. There is no in-game effect either way: load_deck_env
+  returns only parsed.main, so the companion never reaches the match. Yorion and Lurrus are also banned in
+  Modern (from memory), so Keruga and Umori are better examples. (test)
+- **(low) Draft decks lose a 5th copy of a card, though limited has no copy limit.**
+  `crabomination/src/draft.rs:740`. Fix: Remove enforce_copy_cap from build_player_deck and build_opponent_deck.
+  If four copies is wanted as a deck-building preference, keep it only in the suggestion code. Note: The cap
+  itself is a documented house choice, covered by a test (enforce_copy_cap_caps_duplicates). The defect is the
+  silent drop after the player's own edit. The auto-build leaves the fifth copy in the sideboard, so it takes
+  five copies of one card plus a manual move, which is very rare. build_opponent_deck is unaffected, because
+  draft_deck_build has already capped it. (test)
+- **(low) The Modern ban list refuses legal Mox Opal decks and allows The One Ring and Underworld Breach.**
+  `crabomination/src/format.rs:75`. Fix: Regenerate the Modern, Legacy, Vintage, Pioneer, Standard and Pauper
+  lists from Scryfall (`banned:<format>`) as was done for Commander, give each format its own list, and record
+  the date. Note: I found no 2026 announcement re-banning Mox Opal, but I could not open the official list:
+  api.scryfall.com and magic.wizards.com are both blocked by this session's network settings. Check it before
+  editing. More catalogued cards are missing from the list: Fury, Grief, Violent Outburst, Ponder, Lurrus and
+  Yorion (from memory), and Phlage and Lotus Field (banned in Modern in May 2026 per search results).
+  Regenerating the list is better than patching three names. (test)
+- **(low) At least 9 real cards are listed as invented, so their art is never downloaded.**
+  `crabomination_art/src/lib.rs:124`. Fix: Remove the 9 names (and draft.rs's FICTIONAL_CARD_NAMES entries).
+  Make the generator split 'A // B' names before diffing. Add a test that no synthesized or fictional name
+  appears in oracle.tsv. Correct the header comment and the test at lib.rs:1325 that asserts Sundering Eruption
+  is fictional. Note: 'On both faces' is not true for all nine. Restorative Burst is only the back face of
+  Pestilent Cauldron (stx/extras_01.rs:545-615); the front is not listed and downloads normally. Augusta is
+  likewise the back of Plargg. Impact is cosmetic (a name placeholder instead of art) plus one card missing from
+  cube drafts, so I rate it low rather than medium. (test)
+- **(low) CRAB_DECK with CRAB_DECK_FORMAT=commander can never load a normal Commander list.**
+  `crabomination_server/src/config.rs:169`. Fix: For Commander, go through parsed.commander_list() and seat the
+  result with the SeatDeck builder; or refuse the combination with a clear message and remove it from the list
+  of valid values. Do not log a sideboard that is not used. Note: The suggested 'seat it with the SeatDeck
+  builder' fix is not a drop-in. CRAB_DECK is honoured only when CRAB_FORMAT is demo (config.rs
+  ignored_override_keys / build), which is a two-player 20-life match from build_draft_match_state. A list that
+  did validate would still not be played as Commander. Refusing the value is the smaller fix. (read)
+
+### Bots (9)
+
+- **(medium) Ad Nauseam names the next hidden card before asking, and makes the first reveal optional.**
+  `crabomination/src/game/effects/mod.rs:14506`. Fix: Treat the first card as accepted without asking. Then ask
+  'Repeat? (N cards so far, M life lost)' without naming the next card. In the bot, decide from life left after
+  the cards already committed, plus an average mana value for the library. `staples_2026.rs:1349
+  ad_nauseam_reveals_until_stopped` may need an extra step. Note: The existing test
+  `bot_pilots_ad_nauseam_with_life_buffer` (bot.rs:40769) also pins the peeking policy (20 to 17 to 14 to 11,
+  then stop). It will need updating with the fix, as well as `ad_nauseam_reveals_until_stopped`. (test)
+- **(medium) Bot casts a second counterspell at a spell its own counterspell on the stack already targets.**
+  `crabomination/src/server/bot.rs:5781`. Fix: Collect the targets of the seat's own unresolved stack items, as
+  `already_aimed` does. Skip any opposing spell or ability that one of the seat's own counters already targets,
+  in both `pick_stack_response` and `pick_ability_counter_response`. An exception could be made for a 'counter
+  unless they pay' effect the opponent can pay. Add a regression test with two counterspells and four Islands.
+  This may move golden traces. Note: Minor: when the first counter is a soft one the opponent can pay for (Mana
+  Leak), a second counter can be right, so the fix needs that exception. If the opponent answers our counter
+  with a counter of their own, the top opposing spell is that counter and it normally scores below the bar, so
+  that line is not affected. (test)
+- **(medium) Greedy blocker adds the blocker's toughness, not its power, as damage dealt to the attacker.**
+  `crabomination/src/server/bot.rs:22391`. Fix: Queue the damage actually dealt: `b_pow` normally, the
+  attacker's full toughness for a deathtouch blocker with power at least 1, and 0 when `dies_before_striking` or
+  `attacker_takes_no_dmg` holds. Correct the comment. Ladder it and update golden traces, since behaviour
+  changes. Note: The single-attacker example overstates the change. `life_threatened` is computed once and never
+  updated, so under lethal the spare 2/2 would still be piled onto the biggest attacker as a chump (score
+  100+power) after the fix. The bug changes the plan when the misread kill (about 500) outranks a real kill on
+  another attacker, as in the repro, or when a high-toughness wall makes an undamaged attacker look already
+  dead. (weak test)
+- **(medium) Combat menus list only printed creatures, so crewed Vehicles and animated lands are never offered
+  individually.** `crabomination/src/server/decision_menu.rs:461`. Fix: Use `g.computed_is_creature(c)` at these
+  sites. It has a one-word fast path when nothing changes types, so the cost is small. Add a menu test with a
+  crewed Vehicle. Note: The effect on the client bot is limited. The heuristic's declaration, which does include
+  animated bodies, is always an arm and stands unless another arm beats it by more than 0.10 (mcts.rs:711
+  `with_combat_fix`). If a crewed Vehicle is the only body, the list has under two moves and the heuristic
+  decides. What is lost is comparing other declarations that include the Vehicle. The clearer losses are
+  PolicyBot, and `combat_sim_skips`, which prices no combat at all when only animated permanents can attack.
+  (test)
+- **(medium) Search menu offers the bottom card of the library as the land-from-top play, so the legal play is
+  never listed.** `crabomination/src/server/decision_menu.rs:344`. Fix: Use `p.library.first()`. Extend the
+  structural test that checks for library top/bottom mix-ups to scan `crabomination/src/server/`; it covers only
+  `game/` today. Add a menu test with Courser and a land on top. Note: This applies to the search pilot, which
+  needs a loaded policy net. The plain HeuristicBot in a duel has the same end result for a different,
+  documented reason: `pick_library_top` is Commander-only by design. (test)
+- **(low) A net ensemble reports no opponent-hand head although it uses one.**
+  `crabomination/src/server/net_eval.rs:131`. Fix: Add `fn has_opp(&self) -> bool { self.0[0].has_opp() }`.
+  Better, remove the trait defaults for the `has_*` methods so that a wrapper which forgets one fails to
+  compile. Note: Diagnostic only: play is unaffected. The abort on INERT is described in ML_NOTES.md:1066-1068.
+  In the checked-in script (.ladder/run_r39_sv_belief.sh:34) I found INERT only in a comment telling the reader
+  what the line means, not in code that aborts. That script also predates ensembles. (test)
+- **(low) MctsBot::rewound clears only the fallback bot, so after a take-back it no longer searches that
+  combat.** `crabomination/src/server/mcts.rs:2932`. Fix: Reset all four fields in `rewound`. For extra combats,
+  clear `menu_declared` and `menu_predeclared` when the observed (turn, step) changes, or include a combat-phase
+  counter in the key. Note: The bot still declares, using the heuristic, so the result is a weaker answer and
+  not a skipped combat. `policy_prompted` does not need a reset for correctness: it is a per-turn cap and only
+  matters with `policy_prompts` on. (test)
+- **(low) PolicyBot cannot attack or block in a second combat phase of the same turn.**
+  `crabomination/src/server/policy_pilot.rs:611`. Fix: Set the latch only when the chosen action is a
+  declaration, and clear it when the (turn, step) key changes. Share one latch helper with MctsBot. Note: The
+  second half, that picking a spell in the declare window forfeits the attack or block, is true only for
+  root-only action-head nets. Those score the whole menu, spells included. For other nets `choose_from` goes to
+  `build_declaration` for Attack/Block kinds, which returns a declaration and never a spell. (weak test)
+- **(low) Win meter shows a certain win when the attackers are aimed at a planeswalker.**
+  `crabomination/src/server/net_eval.rs:456`. Fix: Keep only attackers whose target is `AttackTarget::Player(d)`
+  when attacks are declared. Note: `could_win_this_turn` just above sums declared attackers the same way without
+  reading their targets. There it is a deliberate upper bound, so it only softens the deck-out correction.
+  (test)
+
+### ML training (12)
+
+- **(medium) Three deck-builder gates still print verdicts from a game-level Wilson interval over 12 pools, the
+  error already corrected in gate_builder_v3.** `crabomination_ml/src/bin/selfplay_train.rs:1492`. Fix: Move
+  v3's pool-mean, sd, t95 and verdict block into one helper and have all four gates use it, with CRAB_GATE_POOLS
+  honoured everywhere. parallel_pools already returns per-pool win counts. Keep the Wilson line only as a
+  labelled within-pool figure. Note: The 15-point sd was measured for v3-vs-v2 single builds. gate_builder_hc
+  races a pick against a climbed version of the same pick, which share most slots, so its between-pool sd and
+  false-verdict rate are probably lower. Past adoptions of about 60-62 % (11 of 12 pools won) would likely
+  survive the corrected interval. (read)
+- **(medium) Resuming selfplay_train restarts best-AUC, step, LR schedule, optimizer state and the game index,
+  so it can overwrite the best net and replays games already trained on.**
+  `crabomination_ml/src/bin/selfplay_train.rs:2565`. Fix: Write a small run-state JSON next to latest (by
+  rename) with step, best metric, next_game, consumed rows and stale count, and restore it on resume. If the
+  optimizer moments are not saved, say so on stderr. At minimum, score the existing best.safetensors on the
+  holdout at startup to set best_auc, and start next_game past the last recorded game count. Note: Replayed
+  games are near-identical rather than bit-identical, because bot jitter uses the thread RNG (comment at
+  1410-1412). Without --holdout-file the same trajectories land on the held-out side again, so the replay does
+  not leak across the split. (read)
+- **(low) auc() loops forever on a NaN prediction, and nothing stops a NaN loss first, so a diverged run hangs
+  after overwriting latest.safetensors.** `crabomination_ml/src/bin/selfplay_train.rs:4213`. Fix: After
+  train_step_with_targets, abort with a clear message (before any save) when loss.total is not finite; do the
+  same in table_train and for the deck net. Independently, make auc return NaN if any prediction is non-finite,
+  or start the inner scan at i + 1 so it always terminates. Note: 'Every weight reached by the gradient becomes
+  NaN, then predictions are NaN' is slightly overstated. On CPU, candle's relu is v.max(0)
+  (vendor/candle-core/src/op.rs:1057), which turns NaN into 0. A NaN trunk alone therefore gives constant finite
+  predictions. The hang needs head_win itself to go NaN, which happens when the win gradient is NaN (for
+  example, infinite trunk activations). (weak test)
+- **(low) deck_policy_train --expert-iter writes the pre-iteration policy to --export and runs its final checks
+  on it.** `crabomination_ml/src/bin/deck_policy_train.rs:1196`. Fix: With --expert-iter > 0, either export the
+  last (or best by play read) generation to --export, or skip that write and print the list of _genN files. Save
+  each generation's raw variables as well. Note: ML_NOTES 7958-8356 shows the author deliberately used the _genN
+  files and gated each one, so no recorded result is wrong. --init-json can also continue from a later
+  generation's exported JSON (ML_NOTES 8334 does this), so 'only generation 0 can be continued' holds for
+  --init-vars only. (read)
+- **(low) distill_train holds out every 10th row while each pool contributes 8 near-identical decks, so its
+  holdout score is inflated.** `crabomination_ml/src/bin/selfplay_train.rs:1622`. Fix: Split by pool: store a
+  pool id with each label (or write rows in job order and split on index / 8), and skip pools already present in
+  the file. deck_value_train's splits are a model to follow. Note: The effect on decisions was small: the notes
+  accepted or rejected each distilled net by the game gates, not by this holdout number. (read)
+- **(low) --ema: the final checkpoint saves raw weights, and the average starts from the random init even when
+  weights are loaded afterwards.** `crabomination_ml/src/bin/selfplay_train.rs:2961`. Fix: Wrap the final
+  checkpoint in the same swap pair, ideally by moving the swap into one helper both calls use. Call enable_ema
+  after all weight loading and re-initialisation, or refresh the shadow at that point. Note: The ML_NOTES 'EMA
+  0.999 flat' screen was almost certainly unaffected. At 20,000 steps the init's share is about 2e-9, and 20,000
+  is a multiple of the 2,000-step checkpoint interval, so no unswapped final save ran. A fresh run with
+  --emb-init-std is also hit, not only loaded runs. (weak test)
+- **(low) Under --holdout-file, held-out decisions come from games whose positions are all trained on.**
+  `crabomination_ml/src/bin/selfplay_train.rs:1284`. Fix: With a frozen holdout, keep the value rows of games
+  whose decisions are held out from training as well (drop them), or do not collect decisions_val from training
+  games. Refuse --best-metric policy with --holdout-file until that is done. Note: The leak is indirect: the
+  policy head never trains on the held-out decisions, only the value trunk sees those games. 'Reads optimistic'
+  is likely but unmeasured. No script combines the two flags today. (read)
+- **(low) --reset-unseen with --init-from or a resume overwrites already-trained card embeddings with the
+  unknown row.** `crabomination_ml/src/lib.rs:2697`. Fix: After a load, treat as seen every card whose loaded
+  embedding row differs from loaded row 0 (a --reset-unseen source file already has its unseen rows equal to row
+  0, so this recovers its seen set exactly). Fresh random initialisation keeps the current behaviour. Note: The
+  resume half is overstated. The first checkpoint after a resume is 2,000 steps x 256 rows = 512k sampled rows,
+  so practically every card of the single FRA set in scripts/train_fra_leaf.sh is marked seen before anything is
+  saved. That script also does not use --init-from. ML_NOTES x20's fine-tune from fra-champion was FRA to FRA,
+  so it was barely affected too. The live varmap keeps the rows; only the saved file loses them. (weak test)
+- **(low) The table net's belief loss is summed over the batch's pools although the comment and the logged
+  numbers say averaged.** `crabomination_ml/src/table.rs:721`. Fix: Weight each pool's cross-entropy by the
+  share of belief slots it carries, as the comment says, before adding it to the loss, and log the same
+  quantity. Runs before and after would not be comparable, so note the change in ML_NOTES. Note: In the default
+  mix at batch 256 all four pools are nearly always present, so in practice this is a near-constant 4x weight.
+  It varies mainly between --modes settings, or when the attention budget splits a batch. The effect on strength
+  is unmeasured. (test)
+- **(low) TableNet re-hashes the whole card pool on every forward just to look up its cache.**
+  `crabomination_nn/src/table.rs:917`. Fix: Compute the id once per pool: a OnceLock<u64> field filled on first
+  use, or the id computed at construction. The pool is immutable behind an Arc once built. (read)
+- **(low) table_train writes latest.safetensors in place, and a resume overwrites earlier step files.**
+  `crabomination_ml/src/bin/table_train.rs:300`. Fix: Save to a .tmp file and rename it, as selfplay_train does.
+  On resume, continue step and next_game from the last line of stats.jsonl, or refuse to overwrite an existing
+  step file. Note: ML_NOTES.md:7555 is not a table_train event. It is the FRA policy loop's selfplay_train run
+  ('--decision-cap'). ML_NOTES 10777 (ENOSPC killed four runs at 'save checkpoint') is better evidence that
+  saves can be interrupted, but that is also selfplay_train. (read)
+- **(low) table_train with --games either spins forever below min-window or runs every remaining step on the
+  final window with the reuse cap off.** `crabomination_ml/src/bin/table_train.rs:282`. Fix: When actors_done,
+  break if wlen < min_window (warn, and save if step > 0), and stop once over_cap is true or a separate tail
+  budget is spent. Save latest on every loop exit, not only at step == a.steps. Note: Part 2 looks like a
+  deliberate choice to finish --steps once generation ends (the condition names !actors_done explicitly), though
+  no comment says so. The hang in part 1 is plainly unintended. (read)
+
+### Tooling, CI and docs (9)
+
+- **(medium) There is no CI: every pre-push gate exists only as prose, and two of them have already failed
+  silently.** `CLAUDE.md:47`. Fix: Start with one GitHub workflow of typecheck-only jobs, which are cheap and
+  cache well: 1. `cargo check --workspace --exclude crabomination_client --all-targets` 2. The release-fast
+  bot_ladder check 3. `cargo check -p crabomination_client` after the four apt packages 4. The wasm32 client
+  check 5. The Python-only audits, plus `cr_coverage.py` followed by `git diff --exit-code docs/CR_COVERAGE.md`
+  Run the full strict suite nightly rather than per push. TODO records about 8 min of build plus 9 to 25 min of
+  run on the small box. Already tracked, at least in part. Note: "Two of them have already failed silently" is
+  really one gate (the client compile) failing twice, plus generated-doc drift. One mitigation was missed:
+  .claude/settings.json runs .claude/hooks/install-client-deps.sh at SessionStart, which installs the four apt
+  packages so the client can build in Claude sessions. Nothing makes a session build it, and the documented
+  suite command still excludes the client. (read)
+- **(medium) robustness_grid.sh reads the wrong columns, so stuck games are filed as legal draws and pass the
+  gate.** `scripts/robustness_grid.sh:143`. Fix: Parse by label rather than position, for example `sed -n
+  's/.*stuck \([0-9]*\).*/\1/p'`, in one shared shell function that both scripts source. Report board caps in
+  their own column. Apply the same cap+stuck check in the pilots leg. Note: The ladder leg's per-cell `ok` line
+  still echoes the raw undecided_by text, so a reader of the full log can see `stuck 5`. The totals, the failure
+  count and the exit code are what is wrong. Action caps are still counted correctly in the ladder leg. (test)
+- **(medium) Seven pass/fail audit scripts are red today because the suite only runs scripts containing
+  "--gate".** `scripts/audit_gates.py:39`. Fix: Allowlist the reviewed rows with reasons, fix Vohar, and add
+  `--gate` to these seven. Make audit_gates.py fail on any audit_*.py that neither has `--gate` nor appears in
+  an explicit REPORT_ONLY list, so a new script cannot be missed. Have it also refuse a dump with fewer than a
+  floor number of lines. Note: Many of the other 53 ungated scripts are report-only or need a dump argument, so
+  not every ungated script is a missed gate. The practical harm so far is one hidden card bug (Vohar) and stale
+  floor numbers in the trackers. (test)
+- **(low) About a third of the 2.5 MB ENGINE_BACKLOG.md is superseded copies of the handoff notes.** `this file
+  (line 334 at `0f992ed`)`. Fix: Delete the "moved verbatim" and "found them" blocks after lifting any open item
+  into the relevant section, with a one-line pointer to the commit as was done for PERF_ARCHIVE. Change the
+  handoff rule to rewrite TODO in place and let git hold the old text. Note: Keeping old handoffs is a
+  documented practice, not an accident: the file's header says "this file is the archive, TODO.md is the
+  handoff". They are successive versions rather than duplicate copies. Exactly repeated long lines total only
+  about 76 KB, and many blocks hold unique per-session gate numbers and claims, so open items must be lifted
+  before deleting. (read)
+- **(low) 12.6 MB of deck lists sit inside the engine crate, about 40 % of its source lines.**
+  `crabomination/src/pod/decks.rs:1`. Fix: Move decks.rs and the `target_decks()` table into a new
+  `crabomination_pod_decks` crate that depends only on the catalog. Compile it by `#[path]`, like the catalog
+  parts, and re-export it from `crate::pod`. No hot code moves, so there should be no instruction-count risk.
+  Measure one engine-file touch before and after and record it in PERF. The time saved is not measured here.
+  Note: decks.rs alone is 32 % of the engine's lines (42 % of its bytes). The 40 % figure needs the PodDeck
+  table in pod/mod.rs added. The benefit is unmeasured. (read)
+- **(low) The README's card count includes 3,726 invented cards that have no oracle text to be checked
+  against.** `README.md:15`. Fix: State the two numbers separately in the README, for example "about 29,000 real
+  cards plus about 3,700 invented Strixhaven-style ones". If the invented cards serve no purpose, consider
+  removing them. They cost compile time in the `stx` part, the largest at 110k lines, and add noise to every
+  catalog-wide audit. Note: Ten of the 3,726 listed names do have an oracle entry. Eight are faces of real cards
+  (for example Wandering Archaic and Selfless Glyphweaver) and two are token names (Fractal, Inkling), so the
+  invented total is about 3,716. See `extra` for the side effect. (read)
+- **(low) The documented suite command runs with the resume-answer leak check switched off.** `CLAUDE.md:59`.
+  Fix: Make strict the default inside the test runner. In `answer_log_level()`, treat an unset variable as level
+  2 when `NEXTEST` is present in the environment (nextest sets it for every test process) and keep 0 otherwise.
+  That removes the rule from prose, covers all tests, and lets the four `unsafe set_var` calls go. Note: The
+  scenario overstates the leak for the answer log. effects/mod.rs:3609-3617 always clears resolution_answer_log
+  and stashed_resolution_answer at the end of an outermost resolution, flag or no flag, so a stashed answer does
+  not reach the next cast. The unset flag hides that an arm dropped an answer. Only the one-shot pending_cast_*
+  / pending_ability_* channels and a stranded suspend_signal can carry into a later action, because nothing
+  clears those. Recorded release gates have been run strict, so the exposure is to people following CLAUDE.md or
+  the README. (read)
+- **(low) The sweep drivers exit 0 when they find defects, and pod_census defaults to 183 of 6,374 decks.**
+  `scripts/fresh_seed_sweep.sh:242`. Fix: End each driver with a status that reflects its failure count. Have
+  pod_census.sh read the deck count from the binary with the probe pod_power.sh already uses. Note: These
+  drivers document their printed output as the interface (for example, pod_census's header greps the log), and
+  no caller in the repo chains on their exit status. The 183 default is stated in pod_census.sh's own header, so
+  it is stale rather than hidden. (weak test)
+- **(low) The browser build instructions install the wrong wasm-bindgen CLI version.** `web/README.md:12`. Fix:
+  In web/build.sh, read the version from Cargo.lock and compare it with `wasm-bindgen --version` before cargo
+  build, printing the exact install command on mismatch. Have the README point at that check instead of
+  hard-coding a number. Note: The failure is certain, not possible as the finder hedged. Impact stays low
+  because the CLI's error message prints the exact cargo install command, and the bindgen step can be rerun
+  without a full rebuild. (test)
+
+### Side observations
+
+- `effects/mod.rs:50599` — `stack_pos_of` matches abilities only by source id, so "counter target ability unless
+  they pay" never counters it when the tax goes unpaid (Ayesha Tanaka, Mirrorshell Crab). The existing Ayesha
+  test passes either way. (test)
+- `effects/mod.rs` ~13315, `card_pick.rs:109` — "discard any number" / "up to N" makes a human discard the
+  maximum. `Decision::Discard` needs a minimum. About 30 catalog files use it. (read)
+- `actions.rs:15676`, `:10175`, `:12258` — free casts keep an unpaid X; CR 107.3b makes it 0. Only the
+  command-zone path does this. (test for the Omniscience route)
+- `game/mod.rs:29425` — a -X loyalty activation clamps the loyalty paid instead of refusing an X above the
+  current loyalty. Fix together with the -X target filter above, or that fix opens an underpaid X. (read)
+- `visual_sync.rs:1106` — a hand card still animating when its permanent arrives is drawn twice. Use
+  `all_hand_entity_ids` in the guard. (test)
+- `format.rs:425` — `validate_full_deck` never checks the sideboard against the ban, restricted or ante lists.
+  (read)
+- `decision_ui/mod.rs:1344-1378` — "Always yes / no" sends its answer twice whenever the reply takes more than a
+  frame, and the second can answer the next prompt. (test)
+- `stack.rs:3874` — ending the turn leaves a banked extra end step, so the turn enters another end step instead
+  of cleanup (CR 725.1d). (read)
+- `selfplay_train.rs:2677` — `--pg-only` with `--ema` or `--reset-unseen` saves a broken net; update both in the
+  PG step or refuse the pair. (read)
+- `decision_menu.rs:276-344` — the "every legal move" menu never offers casting the library's top card (Mystic
+  Forge). (read)
+- `synthesized_cards.rs` — eight real cards are listed as having no art (names Scryfall lists only as "Front //
+  Back"), and the prefetcher skips them. (test)
+- `tla.rs:2911` — Iroh, Tea Master creates its Ally even when the control change did nothing, as Yes Man and
+  Kain do. (read)
+
+### Not covered
+
+- Most of the ~1,600 arms of `run_effect_body`, selector resolution past 47900, `effects/targeting.rs` after
+  1600 and `effects/events.rs` after 1800.
+- The layer gather and dependency ordering, most trigger resolution in `stack.rs`, and the graveyard and
+  card-pile halves of `zone.rs`.
+- The deck table in `pod/decks.rs`, `server/evasion.rs`, most of `server/blunder.rs`, and the SIMD kernels.
+- The client on screen (no display here), the full 6,138-seat precon sweep, and dependency advisories against a
+  database.
+- No finding in one of these places says nothing about it.
 
 ## FIXED/OPEN 2026-11-22 (FRA card-rating run) — equip never paid, shape-classified targets, bot trigger answers
 
