@@ -1287,7 +1287,8 @@ fn strength(p: &mut ChildSpawnerCommands, f: &UiFonts, verdict: &BracketVerdict,
                 p.spawn(text(f, format!("{:.0}%", wins * 100.0), 26.0, theme::ACCENT_GOLD));
                 line(p, format!("at a table with {} stock decks. An even share is {}%.", net::POD - 1, 100 / net::POD));
                 p.spawn(note(f, "An estimate for the decks alone, as if the same bot played each of them, by a \
-                                 model that learned from the bots' games."));
+                                 model that learned from the bots' games. It expects too much of the \
+                                 cards that Improve puts in."));
             }
         }
         p.spawn(Node { margin: UiRect::top(Val::Px(6.0)), ..row(8.0) }).with_children(|r| {

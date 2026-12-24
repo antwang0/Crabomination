@@ -19,7 +19,7 @@ use crate::menu::{AppState, MatchFormat, MenuFields, packs_of};
 use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
 use crate::systems::reactions::{Muted, mute_label};
 use crate::systems::scroll::KeepEnd;
-use crate::online::{Hosting, Reach, Router};
+use crate::online::{Hosting, Reach};
 use crate::theme::{self, UiFonts};
 use crate::ui_kit::{self as ui, Look, TextField, body, button, column, note, panel, row, text, with_node};
 
@@ -172,30 +172,26 @@ fn frame(commands: &mut Commands, fill: impl FnOnce(&mut ChildSpawnerCommands)) 
 }
 
 /// The two columns: `main` takes what the side leaves. In a window too short
-/// for them they scroll, and what is above and below stays put: starting the
+/// for one it scrolls, on its own: a host's rules are long, and the chat stays
+/// where it is beside them. What is above and below stays put: starting the
 /// game is down there.
 fn columns(
     p: &mut ChildSpawnerCommands,
     main: impl FnOnce(&mut ChildSpawnerCommands),
     side: impl FnOnce(&mut ChildSpawnerCommands),
 ) {
-    p.spawn((
-        // The padding keeps the panels' lower edge from being clipped when the
-        // UI size isn't a whole number.
-        Node {
-            min_height: Val::Px(0.0),
-            padding: UiRect::bottom(Val::Px(2.0)),
-            overflow: Overflow::scroll_y(),
-            ..column(0.0)
-        },
-        bevy::ui_widgets::ScrollArea,
-    ))
-    .with_children(|p| {
-        let both = Node { column_gap: Val::Px(14.0), min_height: Val::Px(430.0), flex_shrink: 0.0, ..default() };
-        p.spawn(both).with_children(|p| {
-            p.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(14.0) }).with_children(main);
-            p.spawn(Node { width: Val::Px(SIDE_W), flex_shrink: 0.0, ..column(14.0) }).with_children(side);
-        });
+    // The padding keeps the panels' lower edge from being clipped when the UI
+    // size isn't a whole number.
+    let scrolls = || Node {
+        padding: UiRect::bottom(Val::Px(2.0)),
+        overflow: Overflow::scroll_y(),
+        ..column(14.0)
+    };
+    p.spawn(Node { column_gap: Val::Px(14.0), min_height: Val::Px(0.0), ..default() }).with_children(|p| {
+        p.spawn((Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..scrolls() }, bevy::ui_widgets::ScrollArea))
+            .with_children(main);
+        p.spawn((Node { width: Val::Px(SIDE_W), flex_shrink: 0.0, ..scrolls() }, bevy::ui_widgets::ScrollArea))
+            .with_children(side);
     });
 }
 
@@ -605,16 +601,22 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stag
     columns(
         p,
         |main| {
-            panel(main, f, "Players", |p| {
-                p.spawn(part(Part::Seats, column(6.0)));
-                p.spawn(part(Part::Odds, row(12.0)));
+            // Where both don't fit, the players scroll: the field to write in
+            // is at the bottom of the chat.
+            let scrolls = Node { min_height: Val::Px(150.0), overflow: Overflow::scroll_y(), ..column(0.0) };
+            main.spawn((scrolls, bevy::ui_widgets::ScrollArea)).with_children(|main| {
+                panel(main, f, "Players", |p| {
+                    p.spawn(part(Part::Seats, column(6.0)));
+                    p.spawn(part(Part::Odds, row(12.0)));
+                });
             });
             let chat = panel(main, f, "Chat", |p| {
                 // The latest at the bottom, and what doesn't fit scrolled
                 // out of sight above it.
                 let lines = Node {
                     flex_grow: 1.0,
-                    flex_basis: Val::Px(0.0),
+                    // Not less than the panel is given: it counts this one.
+                    flex_basis: Val::Px(54.0),
                     min_height: Val::Px(54.0),
                     overflow: Overflow::scroll_y(),
                     ..column(4.0)
@@ -622,7 +624,7 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stag
                 p.spawn((part(Part::Chat, lines), KeepEnd::default()));
                 p.spawn(row(0.0)).with_children(|r| chat_field(r, f));
             });
-            with_node(chat, |mut n| n.flex_grow = 1.0);
+            with_node(chat, |mut n| (n.flex_grow, n.flex_shrink) = (1.0, 0.0));
         },
         |side| {
             // Nobody else can come into a match, or play without a deck.
@@ -900,7 +902,7 @@ fn invite_box(p: &mut ChildSpawnerCommands, f: &UiFonts, code: &str, invite: &su
     p.spawn(text(f, invite.text.clone(), 21.0, theme::TEXT_PRIMARY));
     let reach = match &invite.reach {
         // The menus of those on the network list it.
-        Reach::Anyone if matches!(invite.router, Some(Router::Open(_))) => "It works over the internet.".to_string(),
+        Reach::Internet => "It works over the internet.".to_string(),
         Reach::Anyone => "It works for anyone who can reach this server.".to_string(),
         Reach::Network => "It works on your network.".to_string(),
         Reach::Asking => "It works on your network. Asking your router to let others in…".to_string(),

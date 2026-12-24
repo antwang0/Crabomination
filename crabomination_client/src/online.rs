@@ -390,9 +390,12 @@ pub(crate) fn is_here(addr: &str) -> bool {
 
 /// Whom an invite is good for.
 #[derive(Clone, PartialEq, Eq, Debug)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) enum Reach {
     /// Anyone who can reach the server it names.
     Anyone,
+    /// Anyone, since the router lets them in.
+    Internet,
     /// Only sure to work on this network.
     Network,
     /// As that, and the router hasn't said yet whether it lets others in.
@@ -415,6 +418,7 @@ pub(crate) fn invite_to(server_addr: &str, code: &str, router: Option<&Router>) 
             _ => public_addr().filter(|_| ours),
         };
         let network = match router {
+            Some(Router::Open(_)) if ours => Reach::Internet,
             Some(Router::Asking) => Reach::Asking,
             Some(Router::Refused(why)) => Reach::Refused(why.to_string()),
             _ => Reach::Network,
@@ -433,7 +437,8 @@ pub(crate) fn invite_to(server_addr: &str, code: &str, router: Option<&Router>) 
     let private = addr.parse::<std::net::SocketAddrV4>().is_ok_and(|a| {
         a.ip().is_private() || a.ip().is_loopback() || a.ip().is_link_local()
     });
-    (invite::invite(&addr, code), if here || private { network } else { Reach::Anyone })
+    let known = here || private || network == Reach::Internet;
+    (invite::invite(&addr, code), if known { network } else { Reach::Anyone })
 }
 
 #[cfg(test)]
@@ -482,7 +487,8 @@ mod tests {
         let open = Router::Open("203.0.113.7:27777".parse().unwrap());
         for (server, invited) in [("127.0.0.1:7777", "203.0.113.7:27777"), ("198.51.100.1:7777", "198.51.100.1:7777")] {
             let (text, reach) = invite_to(server, "K7QF2", Some(&open));
-            assert_eq!((text, reach), (invite::invite(invited, "K7QF2"), Reach::Anyone));
+            let whom = if server.starts_with("127.") { Reach::Internet } else { Reach::Anyone };
+            assert_eq!((text, reach), (invite::invite(invited, "K7QF2"), whom));
         }
         let ask = |router| invite_to("127.0.0.1:7777", "K7QF2", Some(&router)).1;
         assert_eq!(ask(Router::Asking), Reach::Asking);

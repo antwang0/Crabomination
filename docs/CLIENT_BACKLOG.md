@@ -492,6 +492,11 @@ card, or one between browsers.
   lobby says where it can be reached, or why not. Checked against a router written
   for the test, not a real one.
 - ✅ **Brackets and the table's odds in the deck picker**.
+- ✅ Fixed on the way: a picture that landed late stayed a placeholder on the
+  table's cards (`card/mipmap.rs`: a material keeps the texture it was made with),
+  planes and schemes had none, a neighbour's hand lay on your board with five or six
+  seats, and a host's rules pushed the lobby's chat out of the window (each column
+  scrolls by itself now).
 - ⏳ Behind a provider's shared address nobody can host: that takes a relay.
 - ⏳ Bots don't go by a plane or a scheme, only by the board.
 

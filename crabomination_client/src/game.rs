@@ -58,16 +58,10 @@ pub enum LogTopic {
 pub const GAME_LOG_CAP: usize = 3000;
 
 /// Rolling log of human-readable events shown in the right-side overlay.
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub struct GameLog {
     pub entries: VecDeque<LogEntry>,
     next_seq: u64,
-}
-
-impl Default for GameLog {
-    fn default() -> Self {
-        Self { entries: VecDeque::new(), next_seq: 0 }
-    }
 }
 
 impl GameLog {
@@ -648,8 +642,8 @@ pub struct CardNames {
 }
 
 impl CardNames {
-    /// Take in every card `cv` names: hands, battlefield, graveyards and
-    /// spells on the stack. An opponent's face-down hand stays anonymous.
+    /// Take in every card `cv` names: hands, battlefield, graveyards, spells
+    /// on the stack, planes and schemes. An opponent's face-down hand stays anonymous.
     pub fn learn(&mut self, cv: &crabomination::net::ClientView) {
         use crabomination::net::{HandCardView, StackItemKind, StackItemView};
         for player in &cv.players {
@@ -663,6 +657,10 @@ impl CardNames {
             }
         }
         for c in &cv.battlefield {
+            self.by_id.insert(c.id, c.name.clone());
+        }
+        let planes = cv.planar.iter().flat_map(|planar| &planar.face_up);
+        for c in planes.chain(cv.archenemy.iter().flat_map(|them| &them.schemes)) {
             self.by_id.insert(c.id, c.name.clone());
         }
         for item in &cv.stack {

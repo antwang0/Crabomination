@@ -1084,7 +1084,11 @@ fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
         // The search also finds cards that have it as part of theirs.
         .filter(|p| is(&p.name) || p.card_faces.iter().any(|f| is(&f.name)))
         .filter(|p| !p.is_beyond() && !matches!(p.image_status.as_str(), "missing" | "placeholder"))
-        .min_by_key(|p| (p.digital, p.is_special(), p.image_status != "highres_scan"))
+        // One of the card itself before one that has it as its other half.
+        .min_by_key(|p| {
+            let other_half = !is(&p.name) && p.card_faces.first().is_none_or(|f| !is(&f.name));
+            (other_half, p.digital, p.is_special(), p.image_status != "highres_scan")
+        })
 }
 
 /// Tokens (Clue / Treasure / Bird / etc.) aren't card names on
@@ -1702,6 +1706,12 @@ mod tests {
         for (left, best) in left.iter().zip(best) {
             assert_eq!(shown(left).as_deref(), best);
         }
+        // Not a newer card with a Shock for its other half, but one of that
+        // before nothing.
+        let faces = r#","card_faces":[{"name":"Emeritus of Shock"},{"name":"Shock"}]"#;
+        let emeritus = printing("emeritus", faces).replacen("Shock", "Emeritus of Shock // Shock", 1);
+        assert_eq!(shown(&[emeritus.clone(), newest_first[6].clone()]).as_deref(), Some("blurry"));
+        assert_eq!(shown(&[emeritus]).as_deref(), Some("emeritus"));
 
         let token = |name: &str, image: &str, rest: &str| {
             read(&printing(image, rest).replace("Shock", name).replace("normal", "token"))

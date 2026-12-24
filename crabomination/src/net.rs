@@ -919,16 +919,24 @@ pub struct PlanarView {
     pub roll_cost: u32,
     /// Whether the viewer may take the roll special action right now.
     pub can_roll: bool,
-    /// The face-up plane / phenomenon names, in command-zone order.
-    pub face_up: Vec<String>,
+    /// The face-up planes and phenomena, in command-zone order.
+    pub face_up: Vec<FaceUp>,
+}
+
+/// A plane, phenomenon or scheme that is face up.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FaceUp {
+    /// What the events call it by.
+    pub id: CardId,
+    pub name: String,
 }
 
 /// CR 904 — the archenemy, for everyone at the table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArchenemyView {
     pub seat: usize,
-    /// The face-up schemes by name, the latest last.
-    pub schemes: Vec<String>,
+    /// The face-up schemes, the latest last.
+    pub schemes: Vec<FaceUp>,
     /// How many are in their scheme deck.
     pub deck_size: usize,
 }

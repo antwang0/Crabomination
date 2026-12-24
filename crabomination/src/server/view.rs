@@ -585,12 +585,12 @@ fn exile_entry(
 /// CR 901 — the viewer's Planechase state, or `None` when no seat brought a
 /// planar deck and nothing is face up.
 fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView> {
-    let face_up: Vec<String> = state
+    let face_up: Vec<_> = state
         .players
         .iter()
         .flat_map(|p| p.command.iter())
         .filter(|c| c.definition.is_plane() || c.definition.is_phenomenon())
-        .map(|c| c.definition.name.to_string())
+        .map(face_up_card)
         .collect();
     let deck_size = state.players[seat].planar_deck.len();
     if deck_size == 0 && face_up.is_empty() {
@@ -611,13 +611,17 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
     })
 }
 
+fn face_up_card(card: &CardInstance) -> crate::net::FaceUp {
+    crate::net::FaceUp { id: card.id, name: card.definition.name.to_string() }
+}
+
 /// CR 904 — the archenemy and their schemes, in a game that has one.
 fn archenemy_view(state: &GameState) -> Option<crate::net::ArchenemyView> {
     let seat = state.archenemy?;
     let schemes = state.players[seat].command.iter().filter(|c| c.definition.is_scheme());
     Some(crate::net::ArchenemyView {
         seat,
-        schemes: schemes.map(|c| c.definition.name.to_string()).collect(),
+        schemes: schemes.map(face_up_card).collect(),
         deck_size: state.players[seat].scheme_deck.len(),
     })
 }

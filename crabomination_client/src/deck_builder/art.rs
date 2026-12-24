@@ -238,7 +238,7 @@ pub(super) fn draw(
             ArtSays::Page => "",
         });
         if matches!(says, ArtSays::Page) && arts.pages() > 1 {
-            set_text(&mut text, &format!("{} of {}", arts.page + 1, arts.pages()));
+            set_text(&mut text, format!("{} of {}", arts.page + 1, arts.pages()));
         }
     }
     commands.entity(grid).despawn_related::<Children>().with_children(|p| {

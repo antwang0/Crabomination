@@ -306,10 +306,9 @@ fn upgrade(deck: &Deck, format: MatchFormat, unwanted: &[&str], cards: &Cards) -
             let wins = deck_odds::odds(&[up.after, up.before])[0];
             format!(": bots would win {:.0}% of games with it against the deck as it was", 100.0 * wins)
         }
-        false => {
-            let [was, is] = [up.before, up.after].map(|score| 100.0 * deck_odds::against_stock(score, POD));
-            format!(": bots would win {is:.1}% of games of four with it, not {was:.1}%")
-        }
+        // The odds go up by three times what the bots' wins did, with cards
+        // that the odds themselves picked (ML_NOTES "Deck odds").
+        false => ": bots would win more games of four with it, but the win odds overstate how many".into(),
     };
     Some(Trade { out: card_def(up.out).name, into: card_def(up.into).name, copies: up.copies, why })
 }

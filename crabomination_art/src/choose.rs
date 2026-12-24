@@ -45,8 +45,9 @@ pub fn arts_of(name: &str, page: usize) -> Result<Found, String> {
     match printings(&format!("!\"{name}\""), page) {
         Ok(found) => {
             let is = |other: &str| other.eq_ignore_ascii_case(name);
-            // The search also finds cards that have it as part of theirs.
-            let named = |p: &Printing| is(&p.name) || p.card_faces.iter().any(|f| is(&f.name));
+            // The search also finds cards that have it as part of theirs, or
+            // as the name of their other half.
+            let named = |p: &Printing| is(&p.name) || p.card_faces.first().is_some_and(|f| is(&f.name));
             let seen = |p: &Printing| !matches!(p.image_status.as_str(), "missing" | "placeholder");
             let arts = found.data.into_iter().filter(|p| named(p) && seen(p)).filter_map(Art::of).collect();
             Ok(Found { arts, more: found.has_more })

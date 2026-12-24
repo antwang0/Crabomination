@@ -239,7 +239,8 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
         };
         let window = panel(root, f, &title, |p| {
             // The selected seat is the one that gets the deck pressed.
-            p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(6.0), ..row(6.0) }).with_children(|tabs| {
+            let tabs = Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(6.0), flex_shrink: 0.0, ..row(6.0) };
+            p.spawn(tabs).with_children(|tabs| {
                 for seat in 0..seats {
                     let mut tab = tabs.spawn((
                         Pick(false),
@@ -257,7 +258,7 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
                     tab.with_child((text(f, "", 13.0, theme::TEXT_PRIMARY), SeatTabText(seat)));
                 }
             });
-            p.spawn(row(8.0)).with_children(|r| {
+            p.spawn(Node { flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
                 r.spawn((
                     Node {
                         flex_grow: 1.0,
@@ -271,7 +272,7 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
                 pick(r, f, "By Name", None, BestFirst(false));
                 pick(r, f, "Strongest First", None, BestFirst(true));
             });
-            p.spawn(Node { padding: UiRect::axes(Val::Px(10.0), Val::ZERO), ..row(12.0) }).with_children(|r| {
+            p.spawn(Node { padding: UiRect::axes(Val::Px(10.0), Val::ZERO), flex_shrink: 0.0, ..row(12.0) }).with_children(|r| {
                 r.spawn((note(f, "Deck"), Node { flex_grow: 1.0, ..default() }));
                 if kind == DeckKind::Pod {
                     r.spawn(cell(COLUMNS[0])).with_child(note(f, "Bracket"));
@@ -279,9 +280,10 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
                 r.spawn(cell(COLUMNS[1])).with_child(note(f, "Wins"));
             });
             p.spawn((
+                // What the rest leaves: with six seats, their tabs take two rows.
                 Node {
                     height: Val::Px(400.0),
-                    max_height: Val::Vh(52.0),
+                    flex_shrink: 1.0,
                     min_height: Val::Px(0.0),
                     overflow: Overflow::scroll_y(),
                     ..column(2.0)
@@ -291,12 +293,15 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
             ));
             let others = if seats == 2 { "another of these decks" } else { "others of these decks" };
             p.spawn(note(f, format!("Wins: how often it would beat {others}, by the computer's estimate from bot games.")));
-            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|r| {
+            p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
                 r.spawn(note(f, "Press a deck to give it to the player picked above. Esc closes."));
                 button(r, f, "Done", Look::Primary, DoneButton);
             });
         });
-        with_node(window, |mut n| n.width = Val::Px(660.0));
+        with_node(window, |mut n| {
+            n.width = Val::Px(660.0);
+            n.max_height = Val::Vh(98.0);
+        });
     });
 }
 
@@ -360,7 +365,7 @@ pub(crate) fn refresh_deck_picker(
         set_text(&mut text, format!("{who}: {}", choices[tab.0].at(kind).label(kind)));
     }
     for (tab, order, mut pick) in &mut picks {
-        let on = tab.map_or(true, |t| t.0 == picker.seat) && order.map_or(true, |o| o.0 == picker.best_first);
+        let on = tab.is_none_or(|t| t.0 == picker.seat) && order.is_none_or(|o| o.0 == picker.best_first);
         pick.set_if_neq(Pick(on));
     }
     let chosen = choices[picker.seat].at(kind);

@@ -321,7 +321,7 @@ fn bar_button<'a>(p: &'a mut ChildSpawnerCommands, f: &UiFonts, label: &str, but
     let mut b = p.spawn((
         Button,
         Node {
-            padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+            padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
             border: UiRect::all(Val::Px(1.0)),
             border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
             ..default()
@@ -341,7 +341,7 @@ fn bar_button<'a>(p: &'a mut ChildSpawnerCommands, f: &UiFonts, label: &str, but
 
 /// What the log is cut down to, and finding and copying what is in it.
 pub(super) fn spawn_log_bar(p: &mut ChildSpawnerCommands, f: &UiFonts) {
-    let row = Node { column_gap: Val::Px(4.0), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() };
+    let row = Node { column_gap: Val::Px(3.0), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() };
     p.spawn(row.clone()).with_children(|r| {
         let topics = [
             ("All", None),
@@ -405,7 +405,7 @@ pub fn press_log_buttons(
                 let text = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
                 let done = clipboard.as_mut().is_some_and(|c| c.set_text(text).is_ok());
                 for (mut label, mut until) in &mut copy {
-                    label.0 = if done { "Copied" } else { "Can't" }.into();
+                    label.0 = if done { "Done" } else { "Can't" }.into();
                     until.0 = time.elapsed_secs() + 1.5;
                 }
             }

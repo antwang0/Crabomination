@@ -1541,14 +1541,14 @@ pub fn update_player_stats_chips(
             && let Some(planar) = &cv.planar
         {
             for plane in &planar.face_up {
-                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("🎲 {plane}"), plane);
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("🎲 {}", plane.name), &plane.name);
             }
         }
         // CR 904 — the archenemy's face-up schemes: the ongoing ones and the
         // last one set in motion.
         if let Some(them) = cv.archenemy.as_ref().filter(|them| them.seat == p.seat) {
             for scheme in &them.schemes {
-                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("★ {scheme}"), scheme);
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("★ {}", scheme.name), &scheme.name);
             }
             let left = crate::ui_kit::count(them.deck_size, "scheme");
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Planar, format!("{left} left"));
@@ -1599,7 +1599,7 @@ pub fn update_player_stats_chips(
         }
         // CR 702.18 — shroud binds you too, so the chip says *nobody* can aim
         // at this seat (Ivory Mask, Gilded Light).
-        if p.untargetable && !p.has_hexproof {
+        if p.untargetable && !p.has_hexproof && p.in_your_range {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "◈ shroud".to_string());
         }
         // CR 500 — turns this player will skip (Lethal Vapors, Chronatog).
@@ -1991,8 +1991,11 @@ pub fn update_opponent_stats_rows(
                 if p.has_hexproof {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "◈ hexproof".to_string());
                 }
-                // CR 702.18 — an untargetable opponent your removal can't aim at.
-                if p.untargetable && !p.has_hexproof {
+                // CR 801.2 — one you can't reach at all (the other emperor), or
+                // CR 702.18 — an untargetable one your removal can't aim at.
+                if !p.in_your_range {
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "⊘ out of range".to_string());
+                } else if p.untargetable && !p.has_hexproof {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "◈ shroud".to_string());
                 }
                 if p.skip_turns > 0 {
