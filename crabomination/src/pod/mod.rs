@@ -39164,7 +39164,14 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                     .filter(|p| p.controller == seat)
                     .flat_map(|p| p.definition.triggered_abilities.iter())
                     .filter(|tr| {
-                        tr.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source, .. } if reads_cast_target(source)))
+                        // Picked among them (`choose_one_then`) or named in the copy.
+                        tr.effect.any_nested(&|e| match e {
+                            Effect::CreateTokenCopyOf { source, .. } => reads_cast_target(source),
+                            Effect::ChooseOneAmong { what, chosen, .. } | Effect::ChooseSomeAmong { what, chosen, .. } => {
+                                reads_cast_target(what) && chosen.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+                            }
+                            _ => false,
+                        })
                     })
                     .count() as u32;
                 if copiers > 0 && (g.token_copy_is_runaway_doubler(seat, *t) || cast_copies_compound(g, seat, *t, copiers)) {
