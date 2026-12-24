@@ -936,6 +936,12 @@ Claimed: pod seeds 33160-33199.
 Pod seeds 33680-33719. Rows claimed: Winter's Chill, Resolute Veggiesaur, Vaevictis Asmadi, Tranquil Frillback, Guardian Angel, Lightning Storm, Simic Guildmage,
 Firestorm Phoenix, Emblazoned Golem, Stolen Uniform, Kor Dirge, Moonlace, Glamerdye / Sleight of Mind / Magical Hack on spells.
 
+## CLAIMED 2026-12-24 (Commander run, `modern_decks` two-hundred-thirteenth, `01WRuXc3PT` routine) — the unclaimed 🟡 rows
+
+Pod seeds 33720-33759. Rows claimed: Rimewind Cryomancer, Selective Snare, Immortal Coil, Sacellum Godspeaker, Shah of Naar Isle, Channel Harm, Sensation Gorger,
+Jester's Scepter, Soulfire Grand Master, Emissary of Soulfire, Gogo, Draugr Necromancer, The Muckslinger Gang, Talruum Piper, Lava Burst, Monitor Monitor /
+Vedalken Squirrel-Whacker, Massimo, Nog, Chandra Heart of Fire, Graceful Takedown, `ExileUpToNFromGraveyards`' order, the stickers' OPEN row.
+
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-eleventh, `01WRuXc4Ls` routine) — the clauses cards admitted dropping, and the spells that did nothing
 
 Pod seeds 33640-33679; tests `recent_b::cmdr_dec23_l`, `recent_b::unexercised`, `core_rules::commander_texts`.
