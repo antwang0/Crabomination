@@ -47,7 +47,7 @@ use crate::net_plugin::{CurrentView, NetOutbox, PendingManaCast};
 use crate::systems::esc::{EscFocus, EscSurface};
 use crate::systems::game_ui::LifeHistory;
 use crate::systems::match_stats::MatchStats;
-use crate::systems::turn_recap::TurnRecap;
+use crate::systems::recap::Recap;
 use crate::theme::{self, HoverTint, UiFonts};
 
 /// A take-back message, in the order the server sent it.
@@ -69,7 +69,7 @@ struct Mark {
     log: LogCut,
     stats: MatchStats,
     life: HashMap<usize, Vec<(u32, i32)>>,
-    recap: TurnRecap,
+    recap: Recap,
 }
 
 /// The most marks kept: twice the server's history, every seat's points.
@@ -197,7 +197,7 @@ pub struct UndoButton;
 #[derive(Component)]
 pub struct UndoButtonLabel;
 
-/// The line under it naming what Undo takes back.
+/// The words beside it naming what Undo takes back.
 #[derive(Component)]
 pub struct UndoButtonCaption;
 
@@ -248,7 +248,7 @@ fn can_ask(view: &CurrentView, takeback: &Takeback) -> bool {
 }
 
 /// The longest caption under the Undo button, in characters.
-const CAPTION_MAX: usize = 24;
+const CAPTION_MAX: usize = 26;
 
 /// The Undo button reads what it would take back, and greys out with
 /// nothing to, with the setting off, or while a request waits.
@@ -326,9 +326,9 @@ pub fn sync_undo_history(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                // Beside the action column, level with Undo.
-                left: Val::Px(190.0),
-                top: Val::Px(300.0),
+                // Beside the button.
+                right: Val::Px(crate::systems::game_ui::COLUMN_WIDTH + 18.0),
+                bottom: Val::Px(10.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(4.0),
                 padding: UiRect::all(Val::Px(10.0)),
@@ -581,7 +581,7 @@ pub fn apply_rewinds(
     mut pickers: crate::systems::game_ui::Pickers,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
-    (mut stats, mut life, mut recap): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<TurnRecap>),
+    (mut stats, mut life, mut recap): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<Recap>),
 ) {
     if takeback.heard.is_empty() {
         return;
@@ -687,7 +687,7 @@ mod tests {
             .init_resource::<RewindSnap>()
             .init_resource::<crate::game::GameLog>()
             .init_resource::<MatchStats>()
-            .init_resource::<TurnRecap>()
+            .init_resource::<Recap>()
             .init_resource::<LifeHistory>()
             .init_resource::<crate::game::TargetingState>()
             .init_resource::<crate::game::LegalTargets>()

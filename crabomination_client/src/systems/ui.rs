@@ -164,6 +164,38 @@ pub fn highlight_hovered_cards(
     }
 }
 
+/// The hand cards with another way to be played now than their plain cast or
+/// land drop: a card may come more than once, and may have that one too.
+pub(crate) fn playable_otherwise(cv: &crabomination::net::ClientView) -> impl Iterator<Item = crabomination::card::CardId> {
+    cv.dashable_hand
+        .iter()
+        // Back-face-only castable MDFCs read as an alternative path: flip
+        // (right-click / F), then cast.
+        .chain(cv.back_castable_hand.iter())
+        .chain(cv.blitzable_hand.iter())
+        .chain(cv.warpable_hand.iter())
+        .chain(cv.pitchable_hand.iter())
+        .chain(cv.hand_activatable.iter())
+        .chain(cv.kickable_hand.iter())
+        .chain(cv.kicker_option_sets.iter().map(|(id, _)| id))
+        .chain(cv.suspendable_hand.iter())
+        .chain(cv.foretellable_hand.iter())
+        .chain(cv.plottable_hand.iter())
+        .chain(cv.adventurable_hand.iter())
+        .chain(cv.omenable_hand.iter())
+        .chain(cv.splittable_right_hand.iter())
+        .chain(cv.miracle_hand.iter())
+        .chain(cv.free_castable_hand.iter())
+        .chain(cv.morphable_hand.iter())
+        .chain(cv.reinforceable_hand.iter())
+        .chain(cv.discard_activatable_hand.iter())
+        .chain(cv.squadable_hand.iter())
+        .chain(cv.spreeable_hand.iter())
+        .chain(cv.replicatable_hand.iter())
+        .chain(cv.conspirable_hand.iter())
+        .copied()
+}
+
 /// Spawn / despawn a "playable now" border around each viewer hand card,
 /// in one of two colours: **green** for cards castable for their normal
 /// cost (`castable_hand`), **cyan** for cards playable only via an
@@ -226,36 +258,7 @@ pub fn update_castable_highlights(
     } else if let Some(cv) = view.0.as_ref() {
         let hard: std::collections::HashSet<crabomination::card::CardId> =
             cv.castable_hand.iter().copied().collect();
-        let alt = cv
-            .dashable_hand
-            .iter()
-            // Back-face-only castable MDFCs read as an alternative
-            // path: flip (right-click / F), then cast.
-            .chain(cv.back_castable_hand.iter())
-            .chain(cv.blitzable_hand.iter())
-            .chain(cv.warpable_hand.iter())
-            .chain(cv.pitchable_hand.iter())
-            .chain(cv.hand_activatable.iter())
-            .chain(cv.kickable_hand.iter())
-            .chain(cv.kicker_option_sets.iter().map(|(id, _)| id))
-            .chain(cv.suspendable_hand.iter())
-            .chain(cv.foretellable_hand.iter())
-            .chain(cv.plottable_hand.iter())
-            .chain(cv.adventurable_hand.iter())
-            .chain(cv.omenable_hand.iter())
-            .chain(cv.splittable_right_hand.iter())
-            .chain(cv.miracle_hand.iter())
-            .chain(cv.free_castable_hand.iter())
-            .chain(cv.morphable_hand.iter())
-            .chain(cv.reinforceable_hand.iter())
-            .chain(cv.discard_activatable_hand.iter())
-            .chain(cv.squadable_hand.iter())
-            .chain(cv.spreeable_hand.iter())
-            .chain(cv.replicatable_hand.iter())
-            .chain(cv.conspirable_hand.iter())
-            .copied()
-            .filter(|id| !hard.contains(id))
-            .collect();
+        let alt = playable_otherwise(cv).filter(|id| !hard.contains(id)).collect();
         (hard, alt)
     } else {
         (Default::default(), Default::default())
@@ -529,11 +532,13 @@ pub fn toggle_shortcut_help(
     ui_fonts: Res<UiFonts>,
     esc: Res<crate::systems::esc::EscFocus>,
     replay: Option<Res<crate::replay::Replay>>,
+    button: Query<&Interaction, (Changed<Interaction>, With<crate::systems::game_ui::HelpButton>)>,
     existing: Query<Entity, With<ShortcutHelpPanel>>,
 ) {
     let shift = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight);
     let open_key = binds.just_pressed(&keyboard, crate::keybinds::Action::ToggleHelp)
-        || (shift && keyboard.just_pressed(KeyCode::Slash));
+        || (shift && keyboard.just_pressed(KeyCode::Slash))
+        || button.iter().any(|i| *i == Interaction::Pressed);
 
     if let Ok(panel) = existing.single() {
         // F1 / `?` close it without consulting `EscFocus`, so the toggle
@@ -795,7 +800,9 @@ pub fn peek_popup(
     });
     let permanent = card_id.zip(view.0.as_ref()).and_then(|(id, cv)| cv.battlefield.iter().find(|p| p.id == id));
     let info = name.as_deref().map(|n| card_info_lines(n, permanent)).unwrap_or_default();
-    let now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+    let mut now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+    // Why a card in hand can't be played, over its text.
+    now.extend(card_id.zip(view.0.as_ref()).and_then(|(id, cv)| crate::systems::why_not::line(cv, id)));
 
     // A different card under a still-held Alt, or the same one with something
     // new to say, rebuilds the popup.
@@ -1334,7 +1341,7 @@ pub fn hover_card_preview(
     // The card under the pointer: art, name, id, and the rect to sit
     // beside — a UI card's node, or a table card's projection (the cursor
     // if it doesn't project). None with Alt held or the pointer outside.
-    let hovered = window.cursor_position().filter(|_| !alt_held).and_then(|cursor| {
+    let hovered = window.cursor_position().filter(|_| !alt_held && !ui_cards.on_large()).and_then(|cursor| {
         if let Some((card, rect)) = ui_cards.hovered() {
             return Some((card.path.clone(), Some(card.name.clone()), card.id, rect));
         }
@@ -1387,7 +1394,9 @@ pub fn hover_card_preview(
         info.extend(crate::systems::commander_ui::commander_hover_lines(cv, id, name));
     }
     // What a permanent is now, and what the viewer can do with it.
-    let now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+    let mut now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+    // Why a card in hand can't be played, over its text.
+    now.extend(card_id.zip(view.0.as_ref()).and_then(|(id, cv)| crate::systems::why_not::line(cv, id)));
     let sideways = name.as_deref().is_some_and(crate::card::oracle::reads_sideways);
     *info_cache = Some(PreviewNotes { path: path.clone(), name, card_id, info: info.clone(), now: now.clone() });
     place_hover_preview(&mut commands, &mut existing, &asset_server, &ui_fonts, &ui_scale, window, target, path, sideways, info, now, fade_from);
@@ -1504,7 +1513,8 @@ fn place_hover_preview(
 
 /// The notes panel beside a card preview, laid out as `panel`: the printed
 /// `info` lines (reminders dimmed), then the inspector's `now` lines under a
-/// rule — the board's state, not the card's text. A line with a cost in it
+/// rule — the board's state, not the card's text. Why a hand card can't be
+/// played comes first of all. A line with a cost in it
 /// ("{2}{T}: …") draws its mana as pips, wrapping between words. Nothing
 /// when there are no lines.
 fn spawn_card_notes(
@@ -1530,6 +1540,10 @@ fn spawn_card_notes(
                 panel.spawn((Text::new(text), ui_fonts.tf(size), TextColor(color), Pickable::IGNORE));
             }
         };
+        let (blocked, now): (Vec<_>, Vec<_>) = now.into_iter().partition(|l| l.tone == crate::systems::inspector::Tone::Blocked);
+        for l in blocked {
+            text_line(l.text, l.tone.color());
+        }
         let printed = !info.is_empty();
         for (text, is_reminder) in info {
             text_line(text, if is_reminder { theme::text_secondary() } else { theme::TEXT_PRIMARY });

@@ -106,7 +106,8 @@ pub fn sync_away_panel(
         *shown = show;
         panel.iter().for_each(|e| commands.entity(e).despawn());
         if !waiting.is_empty() {
-            // Under "Ana is thinking", and the take-back banner if that is up.
+            // Under the panels along the top, and the take-back banner if
+            // that is up.
             let top = if takeback.asked.is_some() { 130.0 } else { 98.0 };
             spawn_panel(&mut commands, &fonts, &waiting, top, shown.1);
         }

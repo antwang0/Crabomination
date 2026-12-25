@@ -32,6 +32,7 @@ use crate::bracket;
 use crate::deck_odds::{self, duel_score};
 use crate::game::GameState;
 use crate::is_universes_beyond;
+use crate::look::Look;
 use crate::net::{
     BotKind, ClientMsg, CubeInfo, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, Odds, SeatBracket,
     SeriesInfo, ServerMsg, SpectatableInfo, TableSettings,
@@ -628,7 +629,7 @@ impl Lobby {
             .collect()
     }
     /// The lobby as `to` gets to see it: `None` for someone not in it.
-    fn info(&self, policy: BotPolicy, to: Option<ConnId>) -> LobbyInfo {
+    fn info(&self, policy: BotPolicy, looks: &HashMap<ConnId, Look>, to: Option<ConnId>) -> LobbyInfo {
         let member_names = self.member_names();
         let seat_of = |runner: ConnId| {
             self.seats.iter().position(|s| matches!(s, Slot::Human { conn, .. } if *conn == runner))
@@ -691,6 +692,7 @@ impl Lobby {
             format: self.format,
             host_name,
             member_names,
+            member_looks: self.members().iter().map(|conn| looks.get(conn).cloned().unwrap_or_default()).collect(),
             players: self.human_count(),
             bots: self.bot_count(),
             capacity: self.capacity(),
@@ -1153,6 +1155,9 @@ pub struct LobbyManager {
     /// Connection → display name (from `JoinMatch`), captured into a seat's
     /// `Slot::Human` when the connection creates or joins a lobby.
     conn_name: HashMap<ConnId, String>,
+    /// Connection → its player's portrait, playmat and card backs, if they
+    /// aren't the usual ones (`SetLook`).
+    conn_look: HashMap<ConnId, Look>,
     /// Connection → recent command timestamps inside [`FLOOD_WINDOW`]
     /// (the sliding-window flood gate behind [`Self::note_command`]).
     conn_cmd_times: HashMap<ConnId, Vec<Instant>>,
@@ -1204,6 +1209,17 @@ impl LobbyManager {
                 }
                 let mut out = LobbyOutcome::default();
                 out.send(conn, self.lobby_list_msg());
+                out
+            }
+            ClientMsg::SetLook { look } => {
+                match look.known() {
+                    plain if plain.is_plain() => _ = self.conn_look.remove(&conn),
+                    look => _ = self.conn_look.insert(conn, look),
+                }
+                let mut out = LobbyOutcome::default();
+                if let Some(at) = self.conn_lobby.get(&conn) {
+                    self.notify_members(*at, &mut out);
+                }
                 out
             }
             ClientMsg::ListLobbies => {
@@ -1276,6 +1292,7 @@ impl LobbyManager {
         };
         self.conns.remove(&conn);
         self.conn_name.remove(&conn);
+        self.conn_look.remove(&conn);
         self.push_browser_list(&mut out);
         out
     }
@@ -2237,7 +2254,8 @@ impl LobbyManager {
         }
         let seat = lobby.seats.iter().position(|s| matches!(s, Slot::Human { conn: c, .. } if *c == conn));
         if let Some(your_slot) = seat {
-            out.send(conn, ServerMsg::LobbyJoined { lobby: lobby.info(self.bot_policy, Some(conn)), your_slot });
+            let lobby = lobby.info(self.bot_policy, &self.conn_look, Some(conn));
+            out.send(conn, ServerMsg::LobbyJoined { lobby, your_slot });
         }
         out
     }
@@ -2284,7 +2302,7 @@ impl LobbyManager {
         let Some(lobby) = self.lobbies.iter().find(|l| l.id == lobby_id) else { return };
         for (i, slot) in lobby.seats.iter().enumerate() {
             if let Slot::Human { conn, .. } = slot {
-                let info = lobby.info(self.bot_policy, Some(*conn));
+                let info = lobby.info(self.bot_policy, &self.conn_look, Some(*conn));
                 out.send(*conn, ServerMsg::LobbyJoined { lobby: info, your_slot: i });
             }
         }
@@ -2395,7 +2413,7 @@ impl LobbyManager {
             self.conns.remove(&m);
             self.conn_cmd_times.remove(&m);
         }
-        let seats = lobby
+        let seats: Vec<SeatSpec> = lobby
             .seats
             .iter()
             .map(|s| match s {
@@ -2445,6 +2463,13 @@ impl LobbyManager {
         for (p, name) in state.players.iter_mut().zip(&seat_labels) {
             p.name = name.clone();
         }
+        for (p, seat) in state.players.iter_mut().zip(&seats) {
+            if let SeatSpec::Human(conn) = seat
+                && let Some(look) = self.conn_look.remove(conn)
+            {
+                p.look = look;
+            }
+        }
         out.start = Some(StartMatch { format, settings, state, seats, seat_labels, bot_policy: self.bot_policy, table });
     }
 
@@ -2491,7 +2516,7 @@ impl LobbyManager {
                 .lobbies
                 .iter()
                 .filter(|l| !l.settings.private && l.draft.is_none() && l.human_count() > 0)
-                .map(|l| l.info(self.bot_policy, None))
+                .map(|l| l.info(self.bot_policy, &self.conn_look, None))
                 .collect(),
         }
     }
@@ -2923,7 +2948,7 @@ impl<G> Driver<G> {
             let restored = thread::Builder::new()
                 .name("crab-restore".into())
                 .stack_size(crate::server::ENGINE_STACK_BYTES)
-                .spawn(move || game_record::restore(&at))
+                .spawn(move || game_record::restore(&at, game_record::MAX_IDLE_RESTORES, |_, _| {}))
                 .map_err(|e| e.to_string())
                 .and_then(|t| t.join().unwrap_or_else(|_| Err("the replay panicked".into())));
             match restored {
@@ -3476,6 +3501,33 @@ mod tests {
         assert_eq!(start.seat_labels, names);
     }
 
+    /// What a player has for a portrait, a playmat and card backs goes to
+    /// everyone at the table, as soon as it changes, and from there into the
+    /// match. A name that is no card goes nowhere.
+    #[test]
+    fn a_players_look_goes_along() {
+        let mut m = LobbyManager::new();
+        for (c, name) in [(1, "Ann"), (2, "Bob")] {
+            m.register(ConnId(c));
+            m.handle(ConnId(c), ClientMsg::JoinMatch { name: name.into() });
+        }
+        let look = |portrait: &str, mat: &str| Look { portrait: portrait.into(), mat: mat.into(), back: String::new() };
+        m.handle(ConnId(2), ClientMsg::SetLook { look: look("Goblin Guide", "My Own Picture") });
+        let settings = TableSettings::default();
+        let out = m.handle(ConnId(1), ClientMsg::CreateLobby { name: String::new(), format: LobbyFormat::Constructed, settings });
+        let lobby_id = info_for(&out, ConnId(1)).id;
+        let out = m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id });
+        let of = |out: &LobbyOutcome| info_for(out, ConnId(1)).member_looks;
+        assert_eq!(of(&out), [Look::default(), look("Goblin Guide", "")]);
+        let out = m.handle(ConnId(1), ClientMsg::SetLook { look: look("", "Forest") });
+        assert_eq!(of(&out), [look("", "Forest"), look("Goblin Guide", "")]);
+
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("the match");
+        let shown = crate::server::view::project(&start.state, 0);
+        let looks: Vec<Look> = shown.players.into_iter().map(|p| p.look).collect();
+        assert_eq!(looks, [look("", "Forest"), look("Goblin Guide", "")]);
+    }
+
     #[test]
     fn join_missing_or_full_lobby_errors() {
         let mut m = LobbyManager::new();
@@ -3829,7 +3881,7 @@ mod tests {
             m.register(ConnId(c));
         }
         assert_eq!(create(&mut m, 1, LobbyFormat::Constructed, four).settings.max_bracket, 0, "no brackets there");
-        assert_eq!(m.lobbies[0].info(m.bot_policy, Some(ConnId(1))).brackets, []);
+        assert_eq!(m.lobbies[0].info(m.bot_policy, &m.conn_look, Some(ConnId(1))).brackets, []);
         m.handle(ConnId(1), ClientMsg::LeaveLobby);
         let lobby_id = create(&mut m, 1, LobbyFormat::Commander, TableSettings::default()).id;
         m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id });
@@ -3837,7 +3889,7 @@ mod tests {
         let deck = |m: &mut LobbyManager, conn, text: &str| {
             m.handle(ConnId(conn), ClientMsg::SetLobbyDeck { decklist: text.into(), name: String::new() })
         };
-        let out = deck(&mut m, 2, &armed);
+        let out = deck(&mut m, 2, armed);
         assert!(!refused(&out), "{:?}", lobby_error(&out));
         let seen = |out: &LobbyOutcome, conn| info_for(out, ConnId(conn)).brackets;
         let (anns, bobs) = (seen(&out, 1), seen(&out, 2));
@@ -3857,7 +3909,7 @@ mod tests {
         let why = lobby_error(&out).expect("Bob is told");
         assert!(why.starts_with("this table is for decks up to bracket 3, and yours is a 5: mass land denial"), "{why}");
         assert!(seen(&out, 1).iter().flatten().all(|deck| deck.bracket <= 3));
-        assert!(refused(&deck(&mut m, 2, &armed)));
+        assert!(refused(&deck(&mut m, 2, armed)));
         assert!(!refused(&deck(&mut m, 2, &armed.replace("Armageddon", "Wrath of God"))));
     }
 

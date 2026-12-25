@@ -32,11 +32,6 @@ use crate::theme::{self, HoverTint, UiFonts};
 pub struct DecisionModal;
 
 #[derive(Component)]
-pub struct ScryToggleButton {
-    pub card_id: CardId,
-}
-
-#[derive(Component)]
 pub struct DecisionConfirmButton;
 
 /// Marker for the Cancel button on a cancellable decision modal.
@@ -402,8 +397,8 @@ pub fn spawn_decision_ui(
             }
             state.spawned_for = Some(key);
             let names = cards.iter().cloned().collect();
-            let (prompt, tiles) = scry_tiles(&state.scry, &names, *mode);
-            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::Scry, &tiles, false);
+            let (prompt, piles) = scry_piles(&state.scry, &names, *mode);
+            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::Scry, &piles, false);
         }
         // Every card pick, one picker (`card_pick`): in the 3-D hand when
         // the cards are the viewer's own hand, a grid otherwise.
@@ -512,13 +507,14 @@ pub fn spawn_decision_ui(
                 let as_asked = || triggers.iter().map(|(id, _)| *id).collect();
                 state.trigger_order = last.as_ref().map_or_else(as_asked, |(order, _)| order.clone());
             }
-            let tiles = resolution_tiles(&state.trigger_order, name_of);
-            let prompt = match last {
-                Some(_) => "Order your triggers, now as last time  ·  ← → to reorder  ·  rightmost resolves first",
-                None => "Order your triggers  ·  ← → to reorder  ·  rightmost resolves first",
+            let pile = resolution_pile(&state.trigger_order, name_of);
+            let prompt = if last.is_some_and(|(order, _)| order == state.trigger_order) {
+                "Your triggers, in the order you gave them last time. Drag them into another, the right one resolves first"
+            } else {
+                "Your triggers: drag them into order, the right one resolves first"
             };
             let may_keep = kinds.len() == triggers.len();
-            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, prompt, OrderList::Triggers, &tiles, may_keep);
+            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, prompt, OrderList::Triggers, &[pile], may_keep);
         }
         DecisionWire::CombatDamageOrder { attacker, blockers } => {
             if state.damage_order.is_empty() {
@@ -538,12 +534,12 @@ pub fn spawn_decision_ui(
                 .find(|p| p.id == *attacker)
                 .map(|p| p.name.clone())
                 .unwrap_or_else(|| "Attacker".to_string());
-            let tiles = numbered_tiles(&state.damage_order, name_of);
+            let pile = numbered_pile(&state.damage_order, name_of);
             let prompt = format!(
-                "{attacker_name}: order {} for damage  ·  ← → to reorder  ·  leftmost damaged first",
+                "{attacker_name}: drag the {} into order, the left one is dealt damage first",
                 damage_recipient_noun(cv, *attacker),
             );
-            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::DamageOrder, &tiles, false);
+            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::DamageOrder, &[pile], false);
         }
         DecisionWire::AssignCombatDamage { attacker, attacker_power, blockers } => {
             let trample = attacker_tramples(cv, *attacker);

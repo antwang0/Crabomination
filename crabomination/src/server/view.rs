@@ -795,6 +795,7 @@ fn project_player(
     PlayerView {
         seat: player_seat,
         name: player.name.clone(),
+        look: player.look.clone(),
         // CR 810.4/810.5 — under a shared team pool both members read the
         // team's totals, not their untouched per-player fields.
         life: state.effective_life(player_seat),

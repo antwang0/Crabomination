@@ -266,7 +266,7 @@ pub fn record_of(cv: &crabomination::net::ClientView, format: &str, ended: u64) 
     })
 }
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -290,7 +290,7 @@ pub fn record_finished_match(
     mut shelf: ResMut<Shelf>,
     mut history: ResMut<MatchHistory>,
     played: Option<Res<PlayedDeck>>,
-    mut series: (Option<ResMut<crate::series::Series>>, Option<Res<crate::net_plugin::ServerLink>>),
+    series: (Option<Res<crate::series::Series>>, Option<Res<crate::net_plugin::ServerLink>>),
     mut recorded: Local<bool>,
 ) {
     if !view.is_changed() {
@@ -318,13 +318,8 @@ pub fn record_finished_match(
     if let Some(played) = played {
         (record.deck, record.odds) = (played.name.clone(), played.odds);
     }
-    record.series = match &mut series {
-        (Some(against_bot), _) => {
-            let known = against_bot.in_history;
-            let id = known.unwrap_or_else(|| history.series_of(against_bot.before().played as usize));
-            against_bot.in_history = Some(id);
-            Some(id)
-        }
+    record.series = match &series {
+        (Some(against_bot), _) => Some(against_bot.in_history),
         (None, Some(link)) => link.series.map(|s| history.series_of(s.played as usize)),
         (None, None) => None,
     };

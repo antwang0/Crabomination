@@ -19,7 +19,7 @@ use crate::net_plugin::{CurrentView, NetOutbox};
 use crate::theme::{self, HoverTint};
 
 use super::{
-    AttackAllButton, AttackAllPanel, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
+    AttackAllButton, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
     AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ExportStateButton,
     FastForward, NextTurnButton, PassButtonLabel, PassButtonUrgent,
     PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm, TurnButtonLabel,
@@ -69,14 +69,14 @@ pub fn poll_player_chip_clicks(
     }
 }
 
-// ── Attack-all panel ─────────────────────────────────────────────────────────
+// ── Attack All ───────────────────────────────────────────────────────────────
 
-/// Show the Attack All panel iff: it's the viewer's `DeclareAttackers`
+/// Show the Attack All button iff: it's the viewer's `DeclareAttackers`
 /// step, and the server lists at least one creature able to attack
 /// (`ClientView::legal_attackers`).
 pub fn update_attack_all_visibility(
     view: Res<CurrentView>,
-    mut q: Query<&mut Node, With<AttackAllPanel>>,
+    mut q: Query<&mut Node, With<AttackAllButton>>,
 ) {
     let Ok(mut node) = q.single_mut() else { return };
     // Every exit compares before it writes: this runs every frame, and a
@@ -166,6 +166,8 @@ pub fn update_pass_button(
             (theme::BUTTON_URGENT_BG, format!("Resolve ({key})"), true)
         } else if your_priority && !cv.stack.is_empty() {
             (theme::BUTTON_PRIMARY_BG, format!("Resolve ({key})"), false)
+        } else if your_priority && super::table_awareness::planning_attack(cv) {
+            (theme::BUTTON_INFO_BG, format!("No attack ({key})"), false)
         } else if your_priority {
             (theme::BUTTON_INFO_BG, format!("Pass ({key})"), false)
         } else {
@@ -264,7 +266,7 @@ pub fn handle_audit_buttons(
 
 // ── End Turn / Next Turn ─────────────────────────────────────────────────────
 
-/// Light End Turn or Next Turn, and caption it "on", while it is passing for
+/// Light End Turn or Next Turn, and have it say so, while it is passing for
 /// the player: pressed before their window comes, nothing else shows that
 /// it took.
 pub fn update_turn_buttons(
@@ -277,15 +279,15 @@ pub fn update_turn_buttons(
     use crate::keybinds::Action;
     let turn = view.0.as_ref().map(|cv| cv.turn);
     for (mut text, which, parent) in &mut labels {
-        let (name, action, on) = match which {
-            TurnButtonLabel::EndTurn => ("End Turn", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
-            TurnButtonLabel::NextTurn => ("Next Turn", Action::NextTurn, ff.next_turn.is_some()),
+        let (name, lit, action, on) = match which {
+            TurnButtonLabel::EndTurn => ("End Turn", "Ending", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
+            TurnButtonLabel::NextTurn => ("Next Turn", "Skipping", Action::NextTurn, ff.next_turn.is_some()),
         };
-        let want = format!("{name}{} ({})", if on { ": on" } else { "" }, binds.label(action));
+        let want = format!("{} ({})", if on { format!("{lit}…") } else { name.to_string() }, binds.label(action));
         if text.0 != want {
             text.0 = want;
         }
-        let idle = if on { theme::BUTTON_PRIMARY_BG } else { theme::BUTTON_INFO_BG };
+        let idle = if on { theme::BUTTON_PRIMARY_BG } else { theme::BUTTON_NEUTRAL_BG };
         if let Ok((mut tint, mut bg)) = buttons.get_mut(parent.parent())
             && tint.idle != idle
         {

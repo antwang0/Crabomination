@@ -31,6 +31,11 @@ impl UiCardHover {
     }
 }
 
+/// This UI card is drawn as large as its preview, which would only cover the
+/// ones beside it: Alt still opens the large peek.
+#[derive(Component)]
+pub struct LargeAlready;
+
 /// Marks the panel a UI card's preview sits beside instead of the card's
 /// own node: a decision modal's or a zone browser's, where beside the
 /// hovered card is on top of the next one in the row.
@@ -44,9 +49,15 @@ pub struct UiCardSources<'w, 's> {
     cards: Query<'w, 's, (Entity, &'static Interaction, &'static UiCardHover, &'static UiGlobalTransform, &'static ComputedNode)>,
     parents: Query<'w, 's, &'static ChildOf>,
     anchors: Query<'w, 's, (&'static UiGlobalTransform, &'static ComputedNode), With<PreviewAnchor>>,
+    large: Query<'w, 's, (), With<LargeAlready>>,
 }
 
 impl UiCardSources<'_, '_> {
+    /// Whether the UI card the pointer is on needs no preview.
+    pub fn on_large(&self) -> bool {
+        self.cards.iter().any(|(e, i, ..)| !matches!(i, Interaction::None) && self.large.contains(e))
+    }
+
     /// The UI card the pointer is on, if any, with the rect (UI px) its
     /// preview goes beside: its nearest [`PreviewAnchor`], else its own.
     pub fn hovered(&self) -> Option<(&UiCardHover, Rect)> {

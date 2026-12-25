@@ -40,8 +40,9 @@ impl Plugin for MenuPlugin {
             .init_resource::<Hosting>()
             .init_resource::<LanGames>()
             .init_resource::<NewVersion>()
+            .init_resource::<crate::unfinished::Unfinished>()
             .add_systems(Startup, crate::updates::look)
-            .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search))
+            .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search, crate::unfinished::look))
             .add_systems(
                 OnExit(AppState::Menu),
                 (
@@ -51,6 +52,12 @@ impl Plugin for MenuPlugin {
                     crate::deck_import::close_import_report,
                     crate::saved_decks::close_saved_decks,
                 ),
+            )
+            .add_systems(
+                Update,
+                (crate::unfinished::banner_buttons, crate::unfinished::hear, crate::unfinished::show_banner)
+                    .chain()
+                    .run_if(in_menu()),
             )
             // The lobby's "new game" and the deck builder have the same choice
             // of formats.
@@ -249,7 +256,6 @@ fn spawn_menu(
     fields: Res<MenuFields>,
     assets: Res<AssetServer>,
     store: Res<crate::config::ConfigStore>,
-    unfinished: Res<crate::unfinished::Keeping>,
 ) {
     let f = &*fonts;
     commands
@@ -283,7 +289,8 @@ fn spawn_menu(
                 if let Some(seat) = SavedSeat::load() {
                     rejoin_banner(p, f, &seat);
                 }
-                crate::unfinished::banner_for(p, f, &unfinished, banner());
+                let offer = (crate::unfinished::UnfinishedBanner, crate::unfinished::banner_color());
+                p.spawn((Node { display: Display::None, ..banner() }, offer));
                 let gameplay = &store.0.gameplay;
                 if NATIVE && !gameplay.seen_intro && !gameplay.lesson_declined {
                     learn_banner(p, f);
@@ -318,7 +325,7 @@ fn spawn_menu(
 }
 
 fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
-    p.spawn(row(22.0)).with_children(|h| {
+    p.spawn(row(14.0)).with_children(|h| {
         h.spawn(ui::heading(f, "Crabomination", 30.0));
         if NATIVE {
             h.spawn(row(4.0)).with_children(|tabs| {
@@ -346,6 +353,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                 // The Play page has them, and a browser doesn't have that.
                 button(r, f, "Decks", Look::Quiet, crate::saved_decks::SavedDecksButton);
             }
+            button(r, f, "Your Look", Look::Quiet, crate::looks::page::YourLookButton);
             button(r, f, "History", Look::Quiet, crate::systems::match_history::OpenHistoryButton);
             button(r, f, "Settings", Look::Quiet, crate::systems::settings_menu::OpenSettingsButton);
             if NATIVE {

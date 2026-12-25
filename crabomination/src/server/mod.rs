@@ -1575,6 +1575,7 @@ fn play(
             | ClientMsg::DraftPick { .. }
             | ClientMsg::NewDraft
             | ClientMsg::WinOdds { .. }
+            | ClientMsg::SetLook { .. }
             | ClientMsg::SetCube { .. }
             | ClientMsg::ListSpectatable
             | ClientMsg::SpectateMatch { .. }

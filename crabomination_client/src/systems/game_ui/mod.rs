@@ -27,7 +27,7 @@ mod life_graph;
 pub mod life_ticker;
 mod log;
 mod phase;
-mod player_stats;
+pub(crate) mod player_stats;
 mod popups;
 mod stack_panel;
 pub mod table_awareness;

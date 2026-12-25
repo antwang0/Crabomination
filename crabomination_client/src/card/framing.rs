@@ -84,60 +84,39 @@ pub fn hand_zoom_for(logical_height: f32) -> f32 {
     }
 }
 
-/// Right edge of the viewer's HUD panel in a viewport `w` UI px wide:
-/// short of the opponent panel in the top-right corner. The panel's chips
-/// wrap there (`game_ui::fit_player_hud_width`), so the rect [`hud_rects`]
-/// frames the table against is the panel's real extent.
-pub fn player_panel_width(w: f32) -> f32 {
-    1090.0_f32.min(w - 470.0)
-}
-
-/// Right edge of the turn line's panel for someone watching, who has no row of
-/// chips under it: room for the longest step and a name of `NAME_CHARS`.
-const WATCHER_TURN_WIDTH: f32 = 420.0;
+/// The turn line with the strip of steps under it, top left, UI px.
+const TURN_PANEL: Vec2 = Vec2::new(500.0, 78.0);
 
 /// The persistent HUD panels the table must not run under, in logical px:
-/// nominal sizes of the corner panels `game_ui::setup_game_hud` spawns.
-/// The table is a trapezoid (its far edge is narrow), so it can sit between
-/// the top corner panels while its wide near edge only has to clear the
-/// action buttons.
+/// nominal sizes of the panels `game_ui::setup_game_hud` spawns. The table is
+/// a trapezoid with a narrow far edge, so it can sit between the top corner
+/// panels, and the control column by the hand costs its cards nothing up to
+/// 240 x 380 px: a duel's hand and a pod's left half leave that corner free.
+/// (What takes room is a column down the left edge; the steps and the buttons
+/// there had a pod's cards at 46 px instead of 60 at 1280x720.)
 ///
 /// The panels are laid out in UI px, which `UiScale` multiplies, so they are
 /// placed in a viewport `ui_scale` times smaller and the rects scaled back
 /// up: a UI at 150 % reserves panels half as large again.
-pub fn hud_rects(viewport: Vec2, seating: impl Into<Seating>, ui_scale: f32) -> [Rect; 6] {
+pub fn hud_rects(viewport: Vec2, seating: impl Into<Seating>, ui_scale: f32) -> [Rect; 4] {
+    use crate::systems::game_ui::{COLUMN_ROOM, COLUMN_WIDTH, LOG_HEIGHT};
     let Seating { seats, watching, replay } = seating.into();
-    let w = viewport.x / ui_scale;
+    let (w, h) = (viewport.x / ui_scale, viewport.y / ui_scale);
     // One 45 px row per opponent (per player, for someone watching) under a
     // turn-order strip in a pod.
     let rows = if watching { seats } else { seats.saturating_sub(1) } as f32;
     let opp_panel_h = if seats > 2 { 30.0 + 45.0 * rows } else { 25.0 + 45.0 * rows };
-    // Watching: the turn line alone, and under the phase chart what
-    // `systems::watching` puts there in place of the buttons and the prompt.
-    let player_panel_w = if watching { WATCHER_TURN_WIDTH } else { player_panel_width(w) };
-    let (actions_bottom, prompt_bottom) = match (replay, watching) {
-        (true, _) => (562.0, 660.0),
-        (false, true) => (440.0, 440.0),
-        (false, false) => (562.0, 646.0),
-    };
+    // Watching: what `systems::watching` or `crate::replay` puts there in
+    // place of the buttons and the prompt.
+    let column_h = if watching && !replay { 120.0 } else { COLUMN_ROOM };
+    // The log ends where the column's room begins (`game_ui::fit_log_height`).
+    let log_h = (h - COLUMN_ROOM - opp_panel_h).clamp(LOG_HEIGHT.0, LOG_HEIGHT.1 + 16.0);
     [
-        // Player panel: the turn line and a row of stat chips, wrapping to a
-        // second row at `player_panel_width`.
-        Rect::new(0.0, 0.0, player_panel_w, 100.0),
-        // The left control column under it: the phase chart, then the
-        // action buttons (Pass, End Turn, Next Turn, Auto-pass, Undo with
-        // its caption; the occasional ones are in the Esc menu). High on the
-        // left edge, where the table is narrow in the view: in the near-left
-        // corner these buttons cost a pod's cards 88 → 99 px at 1920x1080.
-        Rect::new(0.0, 100.0, 146.0, 346.0),
-        Rect::new(0.0, 346.0, 180.0, actions_bottom),
-        // The prompt line under the buttons, four lines of it; a longer
-        // prompt runs over the table while it's up. It costs a pod's cards
-        // 47 → 46 px at 1280x720 and nothing at 1920x1080 or larger.
-        Rect::new(0.0, actions_bottom, 180.0, prompt_bottom),
+        Rect::new(0.0, 0.0, TURN_PANEL.x, TURN_PANEL.y),
+        Rect::new(w - COLUMN_WIDTH - 10.0, h - column_h, w, h),
         // Opponent panel, top-right, with the game log hanging under it.
         Rect::new(w - 460.0, 0.0, w, opp_panel_h),
-        Rect::new(w - 292.0, opp_panel_h, w, opp_panel_h + 436.0),
+        Rect::new(w - 292.0, opp_panel_h, w, opp_panel_h + log_h),
     ]
     .map(|r| Rect { min: r.min * ui_scale, max: r.max * ui_scale })
 }
@@ -284,12 +263,6 @@ pub struct StackLane {
     pub step: Vec3,
     pub rotation: Quat,
     pub scale: f32,
-    /// The window area (logical px) kept for the 2-D stack panel
-    /// (`game_ui::place_stack_panel`), beside the area the pile was sized
-    /// for three items deep: at its left, top-aligned with it, or — where
-    /// that leaves the board clear — under it, right-aligned. Empty until a
-    /// fit has placed it.
-    pub panel: Rect,
 }
 
 impl Default for StackLane {
@@ -300,7 +273,6 @@ impl Default for StackLane {
             step: Vec3::X * (CARD_WIDTH + 0.5),
             rotation: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
             scale: 1.0,
-            panel: Rect::default(),
         }
     }
 }
@@ -310,8 +282,7 @@ impl StackLane {
     /// stack `depth` items deep. Past [`LANE_ITEMS`] the steps tighten, to as
     /// little as [`LANE_MIN_STEP`] of one, so the item that resolves next
     /// still lands where the third would: the pile keeps to the window area
-    /// the fit cleared for it, with the panel under it. Only a stack deeper
-    /// than that runs on down.
+    /// the fit cleared for it. Only a stack deeper than that runs on down.
     pub fn card(&self, idx: usize, depth: usize) -> Transform {
         let tighten = if depth as f32 > LANE_ITEMS {
             ((LANE_ITEMS - 1.0) / (depth as f32 - 1.0)).max(LANE_MIN_STEP)
@@ -335,19 +306,10 @@ const LANE_MIN_STEP: f32 = 0.4;
 /// table: well in front of every card on it, so nothing on the table draws
 /// through the stack.
 const LANE_DEPTH: f32 = 0.6;
-/// The 2-D stack panel's width in UI px (`game_ui::setup_game_hud` pins it
-/// to this), and its height at its tallest: [`STACK_PANEL_ROWS`] items, the
-/// line counting the rest, and the footer.
-pub const STACK_PANEL_WIDTH: f32 = 340.0;
-const STACK_PANEL_HEIGHT: f32 = 215.0;
-/// Items the panel lists, newest first (`game_ui::update_stack_panel`); a
-/// line counts the older ones, whose names the pile still shows.
+/// Items the panel in the control column lists, newest first
+/// (`game_ui::update_stack_panel`); a line counts the older ones, whose names
+/// the pile still shows.
 pub const STACK_PANEL_ROWS: usize = LANE_ITEMS as usize;
-/// UI px between the panel and the lane.
-pub const STACK_PANEL_GAP: f32 = 8.0;
-/// Covered area (px²) that is a rounding sliver where the search's pixel
-/// grid met a card edge, not a card the stack hides.
-const SLIVER: f32 = 50.0;
 
 fn area(r: Rect) -> f32 {
     if r.is_empty() { 0.0 } else { r.width() * r.height() }
@@ -355,15 +317,11 @@ fn area(r: Rect) -> f32 {
 
 /// The [`StackLane`] for the camera at `cam`. Of a grid of spots and card
 /// sizes, the pile of three items that covers the least of the
-/// representative board, inside the window and clear of the HUD; then one
-/// whose 2-D panel clears the board, the HUD and the window's edge too; then
-/// the larger card, the panel losing less, the spot further right, and the
-/// one nearer the middle of the window's height. In a duel that is table the
-/// board leaves empty, the panel beside the pile or under it; a pod's table
-/// fills the window, and the pile takes its least-used corner, the panel
-/// what it must. The panel was once placed off the pile alone, and lay over
-/// the end of a duel's creature row (38,000 px² of the resting board at
-/// 1920x1080).
+/// representative board, inside the window and clear of the HUD; then the
+/// larger card, the spot further right, and the one nearer the middle of the
+/// window's height. In a duel that is table the board leaves empty; in a pod,
+/// the gap between the two panels along the top. What the items say and what
+/// they target is in the control column.
 pub fn stack_lane(
     seating: impl Into<Seating>,
     viewport: Vec2,
@@ -373,34 +331,26 @@ pub fn stack_lane(
 ) -> StackLane {
     let seating = seating.into();
     let projector = Projector::new(cam, viewport);
-    let panel_size = Vec2::new(STACK_PANEL_WIDTH, STACK_PANEL_HEIGHT) * ui_scale;
-    let gap = STACK_PANEL_GAP * ui_scale;
-    // The lane is searched for in the right half of the window, its panel
-    // reaching left of it: only the cards reaching into that can be covered.
-    let reach = viewport.x * 0.5 - gap - panel_size.x;
+    // The lane is searched for in the right half of the window: only the
+    // cards reaching into that can be covered.
     let board: Vec<Rect> = sample_board(seating, hand_zoom_for(viewport.y), spread)
         .iter()
         .filter_map(|c| projector.rect_of(&corners(&c.transform, c.height)))
-        .filter(|r| r.max.x > reach)
+        .filter(|r| r.max.x > viewport.x * 0.5)
         .collect();
-    let hud = hud_rects(viewport, seating, ui_scale);
+    let mut hud = hud_rects(viewport, seating, ui_scale);
+    // The opponents' rows grow to the left as a game goes on (poison, a
+    // crown, a revealed hand): not over the pile.
+    hud[2].min.x -= 100.0 * ui_scale;
     let window = Rect::from_corners(Vec2::splat(MARGIN), viewport - MARGIN);
     let fits = |r: Rect| {
         window.contains(r.min) && window.contains(r.max) && hud.iter().all(|p| p.inflate(MARGIN).intersect(r).is_empty())
     };
     let covered = |r: Rect| -> f32 { board.iter().map(|c| area(c.intersect(r))).sum() };
-    // What the panel costs, px²: the cards it covers, and what of it the HUD
-    // hides or the window cuts off. Its height is for a deep stack, so on a
-    // short window this only weighs against the cards, not rules it out.
-    let lost = |r: Rect| -> f32 {
-        let hidden: f32 = hud.iter().map(|p| area(p.inflate(MARGIN).intersect(r))).sum();
-        covered(r) + hidden + area(r) - area(r.intersect(window))
-    };
     let aspect = CARD_HEIGHT / CARD_WIDTH;
-    // (pile's cover px², panel loses any, −width, panel's loss, −x,
-    // off-centre) — lower is better.
-    type Key = (f32, bool, f32, f32, f32, f32);
-    let mut best: Option<(Key, Rect, Rect, f32)> = None;
+    // (cover px², −width, −x, off-centre): lower is better.
+    type Key = (f32, f32, f32, f32);
+    let mut best: Option<(Key, Rect, f32)> = None;
     for width in [170.0, 150.0, 130.0, 110.0, 92.0, 76.0].map(|w| w * ui_scale) {
         let height = width * aspect * (1.0 + LANE_STEP * (LANE_ITEMS - 1.0));
         let mut x = viewport.x - MARGIN - width;
@@ -409,31 +359,18 @@ pub fn stack_lane(
             while y + height <= viewport.y - MARGIN {
                 let lane = Rect::new(x, y, x + width, y + height);
                 if fits(lane) {
-                    let left = Rect::from_corners(Vec2::new(x - gap - panel_size.x, y), Vec2::new(x - gap, y + panel_size.y));
-                    let below = Rect::from_corners(
-                        Vec2::new(lane.max.x - panel_size.x, lane.max.y + gap),
-                        Vec2::new(lane.max.x, lane.max.y + gap + panel_size.y),
-                    );
-                    // Under the pile, the panel hangs over the table's near
-                    // side; where it would cover cards there it covered the
-                    // most of them (12,000 → 44,000 px² at 1280x720), so it
-                    // goes there only to clear the board.
-                    let below = (lost(below) <= SLIVER).then_some(below);
-                    for panel in std::iter::once(left).chain(below) {
-                        let loss = lost(panel);
-                        let off_centre = (lane.center().y - viewport.y * 0.5).abs();
-                        let key = (covered(lane), loss > SLIVER, -width, loss, -x, off_centre);
-                        if best.is_none_or(|(k, ..)| key < k) {
-                            best = Some((key, lane, panel, width));
-                        }
+                    let off_centre = (lane.center().y - viewport.y * 0.5).abs();
+                    let key = (covered(lane), -width, -x, off_centre);
+                    if best.is_none_or(|(k, ..)| key < k) {
+                        best = Some((key, lane, width));
                     }
                 }
-                y += 32.0;
+                y += 16.0;
             }
-            x -= 32.0;
+            x -= 16.0;
         }
     }
-    let Some((_, lane, panel, width)) = best else { return StackLane::default() };
+    let Some((_, lane, width)) = best else { return StackLane::default() };
 
     // The pile faces the camera at a fixed depth along its forward axis, so a
     // pixel offset is a world offset in the camera's plane.
@@ -456,7 +393,6 @@ pub fn stack_lane(
         step: cam.rotation * Vec3::new(0.0, -step_px * depth / focal, 0.0) - *forward * 0.02,
         rotation: cam.rotation,
         scale: width * depth / focal / CARD_WIDTH,
-        panel,
     }
 }
 
@@ -630,6 +566,10 @@ pub fn measure_spread(seating: impl Into<Seating>, viewport: Vec2, cam: &Transfo
 mod tests {
     use super::*;
 
+    /// Covered area (px²) that is a rounding sliver where the search's pixel
+    /// grid met a card edge, not a card the stack hides.
+    const SLIVER: f32 = 50.0;
+
     const VIEWPORTS: [(f32, f32); 4] = [(1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1080.0), (3840.0, 2160.0)];
 
     /// The UI scale a window of this size gets at the default (Auto) size.
@@ -705,18 +645,6 @@ mod tests {
                                 "{at}: a {depth}-deep stack runs out of its lane ({r:?} in {footprint:?})");
                         }
                     }
-                    let panel = lane.panel;
-                    let size = Vec2::new(STACK_PANEL_WIDTH, STACK_PANEL_HEIGHT) * scale;
-                    let gap = STACK_PANEL_GAP * scale;
-                    let near = |a: f32, b: f32| (a - b).abs() < 0.5;
-                    assert!((panel.size() - size).length() < 0.01, "{at}: {panel:?}");
-                    // The searched rect, from the oldest card, which lands
-                    // exactly where the search put it.
-                    let first = cards[0];
-                    let bottom = first.min.y + first.height() * (1.0 + LANE_STEP * (LANE_ITEMS - 1.0));
-                    let left = near(panel.max.x, first.min.x - gap) && near(panel.min.y, first.min.y);
-                    let below = near(panel.max.x, first.max.x) && near(panel.min.y, bottom + gap);
-                    assert!(left || below, "{at}: the panel {panel:?} isn't beside the pile {footprint:?}");
                     let window = Rect::from_corners(Vec2::ZERO, vp);
                     let hud = hud_rects(vp, seats, scale);
                     for r in &cards {
@@ -728,26 +656,9 @@ mod tests {
                         .filter_map(|c| p.card_rect(&c.transform, c.height))
                         .collect();
                     let covered = |r: &Rect| -> f32 { board.iter().map(|c| area(c.intersect(*r))).sum() };
-                    let under_hud: f32 = hud.iter().map(|h| area(h.intersect(panel))).sum();
-                    let cut_off = area(panel) - area(panel.intersect(window));
-                    assert!(under_hud == 0.0, "{at}: the stack panel {panel:?} runs under the HUD");
                     if seats == 2 {
                         let on_cards: f32 = cards.iter().map(covered).sum();
                         assert!(on_cards < SLIVER, "{at}: the stack covers {on_cards:.0} sq px of the board");
-                        let on_cards = covered(&panel);
-                        if vp.y >= 1080.0 {
-                            assert!(on_cards + cut_off < SLIVER, "{at}: the stack panel loses {:.0} sq px", on_cards + cut_off);
-                        } else {
-                            // A 1280x720 duel has no room for the panel. It
-                            // covers at most what it measured when this
-                            // landed (18,763 px² at six groups); placed off
-                            // the pile alone it covered 16,736 there, and at
-                            // ten groups 12,395 and ran under the player
-                            // panel. The bottom of its room, which a
-                            // four-deep stack's count line fills, is off the
-                            // window.
-                            assert!(on_cards < 19_000.0, "{at}: the stack panel covers {on_cards:.0} sq px of the board");
-                        }
                     }
                 }
             }
@@ -839,8 +750,9 @@ mod tests {
     }
 
     /// Someone watching gets the whole table too, clear of their own HUD, and
-    /// at least as large as a player's: there is no hand to keep room for and
-    /// less down the left side (run with `--nocapture` for the sizes).
+    /// about as large as a player's: there is no hand to keep room for, but
+    /// both players have a row in the panel along the top (run with
+    /// `--nocapture` for the sizes).
     #[test]
     fn a_watchers_table_is_no_smaller_than_a_players() {
         println!("near card / far card px, playing -> watching");
@@ -860,10 +772,10 @@ mod tests {
                 );
                 assert_eq!(seen.off_screen, 0, "{seats} seats at {vp}");
                 let smallest = |b: &Budget| b.viewer_card_px.min(b.opp_card_px);
-                // A replay's controls stand as far down the side as a player's.
-                let given_up = if replay { 3.0 } else { 1.0 };
+                // The second row in the panel costs a duel in a small window
+                // the most: 77 px to 71 at 1280x720.
                 assert!(
-                    smallest(&seen) >= smallest(&played) - given_up,
+                    smallest(&seen) >= smallest(&played) * 0.9,
                     "{seats} seats at {vp}: {seen:?} / {played:?}"
                 );
             }

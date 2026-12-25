@@ -196,6 +196,9 @@ pub struct PlayerCold {
     pub attraction_junkyard: CowBox<Vec<CardInstance>>,
 
     pub name: String,
+    /// Their portrait, playmat and card backs: nothing in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::look::Look::is_plain")]
+    pub look: crate::look::Look,
     /// CR 309.7 — the dungeons this player has completed, by name, in order.
     #[serde(default)]
     pub completed_dungeons: Vec<String>,

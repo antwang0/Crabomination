@@ -12,11 +12,13 @@ use crabomination::net::{
 };
 use crabomination::variant::Variant;
 
+use super::own_deck::{OwnDeck, face_of, own_decks};
 use super::{Act, Stage, View, Visit};
 use crate::cubes::{ChosenCube, CubesButton};
 use crate::deck_builder::unbuilt_pool;
 use crate::menu::{AppState, MatchFormat, MenuFields, packs_of};
 use crate::net_plugin::{LobbyState, ResumeInfo, ServerLink};
+use crate::systems::hover_tip::HoverTip;
 use crate::systems::reactions::{Muted, mute_label};
 use crate::systems::scroll::KeepEnd;
 use crate::online::{Hosting, Reach};
@@ -24,7 +26,7 @@ use crate::theme::{self, UiFonts};
 use crate::ui_kit::{self as ui, Look, TextField, body, button, column, note, panel, row, text, with_node};
 
 /// Can run bots and read files.
-const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
+pub(super) const NATIVE: bool = cfg!(not(target_arch = "wasm32"));
 
 #[derive(Component)]
 pub(super) struct LobbyRoot;
@@ -51,7 +53,6 @@ pub(super) enum Part {
     Odds,
     Invite,
     Rules,
-    Deck,
     Chat,
     Start,
     /// Who goes first in the next game of a match, and its deck.
@@ -88,17 +89,12 @@ pub(super) fn show_view(
     }
     let view = visit.wants(&lobby);
     let plays = lobby.joined.as_ref().map(|(info, _)| MatchFormat::from(info));
-    let own_decks = brings_decks(lobby.joined.as_ref().map(|(info, _)| info.format), link.has_table_rules());
+    let brings = brings_decks(lobby.joined.as_ref().map(|(info, _)| info.format), link.has_table_rules());
     // The host may change what cards they play with.
-    if matches!(view, View::Table(_)) && own_decks && (visit.view.as_ref() != Some(&view) || visit.decks_for != plays)
+    if matches!(view, View::Table(_)) && brings && (visit.view.as_ref() != Some(&view) || visit.decks_for != plays)
         && let Some(format) = plays
     {
-        visit.decks = crate::saved_decks::load_all();
-        visit.decks.retain(|d| match format {
-            MatchFormat::Commander => d.commander_seat().is_some(),
-            // A Commander deck may be legal in the others, but is not for them.
-            _ => d.commander_seat().is_none() && crate::deck_import::import_deck(&d.text, format).is_ok(),
-        });
+        visit.decks = own_decks(format);
         visit.decks_for = plays;
     }
     if visit.view.as_ref() == Some(&view) {
@@ -121,7 +117,7 @@ pub(super) fn show_view(
             frame(&mut commands, |p| games(p, f, &games_on(server, hosting.summary().is_some())));
         }
         View::Table(stage) => {
-            frame(&mut commands, |p| table(p, f, own_decks, *stage));
+            frame(&mut commands, |p| table(p, f, *stage));
         }
     }
     visit.view = Some(view);
@@ -188,7 +184,7 @@ fn columns(
         ..column(14.0)
     };
     p.spawn(Node { column_gap: Val::Px(14.0), min_height: Val::Px(0.0), ..default() }).with_children(|p| {
-        p.spawn((Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..scrolls() }, bevy::ui_widgets::ScrollArea))
+        p.spawn((Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..scrolls() }, bevy::ui_widgets::ScrollArea))
             .with_children(main);
         p.spawn((Node { width: Val::Px(SIDE_W), flex_shrink: 0.0, ..scrolls() }, bevy::ui_widgets::ScrollArea))
             .with_children(side);
@@ -318,7 +314,7 @@ fn game_row(
 ) {
     p.spawn(raised_row()).with_children(|r| {
         before(r);
-        r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
+        r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
             c.spawn(text(f, title, 15.0, theme::TEXT_PRIMARY));
             c.spawn(note(f, about));
         });
@@ -592,7 +588,7 @@ fn rule_switches(
 
 // ── A table ──────────────────────────────────────────────────────────────────
 
-fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stage) {
+fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, stage: Stage) {
     let between = stage == Stage::Between;
     p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(12.0) }).with_children(|h| {
         h.spawn(part(Part::Title, Node { flex_shrink: 1.0, ..row(10.0) }));
@@ -643,11 +639,6 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stag
             panel(side, f, "Rules", |p| {
                 p.spawn(part(Part::Rules, column(6.0)));
             });
-            if own_decks && stage == Stage::Open {
-                panel(side, f, "Your deck", |p| {
-                    p.spawn(part(Part::Deck, column(8.0)));
-                });
-            }
         },
     );
     p.spawn(Node { min_height: Val::Px(48.0), flex_shrink: 0.0, ..row(16.0) }).with_children(|bar| {
@@ -661,9 +652,10 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, own_decks: bool, stage: Stag
 pub(super) enum Seat<'a> {
     Player {
         name: &'a str,
+        /// Which of the players it is, the host first ([`LobbyInfo::member_names`]).
+        member: usize,
         /// The deck they brought, by its commanders in Commander.
         deck: Option<&'a str>,
-        host: bool,
         you: bool,
     },
     Bot(&'a LobbyBotInfo),
@@ -682,17 +674,25 @@ pub(super) fn seats(info: &LobbyInfo, me: usize) -> Vec<Seat<'_>> {
             (_, Some(held)) => Seat::Held(held),
             _ => players.next().map_or(Seat::Open, |(i, name)| Seat::Player {
                 name,
+                member: i,
                 deck: info.member_decks.get(i).and_then(Option::as_deref),
-                host: i == 0,
                 you: slot == me,
             }),
         })
         .collect()
 }
 
+/// The deck that the player in seat `me` brought, as the table calls it.
+pub(super) fn own_label(info: &LobbyInfo, me: usize) -> Option<&str> {
+    seats(info, me).into_iter().find_map(|seat| match seat {
+        Seat::Player { you: true, deck, .. } => deck,
+        _ => None,
+    })
+}
+
 /// Whether the player in seat `me` is the host: the first player there.
 pub(super) fn hosts(info: &LobbyInfo, me: usize) -> bool {
-    seats(info, me).iter().any(|s| matches!(s, Seat::Player { host: true, you: true, .. }))
+    seats(info, me).iter().any(|s| matches!(s, Seat::Player { member: 0, you: true, .. }))
 }
 
 /// Who is ready for the next game, by seat, at a table where that is what
@@ -711,6 +711,14 @@ fn bracket_line(info: &LobbyInfo, slot: usize) -> Option<String> {
     let name = crabomination::bracket::name(deck.bracket);
     let why = if deck.why.is_empty() { String::new() } else { format!(": {}", deck.why.join("; ")) };
     Some(format!("Bracket {}, {name}{why}", deck.bracket))
+}
+
+/// [`bracket_line`] on one line, and in full under the pointer: why a deck is
+/// in its bracket can take six.
+fn bracket_note(c: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, slot: usize) {
+    let Some(line) = bracket_line(info, slot) else { return };
+    let clipped = Node { width: Val::Percent(100.0), overflow: Overflow::clip(), ..default() };
+    c.spawn((clipped, HoverTip::new(line.clone()))).with_child((note(f, line), TextLayout::no_wrap()));
 }
 
 /// How likely the deck in seat `slot` is to win, if we asked.
@@ -744,30 +752,48 @@ fn odds_box(p: &mut ChildSpawnerCommands, f: &UiFonts, shown: bool, open: bool) 
 }
 
 /// `new_server`: it lets the host free any seat, not just the last bot's.
-fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: usize, new_server: bool, muted: &Muted) {
+fn seat_rows(
+    p: &mut ChildSpawnerCommands,
+    f: &UiFonts,
+    info: &LobbyInfo,
+    me: usize,
+    new_server: bool,
+    muted: &Muted,
+    decks: &[OwnDeck],
+) {
     let hosting = hosts(info, me);
     let own_decks = brings_decks(Some(info.format), new_server);
     let mut offered = false;
     for (slot, seat) in seats(info, me).into_iter().enumerate() {
         let ready = ready(info).get(slot).copied();
         p.spawn(raised_row()).with_children(|r| match seat {
-            Seat::Player { name, deck, host, you } => {
+            Seat::Player { name, member, deck, you } => {
                 let initial = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-                badge(r, f, &initial, theme::ACCENT_GOLD, theme::panel_bg());
+                match info.member_looks.get(member).filter(|look| !look.portrait.is_empty()) {
+                    Some(look) => {
+                        let art = crate::deck_tile::CardArt::of(&look.portrait);
+                        badge(r, f, "", theme::PANEL_BG_SUNKEN, theme::ACCENT_GOLD).insert(art);
+                    }
+                    None => _ = badge(r, f, &initial, theme::ACCENT_GOLD, theme::panel_bg()),
+                }
                 odds_of(r, f, info, slot);
-                r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
+                r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
                     if own_decks {
-                        c.spawn(note(f, deck.unwrap_or("Dealt a deck")));
+                        deck_line(c, f, deck, decks);
                     } else if ready == Some(false) && info.series.is_none() {
                         c.spawn(note(f, "Building a deck"));
                     } else if info.draft == Some(DraftStage::Opening) {
                         c.spawn(note(f, "Opening packs"));
                     }
-                    if let Some(line) = bracket_line(info, slot) {
-                        c.spawn(note(f, line));
-                    }
+                    bracket_note(c, f, info, slot);
                 });
+                if own_decks {
+                    deck_art(r, deck, decks);
+                }
+                if you && own_decks && Stage::of(info) == Stage::Open {
+                    button(r, f, "Choose Deck", Look::Plain, Act::ChooseDeck(true));
+                }
                 if !you {
                     button(r, f, mute_label(muted.is(slot, name)), Look::Quiet, Act::Mute(slot));
                 }
@@ -778,7 +804,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
                 if ready == Some(true) {
                     ui::tag(r, f, "Ready", theme::chip_resource());
                 }
-                if host {
+                if member == 0 {
                     ui::tag(r, f, "Host", theme::chip_status());
                 }
                 if you {
@@ -798,7 +824,7 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
             Seat::Held(held) => {
                 badge(r, f, "", Color::NONE, theme::text_muted());
                 odds_of(r, f, info, slot);
-                r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
+                r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, format!("{} isn't back yet", held.name), 15.0, theme::text_muted()));
                     c.spawn(note(f, "Their seat is kept for a few minutes."));
                 });
@@ -828,6 +854,35 @@ fn seat_rows(p: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, me: us
     }
 }
 
+/// What the player in a seat plays, with its colors where they are known.
+fn deck_line(c: &mut ChildSpawnerCommands, f: &UiFonts, deck: Option<&str>, decks: &[OwnDeck]) {
+    let Some(deck) = deck else {
+        c.spawn(note(f, "Will be dealt a deck"));
+        return;
+    };
+    let colors = face_of(deck, decks).symbols();
+    c.spawn(row(6.0)).with_children(|r| {
+        r.spawn(note(f, crate::deck_tile::without_colors(deck)));
+        if !colors.is_empty() {
+            let symbols = crate::mana_text::ManaText::new(colors, 12.0, theme::text_body());
+            r.spawn((Node { flex_shrink: 0.0, ..default() }, symbols));
+        }
+    });
+}
+
+/// The art of the card that the deck is about.
+fn deck_art(r: &mut ChildSpawnerCommands, deck: Option<&str>, decks: &[OwnDeck]) {
+    let Some(card) = deck.and_then(|deck| face_of(deck, decks).card) else { return };
+    let node = Node {
+        width: Val::Px(66.0),
+        height: Val::Px(38.0),
+        flex_shrink: 0.0,
+        border_radius: BorderRadius::all(Val::Px(3.0)),
+        ..default()
+    };
+    r.spawn((node, BackgroundColor(theme::PANEL_BG_SUNKEN), crate::deck_tile::CardArt::of(card)));
+}
+
 fn role_tag(r: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, slot: usize) {
     if let Some((role, leads)) = role(info.settings, slot) {
         ui::tag(r, f, &role, if leads { theme::chip_status() } else { theme::chip_ward() });
@@ -835,7 +890,13 @@ fn role_tag(r: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, slot: u
 }
 
 /// A round mark at the start of a seat's row: an initial, "Bot", or an empty ring.
-fn badge(r: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, bg: Color, fg: Color) {
+fn badge<'a>(
+    r: &'a mut ChildSpawnerCommands,
+    f: &UiFonts,
+    label: &str,
+    bg: Color,
+    fg: Color,
+) -> EntityCommands<'a> {
     r.spawn((
         Node {
             width: Val::Px(32.0),
@@ -850,7 +911,7 @@ fn badge(r: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, bg: Color, fg: 
         BackgroundColor(bg),
         BorderColor::all(if label.is_empty() { fg } else { bg }),
         children![text(f, label, if label.chars().count() > 1 { 12.0 } else { 16.0 }, fg)],
-    ));
+    ))
 }
 
 /// A bot, and what this player may do with it: the host with any, anyone else
@@ -876,12 +937,10 @@ fn bot_seat(
         BotKind::Search => ("Search bot", "Quicker"),
         BotKind::Heuristic => ("Simple bot", "Easiest to beat"),
     };
-    r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), ..column(2.0) }).with_children(|c| {
+    r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
         c.spawn(text(f, kind, 15.0, theme::TEXT_PRIMARY));
         c.spawn(note(f, format!("{skill} · {runs}")));
-        if let Some(line) = bracket_line(info, bot.slot) {
-            c.spawn(note(f, line));
-        }
+        bracket_note(c, f, info, bot.slot);
     });
     let may = host || bot.runner.is_none() || mine;
     // Only a bot the server or this player runs, so that a change never takes
@@ -1125,44 +1184,6 @@ fn opponent(info: &LobbyInfo, me: usize) -> String {
     }
 }
 
-const DEAL_ME_ONE: &str = "Deal Me One";
-
-/// Any player at the table can bring a list of their own.
-fn deck_box(p: &mut ChildSpawnerCommands, f: &UiFonts, playing: Option<&str>, saved: &[&str], file: &str) {
-    let line = match playing {
-        Some(deck) => format!("You're playing {deck}."),
-        None => "You'll be dealt a deck.".into(),
-    };
-    p.spawn(body(f, line));
-    if !saved.is_empty() {
-        p.spawn((
-            // Two and a bit, so it can be seen to scroll.
-            Node { max_height: Val::Px(82.0), overflow: Overflow::scroll_y(), ..column(4.0) },
-            bevy::ui_widgets::ScrollArea,
-        ))
-        .with_children(|list| {
-            // In the list, where it doesn't make the box taller.
-            if playing.is_some() {
-                let row = ui::pick(list, f, DEAL_ME_ONE, None, Act::PlayStock);
-                with_node(row, |mut n| n.flex_shrink = 0.0);
-            }
-            for (i, name) in saved.iter().enumerate() {
-                let row = ui::pick(list, f, name, None, Act::PlaySaved(i));
-                with_node(row, |mut n| n.flex_shrink = 0.0);
-            }
-        });
-    }
-    p.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: Val::Px(8.0), ..row(8.0) }).with_children(|r| {
-        button(r, f, "Paste a Decklist", Look::Plain, Act::PlayPasted);
-        if NATIVE && !file.is_empty() {
-            button(r, f, format!("Open {file}"), Look::Plain, Act::PlayFile);
-        }
-        if playing.is_some() && saved.is_empty() {
-            button(r, f, DEAL_ME_ONE, Look::Plain, Act::PlayStock);
-        }
-    });
-}
-
 pub(super) fn chat_field(r: &mut ChildSpawnerCommands, f: &UiFonts) {
     let field = TextField { text: String::new(), hint: "Say something", max: 200, accepts: |ch| !ch.is_control() };
     ui::text_field(r, f, field, ChatField);
@@ -1354,7 +1375,9 @@ pub(super) fn fill_parts(
                 });
             }
             (Part::Seats, Some((info, me))) => {
-                fill(e, format!("{info:?} {me} {muted:?}"), &mut |p| seat_rows(p, f, info, *me, new_server, &muted));
+                fill(e, format!("{info:?} {me} {muted:?} {}", visit.decks.len()), &mut |p| {
+                    seat_rows(p, f, info, *me, new_server, &muted, &visit.decks)
+                });
             }
             (Part::Odds, Some((info, me))) => {
                 let shown = match &info.odds {
@@ -1377,15 +1400,6 @@ pub(super) fn fill_parts(
             (Part::Rules, Some((info, me))) => {
                 let shows = format!("{info:?} {me} {:?}", link.version);
                 fill(e, shows, &mut |p| rules(p, f, info, *me, &link));
-            }
-            (Part::Deck, Some((info, me))) => {
-                let playing = seats(info, *me).into_iter().find_map(|s| match s {
-                    Seat::Player { you: true, deck, .. } => deck,
-                    _ => None,
-                });
-                let saved: Vec<&str> = visit.decks.iter().map(|d| d.name.as_str()).collect();
-                let file = std::path::Path::new(fields.deck_path.trim()).file_name().unwrap_or_default().to_string_lossy();
-                fill(e, format!("{playing:?} {saved:?}"), &mut |p| deck_box(p, f, playing, &saved, &file));
             }
             (Part::NextGame, Some((info, me))) => {
                 if let Some(series) = &info.series {
@@ -1437,11 +1451,11 @@ mod tests {
     fn every_seat_shows_who_is_in_it() {
         let mut info = lobby(&["Ann", "Bob"], &[1], 4);
         info.member_decks = vec![Some("Krark + Rograkh".into()), None];
-        let player = |name, deck, host, you| Seat::Player { name, deck, host, you };
+        let player = |name, deck, member, you| Seat::Player { name, member, deck, you };
         assert_eq!(seats(&info, 2), [
-            player("Ann", Some("Krark + Rograkh"), true, false),
+            player("Ann", Some("Krark + Rograkh"), 0, false),
             Seat::Bot(&info.bot_seats[0]),
-            player("Bob", None, false, true),
+            player("Bob", None, 1, true),
             Seat::Open,
         ]);
         // One of them has yet to come back from the last game.
@@ -1452,7 +1466,7 @@ mod tests {
         info.held_seats.clear();
         // An older server sends no decks at all.
         info.member_decks.clear();
-        assert_eq!(seats(&info, 0)[0], player("Ann", None, true, true));
+        assert_eq!(seats(&info, 0)[0], player("Ann", None, 0, true));
     }
 
     /// The bracket of each deck that somebody has.

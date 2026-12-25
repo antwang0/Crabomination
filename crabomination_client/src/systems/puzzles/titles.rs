@@ -141,8 +141,8 @@ const TITLES: &[(&str, &str)] = &[
     ("fra_attack_alone_for_lethal", "Yuriko and a Friend"),
 ];
 
-pub(super) fn title(id: &str) -> Option<&'static str> {
-    TITLES.iter().find(|(of, _)| *of == id).map(|(_, title)| *title)
+pub(super) fn title(id: &str) -> &'static str {
+    TITLES.iter().find(|(of, _)| *of == id).map_or("Puzzle", |(_, title)| title)
 }
 
 #[cfg(test)]
@@ -155,7 +155,8 @@ mod tests {
     fn every_puzzle_has_a_title_that_keeps_its_answer() {
         let items = blunder::items();
         for item in &items {
-            let title = title(item.id).unwrap_or_else(|| panic!("{} has no title", item.id));
+            let title = title(item.id);
+            assert_ne!(title, "Puzzle", "{} has no title", item.id);
             assert!(TITLES.iter().filter(|(_, other)| *other == title).count() == 1, "two are called {title}");
             if let Some((_, answer)) = item.prompt.split_once(" — ") {
                 let told = answer.to_lowercase().contains(&title.to_lowercase());
