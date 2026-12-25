@@ -12837,3 +12837,18 @@ FRA ones; with x80's 200 games SOS reads 48.6 +- 4.7, so by x82's rule no bot ch
 **An unchosen-mode question had no modes in a bot's game (12-25, engine).** "Choose one that hasn't been chosen" from the trigger queue took
 `num_modes` from the length of its text list, which `set_prompt_text(false)` empties: every `bot_ladder` game. The bots answered mode 0 to
 it always, and once answers were bounds-checked (12-25) the game stopped. It counts the modes now.
+
+**x76, what the double-check costs (12-25).** The client's pilot on both sides of the same 24 deals, with it and without, side by side on a
+busy box, one thread a move (the client spreads a move over up to twelve):
+
+| | CPU | mean searched move | p50 | p99 |
+|---|---|---|---|---|
+| FRA | **1.27x** | 1.36 -> 1.58 s | 0.97 -> 1.19 | 5.6 -> 6.3 |
+| SOS | **1.65x** | 0.65 -> 1.06 s | 0.44 -> 0.68 | 3.8 -> 5.9 |
+
+It ran past the search's deadline unchecked; under a deadline it now has half of it again for itself and stops between batches of worlds
+(`MctsConfig::with_overrule_check`, off). The ladder has no deadline, so the match is unchanged.
+
+**x79b, REGISTERED (12-25 05:45, `str` running and unread).** `str` plays `dflt`, which is no longer what sits in a pod. One seat of
+`mcts-pod-256` (the share leaf on `EvalWeights::commander`) among three `fra-fixes`, today's Medium: 1,200 pods, seed 7907. Hard searches in the
+client's pods iff that interval is wholly above 1.05x and the time a move passes (`.ladder/x79/field.sh`).
