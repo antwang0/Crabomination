@@ -26,7 +26,12 @@ fn delayed_draw(effect: &Effect) -> bool {
     match effect {
         Effect::Seq(v) => v.iter().any(delayed_draw),
         Effect::AtNextEndStep { body }
-        | Effect::DelayUntil { kind: DelayedTriggerKind::NextEndStep | DelayedTriggerKind::YourNextEndStep, body } => {
+        | Effect::DelayUntil { kind: DelayedTriggerKind::NextEndStep | DelayedTriggerKind::YourNextEndStep, body }
+        | Effect::DelayUntilWithCapture {
+            kind: DelayedTriggerKind::NextEndStep | DelayedTriggerKind::YourNextEndStep,
+            body,
+            ..
+        } => {
             matches!(**body, Effect::Move { to: ZoneDest::Hand(_), .. })
         }
         _ => false,

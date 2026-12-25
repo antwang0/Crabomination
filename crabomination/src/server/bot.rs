@@ -8359,6 +8359,12 @@ pub fn decide_optional_trigger(
 /// not read it as a reason to decline.
 fn is_sacrifice_then_payoff(body: &Effect) -> bool {
     use crate::effect::{PlayerRef, Selector};
+    // Exploit's own "if it is still here" gate (CR 702.110b).
+    if let Effect::If { then, else_, .. } = body
+        && matches!(**else_, Effect::Sacrifice { .. })
+    {
+        return is_sacrifice_then_payoff(then);
+    }
     let Effect::Seq(v) = body else { return false };
     v.len() > 1
         && matches!(
