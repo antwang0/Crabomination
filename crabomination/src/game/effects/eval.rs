@@ -8171,6 +8171,12 @@ impl GameState {
                 }),
                 Target::Player(_) => false,
             },
+            R::ProtectedByTriggerPlayer => match target {
+                Target::Permanent(cid) => self
+                    .bf_hint_or_find(*cid, hint)
+                    .is_some_and(|c| c.protected_by.is_some() && c.protected_by == self.trigger_event_player_scratch),
+                Target::Player(_) => false,
+            },
             R::ControlledByTriggerPlayer => {
                 let Some(who) = self.trigger_event_player_scratch else { return false };
                 match target {
@@ -8724,8 +8730,8 @@ impl GameState {
                     R::HasFreerunning => card.definition.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
                     R::HasNoAbilities => match computed() {
                         Some(cp) => {
-                            cp.lost_all_abilities
-                                || (cp.keywords().is_empty() && card.definition.has_only_keyword_abilities())
+                            card.definition.has_no_abilities_with(cp.keywords(), cp.lost_all_abilities)
+                                && (cp.lost_all_abilities || !self.is_granted_an_ability(card))
                         }
                         None => card.definition.has_no_abilities(),
                     },
@@ -10051,6 +10057,9 @@ impl GameState {
             R::PutIntoGraveyardThisCombat => self.put_into_graveyard_this_combat(card.id),
             R::PutIntoGraveyardFromLibraryThisTurn => {
                 self.players.iter().any(|p| p.milled_ids_this_turn.contains(&card.id))
+            }
+            R::ProtectedByTriggerPlayer => {
+                card.protected_by.is_some() && card.protected_by == self.trigger_event_player_scratch
             }
             R::ControlledByTriggerPlayer => {
                 self.trigger_event_player_scratch == Some(card.controller)

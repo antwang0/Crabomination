@@ -2350,7 +2350,7 @@ pub fn colored_cost_reduction_for_spell(
         }
         for sa in &src.definition.static_abilities {
             // Class levels gate it (Bard Class's level 2).
-            match state.active_static_where(&sa.effect, src, |e| matches!(e, StaticEffect::ColoredCostReduction { .. } | StaticEffect::ColoredOnlyCostReduction { .. } | StaticEffect::FirstCreatureTargetingSpellColoredLess { .. })) {
+            match state.active_static_where(&sa.effect, src, |e| matches!(e, StaticEffect::ColoredCostReduction { .. } | StaticEffect::ColoredOnlyCostReduction { .. } | StaticEffect::FirstCreatureTargetingSpellColoredLess { .. } | StaticEffect::FirstInstantOrSorceryColoredLessPer { .. })) {
                 Some(StaticEffect::ColoredCostReduction { filter, less })
                     if state.evaluate_requirement_on_card(filter, card, caster) =>
                 {
@@ -2366,6 +2366,15 @@ pub fn colored_cost_reduction_for_spell(
                         && target.is_some_and(|t| aims_at_creature(state, t)) =>
                 {
                     out.symbols.extend(pips_in_cost(card, less));
+                }
+                Some(StaticEffect::FirstInstantOrSorceryColoredLessPer { less, per })
+                    if state.players[caster].instants_or_sorceries_cast_this_turn == 0
+                        && (card.definition.is_instant() || card.definition.is_sorcery()) =>
+                {
+                    let ctx = crate::game::effects::EffectContext::for_ability(src.id, src.controller, None);
+                    for _ in 0..state.evaluate_value(per, &ctx).max(0) {
+                        out.symbols.extend(less.symbols.iter().cloned());
+                    }
                 }
                 _ => {}
             }
@@ -2784,18 +2793,6 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                         && (card.definition.is_instant() || card.definition.is_sorcery()) =>
                 {
                     reduction += amount;
-                }
-                StaticEffect::CostReductionFirstInstantOrSorceryPerValue { per }
-                    if src.controller == caster
-                        && state.players[caster].instants_or_sorceries_cast_this_turn == 0
-                        && (card.definition.is_instant() || card.definition.is_sorcery()) =>
-                {
-                    let ctx = crate::game::effects::EffectContext::for_ability(
-                        src.id,
-                        src.controller,
-                        None,
-                    );
-                    reduction += state.evaluate_value(per, &ctx).max(0) as u32;
                 }
                 StaticEffect::CostReductionTargetingFilter {
                     spell_filter,
@@ -3434,6 +3431,7 @@ pub(crate) fn cast_cost_scan(state: &crate::game::GameState) -> u32 {
                 SE::ColoredCostReduction { .. }
                 | SE::ColoredOnlyCostReduction { .. }
                 | SE::FirstCreatureTargetingSpellColoredLess { .. }
+                | SE::FirstInstantOrSorceryColoredLessPer { .. }
                 | SE::PhyrexianPipForSpells { .. }
                 | SE::PhyrexianPipsForAllSpells { .. } => cast_static::COLORED_REDUCTION,
                 SE::SpellCostFloor { .. } => cast_static::COST_FLOOR,

@@ -3494,6 +3494,38 @@ impl Keyword {
         }
     }
 
+    /// "Can't be blocked", "must attack": given by an effect that states a fact, it is
+    /// no ability of the creature's (the Muraganda Petroglyphs ruling).
+    pub fn states_a_fact(&self) -> bool {
+        use Keyword as K;
+        matches!(
+            self,
+            K::Unblockable
+                | K::CantBeBlockedBy(_)
+                | K::CantBeBlockedExceptBy(_)
+                | K::CantBeBlockedByMoreThanOne
+                | K::CantBeBlockedExceptByN(_)
+                | K::CantBeBlockedByPowerLess
+                | K::CantBeBlockedByPowerAtMost(_)
+                | K::CantBeBlockedByPowerAtLeast(_)
+                | K::CantBeBlockedByCreatureType(_)
+                | K::CantBlock
+                | K::CantAttack
+                | K::CantAttackPlayer(_)
+                | K::CantBeSacrificed
+                | K::MustAttack
+                | K::MustBlock
+                | K::MustBeBlocked
+                | K::AllMustBlock
+                | K::DealsNoCombatDamage
+                | K::DealsNoDamage
+                | K::AssignsCombatDamageByToughness
+                | K::AssignsDamageAsThoughUnblocked
+                | K::AttacksAsThoughNoDefender
+                | K::AttacksAsThoughHaste
+        )
+    }
+
     /// Any protection variant (CR 702.16).
     pub fn is_protection(&self) -> bool {
         self.answers_listed(&Keyword::ProtectionFromEverything)
@@ -3777,7 +3809,7 @@ pub enum SelectionRequirement {
     /// CR 702.173 — has freerunning, printed ("a card with freerunning" —
     /// Jacob Frye).
     HasFreerunning,
-    /// "…with no abilities" (Rise from the Wreck) — no printed keywords,
+    /// "…with no abilities" (Rise from the Wreck): no keywords,
     /// static, triggered or activated abilities.
     HasNoAbilities,
     /// The card has Disturb (CR 702.146), regardless of its cost (Shipwreck
@@ -5087,6 +5119,8 @@ pub enum SelectionRequirement {
     /// CR 310.9e — a battle whose protector is an opponent of the evaluating
     /// player ("each battle they protect", Joyful Stormsculptor).
     ProtectedByOpponent,
+    /// "Battle that player protects" (Rampaging Raptor): the player the event named.
+    ProtectedByTriggerPlayer,
     And(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Or(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Not(std::sync::Arc<SelectionRequirement>),
@@ -8996,6 +9030,12 @@ impl CardDefinition {
     /// activated or state-triggered ability (Rise from the Wreck).
     pub fn has_no_abilities(&self) -> bool {
         self.keywords.is_empty() && self.has_only_keyword_abilities()
+    }
+
+    /// CR 113 — no abilities, with `kws` its keywords now and `stripped` when it
+    /// lost what is printed. Granted activated and triggered ones are the caller's.
+    pub fn has_no_abilities_with(&self, kws: &[Keyword], stripped: bool) -> bool {
+        kws.iter().all(Keyword::states_a_fact) && (stripped || self.has_no_abilities())
     }
 
     /// Nothing printed but keywords, if that.

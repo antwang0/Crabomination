@@ -9934,6 +9934,14 @@ impl GameState {
                     crate::effect::PlayerRef::EachOpponent
                 };
                 let cap = self.resolve_players(&seats, ctx).len();
+                // "Two target creatures controlled by different players" that one
+                // player controls now are both illegal (Run Away Together).
+                if matches!(**body, Effect::ApplyToTargets { min_targets: 2, .. })
+                    && let [a, b] = ctx.targets.as_slice()
+                    && self.target_controller_key(a) == self.target_controller_key(b)
+                {
+                    return Ok(());
+                }
                 let mut seen: Vec<usize> = Vec::new();
                 let mut kept: Vec<Target> = Vec::new();
                 for t in &ctx.targets {
@@ -11421,11 +11429,11 @@ impl GameState {
             }
 
             Effect::GainControlAndReattachAura { what } => {
-                self.reattach_aura(what, true, ctx, events, effect);
+                self.reattach_aura(what, true, false, ctx, events, effect);
                 Ok(())
             }
-            Effect::ReattachAuraSameController { what } => {
-                self.reattach_aura(what, false, ctx, events, effect);
+            Effect::ReattachAura { what, same_controller } => {
+                self.reattach_aura(what, false, *same_controller, ctx, events, effect);
                 Ok(())
             }
 
@@ -41990,6 +41998,11 @@ impl GameState {
             }
 
             Effect::GrantDamageExilesVictimThisTurn { what } => {
+                // "This" may be the resolving spell (Anger of the Gods).
+                if matches!(what, Selector::This) {
+                    self.damage_exiles_victim_eot.extend(ctx.source);
+                    return Ok(());
+                }
                 for ent in self.resolve_selector(what, ctx) {
                     if let Some(cid) = ent.as_permanent_id() {
                         self.damage_exiles_victim_eot.insert(cid);

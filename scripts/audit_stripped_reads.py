@@ -46,6 +46,7 @@ REVIEWED = {
     "off_battlefield_card_type_adds": LAYER4,
     "off_battlefield_type_grants": LAYER4,
     "sync_enchanted_control": LAYER4,
+    "end_lost_control_grants": "a lost grant is forgotten, stripped or not",
 }
 
 

@@ -783,9 +783,7 @@ pub fn demonfire() -> CardDefinition {
         as_cast_condition: Some(Predicate::HellbentActive { who: PlayerRef::You }),
         effect: Effect::Seq(vec![
             // Install the exile-instead-of-die redirect before the damage lands.
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::If {
                 cond: Predicate::HellbentActive { who: PlayerRef::You },
                 then: Box::new(Effect::DamageCantBePrevented {

@@ -5844,10 +5844,9 @@ pub fn quicksmith_spy() -> CardDefinition {
                     effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
                     ..Default::default()
                 },
-                // "For as long as you control this creature" (CR 611.2b): off once
-                // another player takes this creature; the artifact's controller
-                // doesn't matter (a stolen artifact keeps the ability).
-                condition: Some(Predicate::EntityMatches { what: Selector::This, filter: R::OwnedByYou }),
+                // "For as long as you control this creature" (CR 611.2b):
+                // `GameState::end_lost_control_grants` forgets the artifact.
+                condition: None,
             },
         }],
         ..creature("Quicksmith Spy", cost(&[generic(3), u()]), vec![CreatureType::Human, CreatureType::Artificer], 2, 3)
@@ -6028,8 +6027,7 @@ pub fn spirit_away() -> CardDefinition {
 /// Quicksmith Rebel — {3}{R} 3/2 Human Artificer. When it enters, target
 /// artifact you control gains "{T}: This artifact deals 2 damage to any
 /// target" while you control this creature (chosen as it enters, like
-/// Quicksmith Spy). "You" is read as the Rebel's owner: a stolen Rebel grants
-/// nothing; regained, it grants again (CR 611.2b says it shouldn't).
+/// Quicksmith Spy).
 pub fn quicksmith_rebel() -> CardDefinition {
     CardDefinition {
         // CR 115.1 — "target artifact you control": ward and hexproof apply.
@@ -6045,10 +6043,9 @@ pub fn quicksmith_rebel() -> CardDefinition {
                     effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::Const(2) },
                     ..Default::default()
                 },
-                // "For as long as you control this creature" (CR 611.2b): off once
-                // another player takes this creature; the artifact's controller
-                // doesn't matter (a stolen artifact keeps the ability).
-                condition: Some(Predicate::EntityMatches { what: Selector::This, filter: R::OwnedByYou }),
+                // "For as long as you control this creature" (CR 611.2b):
+                // `GameState::end_lost_control_grants` forgets the artifact.
+                condition: None,
             },
         }],
         ..creature("Quicksmith Rebel", cost(&[generic(3), r()]), vec![CreatureType::Human, CreatureType::Artificer], 3, 2)

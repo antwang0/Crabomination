@@ -843,9 +843,7 @@ pub fn yamabushis_flame() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             deal(3, crate::effect::shortcut::target_any()),
         ]),
         ..Default::default()
@@ -1217,9 +1215,7 @@ pub fn yamabushis_storm() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(SelectionRequirement::Creature),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: Selector::EachPermanent(SelectionRequirement::Creature),
                 amount: Value::Const(1),

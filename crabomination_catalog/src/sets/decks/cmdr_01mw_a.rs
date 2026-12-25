@@ -1234,7 +1234,7 @@ pub fn incendiary_flow() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: target_any() },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage { to: target_any(), amount: Value::Const(3) },
         ]),
         ..Default::default()

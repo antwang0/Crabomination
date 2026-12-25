@@ -705,7 +705,7 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Xb` routine) — printed where the current one counts, and forty listed corners
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Xb` routine) — printed where the current one counts, and fifty listed corners
 
 Tests `core_rules::residual_clauses`, `core_rules::cr_subrules_zb`. Read: INCOMPLETE_CARDS' last lists, then the class behind each row.
 
@@ -726,10 +726,17 @@ Tests `core_rules::residual_clauses`, `core_rules::cr_subrules_zb`. Read: INCOMP
   Saw in Half, Medomai's Prophecy, Rowan's Talent, Curse of Hospitality, Subira, Foot Chopper, Neerdiv, Gomazoa, Veteran Adventurer, Siege Dragon, Fear
   of the Dark, Guild Artisan, Sword Coast Sailor, Agent of the Shadow Thieves, Delaying Shield, Thalakos Dreamsower, Poetic Ingenuity, the Trophy /
   Tribute / Trinket Mages, Goblin Festival, Grave Sifter, Niv-Mizzet Reborn.
+- ✅ **CR 614.1a: "a creature dealt damage this way would die" exiled one whose damage was prevented** (Anger of the Gods and fourteen more):
+  `shortcut::damage_exiles_if_it_kills` rides the damage.
+- ✅ More corners: Eluge's "{U} (or {1}) less" takes blue pips first; Crown of the Ages' new host is chosen, not targeted; Run Away Together with one
+  controller left; Rampaging Raptor's battle is that player's; Kathril's hexproof variants; Bribe Taker asks per kind; the Quicksmiths' lent ability
+  doesn't come back with control (CR 611.2b).
 - 💡 **`meta_sweep` against the printed line** (`meta_sweep_parts/printed.rs`): `tinted` `typed` `arted` `sworn` `swamped` `keyed` `abled` play a board
   where a static gives every card a colour, creature type, artifact, legendary, Swamp, keyword or ability against one where it is printed on them. A row
   is a reader of the printed line, or a card that asks for "no abilities" / "colorless" (false).
-@@SWEEP@@
+  Clean but for the harness on `typed` and `keyed`; `abled` found the row below. `swamped`, `arted` and `sworn` were not run to the end.
+- ✅ **CR 113.10: "creatures with no abilities" counts a granted activated or triggered ability** (`is_granted_an_ability`: Muraganda Petroglyphs, Ruxa) and
+  not a stated fact ("can't be blocked", what Ruxa says of combat damage: `Keyword::states_a_fact`).
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho` routine) — triggers that skipped the door, picks nobody was asked for, five previewed cards
 

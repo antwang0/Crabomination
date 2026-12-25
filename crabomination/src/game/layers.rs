@@ -1946,7 +1946,7 @@ fn land_types_without(
     types
 }
 
-fn mentions_no_abilities(req: &SelectionRequirement) -> bool {
+pub(crate) fn mentions_no_abilities(req: &SelectionRequirement) -> bool {
     use SelectionRequirement as R;
     match req {
         R::HasNoAbilities => true,
@@ -2370,9 +2370,10 @@ pub(crate) fn requirement_matches_card_typed(
         R::HasLandType(lt) => reads.land_types.unwrap_or(def.subtypes.land_types.as_slice()).contains(lt),
         R::HasArtifactSubtype(a) => def.subtypes.artifact_subtypes.contains(a),
         R::HasEnchantmentSubtype(e) => def.subtypes.enchantment_subtypes.contains(e),
+        R::IsObject(id) => card.id == *id,
         // CR 113 — granted keywords are abilities, and a strip leaves none.
         R::HasNoAbilities => match keywords {
-            Some((kws, stripped)) => kws.is_empty() && (stripped || def.has_only_keyword_abilities()),
+            Some((kws, stripped)) => def.has_no_abilities_with(kws, stripped),
             None => def.has_no_abilities() && card.granted_keywords_eot.is_empty() && card.keyword_counters.is_empty(),
         },
         R::HasKeyword(k) => keywords.map_or_else(|| card.has_keyword(k), |(kws, _)| kws.contains(k)),

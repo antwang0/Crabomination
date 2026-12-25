@@ -5842,6 +5842,17 @@ impl GameState {
         grants.iter().filter(move |g| g.stamp.is_none() || g.stamp == now).map(|g| &g.ability)
     }
 
+    /// Does an effect give `card` an activated or triggered ability (CR 113.10)?
+    pub(crate) fn is_granted_an_ability(&self, card: &CardInstance) -> bool {
+        self.granted_triggers(card.id).next().is_some()
+            || !self.granted_abilities_for(card.id).is_empty()
+            || !self.statics_granted_triggers_for(card).is_empty()
+            || self.battlefield.iter().any(|a| {
+                a.attached_to == Some(card.id)
+                    && self.live_bonus(a).is_some_and(|b| !b.triggers_on_equipment && !b.triggered_abilities.is_empty())
+            })
+    }
+
     /// Presence gate for a hook that walks one trigger kind: is any
     /// instance-granted trigger (`Effect::GrantTriggeredAbility`) of `kind`
     /// live? Every hook outside the dispatcher reads this before its walk,
@@ -17248,10 +17259,16 @@ impl GameState {
                     // the battlefield for attached Auras — A Tale for the Ages) is
                     // resolved here against live state and pinned to those ids.
                     let affected = if late_condition.is_none() && crate::game::layers::requirement_is_card_only(filter) {
-                        let req = crate::card::SelectionRequirement::And(
+                        let mut req = crate::card::SelectionRequirement::And(
                             std::sync::Arc::new(filter.clone()),
                             std::sync::Arc::new(crate::card::SelectionRequirement::ControlledByYou),
                         );
+                        // "No abilities" (Muraganda Petroglyphs, Ruxa): a granted one counts.
+                        if crate::game::layers::mentions_no_abilities(filter) {
+                            for c in self.battlefield.iter().filter(|c| self.is_granted_an_ability(c)) {
+                                req = req.and(crate::card::SelectionRequirement::IsObject(c.id).negate());
+                            }
+                        }
                         AffectedPermanents::CardMatch {
                             source_controller: seat,
                             requirement: std::sync::Arc::new(req),
@@ -32928,7 +32945,7 @@ impl GameState {
             .into_iter()
             .flat_map(|p| p.hand.iter().chain(p.library.iter()));
         for c in public.chain(own) {
-            for &ct in &c.definition.subtypes.creature_types {
+            for ct in self.creature_types_now(c).1 {
                 *counts.entry(ct).or_insert(0) += 1;
             }
         }
@@ -32984,7 +33001,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller != chooser && self.computed_is_creature(c))
         {
-            for &ct in &c.definition.subtypes.creature_types {
+            for ct in self.creature_types_now(c).1 {
                 *counts.entry(ct).or_insert(0) += 1;
             }
         }
@@ -36667,7 +36684,7 @@ fn static_effect_to_effects(
             | StaticEffect::CostReductionNthSpell { .. }
             | StaticEffect::CostReductionFirstCreatureSpell { .. }
             | StaticEffect::CostReductionFirstInstantOrSorcery { .. }
-            | StaticEffect::CostReductionFirstInstantOrSorceryPerValue { .. }
+            | StaticEffect::FirstInstantOrSorceryColoredLessPer { .. }
             | StaticEffect::CostReductionTargetingFilter { .. }
             | StaticEffect::CostReductionForYourSpellsTargetingThis { .. }
             | StaticEffect::AdditionalCostAfterFirstSpell { .. }
@@ -38944,7 +38961,7 @@ fn blocker_matches_block_filter(
         // Jasmine Boreal of the Seven's "creatures with abilities": a granted
         // keyword counts, and so does losing them all.
         R::HasNoAbilities => {
-            computed.lost_all_abilities || (blocker.definition.has_no_abilities() && computed.keywords().is_empty())
+            blocker.definition.has_no_abilities_with(computed.keywords(), computed.lost_all_abilities)
         }
         R::HasCreatureType(t) => computed.subtypes().creature_types.contains(t)
             || computed.keywords().has_kw(&Keyword::Changeling),

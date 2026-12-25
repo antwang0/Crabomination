@@ -612,7 +612,7 @@ pub fn crush_the_weak() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         foretell_cost: Some(cost(&[r()])),
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: each() },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage { to: each(), amount: Value::Const(2) },
         ]),
         ..Default::default()

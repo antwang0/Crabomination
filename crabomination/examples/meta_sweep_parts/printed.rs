@@ -56,10 +56,11 @@ fn a_trigger() -> TriggeredAbility {
 }
 
 /// [`print_on`] over every zone; `seen` keeps what was done.
-fn print_all(g: &mut GameState, how: &str, me: usize, seen: &mut Vec<CardId>) {
+fn print_all(g: &mut GameState, how: &str, me: usize, seen: &mut Vec<(CardId, bool)>) {
     let mut on = |c: &mut CardInstance, mine: bool, in_play: bool| {
-        if !seen.contains(&c.id) {
-            seen.push(c.id);
+        // Again once it is in play: some characteristics are only given there.
+        if !seen.contains(&(c.id, in_play)) {
+            seen.push((c.id, in_play));
             print_on(c, how, mine, in_play);
         }
     };

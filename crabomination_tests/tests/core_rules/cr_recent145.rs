@@ -179,7 +179,7 @@ fn a_curse_entering_uncast_skips_a_player_protected_from_it() {
 
 /// CR 701.3b — an Aura moved onto a creature it can't legally enchant
 /// doesn't move: Crown of the Ages can't put Rancor on a pro-green creature,
-/// so it stays on the Bears (it moved, and the SBA binned it, CR 704.5m).
+/// so with no other host it stays on the Bears (it moved, and the SBA binned it, CR 704.5m).
 #[test]
 fn cr_701_3b_an_aura_moved_onto_an_illegal_host_stays_where_it_is() {
     use crabomination::game::types::Target;
@@ -189,12 +189,12 @@ fn cr_701_3b_an_aura_moved_onto_an_illegal_host_stays_where_it_is() {
     g.battlefield_find_mut(rancor).unwrap().attached_to = Some(bear);
     let mut warded = catalog::grizzly_bears();
     warded.keywords.push(Keyword::Protection(Color::Green));
-    let warded = g.add_card_to_battlefield(0, warded);
+    g.add_card_to_battlefield(0, warded);
     let crown = g.add_card_to_battlefield(0, catalog::crown_of_the_ages());
     g.players[0].mana_pool.add_colorless(4);
     g.perform_action(GameAction::ActivateAbility {
         card_id: crown, ability_index: 0, target: Some(Target::Permanent(rancor)),
-        additional_targets: vec![Target::Permanent(warded)], x_value: None, mode: None,
+        additional_targets: vec![], x_value: None, mode: None,
     })
     .expect("crown");
     drain_stack(&mut g);

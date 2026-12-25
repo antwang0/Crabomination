@@ -5,6 +5,7 @@ use super::cr_subrules_a::*;
 use super::cr_subrules_u::*;
 use crabomination::card::{CounterType, CreatureType, Keyword};
 use crabomination::catalog;
+use crabomination::mana::Color;
 use crabomination::game::types::{Attack, AttackTarget};
 use crabomination::game::*;
 
@@ -426,4 +427,164 @@ fn scavenge_counts_the_power_it_had() {
     let drax = g.add_card_to_graveyard(0, catalog::boneyard_mycodrax());
     assert!(go(&mut g, 0, ability(drax, 0, perm(bear))));
     assert_eq!(counters(&g, bear, CounterType::PlusOnePlusOne), 2);
+}
+
+fn stolen(g: &mut GameState, id: CardId, by: usize) {
+    let steal = Effect::GainControl {
+        what: crabomination::effect::Selector::ExactObjects(vec![id]),
+        to: None,
+        duration: crabomination::effect::Duration::Permanent,
+    };
+    let ev = g.resolve_effect(&steal, &EffectContext::for_spell(by, None, 0, 0)).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+}
+
+/// CR 611.2b — "for as long as you control this creature" ends for good:
+/// Quicksmith Rebel regained lends nothing.
+#[test]
+fn quicksmith_rebel_regained_lends_nothing() {
+    let mut g = game(2);
+    let ring = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let rebel = play(&mut g, 0, catalog::quicksmith_rebel(), None);
+    main_of(&mut g, 0);
+    let mut lent = g.clone();
+    assert!(act(&mut lent, 0, ability(ring, 1, Some(Target::Player(1)))));
+    stolen(&mut g, rebel, 1);
+    stolen(&mut g, rebel, 0);
+    assert!(!act(&mut g, 0, ability(ring, 1, Some(Target::Player(1)))));
+}
+
+/// CR 608.2b — Run Away Together's targets that one player controls by the
+/// time it resolves are both illegal.
+#[test]
+fn run_away_together_wants_two_controllers_still() {
+    let mut g = game(2);
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
+    main_of(&mut g, 0);
+    fund(&mut g, 0);
+    let run = g.add_card_to_hand(0, catalog::run_away_together());
+    let cast = |run| GameAction::CastSpell {
+        card_id: run, target: perm(mine), additional_targets: vec![Target::Permanent(theirs)], mode: None, x_value: None,
+    };
+    g.perform_action(cast(run)).expect("cast");
+    let mut kept = g.clone();
+    drain_stack(&mut kept);
+    assert!(!on_board(&kept, mine) && !on_board(&kept, theirs));
+    stolen(&mut g, theirs, 0);
+    drain_stack(&mut g);
+    assert!(on_board(&g, mine) && on_board(&g, theirs));
+}
+
+/// Kathril puts a counter of each hexproof variant (CR 702.11d) among the
+/// creature cards in the graveyard.
+#[test]
+fn kathril_counts_each_hexproof_variant() {
+    let mut g = game(2);
+    for (name, kw) in [("White", Keyword::HexproofFromColor(Color::White)), ("Black", Keyword::HexproofFromColor(Color::Black))] {
+        g.add_card_to_graveyard(0, body(name, 2, 2, vec![kw]));
+    }
+    let k = play(&mut g, 0, catalog::kathril_aspect_warper(), None);
+    assert!(has(&g, k, &Keyword::HexproofFromColor(Color::White)) && has(&g, k, &Keyword::HexproofFromColor(Color::Black)));
+    assert!(!has(&g, k, &Keyword::Hexproof));
+    assert_eq!(counters(&g, k, CounterType::PlusOnePlusOne), 2);
+}
+
+/// Bribe Taker asks its controller for each kind: a +1/+1 counter, that kind,
+/// or neither.
+#[test]
+fn bribe_taker_asks_for_each_kind() {
+    for (answer, want) in [(0, (1, 0)), (1, (0, 1)), (2, (0, 0))] {
+        let mut g = game(2);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::Shield, 1);
+        let taker = g.add_card_to_hand(0, catalog::bribe_taker());
+        main_of(&mut g, 0);
+        fund(&mut g, 0);
+        g.perform_action(plain(taker, None)).unwrap();
+        (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+        while !g.stack.is_empty() || g.pending_decision.is_some() {
+            let next = match g.pending_decision {
+                Some(_) => GameAction::SubmitDecision(DecisionAnswer::Amount(answer)),
+                None => GameAction::PassPriority,
+            };
+            g.perform_action(next).unwrap();
+        }
+        assert_eq!((counters(&g, taker, CounterType::PlusOnePlusOne), counters(&g, taker, CounterType::Shield)), want);
+    }
+}
+
+/// Rampaging Raptor's damage goes to a battle the player it hit protects, not
+/// to one another opponent does.
+#[test]
+fn rampaging_raptor_hits_that_players_battle() {
+    for (protector, hit) in [(1, true), (2, false)] {
+        let mut g = game(3);
+        let raptor = g.add_card_to_battlefield(0, catalog::rampaging_raptor());
+        let battle = g.add_card_to_battlefield(0, catalog::invasion_of_zendikar());
+        let b = g.battlefield_find_mut(battle).unwrap();
+        b.protected_by = Some(protector);
+        b.add_counters(CounterType::Defense, 9);
+        let before = counters(&g, battle, CounterType::Defense);
+        swing_at(&mut g, &[raptor], AttackTarget::Player(1));
+        step_to(&mut g, TurnStep::PostCombatMain);
+        assert_eq!(counters(&g, battle, CounterType::Defense) + 4 == before, hit);
+    }
+}
+
+/// CR 601.2f — Eluge's "{U} (or {1}) less for each" takes the blue pips first,
+/// then generic: Season of Weaving's {4}{U}{U} costs {3} with three flooded lands.
+#[test]
+fn eluge_takes_blue_pips_before_generic() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(0, catalog::eluge_the_shoreless_sea());
+    for _ in 0..3 {
+        let land = g.add_card_to_battlefield(0, catalog::island());
+        g.battlefield_find_mut(land).unwrap().add_counters(CounterType::Flood, 1);
+    }
+    let counsel = |g: &mut GameState| g.add_card_to_hand(0, CardDefinition { cost: catalog::season_of_weaving().cost, ..catalog::divination() });
+    let first = counsel(&mut g);
+    main_of(&mut g, 0);
+    pool(&mut g, 0, 0, 3);
+    for l in g.battlefield.iter_mut() { l.tapped = true; }
+    assert!(act(&mut g, 0, plain(first, None)));
+    drain_stack(&mut g);
+    let second = counsel(&mut g);
+    pool(&mut g, 0, 0, 5);
+    assert!(!act(&mut g, 0, plain(second, None)), "only the first each turn");
+}
+
+/// CR 614.1a — "a creature dealt damage this way would die this turn": one whose
+/// damage was all prevented dies as usual.
+#[test]
+fn a_death_rider_wants_the_damage_dealt() {
+    for spell in [catalog::anger_of_the_gods, catalog::crush_the_weak, catalog::underworld_fires, catalog::annihilating_fire] {
+        for kws in [vec![], vec![Keyword::Protection(Color::Red)]] {
+            let warded = !kws.is_empty();
+            let mut g = game(2);
+            let big = g.add_card_to_battlefield(0, body("Big", 5, 5, kws));
+            let target = (spell().name == "Annihilating Fire" && !warded).then_some(Target::Permanent(big));
+            if target.is_none() && spell().name == "Annihilating Fire" {
+                continue;
+            }
+            play(&mut g, 0, spell(), target);
+            play(&mut g, 0, catalog::damnation(), None);
+            assert_eq!((buried(&g, 0, big), exiled(&g, big)), (warded, !warded), "{}", spell().name);
+        }
+    }
+}
+
+/// CR 113.10 — a creature an effect gives an activated or triggered ability has one
+/// (Muraganda Petroglyphs, Ruxa); "can't be blocked" is none.
+#[test]
+fn a_granted_ability_is_an_ability() {
+    let mut g = game(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::muraganda_petroglyphs());
+    assert_eq!(pt(&g, bear), (4, 4));
+    g.add_card_to_battlefield(0, catalog::ruxa_patient_professor());
+    assert_eq!(pt(&g, bear), (5, 5), "what Ruxa states is no ability");
+    let mut rite = g.clone();
+    rite.add_card_to_battlefield(0, catalog::cryptolith_rite());
+    assert_eq!(pt(&rite, bear), (2, 2));
 }

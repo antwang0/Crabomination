@@ -184,6 +184,25 @@ impl GameState {
     /// a grant's holder ends a "for as long as you control" grant for good,
     /// and moves a `follows_control` static grant to the new controller.
     pub(crate) fn end_lost_control_grants(&mut self, events: &[crate::game::GameEvent]) {
+        // The Quicksmiths' lent ability (CR 611.2b): lost, and not back with control.
+        for e in events {
+            let crate::game::GameEvent::ControlChanged { card_id, .. } = *e else { continue };
+            let lends = |c: &crate::card::CardInstance| {
+                c.chosen_permanent.is_some()
+                    && c.definition.static_abilities.iter().any(|sa| {
+                        matches!(
+                            sa.effect,
+                            crate::effect::StaticEffect::GrantActivatedAbility {
+                                applies_to: crate::effect::Selector::ChosenPermanentOfSource,
+                                ..
+                            }
+                        )
+                    })
+            };
+            if self.battlefield_find(card_id).is_some_and(lends) {
+                self.battlefield_find_mut(card_id).unwrap().chosen_permanent = None;
+            }
+        }
         let moved = |source: crate::card::CardId, holder: usize| {
             events.iter().find_map(|e| match *e {
                 crate::game::GameEvent::ControlChanged { card_id, from, to } if card_id == source && from == holder => {

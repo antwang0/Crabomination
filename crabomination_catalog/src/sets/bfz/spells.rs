@@ -411,7 +411,7 @@ pub fn serpentine_spike() -> CardDefinition {
             cost(&[generic(5), r(), r()]),
             CardType::Sorcery,
             Effect::Seq(vec![
-                Effect::ExileIfWouldDieThisTurn { what: Selector::AllTargets },
+                crate::effect::shortcut::damage_exiles_if_it_kills(),
                 Effect::DealDamage {
                     to: target_filtered(R::Creature),
                     amount: Value::Const(2),

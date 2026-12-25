@@ -7909,8 +7909,9 @@ pub enum Effect {
     /// can enchant (auto: your cheapest legal one, else any).
     GainControlAndReattachAura { what: Selector },
     /// Simic Guildmage: attach the Aura to another permanent it can enchant with the
-    /// same controller as the one it is on; you choose it (CR 608.2d).
-    ReattachAuraSameController { what: Selector },
+    /// same controller as the one it is on; or to any other creature (Crown of the
+    /// Ages). You choose it (CR 608.2d): it isn't a target.
+    ReattachAura { what: Selector, same_controller: bool },
     /// "Mill a card. For each coloured mana symbol in the milled card's mana
     /// cost, add one mana of that colour." Charmed Pendant.
     MillAddManaForColoredSymbols { who: PlayerRef },
@@ -11896,7 +11897,8 @@ pub enum Effect {
     SwapBlockAssignments { a: Selector, b: Selector },
 
     /// CR 614 — grant Kumano's rider until end of turn: a creature `what`
-    /// damages this turn is exiled instead of dying (Runesword).
+    /// damages this turn is exiled instead of dying (Runesword; Anger of the
+    /// Gods on itself).
     GrantDamageExilesVictimThisTurn { what: Selector },
 
     /// CR 701.19 — "if `what` deals damage to a creature this turn, that
@@ -13915,7 +13917,7 @@ pub fn static_affects_spell_cost(effect: &StaticEffect) -> bool {
         | SE::CostReductionDuringOpponentsTurn { .. }
         | SE::CostReductionFirstCreatureSpell { .. }
         | SE::CostReductionFirstInstantOrSorcery { .. }
-        | SE::CostReductionFirstInstantOrSorceryPerValue { .. }
+        | SE::FirstInstantOrSorceryColoredLessPer { .. }
         | SE::CostReductionNthSpell { .. }
         | SE::CostReductionPerControllerExperience { .. }
         | SE::CostReductionPerCounterOnSource { .. }

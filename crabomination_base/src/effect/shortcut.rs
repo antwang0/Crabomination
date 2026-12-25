@@ -16,6 +16,11 @@ pub fn target_any() -> Selector {
     )
 }
 pub fn trigger_source() -> Selector { Selector::TriggerSource }
+/// "If a creature dealt damage this way would die this turn, exile it instead" on
+/// a spell, before its damage: a creature whose damage was prevented just dies.
+pub fn damage_exiles_if_it_kills() -> Effect {
+    Effect::GrantDamageExilesVictimThisTurn { what: Selector::This }
+}
 /// "Target opponent" for a body that names its player as `PlayerRef::Target(0)`:
 /// a bare `Target(0)` gets the implicit any-player slot (the caster included),
 /// so the slot is declared here as `OpponentPlayer` (CR 115.1).

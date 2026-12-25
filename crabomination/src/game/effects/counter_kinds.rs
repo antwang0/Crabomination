@@ -114,10 +114,26 @@ impl GameState {
             _ => self.counter_kinds_among(p, filter).into_iter().map(|(k, _)| k).collect(),
         };
         for (i, kind) in kinds.into_iter().enumerate() {
-            let kind = if or_plus_one && kind.preference() < 2 {
-                CounterKind::Plain(CounterType::PlusOnePlusOne)
-            } else {
+            let plus = CounterKind::Plain(CounterType::PlusOnePlusOne);
+            let kind = if !or_plus_one {
                 kind
+            } else {
+                // "You may put your choice of a +1/+1 counter or a counter of that kind."
+                let mut offer = vec![plus.clone()];
+                if kind != plus {
+                    offer.push(kind.clone());
+                }
+                let asked = self.person_picks_option(p, ctx.source, format!("Counter for the {} counters?", kind.label()), offer.len() + 1, || {
+                    offer.iter().map(CounterKind::label).chain(["none".to_string()]).collect()
+                });
+                match asked {
+                    Some(n) => match offer.into_iter().nth(n) {
+                        Some(k) => k,
+                        None => continue,
+                    },
+                    None if kind.preference() < 2 => plus,
+                    None => kind,
+                }
             };
             self.put_counter_kind(recipients[i % recipients.len()], &kind, 1, ctx, events);
         }

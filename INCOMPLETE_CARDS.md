@@ -3750,30 +3750,29 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 All 9,884 seated cards that have rulings of their own are read.
 
-- 🟡 Counted or read too late: Boneyard Mycodrax and Dodgy Jalopy (scavenge), Show of Confidence (copies), Infinite Reflection and Shifting Shadow (the host).
+- 🟡 Counted or read too late: Show of Confidence (copies), Infinite Reflection and Shifting Shadow (the host).
 - 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II, Hellish Rebuke.
 - 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld, Face Yourself's tokens, Relic Vial's last Cleric.
 - 🟡 Ultima, Origin of Oblivion: blighted lands recover when Ultima leaves. Maximum Carnage: its creatures count as goaded.
-- 🟡 Eluge: "{U} less" cuts generic mana only. World at War in a third main phase still adds a combat.
-- 🟡 Dragon's Fire: the chosen Dragon's power as cast. Run Away Together: two creatures of one controller.
+- 🟡 World at War in a third main phase still adds a combat.
+- 🟡 Dragon's Fire: the chosen Dragon's power as cast.
 - 🟡 Craig Boone, Gaea's Blessing, Desperate Gambit, Dark Sphere, Orcus's return, Kodama of the Center Tree, Valgavoth, Cut Short, Conjurer's Mantle, Permeating Mass, Curie's copy, Mister Negative, Aegis of the Legion, Dancer's Chakrams, Bleeding Effect: a ruling's corner each.
 - 🟡 "You may search" that always searches (the find itself can be declined): Cleansing Wildfire, Guidelight Pathmaker. Earth Rumble: "up to one" is one.
 - 🟡 "A pinger's or a payoff's target, chosen by another player": Pandemonium, Necrotic Plague (`announced_pick.rs` does "of an opponent's choice").
-- 🟡 "For as long as you control this" stands in as ownership: Quicksmith Rebel, Quicksmith Spy.
 - 🟡 Basic land types only: Traveler's Cloak, Shimmer. Permanents only, not spells: Glamerdye, Sleight of Mind.
-- 🟡 A death rider also covers a creature whose damage was all prevented: Skeletonize, Crush the Weak, Annihilating Fire.
+- 🟡 A death rider also covers a creature whose damage was all prevented: Skeletonize.
 - 🟡 A payoff resolved inside its ability, with no window to respond: Explosion of Riches, Resplendent Marshal, Ravenous Rotbelly, Savior of Ollenbock.
-- 🟡 The engine picks, nobody is asked: Bribe Taker, Monstrous Emergence.
+- 🟡 The engine picks, nobody is asked: Monstrous Emergence.
 - 🟡 An amount or a count read at the wrong time: Reap, Monstrous Emergence, Impelled Giant (the cost's power).
 - 🟡 Several graveyard-card targets of an *ability* outside `ApplyToTargets`: one that left isn't a hole, as a spell's is.
 - 🟡 Entering or leaving one after another, not together: Pyxis of Pandemonium, Stormfront Riders, Vaevictis Asmadi the Dire.
-- 🟡 Might of Old Krosa: a copy still gets +4/+4. Aphetto Dredging: one chosen type, not a shared one.
+- 🟡 Aphetto Dredging: one chosen type, not a shared one.
 - 🟡 Eye for an Eye: the next damage from any source. Reveka: skips its controller's untap, not yours. Fight or Flight: a later arrival can attack. Heliod's Punishment: two on one creature share counters.
-- 🟡 Rampaging Raptor: any battle. Thirsting Axe: marks the Axe. Niko, Light of Hope: the Shards revert at cleanup. Crown of the Ages: targets the new host. Damping Engine: may be paid twice, with an activated ability.
+- 🟡 Thirsting Axe: marks the Axe. Niko, Light of Hope: the Shards revert at cleanup. Damping Engine: may be paid twice, with an activated ability.
 - 🟡 Lightning Storm: no discard ability on the stack. Jet, Rebel Leader: attacks Jet's defender. Agadeem Occultist: the check restricts the target.
 - 🟡 Lodestone Bauble: with no target nobody draws. Assembled Alphas: a partner that left spares its controller. Doubling Chant: a search per creature. Goblin Flectomancer: may change only some targets.
 - 🟡 Acolyte's Reward: the original source deals the redirected damage. Rod of Absorption: a static, not a trigger. The Raven's Warning III does nothing.
-- 🟡 Abstruse Appropriation: any mana pays. Aggression: a moved Aura judges its new host. Decaying Soil: triggers on the seventh card itself. Kathril: one plain hexproof counter. Fortune's Favor: both piles are seen.
+- 🟡 Abstruse Appropriation: any mana pays. Aggression: a moved Aura judges its new host. Decaying Soil: triggers on the seventh card itself. Fortune's Favor: both piles are seen.
 - 🟡 Adeline (frozen): */4 is a 7c bonus. Supplant Form: copied before the bounce. Jester's Scepter: the exiled card is no cost. Chariot of the Sun: base power too. Devious Cover-Up: no shuffle without targets.
 
 ## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)

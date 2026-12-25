@@ -873,9 +873,9 @@ pub enum StaticEffect {
     /// instant/sorcery-spell count for the turn
     /// (`Player.instants_or_sorceries_cast_this_turn == 0`). Generic-only.
     CostReductionFirstInstantOrSorcery { amount: u32 },
-    /// The live-magnitude sibling: "the first instant or sorcery spell you cast
-    /// each turn costs {1} less for each [value]" (Eluge, the Shoreless Sea).
-    CostReductionFirstInstantOrSorceryPerValue { per: Value },
+    /// The live-magnitude sibling: "… costs {U} (or {1}) less to cast for each
+    /// [value]" (Eluge, the Shoreless Sea): colored pips first, then generic.
+    FirstInstantOrSorceryColoredLessPer { less: crate::mana::ManaCost, per: Value },
     /// Generic cost reduction for spells whose chosen target matches
     /// `target_filter` (Killian, Ink Duelist: "spells you cast that target a
     /// creature cost {2} less"). Applied in `cast_spell_with_convoke` and its
