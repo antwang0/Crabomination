@@ -89,8 +89,25 @@ impl ArtWindow {
         }
     }
 
+    pub(super) fn letter(self) -> char {
+        Self::ALL.iter().find(|(_, w)| *w == self).map_or('u', |(l, _)| *l)
+    }
+
+    pub(super) fn by_letter(letter: char) -> Option<Self> {
+        Some(Self::ALL.iter().find(|(l, _)| *l == letter)?.1)
+    }
+
+    /// The window of a card that is shown upright as it is: of one printed to
+    /// be turned, the upper half.
+    pub(super) fn upright(self) -> Self {
+        match self {
+            ArtWindow::Battle | ArtWindow::Room | ArtWindow::MiddleFlipped => ArtWindow::Usual,
+            window => window,
+        }
+    }
+
     /// Whose art window the card shown as `name` has.
-    fn of(name: &str) -> Self {
+    pub(super) fn of(name: &str) -> Self {
         let Some(faces) = oracle::printed(name) else { return ArtWindow::Usual };
         let has = |word: &str| faces.iter().any(|f| f.type_line.contains(word));
         if has("Saga") {
@@ -116,13 +133,9 @@ impl ArtWindow {
 }
 
 /// Where the art is on the picture of the card shown as `name`, `[left, right,
-/// top, bottom]` in shares of it, for a card that is shown upright as it is: of
-/// one printed to be turned, the upper half.
+/// top, bottom]` in shares of it ([`ArtWindow::upright`]).
 pub fn upright_art(name: &str) -> [f32; 4] {
-    match ArtWindow::of(name) {
-        ArtWindow::Battle | ArtWindow::Room | ArtWindow::MiddleFlipped => ArtWindow::Usual.area(),
-        window => window.area(),
-    }
+    ArtWindow::of(name).upright().area()
 }
 
 /// What a face on the table shows.
@@ -163,17 +176,15 @@ impl TableFace {
     /// long a file name.
     pub fn path(&self) -> Option<String> {
         let colors: String = self.colors.iter().map(|c| color_letter(*c)).collect();
-        let window = ArtWindow::ALL.iter().find(|(_, w)| *w == self.window).map_or('u', |(l, _)| *l);
+        let window = self.window.letter();
         let strip = if self.strip { "s" } else { "" };
         let spec = escape(&format!("{}|{colors}|{window}|{strip}|{}", self.name, self.art));
         if spec.len() > MAX_ENCODED {
             return None;
         }
         let path = format!("cards/{PREFIX}{spec}.png");
-        if !self.art.is_empty()
-            && let Ok(mut made) = MADE.lock()
-        {
-            made.entry(format!("cards/{}", self.art)).or_default().insert(path.clone());
+        if !self.art.is_empty() {
+            note_made(&format!("cards/{}", self.art), &path);
         }
         Some(path)
     }
@@ -185,16 +196,25 @@ impl TableFace {
         let art = parts.next()?.to_string();
         let strip = !parts.next()?.is_empty();
         let letter = parts.next()?.chars().next()?;
-        let window = ArtWindow::ALL.iter().find(|(l, _)| *l == letter)?.1;
+        let window = ArtWindow::by_letter(letter)?;
         let colors = parts.next()?.chars().filter_map(letter_color).collect();
         Some(TableFace { name: parts.next()?.to_string(), colors, window, strip, art })
     }
 }
 
-/// The faces made from each picture, by asset path.
+/// The faces, and the backs (`card::back`), made from each picture, by asset
+/// path.
 static MADE: LazyLock<Mutex<HashMap<String, BTreeSet<String>>>> = LazyLock::new(Default::default);
 
-/// The faces that show the picture at the asset path `card`.
+/// Note that what is at the asset path `made` is made from the picture at
+/// `card`.
+pub(super) fn note_made(card: &str, made: &str) {
+    if let Ok(mut from) = MADE.lock() {
+        from.entry(card.to_string()).or_default().insert(made.to_string());
+    }
+}
+
+/// What shows the picture at the asset path `card`.
 pub fn made_from(card: &str) -> Vec<String> {
     MADE.lock().ok().and_then(|made| Some(made.get(card)?.iter().cloned().collect())).unwrap_or_default()
 }
@@ -244,7 +264,7 @@ fn name_on_bar<'a>(font: &FontVec, name: &'a str, room: u32) -> (&'a str, f32) {
 const NAME_SIZE: f32 = 46.0;
 
 /// The part of `picture` in `window`, cut to `w` by `h` from its middle.
-fn cut_art(picture: &RgbaImage, window: ArtWindow, w: u32, h: u32) -> RgbaImage {
+pub(super) fn cut_art(picture: &RgbaImage, window: ArtWindow, w: u32, h: u32) -> RgbaImage {
     let [left, right, top, bottom] = window.area();
     let (pw, ph) = (picture.width() as f32, picture.height() as f32);
     let turned = matches!(window, ArtWindow::Battle | ArtWindow::Room);

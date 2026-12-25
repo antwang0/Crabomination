@@ -40,6 +40,7 @@ mod install;
 mod keybinds;
 mod layout_harness;
 mod lesson;
+mod looks;
 mod mana_text;
 mod menu;
 mod net_plugin;
@@ -234,6 +235,7 @@ fn main() {
         paths: cfg.paths.clone(),
         graphics: gfx.clone(),
         gameplay: gameplay.clone(),
+        look: cfg.look.clone(),
         keybinds: cfg.keybinds.clone(),
     });
     let keybinds = keybinds::Keybinds::from_overrides(&cfg.keybinds);
@@ -250,6 +252,9 @@ fn main() {
     // is changed.
     if let Some(percent) = harness.ui_size {
         cfg_store.0.graphics.ui_size = percent;
+    }
+    if harness.looks {
+        cfg_store.0.look.mine = layout_harness::sample_look(0);
     }
     // `--color-blind` and `--high-contrast` likewise.
     gameplay.color_blind |= harness.color_blind;
@@ -362,6 +367,7 @@ fn main() {
             deck_builder::DeckBuilderPlugin,
             series::SeriesPlugin,
             cubes::CubesPlugin,
+            looks::LooksPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))

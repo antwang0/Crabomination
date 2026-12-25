@@ -329,36 +329,54 @@ pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
     Some(format!("Team {}{emperor}", (b'A' + (index % 26) as u8) as char))
 }
 
-fn spawn_seat_avatar(
+/// Spawn a player's badge, `size` wide: the portrait they picked in an edge of
+/// their seat's colour, or else their initial on that colour. It leads their
+/// row, so that they are known at a glance.
+pub(super) fn spawn_avatar(
     parent: &mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     seat: usize,
     name: &str,
-    dim: bool,
+    portrait: Option<&ImageNode>,
+    size: f32,
 ) {
-    let initial = name.chars().next().map(|c| c.to_ascii_uppercase()).unwrap_or('?');
-    let bg = if dim { Color::srgba(0.25, 0.25, 0.28, 0.9) } else { seat_color(seat) };
-    parent
-        .spawn((
-            Node {
-                width: Val::Px(28.0),
-                height: Val::Px(28.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(5.0)),
-                ..default()
-            },
-            BackgroundColor(bg),
+    let initial = name.chars().next().map_or('?', |c| c.to_ascii_uppercase());
+    let mut badge = spawn_badge(parent, ui_fonts, seat_color(seat), portrait.is_none().then_some(initial), size);
+    if let Some(portrait) = portrait {
+        badge.insert((portrait.clone(), BorderColor::all(seat_color(seat))));
+    }
+}
+
+fn spawn_badge<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    ui_fonts: &UiFonts,
+    bg: Color,
+    sign: Option<char>,
+    size: f32,
+) -> EntityCommands<'a> {
+    let mut badge = parent.spawn((
+        Node {
+            width: Val::Px(size),
+            height: Val::Px(size),
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border: UiRect::all(Val::Px(1.5)),
+            border_radius: BorderRadius::all(Val::Px(5.0)),
+            ..default()
+        },
+        BackgroundColor(bg),
+        Pickable::IGNORE,
+    ));
+    if let Some(sign) = sign {
+        badge.with_child((
+            Text::new(sign.to_string()),
+            ui_fonts.tf(16.0),
+            TextColor(Color::srgb(0.08, 0.08, 0.10)),
             Pickable::IGNORE,
-        ))
-        .with_children(|a| {
-            a.spawn((
-                Text::new(if dim { "☠".to_string() } else { initial.to_string() }),
-                ui_fonts.tf(16.0),
-                TextColor(Color::srgb(0.08, 0.08, 0.10)),
-                Pickable::IGNORE,
-            ));
-        });
+        ));
+    }
+    badge
 }
 
 fn spawn_zone_chip(
@@ -410,11 +428,12 @@ pub(super) fn spawn_opponent_summary(
     row: &mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     ticker: &super::life_ticker::LifeTicker,
+    portraits: &crate::looks::Portraits,
     p: &PlayerView,
     cv: &ClientView,
 ) -> bool {
     if p.eliminated {
-        spawn_seat_avatar(row, ui_fonts, p.seat, &p.name, true);
+        _ = spawn_badge(row, ui_fonts, Color::srgba(0.25, 0.25, 0.28, 0.9), Some('☠'), 28.0);
         spawn_text_chip(
             row,
             ui_fonts,
@@ -433,7 +452,7 @@ pub(super) fn spawn_opponent_summary(
         );
         return true;
     }
-    spawn_seat_avatar(row, ui_fonts, p.seat, &p.name, false);
+    spawn_avatar(row, ui_fonts, p.seat, &p.name, portraits.of(p.seat), 32.0);
     let active = cv.has_turn(p.seat);
     let (name_bg, name_fg) = if active {
         (Color::srgba(0.36, 0.28, 0.10, 1.0), theme::ACCENT_GOLD)

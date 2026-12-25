@@ -456,6 +456,12 @@ impl ServerLink {
         self.version.is_some_and(|v| v.protocol >= 10)
     }
 
+    /// Whether the server passes on how the players have their side of the
+    /// table (protocol 11).
+    pub(crate) fn has_looks(&self) -> bool {
+        self.version.is_some_and(|v| v.protocol >= 11)
+    }
+
     /// Whether the server's tables can ban Universes Beyond (protocol 8).
     pub(crate) fn has_beyond_ban(&self) -> bool {
         self.version.is_some_and(|v| v.protocol >= 8)

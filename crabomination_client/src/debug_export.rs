@@ -182,6 +182,7 @@ mod tests {
             damage_rewritten_this_turn: None,
             vote_controller: None,
             players: vec![PlayerView {
+                look: Default::default(),
                 placement: None,
                 out_on_turn: None,
                 attraction_deck_size: 0,

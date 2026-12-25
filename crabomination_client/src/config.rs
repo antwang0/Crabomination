@@ -93,9 +93,26 @@ pub struct Config {
     pub paths: PathsConfig,
     pub graphics: GraphicsConfig,
     pub gameplay: GameplayConfig,
+    pub look: LookConfig,
     /// Remapped keyboard shortcuts: action name → key name, only the ones
     /// moved off their default (`crate::keybinds::Keybinds::overrides`).
     pub keybinds: std::collections::BTreeMap<String, String>,
+}
+
+/// The cards on your side of the table (`crate::looks`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LookConfig {
+    #[serde(flatten)]
+    pub mine: crabomination::look::Look,
+    /// Show the playmats and card backs others picked.
+    pub others: bool,
+}
+
+impl Default for LookConfig {
+    fn default() -> Self {
+        LookConfig { mine: Default::default(), others: true }
+    }
 }
 
 /// The live, whole config kept as a resource so settings systems can

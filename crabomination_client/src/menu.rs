@@ -999,7 +999,8 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
 }
 
 /// [`spawn_bot_match`], to go on with if it is left.
-fn spawn_kept_match(world: &mut World, format: MatchFormat, state: GameState) {
+fn spawn_kept_match(world: &mut World, format: MatchFormat, mut state: GameState) {
+    crate::looks::dress(world, &mut state);
     let kept = crate::unfinished::keep(world, format, &state);
     spawn_bot_match(world, format, state, kept, None);
 }
@@ -1176,6 +1177,11 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
     }
     if args.tokens {
         crate::layout_harness::add_token_piles(&mut state);
+    }
+    if args.looks {
+        for (seat, player) in state.players.iter_mut().enumerate() {
+            player.look = crate::layout_harness::sample_look(seat);
+        }
     }
     if args.viewer_out {
         crate::layout_harness::knock_out_viewer(&mut state);

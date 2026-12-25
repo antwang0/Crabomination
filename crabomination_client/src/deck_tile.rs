@@ -6,7 +6,7 @@
 //! once they come into view: a list can have a hundred decks, whose cards may
 //! all have to be downloaded.
 
-use bevy::ecs::system::EntityCommands;
+use bevy::ecs::system::{EntityCommands, SystemParam};
 use bevy::prelude::*;
 use bevy::ui::{CalculatedClip, CalculatedClipRect, ComputedNode, UiGlobalTransform};
 use crabomination::cube::{CardFactory, card_def};
@@ -62,17 +62,72 @@ const COLORS: [ManaColor; 5] = [ManaColor::White, ManaColor::Blue, ManaColor::Bl
 
 /// A card's art, filling its node, once the card's picture is there.
 #[derive(Component)]
-pub(crate) struct CardArt {
-    name: String,
-    /// The picture, being loaded.
-    picture: Option<Handle<Image>>,
-    /// Seconds until the next look for the picture's file.
-    wait: f32,
-}
+pub(crate) struct CardArt(Picture);
 
 impl CardArt {
     pub(crate) fn of(name: impl Into<String>) -> Self {
-        CardArt { name: name.into(), picture: None, wait: 0.0 }
+        CardArt(Picture::new(name))
+    }
+}
+
+/// A card's picture, being waited for ([`Pictures::get`]).
+#[derive(Default)]
+pub(crate) struct Picture {
+    name: String,
+    /// While it is loaded.
+    image: Option<Handle<Image>>,
+    /// Seconds until the next look for its file.
+    wait: f32,
+}
+
+impl Picture {
+    pub(crate) fn new(name: impl Into<String>) -> Self {
+        Picture { name: name.into(), ..Self::default() }
+    }
+
+    /// The card it is of.
+    pub(crate) fn of(&self) -> &str {
+        &self.name
+    }
+}
+
+/// A card's picture that is there.
+pub(crate) struct Shown {
+    pub(crate) image: Handle<Image>,
+    pub(crate) size: Vec2,
+    /// Where the art is on it.
+    pub(crate) art: Rect,
+}
+
+#[derive(SystemParam)]
+pub(crate) struct Pictures<'w> {
+    dir: Res<'w, CardArtDir>,
+    assets: Res<'w, AssetServer>,
+    images: Res<'w, Assets<Image>>,
+    time: Res<'w, Time<Real>>,
+}
+
+impl Pictures<'_> {
+    /// `of`, once it is there: to be asked for each frame until then.
+    pub(crate) fn get(&self, of: &mut Picture) -> Option<Shown> {
+        if of.image.is_none() {
+            of.wait -= self.time.delta_secs();
+            if of.wait > 0.0 {
+                return None;
+            }
+            of.wait = LOOK_AGAIN;
+            // Naming its file is what asks for the download. A browser is
+            // sent the picture, and can't look for it.
+            let path = card_front_asset_path(&of.name);
+            if cfg!(not(target_arch = "wasm32")) && !self.dir.has_art(&of.name) {
+                return None;
+            }
+            of.image = Some(self.assets.load(path));
+        }
+        let image = of.image.clone()?;
+        let size = self.images.get(&image)?.size_f32();
+        let [left, right, top, bottom] = crate::card::table_face::upright_art(&of.name);
+        Some(Shown { image, size, art: Rect::new(left * size.x, top * size.y, right * size.x, bottom * size.y) })
     }
 }
 
@@ -103,41 +158,20 @@ pub(crate) fn show_card_art(
         (Entity, &mut CardArt, &ComputedNode, &UiGlobalTransform, Option<&CalculatedClip>),
         Without<ImageNode>,
     >,
-    dir: Res<CardArtDir>,
-    assets: Res<AssetServer>,
-    images: Res<Assets<Image>>,
-    time: Res<Time<Real>>,
+    pictures: Pictures,
 ) {
     for (entity, mut art, node, at, clip) in &mut arts {
-        if !in_view(node, at, clip) {
-            continue;
+        if in_view(node, at, clip)
+            && let Some(Shown { image, art, .. }) = pictures.get(&mut art.0)
+        {
+            let rect = Some(middle_of(art, node.size()));
+            commands.entity(entity).insert(ImageNode { image, rect, ..default() });
         }
-        if art.picture.is_none() {
-            art.wait -= time.delta_secs();
-            if art.wait > 0.0 {
-                continue;
-            }
-            art.wait = LOOK_AGAIN;
-            // Naming its file is what asks for the download. A browser is
-            // sent the picture, and can't look for it.
-            let path = card_front_asset_path(&art.name);
-            if cfg!(not(target_arch = "wasm32")) && !dir.has_art(&art.name) {
-                continue;
-            }
-            art.picture = Some(assets.load(path));
-        }
-        let Some(picture) = &art.picture else { continue };
-        let Some(image) = images.get(picture) else { continue };
-        let [left, right, top, bottom] = crate::card::table_face::upright_art(&art.name);
-        let whole = image.size_f32();
-        let window = Rect::new(left * whole.x, top * whole.y, right * whole.x, bottom * whole.y);
-        let rect = middle_of(window, node.size());
-        commands.entity(entity).insert(ImageNode { image: picture.clone(), rect: Some(rect), ..default() });
     }
 }
 
 /// The largest part of `window` in the shape of `size`, from its middle.
-fn middle_of(window: Rect, size: Vec2) -> Rect {
+pub(crate) fn middle_of(window: Rect, size: Vec2) -> Rect {
     let scale = (window.size() / size).min_element();
     Rect::from_center_size(window.center(), size * scale)
 }

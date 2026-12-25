@@ -680,39 +680,6 @@ pub(crate) fn seat_color(seat: usize) -> Color {
     Tone::SEATS[seat % Tone::SEATS.len()].color()
 }
 
-/// Spawn a small square avatar badge — the seat's identity colour with
-/// the player's first initial. Leads each player row so the player is
-/// recognisable at a glance without reading the name.
-fn spawn_avatar(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, seat: usize, name: &str) {
-    let initial = name
-        .chars()
-        .next()
-        .map(|c| c.to_ascii_uppercase())
-        .unwrap_or('?');
-    parent
-        .spawn((
-            Node {
-                width: Val::Px(24.0),
-                height: Val::Px(24.0),
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(5.0)),
-                ..default()
-            },
-            BackgroundColor(seat_color(seat)),
-            Pickable::IGNORE,
-        ))
-        .with_children(|a| {
-            a.spawn((
-                Text::new(initial.to_string()),
-                ui_fonts.tf(15.0),
-                TextColor(Color::srgb(0.08, 0.08, 0.10)),
-                Pickable::IGNORE,
-            ));
-        });
-}
-
 /// Threshold-graded `(background, text)` colours for the life badge,
 /// mirroring the tiers the old crest life numeral used.
 pub(super) fn life_badge_style(life: i32) -> (Color, Color) {
@@ -1107,10 +1074,10 @@ pub fn update_player_stats_chips(
     name_q: Query<Entity, With<ViewerNameRow>>,
     ticker: Res<super::life_ticker::LifeTicker>,
     gameplay: Res<crate::config::GameplayConfig>,
-    link: Res<ServerLink>,
+    (link, portraits): (Res<ServerLink>, Res<crate::looks::Portraits>),
     mut checked: Local<CheckedConditions>,
 ) {
-    if !view.is_changed() && !link.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !portraits.is_changed() {
         return;
     }
     let (Ok(row), Ok(top)) = (row_q.single(), name_q.single()) else { return };
@@ -1124,11 +1091,11 @@ pub fn update_player_stats_chips(
     // opponent's row collapses to, not a live-looking status bar.
     let mut out = false;
     commands.entity(top).with_children(|top| {
-        out = p.eliminated && super::table_awareness::spawn_opponent_summary(top, &ui_fonts, &ticker, p, cv);
+        out = p.eliminated && super::table_awareness::spawn_opponent_summary(top, &ui_fonts, &ticker, &portraits, p, cv);
         if out {
             return;
         }
-        spawn_avatar(top, &ui_fonts, p.seat, &p.name);
+        super::table_awareness::spawn_avatar(top, &ui_fonts, p.seat, &p.name, portraits.of(p.seat), 34.0);
         spawn_stat_chip(top, &ui_fonts, StatChipKind::Name, super::table_awareness::short_name(&p.name));
         // The life total at the other end.
         top.spawn((Node { flex_grow: 1.0, ..default() }, Pickable::IGNORE));
@@ -1857,8 +1824,9 @@ pub fn update_opponent_stats_rows(
     ticker: Res<super::life_ticker::LifeTicker>,
     link: Res<ServerLink>,
     muted: Res<crate::systems::reactions::Muted>,
+    portraits: Res<crate::looks::Portraits>,
 ) {
-    if !view.is_changed() && !link.is_changed() && !muted.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !muted.is_changed() && !portraits.is_changed() {
         return;
     }
     let Ok(container) = container_q.single() else { return };
@@ -1898,7 +1866,7 @@ pub fn update_opponent_stats_rows(
                 // Avatar, name, large life, hand/library, clickable
                 // graveyard/exile — or a dimmed "☠ OUT" for a dead seat,
                 // whose remaining chips no longer matter.
-                if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
+                if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, &portraits, p, cv) {
                     return;
                 }
                 spawn_link_chips(row, &ui_fonts, &link, muted.is(p.seat, &p.name), p.seat);

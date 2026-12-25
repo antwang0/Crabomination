@@ -652,9 +652,10 @@ fn table(p: &mut ChildSpawnerCommands, f: &UiFonts, stage: Stage) {
 pub(super) enum Seat<'a> {
     Player {
         name: &'a str,
+        /// Which of the players it is, the host first ([`LobbyInfo::member_names`]).
+        member: usize,
         /// The deck they brought, by its commanders in Commander.
         deck: Option<&'a str>,
-        host: bool,
         you: bool,
     },
     Bot(&'a LobbyBotInfo),
@@ -673,8 +674,8 @@ pub(super) fn seats(info: &LobbyInfo, me: usize) -> Vec<Seat<'_>> {
             (_, Some(held)) => Seat::Held(held),
             _ => players.next().map_or(Seat::Open, |(i, name)| Seat::Player {
                 name,
+                member: i,
                 deck: info.member_decks.get(i).and_then(Option::as_deref),
-                host: i == 0,
                 you: slot == me,
             }),
         })
@@ -691,7 +692,7 @@ pub(super) fn own_label(info: &LobbyInfo, me: usize) -> Option<&str> {
 
 /// Whether the player in seat `me` is the host: the first player there.
 pub(super) fn hosts(info: &LobbyInfo, me: usize) -> bool {
-    seats(info, me).iter().any(|s| matches!(s, Seat::Player { host: true, you: true, .. }))
+    seats(info, me).iter().any(|s| matches!(s, Seat::Player { member: 0, you: true, .. }))
 }
 
 /// Who is ready for the next game, by seat, at a table where that is what
@@ -766,9 +767,15 @@ fn seat_rows(
     for (slot, seat) in seats(info, me).into_iter().enumerate() {
         let ready = ready(info).get(slot).copied();
         p.spawn(raised_row()).with_children(|r| match seat {
-            Seat::Player { name, deck, host, you } => {
+            Seat::Player { name, member, deck, you } => {
                 let initial = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-                badge(r, f, &initial, theme::ACCENT_GOLD, theme::panel_bg());
+                match info.member_looks.get(member).filter(|look| !look.portrait.is_empty()) {
+                    Some(look) => {
+                        let art = crate::deck_tile::CardArt::of(&look.portrait);
+                        badge(r, f, "", theme::PANEL_BG_SUNKEN, theme::ACCENT_GOLD).insert(art);
+                    }
+                    None => _ = badge(r, f, &initial, theme::ACCENT_GOLD, theme::panel_bg()),
+                }
                 odds_of(r, f, info, slot);
                 r.spawn(Node { flex_grow: 1.0, flex_basis: Val::Px(0.0), min_width: Val::ZERO, ..column(2.0) }).with_children(|c| {
                     c.spawn(text(f, name, 15.0, theme::TEXT_PRIMARY));
@@ -797,7 +804,7 @@ fn seat_rows(
                 if ready == Some(true) {
                     ui::tag(r, f, "Ready", theme::chip_resource());
                 }
-                if host {
+                if member == 0 {
                     ui::tag(r, f, "Host", theme::chip_status());
                 }
                 if you {
@@ -883,7 +890,13 @@ fn role_tag(r: &mut ChildSpawnerCommands, f: &UiFonts, info: &LobbyInfo, slot: u
 }
 
 /// A round mark at the start of a seat's row: an initial, "Bot", or an empty ring.
-fn badge(r: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, bg: Color, fg: Color) {
+fn badge<'a>(
+    r: &'a mut ChildSpawnerCommands,
+    f: &UiFonts,
+    label: &str,
+    bg: Color,
+    fg: Color,
+) -> EntityCommands<'a> {
     r.spawn((
         Node {
             width: Val::Px(32.0),
@@ -898,7 +911,7 @@ fn badge(r: &mut ChildSpawnerCommands, f: &UiFonts, label: &str, bg: Color, fg: 
         BackgroundColor(bg),
         BorderColor::all(if label.is_empty() { fg } else { bg }),
         children![text(f, label, if label.chars().count() > 1 { 12.0 } else { 16.0 }, fg)],
-    ));
+    ))
 }
 
 /// A bot, and what this player may do with it: the host with any, anyone else
@@ -1438,11 +1451,11 @@ mod tests {
     fn every_seat_shows_who_is_in_it() {
         let mut info = lobby(&["Ann", "Bob"], &[1], 4);
         info.member_decks = vec![Some("Krark + Rograkh".into()), None];
-        let player = |name, deck, host, you| Seat::Player { name, deck, host, you };
+        let player = |name, deck, member, you| Seat::Player { name, member, deck, you };
         assert_eq!(seats(&info, 2), [
-            player("Ann", Some("Krark + Rograkh"), true, false),
+            player("Ann", Some("Krark + Rograkh"), 0, false),
             Seat::Bot(&info.bot_seats[0]),
-            player("Bob", None, false, true),
+            player("Bob", None, 1, true),
             Seat::Open,
         ]);
         // One of them has yet to come back from the last game.
@@ -1453,7 +1466,7 @@ mod tests {
         info.held_seats.clear();
         // An older server sends no decks at all.
         info.member_decks.clear();
-        assert_eq!(seats(&info, 0)[0], player("Ann", None, true, true));
+        assert_eq!(seats(&info, 0)[0], player("Ann", None, 0, true));
     }
 
     /// The bracket of each deck that somebody has.

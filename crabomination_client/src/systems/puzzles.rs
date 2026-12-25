@@ -225,7 +225,7 @@ const KINDS: [(&str, &[Area]); 7] = [
 /// The puzzles in the list's order, which is how they are numbered.
 pub fn puzzles() -> Vec<Blunder> {
     let mut items = blunder::items();
-    items.sort_by_key(|item| kind(item));
+    items.sort_by_key(kind);
     items
 }
 

@@ -109,15 +109,29 @@ fn proxy_bytes(face: &crate::card::proxy::ProxyFace, font: Option<&FontVec>, for
 fn table_face_bytes(face: &crate::card::table_face::TableFace, picture: Option<&[u8]>, font: Option<&FontVec>) -> Vec<u8> {
     let picture = picture.and_then(|bytes| image::load_from_memory(bytes).ok()).map(|p| p.to_rgba8());
     let img = crate::card::table_face::render(face, picture.as_ref(), font);
-    // It is read back at once, and never kept.
+    quick_png(&img)
+}
+
+/// `img` as a file that is read back at once, and never kept.
+fn quick_png(img: &image::RgbaImage) -> Vec<u8> {
     let mut buf = Vec::new();
     let fast = image::codecs::png::PngEncoder::new_with_quality(
         &mut buf,
         image::codecs::png::CompressionType::Fast,
         image::codecs::png::FilterType::Up,
     );
-    img.write_with_encoder(fast).expect("encode a face to memory");
+    img.write_with_encoder(fast).expect("encode a picture to memory");
     buf
+}
+
+/// The `usual` card back with the art out of a card's `picture`
+/// (`card::back`); as it is while there is none.
+fn own_back_bytes(usual: Vec<u8>, window: crate::card::table_face::ArtWindow, picture: &[u8]) -> Vec<u8> {
+    let read = |bytes: &[u8]| Some(image::load_from_memory(bytes).ok()?.to_rgba8());
+    match (read(&usual), read(picture)) {
+        (Some(back), Some(picture)) => quick_png(&crate::card::back::render(back, window, &picture)),
+        _ => usual,
+    }
 }
 
 /// The name-only placeholder for an art-less card: a drawn face that knows
@@ -140,6 +154,14 @@ fn table_face_from_asset_path(path: &Path) -> Option<crate::card::table_face::Ta
         return None;
     }
     crate::card::table_face::TableFace::parse(path.file_stem()?.to_str()?)
+}
+
+/// What a `cards/cardback_….png` path says (`card::back`), if it is one.
+fn own_back_from_asset_path(path: &Path) -> Option<(crate::card::table_face::ArtWindow, String)> {
+    if path.parent().and_then(|p| p.file_name()).and_then(|s| s.to_str()) != Some("cards") {
+        return None;
+    }
+    crate::card::back::parse(path.file_stem()?.to_str()?)
 }
 
 /// Recover a readable card name from a `cards/<sanitized>.jpg` asset path,
@@ -196,19 +218,33 @@ impl CardPlaceholderReader {
     }
 }
 
+impl CardPlaceholderReader {
+    /// The file at `path`, or nothing where there is none.
+    async fn bytes_of(&self, path: &Path) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        if let Ok(mut file) = self.inner.read(path).await
+            && bevy::asset::AsyncReadExt::read_to_end(&mut file, &mut bytes).await.is_err()
+        {
+            bytes.clear();
+        }
+        bytes
+    }
+}
+
 impl AssetReader for CardPlaceholderReader {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
         if let Some(face) = table_face_from_asset_path(path) {
-            let mut bytes = Vec::new();
-            if !face.art.is_empty()
-                && let Ok(mut picture) = self.inner.read(&path.with_file_name(&face.art)).await
-                && bevy::asset::AsyncReadExt::read_to_end(&mut picture, &mut bytes).await.is_err()
-            {
-                bytes.clear();
-            }
+            let bytes =
+                if face.art.is_empty() { Vec::new() } else { self.bytes_of(&path.with_file_name(&face.art)).await };
             let picture = (!bytes.is_empty()).then_some(&bytes[..]);
             let face = table_face_bytes(&face, picture, self.font.as_ref().as_ref());
             return Ok(Box::new(VecReader::new(face)) as Box<dyn Reader + 'a>);
+        }
+        if let Some((window, art)) = own_back_from_asset_path(path) {
+            let usual = self.bytes_of(Path::new(crate::card::CARD_BACK_PATH)).await;
+            let picture = self.bytes_of(&path.with_file_name(art)).await;
+            let back = own_back_bytes(usual, window, &picture);
+            return Ok(Box::new(VecReader::new(back)) as Box<dyn Reader + 'a>);
         }
         match self.inner.read(path).await {
             Ok(reader) => Ok(reader),

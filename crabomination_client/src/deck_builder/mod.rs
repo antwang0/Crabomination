@@ -534,6 +534,14 @@ pub(crate) fn search_cards(typed: &str) -> impl Fn(&str) -> bool {
     }
 }
 
+/// The names of the first `most` cards `typed` finds, the closest first: none
+/// while the cards aren't read.
+pub(crate) fn find_cards(typed: &str, most: usize) -> Vec<&'static str> {
+    let filter = cards::Filter { text: typed.into(), order: cards::Order::Name, ..Default::default() };
+    let found = cards::ready().map(|cards| cards.find(&filter, |_| true)).unwrap_or_default();
+    found.into_iter().take(most).map(|card| card.name).collect()
+}
+
 /// Have the cards read for [`search_cards`]; whether they are.
 pub(crate) fn cards_ready() -> bool {
     #[cfg(not(target_arch = "wasm32"))]

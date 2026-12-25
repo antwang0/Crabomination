@@ -325,7 +325,7 @@ fn spawn_menu(
 }
 
 fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
-    p.spawn(row(22.0)).with_children(|h| {
+    p.spawn(row(14.0)).with_children(|h| {
         h.spawn(ui::heading(f, "Crabomination", 30.0));
         if NATIVE {
             h.spawn(row(4.0)).with_children(|tabs| {
@@ -353,6 +353,7 @@ fn header(p: &mut ChildSpawnerCommands, f: &UiFonts) {
                 // The Play page has them, and a browser doesn't have that.
                 button(r, f, "Decks", Look::Quiet, crate::saved_decks::SavedDecksButton);
             }
+            button(r, f, "Your Look", Look::Quiet, crate::looks::page::YourLookButton);
             button(r, f, "History", Look::Quiet, crate::systems::match_history::OpenHistoryButton);
             button(r, f, "Settings", Look::Quiet, crate::systems::settings_menu::OpenSettingsButton);
             if NATIVE {

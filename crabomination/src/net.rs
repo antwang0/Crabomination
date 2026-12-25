@@ -20,6 +20,7 @@ use crate::decision::Decision;
 use crate::format::CardPool;
 use crate::game::types::PlanarFace;
 use crate::game::{GameAction, GameEvent, Target, TurnStep};
+use crate::look::Look;
 use crate::mana::{Color, ManaCost, ManaPool};
 use crate::series::Standing;
 use crate::variant::Variant;
@@ -79,7 +80,10 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 /// Emperor ([`TableSettings::variant`]), and cubes of the players' own
 /// ([`ClientMsg::SetCube`]): an older client plays with them, but shows neither
 /// planes nor schemes.
-pub const PROTOCOL: u32 = 10;
+///
+/// 11: the players' portraits, playmats and card backs
+/// ([`ClientMsg::SetLook`]). An older client shows the usual ones.
+pub const PROTOCOL: u32 = 11;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -136,6 +140,10 @@ pub enum ClientMsg {
     /// server replies with a `LobbyList`; on the legacy auto-pairing path it
     /// is the cue to seat the connection.
     JoinMatch { name: String },
+    /// Lobby: the sender's portrait, playmat and card backs, from now on. At a
+    /// table the others see it at once ([`LobbyInfo::member_looks`]); a match
+    /// has what they had as it began ([`PlayerView::look`]).
+    SetLook { look: Look },
     /// Lobby: request the current list of open (not-yet-started) lobbies. The
     /// server replies with [`ServerMsg::LobbyList`].
     ListLobbies,
@@ -456,6 +464,9 @@ pub struct LobbyInfo {
     /// Display names of the seated human players, in seat order.
     #[serde(default)]
     pub member_names: Vec<String>,
+    /// Theirs, by the same order.
+    #[serde(default)]
+    pub member_looks: Vec<Look>,
     /// Human players currently seated.
     pub players: usize,
     /// Bot seats currently added. `players + bots` is the number of filled
@@ -1527,6 +1538,8 @@ fn default_poison_threshold() -> u32 {
 pub struct PlayerView {
     pub seat: usize,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Look::is_plain")]
+    pub look: Look,
     pub life: i32,
     /// The life total this player started the game with (CR 103.4). Surfaced
     /// so the HUD can show a player's standing relative to their start and

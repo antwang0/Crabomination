@@ -110,6 +110,11 @@ pub struct HarnessArgs {
     /// (`crate::colors`).
     pub color_blind: bool,
     pub high_contrast: bool,
+    /// `--your-look`: "Your Look" is open on the menu.
+    pub your_look: bool,
+    /// `--looks`: every seat has a portrait, a playmat and card backs of its
+    /// own, for this run ([`sample_look`]).
+    pub looks: bool,
     /// `--zoom-card NAME`: the camera looks down on this card of the
     /// viewer's from close by.
     pub zoom_card: Option<String>,
@@ -207,6 +212,8 @@ impl HarnessArgs {
             hold_seat: value("--hold-seat").and_then(|v| v.parse().ok()),
             deck_picker: args.iter().any(|a| a == "--deck-picker"),
             saved_decks: args.iter().any(|a| a == "--saved-decks"),
+            your_look: args.iter().any(|a| a == "--your-look"),
+            looks: args.iter().any(|a| a == "--looks"),
             deck_builder: args
                 .iter()
                 .any(|a| a == "--deck-builder")
@@ -389,6 +396,18 @@ pub fn fixture_state(seats: usize, partners: bool, viewer_hand: Option<usize>) -
     g
 }
 
+/// The look `seat` has with `--looks`.
+pub fn sample_look(seat: usize) -> crabomination::look::Look {
+    let [portrait, mat, back] = [
+        ["Ruin Crab", "Misty Rainforest", "Brainstorm"],
+        ["Goblin Guide", "Mountain", "Lightning Bolt"],
+        ["Serra Angel", "Plains", "Swords to Plowshares"],
+        ["Dark Confidant", "Swamp", "Damnation"],
+    ][seat % 4]
+        .map(String::from);
+    crabomination::look::Look { portrait, mat, back }
+}
+
 /// `--stack`: seat 0 casts Lightning Bolt at seat 1's Serra Angel and, holding
 /// priority, Giant Growth on its own Luminarch Aspirant — two items on the
 /// stack, the pump on top, with the match waiting on the viewer.
@@ -476,6 +495,7 @@ pub fn open_deck_picker_for_screenshot(
     mut page: ResMut<crate::menu::MenuPage>,
     mut picker: ResMut<crate::deck_picker::DeckPicker>,
     mut saved: ResMut<crate::saved_decks::SavedDecksPanel>,
+    mut look: ResMut<crate::looks::page::LookPage>,
     mut done: Local<bool>,
 ) {
     if *done {
@@ -495,6 +515,9 @@ pub fn open_deck_picker_for_screenshot(
     }
     if args.saved_decks {
         saved.open();
+    }
+    if args.your_look {
+        look.open();
     }
 }
 

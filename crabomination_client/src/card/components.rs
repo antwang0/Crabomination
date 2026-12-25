@@ -527,7 +527,25 @@ pub struct ActivatableHighlight {
 #[derive(Resource)]
 pub struct CardMeshAssets {
     pub card_mesh: Handle<Mesh>,
+    /// The usual back.
     pub back_material: Handle<StandardMaterial>,
+    /// Each seat's, which shows what its player picked (`crate::looks`).
+    pub seat_backs: Vec<Handle<StandardMaterial>>,
+}
+
+impl CardMeshAssets {
+    /// The most seats a table has.
+    pub const SEATS: usize = 8;
+
+    /// The back of the cards `owner` owns.
+    pub fn back_of(&self, owner: usize) -> Handle<StandardMaterial> {
+        self.seat_backs.get(owner).unwrap_or(&self.back_material).clone()
+    }
+
+    /// Whether that is a card back's material, which many cards share.
+    pub fn is_back(&self, material: AssetId<StandardMaterial>) -> bool {
+        self.back_material.id() == material || self.seat_backs.iter().any(|back| back.id() == material)
+    }
 }
 
 /// Marker for a card entity that is currently on the stack (cast but not yet resolved).

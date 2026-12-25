@@ -47,6 +47,7 @@ pub mod fra_mode;
 pub mod fxhash;
 pub mod game;
 pub mod invite;
+pub mod look;
 pub mod net;
 pub mod player;
 pub mod pod;
