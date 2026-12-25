@@ -799,7 +799,7 @@ mod tests {
     fn the_right_cast_is_seen() {
         use crabomination::game::{GameAction, Target};
         let mut seen = 0;
-        for item in blunder::items() {
+        for item in &blunder::items() {
             let (run, state) = ActivePuzzle::new(item);
             for (check, _) in &run.checks {
                 let Check::CastOn(card_id, at) = *check else { continue };
