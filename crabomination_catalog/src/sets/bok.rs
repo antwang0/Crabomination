@@ -1681,7 +1681,7 @@ pub fn disrupting_shoal() -> CardDefinition {
         Color::Blue,
         // Any spell is a legal target; its mana value is asked as this resolves.
         Effect::If {
-            cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ManaValueExactlyXFromCost },
+            cond: Predicate::ValueEquals(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), Value::XFromCost),
             then: Box::new(Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) }),
             else_: Box::new(Effect::Noop),
         },

@@ -79,6 +79,7 @@ LITERAL = re.compile(r"^&Effect::([A-Za-z0-9_]+)")
 # belong here.
 NEVER_ASKS = {
     "AddCounter",
+    "AddKeywordCounter",
     "AddManaAtNextMainPhase",
     "CounterSpell",
     "CreateToken",

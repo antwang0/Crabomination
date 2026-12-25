@@ -66,6 +66,11 @@ fn run(g: &mut GameState, effect: &Effect, source: CardId, seat: usize) {
     drain_stack(g);
 }
 
+fn bury(g: &mut GameState, id: CardId) {
+    let seat = g.battlefield_find(id).unwrap().controller;
+    g.sacrifice_one(id, seat, &mut Vec::new());
+}
+
 /// CR 510.1a / 510.2 — an attacker that assigns its damage as though unblocked
 /// is still dealt its blockers'.
 #[test]
@@ -360,12 +365,12 @@ fn cr_702_66b_delve_pays_a_cost_trinisphere_raised() {
     g.add_card_to_battlefield(1, catalog::trinisphere());
     let bear = ready(&mut g, 1, catalog::grizzly_bears());
     let cut = g.add_card_to_hand(0, catalog::murderous_cut());
-    let delve_cards: Vec<CardId> = (0..2).map(|_| g.add_card_to_graveyard(0, catalog::island())).collect();
-    g.players[0].mana_pool.add(Color::Black, 2);
+    let delve_cards: Vec<CardId> = (0..4).map(|_| g.add_card_to_graveyard(0, catalog::island())).collect();
+    g.players[0].mana_pool.add(Color::Black, 1);
     g.perform_action(GameAction::CastSpellDelve {
         card_id: cut, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None, delve_cards,
     })
-    .expect("{2}{B}{B} less two");
+    .expect("{4}{B} less four, not a floor of three after them");
 }
 
 /// CR 107.3a — "Kicker {X}" is paid: X is no gift.
@@ -563,7 +568,7 @@ fn cr_122_1_prepared_is_not_a_counter() {
     assert_eq!((c.counter_count(CounterType::Prepared), c.counter_kinds().count()), (1, 0));
     assert!(!g.evaluate_requirement_static(&R::IsModified, &Target::Permanent(bear), 0, None));
     let gone = g.battlefield.iter().find(|c| c.definition.name == "Solemnity").unwrap().id;
-    g.remove_from_battlefield_to_graveyard(gone);
+    bury(&mut g, gone);
     run(&mut g, &Effect::DoubleAllCountersOn { what: Selector::ExactObjects(vec![bear]) }, bear, 0);
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::Prepared), 1);
 }
@@ -777,8 +782,9 @@ fn cr_604_3_a_star_power_is_read_where_the_card_sits() {
     };
     assert!(small(&g, 2) && !small(&g, 1));
     let live = ready(&mut g, 0, catalog::tarmogoyf());
-    let ctx = EffectContext::for_ability(live, 0, None);
-    assert_eq!(g.evaluate_value(&Value::BasePowerOf(std::sync::Arc::new(Selector::This)), &ctx), 2);
+    let base = Value::BasePowerOf(std::sync::Arc::new(Selector::This));
+    run(&mut g, &Effect::GainLife { who: Selector::You, amount: base }, live, 0);
+    assert_eq!(g.players[0].life, 22);
 }
 
 /// CR 614.6 — "if a creature an opponent controls would die this turn, exile it
@@ -789,8 +795,8 @@ fn cr_614_6_malicious_eclipse_reaches_a_later_creature() {
     run(&mut g, &catalog::malicious_eclipse().effect, CardId(0), 0);
     let late = ready(&mut g, 1, body(2, 2, vec![]));
     let mine = ready(&mut g, 0, body(2, 2, vec![]));
-    g.remove_from_battlefield_to_graveyard(late);
-    g.remove_from_battlefield_to_graveyard(mine);
+    bury(&mut g, late);
+    bury(&mut g, mine);
     assert!(g.exile.iter().any(|c| c.id == late) && g.players[0].graveyard.iter().any(|c| c.id == mine));
 }
 

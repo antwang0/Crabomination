@@ -17264,6 +17264,7 @@ impl GameState {
                 let deployable = self.players[seat].library.last().is_some_and(|c| {
                     c.definition.is_creature() && self.pt_here(c, true) <= self.evaluate_value(max_power, ctx)
                 });
+                // From the bottom.
                 let card = self.players[seat].library.pop().expect("nonempty");
                 let id = card.id;
                 let exiled = self.route_to_graveyard(card, events);

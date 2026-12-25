@@ -6582,8 +6582,9 @@ impl GameState {
             if !self.same_team(seat, active) && self.turn_rotation_from.is_none() {
                 self.turn_rotation_from = Some(active);
             }
-            self.active_player_idx = seat;
-            let active = seat;
+            // CR 805.8 — the team's own extra turn keeps the member it had.
+            let active = if self.shared_team_turns && self.same_team(seat, active) { active } else { seat };
+            self.active_player_idx = active;
             self.players[active].extra_turns_begun += 1;
             self.current_turn_is_extra = true;
             self.turn_number += 1;
