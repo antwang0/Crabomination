@@ -201,7 +201,7 @@ pub(crate) fn deck_tile<'a>(
                     border_radius: BorderRadius::all(Val::Px(3.0)),
                     ..default()
                 },
-                BackgroundColor(Color::BLACK.with_alpha(0.75)),
+                BackgroundColor(Color::BLACK.with_alpha(0.9)),
                 Pickable::IGNORE,
                 children![(text(f, mark, 11.0, theme::ACCENT_GOLD), TextLayout::no_wrap())],
             ));
