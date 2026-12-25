@@ -580,10 +580,11 @@ pub fn apply_rewinds(
     cards: Query<Entity, Or<(With<Card>, With<crate::systems::game_ui::PhaseBanner>)>>,
     outbox: Option<Res<NetOutbox>>,
     mut resets: RewindResets,
-    mut pickers: crate::systems::game_ui::Pickers,
+    // The pickers read the run that a rewind changes.
+    mut puzzle: ParamSet<(ResMut<PuzzleRun>, crate::systems::game_ui::Pickers)>,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
-    (mut stats, mut life, mut recap, mut puzzle): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<Recap>, ResMut<PuzzleRun>),
+    (mut stats, mut life, mut recap): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<Recap>),
 ) {
     if takeback.heard.is_empty() {
         return;
@@ -598,7 +599,7 @@ pub fn apply_rewinds(
                     stats: stats.clone(),
                     life: life.samples.clone(),
                     recap: recap.clone(),
-                    puzzle: puzzle.mark(),
+                    puzzle: puzzle.p0().mark(),
                 };
                 takeback.marks.push_back(mark);
                 if takeback.marks.len() > MARKS_KEPT {
@@ -617,7 +618,7 @@ pub fn apply_rewinds(
                     *stats = mark.stats.clone();
                     life.samples = mark.life.clone();
                     *recap = mark.recap.clone();
-                    puzzle.rewind_to(&mark.puzzle);
+                    puzzle.p0().rewind_to(&mark.puzzle);
                     life.revision = life.revision.wrapping_add(1);
                     takeback.marks.truncate(at);
                 }
@@ -644,7 +645,7 @@ pub fn apply_rewinds(
         commands.entity(e).despawn();
     }
     resets.reset();
-    pickers.close();
+    puzzle.p1().close();
     if let Some(outbox) = &outbox {
         outbox.forget_last_cast();
         hold.0 = Some(outbox.deliberate_count());

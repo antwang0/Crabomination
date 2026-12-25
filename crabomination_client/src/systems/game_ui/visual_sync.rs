@@ -1642,6 +1642,7 @@ mod tests {
             .init_resource::<crate::systems::camera_zoom::CameraHome>()
             .init_resource::<crate::card::HandZoom>()
             .init_resource::<crate::config::GameplayConfig>()
+            .init_resource::<Looks>()
             .insert_resource(CurrentView(None))
             .add_systems(Update, sync_game_visuals);
         see(&mut app, state);
