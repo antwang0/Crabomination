@@ -169,7 +169,7 @@ pub struct MatchHistory(pub Vec<MatchRecord>);
 
 impl MatchHistory {
     pub fn load() -> Self {
-        crate::storage::load(STORAGE_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        crate::storage::load_json(STORAGE_KEY).unwrap_or_default()
     }
 
     fn save(&self) {

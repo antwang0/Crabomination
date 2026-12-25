@@ -52,13 +52,7 @@ mod imp {
     }
 
     pub fn save(key: &str, value: &str) -> bool {
-        let Some(path) = key_path(key) else { return false };
-        if let Some(parent) = path.parent()
-            && std::fs::create_dir_all(parent).is_err()
-        {
-            return false;
-        }
-        std::fs::write(&path, value).is_ok()
+        key_path(key).is_some_and(|path| write_whole(&path, value).is_ok())
     }
 
     pub fn remove(key: &str) {
@@ -75,12 +69,24 @@ mod imp {
         Tell(Sender<()>),
     }
 
-    fn write_whole(path: &Path, value: &str) -> std::io::Result<()> {
+    /// Copy the file at `path`, which can't be read, to `<its name>.bad`,
+    /// before the next save replaces it.
+    pub fn keep_bad(path: &Path) {
+        let mut bad = path.as_os_str().to_owned();
+        bad.push(".bad");
+        if let Err(e) = std::fs::copy(path, &bad) {
+            eprintln!("storage: can't keep a copy of {}: {e}", path.display());
+        }
+    }
+
+    pub fn write_whole(path: &Path, value: &str) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        // Beside it first: a crash halfway leaves the one there was.
-        let part = path.with_extension("part");
+        // Beside it first: a crash halfway leaves the one there was. A name of
+        // its own, as the writer's thread may be at the same file.
+        static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let part = path.with_extension(format!("{}.part", WRITES.fetch_add(1, Relaxed)));
         let mut file = std::fs::File::create(&part)?;
         file.write_all(value.as_bytes())?;
         file.sync_all()?;
@@ -195,5 +201,35 @@ pub use imp::keys;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub use imp::settle;
 #[cfg(not(target_arch = "wasm32"))]
-pub use imp::{games, keep_apart};
+pub use imp::{games, keep_apart, keep_bad, write_whole};
 pub use imp::{delete_later, load, remove, save, save_later};
+
+/// The JSON kept under `key`. What is there and doesn't parse is copied to
+/// `<key>.bad`: the next save replaces it.
+pub fn load_json<T: serde::de::DeserializeOwned>(key: &str) -> Option<T> {
+    let text = load(key)?;
+    match serde_json::from_str(&text) {
+        Ok(value) => Some(value),
+        Err(e) => {
+            eprintln!("storage: {key} is unreadable ({e}); kept as {key}.bad");
+            save(&format!("{key}.bad"), &text);
+            None
+        }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    /// A file that doesn't parse was replaced by the next save, and what was
+    /// in it was gone.
+    #[test]
+    fn what_does_not_parse_is_kept_aside() {
+        save("history", "[1, 2");
+        assert_eq!(load_json::<Vec<u32>>("history"), None);
+        save("history", "[3]");
+        assert_eq!(load_json::<Vec<u32>>("history"), Some(vec![3]));
+        assert_eq!(load("history.bad").as_deref(), Some("[1, 2"));
+    }
+}
