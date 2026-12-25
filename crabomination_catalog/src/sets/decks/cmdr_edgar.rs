@@ -1509,9 +1509,14 @@ pub fn necropotence() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CardDiscarded, EventScope::YourControl),
-            effect: Effect::Move {
-                what: Selector::TriggerSource,
-                to: ZoneDest::Exile,
+            // "From your graveyard": not a card madness is holding in exile.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::InYourGraveyard,
+                },
+                then: Box::new(Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         activated_abilities: vec![ActivatedAbility {

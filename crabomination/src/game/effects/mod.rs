@@ -17453,8 +17453,10 @@ impl GameState {
                 // battlefield, `return_linked_exiles` brings them back.
                 // CR 610.3a/b — if the source already left before this
                 // resolved, nothing moves (Banisher Priest); a card whose
-                // return is its own leave trigger exiles for good.
-                let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some())
+                // return is its own leave trigger exiles for good. A source
+                // that left and came back is a new object (CR 400.7).
+                let Some(source) =
+                    ctx.source.filter(|s| !ctx.source_gone && self.battlefield_find(*s).is_some())
                 else {
                     if self.departed_source_returns_by_trigger(ctx) {
                         let gone = Effect::Move { what: what.clone(), to: ZoneDest::Exile };

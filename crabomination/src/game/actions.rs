@@ -19366,11 +19366,11 @@ impl GameState {
         x: u32,
     ) -> bool {
         let flash_granted = self.flash_granted_for_at(p, card, cost_statics, x);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        must_be_sorcery_speed
-            && !self.can_cast_sorcery_speed(p)
-            && !self.players[p].sorceries_as_flash
+        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted);
+        // Time Raveler's static holds against any "as though it had flash".
+        !self.can_cast_sorcery_speed(p)
+            && (self.player_locked_to_sorcery_timing(p)
+                || must_be_sorcery_speed && !self.players[p].sorceries_as_flash)
     }
 
     /// [`flash_granted_for`](Self::flash_granted_for) with [`cast_cost_scan`]'s

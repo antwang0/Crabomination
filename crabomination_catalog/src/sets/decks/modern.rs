@@ -47024,7 +47024,7 @@ pub fn grafdiggers_cage() -> CardDefinition {
 
 /// Duplicant — {6} 2/4 Artifact Creature Shapeshifter. Imprint — ETB: you may
 /// exile target nontoken creature; while a creature card is exiled with this,
-/// Duplicant has its power and toughness (CDA via `ExiledWithSourcePt`).
+/// Duplicant has its power, toughness and creature types (`ExiledWithSourcePt`).
 pub fn duplicant() -> CardDefinition {
     CardDefinition {
         name: "Duplicant",

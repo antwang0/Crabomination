@@ -207,6 +207,9 @@ impl GameState {
         if pl.silenced_this_turn
             || !pl.epic_spells.is_empty()
             || self.hand_card_locked(p, card.id)
+            // "Only any time they could cast a sorcery" is never mid-resolution
+            // (Teferi, Time Raveler against cascade and suspend).
+            || self.player_locked_to_sorcery_timing(p)
         {
             return true;
         }

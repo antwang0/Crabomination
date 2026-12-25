@@ -9268,6 +9268,7 @@ impl CardDefinition {
                 .station
                 .iter()
                 .any(|band| band.statics.iter().any(static_effect_changes_creature_types))
+            || matches!(self.dynamic_pt, Some(DynamicPt::ExiledWithSourcePt { .. }))
         {
             m |= b::CREATURE;
         }

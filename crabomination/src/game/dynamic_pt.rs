@@ -2,10 +2,15 @@
 //! formulas (Tarmogoyf and kin): one evaluator for the layer gather and for a
 //! card read off the battlefield.
 
-use crate::card::CardInstance;
+use crate::card::{CardId, CardInstance};
 use crate::game::{GameState, is_colorless_by_cost};
 
 impl GameState {
+    /// "The last creature card exiled with" `source` (Duplicant).
+    pub(super) fn last_creature_exiled_with(&self, source: CardId) -> Option<&CardInstance> {
+        self.exile.iter().rev().find(|c| c.exiled_with == Some(source) && self.computed_is_creature(c))
+    }
+
     /// `card`'s `formula` value, read for `card.controller`. `tallies` are the
     /// graveyard counts the gather hoists: (distinct card types, lands,
     /// creatures) across all graveyards.
@@ -671,9 +676,7 @@ impl GameState {
                 (mv, mv)
             }
             crate::card::DynamicPt::ExiledWithSourcePt { base_p, base_t } => self
-                .exile
-                .iter()
-                .find(|c| c.exiled_with == Some(card.id) && self.computed_is_creature(c))
+                .last_creature_exiled_with(card.id)
                 .map(|c| (c.definition.base_power(), c.definition.base_toughness()))
                 .unwrap_or((base_p, base_t)),
             crate::card::DynamicPt::BasePlusPerAttachedAura { base_p, base_t, per } => {

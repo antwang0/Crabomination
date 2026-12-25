@@ -3225,6 +3225,14 @@ impl GameState {
         if matches!(dest, ZoneDest::Exile) && self.trigger_shields_token(cid) {
             return;
         }
+        // CR 111.8 — a token that has left the battlefield can't move again
+        // (Eldrazi Displacer), though it is still in its new zone until the
+        // next state-based actions.
+        if self.exile.iter().chain(self.players.iter().flat_map(|p| p.graveyard.iter().chain(p.hand.iter())))
+            .any(|c| c.id == cid && c.is_token)
+        {
+            return;
+        }
         // CR 400.7 — the trigger's subject left the graveyard it triggered
         // from before the trigger resolved: a new object "it" no longer names
         // (a discarded card back in hand before Tinybones' stash resolved).
@@ -3777,6 +3785,14 @@ impl GameState {
                 // A one-shot top reveal (Aven Windreader) only covers the card
                 // that was on top; any insertion can displace it.
                 retain_cold!(self.library_tops_revealed, |s| *s != p);
+                // CR 111.7 — a token is gone before anyone looks at the
+                // library it went to; the shuffle still happens (Chaos Warp).
+                if card.is_token {
+                    if matches!(pos, LibraryPosition::Shuffled) {
+                        self.shuffle_library(p, events);
+                    }
+                    return;
+                }
                 match pos {
                     // Unflattened only when no effect context reached it: no
                     // X, so the top.

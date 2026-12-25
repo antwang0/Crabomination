@@ -205,4 +205,6 @@ mod cr_subrules_f;
 mod cr_subrules_g;
 mod cr_subrules_h;
 mod cr_subrules_i;
+mod cr_subrules_j;
+mod cr_subrules_k;
 mod audit_findings;

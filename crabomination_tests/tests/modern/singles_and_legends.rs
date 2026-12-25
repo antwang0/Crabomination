@@ -402,6 +402,9 @@ fn duplicant_imprints_and_copies_pt() {
     assert!(g.exile.iter().any(|c| c.id == fatty), "target exiled on ETB");
     let cp = g.computed_permanent(dup).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 4), "CDA copies the exiled card's P/T");
+    use crabomination::card::CreatureType;
+    let types = &cp.subtypes().creature_types;
+    assert!([CreatureType::Angel, CreatureType::Shapeshifter].iter().all(|t| types.contains(t)));
 }
 
 // ── Ramos, Dragon Engine ────────────────────────────────────────────────────

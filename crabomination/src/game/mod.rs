@@ -17515,6 +17515,20 @@ impl GameState {
         };
         for card in if any_dynamic_pt { &self.battlefield[..] } else { &[] } {
             let Some(formula) = card.definition.dynamic_pt.clone() else { continue };
+            // Duplicant takes the card's creature types with its size.
+            if matches!(formula, crate::card::DynamicPt::ExiledWithSourcePt { .. })
+                && let Some(c) = self.last_creature_exiled_with(card.id)
+            {
+                all_effects.extend(c.definition.subtypes.creature_types.iter().map(|ct| ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::Source,
+                    layer: Layer::L4Type,
+                    sublayer: None,
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::AddCreatureType(*ct),
+                }));
+            }
             let (power, toughness) =
                 self.dynamic_pt_value(card, formula, (goyf_n, lands_in_gys, creatures_in_gys));
             all_effects.push(ContinuousEffect {
@@ -34854,7 +34868,11 @@ impl GameState {
                 return Some(i);
             }
         }
-        self.leaves_bf_lki.get(&id).map(|c| c.owner)
+        // A token shuffled into a library is nowhere (CR 608.2h).
+        self.leaves_bf_lki
+            .get(&id)
+            .or_else(|| self.scratch.target_lki_this_resolution.iter().find(|c| c.id == id))
+            .map(|c| c.owner)
     }
 
     /// Look up the caster (current controller) of a stack-resident spell
