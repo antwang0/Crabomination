@@ -503,7 +503,7 @@ pub fn blaze_of_glory() -> CardDefinition {
             },
             Effect::GrantKeyword {
                 what: Selector::Target(0),
-                keyword: Keyword::MustBlock,
+                keyword: Keyword::MustBlockEach,
                 duration: Duration::EndOfTurn,
             },
         ]),

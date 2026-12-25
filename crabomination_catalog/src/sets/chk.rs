@@ -466,15 +466,15 @@ pub fn kodama_of_the_center_tree() -> CardDefinition {
             creature_type: CreatureType::Spirit,
         }),
         // Soulshift X (2005 rulings): X is the Spirits you controlled just
-        // before it died, itself included, so it may return itself. Read as its
-        // last-known power (its CDA) — exact unless it was pumped.
+        // before it died, itself included, so it may return itself: its
+        // characteristic-defining power, pumps and counters aside.
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::MayDo {
             description: "Soulshift X — return a Spirit from your graveyard".to_string(),
             body: Box::new(Effect::Move {
                 what: target_filtered(
                     SelectionRequirement::InYourGraveyard
                         .and(SelectionRequirement::HasCreatureType(CreatureType::Spirit))
-                        .and(SelectionRequirement::ManaValueAtMostSourcePower),
+                        .and(SelectionRequirement::ManaValueAtMostSourceBasePower),
                 ),
                 to: ZoneDest::Hand(PR::You),
             }),

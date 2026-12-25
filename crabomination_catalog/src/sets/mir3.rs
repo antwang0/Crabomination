@@ -681,7 +681,7 @@ pub fn urborg_panther() -> CardDefinition {
             // "Target creature blocking it" — read off the turn's block log,
             // since the Panther is sacrificed as the cost.
             effect: Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::IsBlocking).and(R::BlockedSourceThisTurn)),
+                what: target_filtered(R::Creature.and(R::IsBlocking).and(R::BlockedSourceThisCombat)),
             },
             ..Default::default()
         },

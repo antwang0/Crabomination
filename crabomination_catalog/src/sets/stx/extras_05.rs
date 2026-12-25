@@ -1803,7 +1803,7 @@ pub fn lorehold_conservator() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
-                what: target_filtered(SelectionRequirement::Any),
+                what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 to: ZoneDest::Exile,
             },
         }],

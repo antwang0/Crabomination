@@ -1126,10 +1126,10 @@ pub fn restless_cottage() -> CardDefinition {
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
             },
-            Effect::MayDo {
-                description: "Exile up to one target card from a graveyard".into(),
+            Effect::OptionalTargets {
+                min: 0,
                 body: Box::new(Effect::Exile {
-                    what: crate::effect::shortcut::target_filtered(SelectionRequirement::Any),
+                    what: crate::effect::shortcut::target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 }),
             },
         ]),

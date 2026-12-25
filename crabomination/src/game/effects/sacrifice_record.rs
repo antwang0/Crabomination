@@ -35,6 +35,15 @@ impl GameState {
                 None => self.died_card_snapshots.get(&id).cloned(),
             };
             self.scratch.sacrificed_token_lki = lki.map(Box::new);
+            return;
+        }
+        // A card is looked back on only where it was not as printed (Nasty
+        // End's creature, legendary under Leyline of Singularity).
+        let changed = (self.supertype_change_in_scope() || self.card_type_change_in_scope() || self.creature_type_change_in_scope())
+            .then(|| self.battlefield_find(id).map(|c| self.lki_clone(c)))
+            .flatten();
+        if changed.is_some() || self.scratch.sacrificed_token_lki.is_some() {
+            self.scratch.sacrificed_token_lki = changed.map(Box::new);
         }
     }
 

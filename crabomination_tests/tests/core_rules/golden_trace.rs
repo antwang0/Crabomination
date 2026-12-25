@@ -599,7 +599,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // the only definitions changed in these decks; not bisected further).
     // 2026-12-25: 2027 -> 2026 actions — a blocker's power, not its toughness,
     // is what the greedy block plan deals (bisected).
-    (3, 0x903_0001, Some(0), 2026, 323, 58),
+    // 2026-12-25: 2026 -> 1542 actions, 323 -> 226 plays, 58 -> 42 turns — whose
+    // side an aim nobody makes takes (`player_slot_is_hostile`, a "0 - X" pump, a
+    // life gift); same winner, not bisected further.
+    (3, 0x903_0001, Some(0), 1542, 226, 42),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

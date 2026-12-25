@@ -161,6 +161,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         S::RandomOf(i)
         | S::CreaturesInCombatWith(i)
         | S::CreaturesBlockedByThisTurn(i)
+        | S::BlockPartnersThisTurn(i)
         | S::LastDamagerOf(i)
         | S::RadianceGroup { subject: i }
         | S::OtherCreaturesControlledByControllerOf(i)
@@ -215,7 +216,8 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::CreatorOfSource
         | S::CardsYouOwn(_)
         | S::TokensCreatedBySource
-        | S::CreaturesBlockedBySourceThisTurn
+        | S::FirstNamedAlphabetically(_)
+        | S::CreaturesBlockedBySourceThisCombat
         | S::CreaturesThatSaddledSource
         | S::CardExiledWithSource
         | S::ExiledForCost
@@ -1321,6 +1323,8 @@ impl Effect {
         match self {
             Effect::ConniveFinish { .. }
             | Effect::MarkSourceThisTurn
+            | Effect::AttackingDoesntTapThisCombat
+            | Effect::EndCopiesFromThis
             | Effect::HoldPhasedOutWhileYouControlSource
             | Effect::Voyage { .. }
             | Effect::ShuffleIntoTopPile { .. }
@@ -2728,6 +2732,7 @@ impl Effect {
             | Effect::DestroyAndRemember { what }
             | Effect::DestroyNoRegen { what }
             | Effect::Regenerate { what }
+            | Effect::HealInsteadOfDestroyedThisTurn { what }
             | Effect::AdaptAsThoughNoCounters { what }
             | Effect::RegenerateThenGainControl { what }
             | Effect::CantBeRegeneratedThisTurn { what }
@@ -3670,6 +3675,7 @@ impl Effect {
             | Effect::DestroyAndRemember { what }
             | Effect::DestroyNoRegen { what }
             | Effect::Regenerate { what }
+            | Effect::HealInsteadOfDestroyedThisTurn { what }
             | Effect::AdaptAsThoughNoCounters { what }
             | Effect::RegenerateThenGainControl { what }
             | Effect::CantBeRegeneratedThisTurn { what }
@@ -4348,6 +4354,11 @@ impl Effect {
         // and `any` read the draw as a gift and made its caster discard.
         // Shadrix Silverquill's `Seq[Draw, LoseLife]` mode stays friendly
         // either way.
+        // "Untap target creature and gain control of it" (Overtaker, Bringer of
+        // the Red Dawn): the theft decides, whichever half is written first.
+        if children.iter().any(|e| matches!(e, Effect::GainControl { what: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, to: None, .. })) {
+            return false;
+        }
         let mut targeting = children.iter().filter(|e| e.requires_target());
         match targeting.next() {
             Some(first) => first.prefers_friendly_target(),
@@ -4364,6 +4375,21 @@ impl Effect {
     /// `target_filter_for_slot_in_mode_kicked`); with no single owner, the
     /// whole-effect answer stands.
     pub fn prefers_friendly_target_for_slot(&self, slot: u8, mode: Option<usize>) -> bool {
+        if self.slot_draws_for_its_price(slot) {
+            return true;
+        }
+        // "Untap target creature and gain control of it": the untap declares the
+        // slot, the theft says whose it should be.
+        let steals = |e: &Effect| {
+            matches!(e, Effect::Seq(v) if v.iter().any(|c| matches!(c, Effect::GainControl {
+                what: Selector::Target(n) | Selector::TargetFiltered { slot: n, .. },
+                to: None,
+                ..
+            } if *n == slot)))
+        };
+        if steals(self) || matches!((self, mode), (Effect::ChooseMode(ms), Some(m)) if ms.get(m).is_some_and(steals)) {
+            return false;
+        }
         self.slot_owner(slot, mode)
             .map(|e| match e {
                 // Your worst for their best (Cultural Exchange).
@@ -4468,6 +4494,31 @@ impl Effect {
         found
     }
 
+    /// "Target player [mills a few,] draws N cards and loses at most N life"
+    /// (Sign in Blood, Atrocious Experiment, Vault Plunderer): a gift, whichever
+    /// step declares the slot.
+    fn slot_draws_for_its_price(&self, slot: u8) -> bool {
+        let steps = match self {
+            Effect::TargetPlayerThen { then, .. } if slot == 0 => return then.slot_draws_for_its_price(0),
+            Effect::Seq(v) => v,
+            _ => return false,
+        };
+        let names = |sel: &Selector| match sel {
+            Selector::Target(n) | Selector::Player(PlayerRef::Target(n)) | Selector::TargetFiltered { slot: n, .. } => *n == slot,
+            _ => false,
+        };
+        let (mut drawn, mut lost) = (0, 0);
+        for e in steps {
+            match e {
+                Effect::Draw { who, amount: Value::Const(n) } if names(who) => drawn += n,
+                Effect::LoseLife { who, amount: Value::Const(n) } if names(who) => lost += n,
+                Effect::Mill { who, amount: Value::Const(n) } if names(who) && *n <= 4 => {}
+                _ => return false,
+            }
+        }
+        drawn > 0 && drawn >= lost
+    }
+
     /// Slot `slot` is a player target the effect wants to hurt: a discard,
     /// damage, life loss, mill, sacrifice or hand / graveyard exile whose slot
     /// admits a player. The pickers used to try the caster first for every
@@ -4475,8 +4526,77 @@ impl Effect {
     /// certain polarity are listed; a loot or a gift stays caster-first, so the
     /// answer is "hostile", not "friendly or not".
     pub fn player_slot_is_hostile(&self, slot: u8, mode: Option<usize>) -> bool {
+        /// What it takes from the player's board rather than their hand or face.
+        fn whole_side(sel: &Selector) -> bool {
+            matches!(sel, Selector::ControlledBy { who: PlayerRef::Target(_), .. } | Selector::EachMatching { .. } | Selector::CardsInZone { .. })
+        }
+        /// Says nothing of whose side it is for; its neighbours do.
+        fn neutral(e: &Effect) -> bool {
+            matches!(
+                e,
+                Effect::BecomeColor { .. }
+                    | Effect::BecomeCreatureType { .. }
+                    | Effect::RevealHand { .. }
+                    | Effect::ReturnResolvingSpellToHand
+                    | Effect::ReturnLinkedExilesToHand { .. }
+                    | Effect::DelayUntil { .. }
+            )
+        }
         fn hostile(e: &Effect) -> bool {
             match e {
+                // What strips a hand, a library, a pool or a whole board.
+                Effect::ExileHand { .. }
+                | Effect::ExileHandLinked { .. }
+                | Effect::DiscardChosenFromRevealed { .. }
+                | Effect::DiscardUnlessKind { .. }
+                | Effect::DiscardUnlessPutCardOnTop { .. }
+                | Effect::DiscardThese { .. }
+                | Effect::PutOnLibraryFromHand { .. }
+                | Effect::PutCardFromHandOnTopOfLibrary { .. }
+                | Effect::NameCardExileMatchingAllZones
+                | Effect::NameCardThenExileFromZones { .. }
+                | Effect::NameCardTargetDiscardsOneOrYouDraw
+                | Effect::ExileAllCopiesOfTargetName { .. }
+                | Effect::LifeGainLockThisTurn { .. }
+                | Effect::LoseUnspentMana { .. }
+                | Effect::DrainPower { .. }
+                | Effect::AddPoison { .. }
+                | Effect::DestroyEachMatchingWithManaValue { .. } => true,
+                Effect::LoseAllAbilities { what, .. }
+                | Effect::Tap { what }
+                | Effect::Destroy { what }
+                | Effect::DestroyNoRegen { what }
+                | Effect::Exile { what }
+                | Effect::ExileReturnToOwnerNextEndStep { what, .. } => whole_side(what),
+                // Their board or hand to anywhere but the battlefield; their
+                // graveyard to their hand is a gift.
+                Effect::Move { what: what @ Selector::ControlledBy { .. }, to } => {
+                    whole_side(what) && !matches!(to, ZoneDest::Battlefield { .. })
+                }
+                Effect::AsPlayer { who: PlayerRef::Target(_), body } if matches!(&**body, Effect::Seq(v)
+                    if v.iter().any(|e| matches!(e, Effect::PumpPT { power, toughness, .. }
+                        if !(Effect::value_is_non_negative(power) && Effect::value_is_non_negative(toughness))))) => true,
+                Effect::PumpPT { what, power, toughness, .. } => {
+                    whole_side(what) && !(Effect::value_is_non_negative(power) && Effect::value_is_non_negative(toughness))
+                }
+                Effect::SetBasePT { what, power: Value::Const(p), .. } => whole_side(what) && *p <= 1,
+                Effect::ForEach { selector, body } if whole_side(selector) => {
+                    matches!(**body, Effect::Destroy { .. } | Effect::DestroyNoRegen { .. } | Effect::Exile { .. })
+                }
+                Effect::SeparateIntoPiles { what, chosen, .. } => {
+                    whole_side(what) && matches!(**chosen, Effect::Destroy { .. } | Effect::DestroyNoRegen { .. })
+                }
+                Effect::MoveChosen { from, to, .. } => whole_side(from) && !matches!(to, ZoneDest::Battlefield { .. }),
+                Effect::ChooseSomeAmong { chosen, .. } | Effect::ChooseOneAmong { chosen, .. } => match &**chosen {
+                    Effect::Move { to, .. } => !matches!(to, ZoneDest::Hand(_) | ZoneDest::Battlefield { .. }),
+                    Effect::Exile { .. } | Effect::DiscardThese { .. } | Effect::ExileAllCopiesOfTargetName { .. } => true,
+                    _ => false,
+                },
+                Effect::UnlessPlayerPays { then: body, .. }
+                | Effect::DamageCantBePrevented { body }
+                | Effect::PlayerChoosesNumber { then: body, .. }
+                | Effect::AsPlayer { who: PlayerRef::Target(_), body } => hostile(body),
+                Effect::ClashWithOpponent { on_win, on_lose, .. } => hostile(on_win) && on_lose.as_deref().is_none_or(hostile),
                 Effect::Discard { .. }
                 | Effect::PlayerMayStampSourceTurn { .. }
                 | Effect::DiscardChosen { .. }
@@ -4538,13 +4658,17 @@ impl Effect {
                 | Effect::BindScratch { body, .. }
                 | Effect::OptionalTargets { body, .. }
                 | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
+                // Each Dwarf's damage (Princess Snowfall), a pinned X, a paid rider.
+                | Effect::ForEach { body, .. }
+                | Effect::WithX { body, .. }
+                | Effect::MayPay { body, .. }
                 | Effect::Repeat { body, .. } => hostile(body),
                 // Every step that aims at anyone hostile ("each lose 2 life and
                 // sacrifice a creature" — Priest of Forgotten Gods; "exile the
                 // top card, then damage that player" — Soulfire Eruption); a
                 // mixed body ("draws two and loses 2 life") stays friendly.
                 Effect::Seq(v) => {
-                    let mut aimed = v.iter().filter(|e| e.requires_target()).peekable();
+                    let mut aimed = v.iter().filter(|e| e.requires_target() && !neutral(e)).peekable();
                     aimed.peek().is_some() && aimed.all(hostile)
                 }
                 Effect::If { then, else_, .. } => match (then.requires_target(), else_.requires_target()) {
@@ -4556,7 +4680,11 @@ impl Effect {
                 _ => false,
             }
         }
-        self.slot_owner(slot, mode).is_some_and(hostile)
+        !self.slot_draws_for_its_price(slot) && self.slot_owner(slot, mode).is_some_and(|e| {
+            // "Target player reveals their hand, then discards …": the reveal
+            // declares the slot, the rest says what it is for.
+            hostile(if neutral(e) && matches!(self, Effect::Seq(_)) { self } else { e })
+        })
     }
 
     /// Is target slot `slot` (in `mode`) removal-shaped against the permanent
@@ -4638,6 +4766,7 @@ impl Effect {
     /// ambiguous effects.
     pub fn prefers_friendly_target(&self) -> bool {
         match self {
+            e @ (Effect::Seq(_) | Effect::TargetPlayerThen { .. }) if e.slot_draws_for_its_price(0) => true,
             Effect::PumpPT {
                 power, toughness, ..
             } => {
@@ -4653,12 +4782,22 @@ impl Effect {
             // adjacent effect to neutralize attackers. The bot prefers
             // an opp creature unless the toughness bump is the bigger
             // tell.
+            // A base of 4/4 and up is a gift (Octavia, Genemorph Imago).
+            Effect::SetBasePT { power: Value::Const(p), toughness: Value::Const(t), .. } => *p >= 4 && *t >= 4,
             Effect::SetBasePT { .. } | Effect::SetBasePtLive { .. } => false,
             // Animating your own land into a creature is a friendly self-buff.
             Effect::BecomeCreature { .. } | Effect::BecomeCreatureLosingTypes { .. } => true,
             Effect::AnimateAsCreature { .. } => true,
             // "Base power becomes equal to …" is a self-pump (Belligerent Yearling).
+            // "Has base power 0" isn't (Island of Wak-Wak).
+            Effect::SetBasePower { power: Value::Const(p), .. } => *p > 1,
             Effect::SetBasePower { .. } | Effect::SetBaseToughness { .. } => true,
+            Effect::DoublePower { .. } | Effect::SearchSameNameAs { .. } => true,
+            Effect::AddKeywordCounter { keyword, .. } => Self::keyword_is_friendly(keyword),
+            // A card from any graveyard back to its owner's hand: yours first
+            // (Revive the Fallen, Pulse of Murasa).
+            Effect::Move { what: Selector::TargetFiltered { filter, .. }, to: ZoneDest::Hand(PlayerRef::OwnerOf(_) | PlayerRef::OwnerOfMoved) }
+                if filter.mentions_offboard_zone() && !matches!(filter, SelectionRequirement::Or(..)) => true,
             // Doubling a life total is a gift — point Beacon of Immortality at
             // the caster, not the opponent.
             Effect::DoubleLife { .. } => true,
@@ -4741,7 +4880,8 @@ impl Effect {
             // Draw (who: You / EachPlayer) declares no preference, so
             // hostile siblings (Keranos's reveal-bolt branch) keep their
             // opponent-facing default.
-            Effect::Draw { who, .. } => matches!(
+            // So is "target player gains N life": it went to an opponent.
+            Effect::Draw { who, .. } | Effect::GainLife { who, .. } => matches!(
                 who,
                 Selector::Player(crate::effect::PlayerRef::Target(_))
                     | Selector::Target(_)
@@ -5915,7 +6055,7 @@ impl Effect {
         }
     }
 
-    pub(crate) fn value_is_non_negative(v: &Value) -> bool {
+    pub fn value_is_non_negative(v: &Value) -> bool {
         match v {
             Value::Const(n) => *n >= 0,
             // "-X/-X where X is …" (Grim Hireling's sacrificed Treasures): a
@@ -5926,6 +6066,10 @@ impl Effect {
             // -X/-0 shrank its own creatures 26 of 39 times): the sign of a
             // product is the product of the signs.
             Value::Times(a, b) => Self::value_is_non_negative(a) == Self::value_is_non_negative(b),
+            // "-X" as `0 - X`, "-2 - X" (Death Wind, Drown in Filth and some
+            // forty more shrank their caster's own creature).
+            Value::Diff(a, _) => !matches!(**a, Value::Const(n) if n <= 0),
+            Value::Min(a, b) => Self::value_is_non_negative(a) && Self::value_is_non_negative(b) && ![a, b].iter().any(|v| matches!(***v, Value::Const(0))),
             // Dynamic values (`SacrificedPower`, `XFromCost`, etc.) are always
             // ≥ 0 in practice.
             _ => true,
@@ -6949,6 +7093,7 @@ impl Effect {
                 // `requires_target` / `primary_target_filter` — the
                 // `targeted_effects_carry_slot_filters` test guards this set.
                 Effect::Regenerate { what }
+                | Effect::HealInsteadOfDestroyedThisTurn { what }
                 | Effect::AdaptAsThoughNoCounters { what }
                 | Effect::RegenerateThenGainControl { what }
                 | Effect::CantBeRegeneratedThisTurn { what }

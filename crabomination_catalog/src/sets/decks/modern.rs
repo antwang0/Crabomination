@@ -14454,10 +14454,11 @@ pub fn territorial_kavu() -> CardDefinition {
                         else_: Box::new(Effect::Noop),
                     },
                     // "Exile up to one target card from a graveyard."
-                    Effect::ExileUpToNFromGraveyards {
-                        count: Value::Const(1),
-                        of: None,
-                        single: true,
+                    Effect::OptionalTargets {
+                        min: 0,
+                        body: Box::new(Effect::Exile {
+                            what: crate::effect::shortcut::target_filtered(SelectionRequirement::Any.from_any_graveyard()),
+                        }),
                     },
                 ]),
         }],
@@ -66217,6 +66218,7 @@ pub fn winota_joiner_of_forces() -> CardDefinition {
                     .and(SelectionRequirement::HasCreatureType(CreatureType::Human)),
                 return_at_end_of_combat: false,
                 plain: false,
+                that_player: false,
             },
         }],
         ..Default::default()

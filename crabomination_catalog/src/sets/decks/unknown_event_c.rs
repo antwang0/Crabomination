@@ -3,20 +3,19 @@
 use super::alchemy_kit::{legend, saga};
 use super::cmdr_kit::{
     act, arc, card, control, destroy, dmg, each, equipment, gain, grant_eot, grow, kind, may, mint, n, named, on,
-    on_self, only_if, put, seq, subject, tap_act, tgt, theirs, token, up_to, upkeep, when, yours,
+    on_self, put, seq, subject, tap_act, tgt, theirs, token, up_to, upkeep, when, yours,
 };
 use super::playtest_kit::*;
 use super::unknown_event_a::{enters_or_attacks, random_token};
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType as C, EquipBonus, EventKind, EventScope, Keyword,
-    LandType, Predicate, SelectionRequirement as R, SplitCard, SplitHalf, Subtypes, Supertype, TokenDefinition,
+    LandType, Predicate, SelectionRequirement as R, SplitCard, SplitHalf, Subtypes, Supertype, 
 };
 use crate::effect::shortcut::{self, etb};
-use crate::effect::{DelayedTriggerKind, Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Selector, Value, ZoneDest};
-use crate::game::types::TurnStep;
+use crate::effect::{DelayedTriggerKind, Effect, LibraryPosition, ManaPayload, PlayerRef, Selector, Value, ZoneDest};
 use crate::mana::{Color, ManaCost, ManaSymbol, b, cost, g, generic, r, u, w};
-use crate::sets::{enters_tapped, tap_add, tap_add_any_color, tap_add_colorless};
-use crabomination_base::tokens::{eldrazi_scion_token, food_token};
+use crate::sets::{enters_tapped, tap_add};
+use crabomination_base::tokens::{food_token};
 
 fn enchantment(name: &'static str, mana: ManaCost) -> CardDefinition {
     card(name, mana, CardType::Enchantment, Effect::Noop)
@@ -85,30 +84,6 @@ pub fn chic_ago() -> CardDefinition {
     }
 }
 
-/// May the Mana Be with You — {3} Sorcery, demonstrate. Choose two basic land types: that shockland, a token.
-pub fn may_the_mana_be_with_you() -> CardDefinition {
-    let shocks = [
-        ("Plains and Island", "Hallowed Fountain"),
-        ("Island and Swamp", "Watery Grave"),
-        ("Swamp and Mountain", "Blood Crypt"),
-        ("Mountain and Forest", "Stomping Ground"),
-        ("Forest and Plains", "Temple Garden"),
-        ("Plains and Swamp", "Godless Shrine"),
-        ("Island and Mountain", "Steam Vents"),
-        ("Swamp and Forest", "Overgrown Tomb"),
-        ("Mountain and Plains", "Sacred Foundry"),
-        ("Forest and Island", "Breeding Pool"),
-    ];
-    CardDefinition {
-        triggered_abilities: vec![shortcut::demonstrate()],
-        ..sorcery(
-            "May the Mana Be with You",
-            cost(&[generic(3)]),
-            choose_among(shocks.iter().map(|&(pair, land)| (pair, random_token(&[land]))).collect()),
-        )
-    }
-}
-
 /// Investi-Gate — {3}{G} Sorcery. Copies of two guilds' Guildgates, and a Clue.
 pub fn investi_gate() -> CardDefinition {
     let gate = |k: usize| random_token(&[&format!("{} Guildgate", GUILDS[k].0)]);
@@ -127,25 +102,6 @@ pub fn guild_pact() -> CardDefinition {
         ])
     };
     instant("Guild Pact", cost(&[]), choose_among(GUILDS.iter().map(|&(guild, a, c)| (guild, pact(a, c))).collect()))
-}
-
-/// Dialogue Tree — {U} Sorcery. Scry 1; then a card, or this back at the next end step.
-pub fn dialogue_tree() -> CardDefinition {
-    let again = Effect::Seq(vec![
-        Effect::ExileResolvingSpell,
-        Effect::DelayUntil {
-            kind: DelayedTriggerKind::NextEndStep,
-            body: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
-        },
-    ]);
-    sorcery(
-        "Dialogue Tree",
-        cost(&[u()]),
-        seq(vec![
-            Effect::Scry { who: PlayerRef::You, amount: n(1) },
-            choose_among(vec![("Yes, I understand my mission.", draw(1)), ("Could you repeat that again?", again)]),
-        ]),
-    )
 }
 
 /// Brutal Command — {2}{R}{R} Instant. Two of: a Gingerbrute, a Brute Suit, The Brute on a creature of yours, a free Brute Strength.
@@ -250,25 +206,6 @@ pub fn thats_no_moonmist() -> CardDefinition {
     )
 }
 
-/// Call Up Emrakul to Help — {7} Instant, kicker {6}. Exile a nonland permanent for a Scion, or, kicked, for Emrakul.
-pub fn call_up_emrakul_to_help() -> CardDefinition {
-    CardDefinition {
-        keywords: vec![Keyword::Kicker(cost(&[generic(6)]))],
-        ..instant(
-            "Call Up Emrakul to Help",
-            cost(&[generic(7)]),
-            seq(vec![
-                Effect::Exile { what: tgt(R::Permanent.and(R::Nonland)) },
-                Effect::If {
-                    cond: Predicate::SpellWasKicked,
-                    then: Box::new(random_token(&["Emrakul, the Promised End"])),
-                    else_: Box::new(mint(n(1), eldrazi_scion_token())),
-                },
-            ]),
-        )
-    }
-}
-
 /// 17-Year Cicadas — {7}{W} Sorcery. Ten 1/1 flying Insects, then exile it with seventeen time counters. Suspend 17—{0}; each spell you
 /// cast takes a counter off it.
 pub fn seventeen_year_cicadas() -> CardDefinition {
@@ -280,25 +217,6 @@ pub fn seventeen_year_cicadas() -> CardDefinition {
         keywords: vec![Keyword::Suspend(17, cost(&[]))],
         triggered_abilities: vec![buzz],
         ..sorcery("17-Year Cicadas", cost(&[generic(7), w()]), seq(vec![mint(n(10), insect), Effect::ExileSelfSuspended]))
-    }
-}
-
-/// Night Out in Vegas — {2}{B}{B}. Each upkeep a new one: three Foods; two Performers; a tutor at the tables; or bed, for 15 life.
-pub fn night_out_in_vegas() -> CardDefinition {
-    let games = seq(vec![
-        Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Hand(PlayerRef::You) },
-        super::cmdr_kit::discards(Selector::You, 1, true),
-    ]);
-    CardDefinition {
-        triggered_abilities: vec![upkeep(Effect::ChooseUnchosenMode {
-            modes: vec![
-                mint(n(3), food_token()),
-                mint(n(2), token("Performer", 2, 2, vec![Color::White], vec![C::Performer])),
-                games,
-                seq(vec![super::cmdr_kit::lose(Selector::You, 15), Effect::SacrificeSource]),
-            ],
-        })],
-        ..enchantment("Night Out in Vegas", cost(&[generic(2), b(), b()]))
     }
 }
 
@@ -324,21 +242,6 @@ pub fn another_night_in_vegas() -> CardDefinition {
     }
 }
 
-/// Save Point — {1}{W}. Draw as it enters. Sacrifice it before damage: out of combat, untap what attacked, and fight again.
-pub fn save_point() -> CardDefinition {
-    let reload = seq(vec![
-        Effect::RemoveFromCombat { what: each(R::Creature.and(R::IsAttacking.or(R::IsBlocking))) },
-        super::cmdr_kit::untap(each(R::Creature.and(R::AttackedThisTurn))),
-        Effect::AdditionalCombatPhaseOnly { count: n(1) },
-    ]);
-    let before_damage = shortcut::cast_in_steps(&[TurnStep::BeginCombat, TurnStep::DeclareAttackers, TurnStep::DeclareBlockers]);
-    CardDefinition {
-        triggered_abilities: vec![etb(draw(1))],
-        activated_abilities: vec![only_if(before_damage, ActivatedAbility { sac_cost: true, ..act(cost(&[]), reload) })],
-        ..enchantment("Save Point", cost(&[generic(1), w()]))
-    }
-}
-
 /// Out of Town — {W}. Exile an opponent's creature until this leaves; a Town of its owner's brings it home.
 pub fn out_of_town() -> CardDefinition {
     let mut home = on(EventKind::EntersBattlefield, EventScope::AnyPlayer, Effect::SacrificeSource);
@@ -358,19 +261,6 @@ pub fn out_of_town() -> CardDefinition {
             home,
         ],
         ..enchantment("Out of Town", cost(&[w()]))
-    }
-}
-
-/// Form of the Stax Player — {5}{W}. Each upkeep one of six hate pieces at random; when it leaves, they all go.
-pub fn form_of_the_stax_player() -> CardDefinition {
-    let pieces =
-        ["Aven Mindcensor", "Drannith Magistrate", "Ghostly Prison", "Hushbringer", "Smokestack", "Thalia, Guardian of Thraben"];
-    CardDefinition {
-        triggered_abilities: vec![
-            upkeep(random_token(&pieces)),
-            on_self(EventKind::PermanentLeavesBattlefield, Effect::SacrificeSelected { what: Selector::TokensCreatedBySource }),
-        ],
-        ..enchantment("Form of the Stax Player", cost(&[generic(5), w()]))
     }
 }
 
@@ -417,52 +307,6 @@ pub fn joraga_peach() -> CardDefinition {
     }
 }
 
-/// Moth Herb Elixir — {2}. {T}: another taste of it. {T}, sacrifice: draw two, lose 4, gain 1 for each.
-pub fn moth_herb_elixir() -> CardDefinition {
-    let taste = CounterType::AcquiredTaste;
-    let drink = seq(vec![
-        draw(2),
-        super::cmdr_kit::lose(Selector::You, 4),
-        super::cmdr_kit::gain_by(super::cmdr_kit::counters_on(Selector::This, taste)),
-    ]);
-    CardDefinition {
-        activated_abilities: vec![tap_act(cost(&[]), put(Selector::This, taste, 1)), eat(cost(&[]), drink)],
-        ..artifact("Moth Herb Elixir", cost(&[generic(2)]))
-    }
-}
-
-/// Item Crate — {2}. {1}, {T}, sacrifice: a tapped Banana, Shell, Star or Best Shell at random.
-pub fn item_crate() -> CardDefinition {
-    let item = |name: &str, effects: Vec<Effect>| {
-        let held = TokenDefinition {
-            name: name.into(),
-            card_types: vec![CardType::Artifact],
-            tapped: true,
-            activated_abilities: effects.into_iter().map(|e| eat(cost(&[]), e)).collect(),
-            ..Default::default()
-        };
-        mint(n(1), held)
-    };
-    let banana = |c| seq(vec![super::cmdr_kit::mana_of(vec![c]), gain(2)]);
-    let star = Effect::GrantKeywords {
-        what: tgt(R::Creature),
-        keywords: vec![Keyword::Deathtouch, Keyword::Indestructible],
-        duration: Duration::EndOfTurn,
-    };
-    CardDefinition {
-        activated_abilities: vec![eat(
-            cost(&[generic(1)]),
-            Effect::ChooseModeAtRandom(vec![
-                item("Banana", vec![banana(Color::Red), banana(Color::Green)]),
-                item("Shell", vec![dmg(shortcut::target_any(), n(2))]),
-                item("Star", vec![star]),
-                item("Best Shell", vec![destroy(tgt(R::Creature.and(R::HasGreatestPowerAmongAllCreatures)))]),
-            ]),
-        )],
-        ..artifact("Item Crate", cost(&[generic(2)]))
-    }
-}
-
 /// Davvol's Birthdaymobile — {2}{B} 4/4 crew 2, {2} less if an Elf died or a Soldier entered this turn. It hands an opponent a Carnival
 /// of Souls.
 pub fn davvols_birthdaymobile() -> CardDefinition {
@@ -481,24 +325,6 @@ pub fn davvols_birthdaymobile() -> CardDefinition {
     }
 }
 
-/// Aetherflux Car — {2} 3/2 flying, crew 1. Each spell charges it by four times its mana value; 121 charges are an extra turn.
-pub fn aetherflux_car() -> CardDefinition {
-    let mv = Value::Times(arc(n(4)), arc(Value::ManaValueOf(arc(Selector::TriggerSource))));
-    let mut d = CardDefinition {
-        triggered_abilities: vec![super::cmdr_kit::you_cast(
-            R::Any,
-            Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: mv },
-        )],
-        activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::Charge, 121)),
-            ..act(cost(&[]), Effect::TakeExtraTurn { who: PlayerRef::You, count: n(1) })
-        }],
-        ..vehicle("Aetherflux Car", cost(&[generic(2)]), 3, 2, 1)
-    };
-    d.keywords.insert(0, Keyword::Flying);
-    d
-}
-
 /// Famous Museum — {3}. Each creature of yours that dies hangs in it. {T}: {C}, and {C} more a piece.
 pub fn famous_museum() -> CardDefinition {
     let wing = Value::Sum(vec![n(1), super::cmdr_kit::counters_on(Selector::This, CounterType::Art)]);
@@ -506,20 +332,6 @@ pub fn famous_museum() -> CardDefinition {
         triggered_abilities: vec![on(EventKind::CreatureDied, EventScope::YourControl, put(Selector::This, CounterType::Art, 1))],
         activated_abilities: vec![tap_act(cost(&[]), add(ManaPayload::Colorless(wing)))],
         ..artifact("Famous Museum", cost(&[generic(3)]))
-    }
-}
-
-/// Bag of Stroopwafels — {3} Food, eight to a bag. {3}, {T}, eat one: 3 life and a card.
-pub fn bag_of_stroopwafels() -> CardDefinition {
-    let waffle = CounterType::Stroopwafel;
-    CardDefinition {
-        subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Food], ..Default::default() },
-        enters_with_counters: Some((waffle, n(8))),
-        activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((waffle, 1)),
-            ..tap_act(cost(&[generic(3)]), seq(vec![gain(3), draw(1)]))
-        }],
-        ..artifact("Bag of Stroopwafels", cost(&[generic(3)]))
     }
 }
 
@@ -583,66 +395,6 @@ pub fn jitte_and_divining_top() -> CardDefinition {
     })
 }
 
-/// Luxior and Shadowspear — {3} Equipment, equip creature or planeswalker {3}: +1/+1 a counter on it, trample, lifelink, and a planeswalker
-/// becomes a creature. {1}: opponents' permanents lose hexproof and indestructible.
-pub fn luxior_and_shadowspear() -> CardDefinition {
-    let strip = |keyword| Effect::LoseKeyword { what: each(theirs(R::Permanent)), keyword, duration: Duration::EndOfTurn };
-    legend(CardDefinition {
-        keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
-        equip_filtered_cost: Some((R::Planeswalker, cost(&[generic(3)]))),
-        activated_abilities: vec![act(cost(&[generic(1)]), seq(vec![strip(Keyword::Hexproof), strip(Keyword::Indestructible)]))],
-        ..equipment(
-            "Luxior and Shadowspear",
-            cost(&[generic(3)]),
-            EquipBonus {
-                keywords: vec![Keyword::Trample, Keyword::Lifelink],
-                add_card_types: vec![CardType::Creature],
-                remove_card_types: vec![CardType::Planeswalker],
-                scale: Some(crate::card::EquipScale {
-                    filter: R::Any,
-                    per_power: 1,
-                    per_toughness: 1,
-                    count_host_counters: true,
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-        )
-    })
-}
-
-/// Mindslaver Toolkit — {0}. {T}: an opponent takes it. {X}, {T}: any of losing X life, discarding X and sacrificing X permanents.
-pub fn mindslaver_toolkit() -> CardDefinition {
-    let x = || Value::XFromCost;
-    let toil = Effect::ChooseModesCast {
-        modes: vec![
-            Effect::LoseLife { who: Selector::You, amount: x() },
-            Effect::Discard { who: Selector::You, amount: x(), random: false },
-            Effect::Sacrifice { who: Selector::You, count: x(), filter: R::Permanent },
-        ],
-        min: 0,
-        max: 3,
-        allow_repeats: false,
-    };
-    let hand_over = seq(vec![
-        shortcut::declare_target_opponent(),
-        Effect::GainControl { what: Selector::This, to: Some(PlayerRef::Target(0)), duration: Duration::Permanent },
-    ]);
-    CardDefinition {
-        activated_abilities: vec![tap_act(cost(&[]), hand_over), tap_act(cost(&[crate::mana::x()]), toil)],
-        ..artifact("Mindslaver Toolkit", cost(&[]))
-    }
-}
-
-/// Artifact Unknown Shores — an artifact land: {C}, or {1} for any color.
-pub fn artifact_unknown_shores() -> CardDefinition {
-    CardDefinition {
-        card_types: vec![CardType::Artifact, CardType::Land],
-        activated_abilities: vec![tap_add_colorless(), ActivatedAbility { mana_cost: cost(&[generic(1)]), ..tap_add_any_color() }],
-        ..artifact("Artifact Unknown Shores", cost(&[]))
-    }
-}
-
 /// The Belligerent and Useless Island — a tapped 2/2 Island Vehicle, crew 2. A hit on a player or battle loots.
 pub fn the_belligerent_and_useless_island() -> CardDefinition {
     let mut loot = on_self(
@@ -662,33 +414,6 @@ pub fn the_belligerent_and_useless_island() -> CardDefinition {
         activated_abilities: vec![tap_add(Color::Blue)],
         triggered_abilities: vec![loot],
         ..vehicle("The Belligerent and Useless Island", cost(&[]), 2, 2, 2)
-    }
-}
-
-/// Command Mine and Command Power Plant: a mana of your commander's colors, or two of one with a Command Tower and the `other`.
-fn command_urza(name: &'static str, other: &str) -> CardDefinition {
-    let one = || add(ManaPayload::AnyColorInCommanderIdentity);
-    let tron = both(control(named("Command Tower")), control(named(other)));
-    let make = Effect::If { cond: tron, then: Box::new(seq(vec![one(), one()])), else_: Box::new(one()) };
-    CardDefinition { activated_abilities: vec![tap_act(cost(&[]), make)], ..card(name, cost(&[]), CardType::Land, Effect::Noop) }
-}
-
-/// Command Mine — {T}: a mana of your commander's colors, two with a Command Tower and a Command Power Plant.
-pub fn command_mine() -> CardDefinition {
-    command_urza("Command Mine", "Command Power Plant")
-}
-
-/// Command Power Plant — the same with a Command Mine; your Command Towers tap for three with the set assembled.
-pub fn command_power_plant() -> CardDefinition {
-    let one = || add(ManaPayload::AnyColorInCommanderIdentity);
-    let set = both(control(named("Command Mine")), control(named("Command Power Plant")));
-    let tower = tap_act(cost(&[]), when(set, seq(vec![one(), one(), one()])));
-    CardDefinition {
-        static_abilities: vec![super::cmdr_kit::stat(
-            "Command Towers you control have \"{T}: If you control a Command Mine and a Command Power Plant, add three mana of any color in your commander's color identity.\"",
-            crate::effect::StaticEffect::GrantActivatedAbility { applies_to: each(yours(named("Command Tower"))), ability: tower, condition: None },
-        )],
-        ..command_urza("Command Power Plant", "Command Mine")
     }
 }
 

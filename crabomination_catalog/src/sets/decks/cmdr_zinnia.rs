@@ -93,6 +93,7 @@ pub fn arthur_marigold_knight() -> CardDefinition {
                 filter: R::Creature,
                 return_at_end_of_combat: true,
                 plain: false,
+                that_player: false,
             },
         }],
         ..creature(

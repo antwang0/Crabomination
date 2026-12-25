@@ -1,7 +1,7 @@
 //! The Unknown Event's playtest cards (Scryfall `unk`), whose text the ordinary
 //! rules carry: "The …" legends. Tests in `tests/recent_b/unknown_event.rs`.
 
-use super::alchemy_kit::{begin_combat, conjure, enters_yours, instant_or_sorcery, into_library, legend, on_combat_damage};
+use super::alchemy_kit::{begin_combat, instant_or_sorcery, legend, on_combat_damage};
 use super::cmdr_kit::{
     act, arc, color, control, creature, dmg, each, filtered, gain, gain_by, grant_eot, grow, how_many, kind,
     lose, mint, n, named, on, on_self, seq, stat, subject, tap_act, tgt, token, when, you_cast, yours,
@@ -13,7 +13,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::{self, etb, on_attack};
 use crate::effect::{
-    AttackingTokenCleanup, Conjure, Conjured, Duration, Effect, LibraryPosition, PlayerRef, RulebreakerCards, Selector, StaticEffect,
+    AttackingTokenCleanup, Conjure, Conjured, Duration, Effect, LibraryPosition, PlayerRef, Selector, StaticEffect,
     Value, ZoneDest,
 };
 use crate::game::types::TurnStep;
@@ -194,30 +194,6 @@ pub(super) fn gold_token() -> TokenDefinition {
     }
 }
 
-/// The Herald of Numot — {U}{R}{W} 1/3 double strike, vigilance, haste. A hit shuffles a Numot into your library; your Numots
-/// have vigilance and haste, and as many as you like may stay.
-pub fn the_herald_of_numot() -> CardDefinition {
-    let numot = "Numot, the Devastator";
-    legend(CardDefinition {
-        keywords: vec![Keyword::DoubleStrike, Keyword::Vigilance, Keyword::Haste],
-        static_abilities: vec![
-            lord(
-                "Numot, the Devastators you control have vigilance and haste.",
-                named(numot),
-                0,
-                0,
-                vec![Keyword::Vigilance, Keyword::Haste],
-            ),
-            stat(
-                "The \"legend rule\" doesn't apply to Numot, the Devastators you control.",
-                StaticEffect::LegendRuleDoesntApplyToYourMatching(named(numot)),
-            ),
-        ],
-        triggered_abilities: vec![on_combat_damage(conjure(numot, into_library(LibraryPosition::Shuffled)))],
-        ..creature("The Herald of Numot", cost(&[u(), r(), w()]), vec![C::Dragon], 1, 3)
-    })
-}
-
 /// The Mox Painter — {1}{G}{U} 1/4. {1}, {T}: a random Mox you lack. {W}{U}{B}{R}{G}: untap it.
 pub fn the_mox_painter() -> CardDefinition {
     let moxen = [
@@ -252,42 +228,6 @@ pub fn the_mox_painter() -> CardDefinition {
     })
 }
 
-/// The Sixth Seraph — {3}{W}{W} 3/6 flying. Artifact spells you cast have demonstrate.
-pub fn the_sixth_seraph() -> CardDefinition {
-    legend(CardDefinition {
-        keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![you_cast(R::Artifact, Effect::Demonstrate)],
-        ..creature("The Sixth Seraph", cost(&[generic(3), w(), w()]), vec![C::Angel], 3, 6)
-    })
-}
-
-/// The Paradise Bird — {2}{G} 1/1 flying, lord of Birds. {G}, {T}: a Birds of Paradise. As your commander it opens every color.
-pub fn the_paradise_bird() -> CardDefinition {
-    legend(CardDefinition {
-        keywords: vec![Keyword::Flying],
-        static_abilities: vec![
-            lord("Other Birds you control get +1/+1.", R::Creature.and(kind(C::Bird)).and(R::OtherThanSource), 1, 1, vec![]),
-            stat(
-                "If The Paradise Bird is your commander, your deck can include cards of any color identity.",
-                StaticEffect::RulebreakerAnyColorIdentity { cards: RulebreakerCards::Any },
-            ),
-        ],
-        activated_abilities: vec![tap_act(cost(&[g()]), mint(n(1), token_of(crate::sets::lea::birds_of_paradise())))],
-        ..creature("The Paradise Bird", cost(&[generic(2), g()]), vec![C::Bird], 1, 1)
-    })
-}
-
-/// The Keeper of Four Scythes — {3}{W}{W} 1/1, echo. Brings four Scythes; your equipped creatures get +1/+1.
-pub fn the_keeper_of_four_scythes() -> CardDefinition {
-    let scythe = equipment_token("Scythe", cost(&[generic(2)]), EquipBonus { power: 1, toughness: 1, ..Default::default() });
-    legend(CardDefinition {
-        keywords: vec![Keyword::Echo(cost(&[generic(3), w(), w()]))],
-        static_abilities: vec![lord("Equipped creatures you control get +1/+1.", R::Creature.and(R::IsEquipped), 1, 1, vec![])],
-        triggered_abilities: vec![etb(mint(n(4), scythe))],
-        ..creature("The Keeper of Four Scythes", cost(&[generic(3), w(), w()]), vec![C::Human, C::Wizard], 1, 1)
-    })
-}
-
 /// The Covert Blue Mage — {2}{U} 1/1. Brings the Covert Sunglasses. As your commander, no deck is too big.
 pub fn the_covert_blue_mage() -> CardDefinition {
     let shades = equipment_token(
@@ -302,25 +242,6 @@ pub fn the_covert_blue_mage() -> CardDefinition {
         )],
         triggered_abilities: vec![etb(mint(n(1), shades))],
         ..creature("The Covert Blue Mage", cost(&[generic(2), u()]), vec![C::Human, C::Rogue], 1, 1)
-    })
-}
-
-/// The Cobra King — {4}{G}{U} 5/2. A Cobra Coil each upkeep; with five Snakes and Serpents, a strike first or a strike hard.
-pub fn the_cobra_king() -> CardDefinition {
-    let coils = || kind(C::Snake).or(kind(C::Serpent));
-    let first = Effect::Fight { attacker: tgt(yours(coils())), defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) } };
-    let hard = grow(each(yours(coils())), 1);
-    let strike = Effect::ReflexiveTrigger { body: Box::new(Effect::ChooseMode(vec![first, hard])) };
-    legend(CardDefinition {
-        triggered_abilities: vec![on(
-            EventKind::StepBegins(TurnStep::Upkeep),
-            EventScope::AnyPlayer,
-            seq(vec![
-                mint(n(1), token("Cobra Coil", 1, 1, vec![Color::Blue], vec![C::Serpent])),
-                when(super::cmdr_kit::control_n(coils(), 5), strike),
-            ]),
-        )],
-        ..creature("The Cobra King", cost(&[generic(4), g(), u()]), vec![C::Snake, C::Hawk, C::Warrior], 5, 2)
     })
 }
 
@@ -387,24 +308,6 @@ pub fn the_wise_sable() -> CardDefinition {
     legend(CardDefinition {
         triggered_abilities: vec![etb(random_token(&calls))],
         ..creature("The Wise Sable", cost(&[generic(4), r(), g(), w()]), vec![C::Elder, C::Sable, C::Judge], 5, 5)
-    })
-}
-
-/// The Master of Cuisine — {R}{G}{W} 3/3. A Food an attack; a Food eaten is a Gelato, a Pasta or a Pizza.
-pub fn the_master_of_cuisine() -> CardDefinition {
-    let gelato = Effect::GrantKeywords { what: tgt(R::Creature), keywords: vec![Keyword::Haste, Keyword::Trample], duration: Duration::EndOfTurn };
-    let menu = Effect::ChooseMode(vec![
-        gelato,
-        Effect::Scry { who: PlayerRef::You, amount: n(1) },
-        Effect::Tap { what: tgt(R::Creature) },
-    ]);
-    let eaten = filtered(
-        on(EventKind::PermanentSacrificed, EventScope::YourControl, menu),
-        subject(R::HasArtifactSubtype(ArtifactSubtype::Food)),
-    );
-    legend(CardDefinition {
-        triggered_abilities: vec![on_attack(mint(n(1), food_token())), eaten],
-        ..creature("The Master of Cuisine", cost(&[r(), g(), w()]), vec![C::Human, C::Chef], 3, 3)
     })
 }
 
@@ -493,22 +396,6 @@ pub fn the_disciple_of_vess() -> CardDefinition {
     })
 }
 
-/// The Ash Lizard — {4}{R}{G} 5/5. Other Lizards, Treefolk and Warriors get +2/+2. Attacks: a random Ash.
-pub fn the_ash_lizard() -> CardDefinition {
-    let ashes = ["Ash Zealot", "Bog-Strider Ash", "Grotag Thrasher", "Seedguide Ash", "Unstoppable Ash", "Viashino Warrior"];
-    legend(CardDefinition {
-        static_abilities: vec![lord(
-            "Other Lizards, Treefolk, and Warriors you control get +2/+2.",
-            R::Creature.and(kind(C::Lizard).or(kind(C::Treefolk)).or(kind(C::Warrior))).and(R::OtherThanSource),
-            2,
-            2,
-            vec![],
-        )],
-        triggered_abilities: vec![on_attack(random_token(&ashes))],
-        ..creature("The Ash Lizard", cost(&[generic(4), r(), g()]), vec![C::Lizard, C::Warrior], 5, 5)
-    })
-}
-
 /// The Scholar of Seas — {1}{W}{U}{G} 2/2, lord of Merfolk. Brings one of six Merfolk at random.
 pub fn the_scholar_of_seas() -> CardDefinition {
     let school = [
@@ -529,25 +416,6 @@ pub fn the_scholar_of_seas() -> CardDefinition {
         )],
         triggered_abilities: vec![etb(random_token(&school))],
         ..creature("The Scholar of Seas", cost(&[generic(1), w(), u(), g()]), vec![C::Merfolk, C::Advisor], 2, 2)
-    })
-}
-
-/// The Crab Queen — {3}{U} 1/6. Attacks: one of six crabby cards at random.
-pub fn the_crab_queen() -> CardDefinition {
-    let court = ["Skitter Eel", "Skittering Crustacean", "Ruin Crab", "Charix, the Raging Isle", "Scuttletide", "Heartstone"];
-    legend(CardDefinition {
-        triggered_abilities: vec![on_attack(random_token(&court))],
-        ..creature("The Crab Queen", cost(&[generic(3), u()]), vec![C::Crab, C::Human], 1, 6)
-    })
-}
-
-/// The Duke of Midrange — {2}{B}{R}{G}. Tarmogoyf's size. Enters: a free copy of Thoughtseize, Lightning Bolt or Abrupt Decay.
-pub fn the_duke_of_midrange() -> CardDefinition {
-    let copy = |name: &'static str| (name, Effect::CastRandomCopyFree { filter: named(name) });
-    legend(CardDefinition {
-        dynamic_pt: Some(crate::card::DynamicPt::DistinctTypesInAllGraveyards),
-        triggered_abilities: vec![etb(choose_among(vec![copy("Thoughtseize"), copy("Lightning Bolt"), copy("Abrupt Decay")]))],
-        ..creature("The Duke of Midrange", cost(&[generic(2), b(), r(), g()]), vec![C::Lhurgoyf, C::Wizard], 0, 1)
     })
 }
 
@@ -614,35 +482,6 @@ pub fn the_value_knight() -> CardDefinition {
     })
 }
 
-/// The Spike Cactus — {1}{G}{G} 0/0, with a +1/+1 counter for each mana spent on it. {2}: it gives one away.
-pub fn the_spike_cactus() -> CardDefinition {
-    legend(CardDefinition {
-        enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::CastSpellManaSpent)),
-        activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
-            ..act(cost(&[generic(2)]), grow(tgt(R::Creature), 1))
-        }],
-        ..creature("The Spike Cactus", cost(&[generic(1), g(), g()]), vec![C::Spike], 0, 0)
-    })
-}
-
-/// The Knight of Weeks — {W} 1/1 lifelink, vigilance, first strike. A day a combat and a Knight; +7/+7 a week.
-pub fn the_knight_of_weeks() -> CardDefinition {
-    let day = || super::cmdr_kit::put(Selector::This, CounterType::Day, 1);
-    let weeks = Value::DivDown(arc(super::cmdr_kit::counters_on(Selector::This, CounterType::Day)), 7);
-    let mut knight = enters_yours(kind(C::Knight).and(R::OtherThanSource), day());
-    knight.event.scope = EventScope::AnotherOfYours;
-    legend(CardDefinition {
-        keywords: vec![Keyword::Lifelink, Keyword::Vigilance, Keyword::FirstStrike],
-        static_abilities: vec![stat(
-            "The Knight of Weeks gets +7/+7 for every seven day counters on it.",
-            StaticEffect::PumpSelfByValue { amount: weeks, per_power: 7, per_toughness: 7 },
-        )],
-        triggered_abilities: vec![begin_combat(day()), knight],
-        ..creature("The Knight of Weeks", cost(&[w()]), vec![C::Human, C::Knight], 1, 1)
-    })
-}
-
 /// The Magic Bandit — {3}{B} 3/2. Steals the top card it hits for; what you cast or play and don't own, you copy.
 pub fn the_magic_bandit() -> CardDefinition {
     let steal = Effect::LookTopExileOneMayPlay {
@@ -659,27 +498,6 @@ pub fn the_magic_bandit() -> CardDefinition {
     legend(CardDefinition {
         triggered_abilities: vec![on_combat_damage(steal), spell, land],
         ..creature("The Magic Bandit", cost(&[generic(3), b()]), vec![C::Human, C::Rogue], 3, 2)
-    })
-}
-
-/// The Radioactive Gravymaker — {2}{B}{G} 3/2. Enters or attacks: gravy on up to one nonland permanent a player, then proliferate.
-/// What dies with gravy on it irradiates its controller.
-pub fn the_radioactive_gravymaker() -> CardDefinition {
-    let gravy = CounterType::Gravy;
-    let pour = Effect::ForEachPlayerTarget {
-        body: Box::new(super::cmdr_kit::up_to(8, R::Permanent.and(R::Nonland), super::cmdr_kit::put(Selector::Target(0), gravy, 1))),
-    };
-    let glow = Effect::AddRadCounters {
-        who: Selector::Player(PlayerRef::ControllerOf(arc(Selector::TriggerSource))),
-        amount: super::cmdr_kit::counters_on(Selector::TriggerSource, gravy),
-    };
-    let mut spill = filtered(on(EventKind::PermanentDied, EventScope::AnyPlayer, glow), Predicate::TriggerSourceHadCounter(gravy));
-    spill.event.tokens_too = true;
-    let mut triggers = enters_or_attacks(seq(vec![pour, Effect::Proliferate]));
-    triggers.push(spill);
-    legend(CardDefinition {
-        triggered_abilities: triggers,
-        ..creature("The Radioactive Gravymaker", cost(&[generic(2), b(), g()]), vec![C::Human, C::Bard], 3, 2)
     })
 }
 

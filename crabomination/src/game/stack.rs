@@ -1201,6 +1201,7 @@ impl GameState {
                 for p in self.active_team_members() {
                     self.players[p].combats_begun += 1;
                 }
+                self.combat_blocks_from = self.blocks_declared_this_turn.len();
                 // Read first: the write unshares a CoW seat.
                 for p in 0..self.players.len() {
                     let n = self.players[p].graveyard_ids_this_turn.len() as u32;
@@ -6378,6 +6379,7 @@ impl GameState {
         clear_turn!(self.combat_damage_becomes_draws);
         clear_turn!(self.mirrormind_used);
         clear_cold!(self.damage_exiles_victim_eot);
+        clear_cold!(self.healed_instead_of_destroyed_eot);
         clear_cold!(self.damage_denies_regen_eot);
         // Expire event-keyed "when [card] dies this turn" delayed triggers
         // that never fired (CR 603.4 — the "this turn" window closes). A
@@ -6483,6 +6485,7 @@ impl GameState {
         if !self.blocks_declared_this_turn.is_empty() {
             self.keep_blocked_for_history();
             self.blocks_declared_this_turn.clear();
+            self.combat_blocks_from = 0;
         }
         clear_turn!(self.turn_granted_triggers);
         clear_cold!(self.cant_block_pairs);
@@ -8707,7 +8710,7 @@ impl GameState {
             let is_legendary = |c: &CardInstance| -> bool {
                 if supertype_grant_active {
                     // Gained or lost ("except it isn't legendary", put on by an effect).
-                    self.has_supertype_now(c, Supertype::Legendary)
+                    self.is_legendary_here(c)
                 } else {
                     c.definition.supertypes.contains(&Supertype::Legendary)
                 }
@@ -9038,6 +9041,9 @@ impl GameState {
                 continue;
             }
             if !dies_by_lethal_toughness && self.shed_counters_instead_of_destroyed(id, events) {
+                continue;
+            }
+            if !dies_by_lethal_toughness && self.heal_instead_of_destroyed(id) {
                 continue;
             }
             // CR 702.89 — umbra armor replaces destruction (not the

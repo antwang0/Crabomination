@@ -1260,7 +1260,7 @@ pub fn riveteers_provocateur() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Menace],
         alternative_cost: Some(crate::effect::shortcut::blitz(cost(&[b(), r()]))),
-        triggered_abilities: vec![etb(choose_in_hand(R::Creature, rile))],
+        triggered_abilities: vec![etb(choose_in_hand(R::Creature.and(R::HasBlitz.negate()), rile))],
         ..creature("Riveteers Provocateur", cost(&[b(), r()]), vec![C::Lizard, C::Warrior], 3, 1)
     }
 }

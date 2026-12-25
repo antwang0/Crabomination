@@ -227,7 +227,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttack | Keyword::CantBeAttacked | Keyword::CantActivateAbilities
         | Keyword::CantActivateNonManaAbilities
         | Keyword::MustBeBlocked | Keyword::MustBeBlockedByAtLeast(_) | Keyword::AllMustBlock
-        | Keyword::MustAttack | Keyword::MustBlock | Keyword::MustAttackOrBlock
+        | Keyword::MustAttack | Keyword::MustBlock | Keyword::MustAttackOrBlock | Keyword::MustBlockEach
         | Keyword::MustAttackIfAnotherAttacks
         | Keyword::MustAttackChosenPlayer
         | Keyword::CantBlockCreatureType(_)

@@ -480,6 +480,10 @@ pub enum CreatureType {
     MindlessOne,
     // Unknown Event playtest cards.
     Koala, Judge, Hawk, Chef, Artist,
+    // Unstable (the four Killbots).
+    Killbot,
+    // Unglued (Clambassadors).
+    Clamfolk,
 }
 
 impl CreatureType {
@@ -3154,6 +3158,9 @@ pub enum Keyword {
     /// enforced as `MustAttack` on the bearer's controller's turn and as
     /// `MustBlock` otherwise.
     MustAttackOrBlock,
+    /// "It blocks each attacking creature this turn if able" (Blaze of Glory):
+    /// CR 509.1c, one requirement an attacker, as far as its block capacity goes.
+    MustBlockEach,
     /// CR 726 — "can't attack unless defending player is the monarch"
     /// (Crown-Hunter Hireling).
     CantAttackUnlessDefenderIsMonarch,
@@ -4337,12 +4344,12 @@ pub enum SelectionRequirement {
     /// known information) the blocks it declared, while combat lasts. Tinder
     /// Wall's "{R}, Sacrifice: 2 damage to target creature it's blocking".
     BlockedBySourceNowOrAsItLeft,
-    /// The mirror: "creatures that blocked [source] this turn". Reads
+    /// The mirror: "creatures that blocked [source] this combat". Reads
     /// `GameState.blocks_declared_this_turn`, not the candidate's own field,
     /// so it still answers after `resolve_combat` has dropped `block_map` —
     /// which is where every "whenever this becomes blocked … at end of combat"
     /// body needs it (Tolarian Entrancer, Infernal Medusa).
-    BlockedSourceThisTurn,
+    BlockedSourceThisCombat,
     /// "that blocked or was blocked by a [filter] this turn" (You Cannot
     /// Pass!): a block pair in this turn's log with the candidate on one
     /// side and a permanent matching the inner filter on the other.
@@ -4696,6 +4703,11 @@ pub enum SelectionRequirement {
     /// dying source). Sandbender Scavengers' "return a creature with mana value
     /// ≤ this creature's power" reflexive death reanimation.
     ManaValueAtMostSourcePower,
+    /// The same against its *base* power (Kodama of the Center Tree's X, its own
+    /// characteristic-defining count): pumps and counters aside.
+    ManaValueAtMostSourceBasePower,
+    /// An alternative cost that is blitz (CR 702.152).
+    HasBlitz,
     /// Mana value < the source's power (Sisay, Weatherlight Captain's "with
     /// mana value less than Sisay's power"). Concretized like its sibling.
     ManaValueLessThanSourcePower,

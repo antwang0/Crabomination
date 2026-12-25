@@ -2589,6 +2589,14 @@ pub struct ColdState {
     /// `CardDefinition.damage_exiles_if_dies`; cleared at cleanup (Runesword).
     #[serde(default)]
     pub(crate) damage_exiles_victim_eot: crate::game::types::IdSet<CardId>,
+    /// `Effect::HealInsteadOfDestroyedThisTurn`'s shields, one entry each
+    /// (Pyramids); cleared at cleanup.
+    #[serde(default)]
+    pub(crate) healed_instead_of_destroyed_eot: Vec<CardId>,
+    /// `Effect::AttackingDoesntTapThisCombat`: `(whose creatures, the permanent
+    /// that must be untapped as they attack)` (Johan); cleared as combat ends.
+    #[serde(default)]
+    pub(crate) attacks_dont_tap_while_untapped: Vec<(usize, CardId)>,
     /// CR 701.19 — creatures whose damage this turn denies its victim
     /// regeneration (Runesword). Cleared at cleanup.
     #[serde(default)]
@@ -3508,6 +3516,9 @@ pub struct GameState {
     /// cold group for the same reason as `blocked_attackers`.
     #[serde(default)]
     pub(crate) blocks_declared_this_turn: crate::copyvec::CopyVec<[(CardId, CardId); 2]>,
+    /// Where the current combat's (after it, the last one's) pairs start in it.
+    #[serde(default)]
+    pub(crate) combat_blocks_from: usize,
     /// Skip the draw on the very first turn (turn 1, first player).
     pub skip_first_draw: bool,
     /// CR 117.3c — after a cast or activation its player, not the active
@@ -4664,6 +4675,14 @@ pub mod pay_census {
 
 }
 
+/// A layer 6-7 effect behind an "as long as", asked in phase two (CR 613.8):
+/// what makes a creature legendary or green applies before what asks.
+enum Gated<'a> {
+    While(&'a CardInstance, &'a crate::effect::Predicate, &'a crate::effect::StaticEffect),
+    /// An attachment's rider on its host.
+    Rider(&'a CardInstance, CardId, &'a crate::card::ConditionalEquipBonus),
+}
+
 /// A static whose live filter the gather asks in phase two (CR 613.8): `does`,
 /// for the permanents `filter` picks, of player `only` if one is named.
 struct LateStatic {
@@ -4971,6 +4990,7 @@ impl Clone for GameState {
             combat_damage_assignment: clone_map(&self.combat_damage_assignment),
             blocked_attackers: self.blocked_attackers.clone(),
             blocks_declared_this_turn: self.blocks_declared_this_turn.clone(),
+            combat_blocks_from: self.combat_blocks_from,
             delayed_triggers: clone_list(&self.delayed_triggers),
             decider: self.decider.kind().into_boxed(),
             pending_decision: self.pending_decision.clone(),
@@ -5246,6 +5266,7 @@ impl GameState {
             declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
+            combat_blocks_from: 0,
             // Multiplayer (3+) doesn't skip the first draw — only the 2-player
             // starting player does.
             skip_first_draw: n <= 2,
@@ -6460,7 +6481,7 @@ impl GameState {
             let is_creature =
                 cast_card.is_some_and(|c| self.computed_is_creature(c));
             let is_artifact =
-                cast_card.is_some_and(|c| c.definition.card_types.contains(&CardType::Artifact));
+                cast_card.is_some_and(|c| self.computed_has_card_type(c, CardType::Artifact));
             let blocked = locks & cast_lock::ONE_SPELL != 0
                 && self.battlefield.iter().any(|c| {
                     self.live_statics(c).iter().any(|sa| match sa.effect {
@@ -15034,6 +15055,7 @@ impl GameState {
         // last gather, so the `reserve` is a no-op and the old `with_capacity`
         // allocation is gone (PERF `(-163)`'s census).
         let mut all_effects: Vec<ContinuousEffect> = buf;
+        let mut whiles: SmallVec<[Gated<'_>; 4]> = SmallVec::new();
         all_effects.reserve(base.len() + sa_cards.len());
         all_effects.extend_from_slice(base);
         if self.continuous_effects.has_family(crate::game::layers::mod_families::LIVE_PT) {
@@ -15635,70 +15657,8 @@ impl GameState {
                 push_mod(&mut all_effects, Layer::L5Color, None, Modification::AddColor(*c));
             }
             // Host-conditional riders ("as long as enchanted creature is
-            // green, …" — Shield of the Oversoul). Evaluated against the
-            // host's pre-layer state, like `EquipScale` above.
-            for cond in &bonus.conditional {
-                let gates = crate::game::effects::PrintedGates::default();
-                let host_matches = self
-                    .battlefield
-                    .find_by_id(target)
-                    .is_some_and(|host| {
-                        self.requirement_on_permanent(
-                            &cond.host_filter,
-                            host,
-                            card.controller,
-                            // "Another Aura" is one other than this attachment.
-                            Some(card.id),
-                            &gates,
-                        )
-                    });
-                if !host_matches {
-                    continue;
-                }
-                if let Some(pred) = &cond.condition {
-                    let ctx = crate::game::effects::EffectContext::for_ability(
-                        card.id,
-                        card.controller,
-                        None,
-                    );
-                    if !self.evaluate_predicate(pred, &ctx) {
-                        continue;
-                    }
-                }
-                if cond.power != 0 || cond.toughness != 0 {
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::just(target),
-                        layer: Layer::L7PowerTough,
-                        sublayer: Some(PtSublayer::Modify),
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::ModifyPowerToughness(cond.power, cond.toughness),
-                    });
-                }
-                for kw in &cond.keywords {
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::just(target),
-                        layer: Layer::L6Ability,
-                        sublayer: None,
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::AddKeyword(kw.clone()),
-                    });
-                }
-                if let Some((p, t)) = cond.set_base_pt {
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::just(target),
-                        layer: Layer::L7PowerTough,
-                        sublayer: Some(PtSublayer::SetValue),
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::SetPowerToughness(p, t),
-                    });
-                }
-            }
+            // green, …" — Shield of the Oversoul) wait for phase two.
+            whiles.extend(bonus.conditional.iter().map(|cond| Gated::Rider(card, target, cond)));
         }
         // CR 702.95 — Soulbond. A creature carrying a `soulbond_bonus` that's
         // paired confers the bonus on BOTH itself and its partner (P/T layer
@@ -17964,6 +17924,11 @@ impl GameState {
                 else {
                     continue;
                 };
+                use crate::effect::StaticEffect as SE;
+                if matches!(**inner, SE::PumpPT { .. } | SE::GrantKeyword { .. }) {
+                    whiles.push(Gated::While(card, condition, inner));
+                    continue;
+                }
                 let mut ctx =
                     crate::game::effects::EffectContext::for_spell(card.controller, None, 0, 0);
                 ctx.source = Some(card.id);
@@ -18231,8 +18196,90 @@ impl GameState {
             || sa_open(sa_mask, gs::GRANT_PUMP_SELF_IF)
             || sa_open(sa_mask, gs::PUMP_PT_BY_VALUE)
             || sa_open(sa_mask, gs::SELF_BASE_PT_FROM_VALUE)
-            || !late.is_empty())
+            || !late.is_empty()
+            // A gate with nothing below it to see reads the printed card.
+            || (!whiles.is_empty()
+                && all_effects.iter().any(|e| matches!(e.layer, Layer::L4Type | Layer::L5Color))))
         .then(|| gather_partial::install(&all_effects));
+        for g in whiles {
+            let (card, target, cond) = match g {
+                Gated::While(card, condition, inner) => {
+                    let mut ctx = crate::game::effects::EffectContext::for_spell(card.controller, None, 0, 0);
+                    ctx.source = Some(card.id);
+                    if self.evaluate_predicate(condition, &ctx) {
+                        static_effect_to_effects(
+                            inner,
+                            card,
+                            card.object_timestamp(),
+                            self.on_active_team(card.controller),
+                            &mut all_effects,
+                        );
+                    }
+                    continue;
+                }
+                Gated::Rider(card, target, cond) => (card, target, cond),
+            };
+            let gates = crate::game::effects::PrintedGates::default();
+            let host_matches = self
+                .battlefield
+                .find_by_id(target)
+                .is_some_and(|host| {
+                    self.requirement_on_permanent(
+                        &cond.host_filter,
+                        host,
+                        card.controller,
+                        // "Another Aura" is one other than this attachment.
+                        Some(card.id),
+                        &gates,
+                    )
+                });
+            if !host_matches {
+                continue;
+            }
+            if let Some(pred) = &cond.condition {
+                let ctx = crate::game::effects::EffectContext::for_ability(
+                    card.id,
+                    card.controller,
+                    None,
+                );
+                if !self.evaluate_predicate(pred, &ctx) {
+                    continue;
+                }
+            }
+            if cond.power != 0 || cond.toughness != 0 {
+                all_effects.push(ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::just(target),
+                    layer: Layer::L7PowerTough,
+                    sublayer: Some(PtSublayer::Modify),
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::ModifyPowerToughness(cond.power, cond.toughness),
+                });
+            }
+            for kw in &cond.keywords {
+                all_effects.push(ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::just(target),
+                    layer: Layer::L6Ability,
+                    sublayer: None,
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::AddKeyword(kw.clone()),
+                });
+            }
+            if let Some((p, t)) = cond.set_base_pt {
+                all_effects.push(ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::just(target),
+                    layer: Layer::L7PowerTough,
+                    sublayer: Some(PtSublayer::SetValue),
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::SetPowerToughness(p, t),
+                });
+            }
+        }
         for l in late {
             if l.condition.as_ref().is_some_and(|(seat, p)| {
                 !self.evaluate_predicate(p, &crate::game::effects::EffectContext::for_ability(l.source, *seat, None))
@@ -19002,6 +19049,14 @@ impl GameState {
             d.card_types = cp.card_types().clone();
             d.subtypes = cp.subtypes().clone();
         }
+        // And the supertypes (Nasty End's legendary creature, legendary only
+        // to Leyline of Singularity).
+        if self.supertype_change_in_scope()
+            && let Some(cp) = self.computed_permanent(c.id)
+            && cp.supertypes() != &snap.definition.supertypes
+        {
+            snap.definition_make_mut().supertypes = cp.supertypes().clone();
+        }
         // CR 113.7a / 608.2h — the damage keywords a grant gave it (Basilisk
         // Collar's lifelink and deathtouch): an ability whose source left reads
         // them off this snapshot. Gated: one computed read only when a grant
@@ -19027,6 +19082,17 @@ impl GameState {
             snap.definition_make_mut().color_override = Some(cp.colors.to_vec());
         }
         if self.computed_is_creature(c) && !self.layer_reads_are_printed() {
+            // What its characteristic-defining ability made of it, apart from
+            // pumps and counters: the count is not taken again once it is gone.
+            if snap.definition.dynamic_pt.as_ref().is_some_and(|d| !matches!(d, crate::card::DynamicPt::Gets(_)))
+                && let Some((power, toughness)) = self.computed_permanent(c.id).map(|cp| cp.base_pt())
+            {
+                let d = snap.definition_make_mut();
+                (d.power, d.toughness) = (power, toughness);
+                snap.power_bonus = snap.power_bonus.saturating_add(self.effective_power(c) - snap.power());
+                snap.toughness_bonus = snap.toughness_bonus.saturating_add(self.effective_toughness(c) - snap.toughness());
+                return snap;
+            }
             snap.power_bonus = snap.power_bonus.saturating_add(self.effective_power(c) - c.power());
             snap.toughness_bonus =
                 snap.toughness_bonus.saturating_add(self.effective_toughness(c) - c.toughness());
@@ -19838,6 +19904,18 @@ impl GameState {
         }
         let mut evs = self.remove_to_graveyard_with_triggers(aura_id);
         events.append(&mut evs);
+        true
+    }
+
+    /// CR 614.8-like — spend one `HealInsteadOfDestroyedThisTurn` shield on `id`:
+    /// its marked damage goes, and it is neither tapped nor taken out of combat.
+    pub(crate) fn heal_instead_of_destroyed(&mut self, id: CardId) -> bool {
+        let Some(i) = self.healed_instead_of_destroyed_eot.iter().position(|c| *c == id) else { return false };
+        self.healed_instead_of_destroyed_eot.remove(i);
+        if let Some(c) = self.battlefield_find_mut(id) {
+            c.damage = 0;
+            c.dealt_deathtouch_damage = false;
+        }
         true
     }
 
@@ -21217,7 +21295,7 @@ impl GameState {
                 Keyword::LegendaryLandwalk => !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.battlefield.iter().any(|c| {
                     c.controller == defender
                         && self.is_land_now(c)
-                        && self.has_supertype_now(c, crate::card::Supertype::Legendary)
+                        && self.is_legendary_here(c)
                 }) && !self.all_landwalk_ignored(),
                 // CR 702.43 — domain landwalk: one landwalk per basic land
                 // type among the attacker's controller's lands.
@@ -32019,7 +32097,7 @@ impl GameState {
                 }
                 Ok(events)
             }
-            PendingEffectState::ImpulsePending { player, revealed, rest_to_graveyard, eligible, take, to_battlefield, tapped, keep_on_top, gain_life_if_pick, gain_life_greatest_power_rest, optional, picked_lands_to_battlefield, rest_bottom_random, rest_to_exile, rest_on_top, then_if_picked, then_if_not_picked, picked_matching_to_battlefield, battlefield_haste, one_each, rest_to_hand_if, mv_cap, source } => {
+            PendingEffectState::ImpulsePending { player, revealed, rest_to_graveyard, eligible, take, to_battlefield, tapped, keep_on_top, gain_life_if_pick, gain_life_greatest_power_rest, optional, picked_lands_to_battlefield, rest_bottom_random, rest_to_exile, rest_on_top, then_if_picked, then_if_not_picked, picked_matching_to_battlefield, may_keep_in_hand, battlefield_haste, one_each, rest_to_hand_if, mv_cap, source } => {
                 // `None` eligible means "any revealed card" (no filter).
                 let is_eligible = |id: &CardId| match &eligible {
                     None => true,
@@ -32124,6 +32202,8 @@ impl GameState {
                         })
                         .then_some(*n)
                 });
+                // `may_keep_in_hand`: a person's picks, asked of below once the rest are put away.
+                let mut offered: Vec<CardId> = Vec::new();
                 // Sage of Days: the pick stays on top of the library (it isn't
                 // removed here), and the milling loop below clears the rest, so
                 // the kept card rises to the top.
@@ -32147,7 +32227,11 @@ impl GameState {
                                     player,
                                 )
                             });
-                        if to_battlefield || land_to_bf || match_to_bf {
+                        let deploys = to_battlefield || land_to_bf || match_to_bf;
+                        if deploys && may_keep_in_hand && self.seat_prompts(player) {
+                            offered.push(card.id);
+                            self.put_in_hand(player, card, crate::card::Zone::Library);
+                        } else if deploys {
                             let cid = card.id;
                             // Collected Company — picks enter the battlefield
                             // (ETBs fire through the shared placement funnel).
@@ -32225,6 +32309,20 @@ impl GameState {
                     use rand::seq::SliceRandom;
                     bottom_batch.shuffle(&mut self.rng.draw());
                     self.players[player].library.extend(bottom_batch);
+                }
+                if !offered.is_empty() {
+                    use crate::effect::{Duration, Effect as E, PlayerRef, Selector, ZoneDest};
+                    let ask = |id: CardId| {
+                        let it = || Selector::ExactObjects(vec![id]);
+                        let mut body = vec![E::Move { what: it(), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped } }];
+                        if battlefield_haste {
+                            body.push(E::GrantKeyword { what: it(), keyword: Keyword::Haste, duration: Duration::EndOfTurn });
+                        }
+                        E::MayDo { description: "Put it onto the battlefield?".into(), body: Box::new(E::Seq(body)) }
+                    };
+                    let asks = E::Seq(offered.into_iter().map(ask).collect());
+                    let ctx = crate::game::effects::EffectContext { controller: player, source, ..Default::default() };
+                    let _ = self.run_effect(&asks, &ctx, &mut events);
                 }
                 // "If you put a card into your hand this way, …" — the rider
                 // fires once, only when at least one card was actually taken.

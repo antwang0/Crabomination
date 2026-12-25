@@ -16969,7 +16969,7 @@ impl GameState {
                                 None,
                             )
                     })
-                    .map(|c| (c.definition.cost.cmc(), (c.definition.is_legendary(), c.power().saturating_add(c.toughness())), c.id))
+                    .map(|c| (c.definition.cost.cmc(), (self.is_legendary_here(c), c.power().saturating_add(c.toughness())), c.id))
                     .collect();
                 // Only the generic part shrinks, so the cheapest creature that
                 // covers it all loses nothing more (Herigast need not feed
@@ -21707,7 +21707,7 @@ impl GameState {
                         Some(c) => s.color_idx[color_index(c)],
                         None => s.first_idx,
                     };
-                    let unsnowy = snow_short > 0 && !self.source_card(s).is_some_and(|c| c.definition.is_snow());
+                    let unsnowy = snow_short > 0 && !self.source_card(s).is_some_and(|c| self.is_snow_here(c));
                     let last_of_needed = spare.contains(&s.id)
                         || !hand_need.is_empty()
                             && ManaColor::ALL.into_iter().any(|c| {
@@ -22948,8 +22948,8 @@ impl GameState {
             for other in &self.battlefield {
                 if other.controller != seat
                     || other.id == card_id
+                    || !self.is_legendary_here(other)
                     || !self.computed_is_creature(other)
-                    || !self.has_supertype_now(other, crate::card::Supertype::Legendary)
                 {
                     continue;
                 }
@@ -23110,7 +23110,7 @@ impl GameState {
                     if cond.activated_abilities.is_empty() {
                         continue;
                     }
-                    if !self.evaluate_requirement_on_card(&cond.host_filter, me, eq.controller) {
+                    if !self.evaluate_requirement_static_on(&cond.host_filter, me, eq.controller, Some(eq.id)) {
                         continue;
                     }
                     // The same gate the layer walk applies to the rider's P/T
@@ -23470,8 +23470,7 @@ impl GameState {
         // of Frost's "{S} spent", the {S} pip).
         let snow_before = source
             .filter(|c| {
-                self.computed_permanent(c.id)
-                    .map_or(c.definition.is_snow(), |cp| cp.supertypes().contains(&crate::card::Supertype::Snow))
+                self.is_snow_here(c)
             })
             .map(|_| {
                 let pool = &self.players[p].mana_pool;

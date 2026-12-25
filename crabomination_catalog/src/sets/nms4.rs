@@ -52,7 +52,7 @@ pub fn defiant_vanguard() -> CardDefinition {
             event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Destroy { what: Selector::CreaturesBlockedBySourceThisTurn },
+                    Effect::Destroy { what: Selector::CreaturesBlockedByThisTurn(std::sync::Arc::new(Selector::This)) },
                     Effect::Destroy { what: Selector::This },
                 ])),
             },

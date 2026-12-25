@@ -2,23 +2,23 @@
 
 use std::sync::Arc;
 
-use super::alchemy_kit::{begin_combat, conjure, enters_yours, legend, on_combat_damage, to_your_hand};
+use super::alchemy_kit::{begin_combat, legend, on_combat_damage};
 use super::cmdr_kit::{
-    act, arc, color, control, counters_on, creature, dmg, each, filtered, gain, grant_eot, grow, how_many,
-    kind, may, mint, n, named, not, on, on_self, pump, pump_by, put, seq, stat, subject, tap_act, tgt, token, up_to, upkeep, when,
+    arc, control, counters_on, creature, dmg, each, filtered, gain, grant_eot, grow, 
+    kind, may, mint, n, named, not, on, on_self, pump_by, put, seq, stat, subject, tap_act, tgt, token, up_to, upkeep, when,
     you_cast, yours,
 };
 use super::playtest_kit::*;
-use super::unknown_event_a::{gold_token, lord, plain_copy, random_token};
+use super::unknown_event_a::{gold_token, lord, random_token};
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType as C, EnchantmentSubtype, EquipBonus,
     EventKind, EventScope, Keyword, LandType, Predicate, SelectionRequirement as R, SoulbondBonus, Subtypes, TokenDefinition,
 };
 use crate::effect::shortcut::{self, etb, on_attack, scavenge};
-use crate::effect::{Duration, Effect, LookPick, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
+use crate::effect::{Duration, Effect, LookPick, PlayerRef, Selector, StaticEffect, Value};
 use crate::game::types::TurnStep;
-use crate::mana::{Color, b, cost, g, generic, r, u, w, x};
-use crabomination_base::tokens::{food_token, lander_token, treasure_token};
+use crate::mana::{Color, b, cost, g, generic, r, u, w};
+use crabomination_base::tokens::{food_token, treasure_token};
 
 fn role(name: &str, bonus: EquipBonus) -> Arc<TokenDefinition> {
     arc(TokenDefinition {
@@ -101,54 +101,6 @@ pub fn tarelily_lovestruck_archer() -> CardDefinition {
     })
 }
 
-/// Emerin, Shivan Angel — {4}{R}{W} 4/5 saddle 4. Your Angels and Dragons have flying, lifelink, ward {2} and firebreathing.
-pub fn emerin_shivan_angel() -> CardDefinition {
-    let flock = || R::Creature.and(kind(C::Angel).or(kind(C::Dragon)));
-    let breath = act(cost(&[r()]), pump(Selector::This, 1, 0));
-    let mut hit = on_combat_damage(mint(n(2), treasure_token()));
-    hit.event = hit.event.with_filter(Predicate::SourceSaddled);
-    let sold = filtered(
-        on(EventKind::PermanentSacrificed, EventScope::YourControl, gain(2)),
-        subject(R::HasArtifactSubtype(ArtifactSubtype::Treasure)),
-    );
-    legend(CardDefinition {
-        keywords: vec![Keyword::Saddle(4)],
-        static_abilities: vec![
-            lord(
-                "Angels and Dragons you control have flying, lifelink, and ward {2}.",
-                flock(),
-                0,
-                0,
-                vec![Keyword::Flying, Keyword::Lifelink, Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(2)])))],
-            ),
-            stat(
-                "Angels and Dragons you control have \"{R}: This creature gets +1/+0 until end of turn.\"",
-                StaticEffect::GrantActivatedAbility { applies_to: each(yours(flock())), ability: breath, condition: None },
-            ),
-        ],
-        triggered_abilities: vec![sold, hit],
-        ..creature("Emerin, Shivan Angel", cost(&[generic(4), r(), w()]), vec![C::Angel, C::Dragon], 4, 5)
-    })
-}
-
-/// Drop Bear — {3}{R}{G} flash, haste, as big as your Forests and Bears. Enters: it fights up to one target creature.
-pub fn drop_bear() -> CardDefinition {
-    let size = || Value::Sum(vec![how_many(yours(R::HasLandType(LandType::Forest))), how_many(yours(kind(C::Bear)))]);
-    CardDefinition {
-        keywords: vec![Keyword::Flash, Keyword::Haste],
-        static_abilities: vec![stat(
-            "Drop Bear has power and toughness each equal to the number of Forests you control plus the number of Bears you control.",
-            StaticEffect::SelfBasePtFromValue { power: size(), toughness: size() },
-        )],
-        triggered_abilities: vec![etb(up_to(
-            1,
-            R::Creature,
-            Effect::Fight { attacker: Selector::This, defender: Selector::Target(0) },
-        ))],
-        ..creature("Drop Bear", cost(&[generic(3), r(), g()]), vec![C::Koala, C::Bear, C::Horror], 0, 0)
-    }
-}
-
 /// Auntie Ant, Ant Auntie — {3}{R}{R} 7/7, multiblight 4. Attacks: a counter off any of your creatures is an Insect each.
 pub fn auntie_ant_ant_auntie() -> CardDefinition {
     let insect = token("Insect", 1, 1, vec![Color::Green], vec![C::Insect]);
@@ -181,33 +133,6 @@ pub fn brave_falconhawk() -> CardDefinition {
 
 fn grow_by(what: Selector, amount: Value) -> Effect {
     Effect::AddCounter { what, kind: CounterType::PlusOnePlusOne, amount }
-}
-
-/// Lander Rizzi — {X}{G}{G} 1/1. Brings X Landers and is one: a +1/+1 counter for each Lander that enters.
-pub fn lander_rizzi() -> CardDefinition {
-    let is_lander = || R::HasArtifactSubtype(ArtifactSubtype::Lander);
-    let fly = lander_token().activated_abilities;
-    let mut d = legend(CardDefinition {
-        triggered_abilities: vec![etb(mint(Value::XFromCost, lander_token())), enters_yours(is_lander(), grow(Selector::This, 1))],
-        activated_abilities: fly,
-        ..also(CardType::Artifact, creature("Lander Rizzi", cost(&[x(), g(), g()]), vec![C::Rogue], 1, 1))
-    });
-    d.subtypes.artifact_subtypes = vec![ArtifactSubtype::Lander];
-    d
-}
-
-/// Rideable Mantis — {2}{W} 3/3 saddle 1. Blue riders give it flying, red ones trample, white ones untap it.
-pub fn rideable_mantis() -> CardDefinition {
-    let rider = |c| Predicate::EntityMatchesAny { what: Selector::CreaturesThatSaddledSource, filter: color(c) };
-    CardDefinition {
-        keywords: vec![Keyword::Saddle(1)],
-        triggered_abilities: vec![on_attack(seq(vec![
-            when(rider(Color::Blue), grant_eot(Selector::This, Keyword::Flying)),
-            when(rider(Color::Red), grant_eot(Selector::This, Keyword::Trample)),
-            when(rider(Color::White), super::cmdr_kit::untap(Selector::This)),
-        ]))],
-        ..creature("Rideable Mantis", cost(&[generic(2), w()]), vec![C::Insect, C::Mount], 3, 3)
-    }
 }
 
 /// Red and Black Legac — {1}{B/R} 2/1. A deathtouch counter for black mana or a first strike counter for red, one of them. Upkeep: a
@@ -289,19 +214,6 @@ pub fn magicconsecrated_sphinx() -> CardDefinition {
     }
 }
 
-/// Try-My-Deck Elemental — {3}{W} 4/3 flying. Your commander spells have demonstrate, and your commanders skip the legend rule.
-pub fn try_my_deck_elemental() -> CardDefinition {
-    CardDefinition {
-        keywords: vec![Keyword::Flying],
-        static_abilities: vec![stat(
-            "The \"legend rule\" doesn't apply to commanders you control.",
-            StaticEffect::LegendRuleDoesntApplyToYourMatching(R::IsCommander),
-        )],
-        triggered_abilities: vec![you_cast(R::IsCommander, Effect::Demonstrate)],
-        ..creature("Try-My-Deck Elemental", cost(&[generic(3), w()]), vec![C::Elemental], 4, 3)
-    }
-}
-
 /// Genevieve, Conniving Dragon — {W}{U}{B}{R}{G} 5/5 flying. Each combat: the party die (d4, d8, d12, d20), that many Treasures.
 pub fn genevieve_conniving_dragon() -> CardDefinition {
     let roll = |sides: u8| Effect::RollDie {
@@ -332,42 +244,6 @@ pub fn genevieve_conniving_dragon() -> CardDefinition {
     })
 }
 
-/// Really Charming Prince — {1}{U} 2/1 flying. Enters: a free copy of one of the four blue Charms of old, at random.
-pub fn really_charming_prince() -> CardDefinition {
-    CardDefinition {
-        keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(free_copy(&["Piracy Charm", "Sapphire Charm", "Trickery Charm", "Vision Charm"]))],
-        ..creature("Really Charming Prince", cost(&[generic(1), u()]), vec![C::Faerie, C::Noble], 2, 1)
-    }
-}
-
-/// Rankle, Master of Pranksters — {2}{B}{B} 3/3 flying, haste. A hit: everyone gets one of three pranksters.
-pub fn rankle_master_of_pranksters() -> CardDefinition {
-    let all = |name: &str| Effect::EachPlayerDoes { who: PlayerRef::EachPlayer, body: Box::new(random_token(&[name])) };
-    legend(CardDefinition {
-        keywords: vec![Keyword::Flying, Keyword::Haste],
-        triggered_abilities: vec![on_combat_damage(Effect::ChooseModeAtRandom(vec![
-            all("Glen Elendra Pranksters"),
-            all("Pyretic Prankster"),
-            all("Spiteful Prankster"),
-        ]))],
-        ..creature("Rankle, Master of Pranksters", cost(&[generic(2), b(), b()]), vec![C::Faerie, C::Rogue], 3, 3)
-    })
-}
-
-/// Princess Snowfall — {4}{W}{R} 4/4 snow. Enters and each upkeep: a Seven Dwarves, and each Dwarf you control deals 1 to a target.
-pub fn princess_snowfall() -> CardDefinition {
-    let heigh_ho = || {
-        let volley = Effect::EachDealsDamage { dealers: each(yours(kind(C::Dwarf))), to: shortcut::target_any(), amount: n(1) };
-        seq(vec![random_token(&["Seven Dwarves"]), Effect::ReflexiveTrigger { body: Box::new(volley) }])
-    };
-    CardDefinition {
-        supertypes: vec![crate::card::Supertype::Legendary, crate::card::Supertype::Snow],
-        triggered_abilities: vec![etb(heigh_ho()), upkeep(heigh_ho())],
-        ..creature("Princess Snowfall", cost(&[generic(4), w(), r()]), vec![C::Human, C::Noble], 4, 4)
-    }
-}
-
 /// Slobad, Actually Just Fine — {1}{B}{R} 3/3. {1}, {T}, sacrifice another artifact or creature: a rebuilding counter.
 /// {T}, three of them: Bosh, Iron Golem.
 pub fn slobad_actually_just_fine() -> CardDefinition {
@@ -381,28 +257,6 @@ pub fn slobad_actually_just_fine() -> CardDefinition {
             ActivatedAbility { remove_counter_cost: Some((rebuilding, 3)), ..tap_act(cost(&[]), random_token(&["Bosh, Iron Golem"])) },
         ],
         ..creature("Slobad, Actually Just Fine", cost(&[generic(1), b(), r()]), vec![C::Goblin, C::Artificer], 3, 3)
-    })
-}
-
-/// Norin and Feldon — {1}{R} 2/2. {2}{R}, {T}: an artifact copy, hasty and skittish, of a creature card in your graveyard.
-pub fn norin_and_feldon() -> CardDefinition {
-    let vanish = || Effect::Exile { what: Selector::This };
-    let mut raise = plain_copy(tgt(R::Creature.and(R::InYourGraveyard)), false);
-    if let Effect::CreateTokenCopyOf { extra_card_types, extra_keywords, .. } = &mut raise {
-        *extra_card_types = vec![CardType::Artifact];
-        *extra_keywords = vec![Keyword::Haste];
-    }
-    let skittish = Effect::StampTokenCopyExceptions {
-        artifact_subtypes: vec![],
-        activated: vec![],
-        triggered: vec![
-            on(EventKind::SpellCast, EventScope::AnyPlayer, vanish()),
-            on(EventKind::Attacks, EventScope::AnyPlayer, vanish()),
-        ],
-    };
-    legend(CardDefinition {
-        activated_abilities: vec![ActivatedAbility { sorcery_speed: true, ..tap_act(cost(&[generic(2), r()]), seq(vec![raise, skittish])) }],
-        ..creature("Norin and Feldon", cost(&[generic(1), r()]), vec![C::Human, C::Warrior, C::Artificer], 2, 2)
     })
 }
 
@@ -644,21 +498,6 @@ pub fn auntie_flint() -> CardDefinition {
     })
 }
 
-/// Sagrada Familiar — {3} 0/5 reach, defender. Commander spells cost {1} less, and bring a Stained Glass for each of their colors.
-pub fn sagrada_familiar() -> CardDefinition {
-    let mut glass = token("Stained Glass", 1, 1, Color::ALL.to_vec(), vec![]);
-    glass.card_types.insert(0, CardType::Artifact);
-    CardDefinition {
-        keywords: vec![Keyword::Reach, Keyword::Defender],
-        static_abilities: vec![stat(
-            "Commander spells you cast cost {1} less to cast.",
-            StaticEffect::CostReduction { filter: R::IsCommander, amount: 1 },
-        )],
-        triggered_abilities: vec![you_cast(R::IsCommander, mint(Value::ColorCountOf(arc(Selector::TriggerSource)), glass))],
-        ..also(CardType::Artifact, creature("Sagrada Familiar", cost(&[generic(3)]), vec![C::Wall], 0, 5))
-    }
-}
-
 /// Margle, Cousin of Yargle — {3}{G}{W} 5/2. Your other creatures lose all abilities and get +2/+2.
 pub fn margle_cousin_of_yargle() -> CardDefinition {
     let others = || R::Creature.and(R::OtherThanSource);
@@ -671,39 +510,6 @@ pub fn margle_cousin_of_yargle() -> CardDefinition {
             lord("Other creatures you control get +2/+2.", others(), 2, 2, vec![]),
         ],
         ..creature("Margle, Cousin of Yargle", cost(&[generic(3), g(), w()]), vec![C::Frog, C::Noble], 5, 2)
-    })
-}
-
-/// Myojin of Night's Reach and Grim Betrayal — {5}{B}{B}{B} 10/4, indestructible if cast from hand. Shed that: opponents discard their
-/// hands, and every creature card binned this turn is yours.
-pub fn myojin_of_nights_reach_and_grim_betrayal() -> CardDefinition {
-    let betrayal = seq(vec![
-        Effect::Discard { who: opponents(), amount: n(99), random: false },
-        Effect::Move {
-            what: Selector::CardsInZone {
-                who: PlayerRef::EachPlayer,
-                zone: crate::card::Zone::Graveyard,
-                filter: R::Creature.and(R::PutIntoGraveyardThisTurn),
-            },
-            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-        },
-    ]);
-    legend(CardDefinition {
-        static_abilities: vec![stat(
-            "Enters with an indestructible counter on it if you cast it from your hand.",
-            StaticEffect::SelfEntersWithKeywordCounter { keyword: Keyword::Indestructible, if_cast_from_hand: true },
-        )],
-        activated_abilities: vec![ActivatedAbility {
-            remove_keyword_counter_cost: Some(Keyword::Indestructible),
-            ..act(cost(&[]), betrayal)
-        }],
-        ..creature(
-            "Myojin of Night's Reach and Grim Betrayal",
-            cost(&[generic(5), b(), b(), b()]),
-            vec![C::Spirit],
-            10,
-            4,
-        )
     })
 }
 
@@ -728,54 +534,6 @@ pub fn kylem_all_star() -> CardDefinition {
         triggered_abilities: vec![etb(gild)],
         ..creature("Kylem All-Star", cost(&[generic(3), w()]), vec![C::Human, C::Warrior], 2, 2)
     }
-}
-
-/// Koma and Toski, Compleated — {6}{U}{G} 7/7, uncounterable. A drawing 1/1 Coil each upkeep; feed it a Serpent or Squirrel to goad and
-/// gag a creature, or to stand firm.
-pub fn koma_and_toski_compleated() -> CardDefinition {
-    let mut coil = token("Toski's Coil", 1, 1, vec![], vec![C::Phyrexian, C::Serpent, C::Squirrel]);
-    coil.card_types.insert(0, CardType::Artifact);
-    coil.triggered_abilities = vec![on_combat_damage(draw(1))];
-    let press = seq(vec![
-        grant_eot(tgt(R::Creature), Keyword::MustAttack),
-        grant_eot(Selector::Target(0), Keyword::CantActivateAbilities),
-    ]);
-    legend(CardDefinition {
-        keywords: vec![Keyword::CantBeCountered],
-        triggered_abilities: vec![on(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer, mint(n(1), coil))],
-        activated_abilities: vec![ActivatedAbility {
-            sac_other_filter: Some((kind(C::Serpent).or(kind(C::Squirrel)), 1)),
-            ..act(cost(&[]), Effect::ChooseMode(vec![press, grant_eot(Selector::This, Keyword::Indestructible)]))
-        }],
-        ..creature(
-            "Koma and Toski, Compleated",
-            cost(&[generic(6), u(), g()]),
-            vec![C::Phyrexian, C::Serpent, C::Squirrel],
-            7,
-            7,
-        )
-    })
-}
-
-/// Gerrard and Hanna — {3}{W} 3/4. Attacks: 1 life a card in an opponent's hand, then regrow an artifact or enchantment, or tap up to one
-/// creature.
-pub fn gerrard_and_hanna() -> CardDefinition {
-    let count = seq(vec![
-        shortcut::declare_target_opponent(),
-        super::cmdr_kit::gain_by(Value::HandSizeOf(PlayerRef::Target(0))),
-    ]);
-    let relic = Selector::TargetFiltered { slot: 1, filter: R::Artifact.or(R::Enchantment).and(R::InYourGraveyard) };
-    let tap = Effect::OptionalTargets {
-        min: 1,
-        body: Box::new(Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } }),
-    };
-    legend(CardDefinition {
-        triggered_abilities: vec![on_attack(Effect::ChooseMode(vec![
-            seq(vec![count.clone(), super::cmdr_kit::to_hand(relic)]),
-            seq(vec![count, tap]),
-        ]))],
-        ..creature("Gerrard and Hanna", cost(&[generic(3), w()]), vec![C::Human, C::Soldier, C::Artificer], 3, 4)
-    })
 }
 
 /// Farseeing Flockmate — {3}{U} 3/2 flying, flying backup: a flying counter, and its surveil lent for the turn.
@@ -831,14 +589,6 @@ pub fn phyrexian_esthetician() -> CardDefinition {
             CardType::Artifact,
             creature("Phyrexian Esthetician", cost(&[generic(3), r()]), vec![C::Phyrexian, C::Cleric], 4, 3),
         )
-    }
-}
-
-/// Leech Medic — {3}{W} 3/4. Enters: a Leeches token card in your hand.
-pub fn leech_medic() -> CardDefinition {
-    CardDefinition {
-        triggered_abilities: vec![etb(conjure("Leeches", to_your_hand()))],
-        ..creature("Leech Medic", cost(&[generic(3), w()]), vec![C::Leech, C::Cleric], 3, 4)
     }
 }
 

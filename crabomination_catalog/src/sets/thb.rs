@@ -6830,12 +6830,14 @@ pub fn one_with_the_stars() -> CardDefinition {
 /// counters on it, destroy Heliod's Punishment."
 pub fn heliods_punishment() -> CardDefinition {
     use crate::card::EquipBonus;
-    // The granting Aura, named from the creature the ability is on.
-    let aura = || {
-        Selector::EachPermanent(
+    // The granting Aura, named from the creature the ability is on. Of two, the
+    // first until it is gone: each activation is one Aura's.
+    let aura = || Selector::Take {
+        inner: std::sync::Arc::new(Selector::EachPermanent(
             SelectionRequirement::AttachedToThisSource
                 .and(SelectionRequirement::HasName("Heliod's Punishment".into())),
-        )
+        )),
+        count: std::sync::Arc::new(Value::ONE),
     };
     let tasks = Value::CountersOn { what: std::sync::Arc::new(aura()), kind: CounterType::Task };
     CardDefinition {

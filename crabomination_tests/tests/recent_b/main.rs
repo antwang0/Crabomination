@@ -458,6 +458,8 @@ mod playtest_c;
 mod playtest_d;
 mod playtest_e;
 mod unknown_event;
+mod playtest_f;
+mod playtest_g;
 mod previews;
 mod cmdr_dec23_l;
 mod printed_targets;

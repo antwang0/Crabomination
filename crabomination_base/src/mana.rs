@@ -868,6 +868,8 @@ pub enum SpendRestriction {
     /// "Spend this mana only to cast a Dragon spell or an Omen spell."
     /// (Maelstrom of the Spirit Dragon.)
     DragonOrOmenSpell,
+    /// "Spend this mana only to cast Omen spells." (Tarkir Omenpath.)
+    OmenSpell,
     /// "Spend this mana only to cast an enchantment spell, unlock a door, or
     /// turn a permanent face up." (Creeping Peeper.) Only the enchantment-spell
     /// half is enforced; the ability halves aren't gated.
@@ -1154,6 +1156,7 @@ impl SpendRestriction {
             SpendRestriction::SpellManaValueAtLeast4 => "only mana value 4+ spells",
             SpendRestriction::XCostsOnly => "only costs that contain {X}",
             SpendRestriction::DragonOrOmenSpell => "only Dragon or Omen spells",
+            SpendRestriction::OmenSpell => "only Omen spells",
             SpendRestriction::EnchantmentSpell => "only enchantment spells",
             SpendRestriction::InstantSorceryOrDisturb => "only instants, sorceries and disturb costs",
             SpendRestriction::EnchantmentDoorOrFaceUp => "only enchantment spells, doors and turning face up",
@@ -1360,6 +1363,7 @@ impl SpendRestriction {
             SpendRestriction::HighMvOrX => kind.mana_value >= 5 || kind.has_x,
             SpendRestriction::SpellManaValueAtLeast4 => !kind.activating_ability && kind.mana_value >= 4,
             SpendRestriction::XCostsOnly => kind.has_x,
+            SpendRestriction::OmenSpell => kind.omen,
             SpendRestriction::DragonOrOmenSpell => {
                 kind.omen
                     || !kind.activating_ability

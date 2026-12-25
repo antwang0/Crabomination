@@ -507,7 +507,13 @@ impl GameState {
             .default_hostile_opponent(controller)
             .or_else(|| self.first_opponent_of(controller))
             .unwrap_or((controller + 1) % self.players.len());
-        let prefer_friendly = eff.prefers_friendly_target();
+        // An Aura says which side it is for in its bonus, not in its `Attach`: one
+        // cast for free (cascade, a reanimated Aura's peers) went anywhere.
+        let boon_aura = matches!(eff, Effect::Attach { .. })
+            && avoid_source
+                .and_then(|id| self.find_card_anywhere(id))
+                .is_some_and(|c| crate::server::bot::is_beneficial_aura(&c.definition));
+        let prefer_friendly = boon_aura || eff.prefers_friendly_target();
         // Pods: a tap or "can't block" on the attack is for the attacked
         // player's blockers (`attack_clear.rs`).
         let clears = (!prefer_friendly).then(|| self.attacked_seat_to_clear(controller, eff)).flatten();
@@ -731,7 +737,7 @@ impl GameState {
                 u8::from(
                     self.battlefield
                         .find_by_id(cid)
-                        .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary)),
+                        .is_some_and(|c| self.is_legendary_here(c)),
                 )
             }
         };

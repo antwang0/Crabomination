@@ -324,13 +324,6 @@ impl GameState {
         self.computed_has_card_type(card, crate::card::CardType::Land)
     }
 
-    /// CR 205.4 / 613.1d — a supertype `c` has now (a nonland permanent under Leyline of Singularity is
-    /// legendary); printed off the battlefield.
-    pub(crate) fn has_supertype_now(&self, c: &CardInstance, st: crate::card::Supertype) -> bool {
-        self.computed_permanent_on(c)
-            .map_or_else(|| c.definition.supertypes.contains(&st), |cp| cp.supertypes().contains(&st))
-    }
-
     /// The lands `seat` controls, by computed types.
     pub(crate) fn lands_controlled_by(&self, seat: usize) -> usize {
         self.battlefield.iter().filter(|c| c.controller == seat && self.is_land_now(c)).count()

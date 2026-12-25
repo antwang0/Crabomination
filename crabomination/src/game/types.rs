@@ -2503,6 +2503,8 @@ pub enum PendingEffectState {
         /// Picks matching this filter route to the battlefield (Break Out).
         #[serde(default)]
         picked_matching_to_battlefield: Option<crate::card::SelectionRequirement>,
+        #[serde(default)]
+        may_keep_in_hand: bool,
         /// Battlefield-routed picks gain haste until end of turn (Break Out).
         #[serde(default)]
         battlefield_haste: bool,

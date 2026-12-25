@@ -998,7 +998,7 @@ pub fn pyramids() -> CardDefinition {
                         R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::AttachedToLand),
                     ),
                 },
-                Effect::Regenerate { what: target_filtered(R::Land) },
+                Effect::HealInsteadOfDestroyedThisTurn { what: target_filtered(R::Land) },
             ]),
             ..Default::default()
         }],

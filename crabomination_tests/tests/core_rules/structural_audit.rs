@@ -315,6 +315,8 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Deathrite Shaman",
         // "Target player adds that much {C}" (Radiant Lotus's shape).
         "Jetfire, Ingenious Scientist",
+        // A die roll's worth for a target player.
+        "Mad Science Fair Project",
         "Priest of Forgotten Gods",
         "Radiant Lotus",
         // Alluring Eyes goads a target creature, then adds {R} (CR 605.1a).

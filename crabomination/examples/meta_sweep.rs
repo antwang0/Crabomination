@@ -57,6 +57,8 @@
 //!   meta_sweep thinned  a seat gone in response counts as one gone before
 //!   meta_sweep vain     an object whose every target left with its seat does
 //!                       nothing (CR 608.2b)
+//!   meta_sweep aimed    a headless seat's one target is on the side it should be:
+//!                       no legal target of the other side leaves it better off
 //!   meta_sweep faded    ... and what it did "this turn" ends though they left
 //!                       (CR 800.4k)
 //!   meta_sweep midway   a seat that leaves in the middle of a combat leaves the
@@ -1278,7 +1280,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1308,6 +1310,7 @@ fn main() {
                     "crowned" => leave::crowned(&def, ev),
                     "midway" => if matches!(ev, "attack" | "o-attack") { leave::midway(&def, ev) } else { None },
                     "agree" => aim::agree(&def, ev),
+                    "aimed" => aim::aimed(&def, ev),
                     "nextslot" => aim::next_slot(&def, ev),
                     "paid" => aim::paid(&def, ev),
                     "priced" => price::priced(&def, ev),

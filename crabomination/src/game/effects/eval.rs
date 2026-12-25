@@ -4359,7 +4359,7 @@ impl GameState {
                 .resolve_selector(what, ctx)
                 .into_iter()
                 .find_map(|e| e.as_card_id())
-                .and_then(|id| self.lki_snapshot(id).or_else(|| self.find_card_anywhere(id)).map(|c| self.base_pt_of(c).0))
+                .and_then(|id| self.last_known_base_power(id))
                 .unwrap_or(0),
             Value::RadCountersAmong(who) => self
                 .resolve_players(who, ctx)
@@ -4947,6 +4947,16 @@ impl GameState {
                                 .find(|c| c.id == cid)
                                 .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                         }
+                        // CR 608.2h — the sacrificed permanent as it was.
+                        EntityRef::Card(cid)
+                            if matches!(what, crate::effect::Selector::SacrificedCard)
+                                && self.scratch.sacrificed_token_lki.as_ref().is_some_and(|c| c.id == cid) =>
+                        {
+                            self.scratch
+                                .sacrificed_token_lki
+                                .as_deref()
+                                .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        }
                         EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
                             .evaluate_requirement_static(
                                 filter,
@@ -5048,6 +5058,11 @@ impl GameState {
                 .resolve_players(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].city_blessing),
+            // "Until end of turn" effects and boons ride one too; only a planeswalker's is an emblem.
+            Predicate::HasEmblem { who } => self
+                .resolve_players(who, ctx)
+                .into_iter()
+                .any(|p| self.players[p].emblems.iter().any(|e| !e.this_turn && !e.until_your_next_turn && e.boon.is_none())),
             Predicate::IsDay => self.day_night == Some(crate::game::types::DayNight::Day),
             Predicate::IsNight => self.day_night == Some(crate::game::types::DayNight::Night),
             Predicate::DieResultAtLeast(n) => ctx.event_amount >= *n as u32,
@@ -6969,6 +6984,17 @@ impl GameState {
 
     // ── Requirement evaluation (unchanged API) ──────────────────────────────
 
+    /// Its base power now, or as it left (CR 608.2h): a `*/*`'s is on the snapshot (`lki_clone`).
+    pub(crate) fn last_known_base_power(&self, id: CardId) -> Option<i32> {
+        if self.battlefield_find(id).is_none()
+            && let Some(snap) = self.lki_snapshot(id).or_else(|| self.leaves_bf_lki.get(&id))
+            && snap.definition.dynamic_pt.is_some()
+        {
+            return Some(snap.definition.power);
+        }
+        self.lki_snapshot(id).or_else(|| self.find_card_anywhere(id)).map(|c| self.base_pt_of(c).0)
+    }
+
     /// Last-known-information-aware power of `src`: its live battlefield power
     /// if present, else the `leaves_bf_lki` snapshot of a just-died source.
     /// Powers source-power-relative filters that resolve in a death trigger.
@@ -7746,12 +7772,18 @@ impl GameState {
             R::Planeswalker => card_type(CardType::Planeswalker),
             R::Nonland => card_type(CardType::Land).map(|v| !v),
             R::Noncreature => card_type(CardType::Creature).map(|v| !v),
-            // CR 716 / 702.183 — the walker reads the adventure/omen half's
-            // types here and never the layer view.
-            R::HasCardType(ct) => Some(match card.alt_spell_half() {
-                Some(half) => half.card_types.contains(ct),
-                None => card.definition.card_types.contains(ct),
-            }),
+            // CR 716 / 702.183 — an adventure/omen spell is its half's types;
+            // else the leaf that names the type.
+            R::HasCardType(ct) => match card.alt_spell_half() {
+                Some(half) => Some(half.card_types.contains(ct)),
+                None => match ct {
+                    CardType::Creature => {
+                        self.printed_requirement_impl::<OFF>(&R::Creature, card, controller, source, gates)
+                    }
+                    CardType::Instant | CardType::Sorcery => Some(card.definition.card_types.contains(ct)),
+                    _ => card_type(ct.clone()),
+                },
+            },
             // Off the battlefield both subtype arms end on the printed line
             // whatever the gate says: `computed()` is `None` there and the
             // shallow read needs a battlefield permanent too.
@@ -8749,14 +8781,14 @@ impl GameState {
                                     self.step,
                                     crate::game::TurnStep::DeclareBlockers | crate::game::TurnStep::FirstStrikeDamage | crate::game::TurnStep::CombatDamage | crate::game::TurnStep::EndCombat
                                 )
-                                && self.blocks_declared_this_turn.contains(&(s, card.id))
+                                && self.combat_blocks().contains(&(s, card.id))
                         }
                     }),
                     // The game-level pair log, not the candidate's own field:
                     // the body that asks is an end-of-combat one and
                     // `resolve_combat` has already dropped `block_map`.
-                    R::BlockedSourceThisTurn => source.is_some_and(|s| {
-                        self.blocks_declared_this_turn.contains(&(card.id, s))
+                    R::BlockedSourceThisCombat => source.is_some_and(|s| {
+                        self.combat_blocks().contains(&(card.id, s))
                     }),
                     // Brine Hag fires from the graveyard, so the source's own
                     // damage log comes off its leaves-battlefield LKI.
@@ -8772,6 +8804,7 @@ impl GameState {
                     // empty under Devoid. `printed_colors` folds all three in.
                     R::HasColor(c) => color_set().contains(c),
                     R::HasKeyword(kw) => has_kw(kw),
+                    R::HasBlitz => card.definition.alternative_cost.as_ref().is_some_and(|a| a.blitz),
                     R::HasToxic => has_kw_tag(&crate::card::Keyword::Toxic(0)),
                     R::HasCumulativeUpkeep => has_kw_tag(&crate::card::Keyword::CumulativeUpkeep(
                         crate::card::CumulativeUpkeepCost::FlipCoin,
@@ -9017,6 +9050,10 @@ impl GameState {
                     // blocks the candidate (Gomazoa's "each creature it's
                     // blocking").
                     R::InCombatWithSource => source.is_some_and(|src| {
+                        // CR 113.7a — a source that left is asked for its last blocks.
+                        if self.battlefield_find(src).is_none() {
+                            return self.combat_blocks().iter().any(|&p| p == (src, *cid) || p == (*cid, src));
+                        }
                         self.blockers_of(src).contains(cid)
                             || self.attackers_blocked_by(*cid).contains(&src)
                             || self.attackers_blocked_by(src).contains(cid)
@@ -9447,7 +9484,14 @@ impl GameState {
                         if let Some(half) = card.alt_spell_half() {
                             half.card_types.contains(ct)
                         } else {
-                            card.definition.card_types.contains(ct)
+                            match ct {
+                                CT::Creature => {
+                                    has_type(CT::Creature)
+                                        || (card.definition.creature_off_battlefield && computed_absent())
+                                }
+                                CT::Instant | CT::Sorcery => card.definition.card_types.contains(ct),
+                                _ => has_type(ct.clone()),
+                            }
                         }
                     }
                     R::Multicolored => color_set().len() >= 2,
@@ -9588,6 +9632,9 @@ impl GameState {
                         .is_some_and(|p| card.definition.cost.cmc() <= p.life_lost_this_turn),
                     R::ManaValueAtMostSourcePower => source
                         .and_then(|s| self.source_power_lki(s))
+                        .is_some_and(|pw| card.definition.cost.cmc() as i32 <= pw),
+                    R::ManaValueAtMostSourceBasePower => source
+                        .and_then(|s| self.last_known_base_power(s))
                         .is_some_and(|pw| card.definition.cost.cmc() as i32 <= pw),
                     R::ManaValueLessThanSourcePower => source
                         .and_then(|s| self.source_power_lki(s))
@@ -10181,6 +10228,7 @@ impl GameState {
             R::HasColor(c) => self.off_battlefield_colors(card).contains(c),
             R::HasKeyword(kw) => card.has_keyword(kw),
             R::HasToxic => card.has_toxic(),
+            R::HasBlitz => card.definition.alternative_cost.as_ref().is_some_and(|a| a.blitz),
             R::HasCumulativeUpkeep => card.has_cumulative_upkeep(),
             R::HasModular => card.has_modular(),
             R::HasProtection => card.has_protection(),
@@ -10555,7 +10603,7 @@ impl GameState {
             }
             // Unresolved X-relative filter (callers concretize via `resolve_x`).
             // `CastManaSpent` is source-relative; no source here, so vacuous.
-            R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged | R::ManaValueAtMostCastManaSpent | R::ManaValueAtMostSourcePower | R::ManaValueLessThanSourcePower | R::ManaValueAtMostLifeGainedThisTurn | R::ManaValueAtMostLifeLostThisTurn => false,
+            R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged | R::ManaValueAtMostCastManaSpent | R::ManaValueAtMostSourcePower | R::ManaValueAtMostSourceBasePower | R::ManaValueLessThanSourcePower | R::ManaValueAtMostLifeGainedThisTurn | R::ManaValueAtMostLifeLostThisTurn => false,
             R::ManaValueAtLeast(n) => card.definition.cost.cmc() >= *n,
             R::ColoredManaSymbolsAtLeast(n) => card.definition.cost.colored_symbol_count() >= *n,
             R::ManaValueExactly(n) => card.definition.cost.cmc() == *n,
@@ -10588,14 +10636,15 @@ impl GameState {
                 card.definition.cost.cmc() < self.trigger_event_amount_scratch
             }
             R::HasCardType(ct) => {
-                        // CR 716 / 702.183 — an Adventure/Omen card is its
-                        // instant/sorcery half on the stack; report those types.
-                        if let Some(half) = card.alt_spell_half() {
-                            half.card_types.contains(ct)
-                        } else {
-                            card.definition.card_types.contains(ct)
-                        }
-                    }
+                use crate::card::CardType as CT;
+                // CR 716 / 702.183, as in the walker above.
+                match (card.alt_spell_half(), ct) {
+                    (Some(half), _) => half.card_types.contains(ct),
+                    (None, CT::Creature) => self.evaluate_requirement_on_card_walk(&R::Creature, card, controller),
+                    (None, CT::Instant | CT::Sorcery) => card.definition.card_types.contains(ct),
+                    (None, _) => self.computed_has_card_type(card, ct.clone()),
+                }
+            }
             R::Multicolored => self.color_set_here(card).len() >= 2,
             R::ColorCount(n) => self.color_set_here(card).len() == u32::from(*n),
             R::IsTransformed => card.transformed,
@@ -10930,7 +10979,7 @@ impl GameState {
             | R::BlockingOrBlockedByHostOfSource
             | R::BlockedBySourceThisTurn
             | R::BlockedBySourceNowOrAsItLeft
-            | R::BlockedSourceThisTurn
+            | R::BlockedSourceThisCombat
             | R::PlayerDamagedBySourceThisGame | R::SecondSpellCastThisTurn
             | R::PlayerDamagedBySourceThisTurn | R::ControllerCombatDamagedBySourceThisTurn
             | R::SaddledSourceThisTurn

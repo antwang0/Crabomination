@@ -58,7 +58,8 @@ def sites():
 # predicates and their kin over-approximate a definition, the off-battlefield
 # type grants apply in layer 4 (CR 613.6), the rest are `#[cfg(test)]` walks.
 # 147: Saw in Half's halved token drops the copied CDA from its own definition.
-FLOOR = 147
+# 148: `bot.rs::host_gains`, the shape of an Aura being cast.
+FLOOR = 148
 
 
 def main():

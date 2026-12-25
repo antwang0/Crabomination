@@ -645,15 +645,7 @@ pub fn johan() -> CardDefinition {
                         keyword: Keyword::CantAttack,
                         duration: Duration::EndOfCombat,
                     },
-                    Effect::If {
-                        cond: Predicate::EntityMatches { what: Selector::This, filter: R::Untapped },
-                        then: Box::new(Effect::GrantKeyword {
-                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                            keyword: Keyword::Vigilance,
-                            duration: Duration::EndOfCombat,
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    },
+                    Effect::AttackingDoesntTapThisCombat,
                 ])),
             },
         }],

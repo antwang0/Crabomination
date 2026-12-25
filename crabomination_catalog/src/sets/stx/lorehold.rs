@@ -1020,7 +1020,7 @@ pub fn lorehold_tomescholar() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(SelectionRequirement::Any),
+                    what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                     to: ZoneDest::Exile,
                 },
                 Effect::If {
@@ -1785,7 +1785,7 @@ pub fn lorehold_pyrostriker() -> CardDefinition {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(SelectionRequirement::Any),
+                    what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                     to: ZoneDest::Exile,
                 },
                 Effect::DealDamage {
@@ -2229,7 +2229,7 @@ pub fn lorehold_soulchanter() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
-                what: target_filtered(SelectionRequirement::Any),
+                what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 to: ZoneDest::Exile,
             },
         }],
@@ -2467,7 +2467,7 @@ pub fn lorehold_stoneweaver() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
-                what: target_filtered(SelectionRequirement::Any),
+                what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 to: ZoneDest::Exile,
             },
         }],
@@ -2559,7 +2559,7 @@ pub fn lorehold_battlescholar() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::Move {
-                what: target_filtered(SelectionRequirement::Any),
+                what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 to: ZoneDest::Exile,
             },
         }],
@@ -3031,7 +3031,7 @@ pub fn lorehold_grave_crusader() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Move {
-                what: target_filtered(SelectionRequirement::Any),
+                what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                 to: ZoneDest::Exile,
             },
         }],
@@ -3194,7 +3194,7 @@ pub fn lorehold_memoirist() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(SelectionRequirement::Any),
+                    what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                     to: ZoneDest::Exile,
                 },
                 Effect::GainLife {
@@ -4346,7 +4346,7 @@ pub fn lorehold_warden_v2() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![crate::effect::shortcut::etb(Effect::Move {
-            what: target_filtered(SelectionRequirement::Any),
+            what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
             to: ZoneDest::Exile,
         })],
         ..Default::default()
@@ -4597,7 +4597,7 @@ pub fn lorehold_ironbacked_archivist() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![crate::effect::shortcut::etb(Effect::Move {
-            what: target_filtered(SelectionRequirement::Any),
+            what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
             to: ZoneDest::Exile,
         })],
         ..Default::default()
@@ -6163,7 +6163,7 @@ pub fn lorehold_bonereader_b57() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![magecraft(Effect::Move {
-            what: target_filtered(SelectionRequirement::Any),
+            what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
             to: ZoneDest::Exile,
         })],
         ..Default::default()
@@ -8324,7 +8324,7 @@ pub fn lorehold_relic_keeper_b131() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(SelectionRequirement::Any),
+            what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
             to: ZoneDest::Exile,
         })],
         ..Default::default()

@@ -5484,7 +5484,7 @@ pub fn venomous_breath() -> CardDefinition {
         cost(&[generic(3), g()]),
         CardType::Instant,
         Effect::AtEndOfCombat {
-            body: Box::new(destroy(Selector::CreaturesInCombatWith(arc(tgt(
+            body: Box::new(destroy(Selector::BlockPartnersThisTurn(arc(tgt(
                 R::Creature,
             ))))),
         },
