@@ -124,7 +124,6 @@ impl GameState {
         let _ = write!(s, "{:?}|", self.scratch.named_card_this_resolution);
         let _ = write!(s, "{:?}|", self.scratch.resolving_source);
         let _ = write!(s, "{:?}|", self.scratch.suppress_extra_target_prompts);
-        let _ = write!(s, "{:?}|", self.scratch.haunt_pending);
         let _ = write!(s, "{:?}|", self.suspend_signal);
         let _ = write!(s, "{:?}|", self.scratch.stashed_resolution_answer);
         let _ = write!(s, "{:?}|", self.scratch.resolving_spell_snapshot);

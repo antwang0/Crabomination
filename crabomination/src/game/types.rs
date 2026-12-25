@@ -2331,6 +2331,9 @@ pub enum PendingEffectState {
         include_graveyard: bool,
         #[serde(default)]
         include_hand: bool,
+        /// CR 701.23d — "a card", no quality stated: one must be found.
+        #[serde(default)]
+        must_find: bool,
         /// False for a zones-search that omits the library — no shuffle.
         #[serde(default = "crate::game::types::default_true")]
         include_library: bool,

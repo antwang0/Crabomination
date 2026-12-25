@@ -9392,7 +9392,7 @@ impl GameState {
         use crate::card::{CounterType, Keyword};
         let p = self.priority.player_with_priority;
         // Locate the card in the priority player's hand and its Suspend params.
-        let (n, cost, is_instant) = {
+        let (n, cost) = {
             let card = self.players[p]
                 .hand
                 .iter()
@@ -9405,12 +9405,14 @@ impl GameState {
             let Some((n, cost)) = suspend else {
                 return Err(GameError::CardNotInHand(card_id));
             };
-            (n, cost, card.definition.is_instant_speed())
+            // CR 702.62a / 702.62c — only when you could begin to cast it: its
+            // timing (a Vedalken Orrery's too) and every lock on casting it.
+            if self.sorcery_timing_bars(p, card, u32::MAX) {
+                return Err(GameError::SorcerySpeedOnly);
+            }
+            self.zone_cast_lock(p, card_id)?;
+            (n, cost)
         };
-        // CR 702.62a — you may suspend only when you could cast the card.
-        if !is_instant && !self.can_cast_sorcery_speed(p) {
-            return Err(GameError::SorcerySpeedOnly);
-        }
         // Suspend X (N = 0, an {X} in the cost): X names both the cost's X and
         // the time counters, and can't be 0; a fixed suspend takes no X.
         let (n, cost) = match (n == 0 && cost.has_x(), x) {
@@ -10842,7 +10844,7 @@ impl GameState {
     /// by the CR 608.2b resolution re-checks, so a Veil cast in response
     /// fizzles the spell.
     pub(crate) fn spell_color_hexproof_blocks(&self, card: &CardInstance, p: usize, target: &Target) -> bool {
-        let spell_colors = card.printed_color_set();
+        let spell_colors = self.off_battlefield_colors(card);
         // Autumn's Veil — any spell of a shielded colour, the controller's own too.
         if let Target::Permanent(cid) = *target
             && let Some(tc) = self.battlefield_find(cid)
@@ -10906,7 +10908,7 @@ impl GameState {
     /// fizzle) both read it, so the two can't drift.
     pub(crate) fn spell_protection_blocks(&self, card: &CardInstance, p: usize, cid: CardId) -> bool {
         let Some(target_card) = self.battlefield_find(cid) else { return false };
-        let spell_colors = card.printed_color_set();
+        let spell_colors = self.off_battlefield_colors(card);
         // Read computed keywords so granted protection (Mother of Runes,
         // Gods Willing) is honored, not just printed protection.
         let cp = self.computed_permanent(cid);
@@ -14759,10 +14761,7 @@ impl GameState {
         // Flip to the back face — the transformed spell goes on the stack
         // (CR 702.146a) and resolves as the back-face permanent; presence was
         // checked before payment above.
-        let back = card.definition.back_face.as_ref().map(|b| (**b).clone()).unwrap();
-        card.front_face = Some(card.definition.arc());
-        card.set_definition(std::sync::Arc::new(back));
-        card.transformed = true;
+        card.turn_back_face_up();
         // The back face is usually a creature (no target); when it's an Aura it
         // needs an enchant target chosen as the spell goes on the stack (CR
         // 601.2c). Resolution re-checks the target's legality (608.2b).

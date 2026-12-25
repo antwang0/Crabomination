@@ -6,7 +6,7 @@ use crate::card::{
     EventSpec, Keyword, SelectionRequirement as R, Subtypes, TokenDefinition, TriggeredAbility,
     Value,
 };
-use crate::effect::shortcut::{etb, on_dies, target_any, target_filtered};
+use crate::effect::shortcut::{etb, target_any, target_filtered};
 use crate::effect::{Duration, Effect, OpeningHandEffect, PlayerRef, Selector};
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
@@ -50,9 +50,7 @@ pub fn graven_dominator() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
             etb(flatten.clone()),
-            on_dies(Effect::HauntCreature {
-                body: Box::new(flatten),
-            }),
+            crate::effect::shortcut::haunt(flatten),
         ],
         ..Default::default()
     }
@@ -82,9 +80,7 @@ pub fn seize_the_soul() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             body.clone(),
-            Effect::HauntCreature {
-                body: Box::new(body),
-            },
+            crate::effect::shortcut::haunt_spell(body),
         ]),
         ..Default::default()
     }

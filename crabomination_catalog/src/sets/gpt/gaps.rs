@@ -5,7 +5,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,
     Keyword, LandType, SelectionRequirement as R, Subtypes, TriggeredAbility,
 };
-use crate::effect::shortcut::{etb, on_dies, target_filtered};
+use crate::effect::shortcut::{etb, target_filtered};
 use crate::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
@@ -210,9 +210,7 @@ pub fn exhumer_thrull() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![
             etb(recur()),
-            on_dies(Effect::HauntCreature {
-                body: Box::new(recur()),
-            }),
+            crate::effect::shortcut::haunt(recur()),
         ],
         ..Default::default()
     }
@@ -230,12 +228,10 @@ pub fn benediction_of_moons() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::PlayerCount,
             },
-            Effect::HauntCreature {
-                body: Box::new(Effect::GainLife {
-                    who: Selector::You,
-                    amount: Value::PlayerCount,
-                }),
-            },
+            crate::effect::shortcut::haunt_spell(Effect::GainLife {
+                who: Selector::You,
+                amount: Value::PlayerCount,
+            }),
         ]),
         ..Default::default()
     }

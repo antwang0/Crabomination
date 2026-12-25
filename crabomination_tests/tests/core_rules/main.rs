@@ -196,3 +196,8 @@ mod stand_ins;
 mod leaving;
 mod commander_comes_back;
 mod commander_texts;
+mod cr_subrules_a;
+mod cr_subrules_b;
+mod cr_subrules_c;
+mod cr_subrules_d;
+mod cr_subrules_e;

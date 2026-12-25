@@ -8834,6 +8834,22 @@ pub(crate) mod debug_flag {
     pub const OWN_COMBAT_DAMAGE: u8 = 1 << 7;
 }
 
+/// CR 202.3b / 712.6d — `front`'s back face as a face-up one: a nonmodal
+/// (costless) back has its front's mana value, carried as generic mana. The
+/// printed face stays under it (`unmodified`), so a copy's mana value is 0.
+#[inline(never)]
+fn back_face_with_mana_value(front: &CardDefinition) -> Option<Arc<CardDefinition>> {
+    let printed = front.back_face.as_ref()?.clone_arc();
+    let mana_value = front.cost.cmc();
+    if mana_value == 0 || !printed.cost.symbols.is_empty() {
+        return Some(printed);
+    }
+    let mut back = printed.boxed_clone();
+    back.cost.symbols.push(crate::mana::ManaSymbol::Generic(mana_value));
+    back.unmodified = Some(printed);
+    Some(Arc::from(back))
+}
+
 impl CardDefinition {
     /// CR 712.1 — a transforming double-faced card, told apart from a modal one
     /// (CR 712.8b) by an ability on either face that transforms it or returns
@@ -13722,6 +13738,17 @@ impl CardInstance {
     /// CR 712.6a — a transforming double-faced permanent that leaves the
     /// battlefield has only its front-face characteristics in the new zone.
     /// Restore the front face (no-op for a permanent showing its front).
+    /// CR 712 — turn a double-faced card its back face up (presence checked by
+    /// the caller); `false` with no back face.
+    pub fn turn_back_face_up(&mut self) -> bool {
+        let Some(back) = back_face_with_mana_value(&self.definition) else { return false };
+        // CR 701.27c — what the permanent gained stays with it.
+        self.front_face = Some(self.pre_grant_definition.clone().unwrap_or_else(|| self.definition.arc()));
+        self.set_face_under_grants(back);
+        self.transformed = true;
+        true
+    }
+
     pub fn revert_transform(&mut self) {
         if self.front_face.is_none() {
             return;
@@ -14951,11 +14978,8 @@ impl CardInstance {
         // CR 712 — restore a transformed permanent: stash the front, flip the
         // active definition to the back face.
         if wire.transformed
-            && let Some(back) = c.definition.back_face.as_ref().map(|b| (**b).clone())
         {
-            c.front_face = Some(c.definition.arc());
-            c.set_definition(Arc::new(back));
-            c.transformed = true;
+            c.turn_back_face_up();
         }
         // CR 710 — restore a flipped permanent: stash the top, swap the active
         // definition to the flip face.

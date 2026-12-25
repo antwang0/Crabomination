@@ -218,6 +218,7 @@ mod unattach;
 mod empty_draw;
 pub(crate) mod token_scale_memo;
 // CR 702.63a — vanishing's last-counter sacrifice trigger.
+mod soulbond;
 mod vanishing;
 mod commander_comes_back;
 mod commander_return;
@@ -2937,18 +2938,6 @@ pub struct ResolutionScratch {
     #[serde(default)]
     pub(crate) nonland_cards_discarded_per_player_this_resolution:
         crate::game::types::IdMap<usize, u32>,
-    /// CR 702.55 — Haunt. Set by `Effect::HauntCreature` while an instant/
-    /// sorcery resolves to the creature it should haunt plus the haunt body;
-    /// the post-resolution routing exiles the spell card (instead of the
-    /// graveyard) and registers the `WhenHauntedCreatureDies` delayed trigger.
-    /// Cleared once consumed. (Creature haunt is handled inline since the card
-    /// is already in the graveyard when its dies-trigger resolves.)
-    #[serde(default)]
-    /// Boxed: an `Effect` is 448 bytes, and inline it was ~45 % of this
-    /// struct — enough to push the CoW copy's `Arc` allocation past glibc's
-    /// small-bin ceiling on every unshare, for a field set only while a
-    /// haunt spell resolves (PERF `(-281)`).
-    pub(crate) haunt_pending: Option<Box<(CardId, crate::effect::Effect)>>,
     /// Transient: the cards discarded in the current resolution, filled beside
     /// the count fields above. Mind Roots' "put up to one land card discarded
     /// this way onto the battlefield tapped" walks it
@@ -5525,20 +5514,17 @@ impl GameState {
         }
         let Some(c) = self.battlefield_find_mut(id) else { return };
         if !c.transformed {
-            let Some(back) = c.definition.back_face.as_ref().map(|b| (**b).clone()) else { return };
-            if back.is_instant() || back.is_sorcery() {
+            if c.definition.back_face.as_ref().is_none_or(|b| b.is_instant() || b.is_sorcery()) {
                 return;
             }
-            c.front_face = Some(c.definition.arc());
-            c.set_definition(std::sync::Arc::new(back));
-            c.transformed = true;
+            c.turn_back_face_up();
         } else {
             let Some(front) = c.front_face.clone() else { return };
             if front.is_instant() || front.is_sorcery() {
                 return;
             }
             c.front_face = None;
-            c.set_definition(front);
+            c.set_face_under_grants(front);
             c.transformed = false;
         }
         // CR 701.27g — an ability of a permanent "transforms it only if it hasn't
@@ -5642,10 +5628,9 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) {
         let Some(c) = self.exile.iter_mut().find(|c| c.id == id) else { return };
-        let Some(back) = c.definition.back_face.clone() else { return };
-        c.front_face = Some(c.definition.arc());
-        c.set_definition(std::sync::Arc::new(*back));
-        c.transformed = true;
+        if !c.turn_back_face_up() {
+            return;
+        }
         match self.cast_card_aimed(controller, id, crate::card::Zone::Exile, aim, None, false) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(id) != Some(crate::card::Zone::Exile) => events.append(&mut ev),
@@ -5667,14 +5652,45 @@ impl GameState {
         }
     }
 
-    /// CR 732 — set the game's day/night designation, emitting
-    /// `DayNightChanged` on a real change.
     /// The turns `p` has begun this game, the first one included (the game's
     /// opening turn never passes through the untap that counts them).
     pub(crate) fn turns_begun_by(&self, p: usize) -> u32 {
         self.players[p].turns_begun + u32::from(p == self.starting_player)
     }
 
+    /// CR 702.145b — a daybound permanent entering at night enters
+    /// transformed; `card` is about to be put onto the battlefield.
+    pub(crate) fn turn_daybound_arrival(&self, card: &mut CardInstance) {
+        if self.day_night == Some(crate::game::types::DayNight::Night)
+            && !card.transformed
+            && card.definition.keywords.contains(&Keyword::Daybound)
+        {
+            card.turn_back_face_up();
+        }
+    }
+
+    /// CR 702.145d / 702.145g — with neither day nor night yet, a daybound
+    /// arrival makes it day, and a nightbound one, no daybound about, night.
+    fn start_day_or_night(&mut self, entered: CardId) {
+        use crate::game::types::DayNight;
+        if self.day_night.is_some() {
+            return;
+        }
+        let Some(c) = self.battlefield_find(entered) else { return };
+        let to = if c.definition.keywords.contains(&Keyword::Daybound) {
+            DayNight::Day
+        } else if c.definition.keywords.contains(&Keyword::Nightbound)
+            && !self.battlefield.iter().any(|c| c.definition.keywords.contains(&Keyword::Daybound))
+        {
+            DayNight::Night
+        } else {
+            return;
+        };
+        self.set_day_night(to, &mut Vec::new());
+    }
+
+    /// CR 732 — set the game's day/night designation, emitting
+    /// `DayNightChanged` on a real change.
     pub fn set_day_night(&mut self, dn: crate::game::types::DayNight, events: &mut Vec<GameEvent>) {
         use crate::game::types::DayNight;
         if dn == DayNight::Night
@@ -7495,10 +7511,13 @@ impl GameState {
         // `life_gained_this_turn` bump. The check ORs the settable
         // `Player.cannot_gain_life` flag (emblems, once-per-game effects) with
         // `player_cannot_gain_life_now`'s battlefield scan.
+        // CR 614.17c — a gain that can't happen can't be replaced either.
+        if delta > 0 && self.player_cannot_gain_life_now(seat) {
+            return self.effective_life(seat);
+        }
         // CR 614 — Tainted Remedy-style replacement: a would-be gain becomes an
-        // equal loss. Applied before the cannot-gain drop (replaced, not prevented)
-        // and re-routed as a negative delta so it honors cannot-lose-life / shared
-        // pools.
+        // equal loss, re-routed as a negative delta so it honors
+        // cannot-lose-life / shared pools.
         if delta > 0 && self.life_gain_becomes_loss_now(seat) {
             return self.adjust_life(seat, -delta);
         }
@@ -7509,9 +7528,6 @@ impl GameState {
             let mut events = Vec::new();
             self.draw_n(seat, delta as usize, &mut events);
             self.queue_payment_events(events);
-            return self.effective_life(seat);
-        }
-        if delta > 0 && self.player_cannot_gain_life_now(seat) {
             return self.effective_life(seat);
         }
         // CR 119.10 — a genuine life *gain* is increased by any active
@@ -8176,6 +8192,26 @@ impl GameState {
             c.named_card_2 = Some(second.to_string());
         }
         id
+    }
+
+    /// CR 119.7 / 119.8 — may an exchange or a set bring `seat` to `total`? Not
+    /// up while it can't gain life, nor down while it can't lose life.
+    pub(crate) fn life_total_may_become(&self, seat: usize, total: i32) -> bool {
+        match total.cmp(&self.effective_life(seat)) {
+            std::cmp::Ordering::Greater => !self.player_cannot_gain_life_now(seat),
+            std::cmp::Ordering::Less => !self.player_cannot_lose_life_now(seat),
+            std::cmp::Ordering::Equal => true,
+        }
+    }
+
+    /// CR 201.2 — do two objects have a name in common? One with no name (a
+    /// face-down permanent) shares none; a Spy Kit's wearer has every
+    /// nonlegendary creature card's.
+    pub(crate) fn permanents_share_a_name(&self, a: &CardInstance, b: &CardInstance) -> bool {
+        let (an, bn) = (a.definition.name, b.definition.name);
+        (an == bn && !an.is_empty())
+            || self.has_all_creature_names(a.id, bn)
+            || self.has_all_creature_names(b.id, an)
     }
 
     /// CR 613.1c — true when `id` wears a `GrantsAllNonlegendaryCreatureNames`
@@ -8927,6 +8963,11 @@ impl GameState {
         use crate::card::CounterType;
         use crate::effect::StaticEffect;
         let Some(c) = self.battlefield_find(cid) else { return base };
+        // CR 704.5r — Rasputin Dreamweaver "can't have more than seven dream
+        // counters": the one card with a cap, so what is over it never lands.
+        if kind == CounterType::Dream && c.definition.name == "Rasputin Dreamweaver" && !self.lost_all_abilities(cid) {
+            return base.min(7u32.saturating_sub(c.counter_count(kind)));
+        }
         // CR 122.1 / 614.17 — Solemnity, "can't have counters put on it" (Melira's Keepers).
         if base > 0 && self.counters_locked_on(cid) {
             return 0;
@@ -9574,8 +9615,9 @@ impl GameState {
         let mut devour = None;
         for k in card.definition.keywords.iter() {
             match k {
-                Keyword::Fading(n) if spec.is_none() => spec = Some((CounterType::Fade, *n)),
-                Keyword::Vanishing(n) if spec.is_none() => spec = Some((CounterType::Time, *n)),
+                // CR 702.63c — each instance works separately.
+                Keyword::Fading(n) => spec = Some((CounterType::Fade, spec.map_or(0, |(_, m)| m) + *n)),
+                Keyword::Vanishing(n) => spec = Some((CounterType::Time, spec.map_or(0, |(_, m)| m) + *n)),
                 Keyword::Bloodthirst(n) => bloodthirst += *n,
                 Keyword::Devour(n) => devour = Some(*n),
                 _ => {}
@@ -9648,10 +9690,7 @@ impl GameState {
         if !std::mem::take(&mut card.cast_converted) || card.definition.back_face.is_none() {
             return;
         }
-        let back = card.definition.back_face.as_ref().map(|b| (**b).clone()).unwrap();
-        card.front_face = Some(card.definition.arc());
-        card.set_definition(std::sync::Arc::new(back));
-        card.transformed = true;
+        card.turn_back_face_up();
         events.push(crate::game::GameEvent::Transformed { card_id: cid });
     }
 
@@ -11827,6 +11866,7 @@ impl GameState {
         }
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
         inst.battlefield_timestamp = self.next_timestamp();
+        self.turn_daybound_arrival(&mut inst);
         self.battlefield.push(inst);
         // CR 707.2 — a token minted from a clone-y definition (Vizier of
         // Many Faces' embalm token) applies its `enters_as_copy` replacement
@@ -18241,6 +18281,13 @@ impl GameState {
                 // left Enduring Courage a 0/0 that died on every return, a
                 // CR 104.4b draw (6 seats 32174 game 856). Parts of one static
                 // share source, timestamp and affected set.
+                // The strip's own base power and toughness too: Opalescence
+                // makes Humility a creature, and it still makes itself 1/1.
+                let stripper: SmallVec<[(CardId, u64); 4]> = all_effects
+                    .iter()
+                    .filter(|e| ability_strip::is_strip(e) && stripped.contains(&e.source))
+                    .map(|e| (e.source, e.timestamp))
+                    .collect();
                 let started: SmallVec<[(CardId, u64, String); 4]> = all_effects
                     .iter()
                     .filter(|e| {
@@ -18255,6 +18302,7 @@ impl GameState {
                         && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
                         && e.layer as u8 >= Layer::L6Ability as u8
                         && !matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)
+                        && !(matches!(e.modification, Modification::SetPowerToughness(..)) && stripper.contains(&(e.source, e.timestamp)))
                         && !started.iter().any(|(s, ts, a)| {
                             *s == e.source && *ts == e.timestamp && *a == format!("{:?}", e.affected)
                         }))
@@ -25223,77 +25271,6 @@ impl GameState {
         }
     }
 
-    /// CR 702.95 — when creature `entered` comes onto the battlefield, pair it
-    /// with an eligible unpaired creature its controller controls. The "may" is
-    /// auto-resolved (pairing is value-positive); the lowest CardId partner is
-    /// chosen for determinism. A non-Soulbond creature pairs only with a
-    /// waiting unpaired Soulbond creature.
-    pub fn apply_soulbond_pairing(&mut self, entered: CardId) {
-        use crate::card::Keyword;
-        let Some(card) = self.battlefield_find(entered) else { return };
-        if card.soulbond_partner.is_some() {
-            return;
-        }
-        let controller = card.controller;
-        let entered_has_soulbond = card.definition.keywords.has_kw(&Keyword::Soulbond);
-        // CR 702.95 — a pair needs Soulbond on one of its two halves, and the
-        // walk below reads the *printed* keywords, so the zone's gate-keyword
-        // lane is the exact superset of its second disjunct: `false` there and
-        // no Soulbond on the entering creature means no partner exists, on
-        // every board that does not play the mechanic (PERF `(-327)`).
-        if !entered_has_soulbond && !self.battlefield.has_gate_keyword() {
-            return;
-        }
-        // The lane is shared with other keywords, so on a board it can't settle
-        // ask the printed walk exactly before any `computed_is_creature` gather:
-        // a doubled Food board spent half its time on this pairing check, one
-        // gather per permanent per token entry (4-seat sweep seed 925292).
-        if !entered_has_soulbond
-            && !self.battlefield.iter().any(|c| {
-                c.id != entered
-                    && c.controller == controller
-                    && c.soulbond_partner.is_none()
-                    && c.definition.keywords.has_kw(&Keyword::Soulbond)
-            })
-        {
-            return;
-        }
-        if !self.computed_is_creature(card) {
-            return;
-        }
-        let mut partners: Vec<CardId> = self
-            .battlefield
-            .iter()
-            .filter(|c| {
-                c.id != entered
-                    && c.controller == controller
-                    && self.computed_is_creature(c)
-                    && c.soulbond_partner.is_none()
-                    && (entered_has_soulbond
-                        || c.definition.keywords.has_kw(&Keyword::Soulbond))
-            })
-            .map(|c| c.id)
-            .collect();
-        partners.sort_unstable_by_key(|id| id.0);
-        // CR 702.95a — "you may pair": a person's pick, or nobody.
-        let asked = self.person_picks(
-            controller,
-            Some(entered),
-            "Soulbond: pair it with which creature?",
-            &partners,
-            (0, 1),
-            crate::decision::PickValue::Gain,
-        );
-        let partner = asked.as_ref().unwrap_or(&partners).first().copied();
-        let Some(p) = partner else { return };
-        if let Some(c) = self.battlefield.find_by_id_mut(entered) {
-            c.soulbond_partner = Some(p);
-        }
-        if let Some(c) = self.battlefield.find_by_id_mut(p) {
-            c.soulbond_partner = Some(entered);
-        }
-    }
-
     /// The `delayed_triggers` watchers an event batch can fire: the event-keyed
     /// "when [card] dies this turn" set, Tamiyo's "whenever a creature attacks
     /// you", and the two turn-scoped CR 603.4 watchers (First Day of Class,
@@ -26336,8 +26313,8 @@ impl GameState {
                         self.players[p].face_down_activity_this_turn = true;
                         self.players[p].face_down_entered_this_turn = true;
                     }
-                    self.apply_soulbond_pairing(*card_id);
                     self.apply_permanent_ascend(*card_id);
+                    self.start_day_or_night(*card_id);
                 }
                 // CR 613.7e/f/g — attach, turn face up, and transform each
                 // give the object a new timestamp.
@@ -26459,6 +26436,7 @@ impl GameState {
         // Restored exiles itself for an extra turn before it is sacrificed).
         let mut candidates: Vec<TriggerCandidate> = self.vanishing_sacrifice_candidates(events);
         candidates.extend(self.madness_candidates(events));
+        candidates.extend(self.soulbond_candidates(events));
         // One battlefield pass for the four board-level facts below: Hushbringer
         // (CR 614) suppression of "whenever a creature dies" while a
         // `SuppressCreatureEtbTriggers { also_dies }` static is out (self-death +
@@ -27773,13 +27751,14 @@ impl GameState {
                         .flat_map(|c| {
                             // CR 113.10b — a creature that lost its abilities lost this one.
                             let lost = self.lost_all_abilities(c.id);
-                            let printed = !lost && c.has_keyword(&Keyword::Prowess);
+                            let instances = c.definition.keywords.iter().filter(|k| **k == Keyword::Prowess).count();
+                            let printed = !lost && instances > 0;
                             let all = if granter || lost {
                                 self.computed_permanent(c.id).map_or(0, |cp| {
                                     cp.keywords().iter().filter(|k| **k == Keyword::Prowess).count()
                                 })
                             } else {
-                                printed as usize
+                                instances
                             };
                             let written = printed && c.definition.triggered_abilities.iter().any(is_prowess_pump);
                             std::iter::repeat_n(c.id, all.saturating_sub(written as usize))
@@ -31558,10 +31537,13 @@ impl GameState {
                 include_library,
                 source,
                 hijacked_by,
+                must_find,
             } => {
                 let DecisionAnswer::Search(chosen_id) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
+                let first = eligible.as_ref().filter(|_| must_find).and_then(|e| e.first().copied());
+                let chosen_id = &chosen_id.or(first);
                 let mut events = vec![];
                 // Safe before the pick, which is extracted by id. A single search to
                 // the top shuffles first (Mystical / Vampiric Tutor: "then shuffle and
@@ -33209,10 +33191,7 @@ impl GameState {
         {
             let (owner, cid) = (card.owner, card.id);
             let mut card = card;
-            let back = card.definition.back_face.as_ref().map(|b| (**b).clone()).unwrap();
-            card.front_face = Some(card.definition.arc());
-            card.set_definition(std::sync::Arc::new(back));
-            card.transformed = true;
+            card.turn_back_face_up();
             events.push(GameEvent::Transformed { card_id: cid });
             self.place_card_in_dest(
                 card,
@@ -33361,27 +33340,6 @@ impl GameState {
                     what: crate::effect::Selector::This,
                     to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::Seat(caster)),
                 },
-                target: None,
-                bound_token: None,
-                bound_subject: None,
-                fires_once: true,
-                expires_after_turn: None,
-            });
-            return Ok(events);
-        }
-        // CR 702.55 — Haunt. `Effect::HauntCreature` set `haunt_pending` to the
-        // creature this resolving instant/sorcery should haunt. Exile the spell
-        // card (not the graveyard) and register the death-watch delayed trigger.
-        if let Some(pending) = take_opt_scratch!(self.haunt_pending) {
-            use crate::game::types::{DelayedKind, DelayedTrigger};
-            let (haunted, body) = *pending;
-            let src = card.id;
-            self.exile.push(card);
-            self.delayed_triggers.push(DelayedTrigger {
-                controller: caster,
-                source: src,
-                kind: DelayedKind::WhenHauntedCreatureDies(haunted),
-                effect: body,
                 target: None,
                 bound_token: None,
                 bound_subject: None,

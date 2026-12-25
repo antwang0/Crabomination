@@ -9382,9 +9382,9 @@ impl GameState {
                     R::SharesNameWithAnotherPermanent => self
                         .battlefield
                         .iter()
-                        .any(|c| c.id != card.id && c.definition.name == card.definition.name),
+                        .any(|c| c.id != card.id && self.permanents_share_a_name(c, card)),
                     R::SharesNameWithAnotherPermanentYouControl => self.battlefield.iter().any(|c| {
-                        c.id != card.id && c.controller == controller && c.definition.name == card.definition.name
+                        c.id != card.id && c.controller == controller && self.permanents_share_a_name(c, card)
                     }),
                     R::NameNotSharedWithYourPermanents => !self.battlefield.iter().any(|c| {
                         c.controller == controller && c.definition.name == card.definition.name
@@ -9783,7 +9783,7 @@ impl GameState {
                     // (Circle of Confinement's Vampire name check).
                     R::SharesNameWithSource => source
                         .and_then(|sid| self.battlefield_find(sid).or_else(|| self.lki_snapshot(sid)))
-                        .is_some_and(|s| s.definition.name == card.definition.name),
+                        .is_some_and(|s| self.permanents_share_a_name(s, card)),
                     R::SameNameAsExiledWithSource => source.is_some_and(|sid| {
                         self.exile
                             .iter()
@@ -10881,7 +10881,7 @@ impl GameState {
     /// "another creature you control": the searching `source` never names itself.
     fn same_name_as_a_creature_of(&self, card: &CardInstance, seat: usize, source: Option<CardId>) -> bool {
         self.battlefield.iter().any(|p| {
-            p.id != card.id && Some(p.id) != source && p.controller == seat && p.definition.name == card.definition.name && self.permanent_is_creature(p.id)
+            p.id != card.id && Some(p.id) != source && p.controller == seat && self.permanents_share_a_name(p, card) && self.permanent_is_creature(p.id)
         })
     }
 

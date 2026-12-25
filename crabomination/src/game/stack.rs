@@ -455,7 +455,7 @@ impl GameState {
             Effect::Seq(steps) => steps.iter().find_map(Self::governing_modal),
             // A haunt body is a single-child wrapper like the ones above —
             // Orzhov Pontiff's "choose one" rides both its ETB and its haunt.
-            Effect::HauntCreature { body } => Self::governing_modal(body),
+            Effect::HauntCreature { body, .. } => Self::governing_modal(body),
             // Only ONE branch of an `If` can run, and in every catalog card
             // with this shape only one carries the modal (the other is the
             // "choose both" / `Noop` half), so first-match is unambiguous.
@@ -2987,6 +2987,8 @@ impl GameState {
                     return Ok(events);
                 }
                 if card.definition.is_permanent() && !card.casting_alt_half() {
+                    let mut card = card;
+                    self.turn_daybound_arrival(&mut card);
                     // Collect ETB triggers before the card moves (`mut` so the
                     // enters-as-copy path can swap in the copied object's,
                     // CR 707.5). Each keeps its intervening-`if`
@@ -3138,8 +3140,12 @@ impl GameState {
                     // effect never dies as a 0/0, and before the counter specs
                     // below so an enters-with count can read what it did
                     // (Mimeoplasm's three counters per card it exiled).
+                    // A copier's own wait for what it copies (CR 616.1c, 707.6).
                     let name_before = self.battlefield.find_by_id(card_id).map(|c| c.definition.name);
-                    self.apply_as_enters_replacements(card_id);
+                    let copier = self.battlefield_find(card_id).is_some_and(|c| c.definition.enters_as_copy.is_some());
+                    if !copier {
+                        self.apply_as_enters_replacements(card_id);
+                    }
                     if let Some(i) = self.graveyard_play_riders.iter().position(|(id, _)| *id == card_id) {
                         let (_, rider) = self.graveyard_play_riders.remove(i);
                         self.bake_graveyard_play_rider(card_id, rider);
@@ -3293,19 +3299,22 @@ impl GameState {
                     // spent (a +1/+1 counter when it enters as a creature, a
                     // charge counter otherwise). The cast's converge count is
                     // exactly "colors of mana spent".
-                    if converged_value > 0
-                        && self.battlefield.iter().any(|c| {
-                            c.id == card_id
-                                && c.definition.keywords.has_kw(&crate::card::Keyword::Sunburst)
+                    let sunbursts = if converged_value == 0 {
+                        0
+                    } else {
+                        // CR 702.44d — each instance works separately.
+                        self.battlefield_find(card_id).map_or(0, |c| {
+                            c.definition.keywords.iter().filter(|k| **k == crate::card::Keyword::Sunburst).count()
                         })
-                    {
+                    };
+                    if sunbursts > 0 {
                         let kind = if is_creature_resolve {
                             crate::card::CounterType::PlusOnePlusOne
                         } else {
                             crate::card::CounterType::Charge
                         };
                         counter_specs
-                            .push((kind, crate::effect::Value::Const(converged_value as i32)));
+                            .push((kind, crate::effect::Value::Const(converged_value as i32 * sunbursts as i32)));
                     }
                     // CR 122.1 — Solemnity drops enters-with-counters.
                     if self.counters_locked_on(card_id) { counter_specs.clear(); }
@@ -3389,6 +3398,10 @@ impl GameState {
                                     .collect()
                             })
                             .unwrap_or_default();
+                    }
+
+                    if copier {
+                        self.apply_as_enters_replacements(card_id);
                     }
 
                     // Statics-granted ETBs ("Slivers you control have 'When
@@ -9419,12 +9432,20 @@ impl GameState {
             .filter(|c| !c.definition.is_aura())
             .filter_map(|c| {
                 let attached = c.attached_to?;
+                // CR 704.5p — a creature is attached to nothing (an Equipment
+                // March of the Machines animated); one with reconfigure is no
+                // creature while attached.
+                if self.computed_is_creature(c) {
+                    return Some(c.id);
+                }
                 if !c.definition.is_equipment() {
                     return self.battlefield.find_by_id(attached).is_none().then_some(c.id);
                 }
                 // Layer-aware: an animated land (Quirion Druid) is a legal
                 // host, and a creature that lost the type stops being one.
                 let is_still_legal = self.permanent_is_creature(attached)
+                    // CR 702.16d — protection sheds it.
+                    && !self.protection_bars_attaching(c, c.controller, attached)
                     // CR 301.5c — the printed "only to a [filter]" restriction
                     // is checked continuously (Konda's Banner).
                     && c.definition.attach_only_filter.as_ref().is_none_or(|f| {

@@ -1895,7 +1895,7 @@ impl Effect {
             // cast-time target slot is demanded.
             Effect::TapUpToValue { .. } => false,
             // CR 702.55 — the haunted creature is auto-picked at resolution.
-            Effect::HauntCreature { .. } => false,
+            Effect::HauntCreature { what, .. } => sel_has_target(what),
             // CR 701.38 — voting is untargeted; choices happen at resolution.
             Effect::WillOfTheCouncilExile { .. } => false,
             // CR 701.38 votes are untargeted; the chosen option's body may
@@ -2099,7 +2099,7 @@ impl Effect {
             Effect::DestroyTargetsPolymorph { .. } => true,
             Effect::DestroyTargets { .. } => true,
             Effect::DealHalfLifeDamage { .. } => false,
-            Effect::Champion { .. } => false,
+            Effect::Champion { .. } | Effect::SoulbondPair => false,
             Effect::ExileUpToNFromGraveyards { count, of, .. } => {
                 value_has_target(count) || of.as_ref().is_some_and(player_has_target)
             }
@@ -5322,6 +5322,7 @@ impl Effect {
             }
             Effect::DestroyTargets { .. } => "destroy the chosen targets".into(),
             Effect::Champion { .. } => "champion a permanent".into(),
+            Effect::SoulbondPair => "pair two creatures".into(),
             Effect::ExileUpToNFromGraveyards { .. } => "exile cards from graveyards".into(),
             Effect::SpellTaxUntilYourNextTurn { amount, .. } => {
                 format!("opponents' spells cost {{{amount}}} more until your next turn")
@@ -6579,7 +6580,7 @@ impl Effect {
                     .as_ref()
                     .and_then(|t| sel_find(t, slot))
                     .or_else(|| redirect_to.as_ref().and_then(|t| sel_find(t, slot))),
-                Effect::HauntCreature { body, .. } => eff_find(body, slot, mode, kicked),
+                Effect::HauntCreature { what, .. } => sel_find(what, slot),
                 Effect::PlayerMayPayLifeElse { else_, .. } => eff_find(else_, slot, mode, kicked),
                 Effect::ReplaceYourNextDrawThisTurn { body, .. } => {
                     eff_find(body, slot, mode, kicked)

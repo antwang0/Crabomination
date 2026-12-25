@@ -1456,6 +1456,7 @@ fn compute_permanent_pass(
     let mut strip_all_ts = 0u64;
     let mut creature_types_set = false;
     let mut every_creature_type = false;
+    let mut card_type_lost = false;
     let mut cant_have_keywords: Vec<Keyword> = Vec::new();
 
     // Sort effects by layer, sublayer, timestamp — building the list only
@@ -1521,8 +1522,14 @@ fn compute_permanent_pass(
             Modification::AddCardType(t) => {
                 if !card_types.contains(t) { card_types.push(t.clone()); }
             }
-            Modification::RemoveCardType(t) => card_types.retain(|x| x != t),
-            Modification::SetCardTypes(ts) => *card_types = ts.clone(),
+            Modification::RemoveCardType(t) => {
+                card_types.retain(|x| x != t);
+                card_type_lost = true;
+            }
+            Modification::SetCardTypes(ts) => {
+                *card_types = ts.clone();
+                card_type_lost = true;
+            }
             Modification::AddSupertype(s) => {
                 if !supertypes.contains(s) { supertypes.push(*s); }
             }
@@ -1637,6 +1644,30 @@ fn compute_permanent_pass(
                 }
             }
             Modification::SwitchPowerToughness => switched = !switched,
+        }
+    }
+    // CR 205.1a — a subtype goes with the card type it belongs to: a creature
+    // Song of the Dryads made a land is no Goblin, a sleeping God no God.
+    if card_type_lost {
+        let has = |t: CardType| card_types.contains(&t);
+        if !has(CardType::Creature) && !has(CardType::Kindred) {
+            if !subtypes.creature_types.is_empty() {
+                subtypes.creature_types.clear();
+            }
+            every_creature_type = false;
+            creature_types_set = true;
+        }
+        if !has(CardType::Artifact) && !subtypes.artifact_subtypes.is_empty() {
+            subtypes.artifact_subtypes.clear();
+        }
+        if !has(CardType::Land) && !subtypes.land_types.is_empty() {
+            subtypes.land_types.clear();
+        }
+        if !has(CardType::Enchantment) && !subtypes.enchantment_subtypes.is_empty() {
+            subtypes.enchantment_subtypes.clear();
+        }
+        if !has(CardType::Planeswalker) && !subtypes.planeswalker_subtypes.is_empty() {
+            subtypes.planeswalker_subtypes.clear();
         }
     }
     // CR 613.7 — keyword counters put after the latest "loses all abilities"

@@ -3918,6 +3918,7 @@ impl GameState {
                         card.counters.remove(&CounterType::Loyalty);
                     }
                 }
+                self.turn_daybound_arrival(&mut card);
                 // CR 310.4b — a battle enters with defense counters equal to
                 // its printed defense, and (CR 310.9a / 310.12a) its
                 // controller chooses one of their opponents to protect it.

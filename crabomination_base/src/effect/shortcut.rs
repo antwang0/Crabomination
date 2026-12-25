@@ -177,6 +177,23 @@ pub fn draw(n: i32) -> Effect {
 pub fn discard(who: Selector, n: i32, random: bool) -> Effect {
     Effect::Discard { who, amount: Value::Const(n), random }
 }
+/// CR 702.55a — haunt on a permanent: "when this dies, exile it haunting
+/// target creature"; `body` runs when that creature dies.
+pub fn haunt(body: Effect) -> TriggeredAbility {
+    on_dies(Effect::HauntCreature { what: target_filtered(SelectionRequirement::Creature), body: Box::new(body) })
+}
+
+/// Haunt on an instant or sorcery: "when this spell is put into a graveyard
+/// during its resolution, exile it haunting target creature."
+pub fn haunt_spell(body: Effect) -> Effect {
+    Effect::ReflexiveTrigger {
+        body: Box::new(Effect::HauntCreature {
+            what: target_filtered(SelectionRequirement::Creature),
+            body: Box::new(body),
+        }),
+    }
+}
+
 pub fn exile_target() -> Effect { Effect::Exile { what: target() } }
 /// "Destroy target **creature**. It can't be regenerated." Filtered: an
 /// unfiltered slot 0 enumerates every permanent — Terminate, written with an

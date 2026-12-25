@@ -7,7 +7,7 @@ use crate::card::{
     EventKind, EventScope, EventSpec, Keyword, LandType, Predicate, SelectionRequirement as R,
     StaticAbility, Subtypes, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{on_dies, target_any, target_filtered};
+use crate::effect::shortcut::{target_any, target_filtered};
 use crate::effect::{Duration, Effect, PlayerRef, Selector, StaticEffect, ZoneDest};
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
@@ -673,9 +673,7 @@ pub fn orzhov_euthanist() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: destroy.clone(),
             },
-            on_dies(Effect::HauntCreature {
-                body: Box::new(destroy),
-            }),
+            crate::effect::shortcut::haunt(destroy),
         ],
         ..Default::default()
     }

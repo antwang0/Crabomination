@@ -8085,10 +8085,10 @@ pub enum Effect {
     /// at the beginning of their next upkeep" (Phytotitan). Fired from a
     /// dies-trigger; registers a `DelayedKind::YourNextUpkeep` return.
     ReturnSelfAtNextUpkeepTapped,
-    /// CR 702.55 Haunt: exile the source haunting a creature (the policy: an
-    /// opponent's) with a
+    /// CR 702.55a — haunt's triggered ability (`shortcut::haunt`,
+    /// `haunt_spell`): exile the source haunting `what`, with a
     /// `DelayedKind::WhenHauntedCreatureDies` trigger running `body`.
-    HauntCreature { body: Box<Effect> },
+    HauntCreature { what: Selector, body: Box<Effect> },
     Tap     { what: Selector },
     /// CR 702.171 — "Target Mount you control becomes saddled" (Guidelight
     /// Matrix). Sets `CardInstance.saddled` on each `what` and fires
@@ -8417,6 +8417,10 @@ pub enum Effect {
     /// toughness": your life becomes its toughness and its base toughness
     /// becomes your former life total (a layer-7b set, CR 613.4b).
     ExchangeLifeWithSourceToughness,
+    /// CR 702.95a — a resolving soulbond trigger: pair the source with the
+    /// creature that entered, or, when it is the one that entered, with an
+    /// unpaired creature of its controller's choice.
+    SoulbondPair,
     /// Evra, Halcyon Witness — "Exchange your life total with this creature's
     /// power": your life becomes its power and its base power becomes your
     /// former life total (layer 7b, CR 613.4b).

@@ -9719,17 +9719,14 @@ impl GameState {
             Effect::DealDamageDivided { total, retaliate_to_source, .. } => {
                 let amt = self.evaluate_value(total, ctx).max(0) as u32;
                 if amt == 0 { return Ok(()); }
-                // Only still-present targets receive damage.
-                let targets: Vec<Target> = ctx
-                    .targets
-                    .iter()
-                    .filter(|t| match t {
-                        Target::Player(p) => *p < self.players.len(),
-                        Target::Permanent(id) => self.battlefield_find(*id).is_some(),
-                    })
-                    .cloned()
-                    .collect();
-                if targets.is_empty() { return Ok(()); }
+                // CR 601.2d / 608.2b — the split is over every target chosen,
+                // one that has gone since included: its share is lost.
+                let present = |g: &Self, t: &Target| match t {
+                    Target::Player(p) => *p < g.players.len(),
+                    Target::Permanent(id) => g.battlefield_find(*id).is_some(),
+                };
+                let targets = ctx.targets.clone();
+                if !targets.iter().any(|t| present(self, t)) { return Ok(()); }
                 let decision = Decision::DivideDamage {
                     source: ctx.source.unwrap_or(CardId(0)),
                     total: amt,
@@ -9759,9 +9756,10 @@ impl GameState {
                 {
                     division = crate::decision::even_damage_split(amt, targets.len());
                 }
+                crate::decision::one_to_each(&mut division);
                 let mut damaged: Vec<CardId> = Vec::new();
                 for (t, n) in targets.iter().zip(division) {
-                    if n == 0 { continue; }
+                    if n == 0 || !present(self, t) { continue; }
                     if let Target::Permanent(id) = t {
                         damaged.push(*id);
                     }
@@ -10687,6 +10685,9 @@ impl GameState {
                 {
                     let la = self.effective_life(pa);
                     let lb = self.effective_life(pb);
+                    if !self.life_total_may_become(pa, lb) || !self.life_total_may_become(pb, la) {
+                        return Ok(());
+                    }
                     for (p, new_total, old) in [(pa, lb, la), (pb, la, lb)] {
                         // CR 119.7 — the exchange is a gain/loss of the
                         // difference; route it through the life funnel.
@@ -14003,10 +14004,14 @@ impl GameState {
                     .collect();
                 let actual = peek.len();
                 // CR 701.22a: with fewer cards than requested the scry still
-                // happens over what's there. With none there's nothing to reorder,
-                // so the decision is skipped (a scry-counting payoff would need an
-                // event emitted here).
+                // happens over what's there. With none there's nothing to
+                // reorder, but the player still scried or surveilled (701.22d,
+                // 701.25d).
                 if actual == 0 {
+                    if matches!(effect, Effect::Scry { .. } | Effect::Surveil { .. }) {
+                        let surveil = matches!(effect, Effect::Surveil { .. });
+                        events.push(GameEvent::ScriedOrSurveiled { player: p, surveil, looked_at: 0 });
+                    }
                     return Ok(());
                 }
                 // CR 701.20e / 701.20b — a look shows the cards to the looker
@@ -16796,50 +16801,32 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::HauntCreature { body } => {
-                // CR 702.55 — pick a creature to haunt (prefer an opponent's),
-                // exile the source card, and register the death-watch trigger.
+            // CR 702.55a — from the graveyard to exile, haunting the target; a
+            // token, or a card that went elsewhere, haunts nothing.
+            Effect::HauntCreature { what, body } => {
                 use crate::game::types::{DelayedKind, DelayedTrigger};
-                let Some(src) = ctx.source else { return Ok(()); };
-                let ctrl = ctx.controller;
-                let mut hosts: Vec<(bool, CardId)> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| self.computed_is_creature(c) && c.id != src)
-                    .map(|c| (c.controller == ctrl, c.id))
-                    .collect();
-                hosts.sort_by_key(|&(mine, _)| mine);
-                let hosts: Vec<CardId> = hosts.into_iter().map(|(_, id)| id).collect();
-                let asked = self.person_picks(ctrl, Some(src), "Haunt which creature?", &hosts, (1, 1), PickValue::Gain);
-                let Some(haunted) = asked.unwrap_or(hosts).first().copied() else { return Ok(()) };
-                // Creature haunt: the card is already in a graveyard (it died
-                // before this dies-trigger resolved) — move it straight to
-                // exile and register now. Spell haunt: the card is still mid-
-                // resolution off-stack, so stash for the post-resolution route.
-                let in_gy = self
-                    .players
-                    .iter()
-                    .position(|p| p.graveyard.iter().any(|c| c.id == src));
-                if let Some(p) = in_gy {
-                    let card = Self::take_card(&mut self.players[p].graveyard, src)
-                        .expect("in_gy located src in this graveyard just above");
-                    self.exile.push(card);
-                    events.push(GameEvent::PermanentExiled { card_id: src });
-                    self.note_exiled_from_graveyard(p, src, events);
-                    self.delayed_triggers.push(DelayedTrigger {
-                        controller: ctrl,
-                        source: src,
-                        kind: DelayedKind::WhenHauntedCreatureDies(haunted),
-                        effect: (**body).clone(),
-                        target: None,
-                        bound_token: None,
-                        bound_subject: None,
-                        fires_once: true,
-                        expires_after_turn: None,
-                    });
-                } else {
-                    self.scratch.haunt_pending = Some(Box::new((haunted, (**body).clone())));
-                }
+                let Some(src) = ctx.source else { return Ok(()) };
+                let Some(haunted) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else {
+                    return Ok(());
+                };
+                let Some(p) = self.players.iter().position(|p| p.graveyard.iter().any(|c| c.id == src)) else {
+                    return Ok(());
+                };
+                let Some(card) = Self::take_card(&mut self.players[p].graveyard, src) else { return Ok(()) };
+                self.exile.push(card);
+                events.push(GameEvent::PermanentExiled { card_id: src });
+                self.note_exiled_from_graveyard(p, src, events);
+                self.delayed_triggers.push(DelayedTrigger {
+                    controller: ctx.controller,
+                    source: src,
+                    kind: DelayedKind::WhenHauntedCreatureDies(haunted),
+                    effect: (**body).clone(),
+                    target: None,
+                    bound_token: None,
+                    bound_subject: None,
+                    fires_once: true,
+                    expires_after_turn: None,
+                });
                 Ok(())
             }
 
@@ -28699,6 +28686,11 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::SoulbondPair => {
+                self.resolve_soulbond_pair(ctx);
+                Ok(())
+            }
+
             Effect::Champion { filter } => self.resolve_champion(filter, ctx, events),
 
             Effect::ExileUpToNFromGraveyards { count, of, single } => self
@@ -29618,6 +29610,7 @@ impl GameState {
                     include_library,
                     source: ctx.source,
                     hijacked_by,
+                    must_find: include_library && matches!(filter, crate::card::SelectionRequirement::Any),
                 };
 
                 if self.seat_prompts(picker) {
@@ -39272,6 +39265,9 @@ impl GameState {
                     return Ok(());
                 };
                 let old_life = self.players[p].life;
+                if !self.life_total_may_become(p, toughness) {
+                    return Ok(());
+                }
                 let base_power = self.battlefield_find(src).map(|c| c.definition.power).unwrap_or(0);
                 // CR 119.7 — the exchange is a gain or loss of the difference.
                 let delta = toughness - old_life;
@@ -39599,11 +39595,8 @@ impl GameState {
                 // graveyard, so it enters as that object (CR 712.11-style).
                 if let Some(c) = self.players[owner].graveyard.iter_mut().find(|c| c.id == src)
                     && !c.transformed
-                    && let Some(back) = c.definition.back_face.as_ref().map(|b| (**b).clone())
                 {
-                    c.front_face = Some(c.definition.arc());
-                    c.set_definition(std::sync::Arc::new(back));
-                    c.transformed = true;
+                    c.turn_back_face_up();
                 }
                 // CR 110.2a — under the ability's controller, not its owner: a
                 // stolen Vengeful Strangler comes back for the thief.
@@ -39821,6 +39814,9 @@ impl GameState {
                 };
                 let p = ctx.controller;
                 let old_life = self.players[p].life;
+                if !self.life_total_may_become(p, toughness) {
+                    return Ok(());
+                }
                 let base_power = self.battlefield_find(src).map(|c| c.definition.power).unwrap_or(0);
                 // CR 119.7 — the exchange is a gain or loss of the difference.
                 let delta = toughness - old_life;
@@ -39850,6 +39846,9 @@ impl GameState {
                 };
                 let p = ctx.controller;
                 let old_life = self.players[p].life;
+                if !self.life_total_may_become(p, power) {
+                    return Ok(());
+                }
                 let base_toughness = self.battlefield_find(src).map(|c| c.definition.toughness).unwrap_or(0);
                 // CR 119.7 — the exchange is a gain or loss of the difference.
                 let delta = power - old_life;
@@ -44753,23 +44752,17 @@ impl GameState {
                 // CR 712.11a — what left is no double-faced card any more (a
                 // copy's copied faces end with the copy effect): it stays in
                 // its current zone. CR 111.8 — nor does a token come back.
-                let back = match card.definition.back_face.as_ref() {
-                    Some(b) if !card.is_token => b.clone_arc(),
-                    _ => {
-                        if on_bf {
-                            if !card.is_token {
-                                self.exile.push(card);
-                            }
-                        } else {
-                            let owner = card.owner;
-                            self.players[owner].send_to_graveyard(card);
+                if card.is_token || !card.turn_back_face_up() {
+                    if on_bf {
+                        if !card.is_token {
+                            self.exile.push(card);
                         }
-                        return Ok(());
+                    } else {
+                        let owner = card.owner;
+                        self.players[owner].send_to_graveyard(card);
                     }
-                };
-                card.front_face = Some(card.definition.arc());
-                card.set_definition(back);
-                card.transformed = true;
+                    return Ok(());
+                }
                 events.push(GameEvent::Transformed { card_id: id });
                 let controller = if to_owner { card.owner } else { ctx.controller };
                 self.place_card_in_dest(
@@ -44912,10 +44905,7 @@ impl GameState {
                 }
                 let mut card = self.players[owner].graveyard.remove(pos);
                 self.note_left_graveyard(owner, src, events);
-                let back = card.definition.back_face.as_ref().map(|b| b.clone_arc()).unwrap();
-                card.front_face = Some(card.definition.arc());
-                card.set_definition(back);
-                card.transformed = true;
+                card.turn_back_face_up();
                 events.push(GameEvent::Transformed { card_id: src });
                 self.place_card_in_dest(
                     card,
@@ -49925,11 +49915,11 @@ impl GameState {
                     .into_iter()
                     .find_map(|e| e.as_permanent_id());
                 let Some(anchor_id) = anchor else { return vec![] };
-                if let Some(name) = self.battlefield_find(anchor_id).map(|c| c.definition.name) {
+                if let Some(anchor) = self.battlefield_find(anchor_id) {
                     return self
                         .battlefield
                         .iter()
-                        .filter(|c| c.definition.name == name)
+                        .filter(|c| c.id == anchor_id || self.permanents_share_a_name(c, anchor))
                         .map(|c| EntityRef::Permanent(c.id))
                         .collect();
                 }
