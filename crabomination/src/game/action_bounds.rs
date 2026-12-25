@@ -91,7 +91,11 @@ impl GameState {
                 (Some(Decision::ChooseColor { legal, .. }), DecisionAnswer::Color(c)) => {
                     legal.is_empty() || legal.contains(c)
                 }
-                (Some(Decision::ChooseMode { num_modes, .. }), DecisionAnswer::Mode(m)) => m < num_modes,
+                // With every mode spent (Henrika Domnathi's third combat) the
+                // question still stands, and mode 0 answers it with nothing.
+                (Some(Decision::ChooseMode { num_modes, .. }), DecisionAnswer::Mode(m)) => {
+                    *num_modes == 0 || m < num_modes
+                }
                 _ => true,
             };
         if fits { Ok(()) } else { Err(GameError::DecisionAnswerMismatch) }

@@ -832,3 +832,20 @@ fn cr_603_4_codespell_cleric_was_the_second_spell() {
     };
     assert!(nth(&g, cleric, 1) && !nth(&g, cleric, 2) && nth(&g, first, 2));
 }
+
+/// CR 700.2 — a "hasn't been chosen" trigger with every mode spent asks an
+/// empty question, and answering it goes on: refusing the answer stopped six
+/// of 900 random pods (seed 34016).
+#[test]
+fn cr_700_2_a_spent_mode_menu_can_still_be_answered() {
+    let mut g = main_phase(2);
+    g.players[0].wants_ui = true;
+    let henrika = ready(&mut g, 0, catalog::henrika_domnathi());
+    g.battlefield_find_mut(henrika).unwrap().modes_chosen = vec![0, 1, 2].into();
+    g.step = TurnStep::BeginCombat;
+    g.fire_step_triggers(TurnStep::BeginCombat);
+    assert!(g.pending_decision.is_some(), "the empty question is asked");
+    g.submit_decision(crabomination::decision::DecisionAnswer::Mode(0)).expect("answered");
+    drain_stack(&mut g);
+    assert!(g.pending_decision.is_none() && g.stack.is_empty());
+}
