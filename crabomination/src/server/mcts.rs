@@ -237,6 +237,7 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 use super::bot::{Bot, EvalWeights, HeuristicBot};
+use super::policy_pilot::{combat_step_of, CombatStep};
 
 thread_local! {
     /// This thread's pinned search stream: when set, each rollout's
@@ -1361,7 +1362,7 @@ fn reply_due(g: &GameState, seat: usize) -> bool {
 }
 
 /// An attack or block declaration.
-fn is_declaration(a: &GameAction) -> bool {
+pub(super) fn is_declaration(a: &GameAction) -> bool {
     matches!(a, GameAction::DeclareAttackers(_) | GameAction::DeclareBlockers(_))
 }
 
@@ -1940,12 +1941,12 @@ const CARRY_WIN_NOW: f64 = 0.995;
 pub struct MctsBot {
     cfg: MctsConfig,
     fallback: HeuristicBot,
-    /// The (turn, step) a menu window last declared in — an empty
+    /// The combat step a menu window last declared in — an empty
     /// declaration leaves the step where it was (see `policy_pilot`).
-    menu_declared: Option<(u32, TurnStep)>,
-    /// Picks that were not a declaration in the (turn, step) combat window
+    menu_declared: Option<CombatStep>,
+    /// Picks that were not a declaration in the combat window
     /// still open ([`MctsConfig::menu_declare_fix`]).
-    menu_predeclared: Option<((u32, TurnStep), u8)>,
+    menu_predeclared: Option<(CombatStep, u8)>,
     /// [`MctsConfig::policy_prompts`]: prompts the policy has answered this
     /// turn. Past [`POLICY_PROMPT_CAP`] the fallback answers, so a prompt
     /// the policy's answer re-opens (an optional cost it can't stop paying,
@@ -2840,7 +2841,7 @@ impl MctsBot {
         // `window` match below (`menu_class` mirrors `menu_with`'s kind).
         let early_window = {
             use super::decision_menu::MenuClass;
-            let here = (state.turn_number, state.step);
+            let here = combat_step_of(state);
             let window = match super::decision_menu::menu_class(state, seat)? {
                 MenuClass::Prompt => MENU_PROMPT,
                 MenuClass::Declare if self.menu_declared != Some(here) => MENU_COMBAT,
@@ -2865,7 +2866,7 @@ impl MctsBot {
         let keying = self.keying();
         let key = |a: &GameAction| super::decision_menu::key_with(state, seat, a, keying);
         let mut m = super::decision_menu::menu_with(state, seat, &self.cfg.weights, keying)?;
-        let here = (state.turn_number, state.step);
+        let here = combat_step_of(state);
         let declaring = matches!(m.kind, Kind::Attack | Kind::Block);
         let attacking = m.kind == Kind::Attack;
         if declaring && self.menu_declared == Some(here) {
@@ -3695,6 +3696,7 @@ impl Bot for MctsBot {
         self.fallback.rewound();
         self.menu_declared = None;
         self.menu_predeclared = None;
+        self.menu_held = None;
     }
 
     /// Only the player-slot polarity flag: the search's candidates come from
@@ -3736,7 +3738,7 @@ impl MctsBot {
         // to the fallback, and an attack with nothing leaves the state as it
         // was, so the menu would declare again (CR 508.1 is once a combat).
         if is_declaration(&a) {
-            self.menu_declared = Some((state.turn_number, state.step));
+            self.menu_declared = Some(combat_step_of(state));
         }
         if !self.cfg.search_guards {
             return Some(a);
