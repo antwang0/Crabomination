@@ -5,7 +5,7 @@
 
 use crabomination::card::{CardDefinition, CardId, LandType};
 use crabomination::catalog;
-use crabomination::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
+use crabomination::effect::{Effect, EventKind, PlayerRef, Selector, Value, ZoneDest};
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
@@ -283,4 +283,47 @@ fn cr_603_3d_a_lent_trigger_keeps_its_once_each_turn() {
     }
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 2);
     assert_eq!(g.players[0].life, 20 + 2 + 5);
+}
+
+/// CR 115.2 — "target card from a graveyard" never reaches the battlefield.
+#[test]
+fn cr_115_2_a_graveyard_card_target_is_in_a_graveyard() {
+    let entering = [
+        catalog::lorehold_battlemage(),
+        catalog::lorehold_conservator(),
+        catalog::lorehold_tomescholar(),
+        catalog::lorehold_pyrostriker(),
+        catalog::lorehold_soulchanter(),
+        catalog::lorehold_stoneweaver(),
+        catalog::lorehold_grave_crusader(),
+        catalog::lorehold_memoirist(),
+        catalog::lorehold_warden_v2(),
+        catalog::lorehold_ironbacked_archivist(),
+        catalog::lorehold_relic_keeper_b131(),
+    ];
+    let attacking = [catalog::lorehold_battlescholar(), catalog::territorial_kavu(), catalog::restless_cottage()];
+    let mut wrong = vec![];
+    for (def, etb) in entering.into_iter().map(|d| (d, true)).chain(attacking.into_iter().map(|d| (d, false))) {
+        let name = def.name;
+        let kind = if etb { EventKind::EntersBattlefield } else { EventKind::Attacks };
+        let Some(ability) = def.triggered_abilities.iter().find(|t| t.event.kind == kind) else {
+            wrong.push(format!("{name}: no trigger"));
+            continue;
+        };
+        let mut g = two_player_game();
+        let src = g.add_card_to_battlefield(0, def.clone());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let dead = g.add_card_to_graveyard(1, catalog::craw_wurm());
+        let modes = if let Effect::ChooseMode(m) = &ability.effect { m.clone() } else { vec![ability.effect.clone()] };
+        let aim = |t: CardId| {
+            modes.iter().any(|e| {
+                e.target_filter_for_slot_in_mode(0, None)
+                    .is_some_and(|f| g.evaluate_requirement_static(f, &Target::Permanent(t), 0, Some(src)))
+            })
+        };
+        if aim(bear) || !aim(dead) {
+            wrong.push(format!("{name}: battlefield {}, graveyard {}", aim(bear), aim(dead)));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

@@ -699,15 +699,28 @@ Claimed: pod seeds 33160-33199.
 - 💡 **Read the `REJECT` lines:** `CRAB_POD_TRACE=0` with `CRAB_POD_PERSON=4 CRAB_POD_FUZZ=100`, `CRAB_SIM_REJECTS=names` for the engine line. 100 games a
   seat count found all of the above with no panic among them. The fuzzer now keeps its promise and skips a declaration the engine refuses, so a
   combat `REJECT` is a bug again.
-- **OPEN (this run's `REJECT`s, all payment):** a slot offers a target whose tax can't be paid (Esior under Hearts on Fire), and `max_prompt_x` counts
-  sources that can't pay (Hail of Arrows, Meteor Shower).
-- **OPEN:** `Effect::ExileUpToNFromGraveyards` takes graveyards in seat order. Breath of Fury gone in response still owes the sacrifice.
+- ~~OPEN: `max_prompt_x` counts sources that can't pay.~~ It is only a first guess; `payable_x` (`x_prompt.rs`) finds the real bound by paying.
+- **OPEN:** Breath of Fury gone in response still owes the sacrifice. (`ExileUpToNFromGraveyards` ranks across graveyards; no card uses it now.)
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-fourth, `01WRuXc6Hz` routine) — the Unknown Event cards (Scryfall set `unk` only, `decks/unknown_event_{a,b,c}`), a sentence-against-definition audit
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-fourth, `01WRuXc6Hz` routine) — the Unknown Event cards, and the readers of the printed type line
 
-Pod seeds 34560-34619.
+134 cards of Scryfall set `unk` (`decks/unknown_event_{a,b,c,d}`; tests `recent_b::unknown_event`, `core_rules::current_types`). Pod seeds 34560-34619.
+
+- ✅ **CR 613.1d: some twenty readers asked the printed type line, not the current one**: the legend rule and Sharkey under a lost or gained supertype
+  (`has_supertype_now`), land counts and untap locks (`is_land_now`), sector assignment, Crackling Doom's greatest power, Spacecraft and Treasure mana.
+  What is left of `definition.is_*` was read: off the battlefield, or a bot's guess.
+- ✅ **CR 113.6b: a static that prints the command zone (`statics_in_command_zone`) reaches every gather now**, not cost reductions only: anthems, keyword
+  grants, type changes, granted triggers. The door is `command_zone_statics_active()`; `offboard_keyword_grants` counts such a card whole.
+- ✅ **"Once each turn" on a granted or attached trigger** has an index of its own (Well Rested shared one with its host's first trigger).
+- ✅ **"Each [creature] deals N damage to any target" is hostile** (`EachDealsDamage`): a bot shot itself with Princess Snowfall's Dwarves.
+- ✅ **CR 115.2: "target card from a graveyard" as `target_filtered(R::Any)`** (Restless Cottage, a dozen Lorehold cards) could take a permanent; write
+  `R::Any.from_any_graveyard()`. Territorial Kavu's was a pick at resolution, not a target.
+- ✅ `meta_sweep priced` (the printed cost to the pip casts it, one mana less doesn't) and `lapsed` ("this turn" is over a turn later).
+- **⚠** `Effect::OverTriggerBatch` under combat damage is filled only when it is the outermost effect (The King of Grixis).
+- New primitives: `R::{NameWordsAtLeast, NameLettersAtLeast, NameStartsWith, IsPlaytest, ManaValueAtMostDevotionTo, PlayerWithPoison}`,
+  `Value::{DevotionToHybrid, LongestManaCurve, RootUp}`, `Effect::EndDayAndNight`, `RulebreakerCards::Any`.
 
 ## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-third, `01WRuXc3fY` routine) — INCOMPLETE_CARDS' last 🟡 rows, `meta_sweep` `swamped` / `arted` / `sworn` / `keyed` / `abled`, un-set cards (`decks/playtest_{f,g}`)
 
@@ -1433,8 +1446,7 @@ Pod seeds 33440-33479; card file `decks::cmdr_dec23_e`.
   **⚠ Pay a sacrifice through `sacrifice_as_cost`** (`stack.rs`), not a hand-pushed event beside `remove_to_graveyard_as_cost`.
 - ⚠ **The client had stopped compiling again** (`CounterType::{Despair, Paralyzation}`, this run's): a new counter kind needs its two client arms, and the suite
   doesn't build the client.
-- **OPEN:** a person is offered a later target whose tax they can't pay ("spells that target .. cost {3} more"), and the cast is refused as they name it
-  (Bounty of the Hunt at three creatures, seed 33458, 21 `REJECT` lines); the first slot's own check doesn't reach the rest.
+- ✅ A person was offered a later target whose tax they can't pay (closed since: `strive_slots.rs`).
 - **OPEN (cards): the two-hundred-seventh has them.** What each wants, as far as this run read it: Celestial Dawn; Paleontologist's Pick-Axe; Cherished Hatchling (a
   filtered flash grant and a this-turn "whenever you cast"); Raging River; Spark Rupture; Primitive Justice (two repeatable costs); Merseine (a cost read off the
   host); Bat Colony (a Cave lane in the mana pool); Soldevi Sentry ("when it regenerates this way"); Stromgald Spy; Cunning Giant; the two Wiitigos ("since your last
@@ -1763,8 +1775,7 @@ Claimed: pod seeds 33080-33119; card file `decks::cmdr_dec22_zb`.
   - **CR 702.33c** — the lands tapped for a multikicker used up the answer about floating mana.
   - A cost refused permanents its own prompt listed: Viscera Seer itself (CR 602.2b), anything for "exile a creature you control" (Fear of Abduction).
 - 🔎 **OPEN:** Terrifying Presence ("other than target creature" on the dealer side); Reflecting Mirror's new target must be a player; Grisly Sigil,
-  Sundering Stroke, Sigardian Paladin, Faith's Shield; a Spree spell cast free picks no mode; Xenosquirrels' die shift isn't asked. Tokens created
-  together see each other's entry replacements; of two death-replacers destroyed together only the first is replaced. All unclaimed.
+  Sundering Stroke, Sigardian Paladin, Faith's Shield; Xenosquirrels' die shift isn't asked. Of two death-replacers destroyed together only the first is replaced. All unclaimed.
 
 ## LANDED 2026-12-22 (Commander run, `modern_decks` hundred-ninety-sixth, `01WRuXc6Pm` routine) — who chooses: free casts, resolution-time picks, 34 cards
 
@@ -1805,8 +1816,8 @@ Claimed: pod seeds 33040-33079; card file `decks::cmdr_dec22_za`.
   💡 **`scripts/nearest_factory.py NAME …`** prints, for each oracle line, the shipped card that reads most like it and its factory; the batch
   compiled first time and its four test failures were all in the tests.
 - 🔎 **OPEN:** an opponent named for a cost or a state-based action (Gift, a battle's new protector), or before an unlogged ask (Murmurs
-  from Beyond, Development, `SearchSplitOpponentChooses`): `choose_opponent_at_once` takes the engine's. A Spree spell cast free
-  picks no mode (its costs are additional, CR 702.172a). Tokens created together still see each other's entry replacements; of two
+  from Beyond, Development, `SearchSplitOpponentChooses`): `choose_opponent_at_once` takes the engine's. (Closed since: a Spree spell cast free,
+  `free_cast_asks`; tokens created together.) Of two
   death-replacers destroyed together only the first is replaced. Claimed and not written: Eerie Interference, Terrifying Presence, Forfend,
   Chameleon Blur (a filter-to-filter damage shield), Risen Executioner (a graveyard-cast surcharge), Burn at the Stake (tap any number as
   a cost), and the rest of the claim's names — all free again.
@@ -1843,7 +1854,7 @@ The engine moves the cards of one event one at a time; what is read in between m
   the behaviour is written by hand. ⚠ **280 were written; the hundred-ninety-fourth landed 220 of them first**, past the
   claimed band. The waste bought one thing: its cards passed this run's independent tests (594 of 595; the miss was a test
   poking a field). A claim only works if it is fetched before a batch is chosen, not only before the push.
-- 🔎 **OPEN:** tokens minted together (`CreateToken` with a count) still see each other's entry replacements; two death-replacers destroyed
+- 🔎 ✅ Tokens minted together don't see each other's entry replacements now (`cr_recent149`). **OPEN:** two death-replacers destroyed
   together: only the first is replaced by the other.
 
 ⚠ From the hundred-ninety-fourth: its `_u` .. `_x` (now pushed) already hold most missing cards of ranks 9,800-27,690 and `_y` / `_z` the plain ones to 32,676. Re-run the missing list after this fetch; the next free file band is `_za`.
