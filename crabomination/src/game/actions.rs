@@ -16522,9 +16522,15 @@ impl GameState {
             Some(_) => self.scratch.pending_cast_counter_plan.take().map(|(_, f)| f).unwrap_or_default(),
             None => Vec::new(),
         };
-        // CR 107.3b — no {X} is paid from here on, so X is 0.
+        // CR 107.3b — X is 0 unless the cost the grant asks for (a miracle
+        // cost, an exile grant's own) has an {X} of its own.
         let x_value = match self.find_card_anywhere(card_id) {
-            Some(c) if c.definition.cost.has_x() => Some(0),
+            Some(c)
+                if c.definition.cost.has_x()
+                    && !c.granted_alt_cast_cost_eot.as_ref().is_some_and(|k| k.has_x()) =>
+            {
+                Some(0)
+            }
             _ => x_value,
         };
         if !self.printed_costs_payable(p, card_id, x_value, target.iter().count() + additional_targets.len()) {

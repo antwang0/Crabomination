@@ -550,7 +550,11 @@ fn admit_lobby_conn(
     match transport {
         Transport::Tcp => hand_over(tcp_seat(stream)),
         Transport::Ws => {
-            thread::spawn(move || hand_over(ws_seat(stream)));
+            // The handshake alone: no engine code runs here.
+            let handshake = thread::Builder::new().stack_size(512 * 1024);
+            if let Err(e) = handshake.spawn(move || hand_over(ws_seat(stream))) {
+                eprintln!("no thread for a handshake: {e}");
+            }
             true
         }
     }

@@ -2275,13 +2275,10 @@ fn gtc15_enter_the_infinite_draws_library() {
     assert!(g.players[0].hand.iter().any(|c| c.id == b), "drew the whole library");
     assert_eq!(g.players[0].library.len(), 1, "one card put back on top");
     assert_eq!(g.players[0].library[0].id, a, "the chosen card is on top");
-    assert!(g.players[0].max_hand_size.is_none(), "no maximum hand size");
+    assert_eq!(g.effective_max_hand_size(0), None);
     // Bug fix: "until your next turn", not for the rest of the game.
-    g.turn_number += 2;
-    g.step = TurnStep::Upkeep;
-    g.fire_step_triggers(TurnStep::Upkeep);
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].max_hand_size, Some(7), "seven again at your next turn");
+    g.do_untap();
+    assert_eq!(g.effective_max_hand_size(0), Some(7), "seven again at your next turn");
 }
 
 /// Aurelia's Fury divides X damage, taps each damaged creature, and locks each
