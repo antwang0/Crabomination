@@ -2343,6 +2343,36 @@ reading eight of the 185 found the first three, and reading three of the
 fourteen in one file found the fourth. **Read the file with the most hits
 first: a filter's false positives cluster, because they share a helper.**
 
+## Build time — `decks4` cut in five, measured 2026-12-25
+
+**One part had taken every new `decks/` file since the split below, and had
+grown from 85 k lines to 371 k**, so an edit to a new card rebuilt four times
+what the split meant it to. It is `decks4`..`decks8` now, cut in the order the
+files were added (94, 92, 88, 77 and 20 k lines, the newest cards in the small
+one), and the four `*_kit.rs` files they share are in the core part.
+`no_catalog_part_outgrows_its_siblings` fails past 125 k lines, and
+`sets/mod.rs` says how to open `decks9`.
+
+Two clones, the old layout at `e201a9c2a` and the new at `160d6f644` (the same
+tree plus this change), a target dir each; four cores, nothing else running;
+stable, incremental on, lld; a real body edit before each build; two warm-up
+edits a side discarded, then ABBA:
+
+```text
+                                                    before          after
+cargo build -p crabomination_catalog
+  edit decks/playtest_c.rs   (now in decks8)        9.3 / 7.7 s     1.3 / 1.4 s
+  edit decks/cmdr_edhrec.rs  (now in decks5)        8.9 / 9.7 s     3.7 / 3.9 s
+cargo test -p crabomination_tests --test recent_b --no-run
+  edit decks/playtest_c.rs                         51.8 / 58.4 s   48.7 / 50.4 s
+cargo build -p crabomination_catalog, cold           141 s           148 s   (one run each)
+```
+
+**The catalog's step is the win; the loop around it is mostly something
+else.** Of the ~50 s from a card edit to its test program, the catalog was 8
+and is 1: the rest is the engine and `recent_b` building against it. **A cold
+build is not faster**: the parts were already keeping four cores busy.
+
 ## Build time — the catalog split into nine part crates, measured 2026-10-02
 
 **The catalog was 745 k lines in one crate, and a one-card edit paid for all
