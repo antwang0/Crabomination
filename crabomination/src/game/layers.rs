@@ -2203,7 +2203,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         R::ManaValueAtMost(_) | R::ManaValueAtLeast(_) | R::ManaValueExactly(_) => true,
         // So is a name (Leitmotif Composer's name-scoped grant was dropped
         // without this).
-        R::HasName(_) => true,
+        R::HasName(_) | R::NameContains(_) => true,
         R::And(a, b) | R::Or(a, b) => {
             requirement_is_card_only(a) && requirement_is_card_only(b)
         }
@@ -2416,6 +2416,7 @@ pub(crate) fn requirement_matches_card_typed(
         // A card that names itself in its own printed filter (Gravebane
         // Zombie's dies-replacement).
         R::HasName(n) => def.has_name(n),
+        R::NameContains(part) => def.name.contains(part.as_str()),
         // Bello, Bard of the Brambles' "with mana value 4 or greater" is
         // `Not(ManaValueAtMost(3))`: with no arm here the leaf fell to
         // `false` and the `Not` animated every artifact — Mind Stone too.

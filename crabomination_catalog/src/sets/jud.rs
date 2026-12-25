@@ -651,11 +651,11 @@ pub fn centaur_rootcaster() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-            },
+            }),
         }],
         ..creature(
             "Centaur Rootcaster",
@@ -874,7 +874,9 @@ pub fn krosan_verge() -> CardDefinition {
                         filter: R::HasLandType(LandType::Plains),
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
-                ])) },
+                ])),
+                    may: false,
+                },
                 ..Default::default()
             },
         ],

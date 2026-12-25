@@ -271,14 +271,14 @@ pub fn ondu_giant() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: true,
                 },
-            },
+            }),
         }],
         ..Default::default()
     }
@@ -439,7 +439,9 @@ pub fn final_parting() -> CardDefinition {
                 filter: SelectionRequirement::Any,
                 to: ZoneDest::Graveyard,
             },
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -593,12 +595,11 @@ fn artifact_tutor_mage(name: &'static str, mv: u32) -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
-                filter: SelectionRequirement::Artifact
-                    .and(SelectionRequirement::ManaValueExactly(mv)),
+                filter: SelectionRequirement::Artifact.and(SelectionRequirement::ManaValueExactly(mv)),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         ..Default::default()
     }

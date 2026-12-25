@@ -180,6 +180,18 @@ impl GameState {
         {
             ids.retain(|&h| !self.attach_hosts_for(aura, Some(h), false, ctx.controller).is_empty());
         }
+        // CR 701.3b — "attach target Aura to another creature": one it isn't on and can enchant (Crown of the Ages).
+        if let Effect::Attach { what, to: Selector::SeparatedPile { .. } }
+        | Effect::ReattachTargetAura { aura: what, to: Selector::SeparatedPile { .. } } = chosen
+        {
+            let moved = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id());
+            let auras: Vec<CardId> =
+                moved.filter(|&id| self.battlefield_find(id).is_some_and(|c| c.definition.is_aura())).collect();
+            if !auras.is_empty() {
+                let same_type = matches!(chosen, Effect::ReattachTargetAura { .. });
+                ids.retain(|&h| auras.iter().any(|&a| self.aura_can_move_to(a, h, same_type)));
+            }
+        }
         let Some(seat) = self.resolve_player(chooser, ctx) else { return Ok(()) };
         if ids.is_empty() || n == 0 {
             // A resumed pick whose candidates all left while it waited (a

@@ -756,7 +756,9 @@ pub fn navigation_orb() -> CardDefinition {
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                 },
                 Effect::Search { who: PlayerRef::You, filter: basic_or_gate(), to: ZoneDest::Hand(PlayerRef::You) },
-            ])) },
+            ])),
+                may: false,
+            },
             ..Default::default()
         }],
         ..Default::default()

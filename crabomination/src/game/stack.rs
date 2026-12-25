@@ -445,7 +445,7 @@ impl GameState {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::WithX { body, .. }
-            | Effect::OneSearch { body } => Self::governing_modal(body),
+            | Effect::OneSearch { body, .. } => Self::governing_modal(body),
             Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. } | Effect::MayPayLife { body, .. } => {
                 Self::governing_modal(body)
             }
@@ -1174,6 +1174,7 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == g.active_player_idx && g.saga_has_chapters(c))
+                        .filter(|c| !c.definition.keywords.has_kw(&crate::card::Keyword::BedtimeStory))
                         .map(|c| c.id)
                         .collect();
                     for id in sagas {
@@ -1230,6 +1231,15 @@ impl GameState {
                     // Oracle en-Vec — the mandate's payoff: every chosen creature
                     // that sat out is destroyed, then the mandate expires.
                     let seat = g.active_player_idx;
+                    let bedtime = |c: &&CardInstance| {
+                        c.controller == seat
+                            && c.definition.keywords.has_kw(&crate::card::Keyword::BedtimeStory)
+                            && g.saga_has_chapters(c)
+                    };
+                    let stories: Vec<CardId> = g.battlefield.iter().filter(bedtime).map(|c| c.id).collect();
+                    for id in stories {
+                        g.saga_advance(id);
+                    }
                     if let Some(chosen) = g.armed_attack_mandate_for(seat) {
                         retain_cold!(g.attack_mandates, |m| !(m.seat == seat && m.armed));
                         for id in chosen {
@@ -1973,7 +1983,7 @@ impl GameState {
         let Some(card) = self.battlefield.find_by_id(card_id) else {
             return;
         };
-        if !self.saga_has_chapters(card) {
+        if !self.saga_has_chapters(card) || card.definition.keywords.has_kw(&crate::card::Keyword::BedtimeStory) {
             return;
         }
         // Barbara Wright — "Sagas you control have read ahead".
@@ -9726,6 +9736,9 @@ impl GameState {
                 // fuzzed 2-seat pod left a seat at 25 commander damage).
                 if let Some(throne) = self.apply_loss_exile_self(i) {
                     events.push(GameEvent::PermanentExiled { card_id: throne });
+                    continue;
+                }
+                if self.apply_loss_transform_self(i, events) {
                     continue;
                 }
                 if !self.loss_reversals_this_turn.is_empty() && self.apply_loss_reversal(i, events) {

@@ -642,7 +642,7 @@ impl GameState {
                 modes.iter().map(|m| self.effect_token_estimate(m, ctx)).max().unwrap_or(0)
             }
             Effect::MayDo { body, .. } => self.effect_token_estimate(body, ctx),
-            Effect::Investigate { body } | Effect::OneSearch { body } => self.effect_token_estimate(body, ctx),
+            Effect::Investigate { body } | Effect::OneSearch { body, .. } => self.effect_token_estimate(body, ctx),
             // "Create a token for each excess damage": the count reads 0 until
             // the damage resolves, so price it at the damage dealt before it
             // (Windswift Slice off a 2,203-power Priest of Titania under
@@ -1312,7 +1312,7 @@ impl GameState {
                     .sum()
             }
             Effect::Seq(es) => es.iter().map(|e| self.effect_land_entry_estimate(e, ctx)).sum(),
-            Effect::MayDo { body, .. } | Effect::OneSearch { body } => self.effect_land_entry_estimate(body, ctx),
+            Effect::MayDo { body, .. } | Effect::OneSearch { body, .. } => self.effect_land_entry_estimate(body, ctx),
             Effect::If { then, else_, .. } => {
                 self.effect_land_entry_estimate(then, ctx).max(self.effect_land_entry_estimate(else_, ctx))
             }
@@ -3229,6 +3229,22 @@ impl GameState {
             Value::CountersRemovedThisEffect => self.counters_removed_this_effect as i32,
             Value::CountersRemovedAsCost => self.counters_removed_as_cost as i32,
             Value::ExiledForCostManaValue => self.exiled_for_cost_mana_value.unwrap_or(0),
+            Value::NoncreatureSubtypesInAllGraveyards => {
+                fn add<T: std::fmt::Debug>(seen: &mut std::collections::HashSet<String>, of: &[T]) {
+                    seen.extend(of.iter().map(|t| format!("{t:?}")));
+                }
+                let mut seen = std::collections::HashSet::new();
+                for c in self.players.iter().flat_map(|p| p.graveyard.iter()) {
+                    let s = &c.definition.subtypes;
+                    add(&mut seen, &s.land_types);
+                    add(&mut seen, &s.artifact_subtypes);
+                    add(&mut seen, &s.enchantment_subtypes);
+                    add(&mut seen, &s.spell_subtypes);
+                    add(&mut seen, &s.planeswalker_subtypes);
+                    add(&mut seen, &s.battle_subtypes);
+                }
+                seen.len() as i32
+            }
             Value::CardsNamedLikeSourceInAllGraveyards => {
                 let Some(name) = ctx
                     .source
@@ -8164,6 +8180,13 @@ impl GameState {
                     .is_some_and(|ctrl| !self.same_team(ctrl, controller)),
                 Target::Player(p) => !self.same_team(*p, controller),
             },
+            R::ProtectedByTriggerPlayer => match target {
+                Target::Permanent(cid) => {
+                    let who = self.trigger_event_player_scratch;
+                    self.bf_hint_or_find(*cid, hint).is_some_and(|c| who.is_some() && c.protected_by == who)
+                }
+                Target::Player(_) => false,
+            },
             R::ProtectedByOpponent => match target {
                 Target::Permanent(cid) => self.bf_hint_or_find(*cid, hint).is_some_and(|c| {
                     c.protected_by.is_some_and(|p| p != controller && !self.same_team(p, controller))
@@ -9667,6 +9690,7 @@ impl GameState {
                         card.definition.has_name(name)
                             || self.has_all_creature_names(card.id, name)
                     }
+                    R::NameContains(part) => card.definition.name.contains(part.as_str()),
                     R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
                     R::ManaValueAtMostControllerHand => {
                         card.definition.cost.cmc() as usize <= self.players[controller].hand.len()
@@ -10052,6 +10076,9 @@ impl GameState {
             R::YouControlledAsItDealtDamage => self.controlled_as_it_dealt_damage(card.id, controller, None),
             R::ProtectedByOpponent => {
                 card.protected_by.is_some_and(|p| p != controller && !self.same_team(p, controller))
+            }
+            R::ProtectedByTriggerPlayer => {
+                self.trigger_event_player_scratch.is_some() && card.protected_by == self.trigger_event_player_scratch
             }
             R::ControlledByActivePlayer => self.is_the_active_player(card.controller),
             R::ControlledBySeat(q) => card.controller == *q as usize,
@@ -10651,6 +10678,7 @@ impl GameState {
             // Name match works in any zone — used by Grandeur
             // activations that walk a hand for a same-named card.
             R::HasName(name) => card.definition.has_name(name),
+            R::NameContains(part) => card.definition.name.contains(part.as_str()),
             R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
             // Resolved to a concrete `HasName` by callers that have the
             // source in hand (RevealUntilFind); vacuously false otherwise.

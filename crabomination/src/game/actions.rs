@@ -24454,7 +24454,7 @@ impl GameState {
         // Sorcery-speed gate for "Activate only as a sorcery" (Stone Docent,
         // Cauldron of Essence): reject outside main phase / with a non-empty
         // stack.
-        if ability.sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if ability.sorcery_speed && !self.can_cast_sorcery_speed(p) && !self.ignores_activate_only_as_sorcery(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
 

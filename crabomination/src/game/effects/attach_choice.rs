@@ -61,6 +61,17 @@ impl GameState {
         }
     }
 
+    /// `aura` can be moved onto `host`: another one, that it can enchant; with `same_type`, one that is a creature or a
+    /// land as the old host is (Enchantment Alteration).
+    pub(crate) fn aura_can_move_to(&self, aura: CardId, host: CardId, same_type: bool) -> bool {
+        let old = self.battlefield_find(aura).and_then(|c| c.attached_to);
+        let is = |id, t: crate::card::CardType| self.computed_permanent(id).is_some_and(|c| c.card_types().contains(&t));
+        let both = |t: crate::card::CardType| old.is_some_and(|o| is(o, t.clone())) && is(host, t);
+        old != Some(host)
+            && !self.attach_is_illegal(aura, Some(host), None)
+            && (!same_type || both(crate::card::CardType::Creature) || both(crate::card::CardType::Land))
+    }
+
     /// CR 701.3b — can't battlefield attachment `cid` legally move onto `host`
     /// or player `seat`? Then it stays where it is. An Aura with a readable
     /// enchant filter, an Equipment or a Fortification asks

@@ -58,11 +58,11 @@ fn blink(what: Selector) -> Effect {
 fn raze_and_replace(tapped: bool) -> Effect {
     Effect::Seq(vec![
         Effect::Destroy { what: target_filtered(R::Land) },
-        Effect::Search {
+        crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
             filter: R::IsBasicLand,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped },
-        },
+        }),
     ])
 }
 

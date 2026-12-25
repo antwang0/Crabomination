@@ -288,13 +288,13 @@ pub fn guild_artisan() -> CardDefinition {
             Value::LifeOf(PlayerRef::Triggerer),
         )))),
     }));
-    let treasures = TriggeredAbility {
+    let treasures = crate::effect::shortcut::recheck_if(TriggeredAbility {
         event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
             Predicate::EntityMatches { what: Selector::This, filter: R::IsAttackingOpponentPlayer },
             richest,
         ])),
         effect: mint_treasures(2),
-    };
+    });
     CardDefinition {
         static_abilities: vec![grant_to_your_commanders(
             "Commander creatures you own have \"Whenever this creature attacks a player, if no opponent has \

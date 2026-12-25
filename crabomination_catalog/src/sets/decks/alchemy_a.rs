@@ -21,7 +21,11 @@ use crate::mana::{Color, ManaCost, SpendRestriction, b, cost, g, generic, r, u, 
 use crate::sets::{enters_tapped, tap_add};
 
 fn second_main(cond: Predicate, effect: Effect) -> TriggeredAbility {
-    on(EventKind::StepBegins(TurnStep::PostCombatMain), EventScope::YourControl, when(cond, effect))
+    crate::effect::shortcut::intervening_if(on(
+        EventKind::StepBegins(TurnStep::PostCombatMain),
+        EventScope::YourControl,
+        when(cond, effect),
+    ))
 }
 
 // ── Plain ───────────────────────────────────────────────────────────────────
@@ -1138,7 +1142,7 @@ pub fn dusks_landing() -> CardDefinition {
 pub fn buxton_decorated_host() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Convoke],
-        triggered_abilities: vec![super::cmdr_kit::end_step(when(
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(super::cmdr_kit::end_step(when(
             control(R::Creature.and(R::Tapped)),
             Effect::WithX {
                 x: how_many(yours(R::Creature.and(R::Tapped))),
@@ -1148,7 +1152,7 @@ pub fn buxton_decorated_host() -> CardDefinition {
                     onto_battlefield(false),
                 )),
             },
-        ))],
+        )))],
         ..legend(creature(
             "Buxton, Decorated Host",
             cost(&[generic(3), g(), g(), w()]),
@@ -1266,10 +1270,10 @@ pub fn spectacle_of_destruction() -> CardDefinition {
                 EventScope::AnyPlayer,
                 super::cmdr_kit::put(Selector::This, wreck, 1),
             )),
-            upkeep(when(
+            crate::effect::shortcut::intervening_if(upkeep(when(
                 Predicate::ValueAtLeast(super::cmdr_kit::counters_on(Selector::This, wreck), n(1)),
                 seq(vec![super::cmdr_kit::shed(Selector::This, wreck, 1), seek(R::Nonland)]),
-            )),
+            ))),
         ],
         ..card("Spectacle of Destruction", cost(&[generic(1), b()]), CardType::Enchantment, Effect::Noop)
     }

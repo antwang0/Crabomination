@@ -132,6 +132,7 @@ _NOT_ON_BOARD = (
     "card in question, so \"another\" is already satisfied by the zones"
 )
 ALLOW: dict[str, str] = {
+    "Liliana's Other Contract": "the \"other\" is in its name",
     "Edgar Markov": "\"another Vampire spell\" — while Edgar himself is being cast he is a spell, and eminence is off",
     # Reviewed 2026-10-04 (`01WwQaPJ`): "other than" names a ZONE or a
     # PLAYER, or the source excludes itself another way.

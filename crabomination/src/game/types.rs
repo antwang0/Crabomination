@@ -2895,6 +2895,9 @@ pub struct PreventionShield {
     /// unbudgeted shield that lets this much through. 0 = prevent it all.
     #[serde(default)]
     pub all_but: u32,
+    /// Soaks 1 to this much of each damage event, at random (Tornellan Protector). 0 = not that.
+    #[serde(default)]
+    pub random_most: u32,
     /// Soaks only damage dealt by creatures with flying (Scarecrow).
     #[serde(default)]
     pub from_flying: bool,

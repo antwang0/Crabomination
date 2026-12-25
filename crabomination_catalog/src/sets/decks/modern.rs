@@ -1952,7 +1952,9 @@ pub fn kodamas_reach() -> CardDefinition {
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Hand(PlayerRef::You),
             },
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -2100,11 +2102,11 @@ pub fn stoneforge_mystic() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         // "{1}{W}, {T}: You may put an Equipment card from your hand onto the
         // battlefield." The half that makes the card was missing.
@@ -5262,7 +5264,9 @@ pub fn explosive_vegetation() -> CardDefinition {
         effect: Effect::OneSearch { body: Box::new(Effect::Seq(vec![
             search_to_battlefield(SelectionRequirement::IsBasicLand, true),
             search_to_battlefield(SelectionRequirement::IsBasicLand, true),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -5279,7 +5283,9 @@ pub fn circuitous_route() -> CardDefinition {
         effect: Effect::OneSearch { body: Box::new(Effect::Seq(vec![
             search_to_battlefield(gate_or_basic(), true),
             search_to_battlefield(gate_or_basic(), true),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -5295,7 +5301,9 @@ pub fn skyshroud_claim() -> CardDefinition {
         effect: Effect::OneSearch { body: Box::new(Effect::Seq(vec![
             search_to_battlefield(SelectionRequirement::HasLandType(LandType::Forest), false),
             search_to_battlefield(SelectionRequirement::HasLandType(LandType::Forest), false),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -5321,6 +5329,7 @@ pub fn cultivate() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
             ])),
+            may: false,
         },
         ..Default::default()
     }
@@ -10154,7 +10163,9 @@ pub fn harrow() -> CardDefinition {
                     tapped: false,
                 },
             },
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -12451,7 +12462,9 @@ pub fn saheeli_rai() -> CardDefinition {
                             tapped: false,
                         },
                     },
-                ])) },
+                ])),
+                    may: false,
+                },
             },
         ],
         ..Default::default()
@@ -17634,11 +17647,11 @@ pub fn yavimaya_granger() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Echo(cost(&[generic(2), g()]))],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -36335,11 +36348,11 @@ pub fn trinket_mage() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::Artifact.and(SelectionRequirement::ManaValueAtMost(1)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -37665,11 +37678,11 @@ pub fn recruiter_of_the_guard() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::Creature.and(SelectionRequirement::ToughnessAtMost(2)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -37689,7 +37702,7 @@ pub fn squadron_hawk() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(crate::effect::shortcut::one_search(Effect::Seq(
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Seq(
             std::iter::repeat_with(|| Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasName("Squadron Hawk".into()),
@@ -39045,11 +39058,11 @@ pub fn wirewood_herald() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![on_dies(Effect::Search {
+        triggered_abilities: vec![on_dies(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasCreatureType(CreatureType::Elf),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -56135,7 +56148,9 @@ pub fn khalni_heart_expedition() -> CardDefinition {
                         tapped: true,
                     },
                 },
-            ])) },
+            ])),
+                may: false,
+            },
             ..Default::default()
         }],
         ..Default::default()

@@ -3917,14 +3917,14 @@ pub fn fountainport_bell() -> CardDefinition {
         name: "Fountainport Bell",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Library {
                 who: PlayerRef::You,
                 pos: LibraryPosition::Top,
             },
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_cost: true,

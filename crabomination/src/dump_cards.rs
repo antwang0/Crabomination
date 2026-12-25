@@ -121,6 +121,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::SpaceSculptor => "Space sculptor",
         Keyword::Fear => "Fear",
         Keyword::Rebound => "Rebound",
+        Keyword::BedtimeStory => return None,
         Keyword::Exert | Keyword::ExertOncePerTurn => "Exert",
         Keyword::Dredge(_) => "Dredge",
         Keyword::Crew(_) => "Crew",

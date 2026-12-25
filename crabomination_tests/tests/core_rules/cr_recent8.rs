@@ -51,18 +51,23 @@ fn cr_702_15_noncombat_lifelink_gains_life() {
     assert_eq!(g.players[0].life, life0 + 2, "controller gained 2 from lifelink");
 }
 
-/// CR 614.6 — Rain of Gore replaces any life gain with an equal life loss for
-/// every player; a would-be gain of 3 becomes a loss of 3 (and a 0-gain is a
-/// no-op, no phantom loss).
+/// CR 614.6 — Rain of Gore turns the life a spell or ability would give its own
+/// controller into an equal loss, for every player; a 0-gain is a no-op, and a
+/// gain nothing resolving causes (combat lifelink) stays one (ruling).
 #[test]
 fn cr_614_6_rain_of_gore_flips_gain_to_loss() {
+    use crabomination::effect::{Effect, Selector, Value};
+    use crabomination::game::effects::EffectContext;
     let mut g = two_player_game();
-    g.add_card_to_battlefield(0, catalog::rain_of_gore());
-    let l0 = g.players[0].life;
-    let l1 = g.players[1].life;
-    assert_eq!(g.adjust_life(0, 3), l0 - 3, "controller's gain became a loss");
-    assert_eq!(g.adjust_life(1, 5), l1 - 5, "opponent's gain became a loss too (each player)");
-    // A 0 gain does nothing.
-    let l0b = g.players[0].life;
-    assert_eq!(g.adjust_life(0, 0), l0b, "0-gain is a no-op");
+    let rain = g.add_card_to_battlefield(0, catalog::rain_of_gore());
+    let mut gain = |seat: usize, amount: i32| {
+        let before = g.players[seat].life;
+        let effect = Effect::GainLife { who: Selector::You, amount: Value::Const(amount) };
+        g.resolve_effect(&effect, &EffectContext::for_ability(rain, seat, None)).unwrap();
+        g.players[seat].life - before
+    };
+    assert_eq!(gain(0, 3), -3, "controller's gain became a loss");
+    assert_eq!(gain(1, 5), -5, "opponent's gain became a loss too (each player)");
+    assert_eq!(gain(0, 0), 0, "0-gain is a no-op");
+    assert_eq!(g.adjust_life(0, 2), 19);
 }

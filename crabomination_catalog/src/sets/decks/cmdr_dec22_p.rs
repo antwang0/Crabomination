@@ -1629,9 +1629,10 @@ pub fn ethersworn_shieldmage() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![etb(Effect::PreventAllDamageThisTurn {
-            target: each(R::Artifact.and(R::Creature)),
-            redirect_to: None,
+        // A rule for the turn: later arrivals too (ruling).
+        triggered_abilities: vec![etb(Effect::GrantKeywordToMatchingThisTurn {
+            filter: R::Artifact.and(R::Creature),
+            keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Any)),
         })],
         ..creature(
             "Ethersworn Shieldmage",

@@ -534,7 +534,9 @@ pub fn fork_in_the_road() -> CardDefinition {
                 filter: R::IsBasicLand,
                 to: ZoneDest::Graveyard,
             },
-        ])) },
+        ])),
+            may: false,
+        },
     )
 }
 

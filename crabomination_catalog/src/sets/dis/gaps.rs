@@ -9,7 +9,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::{etb, forecast, target_any, target_filtered};
 use crate::effect::{
-    Duration, Effect, ManaPayload, PlayerRef, PlayerStaticTarget, StaticEffect, ZoneDest,
+    Duration, Effect, ManaPayload, PlayerRef, StaticEffect, ZoneDest,
 };
 use crate::game::TurnStep;
 use crate::mana::{Color, SpendRestriction, b, cost, g, generic, hybrid, r, u, w, x};
@@ -161,9 +161,7 @@ pub fn rain_of_gore() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         static_abilities: vec![StaticAbility {
             description: "If a spell or ability would cause its controller to gain life, that player loses that much life instead.",
-            effect: StaticEffect::LifeGainBecomesLoss {
-                target: PlayerStaticTarget::EachPlayer,
-            },
+            effect: StaticEffect::OwnEffectLifeGainBecomesLoss,
         }],
         ..Default::default()
     }
@@ -404,11 +402,11 @@ pub fn ratcatcher() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasCreatureType(CreatureType::Rat),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         ..Default::default()
     }

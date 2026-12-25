@@ -28,14 +28,14 @@ pub fn momir_vig_simic_visionary() -> CardDefinition {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::CastSpellMatches(R::Creature.and(R::HasColor(Color::Green))),
                 ),
-                effect: Effect::Search {
+                effect: crate::effect::shortcut::may_search(Effect::Search {
                     who: PlayerRef::You,
                     filter: R::Creature,
                     to: ZoneDest::Library {
                         who: PlayerRef::You,
                         pos: LibraryPosition::Top,
                     },
-                },
+                }),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(

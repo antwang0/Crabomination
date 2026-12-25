@@ -83,7 +83,11 @@ pub fn delaying_shield() -> CardDefinition {
                         if_paid: None,
                     }),
                 },
-                Effect::RemoveAllCounters { what: Selector::This },
+                Effect::RemoveCounter {
+                    what: Selector::This,
+                    kind: CounterType::Delay,
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Delay },
+                },
             ]),
         )],
         ..enchantment("Delaying Shield", cost(&[generic(3), w()]))

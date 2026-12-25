@@ -4566,11 +4566,11 @@ pub fn myr_kinsmith() -> CardDefinition {
         },
         power: 3,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasCreatureType(CreatureType::Myr),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -4695,14 +4695,14 @@ pub fn dune_mover() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Toxic(1)],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Library {
                 who: PlayerRef::You,
                 pos: crate::effect::LibraryPosition::Top,
             },
-        })],
+        }))],
         ..Default::default()
     }
 }

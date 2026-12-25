@@ -135,11 +135,11 @@ pub fn sidisi_undead_vizier() -> CardDefinition {
         power: 4,
         toughness: 6,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![exploit(Effect::Search {
+        triggered_abilities: vec![exploit(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::Any,
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }

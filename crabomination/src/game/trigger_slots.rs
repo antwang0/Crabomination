@@ -24,7 +24,7 @@ fn same_filter_fan_out(eff: &Effect) -> bool {
         Effect::MayDo { body, .. }
         | Effect::OptionalTargets { body, .. }
         | Effect::TargetsExactlyX { body }
-        | Effect::OneSearch { body }
+        | Effect::OneSearch { body, .. }
         | Effect::CapTargetsAt { body, .. }
         | Effect::ForEachOpponentTarget { body }
         | Effect::ForEachPlayerTarget { body }
@@ -53,7 +53,7 @@ fn per_seat_fan_out(eff: &Effect) -> Option<bool> {
         }
         Effect::MayDo { body, .. }
         | Effect::OptionalTargets { body, .. }
-        | Effect::OneSearch { body }
+        | Effect::OneSearch { body, .. }
         | Effect::CapTargetsAt { body, .. }
         | Effect::BindScratch { body, .. } => per_seat_fan_out(body),
         Effect::Seq(parts) => parts.iter().find(|e| e.requires_target()).and_then(per_seat_fan_out),

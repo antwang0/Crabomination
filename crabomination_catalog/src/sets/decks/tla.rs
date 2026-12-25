@@ -5175,7 +5175,7 @@ pub fn price_of_freedom() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
             },
-            Effect::SearchUpToN {
+            crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
@@ -5183,7 +5183,7 @@ pub fn price_of_freedom() -> CardDefinition {
                     tapped: true,
                 },
                 count: Value::ONE,
-            },
+            }),
             Effect::Draw {
                 who: Selector::You,
                 amount: Value::ONE,
@@ -5918,7 +5918,9 @@ pub fn aangs_journey() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(2),
             },
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }

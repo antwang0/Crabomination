@@ -934,11 +934,11 @@ pub fn charitable_levy() -> CardDefinition {
                             cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
                             then: Box::new(Effect::Seq(vec![
                                 Effect::Draw { who: Selector::You, amount: Value::ONE },
-                                Effect::Search {
+                                crate::effect::shortcut::may_search(Effect::Search {
                                     who: PlayerRef::You,
                                     filter: R::HasLandType(LandType::Plains),
                                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                                },
+                                }),
                             ])),
                             else_: Box::new(Effect::Noop),
                         },

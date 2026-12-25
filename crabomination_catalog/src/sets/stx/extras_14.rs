@@ -464,14 +464,14 @@ pub fn campus_guide() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Library {
                 who: PlayerRef::You,
                 pos: LibraryPosition::Top,
             },
-        })],
+        }))],
         ..Default::default()
     }
 }

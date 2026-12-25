@@ -473,11 +473,11 @@ pub fn hired_giant() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::EachPlayerDoes {
                 who: PlayerRef::EachOpponent,
-                body: Box::new(Effect::Search {
+                body: Box::new(crate::effect::shortcut::may_search(Effect::Search {
                     who: PlayerRef::You,
                     filter: R::Land,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                }),
+                })),
             },
         }],
         ..creature("Hired Giant", cost(&[generic(3), r()]), vec![CreatureType::Giant], 4, 4)

@@ -7528,6 +7528,7 @@ impl GameState {
                 || !self.battlefield.iter().any(|c| {
                     c.definition.static_abilities.iter().any(|sa| {
                         self.static_active_is(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::LifeGainBecomesLoss { .. }
+                                    | crate::effect::StaticEffect::OwnEffectLifeGainBecomesLoss
                                     | crate::effect::StaticEffect::LifeGainBecomesDraw
                                     | crate::effect::StaticEffect::LifeGainBonus { .. }
                                     | crate::effect::StaticEffect::LifeGainMultiplier { .. }
@@ -8518,7 +8519,23 @@ impl GameState {
                 n = n.saturating_mul(3);
             }
         }
+        if n > 0 {
+            n = n.checked_shr(self.token_halvers_against(seat)).unwrap_or(0);
+        }
         n.min(cap)
+    }
+
+    /// Halving Seasons `seat`'s opponents control.
+    fn token_halvers_against(&self, seat: usize) -> u32 {
+        token_scale_memo::cached(self, seat, 2, || {
+            let halves = |c: &CardInstance| {
+                self.live_statics(c)
+                    .iter()
+                    .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::OpponentsTokensAndCountersHalved))
+                    .count() as u32
+            };
+            self.battlefield.iter().filter(|c| !self.same_team(c.controller, seat)).map(halves).sum()
+        })
     }
 
     /// `seat`'s token multipliers in doublings: a doubler is one, a creature
@@ -8963,7 +8980,7 @@ impl GameState {
         let (mut doubles, mut halves) = (0u32, 0u32);
         for c in self.battlefield.iter() {
             for sa in &c.definition.static_abilities {
-                match self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::CountersByPlacerDoubledOpponentsHalved | StaticEffect::CountersByPlacerDoubled)) {
+                match self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::CountersByPlacerDoubledOpponentsHalved | StaticEffect::CountersByPlacerDoubled | StaticEffect::OpponentsTokensAndCountersHalved)) {
                     Some(StaticEffect::CountersByPlacerDoubledOpponentsHalved) => {
                         if c.controller == placer {
                             doubles += 1;
@@ -8972,6 +8989,9 @@ impl GameState {
                         }
                     }
                     Some(StaticEffect::CountersByPlacerDoubled) if c.controller == placer => doubles += 1,
+                    Some(StaticEffect::OpponentsTokensAndCountersHalved) if !self.same_team(c.controller, placer) => {
+                        halves += 1;
+                    }
                     _ => {}
                 }
             }
@@ -13145,7 +13165,7 @@ impl GameState {
                         }
                     }
                 } else {
-                    false
+                    matches!(sa.effect, StaticEffect::OwnEffectLifeGainBecomesLoss) && self.resolution_causer == Some(seat)
                 }
             })
         })
@@ -24406,6 +24426,14 @@ impl GameState {
                 && c.definition.static_abilities.iter().any(|sa| {
                     self.static_active_is(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::ControllerEquipAtInstantSpeed))
                 })
+        }) || self.ignores_activate_only_as_sorcery(player)
+    }
+
+    /// Terry Pin, Turboturtle — `player` may ignore "Activate only as a sorcery".
+    pub(crate) fn ignores_activate_only_as_sorcery(&self, player: usize) -> bool {
+        self.battlefield.iter().any(|c| {
+            c.controller == player
+                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::IgnoreActivateOnlyAsSorcery))
         })
     }
 
@@ -36581,6 +36609,7 @@ fn static_effect_to_effects(
             // `apply_loss_reset` (Lich's Mirror); no layer effect.
             | StaticEffect::ReplaceControllerLossWithReset
             | StaticEffect::ReplaceControllerLossWithExileSelf
+            | StaticEffect::ReplaceControllerLossWithTransformSelf
             | StaticEffect::ReplaceControllerLossWithExileSelfAtStartingLife
             // Read by `adjust_life` (`life_to_zero_replacement`).
             | StaticEffect::LifeToZeroTransformsSelf { .. }
@@ -36609,6 +36638,8 @@ fn static_effect_to_effects(
             // resolution via `GameState::scaled_counter_count`; no layer effect.
             | StaticEffect::DoubleCounters
             | StaticEffect::CountersByPlacerDoubledOpponentsHalved
+            | StaticEffect::OpponentsTokensAndCountersHalved
+            | StaticEffect::IgnoreActivateOnlyAsSorcery
             | StaticEffect::CountersByPlacerDoubled
             | StaticEffect::DoubleCountersMatching { .. }
             | StaticEffect::DoubleCountersOfKindMatching { .. }
@@ -36951,6 +36982,7 @@ fn static_effect_to_effects(
             // LifeGainBecomesLoss — consulted dynamically by adjust_life via
             // life_gain_becomes_loss_now (Tainted Remedy); no layer effect.
             | StaticEffect::LifeGainBecomesLoss { .. }
+            | StaticEffect::OwnEffectLifeGainBecomesLoss
             // AttackTaxToController — consulted in declare_attackers; no layer.
             | StaticEffect::AttackTaxToController { .. }
             | StaticEffect::AttackTaxPhyrexianToController { .. }

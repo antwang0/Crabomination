@@ -16,6 +16,7 @@ mod name_revealed;
 mod waterbend_ward;
 mod mill_until;
 mod all_but_one;
+mod same_name_search;
 mod any_player_sacrifice;
 mod flux;
 mod keep_from_hand;
@@ -197,6 +198,7 @@ pub(crate) enum ScratchSave {
     LastDieRoll(u8),
     ChosenOpponent(Option<usize>),
     Causer(Option<usize>),
+    ChosenCreatureTypes(Vec<crate::card::CreatureType>),
     Resolution(Box<(crate::effect::ResolutionCarry, Vec<CardId>, Vec<CardId>)>),
     /// A context pin (`Controller`, `EventAmount`): nothing on `GameState`.
     Nothing,
@@ -1906,6 +1908,10 @@ impl GameState {
                 ScratchSave::ChosenOpponent(self.scratch.chosen_opponent_scratch.replace(*seat))
             }
             ScratchBinding::Causer(seat) => ScratchSave::Causer(self.resolution_causer.replace(*seat)),
+            ScratchBinding::ChosenCreatureType(ct) => ScratchSave::ChosenCreatureTypes(std::mem::replace(
+                &mut self.scratch.chosen_creature_types_scratch,
+                vec![*ct],
+            )),
             ScratchBinding::Resolution(carry) => {
                 let prev = self.resolution_carry();
                 self.set_resolution_carry(carry);
@@ -1930,6 +1936,7 @@ impl GameState {
             ScratchSave::CurrentVoter(prev) => self.current_voter = prev,
             ScratchSave::LastDieRoll(prev) => self.last_die_roll = prev,
             ScratchSave::ChosenOpponent(prev) => self.scratch.chosen_opponent_scratch = prev,
+            ScratchSave::ChosenCreatureTypes(types) => self.scratch.chosen_creature_types_scratch = types,
             ScratchSave::Causer(prev) => self.resolution_causer = prev,
             ScratchSave::Resolution(prev) => {
                 let (carry, exiled, moved) = *prev;
@@ -6181,6 +6188,7 @@ impl GameState {
             Effect::TransmuteArtifact => {
                 let seat = ctx.controller;
                 if !self.library_search_allowed(seat) || !self.pay_search_tax(seat) {
+                    self.shuffle_library(seat, events);
                     return Ok(());
                 }
                 let source = ctx.source.unwrap_or(CardId(0));
@@ -11524,44 +11532,7 @@ impl GameState {
             }
 
             Effect::SearchSameNameToBattlefield { who, what, creature } => {
-                // Verdant Succession — `what` may already have left the
-                // battlefield, so the name is read from wherever the card is.
-                let Some(name) = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .filter_map(|e| e.as_card_id())
-                    .find_map(|id| self.find_card_anywhere(id).map(|c| c.definition.name))
-                else {
-                    return Ok(());
-                };
-                for p in self.resolve_players(who, ctx) {
-                    if !self.begin_library_search(p, ctx, events) {
-                        continue;
-                    }
-                    let window = self.library_search_window(p);
-                    if let Some(hit) = self.players[p]
-                        .library
-                        .iter()
-                        .take(window)
-                        .find(|c| c.definition.name == name && (!*creature || c.definition.is_creature()))
-                        .map(|c| c.id)
-                    {
-                        let hijacked_by = self.search_hijacker(p);
-                        self.move_found_card(
-                            hit,
-                            p,
-                            hijacked_by,
-                            &crate::effect::ZoneDest::Battlefield {
-                                controller: crate::effect::PlayerRef::Seat(p),
-                                tapped: false,
-                            },
-                            ctx,
-                            events,
-                        );
-                    }
-                    self.shuffle_library(p, events);
-                }
-                Ok(())
+                self.search_same_name_to_battlefield(who, what, *creature, effect, ctx, events)
             }
 
             Effect::ExileUntilNonlandMayPayEnergyToCast => {
@@ -18527,6 +18498,7 @@ impl GameState {
                 
                 let p = ctx.controller;
                 if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
+                    self.shuffle_library(p, events);
                     return Ok(());
                 }
                 let cap = self.evaluate_value(max_total, ctx).max(0);
@@ -19589,6 +19561,7 @@ impl GameState {
                 };
                 let p = self.evaluate_value(power, ctx);
                 let t = self.evaluate_value(toughness, ctx);
+                let keeps_power = matches!(power, crate::effect::Value::BasePowerOf(of) if **of == *what);
                 let duration_kind = self.effect_duration_for(*duration, ctx.controller);
                 let source = ctx.source.unwrap_or(CardId(0));
                 for ent in self.resolve_selector(what, ctx) {
@@ -19601,7 +19574,12 @@ impl GameState {
                             layer: Layer::L7PowerTough,
                             sublayer: Some(PtSublayer::SetValue),
                             duration: duration_kind.clone(),
-                            modification: Modification::SetPowerToughness(p, t),
+                            // "Has base toughness 1" leaves the power alone (Chariot of the Sun).
+                            modification: if keeps_power {
+                                Modification::SetToughness(t)
+                            } else {
+                                Modification::SetPowerToughness(p, t)
+                            },
                         });
                         events.push(GameEvent::PumpApplied {
                             card_id: cid,
@@ -28712,7 +28690,7 @@ impl GameState {
                 Ok(())
             }
             Effect::AddCounterOfEachKindAmong { onto, who, filter, or_plus_one } => {
-                self.add_counter_of_each_kind_among(onto, who, filter, *or_plus_one, ctx, events);
+                self.add_counter_of_each_kind_among(onto, who, filter, *or_plus_one, effect, ctx, events);
                 Ok(())
             }
             Effect::AddCounterOfEachKindOn { what } => {
@@ -29258,7 +29236,25 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::OneSearch { body } => {
+            Effect::OneSearch { body, may } => {
+                if *may && let Some(seat) = self.own_searcher(body, ctx) {
+                    if !self.library_search_allowed(seat) {
+                        return Ok(());
+                    }
+                    if self.poses_to_person(seat) {
+                        let source = ctx.source.unwrap_or(CardId(0));
+                        let ask = "Search your library?".to_string();
+                        let Some(yes) =
+                            self.ask_seat_bool(&mut 0, seat, ask, source, effect, OptionalKind::FreeUpside)
+                        else {
+                            return Ok(());
+                        };
+                        self.clear_answer_log();
+                        if !yes {
+                            return Ok(());
+                        }
+                    }
+                }
                 // CR 701.23 — the body's picks share one search gate, as
                 // `SearchUpToN`'s do; a nested batch restores the outer one.
                 let (outer, _) = self.open_search_batch(true);
@@ -29270,7 +29266,7 @@ impl GameState {
                     self.search_batch = outer.unwrap_or_default();
                 }
                 if let Some((d, p, tail)) = self.suspend_signal.take().map(|b| *b) {
-                    self.suspend_signal = Some(Box::new((d, p, Effect::OneSearch { body: Box::new(tail) })));
+                    self.suspend_signal = Some(Box::new((d, p, Effect::OneSearch { body: Box::new(tail), may: false })));
                 }
                 step
             }
@@ -29456,6 +29452,8 @@ impl GameState {
                     // "Search your library and/or graveyard" — a library that
                     // can't be searched leaves the other zones searchable.
                     if !ok && !(include_graveyard || include_hand) {
+                        // "Search …, then shuffle": the shuffle still happens (Leonin Arbiter, Stranglehold rulings).
+                        self.shuffle_library(p, events);
                         return Ok(());
                     }
                     include_library = ok;
@@ -29583,7 +29581,7 @@ impl GameState {
                     to: ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: *tapped },
                 };
                 let searches = Effect::Seq(crate::card::LandType::BASICS.map(of).to_vec());
-                self.run_effect(&Effect::OneSearch { body: Box::new(searches) }, ctx, events)
+                self.run_effect(&Effect::OneSearch { body: Box::new(searches), may: false }, ctx, events)
             }
 
             // "Search your library for any number of [filter] cards" — one
@@ -29593,6 +29591,7 @@ impl GameState {
             Effect::SearchAnyNumber { who, filter, to } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
                 if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
+                    self.shuffle_library(p, events);
                     return Ok(());
                 }
                 let limit = self.search_top_limit_for(p).unwrap_or(usize::MAX);
@@ -29891,6 +29890,22 @@ impl GameState {
             Effect::ManifestCards { what } => {
                 for id in self.selected_cards(what, ctx) {
                     self.manifest_card(id, ctx.controller, ctx, events);
+                }
+                Ok(())
+            }
+            Effect::CastRandomCopyFree { filter } => {
+                if let Some(def) = self.random_card(filter, ctx.controller) {
+                    self.cast_copy_of_free(def, false, ctx, events);
+                }
+                Ok(())
+            }
+            Effect::PreventRandomEachTimeThisTurn { target, most } => {
+                for s in self.prevention_targets(target, ctx) {
+                    self.turn.prevention_shields.push(crate::game::types::PreventionShield {
+                        target: s,
+                        random_most: *most,
+                        ..Default::default()
+                    });
                 }
                 Ok(())
             }
@@ -30241,6 +30256,7 @@ impl GameState {
                 // different names; the search locks, Aven Mindcensor's window
                 // and Opposition Agent's hijack apply.
                 if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
+                    self.shuffle_library(p, events);
                     return Ok(());
                 }
                 let hijacked_by = self.search_hijacker(p);
@@ -37867,19 +37883,16 @@ impl GameState {
                     }
                 }
                 let r = if *per_player {
-                    // Grave Sifter — each player acts on their own pick, as
-                    // `You`, in APNAP order.
-                    let mut r = Ok(());
-                    for (p, ct) in chosen {
-                        self.scratch.chosen_creature_types_scratch = vec![ct];
-                        let mut sub = ctx.clone();
-                        sub.controller = p;
-                        r = self.run_effect(then, &sub, events);
-                        if r.is_err() {
-                            break;
-                        }
-                    }
-                    r
+                    // Grave Sifter — each player acts on their own pick, as `You`, in APNAP order; a `Seq`, so a
+                    // seat that is asked something picks up the seats after it.
+                    let turn = |(p, ct)| Effect::BindScratch {
+                        scratch: ScratchBinding::Controller(p),
+                        body: Box::new(Effect::BindScratch {
+                            scratch: ScratchBinding::ChosenCreatureType(ct),
+                            body: then.clone(),
+                        }),
+                    };
+                    self.run_effect(&Effect::Seq(chosen.into_iter().map(turn).collect()), ctx, events)
                 } else {
                     let mut union: Vec<crate::card::CreatureType> = Vec::new();
                     for (_, ct) in chosen {
@@ -42305,18 +42318,22 @@ impl GameState {
                 // controller, so "you" / "your opponents" are pinned to this
                 // effect's controller now (Winds of Qal Sisma's ferocious
                 // half: "by creatures your opponents control").
-                fn pin_you(f: &crate::card::SelectionRequirement, seat: u8) -> crate::card::SelectionRequirement {
+                fn pin_you(f: &crate::card::SelectionRequirement, seat: u8, aimed: &[Target]) -> crate::card::SelectionRequirement {
                     use crate::card::SelectionRequirement as R;
                     match f {
                         R::ControlledByYou => R::ControlledBySeat(seat),
+                        // "By creatures target opponent controls" (Encircling Fissure).
+                        R::SameControllerAsTargetSlot(slot) if let Some(Target::Player(p)) = aimed.get(*slot as usize) => {
+                            R::ControlledBySeat(*p as u8)
+                        }
                         R::ControlledByOpponent => R::Not(std::sync::Arc::new(R::ControlledBySeat(seat))),
-                        R::And(a, b) => R::And(std::sync::Arc::new(pin_you(a, seat)), std::sync::Arc::new(pin_you(b, seat))),
-                        R::Or(a, b) => R::Or(std::sync::Arc::new(pin_you(a, seat)), std::sync::Arc::new(pin_you(b, seat))),
-                        R::Not(a) => R::Not(std::sync::Arc::new(pin_you(a, seat))),
+                        R::And(a, b) => R::And(std::sync::Arc::new(pin_you(a, seat, aimed)), std::sync::Arc::new(pin_you(b, seat, aimed))),
+                        R::Or(a, b) => R::Or(std::sync::Arc::new(pin_you(a, seat, aimed)), std::sync::Arc::new(pin_you(b, seat, aimed))),
+                        R::Not(a) => R::Not(std::sync::Arc::new(pin_you(a, seat, aimed))),
                         other => other.clone(),
                     }
                 }
-                self.prevent_combat_damage_except = Some(pin_you(filter, ctx.controller as u8).negate());
+                self.prevent_combat_damage_except = Some(pin_you(filter, ctx.controller as u8, &ctx.targets).negate());
                 Ok(())
             }
 
@@ -44040,18 +44057,20 @@ impl GameState {
             Effect::AttachAuraFromGraveyardTo { aura, host } => {
                 // Iridescent Drake — the Aura comes back attached, so it never
                 // hits the battlefield unattached and falls off to SBAs.
-                let Some(host_id) = self
-                    .resolve_selector(host, ctx)
-                    .iter()
-                    .find_map(|e| e.as_permanent_id())
-                else {
-                    return Ok(());
-                };
                 let Some(aura_id) =
                     self.resolve_selector(aura, ctx).iter().find_map(|e| e.as_card_id())
                 else {
                     return Ok(());
                 };
+                let hosts = if let Selector::RandomAmong(filter) = host {
+                    // "A creature at random this Aura can enchant" (Infectious Rage).
+                    let mut ids = self.selected_cards(&Selector::EachPermanent(filter.clone()), ctx);
+                    ids.retain(|&h| !self.attach_hosts_for(aura_id, Some(h), false, ctx.controller).is_empty());
+                    rand::seq::IndexedRandom::choose(&ids[..], &mut self.rng.draw()).copied()
+                } else {
+                    self.resolve_selector(host, ctx).iter().find_map(|e| e.as_permanent_id())
+                };
+                let Some(host_id) = hosts else { return Ok(()) };
                 // CR 303.4g — with a host it can't enchant, it stays there.
                 if !self.players.iter().any(|pl| pl.graveyard.iter().any(|c| c.id == aura_id))
                     || self.attach_hosts_for(aura_id, Some(host_id), false, ctx.controller).is_empty()

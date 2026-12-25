@@ -598,7 +598,12 @@ pub fn if_given_away(then: Effect) -> Effect {
 /// "Search your library for an A card and a B card": the searches in `body` are
 /// one — one tax, one "whenever a player searches", one shuffle (CR 701.23).
 pub fn one_search(body: Effect) -> Effect {
-    Effect::OneSearch { body: Box::new(body) }
+    Effect::OneSearch { body: Box::new(body), may: false }
+}
+
+/// "You may search your library for …, then shuffle": one search its searcher may decline (CR 701.23).
+pub fn may_search(body: Effect) -> Effect {
+    Effect::OneSearch { body: Box::new(body), may: true }
 }
 
 /// "Create `n` …": one creation of `n` tokens, not `n` creations of one.
@@ -3547,6 +3552,7 @@ pub fn search_their_library_up_to(
             count,
             body: Box::new(Effect::SearchPickedBy { who, picker: PlayerRef::You, filter, to }),
         }),
+        may: false,
     }
 }
 

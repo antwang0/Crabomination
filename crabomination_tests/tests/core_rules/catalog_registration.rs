@@ -917,7 +917,8 @@ fn every_card_has_the_subtypes_its_printing_has() {
         ) {
             continue;
         }
-        let Some(tail) = line.split(" — ").nth(1) else {
+        // "Summon Goblin" — the Astral cards kept the 1993 type line.
+        let Some(tail) = line.split(" — ").nth(1).or_else(|| line.strip_prefix("Summon ")) else {
             // No subtypes printed and none in the body is the common case;
             // a body that invents one is still a finding.
             let ours = subtype_words(&def);
@@ -3096,6 +3097,8 @@ fn every_land_taps_for_the_mana_it_prints() {
             || matches!(def.as_enters_effect, Some(crabomination::effect::Effect::ChooseHandColorsForSource { .. }))
             || statics.contains("LandType")
             || statics.contains("Grant")
+            // Wrenn and One taps for {G} only once its +1 says so.
+            || !def.loyalty_abilities.is_empty()
         {
             continue;
         }

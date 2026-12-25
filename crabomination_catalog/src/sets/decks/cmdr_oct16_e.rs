@@ -1124,11 +1124,11 @@ pub fn captain_america_liberator() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![
-            etb(Effect::Search {
+            etb(crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ManaValueAtMost(3)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-            }),
+            })),
             on_attack(Effect::CreateToken { who: PlayerRef::You, count: Value::count(equipment), definition: Arc::new(soldier) }),
         ],
         ..legend(creature(

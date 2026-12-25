@@ -113,22 +113,22 @@ pub fn demolition_field() -> CardDefinition {
                     Effect::Destroy {
                         what: target_filtered(R::IsNonbasicLand.and(R::ControlledByOpponent)),
                     },
-                    Effect::Search {
+                    crate::effect::shortcut::may_search(Effect::Search {
                         who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         filter: R::IsBasicLand,
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: false,
                         },
-                    },
-                    Effect::Search {
+                    }),
+                    crate::effect::shortcut::may_search(Effect::Search {
                         who: PlayerRef::You,
                         filter: R::IsBasicLand,
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::You,
                             tapped: false,
                         },
-                    },
+                    }),
                 ]),
                 ..Default::default()
             },

@@ -249,24 +249,21 @@ pub fn stormfist_crusader() -> CardDefinition {
 }
 
 /// Run Away Together — {1}{U} Instant. Choose two target creatures controlled by
-/// different players. Return those creatures to their owners' hands. The
-/// one-per-controller rule is `ForEachPlayerTarget`'s (CR 601.2c).
+/// different players. Return those creatures to their owners' hands.
 pub fn run_away_together() -> CardDefinition {
     CardDefinition {
         name: "Run Away Together",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ForEachPlayerTarget {
-            // "Choose two target creatures" — both are required.
-            body: Box::new(Effect::ApplyToTargets {
-                max_targets: 2,
-                min_targets: 2,
-                filter: SelectionRequirement::Creature,
-                effect: Box::new(Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        effect: Effect::Move {
+            what: Selector::Both(
+                std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: SelectionRequirement::Creature }),
+                std::sync::Arc::new(Selector::TargetFiltered {
+                    slot: 1,
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::DifferentControllerFromTargetSlot(0)),
                 }),
-            }),
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
         ..Default::default()
     }

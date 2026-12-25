@@ -1614,7 +1614,10 @@ fn growth_chamber_guardian_tutors_copy() {
     use crabomination::effect::Effect;
     let card = catalog::growth_chamber_guardian();
     // The counter trigger searches the library for another copy by name.
-    match &card.triggered_abilities[0].effect {
+    let Effect::OneSearch { body, may: true } = &card.triggered_abilities[0].effect else {
+        panic!("you may search")
+    };
+    match &**body {
         Effect::Search { filter, .. } => assert_eq!(
             *filter,
             crabomination::card::SelectionRequirement::HasName("Growth-Chamber Guardian".into()),

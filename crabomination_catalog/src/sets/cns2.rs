@@ -577,7 +577,7 @@ pub fn reign_of_the_pit() -> CardDefinition {
 pub fn scourge_of_the_throne() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![dethrone(), TriggeredAbility {
+        triggered_abilities: vec![dethrone(), crate::effect::shortcut::recheck_if(TriggeredAbility {
             // The first attack each turn spends it even when the "if" fails.
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
                 Predicate::SourceFirstAttackThisTurn,
@@ -591,7 +591,7 @@ pub fn scourge_of_the_throne() -> CardDefinition {
                 },
                 Effect::AdditionalCombatPhase { count: Value::ONE },
             ]),
-        }],
+        })],
         ..creature(
             "Scourge of the Throne",
             cost(&[generic(4), r(), r()]),

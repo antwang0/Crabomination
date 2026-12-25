@@ -223,13 +223,10 @@ pub fn doubling_chant() -> CardDefinition {
         name: "Doubling Chant",
         cost: cost(&[generic(5), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-            body: Box::new(Effect::SearchSameNameToBattlefield {
-                who: PlayerRef::You,
-                what: Selector::TriggerSource,
-                creature: true,
-            }),
+        effect: Effect::SearchSameNameToBattlefield {
+            who: PlayerRef::You,
+            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            creature: true,
         },
         ..Default::default()
     }

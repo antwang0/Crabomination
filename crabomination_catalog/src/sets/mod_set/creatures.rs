@@ -6708,7 +6708,9 @@ pub fn primeval_titan() -> CardDefinition {
                     tapped: true,
                 },
             },
-        ])) }
+        ])),
+            may: true,
+        }
     };
     CardDefinition {
         name: "Primeval Titan",
@@ -6943,7 +6945,9 @@ pub fn burnished_hart() -> CardDefinition {
                 tapped: true,
             },
         },
-    ])) };
+    ])),
+        may: false,
+    };
     CardDefinition {
         name: "Burnished Hart",
         cost: cost(&[generic(3)]),

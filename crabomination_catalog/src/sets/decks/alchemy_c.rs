@@ -26,11 +26,11 @@ use crate::sets::{enters_tapped, tap_add_any_color};
 
 /// "Survival — At the beginning of your second main phase, if this creature is tapped, …"
 fn survival(effect: Effect) -> TriggeredAbility {
-    on(
+    crate::effect::shortcut::intervening_if(on(
         EventKind::StepBegins(TurnStep::PostCombatMain),
         EventScope::YourControl,
         when(Predicate::EntityMatches { what: Selector::This, filter: R::Tapped }, effect),
-    )
+    ))
 }
 
 fn both(a: Selector, c: Selector) -> Selector {

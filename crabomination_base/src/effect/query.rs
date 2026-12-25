@@ -356,6 +356,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::SacrificedManaValue
         | V::ExiledForCostManaValue
         | V::CardsNamedLikeSourceInAllGraveyards
+        | V::NoncreatureSubtypesInAllGraveyards
         | V::CardsNamedLikeTriggerSpellInAllGraveyards
         | V::CardsDiscardedThisEffect
         | V::CardsDrawnThisEffect
@@ -1022,7 +1023,7 @@ impl Effect {
             | Effect::MayPickFromHand { body }
             | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::DelayUntil { body, .. }
             | Effect::DelayUntilWithCapture { body, .. }
             | Effect::WhenTargetDiesThisTurn { body, .. }
@@ -2307,7 +2308,7 @@ impl Effect {
             Effect::MayDo { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -2598,7 +2599,9 @@ impl Effect {
             Effect::AddCounterToBuriedSource { .. }
             | Effect::WatchHandArrivals
             | Effect::ChooseHandColorsForSource { .. }
+            | Effect::CastRandomCopyFree { .. }
             | Effect::TokenOfRandomCard { .. } => false,
+            Effect::PreventRandomEachTimeThisTurn { target, .. } => sel_has_target(target),
             Effect::NextSpellCosts { who, less, .. } => player_has_target(who) || value_has_target(less),
             Effect::ForgePlaneswalker { from: what, .. }
             | Effect::GrantWarpThisTurn { what, .. }
@@ -3572,6 +3575,7 @@ impl Effect {
             // (Healing Salve, Candles' Glow, Militant Monk) — the recipient
             // side of CR 115.4, same four kinds.
             Effect::PreventNextDamage { target, .. }
+            | Effect::PreventRandomEachTimeThisTurn { target, .. }
             | Effect::PreventNextCombatDamage { target, .. }
             | Effect::PreventNextDamageAndGainLife { target, .. } => {
                 sel_filter(target).or_else(|| implicit_any_target_if_bare(target))
@@ -4132,7 +4136,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4392,7 +4396,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4514,7 +4518,7 @@ impl Effect {
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
                 | Effect::RepeatWhileMay { body, .. }
-                | Effect::OneSearch { body }
+                | Effect::OneSearch { body, .. }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
                 | Effect::ForEachPlayerTarget { body }
@@ -4701,7 +4705,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4825,7 +4829,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4984,7 +4988,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -5469,7 +5473,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -5855,7 +5859,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -6243,7 +6247,7 @@ impl Effect {
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
                 | Effect::RepeatWhileMay { body, .. }
-                | Effect::OneSearch { body }
+                | Effect::OneSearch { body, .. }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
                 | Effect::ForEachPlayerTarget { body }
@@ -6429,6 +6433,7 @@ impl Effect {
                 | Effect::TurnFaceDownAs { what: target, .. }
                 | Effect::LookAtHand { who: target }
                 | Effect::PreventNextDamage { target, .. }
+                | Effect::PreventRandomEachTimeThisTurn { target, .. }
                 | Effect::PreventNextCombatDamage { target, .. }
                 | Effect::PreventNextDamageWithCounters { target, .. }
                 | Effect::PreventNextDamageAndGainLife { target, .. }
@@ -7328,7 +7333,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -7560,7 +7565,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
@@ -7592,7 +7597,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
@@ -7670,7 +7675,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }

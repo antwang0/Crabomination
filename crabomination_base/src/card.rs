@@ -312,6 +312,8 @@ pub enum CreatureType {
     Eye,
     // Manland animate-into bodies (Mishra's Factory, Inkmoth / Blinkmoth Nexus).
     AssemblyWorker, Blinkmoth,
+    // Playtest cards (Terry Pin, Turboturtle).
+    Athlete,
     // Strixhaven (Eccentric Apprentice).
     Tiefling,
     // Theros Chimera (Daybreak Chimera, Loathsome Chimera).
@@ -3205,6 +3207,9 @@ pub enum Keyword {
     /// hand-cast Rebound spell goes to exile and schedules a `YourNextUpkeep`
     /// delayed trigger that reruns its effect with a fresh auto-target.
     Rebound,
+    /// "Don't put a lore counter on this Saga as it enters. Put one on it at the beginning of your end step rather than
+    /// your main phase." (Night of the Flying Merfolk)
+    BedtimeStory,
     /// CR 702.122 — Crew N. "Tap any number of other untapped creatures you
     /// control with total power N or greater: This Vehicle becomes an
     /// artifact creature until end of turn." Activated via
@@ -5033,6 +5038,8 @@ pub enum SelectionRequirement {
     /// Leaf). A `String` so it round-trips through serde without a
     /// `static_str_serde` adapter.
     HasName(String),
+    /// "…with 'Familiar' in its name" (Chea).
+    NameContains(String),
     /// True when the candidate's printed name was originally printed in the
     /// named expansion (CR 201.3 — Golgothian Sylex's "a name originally
     /// printed in the Antiquities expansion"). Matched against a static name
@@ -5087,6 +5094,8 @@ pub enum SelectionRequirement {
     /// CR 310.9e — a battle whose protector is an opponent of the evaluating
     /// player ("each battle they protect", Joyful Stormsculptor).
     ProtectedByOpponent,
+    /// "… or battle that player protects", of the trigger's player (Rampaging Raptor).
+    ProtectedByTriggerPlayer,
     And(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Or(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Not(std::sync::Arc<SelectionRequirement>),

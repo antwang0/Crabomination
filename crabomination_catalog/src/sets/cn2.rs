@@ -772,11 +772,11 @@ pub fn custodi_peacekeeper() -> CardDefinition {
 /// Smuggler Captain — {3}{B} 2/2 that tutors up whatever name it noted.
 pub fn smuggler_captain() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::NameNotedForSource,
             to: crate::effect::ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..creature(
             "Smuggler Captain",
             cost(&[generic(3), b()]),

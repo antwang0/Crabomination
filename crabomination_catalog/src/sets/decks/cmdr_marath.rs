@@ -163,12 +163,12 @@ pub fn from_the_ashes() -> CardDefinition {
             Effect::Destroy { what: Selector::EachPermanent(R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand)))) },
             Effect::EachPlayerDoes {
                 who: PlayerRef::EachPlayer,
-                body: Box::new(Effect::SearchUpToN {
+                body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: R::IsBasicLand,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     count: Value::PermanentsDestroyedThisResolutionControlledBy(PlayerRef::You),
-                }),
+                })),
             },
         ]),
         ..Default::default()

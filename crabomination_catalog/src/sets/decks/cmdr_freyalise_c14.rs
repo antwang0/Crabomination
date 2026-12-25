@@ -182,20 +182,19 @@ pub fn gargoyle_castle() -> CardDefinition {
     }
 }
 
-/// Grave Sifter — each player names a type and returns every card of it from
-/// their graveyard to their hand.
+/// Grave Sifter — each player names a type and returns any number of cards of
+/// it from their graveyard to their hand.
 pub fn grave_sifter() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::etb(
             Effect::EachPlayerChoosesCreatureTypeThen {
-                then: Box::new(Effect::Move {
-                    what: Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: Zone::Graveyard,
-                        filter: R::IsTypeChosenThisWay,
-                    },
-                    to: ZoneDest::Hand(PlayerRef::You),
-                }),
+                then: Box::new(crate::effect::shortcut::choose_some_then(
+                    Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::IsTypeChosenThisWay },
+                    PlayerRef::You,
+                    Value::GraveyardSizeOf(PlayerRef::You),
+                    true,
+                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+                )),
                 per_player: true,
             },
         )],
@@ -400,7 +399,7 @@ pub fn wave_of_vitriol() -> CardDefinition {
             },
             Effect::ForEach {
                 selector: Selector::Player(PlayerRef::EachPlayer),
-                body: Box::new(Effect::SearchUpToN {
+                body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                     who: PlayerRef::Triggerer,
                     filter: R::Land.and(R::HasSupertype(crate::card::Supertype::Basic)),
                     to: ZoneDest::Battlefield { controller: PlayerRef::Triggerer, tapped: true },
@@ -408,7 +407,7 @@ pub fn wave_of_vitriol() -> CardDefinition {
                         who: PlayerRef::Triggerer,
                         filter: R::Land,
                     },
-                }),
+                })),
             },
         ]),
         ..Default::default()

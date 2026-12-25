@@ -3033,7 +3033,7 @@ fn a_back_face_without_a_cost_has_its_colour() {
     // corrected at a Commander table (`commander_texts`).
     const COLOURLESS: &[&str] = &[
         "Conduit of Storms", "Curious Homunculus", "Docent of Perfection", "Extricator of Sin", "Grizzled Angler",
-        "Kessig Prowler", "Lone Rider", "Shrill Howler", "Smoldering Werewolf", "Tangleclaw Werewolf", "The Kami War",
+        "Kessig Prowler", "Liliana's Other Contract", "Lone Rider", "Shrill Howler", "Smoldering Werewolf", "Tangleclaw Werewolf", "The Kami War",
         "Ulvenwald Captive", "Vildin-Pack Outcast", "Voldaren Pariah",
     ];
     let mut bad: Vec<&str> = Vec::new();

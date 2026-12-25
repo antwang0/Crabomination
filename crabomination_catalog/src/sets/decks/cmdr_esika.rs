@@ -1193,13 +1193,13 @@ pub fn nissa_vastwood_seer() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                 }),
             }),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(Predicate::SelectorCountAtLeast {
                     sel: yours(R::Land),
                     n: Value::Const(7),
                 }),
                 effect: Effect::ExileSelfReturnTransformedToOwner,
-            },
+            }),
         ],
         back_face: Some(back(animist, vec![Color::Green])),
         ..creature("Nissa, Vastwood Seer", cost(&[generic(2), g()]), vec![CreatureType::Elf, CreatureType::Scout], 2, 2)

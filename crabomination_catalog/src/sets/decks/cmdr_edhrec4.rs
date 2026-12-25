@@ -1299,11 +1299,11 @@ pub fn eclipsed_elf() -> CardDefinition {
 /// and put it on top after shuffling. {T}: Add one mana of any color.
 pub fn elvish_harbinger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: elf(),
             to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Top },
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyOneColor(Value::ONE) },

@@ -49,6 +49,23 @@ fn own_affinity(d: &mut CardDefinition) {
     d.affinity_filter = d.affinity_filter.take().map(|f| f.and(R::ControlledByYou));
 }
 
+/// "You may search your library …": it can be declined, and one who can't search doesn't shuffle.
+fn may_search(d: &mut CardDefinition) {
+    fn ease(e: &mut Effect) {
+        match e {
+            Effect::Search { .. } | Effect::SearchUpToN { .. } | Effect::SearchAnyNumber { .. } => {
+                *e = crate::effect::shortcut::may_search(std::mem::take(e));
+            }
+            Effect::OneSearch { may, .. } => *may = true,
+            Effect::Seq(steps) => steps.iter_mut().for_each(ease),
+            _ => {}
+        }
+    }
+    ease(&mut d.effect);
+    d.triggered_abilities.iter_mut().for_each(|t| ease(&mut t.effect));
+    d.activated_abilities.iter_mut().for_each(|a| ease(&mut a.effect));
+}
+
 fn no_artifact_abilities(d: &mut CardDefinition) {
     d.static_abilities[0].effect = StaticEffect::ArtifactActivatedAbilitiesLockedInclMana;
 }
@@ -117,7 +134,7 @@ fn removal_first(d: &mut CardDefinition) {
 /// "Search for up to two …" is one search (CR 701.19): one ask of each watcher, one shuffle.
 fn one_search(e: &mut Effect) {
     let searches = std::mem::replace(e, Effect::Noop);
-    *e = Effect::OneSearch { body: Box::new(searches) };
+    *e = Effect::OneSearch { body: Box::new(searches), may: false };
 }
 
 /// "Whenever equipped creature …" is the Equipment's own: its controller's (CR 603.3a).
@@ -147,6 +164,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Ardent Plea", |d| d.triggered_abilities[1] = cascade(3)),
+        ("Assassin's Trophy", may_search),
         ("Baithook Angler", |d| back_is(d, Color::Blue)),
         ("Balefire Dragon", |d| {
             // "That much damage", not its power.
@@ -193,6 +211,8 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 duration: Duration::EndOfTurn,
             }));
         }),
+        ("Borderland Ranger", may_search),
+        ("Boseiju, Who Endures", may_search),
         ("Bottomless Pool // Locker Room", |d| {
             // "Whenever one or more creatures … deal combat damage": each combat, not once a turn.
             if let Some(room) = &mut d.room {
@@ -207,7 +227,8 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 filter: small,
                 to: ZoneDest::Hand(PlayerRef::You),
                 count: Value::Const(2),
-            }
+            };
+            may_search(d);
         }),
         ("Brimaz, King of Oreskos", |d| {
             // The attacking token isn't tapped.
@@ -237,6 +258,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *target = tgt(R::Player.or(R::Planeswalker).or(R::Creature.and(kind(CreatureType::Sliver))));
             }
         }),
+        ("Civic Wayfinder", may_search),
         ("Collected Company", may_look),
         ("Collector Ouphe", no_artifact_abilities),
         ("Concealing Curtains", |d| {
@@ -421,6 +443,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             };
         }),
         ("Enlisted Wurm", |d| d.triggered_abilities[0] = cascade(6)),
+        ("Erode", may_search),
         ("Faerie Miscreant", |d| {
             // CR 603.4 — "if you control another", asked as it triggers and again as it resolves.
             let another = R::HasName(d.name.into()).and(R::ControlledByYou).and(R::OtherThanSource);
@@ -430,6 +453,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             );
         }),
         ("Faerie Vandal", on_second_draw),
+        ("Farhaven Elf", may_search),
         ("Fireball", |d| any_number(&mut d.effect)),
         ("Fork", |d| {
             let copy = std::mem::replace(&mut d.effect, Effect::Noop);
@@ -468,6 +492,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *filter = kind(CreatureType::Goblin).and(R::PermanentCard);
             }
         }),
+        ("Goblin Matron", may_search),
         ("Goryo's Vengeance", |d| {
             if let Effect::Seq(steps) = &mut d.effect
                 && let Some(Effect::DelayUntil { body, .. }) = steps.last_mut()
@@ -486,6 +511,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *cond = Predicate::ValueAtLeast(Value::LandsEnteredThisTurn(PlayerRef::You), Value::ONE);
             }
         }),
+        ("Heliod's Pilgrim", may_search),
         ("Hellrider", |d| d.triggered_abilities[0].effect = one_damage(Selector::AttackedByTriggerSource)),
         ("Hero of Oxid Ridge", |d| {
             d.triggered_abilities[0].effect =
@@ -725,11 +751,19 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Path of Peace", removal_first),
+        ("Path to Exile", may_search),
         ("Peer Through Depths", may_look),
+        ("Pelt Collector", |d| {
+            // CR 603.4 — "if that creature's power is greater" is asked again: two at once may be one counter.
+            for t in &mut d.triggered_abilities {
+                *t = crate::effect::shortcut::recheck_filter(t.clone());
+            }
+        }),
         ("Phelia, Exuberant Shepherd", |d| {
             let effect = std::mem::replace(&mut d.triggered_abilities[0].effect, Effect::Noop);
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
         }),
+        ("Pilgrim's Eye", may_search),
         ("Planar Engineering", |d| {
             // One search for four, shuffled once.
             let Effect::Seq(v) = &mut d.effect else { unreachable!() };
@@ -793,7 +827,12 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 }),
             };
         }),
-        ("Ranger of Eos", |d| one_search(&mut d.triggered_abilities[0].effect)),
+        ("Ranger of Eos", |d| {
+            one_search(&mut d.triggered_abilities[0].effect);
+            may_search(d);
+        }),
+        ("Ranger-Captain of Eos", may_search),
+        ("Ranging Raptors", may_search),
         ("Rapid Hybridization", removal_first),
         ("Reality Shift", removal_first),
         ("Reckless Spite", |d| {
@@ -924,12 +963,14 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 effect: StaticEffect::YourNoncombatDamageToOpposingCreaturesIsCounters,
             });
         }),
+        ("Spellseeker", may_search),
         ("Springbloom Druid", |d| {
             if let Effect::MaySacrifice { then, .. } = &mut d.triggered_abilities[0].effect {
                 one_search(then);
             }
         }),
         ("Stony Silence", no_artifact_abilities),
+        ("Strixhaven Skycoach", may_search),
         ("Stubborn Denial", |d| {
             if let Effect::If { then, .. } = &mut d.effect {
                 **then = Effect::CounterSpell { what: tgt(R::IsSpellOnStack.and(R::Noncreature)) };
@@ -942,7 +983,9 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             {
                 *live = true;
             }
+            may_search(d);
         }),
+        ("Sylvan Ranger", may_search),
         ("Tasigur, the Golden Fang", |d| {
             let pip = || crate::mana::hybrid(Color::Green, Color::Blue);
             d.activated_abilities[0].mana_cost = cost(&[generic(2), pip(), pip()]);

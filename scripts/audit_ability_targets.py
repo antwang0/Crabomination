@@ -30,6 +30,8 @@ from audit_counter_kinds import CACHE, oracle_of, pod_idents, snake  # noqa: E40
 # choice the engine makes as a resolution pick.
 G = "graveyard target modelled as a resolution pick"
 REVIEWED = {
+    ("Goblin Polka Band", "activated"): "random creatures, picked as it resolves: nothing is chosen",
+    ("Orcish Catapult", "spell"): "random creatures, picked as it resolves: nothing is chosen",
     ("Captured by the Consulate", "triggered"): "\"change the target to\" names the Aura's host, not a target",
     ("Ral Zarek, Guest Lecturer", "loyalty"): G + " (-2); -1 any-number discard is EachPlayer-shaped",
     ("Territorial Kavu", "triggered"): G,
